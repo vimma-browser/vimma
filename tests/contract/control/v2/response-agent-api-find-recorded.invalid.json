@@ -1,0 +1,24 @@
+{
+  "description": "approved is there only as false: Vimma never marks a seen list approved, so a true cannot come from it",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 34,
+    "ok": true,
+    "result": {
+      "services": [
+        {
+          "name": "shop",
+          "host": "shop.example",
+          "auth": "none",
+          "token": false,
+          "operations": 9,
+          "proposed": false,
+          "recorded": true,
+          "approved": true
+        }
+      ]
+    }
+  }
+}

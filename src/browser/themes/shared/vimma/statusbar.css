@@ -2,13 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The status bar (ui/statusbar.mjs). Colours and the font come only from
+/* The status bar (ui/statusbar.mts). Colours and the font come only from
    the --vimma-* theme tokens. Widths are counted in columns of the bar's monospace font, so
    separators and badge padding are in ch. */
 
 :root {
-  /* The bar's height, for other UI at the window's foot (the notice); 0 where it is hidden. */
-  --vimma-statusbar-height: 20px;
+  /* The bar's height, for other UI at the window's foot (the notice); 0 where it is hidden. It
+     follows the text, rounded up to a whole pixel so the page beside it starts on one
+     (docs/specs/ui-font-size.md decision 4); 20px at the default. */
+  --vimma-statusbar-height: round(up, calc(20px * var(--vimma-font-scale, 1)), 1px);
 
   &[inDOMFullscreen],
   &[customizing] {
@@ -27,7 +29,7 @@
   padding: 0 1ch;
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
   height: var(--vimma-statusbar-height);
   line-height: var(--vimma-statusbar-height);
   color-scheme: var(--vimma-color-scheme, dark);
@@ -70,6 +72,54 @@
 .vimma-sb-badge {
   padding: 0 0.5ch;
   font-weight: bold;
+}
+
+/* The load's line along the bar's top edge (docs/specs/statusbar-load-progress.md decisions 9 to
+   11): inside the bar's box, so it never covers the page or the notices above the bar; 2px that
+   scale with the text like the bar's height. The module sets its width and state. */
+.vimma-sb-progress {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 0;
+  height: round(up, calc(2px * var(--vimma-font-scale, 1)), 1px);
+  background-color: var(--vimma-accent);
+  pointer-events: none;
+  /* settles between two of Firefox's progress notifications, at least 160 ms apart */
+  transition: width 250ms linear;
+
+  /* Reduced motion: no transition here or in a state below (docs/specs/m7-a11y.md behaviour 5,
+     checked by tools/test/chrome-css.test.ts), and the module removes the line at the end of a
+     load without the done or stopped state (statusbar-load-progress behaviour 9). */
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+  }
+
+  &[state="done"] {
+    opacity: 0;
+    transition:
+      width 300ms linear,
+      opacity 300ms linear;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
+  }
+
+  &[state="stopped"] {
+    opacity: 0;
+    transition: opacity 300ms linear;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
+  }
+
+  /* a tab switch or a new load: no slide from the old width */
+  &[instant] {
+    transition: none;
+  }
 }
 
 .vimma-sb-live,

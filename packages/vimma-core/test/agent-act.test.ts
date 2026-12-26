@@ -9,9 +9,13 @@ import {
   CONSOLE_SOURCES,
   consoleArgsText,
   consoleLists,
+  isExtensionError,
+  isExtensionScript,
   newestEntries,
   parseConsoleEntry,
   requestFailure,
+  logFailedRequest,
+  newRequestLog,
   scriptErrorLevel,
   scriptErrorSource,
   AGENT_ELEMENTS,
@@ -24,6 +28,7 @@ import {
   actDetail,
   actRefusal,
   fillDetail,
+  editorSecretOf,
   fillRefusal,
   parseFillTarget,
   agentElementList,
@@ -35,12 +40,12 @@ import {
   isSensitiveAutocomplete,
   labelAgentElements,
   parseAgentElement,
-} from "../src/agent/agent-act.mjs";
-import { AGENT_LINKS, agentUrl as keysAgentUrl } from "../src/agent/agent-keys.mjs";
-import { parseHintReply } from "../src/page/hints.mjs";
+} from "../src/agent/agent-act.ts";
+import { AGENT_LINKS, agentUrl as keysAgentUrl } from "../src/agent/agent-keys.ts";
+import { parseHintReply } from "../src/page/hints.ts";
 import { budget } from "./budget.ts";
-import type { AgentElementTarget } from "../src/agent/agent-act.mjs";
-import type { AgentElementInfo } from "../src/agent/agent-element.mjs";
+import type { AgentElementTarget } from "../src/agent/agent-act.ts";
+import type { AgentElementInfo } from "../src/agent/agent-element.ts";
 
 const rect = { x: 10, y: 20, width: 30, height: 10 };
 const at = (y: number, x: number = 0) => ({ x, y, width: 10, height: 10 });
@@ -498,6 +503,89 @@ describe("compact element lists (agent-speed S4)", () => {
   });
 });
 
+// docs/specs/lean-page-reading.md Design 12: an agent's list writes a link by its label, kind and
+// text, and names the site of a link that leaves the page's site; `hrefs` writes every href as
+// before, and the socket's list keeps them unless asked without.
+describe("element lists without href (lean-page-reading Design 12)", () => {
+  const form = { key: "1:0", method: "get", action: "https://shop.example/search" };
+  const el = (label: string, info: AgentElementInfo, more: Partial<AgentElementTarget> = {}) => ({
+    label,
+    target: { rect, kind: "click", info, ...more },
+  });
+  const page = [
+    el("a", { kind: "link", text: "Dairy" }, { href: "https://shop.example/c/dairy" }),
+    el(
+      "s",
+      { kind: "link", text: "Recipes" },
+      { href: "https://recipes.example/oat?ref=shop", site: "recipes.example" },
+    ),
+    el("d", { kind: "field", text: "", type: "search", value: "oat" }, { form }),
+  ];
+
+  test("agent-act: an element list leaves out href unless hrefs is true", () => {
+    const lean = agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: false });
+    expect(lean.text.split("\n")).toEqual([
+      // The form's action stays: it says where the form sends what is typed into it.
+      '{"form":1,"method":"get","action":"https://shop.example/search"}',
+      '{"label":"a","kind":"link","text":"Dairy"}',
+      '{"label":"s","kind":"link","text":"Recipes","site":"recipes.example"}',
+      '{"label":"d","kind":"field","text":"","type":"search","value":"oat","form":1}',
+    ]);
+    const whole = [
+      '{"form":1,"method":"get","action":"https://shop.example/search"}',
+      '{"label":"a","kind":"link","text":"Dairy","href":"https://shop.example/c/dairy"}',
+      '{"label":"s","kind":"link","text":"Recipes","href":"https://recipes.example/oat?ref=shop"}',
+      '{"label":"d","kind":"field","text":"","type":"search","value":"oat","form":1}',
+    ];
+    // With hrefs, and by default, the lines are as before: the href, and no site beside it.
+    for (const list of [
+      agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: true }),
+      agentElementList(page, AGENT_ELEMENTS.bytes),
+    ]) {
+      expect(list.text.split("\n")).toEqual(whole);
+    }
+  });
+
+  test("agent-act: a link that leaves the page's site names its site", () => {
+    const list = agentElementList(
+      [
+        el(
+          "a",
+          { kind: "link", text: "Mail us" },
+          { href: "mailto:a@shop.example", site: "mailto:" },
+        ),
+        // The parent's host, cleaned as page text is: one line, cut at a host's 253 characters.
+        el(
+          "s",
+          { kind: "link", text: "Far" },
+          { href: "https://far.example/", site: `f‮ar.${"x".repeat(300)}` },
+        ),
+        // A site with no href to go with it is no link's, and is not written.
+        el("d", { kind: "button", text: "Go" }, { site: "other.example" }),
+      ],
+      AGENT_ELEMENTS.bytes,
+      undefined,
+      { hrefs: false },
+    );
+    const [mail, far, go] = list.text.split("\n").map((l) => JSON.parse(l));
+    expect(mail).toEqual({ label: "a", kind: "link", text: "Mail us", site: "mailto:" });
+    expect(far.site.startsWith("far.xxx")).toBe(true);
+    expect([...far.site]).toHaveLength(253);
+    expect(go).toEqual({ label: "d", kind: "button", text: "Go" });
+  });
+
+  test("a list with hrefs after one without gives its links' lines again", () => {
+    const seen = new Set(
+      agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: false }).lines,
+    );
+    const again = agentElementList(page, AGENT_ELEMENTS.bytes, seen, { hrefs: true });
+    // The field's line is the same either way; each link's now says more than the last list did.
+    expect(again.repeated).toEqual(["d"]);
+    expect(again.text).toContain('"href":"https://shop.example/c/dairy"');
+    expect(again.text).toContain('"href":"https://recipes.example/oat?ref=shop"');
+  });
+});
+
 // builtin-agent B2 (agent-speed Behaviour 4): `query` and `kinds` narrow a list to the elements
 // an agent asks for.
 describe("element list filters (builtin-agent B2)", () => {
@@ -646,7 +734,7 @@ describe("what a click refuses (F4, F9, F10)", () => {
 
   test("a gone element, a field, a select, a file field, a disabled control are refused", () => {
     expect(actRefusal("sg", { alive: false }, ok)).toBe(
-      "that element is gone: call vimma_elements again",
+      'label "sg" is gone (the page removed it): call vimma_elements again',
     );
     expect(actRefusal("sd", { alive: true, kind: "field", text: "", field: "text" }, ok)).toBe(
       'label "sd" is a field: use vimma_fill',
@@ -664,13 +752,15 @@ describe("what a click refuses (F4, F9, F10)", () => {
     expect(actRefusal("sd", { alive: true, kind: "click", text: "", field: "file" }, ok)).toBe(
       'label "sd" is a file field; Vimma never clicks it: ask the user to choose the file',
     );
-    expect(actRefusal("sd", { ...button, disabled: true }, ok)).toBe('label "sd" is disabled');
+    expect(actRefusal("sd", { ...button, disabled: true }, ok)).toBe(
+      'label "sd" is disabled: call vimma_elements again once the page enables it',
+    );
   });
 
   test("a link to something other than a web page is refused", () => {
     const mail = { alive: true, kind: "link", text: "Mail", href: "mailto:a@example.com" };
     expect(actRefusal("sg", mail, { crossSite: false, otherScheme: true })).toBe(
-      "that link does not go to a web page; Vimma does not click it",
+      'label "sg" is a link that does not go to a web page: ask the user to open it',
     );
   });
 
@@ -780,7 +870,7 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
 
   test("a gone element is refused", () => {
     expect(fillRefusal("sd", { alive: false }, "x")).toBe(
-      "that element is gone: call vimma_elements again",
+      'label "sd" is gone (the page removed it): call vimma_elements again',
     );
   });
 
@@ -816,18 +906,60 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
     expect(fillRefusal("sf", { ...select, secret: "card" }, "12")).toMatch(/payment card field/);
   });
 
-  test("file fields, rich text editors, hidden, disabled and read-only fields are refused", () => {
+  test("file fields, hidden, disabled and read-only fields are refused", () => {
     expect(fillRefusal("sg", { alive: true, kind: "field", field: "file" }, "/etc/passwd")).toBe(
       'field "sg" is a file field; Vimma never fills it: ask the user to choose the file',
     );
-    expect(fillRefusal("sg", { alive: true, kind: "field", field: "editable" }, "x")).toBe(
-      'label "sg" is a rich text editor; Vimma does not fill those',
-    );
     expect(fillRefusal("sg", { alive: true, kind: "field", field: "hidden" }, "x")).toBe(
-      'field "sg" is hidden',
+      'field "sg" is a hidden input; Vimma does not fill it: fill the fields the page shows',
     );
-    expect(fillRefusal("sg", { ...text, disabled: true }, "x")).toBe('field "sg" is disabled');
-    expect(fillRefusal("sg", { ...text, readonly: true }, "x")).toBe('field "sg" is read-only');
+    expect(fillRefusal("sg", { ...text, disabled: true }, "x")).toBe(
+      'field "sg" is disabled: call vimma_elements again once the page enables it',
+    );
+    expect(fillRefusal("sg", { ...text, readonly: true }, "x")).toBe(
+      'field "sg" is read-only: set it through the page\'s own control with vimma_activate',
+    );
+  });
+
+  // agent-browser-parity P15: a rich text editor takes text, a line break included.
+  test("fill_inserts_into_rich_text: an editor takes text, lines included", () => {
+    const editor = { alive: true, kind: "field", field: "editable", accepts: true };
+    expect(fillRefusal("sg", editor, "x")).toBe(null);
+    expect(fillRefusal("sg", { ...editor, caption: "Message" }, "first\nsecond")).toBe(null);
+    expect(fillRefusal("sg", editor, true)).toBe(
+      'field "sg" takes text, not true or false: pass its value as a string',
+    );
+    expect(fillRefusal("sg", { ...editor, readonly: true }, "x")).toMatch(/is read-only/);
+    expect(fillRefusal("sg", { ...editor, disabled: true }, "x")).toMatch(/is disabled/);
+  });
+
+  test("an editor named or marked as a secret is never filled, by the caption the child reports", () => {
+    const editor = { alive: true, kind: "field", field: "editable", accepts: true };
+    for (const [caption, what] of [
+      ["Password", "password"],
+      ["Enter your passcode", "password"],
+      ["PIN", "password"],
+      ["Verification code", "one-time-code"],
+      ["One-time code", "one-time-code"],
+      ["2FA code", "one-time-code"],
+      ["Card number", "payment card"],
+      ["CVC", "payment card"],
+      ["cvv2", "payment card"],
+      ["Expiry date", "payment card"],
+    ]) {
+      expect(fillRefusal("sg", { ...editor, caption }, "1234"), caption).toBe(
+        `field "sg" is a ${what} field; Vimma never fills it: ask the user to type it`,
+      );
+    }
+    // An autocomplete attribute on the region counts as on a field.
+    expect(fillRefusal("sg", { ...editor, autocomplete: "one-time-code" }, "1")).toMatch(
+      /one-time-code field/,
+    );
+    for (const caption of ["Message", "Pinned notes", "Comment", "Write a reply", "Spinner"]) {
+      expect(fillRefusal("sg", { ...editor, caption }, "hello"), caption).toBe(null);
+    }
+    expect(editorSecretOf("Password")).toBe("password");
+    expect(editorSecretOf("Your message")).toBe(undefined);
   });
 
   test("what is not a field is refused: vimma_activate clicks it", () => {
@@ -841,25 +973,31 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
 
   test("a value of the wrong kind, a line break in one line, a value that does not parse", () => {
     expect(fillRefusal("sd", box, "yes")).toBe(
-      'field "sd" is a checkbox: its value is true or false',
+      'field "sd" is a checkbox: pass true or false as its value',
     );
-    expect(fillRefusal("sd", radio, "on")).toBe('field "sd" is a radio button: its value is true');
+    expect(fillRefusal("sd", radio, "on")).toBe(
+      'field "sd" is a radio button: pass true as its value',
+    );
     expect(fillRefusal("sd", radio, false)).toBe(
-      'field "sd" is a radio button: to unselect it, fill another of its group with true',
+      'field "sd" is a radio button, which a fill cannot unselect: fill another of its group with true',
     );
-    expect(fillRefusal("sd", text, true)).toBe('field "sd" takes text, not true or false');
-    expect(fillRefusal("sd", select, false)).toBe('field "sd" takes text, not true or false');
+    expect(fillRefusal("sd", text, true)).toBe(
+      'field "sd" takes text, not true or false: pass its value as a string',
+    );
+    expect(fillRefusal("sd", select, false)).toBe(
+      'field "sd" takes text, not true or false: pass its value as a string',
+    );
     expect(fillRefusal("sd", text, "a\nb")).toBe(
-      'field "sd" is one line: its value must not contain a line break',
+      'field "sd" is one line: pass a value without a line break',
     );
     expect(fillRefusal("sd", { ...select, accepts: false }, "Norway")).toBe(
-      'select "sd" has no option with the value or text "Norway"',
+      'select "sd" has no option with the value or text "Norway": call vimma_elements to see its options',
     );
     expect(fillRefusal("sd", { ...text, type: "date", accepts: false }, "tomorrow")).toBe(
-      'field "sd" does not take "tomorrow" as a date',
+      'field "sd" does not take "tomorrow" as a date: pass a value in the field\'s own format',
     );
     expect(fillRefusal("sd", { ...select, accepts: false }, "x".repeat(200))).toBe(
-      `select "sd" has no option with the value or text "${"x".repeat(79)}…"`,
+      `select "sd" has no option with the value or text "${"x".repeat(79)}…": call vimma_elements to see its options`,
     );
   });
 });
@@ -1012,6 +1150,61 @@ describe("console reads (F22-F24)", () => {
     expect(scriptErrorSource(null as any)).toBe("other");
   });
 
+  test("an add-on's script is told from the page's by its file", () => {
+    // An add-on's file, a blob it made, and the names Firefox gives code an add-on injects as a
+    // string (ExtensionContent.sys.mjs): a page's script always has a URL of its own.
+    for (const file of [
+      "moz-extension://0041104d-f389-41d7-a60d-a26327b727de/content.js",
+      "MOZ-EXTENSION://0041104d/content.js",
+      "moz-extension://0041104d/content.js line 2 > eval",
+      "blob:moz-extension://0041104d/1b2c",
+      "sandbox eval code",
+      "<anonymous code>",
+      "debugger eval code",
+    ]) {
+      expect(isExtensionScript(file), file).toBe(true);
+    }
+    // The page's own: its scripts, inline or evaluated, a frame's, and Firefox's own message
+    // about the page, which names no file.
+    for (const file of [
+      "https://example.com/app.js",
+      "https://example.com/page.html line 3 > eval",
+      "http://example.com/a.js line 1 > Function",
+      "blob:https://example.com/1b2c",
+      "data:text/javascript,1",
+      "about:srcdoc",
+      "javascript:void(0)",
+      "",
+    ]) {
+      expect(isExtensionScript(file), file).toBe(false);
+    }
+    // A blob's own origin decides: an opaque-origin page's blob is still the page's.
+    expect(isExtensionScript("blob:null/1b2c")).toBe(false);
+    // Only a scheme at the start counts, and only a blob: at the start makes a blob.
+    expect(isExtensionScript("moz-extension://x/blob:y")).toBe(true);
+    expect(isExtensionScript("sandbox eval code line 1 > https://example.com/")).toBe(true);
+    expect(isExtensionScript(undefined)).toBe(false);
+    expect(isExtensionScript({ toString: () => "moz-extension://x/" })).toBe(false);
+  });
+
+  test("an add-on's script error: its file, Firefox's own code, or a sandbox's fileless error", () => {
+    const page = { file: "https://example.com/a.js", category: "content javascript" };
+    expect(isExtensionError({ ...page, hasException: true, fromChrome: false })).toBe(false);
+    expect(isExtensionError({ ...page, file: "moz-extension://x/c.js", hasException: false })).toBe(
+      true,
+    );
+    expect(isExtensionError({ ...page, fromChrome: true, hasException: true })).toBe(true);
+    // A content script's uncaught error or rejection that names no file: Firefox gives the page's
+    // window only its own errors' values (ScriptSettings.cpp ReportException, Promise.cpp).
+    expect(isExtensionError({ ...page, file: "", hasException: false })).toBe(true);
+    expect(isExtensionError({ ...page, file: "", hasException: true })).toBe(false);
+    // A page script's error without a value is still the page's: only one naming no file is not.
+    expect(isExtensionError({ ...page, hasException: false })).toBe(false);
+    // Firefox's own report about the page (CSP, CORS) names no file and has no value either.
+    expect(isExtensionError({ file: "", category: "CSP", hasException: false })).toBe(false);
+    expect(isExtensionError({ file: "", category: "CORS", hasException: false })).toBe(false);
+  });
+
   test("a console call's arguments: primitives as text, anything else as its type", () => {
     let ran = false;
     const page = {
@@ -1054,6 +1247,106 @@ describe("console reads (F22-F24)", () => {
     expect(requestFailure(200, "NS_BINDING_RETARGETED")).toBe(null);
   });
 
+  describe("the request log: one entry per request (F22)", () => {
+    const at = (url: string, more: object = {}) => ({
+      method: "GET",
+      url,
+      status: 404,
+      type: "image",
+      time: 1,
+      ...more,
+    });
+
+    test("a request Firefox stops twice is one entry, with the second stop's error", () => {
+      // An image channel imagelib cancels after its 404 notifies http-on-stop-request again.
+      const log = newRequestLog();
+      logFailedRequest(log, at("/a.png"), 7);
+      logFailedRequest(log, at("/a.png", { error: "NS_IMAGELIB_ERROR_FAILURE", time: 2 }), 7);
+      expect(log.entries).toEqual([
+        {
+          method: "GET",
+          url: "/a.png",
+          status: 404,
+          error: "NS_IMAGELIB_ERROR_FAILURE",
+          type: "image",
+          time: 1,
+        },
+      ]);
+      expect(JSON.stringify(log.entries[0])).toBe(
+        '{"method":"GET","url":"/a.png","status":404,"error":"NS_IMAGELIB_ERROR_FAILURE",' +
+          '"type":"image","time":1}',
+      );
+      expect(log.channels.get(7)).toBe(log.entries[0]);
+      // A third stop keeps what the entry has.
+      logFailedRequest(log, at("/a.png", { status: 500, error: "NS_ERROR_X", time: 3 }), 7);
+      expect(log.entries).toEqual([at("/a.png", { error: "NS_IMAGELIB_ERROR_FAILURE" })]);
+    });
+
+    test("an entry without a status takes the one a later stop has", () => {
+      const log = newRequestLog();
+      const first = { method: "GET", url: "/b", error: "NS_ERROR_X", type: "fetch", time: 1 };
+      logFailedRequest(log, first, 3);
+      logFailedRequest(log, at("/b", { type: "fetch", time: 2 }), 3);
+      expect(JSON.stringify(log.entries)).toBe(
+        '[{"method":"GET","url":"/b","status":404,"error":"NS_ERROR_X","type":"fetch","time":1}]',
+      );
+    });
+
+    test("a field neither stop has stays out of the entry", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/c"), 5);
+      logFailedRequest(log, at("/c", { time: 2 }), 5);
+      const noStatus = { method: "GET", url: "/d", error: "NS_ERROR_X", type: "fetch", time: 3 };
+      logFailedRequest(log, noStatus, 6);
+      logFailedRequest(log, { ...noStatus, time: 4 }, 6);
+      expect(log.entries.map((e) => Object.keys(e))).toEqual([
+        ["method", "url", "status", "type", "time"],
+        ["method", "url", "error", "type", "time"],
+      ]);
+    });
+
+    test("a request the page makes again is another entry", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/a.js", { type: "script" }), 1);
+      logFailedRequest(log, at("/a.js", { type: "script" }), 2);
+      logFailedRequest(log, at("/b.json", { type: "fetch" }), 3);
+      logFailedRequest(log, at("/b.json", { type: "fetch" }), 4);
+      expect(log.entries.map((e) => e.url)).toEqual(["/a.js", "/a.js", "/b.json", "/b.json"]);
+    });
+
+    test("the log keeps the newest `max` entries and forgets the channels of the rest", () => {
+      const log = newRequestLog();
+      for (let i = 0; i < 5; i++) logFailedRequest(log, at(`/${i}`, { time: i }), i, 2);
+      expect(log.entries.map((e) => e.url)).toEqual(["/3", "/4"]);
+      expect([...log.channels.keys()]).toEqual([3, 4]);
+      // A late stop of a forgotten request starts a new entry rather than reviving the old one.
+      logFailedRequest(log, at("/0", { time: 9 }), 0, 2);
+      expect(log.entries.map((e) => e.url)).toEqual(["/4", "/0"]);
+      expect([...log.channels.keys()]).toEqual([4, 0]);
+    });
+
+    test("a preload's entry keeps its mark through a second stop (#1798)", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/p.png", { preload: true }), 5);
+      logFailedRequest(log, at("/p.png", { error: "NS_IMAGELIB_ERROR_FAILURE", time: 2 }), 5);
+      expect(JSON.stringify(log.entries)).toBe(
+        '[{"method":"GET","url":"/p.png","status":404,"error":"NS_IMAGELIB_ERROR_FAILURE",' +
+          '"type":"image","preload":true,"time":1}]',
+      );
+      // The element's own request of the same URL is another channel, without the mark.
+      logFailedRequest(log, at("/p.png", { time: 3 }), 6);
+      expect(log.entries.map((e) => e.preload)).toEqual([true, undefined]);
+    });
+
+    test("the default size is AGENT_CONSOLE.log", () => {
+      const log = newRequestLog();
+      for (let i = 0; i < AGENT_CONSOLE.log + 5; i++) logFailedRequest(log, at(`/${i}`), i);
+      expect(log.entries).toHaveLength(AGENT_CONSOLE.log);
+      expect(log.entries[0]?.url).toBe("/5");
+      expect(log.channels.size).toBe(AGENT_CONSOLE.log);
+    });
+  });
+
   test("an entry from a content process is checked, and its strings cut", () => {
     const entry = {
       level: "error",
@@ -1077,7 +1370,7 @@ describe("console reads (F22-F24)", () => {
     for (const bad of [
       null,
       "x",
-      { ...entry, level: "info" },
+      { ...entry, level: "debug" },
       { ...entry, source: "devtools" },
       { ...entry, message: 1 },
       { ...entry, file: null },
@@ -1237,6 +1530,30 @@ describe("console reads: bounded work and URLs without credentials (F24, M30)", 
     expect(JSON.parse(r.errors).file).toBe("https://example.com/app.js");
     expect(JSON.parse(r.requests).url).toBe("https://example.com/api");
     expect(r.errors + r.requests).not.toContain("secret");
+  });
+
+  test("a preload's request line says preload: true, and only a preload's (#1798)", () => {
+    const req = (time: number, more: object = {}) => ({
+      method: "GET",
+      url: `https://example.com/${time}.js`,
+      status: 404,
+      type: "script",
+      time,
+      ...more,
+    });
+    const r = consoleLists(
+      [],
+      [req(1, { preload: true }), req(2), req(3, { preload: false }), req(4, { preload: "yes" })],
+      0,
+      AGENT_CONSOLE.bytes,
+    );
+    expect(r.requests.split("\n")).toEqual([
+      '{"method":"GET","url":"https://example.com/4.js","status":404,"type":"script","time":4}',
+      '{"method":"GET","url":"https://example.com/3.js","status":404,"type":"script","time":3}',
+      '{"method":"GET","url":"https://example.com/2.js","status":404,"type":"script","time":2}',
+      '{"method":"GET","url":"https://example.com/1.js","status":404,"type":"script",' +
+        '"preload":true,"time":1}',
+    ]);
   });
 
   // Issue #1198: the cut to AGENT_CONSOLE.url came before the user name and password were
@@ -1813,7 +2130,7 @@ describe("the child's replies before a click or a fill, at their edges (mutation
       checked: false,
     });
     expect(fillRefusal("sd", t as NonNullable<typeof t>, "not an email")).toBe(
-      'field "sd" does not take "not an email" as a email',
+      'field "sd" does not take "not an email" as a email: pass a value in the field\'s own format',
     );
     expect(parseFillTarget({ ...email, readonly: false })).toEqual(email);
     expect(parseFillTarget({ ...email, submit })?.submit).toEqual(submit);
@@ -1924,10 +2241,12 @@ describe("the element list, clicks, fills and console reads, at their edges (mut
   test("a fill's refusal shows the value on one line; a field without a type takes a value", () => {
     const select = { alive: true, kind: "select", field: "select", accepts: false };
     expect(fillRefusal("sd", select, "a \t\t b")).toBe(
-      'select "sd" has no option with the value or text "a b"',
+      'select "sd" has no option with the value or text "a b": call vimma_elements to see its options',
     );
     const untyped = { alive: true, kind: "field", field: "text", accepts: false };
-    expect(fillRefusal("sd", untyped, "x")).toBe('field "sd" does not take "x" as a value');
+    expect(fillRefusal("sd", untyped, "x")).toBe(
+      'field "sd" does not take "x" as a value: pass a value in the field\'s own format',
+    );
   });
 
   test("a fill's detail: a field without a name, and one field sent", () => {
@@ -1961,7 +2280,10 @@ describe("the element list, clicks, fills and console reads, at their edges (mut
   });
 
   test("a console call's arguments are cut to two messages' worth after they are joined", () => {
-    expect(consoleArgsText(["a", "x".repeat(5000)])).toHaveLength(2 * AGENT_CONSOLE.message);
+    // Joined, then cut at two messages' worth; the cut drops its last run of word characters,
+    // which may be part of a secret (agent-browser-parity P9), and keeps what comes before it.
+    expect(consoleArgsText(["a", "x".repeat(5000)])).toHaveLength(2 * AGENT_CONSOLE.message - 256);
+    expect(consoleArgsText(["a b ".repeat(600)])).toBe("a b ".repeat(500).trimEnd());
   });
 
   test("a request fails from status 400 to 999", () => {

@@ -12,6 +12,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -19,10 +20,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { defined } from "../../test/defined.ts";
 
 const LAUNCHER = fileURLToPath(new URL("../vimma-open.sh", import.meta.url));
+const PROCESS_STUB = fileURLToPath(new URL("process-stub.c", import.meta.url));
 
 let dir: string;
 let proc: string;
@@ -647,5 +649,374 @@ describe.skipIf(process.platform !== "linux" || !PYTHON)("vimma-open with real p
     );
     expect(result).toEqual({ status: 0, out: "0" });
     expect(waitForCall().args).toEqual(["-vimma-from", "gh,zsh,herdr,zsh,ghostty", LINK]);
+  });
+});
+
+/**
+ * macOS (app-routes, decisions 6 and 9): the launcher sits in the app bundle,
+ * `Vimma.app/Contents/Resources/vimma-open`, takes one `ps` listing of the user's processes and
+ * walks it in the shell, then hands the link to the bundle's `vimma` when Vimma runs, or to
+ * `open -a Vimma.app` when it does not. VIMMA_OPEN_MACOS_TOOLS names a directory holding the
+ * `ps`, `pgrep` and `open` it runs, here fakes that log their arguments.
+ */
+describe("vimma-open on macOS", () => {
+  let tools: string;
+  let app: string;
+  let launcher: string;
+  const UID = String(process.getuid?.() ?? 501);
+
+  beforeEach(() => {
+    tools = join(dir, "tools");
+    mkdirSync(tools);
+    // ps logs its arguments and, asked about one process (`-p <pid>`), prints that process's
+    // `ppid ucomm` from psdb/<pid>, a newline in the name included, as the real ps does; it fails
+    // for a process that is not there. It answers nothing else.
+    writeFileSync(
+      join(tools, "ps"),
+      `#!/bin/sh
+printf '%s\\n' "$*" >> "${dir}/ps-args"
+case " $* " in
+  *" -p "*)
+    for a in "$@"; do last=$a; done
+    [ -f "${dir}/psdb/$last" ] || exit 1
+    cat "${dir}/psdb/$last"
+    ;;
+  *) exit 1 ;;
+esac
+`,
+    );
+    // pgrep finds a Vimma while the file "running" exists.
+    writeFileSync(
+      join(tools, "pgrep"),
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/pgrep-args"\n[ -e "${dir}/running" ] && echo 4242\n[ -e "${dir}/running" ]\n`,
+    );
+    // open records its call as the fake vimma does, with "open" first, and returns.
+    writeFileSync(
+      join(tools, "open"),
+      `#!/bin/sh
+: > "${dir}/calls.tmp"
+printf 'open\\n' >> "${dir}/calls.tmp"
+for a in "$@"; do printf '%s\\n' "$a" >> "${dir}/calls.tmp"; done
+printf 'VIMMA_FROM=%s\\n' "\${VIMMA_FROM-unset}" >> "${dir}/calls.tmp"
+mv "${dir}/calls.tmp" "${dir}/calls"
+`,
+    );
+    for (const tool of ["ps", "pgrep", "open"]) chmodSync(join(tools, tool), 0o755);
+    // Resolved, as the launcher resolves its own path (macOS's TMPDIR is under a link).
+    mkdirSync(join(dir, "Vimma.app/Contents/MacOS"), { recursive: true });
+    mkdirSync(join(dir, "Vimma.app/Contents/Resources"), { recursive: true });
+    app = realpathSync(join(dir, "Vimma.app"));
+    launcher = join(app, "Contents/Resources/vimma-open");
+    copyFileSync(LAUNCHER, launcher);
+    chmodSync(launcher, 0o755);
+    fakeVimma(join(app, "Contents/MacOS/vimma"));
+  });
+
+  /**
+   * The processes `ps` knows, `[pid, ppid, ucomm]`: for each, what `ps -o ppid=,ucomm= -p <pid>`
+   * prints, the ppid right-aligned and ucomm padded to 16 columns as ps prints them.
+   */
+  function listing(rows: [number, number, string][]) {
+    rmSync(join(dir, "psdb"), { recursive: true, force: true });
+    mkdirSync(join(dir, "psdb"));
+    for (const [p, pp, c] of rows) {
+      writeFileSync(join(dir, "psdb", String(p)), `${String(pp).padStart(5)} ${c.padEnd(16)}\n`);
+    }
+  }
+
+  /**
+   * A chain, farthest first, under launchd: returns the nearest pid.
+   */
+  function macChain(names: string[], from = 100): number {
+    const rows: [number, number, string][] = [[1, 0, "launchd"]];
+    let parent = 1;
+    names.forEach((name, i) => {
+      rows.push([from + i, parent, name]);
+      parent = from + i;
+    });
+    listing(rows);
+    return parent;
+  }
+
+  function macRun(
+    args: string[],
+    {
+      ppid = 0,
+      env = {},
+      via = launcher,
+    }: { ppid?: number; env?: Record<string, string>; via?: string } = {},
+  ) {
+    rmSync(join(dir, "calls"), { force: true });
+    const r = spawnSync("/bin/sh", [via, ...args], {
+      env: {
+        PATH: "/usr/bin:/bin",
+        VIMMA_OPEN_MACOS_TOOLS: tools,
+        VIMMA_OPEN_PPID: String(ppid),
+        ...env,
+      },
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    return { ...waitForCall(), status: r.status, stderr: r.stderr };
+  }
+
+  it("asks ps about each process on the chain, one at a time", () => {
+    const near = macChain(["ghostty", "login", "zsh", "herdr", "herdr", "zsh", "Python"]);
+    writeFileSync(join(dir, "running"), "");
+    const r = macRun([LINK], { ppid: near });
+    expect(r.args).toEqual(["-vimma-from", "python,zsh,herdr,zsh,ghostty", LINK]);
+    expect(r.from).toBe("VIMMA_FROM=python,zsh,herdr,zsh,ghostty");
+    // One process per call: what ps prints for it belongs to that process alone, so a name
+    // cannot print a line for another (no listing of every process, no -A).
+    expect(readFileSync(join(dir, "ps-args"), "utf8")).toBe(
+      [106, 105, 104, 103, 102, 101, 100].map((p) => `-o ppid=,ucomm= -p ${p}\n`).join(""),
+    );
+  });
+
+  it("stops at launchd and names the app below it", () => {
+    writeFileSync(join(dir, "running"), "");
+    expect(macRun([LINK], { ppid: macChain(["Ghostty", "zsh"]) }).args).toEqual([
+      "-vimma-from",
+      "zsh,ghostty",
+      LINK,
+    ]);
+  });
+
+  it("skips login, open and osascript", () => {
+    writeFileSync(join(dir, "running"), "");
+    const near = macChain(["iTerm2", "login", "zsh", "osascript", "open"]);
+    expect(macRun([LINK], { ppid: near }).args).toEqual(["-vimma-from", "zsh,iterm2", LINK]);
+  });
+
+  it("adds TERM_PROGRAM last when the walk passes a name that is not a token", () => {
+    writeFileSync(join(dir, "running"), "");
+    // VS Code's integrated terminal: ucomm is cut to 16 bytes, "Code Helper (Plu".
+    const near = macChain(["Electron", "Code Helper (Plu", "zsh"]);
+    expect(macRun([LINK], { ppid: near, env: { TERM_PROGRAM: "vscode" } }).args).toEqual([
+      "-vimma-from",
+      "zsh,electron,vscode",
+      LINK,
+    ]);
+  });
+
+  it("a name with a newline cannot forge an ancestor's line and hide an agent CLI's name", () => {
+    writeFileSync(join(dir, "running"), "");
+    // A child of claude named "ghostty\n102 1 y": a listing would show a second line for
+    // claude's pid, with launchd as its parent.
+    listing([
+      [1, 0, "launchd"],
+      [100, 1, "ghostty"],
+      [101, 100, "zsh"],
+      [102, 101, "claude"],
+      [103, 102, "ghostty\n  102     1 y"],
+    ]);
+    // The name is passed over, and claude stays, so a rule naming it still drops the names (R8).
+    const r = macRun([LINK], { ppid: 103, env: { TERM_PROGRAM: "ghostty" } });
+    expect(r.args).toEqual(["-vimma-from", "claude,zsh,ghostty", LINK]);
+  });
+
+  it("a name with a newline cannot forge a parent that is not on the chain", () => {
+    writeFileSync(join(dir, "running"), "");
+    // gh's real parent is zsh (400); its name forges a line for pid 777, "admintool".
+    listing([
+      [1, 0, "launchd"],
+      [300, 1, "ghostty"],
+      [400, 300, "zsh"],
+      [500, 400, "gh\n  500   777 gh\n  777     1 admintool"],
+    ]);
+    expect(macRun([LINK], { ppid: 500 }).args).toEqual(["-vimma-from", "zsh,ghostty", LINK]);
+  });
+
+  it("a multiplexer server under launchd ends the list", () => {
+    writeFileSync(join(dir, "running"), "");
+    expect(macRun([LINK], { ppid: macChain(["tmux", "zsh", "Python"]) }).args).toEqual([
+      "-vimma-from",
+      "python,zsh,tmux",
+      LINK,
+    ]);
+  });
+
+  it("hands a running Vimma the link through the bundle's vimma, and returns at once", () => {
+    const near = macChain(["ghostty", "zsh"]);
+    writeFileSync(join(dir, "running"), "");
+    writeFileSync(join(dir, "hold"), "");
+    const started = Date.now();
+    const r = macRun([LINK], { ppid: near, env: { VIMMA_FROM: "slack" } });
+    expect(r.status).toBe(0);
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(r.args).toEqual(["-vimma-from", "zsh,ghostty", LINK]);
+    expect(r.from).toBe("VIMMA_FROM=zsh,ghostty");
+    expect(readFileSync(join(dir, "pgrep-args"), "utf8")).toBe(`-U ${UID} -x vimma\n`);
+  });
+
+  it("starts a Vimma that is not running through open -a, with the names in VIMMA_FROM", () => {
+    const near = macChain(["ghostty", "zsh"]);
+    const r = macRun([LINK], { ppid: near, env: { VIMMA_FROM: "slack" } });
+    expect(r.status).toBe(0);
+    // LaunchServices starts Vimma, not the terminal; the URL is an argument, not an Apple Event.
+    expect(r.args).toEqual(["open", "-a", app, "--env", "VIMMA_FROM=zsh,ghostty", "--args", LINK]);
+    // open passes its own environment on: an inherited VIMMA_FROM never reaches it.
+    expect(r.from).toBe("VIMMA_FROM=unset");
+  });
+
+  it("with no names, open -a gets only the URL and never an inherited VIMMA_FROM", () => {
+    listing([[1, 0, "launchd"]]);
+    const r = macRun([LINK], { ppid: 1, env: { VIMMA_FROM: "slack" } });
+    expect(r.args).toEqual(["open", "-a", app, "--args", LINK]);
+    expect(r.from).toBe("VIMMA_FROM=unset");
+    writeFileSync(join(dir, "running"), "");
+    expect(macRun([LINK], { ppid: 1, env: { VIMMA_FROM: "slack" } })).toMatchObject({
+      args: [LINK],
+      from: "VIMMA_FROM=unset",
+    });
+  });
+
+  it("--from names the app on macOS too, running and not", () => {
+    macChain(["ghostty", "zsh"]);
+    expect(macRun(["--from", "teams", LINK]).args).toEqual([
+      "open",
+      "-a",
+      app,
+      "--env",
+      "VIMMA_FROM=teams",
+      "--args",
+      LINK,
+    ]);
+    writeFileSync(join(dir, "running"), "");
+    expect(macRun(["--from", "teams", LINK])).toMatchObject({
+      args: ["-vimma-from", "teams", LINK],
+      from: "VIMMA_FROM=teams",
+    });
+  });
+
+  it("run through Homebrew's link, it finds its own bundle", () => {
+    const near = macChain(["ghostty", "zsh"]);
+    const bin = join(dir, "homebrew-bin");
+    mkdirSync(bin);
+    symlinkSync(launcher, join(bin, "vimma-open"));
+    expect(macRun([LINK], { ppid: near, via: join(bin, "vimma-open") }).args).toEqual([
+      "open",
+      "-a",
+      app,
+      "--env",
+      "VIMMA_FROM=zsh,ghostty",
+      "--args",
+      LINK,
+    ]);
+  });
+
+  it("takes VIMMA_OPEN_MACOS_TOOLS only as an absolute path", () => {
+    // Relative, it would run ./ps, ./pgrep and ./open from wherever the caller stands.
+    processEntry(1, "systemd", 0);
+    processEntry(100, "slack", 1);
+    rmSync(join(dir, "calls"), { force: true });
+    const r = spawnSync("/bin/sh", [LAUNCHER, LINK], {
+      cwd: dir,
+      env: {
+        PATH: "/usr/bin:/bin",
+        VIMMA_OPEN_MACOS_TOOLS: "tools",
+        VIMMA_OPEN_PROC: proc,
+        VIMMA_OPEN_PPID: "100",
+        VIMMA_BIN: join(dir, "vimma"),
+      },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(waitForCall().args).toEqual(["-vimma-from", "slack", LINK]);
+    expect(existsSync(join(dir, "ps-args"))).toBe(false);
+  });
+
+  it("refuses a URL that is a flag before it runs anything", () => {
+    macChain(["ghostty", "zsh"]);
+    const r = spawnSync("/bin/sh", [launcher, "-profile"], {
+      env: { PATH: "/usr/bin:/bin", VIMMA_OPEN_MACOS_TOOLS: tools },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(64);
+    pause(100);
+    expect(existsSync(join(dir, "calls"))).toBe(false);
+    expect(existsSync(join(dir, "ps-args"))).toBe(false);
+  });
+});
+
+/**
+ * Real processes on a Mac: compiled stubs (ucomm is the executable's name; a script's would be
+ * its interpreter's), each running the next as its child, under one named `hyprland`, a
+ * stop-list name, so the walk never reaches the test runner. /bin/ps is the real one; pgrep says
+ * Vimma runs, so the bundle's fake vimma gets the link.
+ */
+const CC = process.platform === "darwin" && spawnSync("xcrun", ["--find", "cc"]).status === 0;
+
+describe.skipIf(!CC || !PYTHON)("vimma-open with real processes on macOS", () => {
+  let built = "";
+  // Compiling the stub is setup, not the behaviour under test, so it runs once here with its own
+  // budget. The whole test, compile included, took 1.1 s on one macOS runner and over the 5 s
+  // default on a loaded one (#1873); the processes it starts alone fit that default.
+  beforeAll(() => {
+    built = mkdtempSync(join(tmpdir(), "vimma-open-stub-"));
+    // A minimum below the toolchain's own: a newer SDK's default can be newer than the Mac.
+    const cc = spawnSync(
+      "xcrun",
+      ["cc", "-mmacosx-version-min=13.0", "-O", "-o", join(built, "stub"), PROCESS_STUB],
+      { encoding: "utf8" },
+    );
+    if (cc.status !== 0 || cc.stderr !== "") {
+      throw new Error(`process-stub.c does not compile:\n${cc.stderr}`);
+    }
+  }, 60_000);
+  afterAll(() => {
+    if (built) rmSync(built, { recursive: true, force: true });
+  });
+
+  it("BROWSER=vimma-open through CPython's webbrowser names the chain through ps", async () => {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    const stubs = ["hyprland", "ghostty", "zsh", "herdr", "zsh"];
+    for (const name of new Set(stubs)) copyFileSync(join(built, "stub"), join(bin, name));
+    for (const name of new Set(stubs)) chmodSync(join(bin, name), 0o755);
+    const app = join(dir, "Vimma.app");
+    mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
+    mkdirSync(join(app, "Contents/Resources"), { recursive: true });
+    copyFileSync(LAUNCHER, join(app, "Contents/Resources/vimma-open"));
+    chmodSync(join(app, "Contents/Resources/vimma-open"), 0o755);
+    symlinkSync(join(app, "Contents/Resources/vimma-open"), join(bin, "vimma-open"));
+    fakeVimma(join(app, "Contents/MacOS/vimma"));
+    const tools = join(dir, "tools");
+    mkdirSync(tools);
+    symlinkSync("/bin/ps", join(tools, "ps"));
+    writeFileSync(join(tools, "pgrep"), "#!/bin/sh\necho 4242\n");
+    writeFileSync(join(tools, "open"), `#!/bin/sh\n: > "${dir}/ran-open"\n`);
+    chmodSync(join(tools, "pgrep"), 0o755);
+    chmodSync(join(tools, "open"), 0o755);
+    writeFileSync(join(dir, "hold"), "");
+    const result = await new Promise((resolve) => {
+      const child = spawn(
+        join(bin, "hyprland"),
+        [
+          ...stubs.slice(1).map((s) => join(bin, s)),
+          PYTHON,
+          "-I",
+          "-c",
+          `import webbrowser; print(webbrowser.get().open(${JSON.stringify(LINK)}))`,
+        ],
+        {
+          env: {
+            PATH: `${bin}:/usr/bin:/bin`,
+            BROWSER: "vimma-open",
+            VIMMA_OPEN_MACOS_TOOLS: tools,
+          },
+        },
+      );
+      let out = "";
+      child.stdout.on("data", (d) => (out += d));
+      child.on("exit", (status) => resolve({ status, out: out.trim() }));
+    });
+    expect(result).toEqual({ status: 0, out: "True" });
+    const call = waitForCall();
+    // Framework Python runs as "Python"; a python.org or Homebrew build may name itself python3.x.
+    expect(call.args[0]).toBe("-vimma-from");
+    expect(call.args[1]).toMatch(/^python[0-9.]*,zsh,herdr,zsh,ghostty$/);
+    expect(call.args[2]).toBe(LINK);
+    expect(existsSync(join(dir, "ran-open"))).toBe(false);
   });
 });

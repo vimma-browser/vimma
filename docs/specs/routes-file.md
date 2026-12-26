@@ -266,7 +266,10 @@ last good `parseRoutesFile` result before handing it to `WorkspaceRouter`.
     include loses the per-file precedence decision 2 relies on (which file wins for a key would
     depend on include order), and `:route add` and the setup page need a single, known file to
     write each value to. A named file per kind of data, as `bookmarks.toml` and `routes.toml`,
-    keeps both.
+    keeps both. (Since changed: [config-imports](config-imports.md) adds an `import` line to
+    config.toml. It keeps one known file per write, because Vimma writes only the files it wrote
+    before (its decision 6), and `[[routes]]` and `[routing]` stay out of imported files (its
+    decision 5), so this decision's precedence between routes.toml and config.toml holds.)
 13. **about:vimma shows each rule's file.** The Routing section names each rule's file and line,
     because with two possible files the next question after "which rule matched" is "where is
     it", and the warning of Behaviour 3 alone does not say which file a rule in force came from.

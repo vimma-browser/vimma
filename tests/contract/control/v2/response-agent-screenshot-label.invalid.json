@@ -1,0 +1,20 @@
+{
+  "description": "An image of one element carries no labels",
+  "kind": "response",
+  "command": "agent-screenshot",
+  "message": {
+    "type": "response",
+    "id": 14,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/signup",
+      "title": "Sign up · Example",
+      "mimeType": "image/png",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaPgPAAIDAYAkYfWXAAAAAElFTkSuQmCC",
+      "width": 1,
+      "height": 1,
+      "crop": true,
+      "labels": 2
+    }
+  }
+}

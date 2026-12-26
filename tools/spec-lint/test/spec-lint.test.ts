@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import {
   adrStatusErrors,
   decisionErrors,
+  duplicateNumbers,
+  duplicateRuleIds,
   findDecisions,
   hasReason,
   parseSpec,
@@ -193,6 +195,35 @@ describe("findDecisions", () => {
     expect(findDecisions(md).map((d) => d.title)).toEqual(["Only."]);
   });
 
+  test("a bold title wrapped over two lines is a decision, with the title on one line", () => {
+    const md = [
+      "## Design",
+      "",
+      "65. **The picker moves with `j` and `k`, says what `r` does, and needs no typed",
+      "    text.** It keeps with Enter, because Enter is the key a list takes.",
+      "66. **Next.** Text.",
+    ].join("\n");
+    expect(findDecisions(md).map((d) => [d.number, d.title, d.line])).toEqual([
+      [65, "The picker moves with `j` and `k`, says what `r` does, and needs no typed text.", 3],
+      [66, "Next.", 5],
+    ]);
+  });
+
+  test("a bold title wrapped over three lines is a decision too", () => {
+    const md = [
+      "## Design",
+      "",
+      "18. **A title that Prettier",
+      "    wraps over three",
+      "    lines.** Text, because x.",
+      "19. **Next.** Text.",
+    ].join("\n");
+    expect(findDecisions(md).map((d) => [d.number, d.title])).toEqual([
+      [18, "A title that Prettier wraps over three lines."],
+      [19, "Next."],
+    ]);
+  });
+
   test("a title in bold code keeps its text", () => {
     const md = "## Design\n\n1. **`vimma-ctl mcp`**, a subcommand.\n";
     expect(findDecisions(md).map((d) => d.title)).toEqual(["`vimma-ctl mcp`"]);
@@ -234,6 +265,163 @@ describe("baseline", () => {
     ).toEqual([
       expect.stringMatching(/^x\.md: baseline entry "Gone\." /),
       expect.stringMatching(/^y\.md: baseline entry "Any\." /),
+    ]);
+  });
+});
+
+describe("duplicateNumbers", () => {
+  test("a decision number used twice in one list fails, naming the file, number and lines", () => {
+    const md = [
+      "## Design", // 1
+      "",
+      "64. **A.** Because.",
+      "65. **B.** Because.",
+      "",
+      "### Caps", // 6
+      "",
+      "65. **C.** Because.",
+    ].join("\n");
+    expect(duplicateNumbers("docs/specs/x.md", md)).toEqual([
+      "docs/specs/x.md:8: decision 65 is numbered twice: lines 4 and 8. Renumber the later one " +
+        "and every reference to it",
+    ]);
+  });
+
+  test("a behaviour number used twice fails, across its sub-sections", () => {
+    const md = [
+      "## Behaviour",
+      "",
+      "### Recording",
+      "",
+      "1. The user starts it.",
+      "2. It stops.",
+      "",
+      "### Kept",
+      "",
+      "2. A file.",
+      "   3. an indented item is not a behaviour",
+      "3. A third.",
+    ].join("\n");
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      "x.md:10: behaviour 2 is numbered twice: lines 6 and 10. Renumber the later one and " +
+        "every reference to it",
+    ]);
+  });
+
+  test("a heading naming decisions, or a new section, starts a new list", () => {
+    const md = [
+      "## Design",
+      "",
+      "1. **detect** job.",
+      "2. **report** job.",
+      "",
+      "### Decisions",
+      "",
+      "1. **One.** Because.",
+      "2. **Two.** Because.",
+      "",
+      "## Follow-up",
+      "",
+      "### Behaviour",
+      "",
+      "1. A behaviour.",
+      "",
+      "### Decisions",
+      "",
+      "1. **Again.** Because.",
+      "",
+      "## Decisions on the open questions",
+      "",
+      "1. **Answer.** Because.",
+      "",
+      "## Behaviour",
+      "",
+      "1. Its own list.",
+    ].join("\n");
+    expect(duplicateNumbers("x.md", md)).toEqual([]);
+  });
+
+  test("a repeat whose second title is wrapped is found", () => {
+    const md = "## Design\n\n65. **A.** x\n65. **B wrapped over\n    two lines.** y\n";
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      expect.stringMatching(/^x\.md:4: decision 65 is numbered twice: lines 3 and 4\./),
+    ]);
+  });
+
+  test("a list that goes on numbering after a new heading is still one list", () => {
+    const md = [
+      "## Phase 1",
+      "",
+      "### Decisions",
+      "",
+      "5. **A.** x",
+      "6. **B.** x",
+      "",
+      "## Phase 2",
+      "",
+      "### Decisions",
+      "",
+      "6. **C.** x",
+      "",
+      "## Behaviour",
+      "",
+      "4. One.",
+      "",
+      "## Behaviour of phase 2",
+      "",
+      "4. Again.",
+    ].join("\n");
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      expect.stringMatching(/^x\.md:12: decision 6 is numbered twice: lines 6 and 12\./),
+      expect.stringMatching(/^x\.md:20: behaviour 4 is numbered twice: lines 16 and 20\./),
+    ]);
+  });
+
+  test("headings and items inside a code fence are not read", () => {
+    const md = [
+      "## Behaviour",
+      "",
+      "1. One.",
+      "",
+      "```md",
+      "## Behaviour",
+      "1. An example.",
+      "```",
+      "",
+      "1. Again.",
+    ].join("\n");
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      expect.stringMatching(/^x\.md:10: behaviour 1 is numbered twice: lines 3 and 10\./),
+    ]);
+  });
+
+  test("numbered lists outside Behaviour and decisions are not checked", () => {
+    const md = "## Tests\n\n1. a\n1. b\n\n## Delivery\n\n1. **Slice.** x\n1. **Slice.** y\n";
+    expect(duplicateNumbers("x.md", md)).toEqual([]);
+  });
+
+  test("an implemented spec is checked too", () => {
+    const md = spec("implemented", "\n## Design\n\n1. **A.** x\n1. **B.** y\n");
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      expect.stringMatching(/^x\.md:\d+: decision 1 is numbered twice/),
+    ]);
+  });
+});
+
+describe("duplicateRuleIds", () => {
+  test("a security rule id defined twice, on one page or across pages, fails", () => {
+    const pages = [
+      { file: "docs/security/12-a.md", md: "## X\n\n- M1. Must.\n- M2. Must.\n- M1. Again.\n" },
+      { file: "docs/security/12-b.md", md: "- M2. Must.\n- RA2. Must.\n" },
+      { file: "docs/security/23-c.md", md: "- RA1. Must.\n  M1 and RA2 are only cited here.\n" },
+    ];
+    expect(duplicateRuleIds(pages)).toEqual([
+      "docs/security/12-a.md:5: rule M1 is defined twice: docs/security/12-a.md:3 and " +
+        "docs/security/12-a.md:5. Give the later one the next free number and update every " +
+        "reference to it",
+      "docs/security/12-b.md:1: rule M2 is defined twice: docs/security/12-a.md:4 and " +
+        "docs/security/12-b.md:1. Give the later one the next free number and update every " +
+        "reference to it",
     ]);
   });
 });

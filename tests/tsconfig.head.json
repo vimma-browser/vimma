@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUnusedLocals": false
+  },
+  "include": [
+    "browser/head*.js",
+    "browser/head*.ts",
+    "../types/*.d.ts",
+    "../types/mochitest/*.d.ts"
+  ],
+  "exclude": []
+}

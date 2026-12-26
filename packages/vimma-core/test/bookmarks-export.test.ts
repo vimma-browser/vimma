@@ -6,15 +6,17 @@ import {
   EXPORT_HEADER,
   describeBookmarksFile,
   exportBookmarks,
-} from "../src/config/bookmarks-export.mjs";
+} from "../src/config/bookmarks-export.ts";
 import {
   MAX_BOOKMARK_DEPTH,
   parseBookmarksFile,
   planMirror,
   resolveTableFolders,
-} from "../src/config/bookmarks-file.mjs";
+} from "../src/config/bookmarks-file.ts";
 import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
+import { Store, load } from "./bookmarks-meta-fixtures.ts";
+import type { Item } from "./bookmarks-merge-fixtures.ts";
 
 type Node = {
   guid?: string;
@@ -359,9 +361,7 @@ describe("exportBookmarks and the mirror", () => {
           places: places([work]),
           workspaces: [{ name: "work", folder: work.guid as string }],
         };
-        const start = performance.now();
-        r = ok(exportBookmarks(input));
-        return performance.now() - start;
+        return () => (r = ok(exportBookmarks(input)));
       }, 19_999);
       expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       expect(r?.text).toContain('"New Tab (19999)" = "https://e.example/19998"');
@@ -478,6 +478,78 @@ describe("describeBookmarksFile", () => {
     expect(describeBookmarksFile("")).toBe("no bookmarks");
     expect(describeBookmarksFile('[bookmarks.work]\n"a" = 3\n')).toBe(
       "a file that does not read (line 2: expected a URL string, got an integer)",
+    );
+  });
+});
+
+// docs/specs/bookmarks-tags-keywords.md, Delivery step 1 (Behaviour 18).
+describe("export: keywords and tags", () => {
+  const A = "https://a.example/";
+  const tree = () =>
+    places([
+      folder(
+        "work",
+        [
+          bm("both", A),
+          folder("docs", [bm("tags", "https://t.example/")]),
+          bm("post", "https://post.example/"),
+          bm("bad", "https://bad.example/"),
+          bm("plain", "https://plain.example/"),
+          bm("run", "javascript:void(0)"),
+        ],
+        "work________",
+      ),
+    ]);
+  const store = () =>
+    new Store({
+      [A]: { keyword: "a", tags: ["z", "B"] },
+      "https://t.example/": { tags: ["x"] },
+      "https://post.example/": { keyword: "form", post: "q=%s" },
+      "https://bad.example/": { keyword: "bank.example", tags: ["ok", "a\u202eb", "c,d"] },
+      "javascript:void(0)": { keyword: "run" },
+    });
+  const workspaces = [{ name: "work", folder: "work________" }];
+
+  test("export writes a table for a bookmark with a keyword or tags, a string for the rest", () => {
+    const r = ok(exportBookmarks({ places: tree(), workspaces, meta: store().meta() }));
+    expect(r.text.split("\n").slice(4)).toEqual([
+      '"both" = { url = "https://a.example/", keyword = "a", tags = ["B", "z"] }',
+      '"docs/tags" = { url = "https://t.example/", tags = ["x"] }',
+      '"post" = "https://post.example/"',
+      '"bad" = { url = "https://bad.example/", tags = ["ok"] }',
+      '"plain" = "https://plain.example/"',
+      '"run" = { url = "javascript:void(0)", keyword = "run" }',
+      "",
+    ]);
+    // The notice counts what the file's rules refuse; a POST keyword has no place in the file.
+    expect(r.leftOut).toMatchObject({ keywords: 1, tags: 2, unholdable: 0 });
+    // The mirror's first load of the file then changes nothing in Places.
+    const first = load(r.text, {
+      places: tree() as Item,
+      store: store(),
+      workspaces,
+      bookmarklets: "user",
+    });
+    expect(first.p.metaOps).toEqual([]);
+    expect(describeBookmarksFile(r.text, { meta: true })).toBe('6 bookmarks in "work"');
+  });
+
+  test("export writes the first 100 of a bookmark's tags and counts the rest", () => {
+    const many = Array.from({ length: 130 }, (_, i) => `t${String(i).padStart(3, "0")}`);
+    const s = store();
+    s.tags.set(A, many);
+    const r = ok(exportBookmarks({ places: tree(), workspaces, meta: s.meta() }));
+    expect(r.text).toContain('"t098", "t099"] }');
+    expect(r.text).not.toContain("t100");
+    expect(r.leftOut).toMatchObject({ keywords: 1, tags: 32 });
+  });
+
+  test("with the feature off, the export is what it was", () => {
+    const r = ok(exportBookmarks({ places: tree(), workspaces }));
+    expect(r.text).not.toContain("{");
+    expect(r.leftOut).toEqual({ outside: 0, data: 0, unholdable: 0, deep: 0 });
+    expect(describeBookmarksFile('[bookmarks.w]\n"a" = { url = "https://a.example/" }')).toBe(
+      "a file that does not read (line 2: expected a URL string, got a table)",
     );
   });
 });

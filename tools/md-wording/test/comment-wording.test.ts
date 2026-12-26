@@ -114,6 +114,10 @@ describe("inScope", () => {
     ["vitest.config.mjs", true],
     ["commitlint.config.mjs", true],
     ["some.config.ts", true],
+    ["packages/vimma-core/src/panes/panes.ts", true],
+    // a mochitest written in TypeScript (ADR-029)
+    ["tests/browser/browser_vimma_control.ts", true],
+    ["tests/browser/head_vimma_control.ts", true],
     ["tools/md-wording/test/comment-wording.test.ts", false],
     ["engine/browser/base/content/browser.js", false],
     ["build.mjs", false],
@@ -125,10 +129,14 @@ describe("inScope", () => {
 describe("commentStyle", () => {
   test.each([
     ["src/browser/base/content/vimma/host/VimmaHost.sys.mjs", "slash"],
+    // a browser module written in TypeScript (docs/specs/browser-typescript.md)
+    ["src/browser/base/content/vimma/start/StartPage.sys.mts", "slash"],
     ["tools/arch-lint/arch-lint.ts", "slash"],
+    ["packages/vimma-core/src/panes/panes.ts", "slash"],
     ["tools/vimma-ctl/src/client.rs", "slash"],
     ["src/browser/themes/shared/vimma/statusbar.css", "slash"],
     ["tests/browser/browser_vimma_control.js", "slash"],
+    ["tests/browser/browser_vimma_control.ts", "slash"],
     ["tools/lane/lane.sh", "hash"],
     [".github/workflows/ci.yml", "hash"],
     ["tools/upstream/autopilot.py", "hash"],

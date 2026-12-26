@@ -1,0 +1,13 @@
+{
+  "description": "List an agent tab's elements with each link's href, which vimma_elements asks for with hrefs: true; an agent's list without them sends hrefs: false, and a list asked with neither keeps them (lean-page-reading Design 12)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 11,
+    "command": "agent-elements",
+    "args": {
+      "hrefs": true,
+      "tab": "12"
+    }
+  }
+}

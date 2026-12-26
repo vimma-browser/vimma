@@ -8,7 +8,7 @@ import {
   agentUrl,
   markdownWithoutUserinfo,
   parseAgentKeys,
-} from "../src/agent/agent-keys.mjs";
+} from "../src/agent/agent-keys.ts";
 
 /** `s` percent-encoded `times` times, as a redirect inside a redirect writes it. */
 function encoded(s: string, times: number): string {

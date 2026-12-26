@@ -8,11 +8,11 @@ import {
   closeWindowQuestion,
   lastTabRows,
   quitQuestion,
-} from "../src/workspaces/closelast.mjs";
-import { privateItem } from "../src/workspaces/privatews.mjs";
+} from "../src/workspaces/closelast.ts";
+import { privateItem } from "../src/workspaces/privatews.ts";
 
-import type { CloseLastWindow } from "../src/workspaces/closelast.mjs";
-import type { WorkspaceItem } from "../src/ui/picker.mjs";
+import type { CloseLastWindow } from "../src/workspaces/closelast.ts";
+import type { WorkspaceItem } from "../src/ui/picker.ts";
 
 /** The last normal window, with no other tabs anywhere. */
 function alone(over: Partial<CloseLastWindow> = {}): CloseLastWindow {
@@ -234,5 +234,16 @@ describe("lastTabRows (behaviour 3)", () => {
   test("in another normal window the last row closes this window", () => {
     const rows = lastTabRows(items, { closedWorkspaceId: "main", quitRow: "close this window" });
     expect(rows.at(-1)?.display).toBe("close this window");
+  });
+
+  test("a private row that was current is listed as not current", () => {
+    const priv = privateItem({ tabCount: 1, index: 5, active: true });
+    const rows = lastTabRows(items, { closedWorkspaceId: "main", quitRow: "q", privateRow: priv });
+    expect(rows.find((r) => r.workspaceId === priv.workspaceId)?.active).toBe(false);
+  });
+
+  test("the quit row is a workspace row, so the picker renders and picks it as one", () => {
+    const rows = lastTabRows(items, { closedWorkspaceId: "main", quitRow: "quit Vimma" });
+    expect(rows.at(-1)).toMatchObject({ kind: "workspace", workspaceId: CLOSE_LAST_QUIT_ID });
   });
 });

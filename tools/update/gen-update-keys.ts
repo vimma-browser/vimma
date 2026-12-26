@@ -4,7 +4,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * npm run gen-update-keys: writes packages/vimma-core/src/updates/update-keys.mjs, the keys the
+ * npm run gen-update-keys: writes packages/vimma-core/src/updates/update-keys.ts, the keys the
  * manifest check pins, from the certificates Firefox's updater embeds
  * (configs/updater/primary.der and secondary.der, which npm run import links to where
  * toolkit/mozapps/update/updater/moz-build.patch reads them). One source for both verifiers
@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { CERT_DIR } from "./cert-dir.ts";
 
 export { CERT_DIR };
-export const UPDATE_KEYS_FILE = "packages/vimma-core/src/updates/update-keys.mjs";
+export const UPDATE_KEYS_FILE = "packages/vimma-core/src/updates/update-keys.ts";
 
 type SlotKey = { slot: "primary" | "secondary"; spki: Uint8Array };
 
@@ -66,10 +66,12 @@ const HEADER = `/* This Source Code Form is subject to the terms of the Mozilla 
 // certificates Firefox's updater embeds,
 // ${CERT_DIR}/*.der. Edit those, then run it again.
 
+import type { PinnedKey } from "./updates.ts";
+
 /**
  * The public update keys this build trusts for the update manifest (docs/specs/m6a-updater.md
  * §6), each as base64 DER SubjectPublicKeyInfo with its id, the first 8 hex digits of the SPKI's
- * SHA-256. Signatures are RSASSA-PKCS1-v1_5 with SHA-384. updates.test.mjs checks each entry
+ * SHA-256. Signatures are RSASSA-PKCS1-v1_5 with SHA-384. updates.test.ts checks each entry
  * (RSA-4096, the id matches, one key per slot) and the primary's SHA-256 against the one
  * recorded in docs/runbook/ci-update-keys-and-update-host.md ("Update signing keys").
  *
@@ -79,12 +81,11 @@ const HEADER = `/* This Source Code Form is subject to the terms of the Mozilla 
  * 39), and only the primary is pinned here. Pinning the secondary is an ordinary release
  * announced by a manifest the primary signs. Until then, a lost or leaked primary cannot be
  * replaced through the update check: installs keep trusting it until they are updated by hand.
- * @type {readonly import("./updates.mjs").PinnedKey[]}
  */
 `;
 
 /**
- * The text of update-keys.mjs for these keys, formatted as prettier formats it.
+ * The text of update-keys.ts for these keys, formatted as prettier formats it.
  * @param keys from readCertificates
  */
 export async function renderUpdateKeys(keys: [SlotKey, SlotKey]): Promise<string> {
@@ -101,7 +102,7 @@ export async function renderUpdateKeys(keys: [SlotKey, SlotKey]): Promise<string
       `    spki:\n      ${chunks.map((c) => JSON.stringify(c)).join(" +\n      ")},\n  }),\n`
     );
   });
-  const text = `${HEADER}export const UPDATE_KEYS = Object.freeze([\n${entries.join("")}]);\n`;
+  const text = `${HEADER}export const UPDATE_KEYS: readonly PinnedKey[] = Object.freeze([\n${entries.join("")}]);\n`;
   const prettier = await import("prettier");
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const options = await prettier.resolveConfig(join(root, UPDATE_KEYS_FILE));

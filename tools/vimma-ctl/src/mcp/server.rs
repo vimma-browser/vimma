@@ -6,11 +6,13 @@
 //! handshake, discovery, errors and `tools/call`'s dispatch.
 
 use super::args::{
-    activate_args, bookmarklet_args, console_args, elements_args, fill_args, hover_args, keys_args,
-    only, open_args, read_args, screenshot_args, tab_arg,
+    activate_args, api_call_args, api_find_args, api_propose_args, api_record_args,
+    bookmarklet_args, console_args, elements_args, fill_args, hover_args, inspect_args, keys_args,
+    only, open_args, plan_args, press_args, read_args, screenshot_args, tab_arg, wait_args,
 };
+use super::batch::Batch;
 use super::instructions::INSTRUCTIONS;
-use super::render::{finish, tool_error};
+use super::render::{finish, refused_own_args, tool_error};
 use super::tool_list::tools;
 use super::types::{Action, Call, ClientLabel, Era, ToolCall};
 use super::{
@@ -263,7 +265,7 @@ pub fn clean_label(text: &str, max: usize) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
-/// vimma-core's `unprintable` (control.mjs), the same set: C0, DEL, C1, Unicode's whole
+/// vimma-core's `unprintable` (control.ts), the same set: C0, DEL, C1, Unicode's whole
 /// `Bidi_Control` set (the Arabic letter mark among them), the line and paragraph separators and
 /// the deprecated format characters U+206A to U+206F. A label holding one the core refuses
 /// would make Vimma refuse the whole hello.
@@ -382,7 +384,48 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
             ));
         }
     };
-    let checked = match name.as_str() {
+    if name == "vimma_batch" {
+        return match Batch::check(id, era, arguments) {
+            Ok(batch) => Action::Batch(batch),
+            Err(why) => Action::Reply(respond(
+                id,
+                finish(
+                    era,
+                    tool_error(&refused_own_args(&why, Some("vimma_batch"))),
+                ),
+            )),
+        };
+    }
+    let Some(checked) = check_tool(name, arguments) else {
+        let shown: String = name.chars().take(100).collect();
+        return Action::Reply(error(
+            id,
+            INVALID_PARAMS,
+            &format!("Unknown tool: {shown}"),
+            None,
+        ));
+    };
+    match checked {
+        Ok(tool) => Action::Call(Call {
+            id: id.clone(),
+            era,
+            tool,
+        }),
+        Err(why) => Action::Reply(respond(
+            id,
+            finish(era, tool_error(&refused_own_args(&why, Some(name)))),
+        )),
+    }
+}
+
+/// One tool's arguments, checked: its call, why they are wrong, or `None` for a tool that does
+/// not exist. `vimma_batch` is not one of them: a batch's steps are checked with this.
+pub(super) fn check_tool(
+    name: &str,
+    arguments: &BTreeMap<String, Value>,
+) -> Option<Result<ToolCall, String>> {
+    Some(match name {
+        "vimma_plan" => plan_args(arguments),
         "vimma_tabs" => only(arguments, &[]).map(|()| ToolCall::Tabs),
         "vimma_read_page" => read_args(arguments),
         "vimma_open" => open_args(arguments),
@@ -400,30 +443,15 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
         "vimma_console" => console_args(arguments),
         "vimma_bookmarklet" => bookmarklet_args(arguments),
         "vimma_hover" => hover_args(arguments),
-        _ => {
-            let shown: String = name.chars().take(100).collect();
-            return Action::Reply(error(
-                id,
-                INVALID_PARAMS,
-                &format!("Unknown tool: {shown}"),
-                None,
-            ));
-        }
-    };
-    match checked {
-        Ok(tool) => Action::Call(Call {
-            id: id.clone(),
-            era,
-            tool,
-        }),
-        Err(why) => Action::Reply(respond(
-            id,
-            finish(
-                era,
-                tool_error(&format!("Invalid arguments for {name}: {why}.")),
-            ),
-        )),
-    }
+        "vimma_wait" => wait_args(arguments),
+        "vimma_inspect" => inspect_args(arguments),
+        "vimma_press" => press_args(arguments),
+        "vimma_api_find" => api_find_args(arguments),
+        "vimma_api_call" => api_call_args(arguments),
+        "vimma_api_propose" => api_propose_args(arguments),
+        "vimma_api_record" => api_record_args(arguments),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -646,7 +674,7 @@ mod tests {
         );
         assert_eq!(clean_label(&"é".repeat(80), 64), Some("é".repeat(64)));
         assert_eq!(clean_label("\u{1}\u{2}", 64), None);
-        // The rest of control.mjs's set: the Arabic letter mark (Bidi_Control), the separators
+        // The rest of control.ts's set: the Arabic letter mark (Bidi_Control), the separators
         // and the deprecated format characters, else Vimma refuses the whole hello.
         assert_eq!(
             clean_label("a\u{61c}b\u{2028}c\u{2029}d\u{206a}e\u{206f}f", 64),

@@ -344,7 +344,9 @@ function refreshedLines(prefs: PrefRefresh | null | undefined) {
 
 export function testsLine(tests: string, c: Context) {
   if (tests === "success") return "passed (`tests/browser/` and `tests/e2e/`)";
-  if (tests === "failure") return "**failed**: see the run's `mochitest (artifact build)` job";
+  if (tests === "failure") {
+    return "**failed**: see the run's Linux shard and `e2e scenarios (artifact build, Linux)` jobs";
+  }
   if (tests === "cancelled") return "**cancelled** (timeout?): see the run";
   if (c.patchResult !== "ok") return "not run: the patches must apply first";
   if (c.artifacts === "no") {

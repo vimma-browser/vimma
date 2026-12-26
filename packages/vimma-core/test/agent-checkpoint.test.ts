@@ -1,7 +1,7 @@
 // docs/specs/mcp-checkpoints.md: what makes a step a payment step (C5, C6), the total a payment
 // question quotes (C7), and the fields a form's question lists (Behaviour 4), in core.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   PAY_PHRASES,
   TOTAL_COLUMNS,
@@ -15,9 +15,9 @@ import {
   parsePayInfo,
   parseSentFields,
   statedTotal,
-} from "../src/agent/agent-checkpoint.mjs";
-import { textWidth } from "../src/text/textwidth.mjs";
-import type { SentField, SentFields } from "../src/agent/agent-checkpoint.mjs";
+} from "../src/agent/agent-checkpoint.ts";
+import { textWidth } from "../src/text/textwidth.ts";
+import type { SentField, SentFields } from "../src/agent/agent-checkpoint.ts";
 
 describe("a payment step (C5, C6)", () => {
   test("card fields alone, and a pay phrase alone, make a payment step; neither makes none", () => {
@@ -67,6 +67,84 @@ describe("a payment step (C5, C6)", () => {
     expect(hasPayPhrase("Ostoskori: vahvista tilaus →")).toBe(true);
   });
 
+  test("a phrase is read through invisible characters", () => {
+    expect(hasPayPhrase("Pl\u200Bace or\u00ADder")).toBe(true);
+    expect(hasPayPhrase("Pa\u2060y\uFEFF now")).toBe(true);
+    expect(hasPayPhrase("\u202EComplete check\u200Dout")).toBe(true);
+    // An invisible character between two words parts them too.
+    expect(hasPayPhrase("Pay\u200Bnow")).toBe(true);
+    expect(hasPayPhrase("Confirm\u2060order")).toBe(true);
+    expect(hasPayPhrase("Pay\u0001now")).toBe(true);
+    // A byte order mark is white space to a regular expression, and is read without it too.
+    expect(hasPayPhrase("Place or\uFEFFder")).toBe(true);
+    expect(hasPayPhrase("Confirm pur\uFEFFchase")).toBe(true);
+    expect(hasPayPhrase("Pla\u0001ce order")).toBe(true);
+    expect(hasPayPhrase("Paynow")).toBe(false);
+  });
+
+  test("a phrase is matched in both case folds", () => {
+    for (const text of ["submıt order", "SUBMİT ORDER", "confırm purchase"]) {
+      expect(hasPayPhrase(text), text).toBe(true);
+    }
+    expect(hasPayPhrase("submıt a review")).toBe(false);
+  });
+
+  // mcp-form-count FC2: more of a purchase's last step's words, in the same languages; a
+  // button that only leads to a checkout stays out.
+  test("the words of a purchase's last step are pay phrases", () => {
+    for (const text of [
+      "Confirm and pay",
+      "Order and pay",
+      "Place my order",
+      "Purchase now",
+      "Complete checkout",
+      "Maksa nyt",
+      "Tilaa ja maksa",
+      "Vahvista ostos",
+      "Slutför beställning",
+      "Slutför beställningen",
+      "Lägg beställning",
+      "Skicka beställning",
+      "Bekräfta köpet",
+      "Bekräfta beställningen",
+      "Lägg beställningen",
+      "Skicka beställningen",
+      "Bestellung abschicken",
+      "Bestellung absenden",
+      "BESTELLUNG ABSCHICKEN",
+      "Kauf bestätigen",
+      "Zahlung bestätigen",
+      "Confirmer le paiement",
+      "Commande avec obligation de paiement",
+      "Confirmar compra",
+      "Confirmar pago",
+      "Pedido con obligación de pago",
+    ]) {
+      expect(hasPayPhrase(text), text).toBe(true);
+    }
+  });
+
+  test("a button that only leads to a checkout is not a pay phrase", () => {
+    for (const text of [
+      "Checkout",
+      "Proceed to checkout",
+      "Go to checkout",
+      "Siirry kassalle",
+      "Siirry maksamaan",
+      "Till kassan",
+      "Gå till kassan",
+      "Zur Kasse",
+      "Passer la commande",
+      "Finalizar pedido",
+      "Continue",
+      "Confirm",
+      "Purchase history",
+      "Bestellungen",
+    ]) {
+      expect(hasPayPhrase(text), text).toBe(false);
+    }
+  });
+
   test("a phrase inside another word is not one", () => {
     for (const text of [
       "Payment details",
@@ -95,18 +173,18 @@ describe("a payment step (C5, C6)", () => {
     for (const p of PAY_PHRASES) expect(p, p).toBe(p.normalize("NFKC").toLowerCase().trim());
   });
 
-  test("property: a phrase of the list, with any text around it apart by a space, matches", () => {
+  test("property: a phrase of the list, with any text around it apart by a space, matches", async () => {
     const word = fc.stringMatching(/^[a-zA-Z0-9äöå ,.!?-]{0,12}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...PAY_PHRASES), word, word, (phrase, a, b) =>
         hasPayPhrase(`${a} ${phrase.toUpperCase()} ${b}`),
       ),
     );
   });
 
-  test("property: a phrase with a letter glued to either end does not match by itself", () => {
+  test("property: a phrase with a letter glued to either end does not match by itself", async () => {
     const single = PAY_PHRASES.filter((p) => !p.includes(" "));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...single), fc.constantFrom("x", "q", "z"), (phrase, c) => {
         const glued = `${c}${phrase}${c}`;
         // Unless the glued word is itself on the list (none is).

@@ -1,7 +1,12 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
-import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import * as fc from "fast-check";
+import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+// Imported here, not inside a test: a module first loaded inside a test gives Stryker per-test
+// coverage of its module-level code, and those mutants then run (and survive) instead of being
+// ignored as static.
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
 import { budget } from "./budget.ts";
 
 describe("actions", () => {
@@ -125,9 +130,38 @@ describe("actions", () => {
       expect(node?.action?.id, mode).toBe("workspace.private");
     }
   });
+
+  test("temporary_pane: prefix+t, in every mode (temporary-containers decision 14, since changed)", () => {
+    const km = compileKeymap();
+    expect(getAction("temporary_pane")).toMatchObject({
+      id: "workspace.temporary_pane",
+      group: "Workspaces",
+    });
+    expect(km.bindingsFor("temporary_pane")).toEqual(["prefix+t"]);
+    for (const mode of ["normal", "insert", "visual", "panel", "help"] as const) {
+      const node = km.trie(mode).children.get("ctrl+b")?.children.get("t");
+      expect(node?.action?.id, mode).toBe("workspace.temporary_pane");
+    }
+  });
+
+  test("temporary_tab: still an action, with no default key (:tmp runs it)", () => {
+    const km = compileKeymap();
+    expect(getAction("temporary_tab")).toMatchObject({
+      id: "workspace.temporary_tab",
+      group: "Workspaces",
+    });
+    expect(km.bindingsFor("temporary_tab")).toEqual([]);
+  });
+
+  // docs/specs/tutor.md behaviour 2 and decision 3: an action a user can bind, with no default key.
+  test("tutor: app.tutor in Browser, with no default key on either platform", () => {
+    expect(getAction("tutor")).toMatchObject({ id: "app.tutor", group: "Browser" });
+    expect(compileKeymap().bindingsFor("tutor")).toEqual([]);
+    expect(compileKeymap({}, { mac: true }).bindingsFor("tutor")).toEqual([]);
+  });
 });
 
-// The "did you mean" suggestion for config keys and values (config.mjs, routes.mjs, cmdline.mjs).
+// The "did you mean" suggestion for config keys and values (config.ts, routes.ts, cmdline.ts).
 describe("closest", () => {
   /** Plain Levenshtein distance, the reference closest() must agree with. */
   function distance(a: string, b: string) {
@@ -162,9 +196,9 @@ describe("closest", () => {
     expect(closest("x", [])).toBeUndefined();
   });
 
-  test("agrees with a plain edit-distance search, for any text and pool", () => {
+  test("agrees with a plain edit-distance search, for any text and pool", async () => {
     const word = fc.string({ unit: fc.constantFrom("a", "b", "c", "-", "é"), maxLength: 12 });
-    fc.assert(
+    await fc.assert(
       fc.property(word, fc.array(word, { maxLength: 8 }), (text, pool) => {
         expect(closest(text, pool)).toBe(reference(text, pool));
       }),
@@ -185,9 +219,7 @@ describe("closest", () => {
 
 // docs/specs/toolbar-toggle.md, decision 1.
 describe("toolbar toggle", () => {
-  test("ctrl+b u runs toggle_toolbar (toolbar.toggle) through the dispatcher", async () => {
-    const { createDispatcher } = await import("../src/keys/dispatcher.mjs");
-    const { parseKey } = await import("../src/keys/keys.mjs");
+  test("ctrl+b u runs toggle_toolbar (toolbar.toggle) through the dispatcher", () => {
     expect(getAction("toggle_toolbar")).toMatchObject({
       id: "toolbar.toggle",
       group: "Navigation",
@@ -347,5 +379,29 @@ describe("the split actions (docs/specs/multiple-splits.md decision 13, Delivery
     expect(keymap.bindingsFor("split_picker")).toEqual(["prefix+shift+s"]);
     expect(keymap.bindingsFor("next_split")).toEqual(["]s"]);
     expect(keymap.bindingsFor("previous_split")).toEqual(["[s"]);
+  });
+});
+
+// docs/specs/keyboard-logins.md behaviours 1 and 11: the login key has its default keys from
+// Delivery part 9 (defaults.test.ts); the command picker has none.
+describe("keyboard logins' actions (docs/specs/keyboard-logins.md)", () => {
+  test("login_fill is login.fill in Page, and addon_commands is addons.commands in Add-ons", () => {
+    expect(getAction("login_fill")).toMatchObject({
+      id: "login.fill",
+      group: "Page",
+      description: "Fill the login form from your password manager (:login)",
+    });
+    expect(getAction("addon_commands")).toMatchObject({
+      id: "addons.commands",
+      group: "Add-ons",
+      description: "Picker of every add-on's commands (:addoncommands)",
+    });
+    expect(resolveActionName("login.fill")?.name).toBe("login_fill");
+    expect(resolveActionName("addons.commands")?.name).toBe("addon_commands");
+  });
+
+  test("addon_commands has no default key, and addons.run is no named action", () => {
+    expect(compileKeymap().bindingsFor("addon_commands")).toEqual([]);
+    expect(ACTIONS.some((a) => a.id === "addons.run")).toBe(false);
   });
 });

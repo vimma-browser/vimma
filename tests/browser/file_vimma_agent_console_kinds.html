@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Console agent kinds fixture</title>
+  </head>
+  <body>
+    <h1>Console agent kinds fixture</h1>
+    <script>
+      // One failed request of each kind, one after the other. Added by script, so that the HTML
+      // parser's speculative preload does not request them too.
+      const add = (tag, attrs) =>
+        new Promise((done) => {
+          const el = document.createElement(tag);
+          el.onerror = el.onload = done;
+          Object.assign(el, attrs);
+          document.body.append(el);
+        });
+      const xhr = (url) =>
+        new Promise((done) => {
+          const x = new XMLHttpRequest();
+          x.onloadend = done;
+          x.open("GET", url);
+          x.send();
+        });
+      (async () => {
+        await add("img", { src: "file_vimma_agent_console_missing.png" });
+        await add("link", { rel: "stylesheet", href: "file_vimma_agent_console_missing.css" });
+        await add("script", { src: "file_vimma_agent_console_missing.js" });
+        await xhr("file_vimma_agent_console_missing.xml");
+        // A request the page makes twice fails twice.
+        await fetch("file_vimma_agent_console_twice.json", { cache: "no-store" });
+        await fetch("file_vimma_agent_console_twice.json", { cache: "no-store" });
+        await add("script", { src: "file_vimma_agent_console_twice.js" });
+        await add("script", { src: "file_vimma_agent_console_twice.js" });
+        await add("img", { src: "file_vimma_agent_console_twice.png" });
+        await add("img", { src: "file_vimma_agent_console_twice.png" });
+        await xhr("file_vimma_agent_console_last.xml");
+      })();
+    </script>
+  </body>
+</html>

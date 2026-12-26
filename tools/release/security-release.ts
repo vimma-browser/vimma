@@ -143,9 +143,12 @@ export function decide(input: Input): Decision {
 }
 
 /**
- * The required checks a draft's run reports as skipped successes (e2e.yml, semgrep.yml; issue
- * #443). CodeQL's are left out: its draft run uploads no analysis, which the ruleset's code
- * scanning rule holds the merge on by itself.
+ * The slow required checks a draft's run skips (e2e.yml, semgrep.yml; issue #443). Semgrep's
+ * reports a skipped success; since issue #2005 the mochitest check runs on a draft and fails,
+ * which is not a skip, so only Semgrep's is waited for in practice, and the draft's mochitest
+ * failure holds the merge until the ready run's Linux suites end. CodeQL's are left out: its
+ * draft run uploads no analysis, which the ruleset's code scanning rule holds the merge on by
+ * itself.
  */
 export const SLOW_CHECKS = [
   "mochitest (artifact build)",

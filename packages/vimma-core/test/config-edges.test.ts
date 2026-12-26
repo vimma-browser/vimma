@@ -1,4 +1,4 @@
-// config.mjs at the edges its other tests leave open (#1119, mutation testing): the exact text of
+// config.ts at the edges its other tests leave open (#1119, mutation testing): the exact text of
 // each validation message, the schema-1 gate reported once, values at their limits, the keymap
 // error's action names as the user wrote them, `[updates] check` read from any file, and the
 // edits :route add and the agent setup make to config.toml, byte for byte.
@@ -9,7 +9,7 @@ import {
   mergeWithDefaults,
   parseConfig,
   rawUpdatesCheck,
-} from "../src/config/config.mjs";
+} from "../src/config/config.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
@@ -197,6 +197,91 @@ describe("rawUpdatesCheck", () => {
       rawUpdatesCheck(cfg("[ui]", "x = 9223372036854775807", "[updates]", "check = false")),
     ).toBe(false);
   });
+
+  // docs/specs/whats-new.md decisions 11 and 17: `release_notes`, and `whats_new` as its older
+  // name, are keys of [updates], so a file that sets only them, as booleans, says nothing about
+  // `check`; a near miss of either, or one that is not a boolean (it may hold a `check`), may
+  // still mean `check = false`.
+  test("a boolean release_notes or whats_new alone says nothing about check", () => {
+    const table: [string, boolean | "missing" | null][] = [
+      [cfg("[updates]", "release_notes = false"), "missing"],
+      [cfg("[updates]", "release_notes = true"), "missing"],
+      [cfg("[updates]", "release_notes = false", "check = false"), false],
+      [cfg("[updates]", "release_notes = 1"), null],
+      [cfg("[updates.release_notes]", "check = false"), null],
+      [cfg("[updates]", "release_notes = { check = false }"), null],
+      [cfg("[updates]", "release_notes = [{ check = false }]"), null],
+      [cfg("[updates]", "release_notes = false", "chekc = false"), null],
+      [cfg("[updates]", "release_note = false"), null],
+      [cfg("[updates]", "whats_new = false"), "missing"],
+      [cfg("[updates]", "whats_new = false", "release_notes = true"), "missing"],
+      [cfg("[updates]", "whats_new = false", "check = false"), false],
+      [cfg("[updates]", "whats_new = 1"), null],
+      [cfg("[updates.whats_new]", "check = false"), null],
+      [cfg("[updates]", "whats_new = { check = false }"), null],
+      [cfg("[updates]", "whats_new = [{ check = false }]"), null],
+      [cfg("[updates]", "whats_new = false", "chekc = false"), null],
+      [cfg("[updates]", "whats_nwe = false"), null],
+    ];
+    for (const [text, expected] of table) expect(rawUpdatesCheck(text), text).toBe(expected);
+  });
+});
+
+describe("[updates] release_notes (docs/specs/whats-new.md, decision 17)", () => {
+  test("defaults to true, and false turns the message off", () => {
+    expect(mergeWithDefaults({}).updates.releaseNotes).toBe(true);
+    const r = parseConfig(cfg("[updates]", "release_notes = false"));
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.config?.updates).toEqual({ check: true, releaseNotes: false });
+  });
+
+  test("is a boolean", () => {
+    expect(problems(cfg("[updates]", "release_notes = 1"))).toEqual([
+      [3, "updates.release_notes", "expected a boolean, got an integer"],
+    ]);
+  });
+
+  test("whats_new, the older name, loads with a warning that names release_notes", () => {
+    for (const v of [false, true]) {
+      const r = parseConfig(cfg("[updates]", `whats_new = ${v}`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.updates).toEqual({ check: true, releaseNotes: v });
+      expect(r.warnings.map((w) => [w.line, w.path, w.message])).toEqual([
+        [
+          3,
+          "updates.whats_new",
+          '"whats_new" is the older name of "release_notes" and still works; rename it to release_notes',
+        ],
+      ]);
+    }
+  });
+
+  test("release_notes decides when both are set", () => {
+    const both = (a: boolean, b: boolean) =>
+      parseConfig(cfg("[updates]", `whats_new = ${a}`, `release_notes = ${b}`)).config?.updates
+        .releaseNotes;
+    expect(both(false, true)).toBe(true);
+    expect(both(true, false)).toBe(false);
+    expect(
+      parseConfig(cfg("[updates]", "release_notes = true", "whats_new = false")).config?.updates
+        .releaseNotes,
+    ).toBe(true);
+  });
+
+  test("a whats_new that is not a boolean is an error, as before", () => {
+    expect(problems(cfg("[updates]", "whats_new = 1"))).toEqual([
+      [3, "updates.whats_new", "expected a boolean, got an integer"],
+    ]);
+    expect(problems(cfg("[updates]", 'whats_new = "no"'))).toEqual([
+      [3, "updates.whats_new", "expected a boolean, got a string"],
+    ]);
+  });
+
+  test("a near miss of either name is still an unknown key that fails the file", () => {
+    expect(parseConfig(cfg("[updates]", "release_note = false")).config).toBeNull();
+    expect(parseConfig(cfg("[updates]", "whats_nwe = false")).config).toBeNull();
+  });
 });
 
 describe("appendRouteText", () => {
@@ -276,14 +361,12 @@ describe("addAgentProviderText", () => {
   });
 
   test("checks the file before and after with the platform's keymap", () => {
-    // alt+d is focus_urlbar on Linux only; meta+l is focus_urlbar on macOS only.
-    const altD = cfg("[keys]", 'reload = ["alt+d"]');
-    const metaL = cfg("[keys]", 'reload = ["meta+l"]');
+    // ctrl+h deletes a character in a text field on Linux only, so it cannot be the prefix there;
+    // macOS's fields already take it as backspace.
+    const ctrlH = cfg("[keys]", 'prefix = "ctrl+h"');
     const opts = { makeDefault: false };
-    expect(addAgentProviderText(altD, local, opts)).toHaveProperty("error");
-    expect(addAgentProviderText(altD, local, { ...opts, mac: true })).toHaveProperty("text");
-    expect(addAgentProviderText(metaL, local, opts)).toHaveProperty("text");
-    expect(addAgentProviderText(metaL, local, { ...opts, mac: true })).toHaveProperty("error");
+    expect(addAgentProviderText(ctrlH, local, opts)).toHaveProperty("error");
+    expect(addAgentProviderText(ctrlH, local, { ...opts, mac: true })).toHaveProperty("text");
   });
 
   test("[agent] goes before the first providers header, not a comment that names one", () => {

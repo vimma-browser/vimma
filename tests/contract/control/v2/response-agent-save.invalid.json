@@ -1,0 +1,18 @@
+{
+  "description": "A save's result never carries the file's text (agent-export behaviour 11)",
+  "kind": "response",
+  "command": "agent-save",
+  "message": {
+    "type": "response",
+    "id": 31,
+    "ok": true,
+    "result": {
+      "saved": "prices.csv",
+      "rows": 1,
+      "lines": 2,
+      "bytes": 31,
+      "dir": "~/Downloads/vimma-agent",
+      "text": "item,price\r\noat drink,1.39\r\n"
+    }
+  }
+}

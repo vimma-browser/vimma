@@ -1,0 +1,14 @@
+{
+  "description": "The new tab and why its page was not read, in fixed words: the user did not allow the read (lean-page-reading Design 13)",
+  "kind": "response",
+  "command": "agent-open",
+  "message": {
+    "type": "response",
+    "id": 3,
+    "ok": true,
+    "result": {
+      "tab": "13",
+      "unread": "denied"
+    }
+  }
+}

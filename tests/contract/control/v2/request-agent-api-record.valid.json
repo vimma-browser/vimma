@@ -1,0 +1,14 @@
+{
+  "description": "An agent asks the user to record the site of one of its tabs under a name (recorded-apis behaviour 46)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 41,
+    "command": "agent-api-record",
+    "args": {
+      "action": "start",
+      "name": "shop",
+      "tab": "12"
+    }
+  }
+}

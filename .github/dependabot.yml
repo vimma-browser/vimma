@@ -40,6 +40,7 @@ updates:
         patterns:
           - "@zen-browser/surfer"
           - "ajv"
+          - "amaro"
       npm-minor-patch:
         update-types: [minor, patch]
 

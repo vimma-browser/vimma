@@ -67,7 +67,8 @@ runs on `schedule` and `workflow_dispatch` only, never on a pull request.
   the checker and its tests as well as the snapshots, so the review of that pull request is the
   control; what such a change could reach is the job below. Only pages whose licence allows a copy are recorded
   (`--record` refuses any other id), and a new or changed snapshot is reviewed in its pull
-  request like code. The step runs in the mochitest job (`contents: read`, no secret); its report
+  request like code. The step runs in the job `e2e scenarios (artifact build, Linux)` (`contents:
+read`, no secret); its report
   and screenshots, which show only committed snapshots, are uploaded as an artifact when it
   fails, and nothing from it reaches an issue.
   [`rejects scripts and every element that loads or embeds something`](../../tools/sites/test/snapshot.test.ts),

@@ -1,0 +1,14 @@
+{
+  "description": "A widening the user tried: the service's name, wider for this agent alone, and its operations (agent-apis behaviour 55)",
+  "kind": "response",
+  "command": "agent-api-propose",
+  "message": {
+    "type": "response",
+    "id": 27,
+    "ok": true,
+    "result": {
+      "widened": "petstore",
+      "operations": 21
+    }
+  }
+}

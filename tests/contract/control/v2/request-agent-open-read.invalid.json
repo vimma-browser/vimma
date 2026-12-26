@@ -1,0 +1,13 @@
+{
+  "description": "read is true or false, never a number",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 3,
+    "command": "agent-open",
+    "args": {
+      "url": "https://example.com/basket",
+      "read": 1
+    }
+  }
+}

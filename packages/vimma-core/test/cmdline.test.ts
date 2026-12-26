@@ -14,9 +14,10 @@ import {
   parseSettingsCommand,
   cmdlineArrow,
   noTabText,
-} from "../src/keys/cmdline.mjs";
-import { ACTIONS, getAction } from "../src/keys/actions.mjs";
-import type { History } from "../src/keys/cmdline.mjs";
+  parseTabMove,
+} from "../src/keys/cmdline.ts";
+import { ACTIONS, getAction } from "../src/keys/actions.ts";
+import type { History } from "../src/keys/cmdline.ts";
 
 /** The error a command line gives; throws when it gives none. */
 const errorOf = (text: string, options?: Parameters<typeof parseCommandLine>[1]) => {
@@ -78,6 +79,24 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":priv", run("private", "workspace.private")],
     [":private close", run("private", "workspace.private", { text: "close" })],
     [":private_workspace", run("private_workspace", "workspace.private")],
+    // docs/specs/temporary-containers.md behaviour 1: a new tab in a new temporary container.
+    [":tmp", run("tmp", "workspace.temporary_tab")],
+    [":temporary", run("tmp", "workspace.temporary_tab")],
+    [":tmp example.com", run("tmp", "workspace.temporary_tab", { text: "example.com" })],
+    [":temporary cats", run("tmp", "workspace.temporary_tab", { text: "cats" })],
+    [":temporary_tab", run("temporary_tab", "workspace.temporary_tab")],
+    // Behaviour 2: the host reads these words as a split with a temporary pane.
+    [":tmp vsplit", run("tmp", "workspace.temporary_tab", { text: "vsplit" })],
+    [":tmp vs", run("tmp", "workspace.temporary_tab", { text: "vs" })],
+    [":tmp split", run("tmp", "workspace.temporary_tab", { text: "split" })],
+    // Decision 14 (since changed): a pane along the longer side, as ctrl+b t opens.
+    [":tmp pane", run("tmp", "workspace.temporary_tab", { text: "pane" })],
+    [":temporary_pane", run("temporary_pane", "workspace.temporary_pane")],
+    // docs/specs/agent-apis.md behaviour 26: the services, or one description downloaded again.
+    [":api", run("api", "api.command")],
+    [":api refresh petstore", run("api", "api.command", { text: "refresh petstore" })],
+    [":api_command", run("api_command", "api.command")],
+    [":temporary sp", run("tmp", "workspace.temporary_tab", { text: "sp" })],
     [":ls", run("ls", "goto.picker")],
     // docs/specs/tab-search.md decision 2: tab search, with the text as its query.
     [":tabsearch", run("tabsearch", "goto.picker")],
@@ -130,7 +149,11 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":agent_prompt", run("agent_prompt", "mcp.answer")],
     [":about", run("about", "tab.new", { text: "about:vimma" })],
     [":vimma", run("about", "tab.new", { text: "about:vimma" })],
-    [":bug", run("bug", "tab.new", { text: "about:vimma#bug" })],
+    // Issue #2533: the bug form, the feature form, and the version to read or copy.
+    [":bug", run("bug", "app.report_bug")],
+    [":feature", run("feature", "app.request_feature")],
+    [":version", run("version", "app.version")],
+    [":ver", run("version", "app.version")],
     [":open example.com", run("open", "page.open", { text: "example.com" })],
     ["  :  open   example.com  ", run("open", "page.open", { text: "example.com" })],
     [":TABNEW", run("tabnew", "tab.new")],
@@ -188,6 +211,20 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
     expect(errorOf(":scroll_down 3").code).toBe("unexpected-argument");
   });
 
+  // Issue #2533: the new names take no abbreviation that ran, or was refused, before them.
+  test(":f, :b and :bu run what they did; :v stays ambiguous", () => {
+    expect(parseCommandLine(":f cmd_print")).toEqual(
+      run("firefox", "firefox.command", { text: "cmd_print" }),
+    );
+    expect(parseCommandLine(":b")).toEqual(run("tabsearch", "goto.picker"));
+    expect(parseCommandLine(":bu")).toEqual(run("bug", "app.report_bug"));
+    expect(errorOf(":v").code).toBe("ambiguous-command");
+    expect(errorOf(":fe")).toMatchObject({
+      code: "unknown-command",
+      suggestions: ["feature"],
+    });
+  });
+
   test("an ambiguous dotted id is unknown", () => {
     expect(errorOf(":tab.goto").code).toBe("unknown-command");
   });
@@ -204,6 +241,8 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
     const r = errorOf(":w");
     expect(r.code).toBe("ambiguous-command");
     expect([...r.suggestions].sort()).toEqual([
+      "wake",
+      "whatsnew",
       "workspace",
       "workspaces",
       "wsdelete",
@@ -213,6 +252,25 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
       "wsprev",
       "wsrename",
     ]);
+    // docs/specs/whats-new.md: while its feature is off, :whatsnew is no candidate.
+    const hidden = parseCommandLine(":w", { hidden: ["app.whats_new"] });
+    expect(hidden.kind === "error" && hidden.error.suggestions).not.toContain("whatsnew");
+  });
+
+  // docs/specs/tutor.md behaviours 1 and 7: `:tutor [N]`, `:tutorial` the same command, and
+  // neither while its feature is off.
+  test(":tutor and :tutorial run app.tutor with the lesson as text; hidden, neither exists", () => {
+    expect(parseCommandLine(":tutor")).toEqual(run("tutor", "app.tutor"));
+    expect(parseCommandLine(":tutor 5")).toEqual(run("tutor", "app.tutor", { text: "5" }));
+    expect(parseCommandLine(":tutorial")).toEqual(run("tutor", "app.tutor"));
+    expect(parseCommandLine(":tutorial 3")).toEqual(run("tutor", "app.tutor", { text: "3" }));
+    const words = (opts?: Parameters<typeof completeCommandLine>[1]) =>
+      completeCommandLine(":tut", opts).candidates.map((c) => c.value);
+    expect(words()).toContain("tutor");
+    const hidden = { hidden: ["app.tutor"] };
+    expect(errorOf(":tutor", hidden).code).toBe("unknown-command");
+    expect(errorOf(":tutorial 2", hidden).code).toBe("unknown-command");
+    expect(words(hidden)).not.toContain("tutor");
   });
 
   test(":tabnwe is unknown and suggests tabnew", () => {
@@ -249,7 +307,12 @@ describe("command table", () => {
   });
 
   test(":q's action says the last pane closes the tab", () => {
-    expect(getAction("close_pane")?.description).toBe("Close pane; the last pane closes the tab");
+    expect(getAction("break_pane")?.description).toBe(
+      "Take the pane out of the split (its tab stays open); the last pane closes the tab",
+    );
+    expect(COMMANDS.find((c) => c.name === "q")?.description).toBe(
+      "Take the pane out of the split (the last pane closes the tab)",
+    );
   });
 
   test("PENDING_ACTIONS are exactly the missing ones, not yet in actions.mjs", () => {
@@ -275,16 +338,17 @@ describe("completeCommandLine", () => {
 
   test("tab → tab itself, then the other tab commands, then actions", () => {
     const v = values(":tab");
-    expect(v.slice(0, 6)).toEqual([
+    expect(v.slice(0, 7)).toEqual([
       "tab",
       "tabnew",
       "tabrename",
       "tabnext",
+      "tabmove",
       "tabsearch",
       "tabline",
     ]);
     expect(completeCommandLine(":tab").word).toBe("tab");
-    expect(completeCommandLine(":tab").candidates[6]?.kind).toBe("action");
+    expect(completeCommandLine(":tab").candidates[7]?.kind).toBe("action");
   });
 
   test("a command and an action of one word that run the same action show once (#1414)", () => {
@@ -318,8 +382,9 @@ describe("completeCommandLine", () => {
   test("an empty word lists commands then actions, cut at limit", () => {
     const all = completeCommandLine(":", { limit: 1000 }).candidates;
     const commandCount = COMMANDS.reduce((n, c) => n + 1 + c.aliases.length, 0);
-    // setup, restart and settings: their command runs the action of that name (#1414).
-    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 3);
+    // setup, restart, settings (#1414), messages (#1686), tutor (docs/specs/tutor.md) and version
+    // (#2533): their command runs the action of that name.
+    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 6);
     expect(all.slice(0, commandCount).every((c) => c.kind === "command")).toBe(true);
     expect(values("")).toHaveLength(20);
     expect(values("", { limit: 3 })).toEqual(["open", "tabnew", "tabrename"]);
@@ -347,6 +412,16 @@ describe("completeCommandLine", () => {
     expect(values(":theme li")).toEqual(["theme light"]);
     const c = completeCommandLine(":theme sy").candidates[0];
     expect(c).toMatchObject({ label: "system", kind: "argument", description: "appearance" });
+  });
+
+  test(":tmp completes pane, vsplit and split (temporary-containers behaviour 2)", () => {
+    expect(values(":tmp ")).toEqual(["tmp pane", "tmp vsplit", "tmp split"]);
+    expect(values(":tmp pa")[0]).toBe("tmp pane");
+    expect(values(":temporary vs")).toEqual(["temporary vsplit"]);
+    const c = completeCommandLine(":tmp sp").candidates[0];
+    expect(c).toMatchObject({ label: "split", kind: "argument", description: "temporary pane" });
+    const hidden = ["workspace.temporary_tab"];
+    expect(completeCommandLine(":tmp ", { hidden }).candidates).toEqual([]);
   });
 
   test(":settings completes its panes", () => {
@@ -526,6 +601,47 @@ describe("history", () => {
     expect(Object.isFrozen(h)).toBe(true);
   });
 
+  // docs/specs/agent-apis.md behaviour 5: a token pasted after `:api token <name>` by mistake is
+  // refused, and the line is not kept for Up to bring back.
+  test("no :api token line is kept, so a token typed there never comes back", () => {
+    const h = push(
+      createHistory(),
+      "ls",
+      "api token github ghp_secret",
+      "  api   token gh x y",
+      // A token typed in place of the name: refused or not, never kept.
+      "api token GHP_Secret0123",
+      "api token 0123456789abcdef0123456789abcdef",
+      // An abbreviation or another case runs the same command.
+      "ap token abcd1234",
+      "API token x",
+      "Api   TOKEN y",
+    );
+    expect(h.entries).toEqual(["ls"]);
+    // A token that looks like a name cannot be told from one, so no :api token line is kept.
+    expect(push(createHistory(), "api token github", "api token github --forget").entries).toEqual(
+      [],
+    );
+    expect(push(createHistory(), "api", "api refresh github").entries).toEqual([
+      "api",
+      "api refresh github",
+    ]);
+  });
+
+  test("an :api token line alone or quoted is not kept; token elsewhere in a line is", () => {
+    expect(push(createHistory(), "api token", 'api " token ghp_x"').entries).toEqual([]);
+    expect(push(createHistory(), "api github token", "open token").entries).toEqual([
+      "api github token",
+      "open token",
+    ]);
+  });
+
+  test("an :api token line left out still ends browsing", () => {
+    const up = historyPrevious(push(createHistory(), "ls"), "l").history;
+    expect(up).toMatchObject({ index: 0, draft: "l" });
+    expect(pushHistory(up, "api token x")).toEqual({ ...up, index: null, draft: "" });
+  });
+
   test("a bad limit throws", () => {
     expect(() => createHistory({ limit: 0 })).toThrow(RangeError);
     expect(() => createHistory({ limit: 1.5 })).toThrow(RangeError);
@@ -683,8 +799,8 @@ describe("parseCommandLine: messages and edges", () => {
   test("an ambiguous abbreviation lists its commands", () => {
     expect(errorOf("ta")).toEqual({
       code: "ambiguous-command",
-      message: 'ambiguous command "ta": tabnew, tabrename, tabsearch, tabline',
-      suggestions: ["tabnew", "tabrename", "tabsearch", "tabline"],
+      message: 'ambiguous command "ta": tabnew, tabrename, tabmove, tabsearch, tabline',
+      suggestions: ["tabnew", "tabrename", "tabmove", "tabsearch", "tabline"],
     });
   });
 
@@ -740,6 +856,27 @@ describe("parseCommandLine: messages and edges", () => {
 });
 
 describe("parseCommandLine: hidden actions", () => {
+  test(":api does not exist while agent APIs are off (CONTRIBUTING, unfinished)", () => {
+    const hidden = ["api.command"];
+    for (const line of [":api", ":api refresh petstore", ":api_command"]) {
+      expect(errorOf(line, { hidden }).code).toBe("unknown-command");
+    }
+    expect(completeCommandLine(":ap", { hidden }).candidates.map((c) => c.value)).not.toContain(
+      "api",
+    );
+    expect(completeCommandLine(":ap").candidates.map((c) => c.value)).toContain("api");
+  });
+
+  test("a hidden action's commands do not exist (CONTRIBUTING, unfinished features)", () => {
+    const hidden = ["workspace.temporary_tab"];
+    for (const line of [":tmp", ":temporary", ":tmp example.com", ":temporary_tab"]) {
+      expect(errorOf(line, { hidden }).code).toBe("unknown-command");
+    }
+    const words = completeCommandLine(":tm", { hidden }).candidates.map((c) => c.value);
+    expect(words).not.toContain("tmp");
+    expect(completeCommandLine(":tm").candidates.map((c) => c.value)).toContain("tmp");
+  });
+
   test("a hidden action's name neither runs nor is suggested", () => {
     expect(errorOf("new_tab", { hidden: ["tab.new"] }).code).toBe("unknown-command");
     expect(errorOf("new_tabb", { hidden: ["tab.new"] }).suggestions).not.toContain("new_tab");
@@ -851,12 +988,13 @@ describe("history: edges", () => {
 
 // docs/specs/cmdline-arrow-completion.md (#1222).
 describe("Up / Down: the completion list or history", () => {
-  const at = (line: string, shown: number, selected: number | null = null, browsing = false) => ({
-    line,
-    shown,
-    selected,
-    browsing,
-  });
+  const at = (
+    line: string,
+    shown: number,
+    selected: number | null = null,
+    browsing = false,
+    atTyped = false,
+  ) => ({ line, shown, selected, browsing, atTyped });
 
   test("an empty line browses history, both ways", () => {
     expect(cmdlineArrow(at("", 0), 1)).toEqual({ kind: "history" });
@@ -882,9 +1020,9 @@ describe("Up / Down: the completion list or history", () => {
     expect(cmdlineArrow(at("tabnew", 3, null, true), -1)).toEqual({ kind: "history" });
   });
 
-  test("in the list, Down moves on and wraps from the last to the first, as Tab", () => {
+  test("in the list, Down moves on, and from the last leaves it for the typed text", () => {
     expect(cmdlineArrow(at("move_tab_right", 4, 0), 1)).toEqual({ kind: "select", index: 1 });
-    expect(cmdlineArrow(at("x", 4, 3), 1)).toEqual({ kind: "select", index: 0 });
+    expect(cmdlineArrow(at("x", 4, 3), 1)).toEqual({ kind: "leave" });
   });
 
   test("in the list, Up moves back, and from the first leaves it for the typed text", () => {
@@ -903,9 +1041,26 @@ describe("Up / Down: the completion list or history", () => {
     expect(cmdlineArrow(at("x", 0, 0), -1)).toEqual({ kind: "history" });
   });
 
-  test("a one-row list: Down stays on it, Up leaves", () => {
-    expect(cmdlineArrow(at("tabnew", 1, 0), 1)).toEqual({ kind: "select", index: 0 });
+  test("a one-row list: Down and Up both leave it", () => {
+    expect(cmdlineArrow(at("tabnew", 1, 0), 1)).toEqual({ kind: "leave" });
     expect(cmdlineArrow(at("tabnew", 1, 0), -1)).toEqual({ kind: "leave" });
+  });
+
+  // #2355: the typed text is one stop of the cycle, as in Vim's wildmenu, so one key too many
+  // at either end is undone by the other key.
+  test("back on the typed text after leaving the list, Down goes to the first, Up to the last", () => {
+    expect(cmdlineArrow(at("bookmar", 4, null, false, true), 1)).toEqual({
+      kind: "select",
+      index: 0,
+    });
+    expect(cmdlineArrow(at("bookmar", 4, null, false, true), -1)).toEqual({
+      kind: "select",
+      index: 3,
+    });
+  });
+
+  test("the typed text stop with a list that has emptied browses history", () => {
+    expect(cmdlineArrow(at("x", 0, null, false, true), -1)).toEqual({ kind: "history" });
   });
 });
 
@@ -1045,6 +1200,7 @@ describe(":sleep, :sleep all and :sleep N", () => {
     expect(parseCommandLine(":sleep all")).toEqual(sleepRun({ id: "tab.sleep" }, "all"));
     expect(parseCommandLine(":sleep ALL")).toEqual(sleepRun({ id: "tab.sleep" }, "all"));
     expect(parseCommandLine(":sleep 4")).toEqual(sleepRun({ id: "tab.sleep", count: 4 }, "4"));
+    expect(parseCommandLine(":sleep 12")).toEqual(sleepRun({ id: "tab.sleep", count: 12 }, "12"));
     expect(parseCommandLine(":sl")).toEqual(sleepRun({ id: "tab.sleep" }));
   });
 
@@ -1065,5 +1221,222 @@ describe(":sleep, :sleep all and :sleep N", () => {
 
   test(":sleep completes all", () => {
     expect(completeCommandLine("sleep a").candidates.map((c) => c.value)).toEqual(["sleep all"]);
+  });
+});
+
+// Issue #2357: `:wake`, the counterpart of `:sleep`, with the same forms.
+describe(":wake, :wake all and :wake N", () => {
+  const wakeRun = (action: object, text?: string) => ({
+    kind: "run",
+    command: "wake",
+    action,
+    ...(text !== undefined ? { text } : {}),
+  });
+
+  test(":wake, :wake all and :wake N parse to tab.wake with their scope", () => {
+    expect(parseCommandLine(":wake")).toEqual(wakeRun({ id: "tab.wake" }));
+    expect(parseCommandLine(":wake all")).toEqual(wakeRun({ id: "tab.wake" }, "all"));
+    expect(parseCommandLine(":wake ALL")).toEqual(wakeRun({ id: "tab.wake" }, "all"));
+    expect(parseCommandLine(":wake 4")).toEqual(wakeRun({ id: "tab.wake", count: 4 }, "4"));
+    expect(parseCommandLine(":wake 12")).toEqual(wakeRun({ id: "tab.wake", count: 12 }, "12"));
+    expect(parseCommandLine(":wak")).toEqual(wakeRun({ id: "tab.wake" }));
+  });
+
+  test("wake_tabs, the action's name, runs it too, in the Tabs group", () => {
+    expect(parseCommandLine(":wake_tabs")).toEqual(run("wake_tabs", "tab.wake"));
+    expect(getAction("wake_tabs")).toMatchObject({ id: "tab.wake", group: "Tabs" });
+  });
+
+  test(":wake with any other argument is an error that names the forms", () => {
+    for (const line of [":wake 0", ":wake x", ":wake all 2", ":wake 1 2", ":wake -1"]) {
+      expect(errorOf(line)).toEqual({
+        code: "invalid-argument",
+        message: ":wake takes all or a tab number (1, 2, …)",
+        suggestions: [],
+      });
+    }
+  });
+
+  test(":wake completes all", () => {
+    expect(completeCommandLine("wake a").candidates.map((c) => c.value)).toEqual(["wake all"]);
+  });
+
+  test("the abbreviations of the workspace commands stay theirs", () => {
+    expect(parseCommandLine(":wa")).toMatchObject({ action: { id: "workspace.new" } });
+  });
+});
+
+// Issue #2356: Vim's `:tabmove`, numbered as `{N}gt` numbers the tabs.
+describe(":tabmove", () => {
+  const moveRun = (text?: string) => ({
+    kind: "run",
+    command: "tabmove",
+    action: { id: "tab.move_to" },
+    ...(text !== undefined ? { text } : {}),
+  });
+
+  test("a number, 0, $, +N, -N and nothing parse to tab.move_to with the text as typed", () => {
+    expect(parseCommandLine(":tabmove")).toEqual(moveRun());
+    for (const text of ["3", "0", "12", "$", "+2", "-1", "+0"]) {
+      expect(parseCommandLine(`:tabmove ${text}`)).toEqual(moveRun(text));
+    }
+    expect(parseCommandLine(":tabm 3")).toEqual(moveRun("3"));
+  });
+
+  test("move_tab_to, the action's name, runs it too, in the Tabs group", () => {
+    expect(parseCommandLine(":move_tab_to")).toEqual(run("move_tab_to", "tab.move_to"));
+    expect(getAction("move_tab_to")).toMatchObject({ id: "tab.move_to", group: "Tabs" });
+  });
+
+  test("anything else is an error that names the forms", () => {
+    for (const line of [
+      ":tabmove x",
+      ":tabmove 1 2",
+      ":tabmove +",
+      ":tabmove 2.5",
+      ":tabmove $1",
+    ]) {
+      expect(errorOf(line)).toEqual({
+        code: "invalid-argument",
+        message: ":tabmove takes a tab number (1, 2, …), +N, -N or $",
+        suggestions: [],
+      });
+    }
+  });
+
+  test("parseTabMove reads each form", () => {
+    expect(parseTabMove("")).toEqual({ last: true });
+    expect(parseTabMove("$")).toEqual({ last: true });
+    expect(parseTabMove("3")).toEqual({ to: 3 });
+    expect(parseTabMove("0")).toEqual({ to: 0 });
+    expect(parseTabMove("+2")).toEqual({ by: 2 });
+    expect(parseTabMove("-1")).toEqual({ by: -1 });
+    expect(parseTabMove("x")).toBeNull();
+    expect(parseTabMove("1234567")).toBeNull();
+  });
+});
+
+// docs/specs/agent-apis.md decision 62: `:api ` completes its subcommands, and the service names
+// after the ones that take one, from the words the host passes.
+describe(":api completion", () => {
+  const api = ["list", "refresh github", "remove github", "remove petstore", "restore old"];
+  test("subcommands and service names complete", () => {
+    expect(completeCommandLine("api ", { args: { api } }).candidates.map((c) => c.value)).toEqual(
+      api.map((w) => `api ${w}`),
+    );
+    expect(
+      completeCommandLine("api remove pet", { args: { api } }).candidates.map((c) => c.value),
+    ).toEqual(["api remove petstore"]);
+    expect(completeCommandLine("api rest", { args: { api } }).candidates[0]?.value).toBe(
+      "api restore old",
+    );
+  });
+
+  // Each candidate says what its subcommand does, not only that it is one.
+  test("each subcommand says what it does", () => {
+    const words = [
+      "list",
+      "add ",
+      "refresh",
+      "token ",
+      "token github --forget",
+      "set github write off",
+      "rename github ",
+      "log github",
+      "confirm github",
+      "keep github",
+      "drop github",
+      "remove github",
+      "restore old",
+      "record ",
+      "record stop",
+      "export shop",
+    ];
+    const said = Object.fromEntries(
+      completeCommandLine("api ", { args: { api: words } }).candidates.map((c) => [
+        c.label,
+        c.description,
+      ]),
+    );
+    expect(said).toEqual({
+      list: "list the services",
+      "add ": "add a service from its OpenAPI address",
+      refresh: "download every description again",
+      "token ": "enter a service's token",
+      "token github --forget": "remove a service's token",
+      "set github write off": "change a service's setting",
+      "rename github ": "rename a service",
+      "log github": "show the agents' calls to a service",
+      "confirm github": "confirm a service an agent proposed",
+      "keep github": "keep a tried service",
+      "drop github": "end a try",
+      "remove github": "remove a service, or end a try",
+      "restore old": "bring back a removed service",
+      "record ": "record the current site's own requests",
+      "record stop": "end the recording",
+      "export shop": "save a recorded service as an OpenAPI file",
+    });
+  });
+
+  test("only the whole of token <name> --forget removes a token; an unknown word is a command", () => {
+    const words = ["token github --forget now", "retoken github --forget", "record stop ", "later"];
+    const said = Object.fromEntries(
+      completeCommandLine("api ", { args: { api: words } }).candidates.map((c) => [
+        c.label,
+        c.description,
+      ]),
+    );
+    expect(said).toEqual({
+      "token github --forget now": "enter a service's token",
+      "retoken github --forget": "API command",
+      "record stop ": "end the recording",
+      later: "API command",
+    });
+  });
+});
+
+// docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, and the
+// command line's `hidden` option, which hides an unfinished feature's commands by their ids.
+describe("parseCommandLine: keyboard logins' commands", () => {
+  test(":login runs login.fill and :addoncommands runs addons.commands", () => {
+    expect(parseCommandLine(":login")).toStrictEqual(run("login", "login.fill"));
+    expect(parseCommandLine(":addoncommands")).toStrictEqual(
+      run("addoncommands", "addons.commands"),
+    );
+    expect(COMMANDS.find((c) => c.name === "login")).toMatchObject({
+      argument: "none",
+      description: "Fill the login form from your password manager",
+    });
+    expect(COMMANDS.find((c) => c.name === "addoncommands")).toMatchObject({
+      argument: "none",
+      description: "Picker of every add-on's commands",
+    });
+  });
+
+  test(":login and :addoncommands are hidden by their ids: not run, completed or suggested", () => {
+    const hidden = ["login.fill", "addons.commands"];
+    for (const line of [":login", ":login_fill", ":addoncommands", ":addon_commands"]) {
+      expect(errorOf(line, { hidden })).toMatchObject({
+        code: "unknown-command",
+        message: `not a command: "${line.slice(1)}"`,
+      });
+    }
+    const words = (line: string, options?: { hidden: string[] }) =>
+      completeCommandLine(line, options).candidates.map((c) => c.value);
+    expect(words(":logi", { hidden })).not.toContain("login");
+    expect(words(":addonc", { hidden })).not.toContain("addoncommands");
+    expect(words(":addon_c", { hidden })).not.toContain("addon_commands");
+    expect(words(":logi")).toContain("login");
+    expect(words(":addonc")).toContain("addoncommands");
+    expect(words(":addon_c")).toContain("addon_commands");
+    // A typo suggests none of them.
+    const named = /^(login|addoncommands|addon_commands)/;
+    for (const typo of [":logn", ":login_fil", ":addoncomands", ":addon_command"]) {
+      const { suggestions } = errorOf(typo, { hidden });
+      expect(suggestions.filter((w) => named.test(w))).toEqual([]);
+    }
+    expect(errorOf(":logn").suggestions).toContain("login");
+    // :addon and :addons are another action's, and stay.
+    expect(parseCommandLine(":addons", { hidden })).toStrictEqual(run("addons", "addons.picker"));
   });
 });

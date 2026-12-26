@@ -8,7 +8,7 @@ import {
   refusedScheme,
   urlRoot,
   urlUp,
-} from "../src/page/pageurl.mjs";
+} from "../src/page/pageurl.ts";
 
 // Spec: docs/specs/m1-actor-insert-scroll.md, "Follow-up: normal-mode extras" (gu, gU, p, P, gi).
 
@@ -380,5 +380,12 @@ describe("readerOriginalUrl and pageUrl (Reader View)", () => {
     expect(urlUp(pageUrl(reader("https://example.com/a/b/c.html")))).toBe(
       "https://example.com/a/b/",
     );
+  });
+});
+
+describe("readerOriginalUrl at its edges", () => {
+  test("an address that is no string is no Reader View address", () => {
+    expect(readerOriginalUrl(undefined as never)).toBeNull();
+    expect(readerOriginalUrl(42 as never)).toBeNull();
   });
 });

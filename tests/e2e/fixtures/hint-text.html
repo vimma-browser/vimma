@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- issue-1652-hint-text-filter (docs/specs/hint-text-filter.md): a documentation page with more
+     than ten targets, so that some numbers have two digits; two links that contain "set" and one
+     that alone contains "rel"; two whose text shares its first 35 characters; an icon link named by aria-label, an image link named by its alt
+     and an image link with no text. A link goes to ?to=<name>, and the title says where:
+     "hint text: <name>", so a scenario can wait on it. -->
+<meta charset="utf-8" />
+<title>hint text</title>
+<style>
+  body {
+    margin: 24px 48px;
+    font: 16px/1.6 sans-serif;
+    color: #222;
+    background: #fafafa;
+  }
+  nav,
+  footer {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+  ul {
+    padding-left: 20px;
+  }
+  footer {
+    margin-top: 32px;
+    font-size: 14px;
+  }
+</style>
+<nav>
+  <a href="?to=guide">Guide</a>
+  <a href="?to=download">Download</a>
+  <a href="?to=settings">Settings</a>
+  <input placeholder="search the docs" size="24" />
+</nav>
+<h1>Vimma documentation</h1>
+<ul>
+  <li><a href="?to=started">Getting started</a></li>
+  <li><a href="?to=reference">Settings reference</a></li>
+  <li><a href="?to=keys">Keys and modes</a></li>
+  <li><a href="?to=release">Release notes</a></li>
+  <li><a href="?to=problem">Report a problem</a></li>
+  <li><a href="?to=line">Keyboard shortcuts for the command line</a></li>
+  <li><a href="?to=palette">Keyboard shortcuts for the command palette</a></li>
+</ul>
+<footer>
+  <a href="?to=about">About</a>
+  <a href="?to=blog">Blog</a>
+  <a href="?to=contact">Contact</a>
+  <a href="?to=privacy">Privacy</a>
+  <a href="?to=terms">Terms</a>
+  <a href="?to=source">Source code</a>
+  <a href="?to=mastodon" aria-label="Mastodon"
+    ><svg width="18" height="18"><circle cx="9" cy="9" r="8" fill="#6364ff" /></svg
+  ></a>
+  <a href="?to=logo"
+    ><img
+      alt="Vimma logo"
+      width="18"
+      height="18"
+      src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Crect width='18' height='18' fill='%23333'/%3E%3C/svg%3E"
+  /></a>
+  <a href="?to=bare"
+    ><img
+      width="18"
+      height="18"
+      src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Crect width='18' height='18' fill='%23999'/%3E%3C/svg%3E"
+  /></a>
+</footer>
+<script>
+  const to = new URLSearchParams(location.search).get("to");
+  if (to) document.title = `hint text: ${to}`;
+</script>

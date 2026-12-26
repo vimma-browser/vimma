@@ -2,7 +2,7 @@
 // parent's check of a frame's list of link URLs, and what the status bar says.
 
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   LINK_URL_MAX,
   LINK_URLS_MAX,
@@ -11,8 +11,9 @@ import {
   TOO_LONG,
   isScriptUrl,
   linkYank,
-} from "../src/page/link-urls.mjs";
-import { HINT_REPLY_MAX_HREF, parseBlockReply } from "../src/page/hints.mjs";
+  parseLinkUrlsReply,
+} from "../src/page/link-urls.ts";
+import { HINT_REPLY_MAX_HREF, parseBlockReply } from "../src/page/hints.ts";
 
 const reply = (urls: unknown, scripts = 0, long = 0) => ({ urls, scripts, long });
 
@@ -120,8 +121,8 @@ describe("linkYank", () => {
     expect(linkYank(reply(urls))).toMatchObject({ notice: `yanked ${LINK_URLS_MAX} links` });
   });
 
-  test("whatever the reply, the copied text holds only parsed URLs that are not scripts", () => {
-    fc.assert(
+  test("whatever the reply, the copied text holds only parsed URLs that are not scripts", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.oneof(fc.string(), fc.webUrl()), { maxLength: 8 }), (urls) => {
         const { text } = linkYank(reply(urls));
         if (text === null) return;
@@ -159,5 +160,33 @@ describe("isScriptUrl", () => {
     expect(isScriptUrl("https://example.org/javascript:")).toBe(false);
     expect(isScriptUrl("data:text/html,<script>")).toBe(false);
     expect(isScriptUrl("not a url")).toBe(false);
+  });
+});
+
+describe("the length cap at its edges", () => {
+  test("a URL over the cap as sent is too long, though its invisible characters would go", () => {
+    const raw = `https://example.com/${"​".repeat(LINK_URL_MAX)}`;
+    expect(linkYank({ urls: [raw], scripts: 0, long: 0 })).toEqual({
+      text: null,
+      notice: TOO_LONG,
+    });
+  });
+
+  test("a URL under the cap that the parser writes longer is too long", () => {
+    // Each é is written %C3%A9: six characters for one.
+    const raw = `https://example.com/${"é".repeat(LINK_URL_MAX / 4)}`;
+    expect(raw.length).toBeLessThan(LINK_URL_MAX);
+    expect(linkYank({ urls: [raw], scripts: 0, long: 0 })).toEqual({
+      text: null,
+      notice: TOO_LONG,
+    });
+  });
+});
+
+describe("parseLinkUrlsReply", () => {
+  test("refuses a function that carries the fields: no structured-cloned reply is one", () => {
+    const fields = reply(["https://a.example/"]);
+    expect(parseLinkUrlsReply(fields)).not.toBeNull();
+    expect(parseLinkUrlsReply(Object.assign(() => {}, fields))).toBeNull();
   });
 });

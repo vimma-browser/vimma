@@ -1,9 +1,9 @@
 // docs/specs/builtin-agent.md Behaviour 8-9, 32, 34, B8, B10, B11, B17: `[agent]`, a schema-2
 // table with the providers by endpoint and model only.
 import { describe, expect, test } from "vitest";
-import { AGENT_DEFAULTS, parseConfig, reloadConfig } from "../src/config/config.mjs";
+import { AGENT_DEFAULTS, parseConfig, reloadConfig } from "../src/config/config.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

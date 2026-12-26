@@ -1,14 +1,14 @@
 // Keys added after M5 (spec m3-m4-core-prep and later): [panes], [modal] hint_chars, [sites."<host>"]
 // and the rest. Every key is valid in every file (#1379).
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { DEFAULT_HINT_CHARS } from "../src/page/hints.mjs";
-import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../src/panes/panes.mjs";
-import { MAX_SPLITS_DEFAULT } from "../src/panes/splits.mjs";
+import * as fc from "fast-check";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
+import { DEFAULT_HINT_CHARS } from "../src/page/hints.ts";
+import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../src/panes/panes.ts";
+import { MAX_SPLITS_DEFAULT } from "../src/panes/splits.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
@@ -93,8 +93,8 @@ describe("[panes] max", () => {
     ]);
   });
 
-  test("property: any integer max is accepted iff it is within 1..16", () => {
-    fc.assert(
+  test("property: any integer max is accepted iff it is within 1..16", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -100, max: 100 }), (max) => {
         const r = parseConfig(cfg("[panes]", `max = ${max}`));
         expect(r.config !== null).toBe(max >= 1 && max <= PANES_MAX_LIMIT);
@@ -219,6 +219,45 @@ describe("[panes] layout and main_size", () => {
         suggestion: "main_size",
       },
     ]);
+  });
+});
+
+// docs/specs/hint-text-filter.md, behaviour 1 and decision 16
+describe("[modal] hint_filter", () => {
+  test('defaults to "label"', () => {
+    expect(ok(cfg("")).hintFilter).toBe("label");
+  });
+
+  test.each([["label"], ["text"]])(
+    'hint_filter = "%s" is accepted; the keymap ignores the key',
+    (v) => {
+      const r = parseConfig(cfg("[modal]", `hint_filter = "${v}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.hintFilter).toBe(v);
+      expect(r.keymap).not.toBeNull();
+    },
+  );
+
+  test("any other string is an error with the nearest value", () => {
+    expect(errors(cfg("[modal]", 'hint_filter = "txt"'))).toEqual([
+      {
+        line: 3,
+        path: "modal.hint_filter",
+        message: 'must be "label" or "text"',
+        suggestion: "text",
+      },
+    ]);
+  });
+
+  test("a value that is not a string is a type error", () => {
+    expect(errors(cfg("[modal]", "hint_filter = 1"))[0]).toMatchObject({
+      path: "modal.hint_filter",
+      message: "expected a string, got an integer",
+    });
+  });
+
+  test("defaults.toml shows the key with its default", () => {
+    expect(formatDefaultsToml()).toMatch(/^hint_filter = "label"(?: +#.*)?$/m);
   });
 });
 
@@ -656,12 +695,16 @@ describe("[ui] toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      tablineMouse: false,
+      noticeMs: 1500,
     });
     expect(DEFAULT_CONFIG.ui).toEqual({
       toolbar: "hidden",
       pdf_outline: "shown",
       tabline: "auto",
       tabline_width: 14,
+      tabline_mouse: false,
+      notice_ms: 1500,
     });
     expect(formatDefaultsToml()).toMatch(/^\[ui\]\n(#.*\n)*toolbar = "hidden"(?: +#.*)?$/m);
   });
@@ -743,6 +786,8 @@ describe("[ui] bookmarks_toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      tablineMouse: false,
+      noticeMs: 1500,
     });
   });
 
@@ -790,11 +835,19 @@ describe("[mcp]", () => {
       grantMaxMinutes: 480,
       maxReadChars: 200000,
       notify: true,
-      downloadDir: "~/Downloads/vimma-agent",
+      downloadDir: "<downloads>/vimma-agent",
       downloadMaxMb: 200,
       clamavMaxAgeDays: 7,
       openPerMinute: 15,
       loadPerMinute: 60,
+      apiPerMinute: 120,
+      apiPropose: "ask",
+      saveMaxChars: 500000,
+      recordMaxMinutes: 30,
+      recordMaxRequests: 1000,
+      recordedReadsPerDay: 1000,
+      recordedWritesPerDay: 200,
+      sites: [],
     });
     expect(ok(toml()).mcp.workspace).toBe("agent");
     expect(DEFAULT_CONFIG.mcp).toEqual({
@@ -804,11 +857,22 @@ describe("[mcp]", () => {
       grant_max_minutes: 480,
       max_read_chars: 200000,
       notify: true,
-      download_dir: "~/Downloads/vimma-agent",
+      download_dir: "<downloads>/vimma-agent",
       download_max_mb: 200,
       clamav_max_age_days: 7,
       open_per_minute: 15,
       load_per_minute: 60,
+      // docs/specs/agent-apis.md decision 17 and behaviour 22.
+      api_per_minute: 120,
+      api_propose: "ask",
+      save_max_chars: 500000,
+      // docs/specs/recorded-apis.md behaviour 34.
+      record_max_minutes: 30,
+      record_max_requests: 1000,
+      recorded_reads_per_day: 1000,
+      recorded_writes_per_day: 200,
+      // docs/specs/agent-browser-parity.md P24.
+      sites: [],
     });
     const text = formatDefaultsToml();
     expect(text).toMatch(
@@ -818,11 +882,12 @@ describe("[mcp]", () => {
       /^grant_minutes = 0(?: +#.*)?\ngrant_max_minutes = 480(?: +#.*)?\nmax_read_chars = 200000(?: +#.*)?\nnotify = true(?: +#.*)?$/m,
     );
     expect(text).toMatch(
-      /^download_dir = "~\/Downloads\/vimma-agent"(?: +#.*)?\ndownload_max_mb = 200(?: +#.*)?$/m,
+      /^download_dir = "<downloads>\/vimma-agent"(?: +#.*)?\ndownload_max_mb = 200(?: +#.*)?$/m,
     );
     expect(text).toMatch(
       /^clamav_max_age_days = 7(?: +#.*)?\nopen_per_minute = 15(?: +#.*)?\nload_per_minute = 60(?: +#.*)?$/m,
     );
+    expect(text).toMatch(/^api_per_minute = 120(?: +#.*)?\napi_propose = "ask"(?: +#.*)?$/m);
   });
 
   test("every key as written; enabled only when the file sets it", () => {
@@ -841,6 +906,14 @@ describe("[mcp]", () => {
         "clamav_max_age_days = 90",
         "open_per_minute = 600",
         "load_per_minute = 1",
+        "api_per_minute = 5",
+        'api_propose = "off"',
+        "save_max_chars = 5000000",
+        "record_max_minutes = 120",
+        "record_max_requests = 10",
+        "recorded_reads_per_day = 5000",
+        "recorded_writes_per_day = 0",
+        'sites = ["shop.example"]',
       ),
     ).mcp;
     expect(mcp).toEqual({
@@ -856,6 +929,14 @@ describe("[mcp]", () => {
       clamavMaxAgeDays: 90,
       openPerMinute: 600,
       loadPerMinute: 1,
+      apiPerMinute: 5,
+      apiPropose: "off",
+      saveMaxChars: 5000000,
+      recordMaxMinutes: 120,
+      recordMaxRequests: 10,
+      recordedReadsPerDay: 5000,
+      recordedWritesPerDay: 0,
+      sites: ["shop.example"],
     });
     expect(ok(cfg("[mcp]", "enabled = false")).mcp.enabled).toBe(false);
     expect("enabled" in ok(cfg("[mcp]", "notify = true")).mcp).toBe(false);
@@ -908,8 +989,23 @@ describe("[mcp]", () => {
     expect(at('download_dir = "agent-files"')).toEqual({
       line: 3,
       path: "mcp.download_dir",
-      message: "must start with ~/ or /",
+      message: "must start with ~/, / or <downloads>/",
     });
+    // #1984: `<downloads>` names the system's downloads folder; never that folder itself.
+    expect(ok(cfg("[mcp]", 'download_dir = "<downloads>/agent"')).mcp.downloadDir).toBe(
+      "<downloads>/agent",
+    );
+    for (const dir of ["<downloads>", "<downloads>/", "<downloads>/./"]) {
+      expect(at(`download_dir = "${dir}"`)?.message, dir).toBe(
+        "must not be the Downloads folder itself",
+      );
+    }
+    expect(at('download_dir = "<downloads>/.hidden"')?.message).toBe(
+      "must not be in a hidden folder (.hidden)",
+    );
+    expect(at('download_dir = "<downloads>x/q"')?.message).toBe(
+      "must start with ~/, / or <downloads>/",
+    );
     for (const dir of ["~", "~/", "/", "/./", "~/Downloads", "~/./Downloads/", "$HOME/Downloads"]) {
       expect(at(`download_dir = "${dir}"`)?.message, dir).toMatch(
         /^must not (be your home folder|be \/|be the Downloads folder itself|start with \$)/,
@@ -994,7 +1090,7 @@ describe("[ui] tabline", () => {
     const c = ok(cfg());
     expect(c.ui.tabline).toBe("auto");
     expect(c.ui.tablineWidth).toBe(14);
-    expect(c.statusbar).toEqual({ tab: true });
+    expect(c.statusbar).toEqual({ tab: true, progress: "off" });
     expect(DEFAULT_CONFIG.ui).toMatchObject({ tabline: "auto", tabline_width: 14 });
     expect(formatDefaultsToml()).toMatch(
       /^\[ui\]\n(#.*\n|\w+ = .*\n)*tabline = "auto"(?: +#.*)?$/m,
@@ -1040,8 +1136,38 @@ describe("[ui] tabline", () => {
     ]);
   });
 
+  // docs/specs/tab-line-mouse.md behaviour 1.
+  test("[ui] tabline_mouse accepts true and false", () => {
+    expect(ok(cfg("[ui]", "tabline_mouse = true")).ui.tablineMouse).toBe(true);
+    expect(ok(cfg("[ui]", "tabline_mouse = false")).ui.tablineMouse).toBe(false);
+  });
+
+  test.each([
+    ['"on"', "a string"],
+    ["1", "an integer"],
+    ['"true"', "a string"],
+  ])("tabline_mouse = %s is an error that expects a boolean", (v, got) => {
+    expect(errors(cfg("[ui]", `tabline_mouse = ${v}`))).toEqual([
+      { line: 3, path: "ui.tabline_mouse", message: `expected a boolean, got ${got}` },
+    ]);
+  });
+
+  test("tabline_mouse left out resolves to false", () => {
+    expect(ok(cfg()).ui.tablineMouse).toBe(false);
+    expect(DEFAULT_CONFIG.ui).toMatchObject({ tabline_mouse: false });
+  });
+
+  test("the annotated config has a tabline_mouse line", () => {
+    expect(formatDefaultsToml()).toMatch(
+      /^\[ui\]\n(#.*\n|\w+ = .*\n)*tabline_mouse = false(?: +#.*)?$/m,
+    );
+  });
+
   test("[statusbar] tab is a boolean; an unknown key is an error; valid in any file", () => {
-    expect(ok(cfg("[statusbar]", "tab = false")).statusbar).toEqual({ tab: false });
+    expect(ok(cfg("[statusbar]", "tab = false")).statusbar).toEqual({
+      tab: false,
+      progress: "off",
+    });
     expect(errors(cfg("[statusbar]", 'tab = "no"'))).toEqual([
       { line: 3, path: "statusbar.tab", message: "expected a boolean, got a string" },
     ]);

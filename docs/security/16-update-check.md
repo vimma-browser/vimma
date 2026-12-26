@@ -1,4 +1,4 @@
-## 16. Update check (`updates/VimmaUpdates.sys.mjs`, `update-publish.yml`, the MAR in `release.yml` and `nightly.yml`, the release announcement)
+## 16. Update check (`updates/VimmaUpdates.sys.mts`, `update-publish.yml`, the MAR in `release.yml` and `nightly.yml`, the release announcement)
 
 Spec: [m6a-updater](../specs/m6a-updater.md) (delivery 1) and [update-notices](../specs/update-notices.md).
 Vimma fetches one signed manifest from `updates.vimma.dev` every 12 hours, at startup when a check
@@ -25,7 +25,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`no pinned key at all refuses every manifest (before the key ceremony)`](../../packages/vimma-core/test/updates.test.ts),
   [`every pinned key is an RSA-4096 SPKI whose id matches, one per slot`](../../packages/vimma-core/test/updates.test.ts),
   [`a signature made as Cloud KMS makes it (raw PKCS#1 over a SHA-384 DigestInfo) verifies`](../../packages/vimma-core/test/updates.test.ts),
-  [`refusals_show_after_three_in_a_row`](../../tests/browser/browser_vimma_update_check.js)
+  [`refusals_show_after_three_in_a_row`](../../tests/browser/browser_vimma_update_check.ts)
 - UP2. A verified manifest is **never** accepted for another channel or platform, with a serial
   older than one this profile accepted or than the running build's ID (replay), or with a serial
   more than a day ahead of the clock, and an older or equal build, or the Vimma version that is
@@ -38,54 +38,56 @@ _Pages_ and _extensions_ cannot reach it.
   [`replay: a serial below the one accepted, or below this build, is refused; equal is accepted`](../../packages/vimma-core/test/updates.test.ts),
   [`downgrade: an older or equal build is no offer, not an error`](../../packages/vimma-core/test/updates.test.ts),
   [`the Vimma version already running is no offer, whatever its build ID`](../../packages/vimma-core/test/updates.test.ts),
-  [`the_vimma_version_running_is_never_offered`](../../tests/browser/browser_vimma_update_check.js),
+  [`the_vimma_version_running_is_never_offered`](../../tests/browser/browser_vimma_update_check.ts),
   [`a packaged build ID that differs from the binary's is a problem`](../../tools/release/test/build-id.test.ts),
   [`release.yml's Linux and macOS builds fix MOZ_BUILD_DATE before they build`](../../tools/package/test/release-workflow.test.ts),
   [`a release feed older than 45 days and a nightly one older than 7 are stale`](../../packages/vimma-core/test/updates.test.ts),
-  [`replay_is_refused_and_downgrade_offers_nothing`](../../tests/browser/browser_vimma_update_check.js),
+  [`replay_is_refused_and_downgrade_offers_nothing`](../../tests/browser/browser_vimma_update_check.ts),
   [`a serial more than a day ahead of the clock is refused; up to a day is accepted`](../../packages/vimma-core/test/updates.test.ts),
-  [`a_serial_from_the_future_is_refused`](../../tests/browser/browser_vimma_update_check.js)
+  [`a_serial_from_the_future_is_refused`](../../tests/browser/browser_vimma_update_check.ts)
 - UP3. A check **never** sends cookies, a referrer, the user's languages or anything that
   identifies the install: the request is an anonymous, uncached GET with an empty
   `Accept-Language` whose URL may carry only the platform and the update channel
   (`%BUILD_TARGET%`, `%CHANNEL%`), over https (plain http only in automation), and it **never**
   follows a redirect. Its other headers are Necko's, the same for every install of a build.
-  [`newer_build_is_offered_and_the_request_is_anonymous`](../../tests/browser/browser_vimma_update_check.js),
-  [`the_url_may_name_only_platform_and_channel`](../../tests/browser/browser_vimma_update_check.js),
-  [`redirects_are_not_followed`](../../tests/browser/browser_vimma_update_check.js),
+  [`newer_build_is_offered_and_the_request_is_anonymous`](../../tests/browser/browser_vimma_update_check.ts),
+  [`the_url_may_name_only_platform_and_channel`](../../tests/browser/browser_vimma_update_check.ts),
+  [`redirects_are_not_followed`](../../tests/browser/browser_vimma_update_check.ts),
   [`ask updates.vimma.dev with the platform and channel only`](../../tools/branding/test/branding-prefs.test.ts)
 - UP4. With `[updates] check = false` or `vimma.update.enabled` = `false`, and in a build run from
   its objdir, Vimma **never** makes an update request, and shows no update message or question.
   A `config.toml` with errors **never** turns checks on past an opt-out it may state: a
   `check = false` still readable in it holds, and while `[updates] check` cannot be read
   (the file cannot be read or its TOML does not parse; `updates` is not a table; `check` is not
-  a boolean; `[updates]` has other keys but no `check`; the file has a top-level key Vimma does
-  not know, such as `[update]`; or a boolean `check` sits in another table) and only the
-  defaults stand in for the file, no check runs but `:update`, which the pref still stops. When
-  a config was in force before, an unreadable `check` keeps the setting in effect, never turning
-  checks on: checks held stay held, and checks stay on only when both the setting in effect and
-  the config in force have them on, so a readable `check = false` from an earlier file with
-  errors in the same session holds (#967). A
-  file that parses applies its `check` as a valid file would. Apart from
-  `:update`, an attempt that got no answer is **never** repeated within 10 minutes, so restarts
-  send no burst of requests.
-  [`off_by_pref_or_config_sends_nothing`](../../tests/browser/browser_vimma_update_check.js),
-  [`updates_step_says_what_the_check_sends`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`nothing_at_all_with_checks_off`](../../tests/browser/browser_vimma_update_notices.js),
+  a boolean; `[updates]` has a key other than a boolean `release_notes` or `whats_new` but no
+  `check`; the file has a top-level key Vimma does not know, such as `[update]`; or a boolean
+  `check` sits in another table) and only the defaults stand in for the file, no check runs but
+  `:update`, which the pref still stops. When a config was in force before, an unreadable
+  `check` keeps the setting in effect, never turning checks on: checks held stay held, and
+  checks stay on only when both the setting in effect and the config in force have them on, so
+  a readable `check = false` from an earlier file with errors in the same session holds (#967).
+  A file that parses applies its `check` as a valid file would. Apart from `:update`, an attempt
+  that got no answer is **never** repeated within 10 minutes, so restarts send no burst of
+  requests.
+  [`off_by_pref_or_config_sends_nothing`](../../tests/browser/browser_vimma_update_check.ts),
+  [`updates_step_says_what_the_check_sends`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`nothing_at_all_with_checks_off`](../../tests/browser/browser_vimma_update_notices.ts),
   [`checks off or a source build: never due`](../../packages/vimma-core/test/update-notices.test.ts),
   [`a failed attempt does not count as a check, but is not retried within 10 minutes`](../../packages/vimma-core/test/update-notices.test.ts),
-  [`startup_checks_when_due_and_not_when_fresh`](../../tests/browser/browser_vimma_update_notices.js),
-  [`a_source_build_checks_nothing`](../../tests/browser/browser_vimma_update_check.js),
-  [`a_config_with_errors_still_turns_checks_off`](../../tests/browser/browser_vimma_update_check.js),
+  [`startup_checks_when_due_and_not_when_fresh`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`a_source_build_checks_nothing`](../../tests/browser/browser_vimma_update_check.ts),
+  [`a_config_with_errors_still_turns_checks_off`](../../tests/browser/browser_vimma_update_check.ts),
   [`a file with errors: a readable check = false holds; else the config in force, or held`](../../packages/vimma-core/test/updates.test.ts),
   [`an unreadable check keeps the setting in effect, never a stated opt-out undone (#967)`](../../packages/vimma-core/test/updates.test.ts),
-  [`an_unreadable_check_never_undoes_an_opt_out_stated_in_a_broken_file`](../../tests/browser/browser_vimma_update_check.js),
+  [`an_unreadable_check_never_undoes_an_opt_out_stated_in_a_broken_file`](../../tests/browser/browser_vimma_update_check.ts),
   [`a file that parses but has errors checks as a valid file would (#741)`](../../packages/vimma-core/test/updates.test.ts),
   [`:update runs while checks are held, never past a stated opt-out`](../../packages/vimma-core/test/updates.test.ts),
   [`an opt-out under a misspelt or misplaced table may mean check = false`](../../packages/vimma-core/test/updates.test.ts),
-  [`an_opt_out_under_a_misspelt_table_never_turns_checks_on`](../../tests/browser/browser_vimma_update_check.js),
-  [`a_config_that_parses_with_errors_still_checks`](../../tests/browser/browser_vimma_update_check.js),
-  [`update_runs_while_checks_are_held`](../../tests/browser/browser_vimma_update_check.js)
+  [`a near miss of either name is still an unknown key that fails the file`](../../packages/vimma-core/test/config-edges.test.ts),
+  [`a boolean release_notes or whats_new alone says nothing about check`](../../packages/vimma-core/test/config-edges.test.ts),
+  [`an_opt_out_under_a_misspelt_table_never_turns_checks_on`](../../tests/browser/browser_vimma_update_check.ts),
+  [`a_config_that_parses_with_errors_still_checks`](../../tests/browser/browser_vimma_update_check.ts),
+  [`update_runs_while_checks_are_held`](../../tests/browser/browser_vimma_update_check.ts)
 - UP5. A response is read **only** up to 256 KiB, counted after decompression: a larger
   `Content-Length` is refused unread, and a longer body or a compression bomb is cancelled at the
   cap. Manifest text is parsed **only** after its signature verifies, and only in the one format
@@ -95,15 +97,15 @@ _Pages_ and _extensions_ cannot reach it.
   in the manifest; a saved result (the pref `vimma.update.last`) is checked the same way when
   read back, each of its text fields only as a string, never an array whose text would match
   (#1237).
-  [`an_oversized_or_compressed_bomb_response_is_refused`](../../tests/browser/browser_vimma_update_check.js),
+  [`an_oversized_or_compressed_bomb_response_is_refused`](../../tests/browser/browser_vimma_update_check.ts),
   [`an oversized manifest is refused before any crypto`](../../packages/vimma-core/test/updates.test.ts),
   [`anything after a self-closing <updates/> is refused: %s`](../../packages/vimma-core/test/updates-edges.test.ts),
   [`a self-closing <updates/> is an empty manifest, with only whitespace after it`](../../packages/vimma-core/test/updates-edges.test.ts),
   [`shellQuote leaves plain paths alone and quotes the rest`](../../packages/vimma-core/test/updates.test.ts),
   [`tarball: quit, download and check it, then unpack over the install's parent, quoted`](../../packages/vimma-core/test/updates.test.ts),
   [`a pinned key that is not a valid SPKI refuses, never throws`](../../packages/vimma-core/test/updates.test.ts),
-  [`a_damaged_saved_result_is_dropped_not_thrown`](../../tests/browser/browser_vimma_update_check.js),
-  [`a_saved_array_is_not_read_as_its_text`](../../tests/browser/browser_vimma_update_check.js),
+  [`a_damaged_saved_result_is_dropped_not_thrown`](../../tests/browser/browser_vimma_update_check.ts),
+  [`a_saved_array_is_not_read_as_its_text`](../../tests/browser/browser_vimma_update_check.ts),
   [`savedOffer refuses a saved %s of %j`](../../packages/vimma-core/test/updates.test.ts)
 - UP6. A package manager's install (the `.deb`, the `.rpm`, the release `PKGBUILD`, the AUR's
   `vimma-bin`) is **never** told to unpack a tarball over its install directory: every package
@@ -134,7 +136,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`homebrew: brew upgrade --cask vimma (macos-homebrew decision 8)`](../../packages/vimma-core/test/updates.test.ts),
   [`dmg: the release page and the drag, with no command (macos-homebrew decision 19)`](../../packages/vimma-core/test/updates.test.ts),
   [`a Caskroom and an /Applications path change nothing on Linux`](../../packages/vimma-core/test/updates.test.ts),
-  [`macos_installs_get_their_own_steps`](../../tests/browser/browser_vimma_update_check.js)
+  [`macos_installs_get_their_own_steps`](../../tests/browser/browser_vimma_update_check.ts)
   The Flatpak ([flatpak](../specs/flatpak.md) decision 10; marker `vimma-package=flatpak`) gets
   only `flatpak update dev.vimma.browser`, in `:update`, the security question's steps and the
   one-time message, a fixed string with no part taken from the manifest (the message adds only
@@ -145,10 +147,26 @@ _Pages_ and _extensions_ cannot reach it.
   (UP10).
   [`flatpak: flatpak update, with no download (spec flatpak, decision 10)`](../../packages/vimma-core/test/updates.test.ts),
   [`is flatpak, whose update hint is flatpak update, never the tarball's unpack`](../../tools/package/test/flatpak.test.ts),
-  [`flatpak_gets_flatpak_update`](../../tests/browser/browser_vimma_update_check.js),
+  [`flatpak_gets_flatpak_update`](../../tests/browser/browser_vimma_update_check.ts),
   [`a Flatpak names flatpak update, for an ordinary and a security release`](../../packages/vimma-core/test/update-notices.test.ts),
   [`not an AppImage install: nothing to replace`](../../packages/vimma-core/test/appimage-update.test.ts),
-  [`a_flatpak_is_told_to_run_flatpak_update`](../../tests/browser/browser_vimma_update_notices.js)
+  [`a_flatpak_is_told_to_run_flatpak_update`](../../tests/browser/browser_vimma_update_notices.ts)
+  The Nix package ([nix-package](../specs/nix-package.md) decision 7; marker `vimma-package=nix`)
+  gets fixed text and **only** `nix profile upgrade vimma`, with no download and no command or
+  text taken from the manifest, the marker or the install folder (the release page's link is the
+  verified offer's, as for every install). **Only** the marker types it, never a
+  GRE directory under `/nix/store` or a `NIX_*` variable, which every program a Nix user starts
+  inherits: a marker that is not exactly `vimma-package=nix` is a package this version does not
+  know, whose steps are words only, and a Nix install is never handed the tarball's unpack or
+  the AppImage's replacement. `:restart` stays Firefox's own, which restarts the binary already
+  running; it **never** starts a `vimma` that `PATH` or a profile's link names, so the steps say
+  to quit Vimma and start it again.
+  [`the marker vimma-package=nix gives the install type nix`](../../packages/vimma-core/test/updates.test.ts),
+  [`nix: the steps of decision 7, with no download`](../../packages/vimma-core/test/updates.test.ts),
+  [`a nix marker with an inherited $APPIMAGE: nix, not an AppImage`](../../packages/vimma-core/test/updates-edges.test.ts),
+  [`a Nix install's message points to :update, for an ordinary and a security release`](../../packages/vimma-core/test/update-notices.test.ts),
+  [`a Nix install restarts through Firefox`](../../packages/vimma-core/test/restart.test.ts),
+  [`nix_gets_its_steps`](../../tests/browser/browser_vimma_update_check.ts)
   The package from Vimma's pacman repository ([package-repositories](../specs/package-repositories.md)
   decision 18; marker `vimma-package=pacman`) gets only `sudo pacman -Syu`, or on Omarchy only
   `omarchy update`, since Omarchy's pacman hook aborts a direct `pacman -Syu`: the update check
@@ -170,7 +188,7 @@ _Pages_ and _extensions_ cannot reach it.
   (package-repositories decision 22). The test-only pref `vimma.update.testRepoRoot`, which moves these four paths
   under a test directory, is read **only** in automation (the module's `inAutomation()`,
   `Cu.isInAutomation`), as `vimma.update.installType` is.
-  [`the_update_checks_test_prefs_are_read_only_in_automation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`the_update_checks_test_prefs_are_read_only_in_automation`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`install type pacman from vimma-package=pacman`](../../packages/vimma-core/test/updates.test.ts),
   [`pacman on Omarchy: omarchy update, never pacman -Syu or the guard's bypass`](../../packages/vimma-core/test/updates.test.ts),
   [`Omarchy is told by the fixed path of its update command`](../../packages/vimma-core/test/updates.test.ts),
@@ -178,7 +196,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`a .deb with the repository set up gets apt's upgrade command`](../../packages/vimma-core/test/updates.test.ts),
   [`a .rpm with the repository set up gets dnf's and zypper's`](../../packages/vimma-core/test/updates.test.ts),
   [`without the repository, the download command and one line to the guide`](../../packages/vimma-core/test/updates.test.ts),
-  [`package_repositories_get_the_upgrade_command`](../../tests/browser/browser_vimma_update_check.js)
+  [`package_repositories_get_the_upgrade_command`](../../tests/browser/browser_vimma_update_check.ts)
 
 - UP7. A manifest is **only** signed by `update-publish.yml` run from `main`, and **only** for a
   release that is published (not a draft or a pre-release) and whose tag is on `main`, or as an
@@ -203,8 +221,14 @@ _Pages_ and _extensions_ cannot reach it.
   release.yml's cosign signature (an unsigned release gets no manifest), and is downloaded again after
   signing and checked against the signed size and SHA-512. A serial that is not newer than the
   published manifest's, a serial more than a day ahead of the clock, and an offer older than the
-  published one are refused. The urgency comes from the labels of each commit's pull request;
-  a label read that fails transiently (an HTTP 5xx, a body that is not JSON, a network error) is
+  published one are refused. The urgency comes from the labels of each commit's pull request:
+  a Firefox bump (known by its subject or its pull request's `upstream` label) whose pull request
+  has the `security` label, or any pull request with the `security-fix` label, makes the release
+  urgent, with label names matched without case; the `security` label on any other change only
+  routes it to a fresh review and **must not** make the release urgent, because a prompt to
+  restart for a release that fixes nothing teaches users to ignore it
+  [`the security label alone on a change that is not a Firefox bump is normal`](../../tools/update/test/manifest.test.ts).
+  A label read that fails transiently (an HTTP 5xx, a body that is not JSON, a network error) is
   tried four times in all, 2, 4 and 8 s apart, and a commit whose labels still cannot be read
   **must** fail the run, never count as unlabelled, so a security release is never published as
   a normal one. The responses are parsed as raw JSON in `manifest.ts`, not through jq, and their
@@ -339,7 +363,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`the checked commands run: a matching file installs, a different one stops before`](../../packages/vimma-core/test/updates.test.ts),
   [`reads each package's size and SHA-512 (the release pipeline's asset elements)`](../../packages/vimma-core/test/updates.test.ts),
   [`offerAssets keeps only well-formed entries (a saved result read back)`](../../packages/vimma-core/test/updates.test.ts),
-  [`update_command_opens_the_steps`](../../tests/browser/browser_vimma_update_check.js)
+  [`update_command_opens_the_steps`](../../tests/browser/browser_vimma_update_check.ts)
 - UP9. The security update question (`Show the update command? (y/N)`) is **never** answered by
   a key pressed before it armed: keys count only `security.dialog_enable_delay` (1,000 ms) after
   it appears or after its window comes to the front or leaves it, an earlier key starts the
@@ -348,15 +372,15 @@ _Pages_ and _extensions_ cannot reach it.
   prompt is open, in hint, copy or element mode, or in a private window; a key that arrives
   while focus is in a field or a page is in DOM full screen is **never** taken as an answer; and `y` **only** opens about:vimma's Updates section: nothing is installed or
   run. The one-time message is a notice that takes no focus and no keys.
-  [`a_security_update_asks_once_per_session`](../../tests/browser/browser_vimma_update_notices.js),
-  [`early_and_held_keys_never_answer`](../../tests/browser/browser_vimma_update_notices.js),
-  [`another_window_in_front_arms_it_again`](../../tests/browser/browser_vimma_update_notices.js),
-  [`the_question_waits_for_an_open_overlay`](../../tests/browser/browser_vimma_update_notices.js),
-  [`the_question_waits_for_copy_mode`](../../tests/browser/browser_vimma_update_notices.js),
-  [`y_shows_the_update_steps_and_esc_dismisses`](../../tests/browser/browser_vimma_update_notices.js),
-  [`the_question_waits_while_the_user_types`](../../tests/browser/browser_vimma_update_notices.js),
-  [`no_question_in_a_private_window`](../../tests/browser/browser_vimma_update_notices.js),
-  [`a_new_version_is_announced_once`](../../tests/browser/browser_vimma_update_notices.js),
+  [`a_security_update_asks_once_per_session`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`early_and_held_keys_never_answer`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`another_window_in_front_arms_it_again`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`the_question_waits_for_an_open_overlay`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`the_question_waits_for_copy_mode`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`y_shows_the_update_steps_and_esc_dismisses`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`the_question_waits_while_the_user_types`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`no_question_in_a_private_window`](../../tests/browser/browser_vimma_update_notices.ts),
+  [`a_new_version_is_announced_once`](../../tests/browser/browser_vimma_update_notices.ts),
   [`y or Y shows the steps; n, Esc, Enter and any other key dismiss`](../../packages/vimma-core/test/update-notices.test.ts)
 
 - UP10. The AppImage **only** replaces its own file (`$APPIMAGE`) with a download whose size and
@@ -382,15 +406,15 @@ _Pages_ and _extensions_ cannot reach it.
   no MAR signature the way Firefox's updater checks one, so a leaked primary key together with any
   release asset of the project (an older AppImage included) can install that asset; the replay and
   downgrade rules (UP2) compare the manifest's versions, not the file's.
-  [`a_newer_appimage_replaces_the_file`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`a_wrong_hash_leaves_the_file_alone`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`a_larger_download_than_signed_is_refused`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`an_unwritable_directory_falls_back_to_the_steps`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`another_install_type_never_touches_appimage`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`checks_off_never_downloads`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`a_saved_offer_is_installed_only_after_a_check`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`another_downloads_part_file_neither_blocks_nor_is_removed`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`a_symlinked_appimage_is_not_replaced`](../../tests/browser/browser_vimma_update_appimage.js),
+  [`a_newer_appimage_replaces_the_file`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_wrong_hash_leaves_the_file_alone`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_larger_download_than_signed_is_refused`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`an_unwritable_directory_falls_back_to_the_steps`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`another_install_type_never_touches_appimage`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`checks_off_never_downloads`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_saved_offer_is_installed_only_after_a_check`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`another_downloads_part_file_neither_blocks_nor_is_removed`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_symlinked_appimage_is_not_replaced`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`without the AppDir's own appimage marker, $APPIMAGE is never replaced`](../../packages/vimma-core/test/appimage-update.test.ts),
   [`a Vimma that does not run from $APPDIR is not the AppImage $APPIMAGE names`](../../packages/vimma-core/test/appimage-update.test.ts),
   [`a download from %s is refused outside automation`](../../packages/vimma-core/test/appimage-update.test.ts),
@@ -422,18 +446,18 @@ _Pages_ and _extensions_ cannot reach it.
   where Firefox's restart keeps it (the question and `:restart` say so first); the new process
   gets none of the old one's command-line arguments; and when Vimma runs as a systemd service
   unit, not a scope, systemd may stop the script with the unit, so nothing starts.
-  [`an_appimage_quits_and_starts_its_file_again`](../../tests/browser/browser_vimma_restart.js),
-  [`a_refused_quit_starts_nothing_and_leaves_the_session_as_it_was`](../../tests/browser/browser_vimma_restart.js),
-  [`a_cancelled_request_quits_nothing`](../../tests/browser/browser_vimma_restart.js),
-  [`a_tarball_restarts_through_firefox`](../../tests/browser/browser_vimma_restart.js),
-  [`an_appimage_whose_file_cannot_run_restarts_through_firefox`](../../tests/browser/browser_vimma_restart.js),
-  [`private_tabs_ask_before_they_close`](../../tests/browser/browser_vimma_restart.js),
-  [`a_replaced_security_update_asks_to_restart`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`a_staged_security_update_asks_to_restart`](../../tests/browser/browser_vimma_update_verify.js),
-  [`an_ordinary_replaced_update_asks_nothing`](../../tests/browser/browser_vimma_update_appimage.js),
+  [`an_appimage_quits_and_starts_its_file_again`](../../tests/browser/browser_vimma_restart.ts),
+  [`a_refused_quit_starts_nothing_and_leaves_the_session_as_it_was`](../../tests/browser/browser_vimma_restart.ts),
+  [`a_cancelled_request_quits_nothing`](../../tests/browser/browser_vimma_restart.ts),
+  [`a_tarball_restarts_through_firefox`](../../tests/browser/browser_vimma_restart.ts),
+  [`an_appimage_whose_file_cannot_run_restarts_through_firefox`](../../tests/browser/browser_vimma_restart.ts),
+  [`private_tabs_ask_before_they_close`](../../tests/browser/browser_vimma_restart.ts),
+  [`a_replaced_security_update_asks_to_restart`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_staged_security_update_asks_to_restart`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`an_ordinary_replaced_update_asks_nothing`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`answered in this session: asked again 24 hours later, not sooner`](../../packages/vimma-core/test/update-notices.test.ts),
-  [`the_restart_question_says_what_a_restart_loses`](../../tests/browser/browser_vimma_update_appimage.js),
-  [`history_cleared_on_close_asks_before_an_appimage_restart`](../../tests/browser/browser_vimma_restart.js),
+  [`the_restart_question_says_what_a_restart_loses`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`history_cleared_on_close_asks_before_an_appimage_restart`](../../tests/browser/browser_vimma_restart.ts),
   [`history cleared on close: an AppImage's restart is a quit, so the session is purged`](../../packages/vimma-core/test/restart.test.ts),
   [`an AppImage without a usable $APPIMAGE falls back to Firefox's restart`](../../packages/vimma-core/test/restart.test.ts),
   [`gives up after RELAUNCH_WAIT_S when the old process never exits`](../../packages/vimma-core/test/restart.test.ts)
@@ -473,7 +497,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`refuses VIMMA_UPDATES=1 when a certificate in the engine is not the committed one`](../../tools/test/mozconfig-updater.test.ts),
   [`fails when the updater lacks Vimma's certificate or carries one of Mozilla's`](../../tools/update/test/check-build.test.ts),
   [`fails without the [AppUpdate] URL or with another host`](../../tools/update/test/check-build.test.ts),
-  [`the repository: update-keys.mjs is what the committed certificates give`](../../tools/update/test/gen-update-keys.test.ts),
+  [`the repository: update-keys.ts is what the committed certificates give`](../../tools/update/test/gen-update-keys.test.ts),
   [`pins the primary once when the secondary slot holds the primary again (decision 39)`](../../tools/update/test/gen-update-keys.test.ts),
   [`are neither pinned for the manifest nor in an updater certificate`](../../tools/test/test-keys.test.ts),
   [`refuses a signature that is not the key's own over this request`](../../tools/update/test/update-cert.test.ts),
@@ -515,16 +539,16 @@ _Pages_ and _extensions_ cannot reach it.
   checks off stops later checks, not a download Firefox already started for a verified offer.
   XMLHttpRequest builds its XML document from the answer before the verifier runs, as Firefox
   without Vimma does.
-  [`a_signed_newer_build_is_offered_and_the_request_is_anonymous`](../../tests/browser/browser_vimma_update_verify.js),
-  [`a_manifest_failing_the_rules_never_reaches_firefox`](../../tests/browser/browser_vimma_update_verify.js),
-  [`a_replay_is_refused_and_a_downgrade_offers_nothing`](../../tests/browser/browser_vimma_update_verify.js),
-  [`checks_off_send_no_request`](../../tests/browser/browser_vimma_update_verify.js),
-  [`an_oversized_or_compressed_body_is_refused`](../../tests/browser/browser_vimma_update_verify.js),
-  [`the_mar_download_goes_without_cookies`](../../tests/browser/browser_vimma_update_verify.js),
-  [`a_real_download_is_shown_on_restart`](../../tests/browser/browser_vimma_update_verify.js),
-  [`a_real_download_under_way_holds_the_next_check`](../../tests/browser/browser_vimma_update_verify.js),
-  [`no_check_before_the_install_type_is_known`](../../tests/browser/browser_vimma_update_verify.js),
-  [`update_checks_a_tarball_through_firefoxs_updater`](../../tests/browser/browser_vimma_update_verify.js),
+  [`a_signed_newer_build_is_offered_and_the_request_is_anonymous`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`a_manifest_failing_the_rules_never_reaches_firefox`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`a_replay_is_refused_and_a_downgrade_offers_nothing`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`checks_off_send_no_request`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`an_oversized_or_compressed_body_is_refused`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`the_mar_download_goes_without_cookies`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`a_real_download_is_shown_on_restart`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`a_real_download_under_way_holds_the_next_check`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`no_check_before_the_install_type_is_known`](../../tests/browser/browser_vimma_update_verify.ts),
+  [`update_checks_a_tarball_through_firefoxs_updater`](../../tests/browser/browser_vimma_update_verify.ts),
   [`refuses two <patch> elements, so Firefox can pick no MAR the download rule misses`](../../packages/vimma-core/test/updates.test.ts)
 
 - UP14. A complete MAR is **only** signed by `update-publish.yml`'s `mar-sign` job, which
@@ -674,7 +698,7 @@ _Pages_ and _extensions_ cannot reach it.
 Google Cloud KMS key that only `update-publish.yml`'s signing jobs on `main`, in the `update-signing` environment, can
 ask to sign, through GitHub OIDC: `sign` and `nightly-sign` for manifests (UP7) and `mar-sign`, called by `release.yml` and `nightly.yml`, for MARs (UP14); the secondary is to be generated and kept offline by the maintainer (not made yet). Their
 setup is in [docs/runbook/ci-update-keys-and-update-host.md](../runbook/ci-update-keys-and-update-host.md#update-signing-keys-and-the-update-host-spec-m6a-updater).
-The primary's public key is pinned in `update-keys.mjs` (its SHA-256 is recorded in the runbook
+The primary's public key is pinned in `update-keys.ts` (its SHA-256 is recorded in the runbook
 and checked by
 [`the shipped primary: exactly one, RSA-4096, the recorded key, verifies RSASSA-PKCS1-v1_5 SHA-384`](../../packages/vimma-core/test/updates.test.ts));
 the secondary is pinned in a later release, an ordinary one whose manifest the primary signs.

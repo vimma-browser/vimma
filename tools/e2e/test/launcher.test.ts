@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { compareVersions } from "../../../packages/vimma-core/src/control/ctl-version.ts";
 import {
   chmodSync,
   existsSync,
@@ -30,9 +31,11 @@ import {
   externalWrapper,
   findBuild,
   launch,
+  pickDisplay,
   quitBrowser,
   scenarioFontconfig,
   startSessionBus,
+  startXvfb,
   stderrTimeline,
   userJs,
   waitForDiscovery,
@@ -176,6 +179,11 @@ describe("profile", () => {
     expect(prefs["vimma.control.enabled"]).toBe(true);
     // The first-run setup tab would add a tab every scenario counts (first-run-setup decision 1).
     expect(prefs["vimma.setup.offered"]).toBe(true);
+    // Nor the release notes page after an update (docs/specs/whats-new.md, Tests): a seen
+    // version newer than every build is a downgrade at each start, which opens nothing.
+    expect(compareVersions(String(prefs["vimma.whatsnew.seen"]), "999.999.999")).toBeGreaterThan(0);
+    // The start page's `:tutor` item would sit in every baseline that shows a start page.
+    expect(prefs["vimma.tutor.opened"]).toBe(true);
     expect(prefs["browser.shell.checkDefaultBrowser"]).toBe(false);
     expect(prefs["browser.startup.homepage_override.mstone"]).toBe("ignore");
     expect(prefs["datareporting.policy.dataSubmissionEnabled"]).toBe(false);
@@ -306,10 +314,13 @@ describe("browser command line and environment", () => {
     expect(env.WAYLAND_DISPLAY).toBeUndefined();
   });
 
-  it("keeps the caller's display when it does not start Xvfb", () => {
-    const env = browserEnv({ DISPLAY: ":0", WAYLAND_DISPLAY: "w" }, {});
-    expect(env.DISPLAY).toBe(":0");
-    expect(env.WAYLAND_DISPLAY).toBe("w");
+  // With DISPLAY on an Xvfb and WAYLAND_DISPLAY set, the browser opened on the desktop's Wayland
+  // compositor: on the caller's display it uses that X display only.
+  it("keeps the caller's X display when it does not start Xvfb, never Wayland", () => {
+    const env = browserEnv({ DISPLAY: ":117", WAYLAND_DISPLAY: "w", WAYLAND_SOCKET: "5" }, {});
+    expect(env).toMatchObject({ DISPLAY: ":117", GDK_BACKEND: "x11", MOZ_ENABLE_WAYLAND: "0" });
+    expect(env.WAYLAND_DISPLAY).toBeUndefined();
+    expect(env.WAYLAND_SOCKET).toBeUndefined();
   });
 
   // GDK_SCALE=2 on a developer's desktop gave a 2× crop. Local runs must render as CI.
@@ -356,6 +367,7 @@ describe("browser command line and environment", () => {
       MOZ_ENABLE_WAYLAND: "0",
       GTK_THEME: "Adwaita",
       MOZ_CRASHREPORTER_DISABLE: "1",
+      DBUS_SESSION_BUS_ADDRESS: "disabled:",
     });
   });
 
@@ -368,12 +380,27 @@ describe("browser command line and environment", () => {
       LANG: "C.UTF-8",
       TZ: "UTC",
       DISPLAY: ":0",
-      WAYLAND_DISPLAY: "wayland-1",
       XDG_RUNTIME_DIR: "/run/user/1000",
       XAUTHORITY: "/run/user/1000/xauth",
+      GDK_BACKEND: "x11",
+      MOZ_ENABLE_WAYLAND: "0",
       GTK_THEME: "Adwaita",
       MOZ_CRASHREPORTER_DISABLE: "1",
+      DBUS_SESSION_BUS_ADDRESS: "disabled:",
     });
+  });
+
+  // Issue #1837: GLib falls back to $XDG_RUNTIME_DIR/bus, the desktop's session bus, when the
+  // address is unset, and the browser's notifications reached the developer's desktop that way.
+  it("keeps the browser off the desktop's D-Bus session bus, on any display", () => {
+    for (const opts of [{ display: ":99" }, {}, { headless: true }])
+      expect(browserEnv(desktop, opts).DBUS_SESSION_BUS_ADDRESS).toBe("disabled:");
+  });
+
+  // Firefox's own alert window, which alerts.useSystemBackend=false opens instead, would sit over
+  // the screenshots; without a bus the system backend shows nothing.
+  it("leaves Firefox's notification backend as it is in the profile", () => {
+    expect(Object.fromEntries(PROFILE_PREFS)["alerts.useSystemBackend"]).toBeUndefined();
   });
 
   // Issue #944: the desktop's fonts (JetBrainsMono Nerd Font as monospace on one) made 16 of 25
@@ -439,21 +466,57 @@ describe("browser command line and environment", () => {
   });
 
   it("starts Xvfb at 96 dpi with no cursor", () => {
-    const args = xvfbArgs({ width: 1280, height: 800, fbdir: "/fb" });
+    const args = xvfbArgs({ display: 100, width: 1280, height: 800, fbdir: "/fb" });
     expect(args).toEqual(expect.arrayContaining(["-nocursor", "-br", "-noreset"]));
     expect(args.join(" ")).toContain("-screen 0 1280x800x24");
     expect(args.join(" ")).toContain("-dpi 96");
     expect(args.join(" ")).toContain("-fbdir /fb");
+  });
+
+  it("starts Xvfb on the display it was given, still reporting readiness on fd 3", () => {
+    const args = xvfbArgs({ display: 123, width: 1280, height: 800, fbdir: "/fb" });
+    expect(args[0]).toBe(":123");
     expect(args.join(" ")).toContain("-displayfd 3");
+  });
+});
+
+describe("pickDisplay", () => {
+  const taken = (...paths: string[]) => {
+    const set = new Set(paths);
+    return (p: string) => set.has(p);
+  };
+
+  it("starts at :100, never a desktop's low display, even when every display is free", () => {
+    expect(pickDisplay(() => false)).toBe(100);
+  });
+
+  it("skips a display with either a socket or a lock file", () => {
+    const exists = taken("/tmp/.X11-unix/X100", "/tmp/.X101-lock", "/tmp/.X0-lock");
+    expect(pickDisplay(exists)).toBe(102);
+  });
+
+  it("starts from a later display when asked (a retry after a race)", () => {
+    expect(pickDisplay(() => false, 105)).toBe(105);
+    expect(pickDisplay(taken("/tmp/.X11-unix/X105"), 105)).toBe(106);
+  });
+
+  it("says so when every display up to :999 is taken", () => {
+    expect(() => pickDisplay(() => true)).toThrow(/no free X display/);
   });
 });
 
 describe("displayMode", () => {
   it("on Linux, Xvfb without a display or with --xvfb, else the caller's display", () => {
     expect(displayMode({ platform: "linux", env: {} })).toBe("xvfb");
-    expect(displayMode({ platform: "linux", env: { DISPLAY: ":0" } })).toBe("display");
-    expect(displayMode({ platform: "linux", xvfb: true, env: { DISPLAY: ":0" } })).toBe("xvfb");
+    expect(displayMode({ platform: "linux", env: { DISPLAY: ":117" } })).toBe("display");
+    expect(displayMode({ platform: "linux", xvfb: true, env: { DISPLAY: ":117" } })).toBe("xvfb");
     expect(displayMode({ platform: "linux", headless: true, env: {} })).toBe("headless");
+  });
+
+  // A desktop's own display (Xorg's or XWayland's, below :100) is never a test browser's.
+  it("on Linux, its own Xvfb when DISPLAY is the desktop's", () => {
+    for (const DISPLAY of [":0", ":1", ":0.0", ":99"])
+      expect(displayMode({ platform: "linux", env: { DISPLAY } })).toBe("xvfb");
   });
 
   it("on macOS, headless by default, even with XQuartz's DISPLAY", () => {
@@ -598,7 +661,7 @@ describe("launch and teardown (fake browser)", () => {
     cleanups.push(() => session.teardown());
     const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
     expect(seen.env.GDK_SCALE).toBeUndefined();
-    expect(seen.env.MOZ_ENABLE_WAYLAND).toBeUndefined();
+    expect(seen.env.MOZ_ENABLE_WAYLAND).toBe("0");
     expect(seen.home).toBe(join(session.profile, ".e2e-home"));
     expect(seen.tmp).toBe(join(session.profile, ".e2e-tmp"));
   });
@@ -645,6 +708,188 @@ describe("launch and teardown (fake browser)", () => {
     expect(statSync(join(bin, "claude")).mode & 0o777).toBe(0o700);
     expect(readFileSync(join(bin, "claude"), "utf8")).toBe("#!/bin/sh\n");
   });
+
+  // OSKeyStore uses libsecret wherever the library is installed: with no Secret Service a stored
+  // conversation falls back to the saved passwords' key and the chat draws one more line, so a
+  // machine with libsecret would see other transcripts than one without it.
+  it("with keyring, gives the browser a private bus with a Secret Service, stopped on teardown", async () => {
+    const dirs: string[] = [];
+    let stopped = 0;
+    const session = await start(
+      {},
+      {
+        keyring: true,
+        startKeyringBus: async (dir: string) => {
+          dirs.push(dir);
+          return {
+            address: "unix:path=/nonexistent/keyring-bus",
+            secrets: true,
+            noSecrets: null,
+            pids: [],
+            stop: async () => void stopped++,
+          };
+        },
+      },
+    );
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.DBUS_SESSION_BUS_ADDRESS).toBe("unix:path=/nonexistent/keyring-bus");
+    expect(dirs).toEqual([join(session.profile, ".e2e-keyring")]);
+    await session.teardown();
+    expect(stopped).toBe(1);
+  });
+
+  it("with keyring, says why when no Secret Service answers, and keeps that bus", async () => {
+    const lines: string[] = [];
+    const session = await start(
+      {},
+      {
+        keyring: true,
+        log: (l: string) => lines.push(l),
+        startKeyringBus: async () => ({
+          address: "unix:path=/nonexistent/plain-bus",
+          secrets: false,
+          noSecrets: "cannot start gnome-keyring-daemon: spawn gnome-keyring-daemon ENOENT",
+          pids: [],
+          stop: async () => {},
+        }),
+      },
+    );
+    cleanups.push(() => session.teardown());
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.DBUS_SESSION_BUS_ADDRESS).toBe("unix:path=/nonexistent/plain-bus");
+    expect(lines).toContain(
+      "no Secret Service for the browser (cannot start gnome-keyring-daemon: spawn " +
+        "gnome-keyring-daemon ENOENT): where libsecret is installed, what it stores falls back " +
+        "to the saved passwords' key",
+    );
+  });
+
+  it("with keyring but no dbus-daemon, runs the browser with no bus, and says so", async () => {
+    const lines: string[] = [];
+    const session = await start(
+      {},
+      {
+        keyring: true,
+        log: (l: string) => lines.push(l),
+        startKeyringBus: async () => {
+          throw new Error("cannot start dbus-daemon (package dbus): spawn dbus-daemon ENOENT");
+        },
+      },
+    );
+    cleanups.push(() => session.teardown());
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.DBUS_SESSION_BUS_ADDRESS).toBe("disabled:");
+    expect(lines).toContain(
+      "no session bus for the browser (cannot start dbus-daemon (package dbus): spawn " +
+        "dbus-daemon ENOENT): it runs with none",
+    );
+  });
+
+  // The bus's processes are detached: one that finishes starting after a cancel has already torn
+  // the launch down would outlive it unless the launch stops it itself.
+  it("with keyring, stops a bus that finishes starting after the launch was cancelled", async () => {
+    const controller = new AbortController();
+    let stopped = 0;
+    const launching = start(
+      {},
+      {
+        keyring: true,
+        signal: controller.signal,
+        startKeyringBus: async () => {
+          controller.abort();
+          await sleep(50);
+          return {
+            address: "unix:path=/nonexistent/late-bus",
+            secrets: true,
+            noSecrets: null,
+            pids: [],
+            stop: async () => void stopped++,
+          };
+        },
+      },
+    );
+    await expect(launching).rejects.toThrow(/launch aborted/);
+    expect(stopped).toBe(1);
+  });
+
+  it("with sessionBus, stops a bus that finishes starting after the launch was cancelled", async () => {
+    const controller = new AbortController();
+    let stopped = 0;
+    const launching = start(
+      {},
+      {
+        sessionBus: true,
+        signal: controller.signal,
+        startBus: async () => {
+          controller.abort();
+          await sleep(50);
+          return {
+            address: "unix:path=/nonexistent/late-bus",
+            pid: undefined,
+            stop: async () => void stopped++,
+          };
+        },
+      },
+    );
+    await expect(launching).rejects.toThrow(/launch aborted/);
+    expect(stopped).toBe(1);
+  });
+
+  // An `external` step needs the bus for the D-Bus remote: running it with none would fail later
+  // on a missing window rather than on the missing dbus-daemon.
+  it("with keyring and sessionBus, a bus that cannot start fails the launch", async () => {
+    await expect(
+      start(
+        {},
+        {
+          keyring: true,
+          sessionBus: true,
+          startKeyringBus: async () => {
+            throw new Error("cannot start dbus-daemon (package dbus): spawn dbus-daemon ENOENT");
+          },
+        },
+      ),
+    ).rejects.toThrow(/cannot start dbus-daemon/);
+  });
+
+  // A system folder may hold an agent CLI itself (a distribution's claude or codex package in
+  // /usr/bin), which setup would list beside the scenario's, so by default the folder after the
+  // programs holds only what the fake CLI runs by name: python3 and sleep, as the system's.
+  it("by default puts a folder of the system's python3 and sleep alone after the programs", async () => {
+    const src = join(tempDir(), "fake.py");
+    writeFileSync(src, "#!/bin/sh\n", { mode: 0o644 });
+    // The fake browser by node's absolute path: that PATH has no node.
+    const browser = join(tempDir(), "browser");
+    writeFileSync(browser, `#!/bin/sh\nexec '${process.execPath}' '${FAKE_BROWSER}' "$@"\n`, {
+      mode: 0o700,
+    });
+    const session = await start(
+      {},
+      {
+        build: { binary: browser, env: {} },
+        programs: { claude: src },
+        baseEnv: { PATH: PATH_ENV },
+      },
+    );
+    cleanups.push(() => session.teardown());
+    const bin = join(session.profile, ".e2e-bin");
+    const sys = join(session.profile, ".e2e-system");
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.PATH).toBe(`${bin}:${sys}`);
+    expect(statSync(sys).mode & 0o777).toBe(0o700);
+    expect(readdirSync(sys).sort()).toEqual(["python3", "sleep"]);
+    for (const name of ["python3", "sleep"]) {
+      const system = ["/usr/bin", "/bin"].map((d) => join(d, name)).find((p) => existsSync(p));
+      expect(readFileSync(join(sys, name), "utf8")).toBe(`#!/bin/sh\nexec '${system}' "$@"\n`);
+      expect(statSync(join(sys, name)).mode & 0o777).toBe(0o700);
+    }
+    expect(execFileSync(join(sys, "python3"), ["-c", "print(6 * 7)"], { encoding: "utf8" })).toBe(
+      "42\n",
+    );
+    // It starts the fake browser (node) and the system's python3, which on macOS is the Command
+    // Line Tools' xcrun shim: 5.7 s on the hosted runner against vitest's 5 s default. It
+    // measures no speed.
+  }, 30_000);
 
   // C6 refuses a run folder with an ancestor others can write: the profile under /tmp will not
   // do, and under Xvfb the caller's XDG_RUNTIME_DIR is not passed through.
@@ -1061,6 +1306,39 @@ describe("cancelling while Xvfb starts (fake Xvfb)", () => {
     expect(alive(pid)).toBe(false);
     expect(existsSync(fbdir)).toBe(false);
     expect(readdirSync(tmp)).toEqual([]);
+  });
+});
+
+describe("startXvfb's display (fake Xvfb)", () => {
+  const SPAWNS = { timeout: 30_000 };
+  const start = (busy: string, exists: (p: string) => boolean = () => false) =>
+    startXvfb({
+      width: 10,
+      height: 10,
+      bin: FAKE_XVFB,
+      env: { ...process.env, FAKE_XVFB_BUSY: busy },
+      exists,
+    });
+
+  it("passes the first free display from :100 and returns it", SPAWNS, async () => {
+    const xvfb = await start("", (p) => p === "/tmp/.X11-unix/X100");
+    cleanups.push(xvfb.stop);
+    expect(xvfb.display).toBe(":101");
+  });
+
+  it("takes the next display when another server took its pick in between", SPAWNS, async () => {
+    const xvfb = await start("100,101");
+    cleanups.push(xvfb.stop);
+    expect(xvfb.display).toBe(":102");
+  });
+
+  it("does not retry a failure that is not a taken display", SPAWNS, async () => {
+    await expect(start("fail")).rejects.toThrow(/Xvfb exited with code 1: fatal/);
+  });
+
+  it("gives up after a few taken displays in a row", SPAWNS, async () => {
+    const busy = Array.from({ length: 20 }, (_, i) => 100 + i).join(",");
+    await expect(start(busy)).rejects.toThrow(/Cannot establish any listening sockets/);
   });
 });
 

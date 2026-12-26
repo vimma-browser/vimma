@@ -1,0 +1,125 @@
+{
+  "format": 1,
+  "site": "shop.example",
+  "recorded": "2026-12-03",
+  "excluded": 3,
+  "dropped": 0,
+  "operations": [
+    {
+      "id": "api:query-SearchProducts",
+      "kind": "graphql",
+      "read": true,
+      "callable": true,
+      "method": "POST",
+      "host": "api.shop.example",
+      "from": "shop.example",
+      "path": "/graphql",
+      "query": [],
+      "headers": [],
+      "body": null,
+      "graphql": {
+        "name": "SearchProducts",
+        "type": "query",
+        "variables": {
+          "first": "number",
+          "term": "string"
+        },
+        "hash": "0f4c2d1e9a7b3c5d8e6f0a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556",
+        "document": null,
+        "transport": "post"
+      },
+      "status": 200,
+      "replyTop": "object",
+      "reply": {
+        "data": {
+          "search": {
+            "items": "array",
+            "total": "number"
+          }
+        }
+      },
+      "replyAlways": [
+        "data"
+      ],
+      "seen": 6,
+      "derived": []
+    },
+    {
+      "id": "get-api-products-p1",
+      "kind": "rest",
+      "read": true,
+      "callable": true,
+      "method": "GET",
+      "host": "shop.example",
+      "from": "shop.example",
+      "path": "/api/products/{p1}",
+      "query": [
+        "lang"
+      ],
+      "headers": [],
+      "body": null,
+      "status": 200,
+      "replyTop": "object",
+      "reply": {
+        "id": "number",
+        "name": "string",
+        "price": {
+          "amount": "number",
+          "currency": "string"
+        }
+      },
+      "replyAlways": [
+        "id",
+        "name",
+        "price"
+      ],
+      "seen": 4,
+      "derived": []
+    },
+    {
+      "id": "post-api-basket-items",
+      "kind": "rest",
+      "read": false,
+      "callable": true,
+      "method": "POST",
+      "host": "shop.example",
+      "from": "shop.example",
+      "path": "/api/basket/items",
+      "query": [],
+      "headers": [
+        "X-CSRF-Token"
+      ],
+      "body": {
+        "type": "json",
+        "fields": {
+          "productId": "number",
+          "quantity": "number"
+        }
+      },
+      "status": 200,
+      "replyTop": "object",
+      "reply": {
+        "items": [
+          {
+            "productId": "number",
+            "quantity": "number"
+          }
+        ],
+        "total": "number"
+      },
+      "replyAlways": [
+        "items",
+        "total"
+      ],
+      "seen": 2,
+      "derived": [
+        {
+          "header": "X-CSRF-Token",
+          "from": {
+            "cookie": "csrf"
+          }
+        }
+      ]
+    }
+  ]
+}

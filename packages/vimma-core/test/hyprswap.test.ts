@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   PARK,
   PROBE_LUA,
@@ -25,8 +25,8 @@ import {
   repliesOk,
   splitReplies,
   workspaceTarget,
-} from "../src/workspaces/hyprswap.mjs";
-import type { Client, Command, ShowPlan } from "../src/workspaces/hyprswap.mjs";
+} from "../src/workspaces/hyprswap.ts";
+import type { Client, Command, ShowPlan } from "../src/workspaces/hyprswap.ts";
 
 // docs/specs/private-swap.md decisions 3, 4, 5, 6, 7 and 9; ADR-017.
 
@@ -240,6 +240,11 @@ describe("the encoder (decision 4)", () => {
   ])("refuses %j", (cmd) => {
     expect(encodeCommand("lua", cmd as any)).toBeNull();
     expect(encodeCommand("legacy", cmd as any)).toBeNull();
+  });
+
+  test("a command that is no plain object is refused, whatever fields it carries", () => {
+    const fn = Object.assign(() => {}, { verb: "noop" });
+    expect(encodeCommand("lua", fn as any)).toBeNull();
   });
 
   test("an unknown dialect encodes nothing", () => {
@@ -623,7 +628,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
     );
   });
 
-  test("property: every planned batch is whitelisted and safe, or the plan refuses", () => {
+  test("property: every planned batch is whitelisted and safe, or the plan refuses", async () => {
     const addr = fc.oneof(
       fc.constantFrom(A, B, "0x1", "0xffffffffffffffff"),
       fc.string({ maxLength: 20 }),
@@ -648,7 +653,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
       at: fc.tuple(int, int),
       size: fc.tuple(int, int),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom("lua", "legacy"), rec, rec, (dialect, show, place) => {
         const plan = planShow(dialect, show, place);
         if (plan.kind === "refuse") return true;
@@ -661,7 +666,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
     );
   });
 
-  test("property: valid windows always plan, and the plan is whitelisted", () => {
+  test("property: valid windows always plan, and the plan is whitelisted", async () => {
     const hex = fc.integer({ min: 1, max: 0xffffffffff }).map((n) => `0x${n.toString(16)}`);
     const coord = fc.integer({ min: -4000, max: 4000 });
     const size = fc.integer({ min: 1, max: 8000 });
@@ -682,7 +687,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
       fc.integer({ min: 1, max: 99 }).map((id) => ({ id, name: String(id) })),
       fc.stringMatching(/^[a-z0-9_.-]{1,20}$/).map((name) => ({ id: -1337, name })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom("lua", "legacy"),
         rec(fc.constant({ id: -98, name: PARK })),
@@ -835,6 +840,20 @@ describe("the pair (decisions 6, 7)", () => {
 describe("hyprswap: edges", () => {
   const signature = "efb50993780079460b0cbed1363e2166a2de1d9f_1790951252_538312960";
   const nonce = `vimma-${"ab".repeat(16)}`;
+
+  test("a runtime dir of / keeps its slash: trimming stops at the root", () => {
+    expect(hyprSockets({ signature, runtimeDir: "/" })?.request).toBe(
+      `//hypr/${signature}/.socket.sock`,
+    );
+  });
+
+  test("a move whose workspace id is empty still names the workspace", () => {
+    expect(parseEvent(`movewindowv2>>${A.slice(2)},,web`, new Set())).toEqual({
+      type: "move",
+      address: A,
+      workspace: "web",
+    });
+  });
 
   test("a runtime dir that is not a string, or holds a . part, names no socket", () => {
     expect(hyprSockets({ signature, runtimeDir: undefined })).toBeNull();

@@ -4,7 +4,7 @@
 
 //! Protocol messages, versions 1 and 2: encoding what the client sends (`hello`, requests) and
 //! decoding what it receives (`welcome`, responses, results) and the discovery file. The rules
-//! mirror `packages/vimma-core/src/control/control.mjs`; both are tested against
+//! mirror `packages/vimma-core/src/control/control.ts`; both are tested against
 //! `tests/contract/control/v1/` and `v2/`. Protocol 2 adds the hello's role
 //! (docs/specs/vimma-mcp.md, decision 2): vimma-ctl's own commands use `full`.
 
@@ -19,7 +19,7 @@ pub const PROTOCOL: u64 = 2;
 pub const MAX_LINE: usize = 1024 * 1024;
 /// Largest request id (2^53 - 1, exact in a JSON number).
 pub const MAX_ID: u64 = (1 << 53) - 1;
-/// vimma-core's `MODES` (packages/vimma-core/src/keys/modes.mjs; a test keeps them in step).
+/// vimma-core's `MODES` (packages/vimma-core/src/keys/modes.ts; a test keeps them in step).
 pub const MODES: [&str; 10] = [
     "normal", "insert", "visual", "command", "hint", "element", "help", "panel", "resize", "index",
 ];
@@ -41,7 +41,7 @@ pub const ERROR_CODES: [&str; 11] = [
 /// the window of every per-connection rate).
 pub const MAX_RETRY_AFTER: u64 = 60_000;
 /// vimma-core's `DENY_REASONS`: why an agent request was denied.
-pub const DENY_REASONS: [&str; 7] = [
+pub const DENY_REASONS: [&str; 8] = [
     "user",
     "timeout",
     "busy",
@@ -49,6 +49,7 @@ pub const DENY_REASONS: [&str; 7] = [
     "changed",
     "cancelled",
     "in-use",
+    "ignored",
 ];
 
 /// A connection's role (protocol 2). Protocol 1 is always `Full`.
@@ -187,6 +188,10 @@ pub struct Discovery {
     pub roles: Vec<Role>,
     /// Vimma's version, when the file names it (docs/specs/ship-vimma-ctl.md, behaviour 5).
     pub version: Option<String>,
+    /// A new full connection asks the user in Vimma before its welcome: MCP is on, or an agent
+    /// CLI's ticket is live (docs/specs/vimma-mcp.md decision 29). An older Vimma leaves it out
+    /// and asks only while it serves the agent role.
+    pub full_asks: bool,
     /// `token` is an agent CLI's one-time ticket, not the discovery file's token: the
     /// connection names it by its id and is the agent role only (docs/specs/builtin-agent-cli.md
     /// C3). No discovery file sets it.
@@ -205,6 +210,7 @@ impl Discovery {
             pid: 0,
             roles: vec![Role::Agent],
             version: None,
+            full_asks: false,
             ticket: true,
         }
     }
@@ -553,6 +559,12 @@ fn decode_state(map: &BTreeMap<String, Value>, raw: &Value) -> Result<State, Dec
                 "result.tabs[{i}].asleep must be true when present"
             )));
         }
+        // A temporary container's tab (docs/specs/temporary-containers.md, decision 17).
+        if !matches!(tab.get("temporary"), None | Some(Value::Bool(true))) {
+            return Err(fail(&format!(
+                "result.tabs[{i}].temporary must be true when present"
+            )));
+        }
         tabs.push(Tab {
             id: field("id")?,
             url: withheld("url")?,
@@ -693,6 +705,11 @@ pub fn decode_discovery(value: &Value) -> Result<Discovery, DecodeError> {
         Some(Value::String(v)) if crate::version::compare(v, v).is_some() => Some(v.clone()),
         Some(_) => return Err(fail("version must be a Vimma version (X.Y.Z)")),
     };
+    let full_asks = match map.get("fullAsks") {
+        None => false,
+        Some(Value::Bool(asks)) => *asks,
+        Some(_) => return Err(fail("fullAsks must be a boolean")),
+    };
     Ok(Discovery {
         protocol,
         port,
@@ -700,6 +717,7 @@ pub fn decode_discovery(value: &Value) -> Result<Discovery, DecodeError> {
         pid,
         roles,
         version,
+        full_asks,
         ticket: false,
     })
 }
@@ -943,13 +961,14 @@ mod tests {
 
     #[test]
     fn modes_and_error_codes_match_vimma_core() {
-        let src = |file: &str| {
-            fs::read_to_string(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../packages/vimma-core/src")
-                    .join(file),
-            )
-            .unwrap()
+        // A core module is `name.mjs`, or `name.ts` once converted to TypeScript (#1246): read
+        // whichever exists, and name both when neither does, so a rename cannot pass unseen.
+        let src = |stem: &str| {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/vimma-core/src");
+            ["ts", "mjs"]
+                .iter()
+                .find_map(|ext| fs::read_to_string(dir.join(format!("{stem}.{ext}"))).ok())
+                .unwrap_or_else(|| panic!("no {stem}.ts or {stem}.mjs in packages/vimma-core/src"))
         };
         let quoted_after = |text: &str, marker: &str| -> Vec<String> {
             let start = text.find(marker).expect(marker);
@@ -963,18 +982,18 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            quoted_after(&src("keys/modes.mjs"), "MODES = Object.freeze(["),
+            quoted_after(
+                &src("keys/modes"),
+                "MODES: readonly Mode[] = Object.freeze(["
+            ),
             MODES
         );
         assert_eq!(
-            quoted_after(&src("control/control.mjs"), "ERROR_CODES = Object.freeze(["),
+            quoted_after(&src("control/control"), "ERROR_CODES = Object.freeze(["),
             ERROR_CODES
         );
         assert_eq!(
-            quoted_after(
-                &src("control/control.mjs"),
-                "DENY_REASONS = Object.freeze(["
-            ),
+            quoted_after(&src("control/control"), "DENY_REASONS = Object.freeze(["),
             DENY_REASONS
         );
     }
@@ -1231,6 +1250,8 @@ mod tests {
             r#"{"mode":"normal","pending":null,"workspace":null,"private":true,"tabs":[{"id":"1","url":"u","title":null,"selected":true}],"panes":null}"#,
             r#"{"mode":"normal","pending":null,"workspace":null,"tabs":[{"id":"1","url":"u","title":"t","selected":false,"asleep":false}],"panes":null}"#,
             r#"{"mode":"normal","pending":null,"workspace":null,"tabs":[{"id":"1","url":"u","title":"t","selected":false,"asleep":"yes"}],"panes":null}"#,
+            r#"{"mode":"normal","pending":null,"workspace":null,"tabs":[{"id":"1","url":"u","title":"t","selected":false,"temporary":false}],"panes":null}"#,
+            r#"{"mode":"normal","pending":null,"workspace":null,"tabs":[{"id":"1","url":"u","title":"t","selected":false,"temporary":1}],"panes":null}"#,
             r#"{"pending":null,"workspace":null,"tabs":[],"panes":null}"#,
             r#"{"mode":"normal","pending":null,"workspace":null,"tabs":[],"panes":null,"splits":{}}"#,
             r#"{"mode":"normal","pending":null,"workspace":null,"tabs":[],"panes":null,"splits":[1]}"#,
@@ -1292,6 +1313,7 @@ mod tests {
                 pid: 1,
                 roles: vec![Role::Full],
                 version: None,
+                full_asks: false,
                 ticket: false,
             })
         );
@@ -1433,6 +1455,28 @@ mod tests {
         }
         let missing = format!(r#"{{"protocol":2,"port":9,"token":"{TOKEN}","pid":3}}"#);
         assert!(file(&missing).is_err());
+    }
+
+    #[test]
+    fn decode_discovery_reads_whether_full_control_asks() {
+        let file = |extra: &str| {
+            decode_discovery(
+                &parse(&format!(
+                    r#"{{"protocol":2,"port":9,"token":"{TOKEN}","pid":3,"roles":["full"]{extra}}}"#
+                ))
+                .unwrap(),
+            )
+        };
+        assert!(!file("").unwrap().full_asks, "an older Vimma names nothing");
+        assert!(file(r#","fullAsks":true"#).unwrap().full_asks);
+        assert!(!file(r#","fullAsks":false"#).unwrap().full_asks);
+        for bad in [
+            r#","fullAsks":"yes""#,
+            r#","fullAsks":1"#,
+            r#","fullAsks":null"#,
+        ] {
+            assert!(file(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

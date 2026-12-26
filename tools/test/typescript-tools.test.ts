@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "amaro";
 import { ESLint } from "eslint";
@@ -17,19 +17,48 @@ import vitestConfig from "../../vitest.config.ts";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = fileURLToPath(new URL("fixtures/ts-run/main.ts", import.meta.url));
 const ROOT_TS_CONFIGS = ["commitlint.config.ts", "vitest.config.ts"];
-// vimma-core's tests (ADR-025 decision 6, since changed; #1114): Vitest alone loads them, and
-// sync-core copies only the package's src/, which stays JavaScript.
+// vimma-core's tests (ADR-025 decision 6, since changed; #1114): Vitest alone loads them. Its
+// modules (ADR-027, #1246): sync-core erases their types on the way to Firefox.
 const CORE_TESTS = "packages/vimma-core/test/";
+const CORE_SRC = "packages/vimma-core/src/";
+/** The vendored TOML parser: third-party text kept as it is published (ADR-027, decision 1). */
+const CORE_VENDOR = "packages/vimma-core/src/vendor/";
+/** The browser modules' folder: a module there may be `<path>.mts` (ADR-028). */
+const VIMMA = "src/browser/base/content/vimma/";
 
 /**
- * The TypeScript files outside the places ADR-025 allows it: tools/, the root configs, and
- * vimma-core's tests (as `.ts` only, the one extension their tsconfig, eslint and Vitest read).
+ * A browser module written in TypeScript: `.mts` under vimma/, outside core/ (sync-core's copy)
+ * and erased/ (sync-browser's), the files sync-browser erases.
+ */
+const browserModule = (p: string) =>
+  p.startsWith(VIMMA) &&
+  p.endsWith(".mts") &&
+  !p.endsWith(".d.mts") &&
+  !/^(?:core|erased)\//.test(p.slice(VIMMA.length));
+
+/**
+ * A mochitest or head file written in TypeScript: `.ts` directly in tests/browser/, the files
+ * sync-tests erases (ADR-029, decision 1).
+ */
+const mochitest = (p: string) => /^tests\/browser\/[^/]+\.ts$/.test(p) && !p.endsWith(".d.ts");
+
+/**
+ * The TypeScript files outside the places ADR-025, ADR-027, ADR-028 and ADR-029 allow it: tools/,
+ * the root configs, vimma-core's tests and modules (as `.ts` only, the one extension their
+ * tsconfigs, eslint, Vitest and sync-core read), but not under vendor/, the browser modules (as
+ * `.mts` only, what sync-browser erases), and the mochitests (as `.ts` only, what sync-tests
+ * erases).
  */
 function outsideTypeScriptHomes(paths: string[]): string[] {
   return paths.filter(
     (p) =>
       !p.startsWith("tools/") &&
-      !(p.startsWith(CORE_TESTS) && p.endsWith(".ts")) &&
+      !browserModule(p) &&
+      !mochitest(p) &&
+      !(
+        (p.startsWith(CORE_TESTS) || (p.startsWith(CORE_SRC) && !p.startsWith(CORE_VENDOR))) &&
+        p.endsWith(".ts")
+      ) &&
       !ROOT_TS_CONFIGS.includes(p),
   );
 }
@@ -102,6 +131,24 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     expect(vitestConfig.test?.include).toContain(`${CORE_TESTS}**/*.test.ts`);
   });
 
+  // #1246: the coverage gate keeps counting a core module once it is converted to TypeScript.
+  it("measures coverage of core's .mjs and .ts modules, not vendor/ or declaration files", () => {
+    const coverage = vitestConfig.test?.coverage as
+      { include?: string[]; exclude?: string[] } | undefined;
+    const covered = (path: string) =>
+      (coverage?.include ?? []).some((g) => matchesGlob(path, g)) &&
+      !(coverage?.exclude ?? []).some((g) => matchesGlob(path, g));
+    expect(
+      [
+        "packages/vimma-core/src/keys/keys.mjs",
+        "packages/vimma-core/src/panes/panes.ts",
+        "packages/vimma-core/src/panes/panes.d.ts",
+        "packages/vimma-core/src/vendor/smol-toml/index.mjs",
+        "packages/vimma-core/src/vendor/smol-toml/index.d.mts",
+      ].filter(covered),
+    ).toEqual(["packages/vimma-core/src/keys/keys.mjs", "packages/vimma-core/src/panes/panes.ts"]);
+  });
+
   describe("eslint", () => {
     const eslint = new ESLint({ cwd: ROOT });
     const lint = async (code: string, path: string = "tools/test/fixtures/ts-run/sample.ts") =>
@@ -140,6 +187,113 @@ describe("TypeScript under tools/ (ADR-025)", () => {
       ]);
     });
 
+    // #1246: a core module written as .ts is linted as the code Firefox gets, and stays pure
+    // (ADR-005).
+    it("lints a vimma-core .ts module under the purity rule, and fails on an enum", async () => {
+      const path = "packages/vimma-core/src/keys/sample.ts";
+      const code = [
+        'import { a } from "resource://gre/modules/A.sys.mjs";',
+        'import { readFileSync } from "node:fs";',
+        "export const b: unknown = [a, readFileSync, ChromeUtils];",
+        "",
+      ].join("\n");
+      const messages = await lint(code, path);
+      expect(messages.map((m) => [m.ruleId, m.line, m.fatal ?? false])).toEqual([
+        ["no-restricted-imports", 1, false],
+        ["no-restricted-imports", 2, false],
+        ["no-restricted-globals", 3, false],
+        ["no-undef", 3, false],
+      ]);
+      const enumMessages = await lint("export enum E {\n  A,\n}\n", path);
+      expect(enumMessages).toHaveLength(1);
+      expect(enumMessages[0]).toMatchObject({
+        fatal: true,
+        line: 1,
+        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+      });
+    });
+
+    // docs/specs/browser-typescript.md, decision 10: a browser module written as .mts is linted as
+    // the code Firefox gets, with the chrome code's globals, before any module converts.
+    it("lints a browser .mts module with the chrome code's globals, and fails on an enum", async () => {
+      const path = "src/browser/base/content/vimma/start/sample.mts";
+      const code = [
+        "export function f(n: number): string {",
+        "  const unused: string = 'x';",
+        "  return Services.appinfo.version + n + notDefined;",
+        "}",
+        "",
+      ].join("\n");
+      const messages = await lint(code, path);
+      expect(messages.map((m) => [m.ruleId, m.line, m.fatal ?? false])).toEqual([
+        ["no-unused-vars", 2, false],
+        ["no-undef", 3, false],
+      ]);
+      const enumMessages = await lint("export enum E {\n  A,\n}\n", path);
+      expect(enumMessages).toHaveLength(1);
+      expect(enumMessages[0]).toMatchObject({ fatal: true, line: 1 });
+    });
+
+    // ADR-029, decision 13: a mochitest or head file written as .ts is linted as the script the
+    // harness loads, with the mochitest globals, before any converts.
+    it("lints a mochitest written as .ts as a script with the harness's globals", async () => {
+      const path = "tests/browser/browser_vimma_sample.ts";
+      const code = [
+        'import type { T } from "./types.ts";',
+        "add_task(async function test_sample() {",
+        "  const unused: T | null = null;",
+        "  Assert.ok(gBrowser.tabs.length > 0, String(notDefined));",
+        "});",
+        "",
+      ].join("\n");
+      const messages = await lint(code, path);
+      expect(messages.map((m) => [m.ruleId, m.line, m.fatal ?? false])).toEqual([
+        ["no-unused-vars", 3, false],
+        ["no-undef", 4, false],
+      ]);
+      // A value import makes a module, which the harness cannot load as a script.
+      const imported = await lint('import { a } from "./a.mjs";\nvoid a;\n', path);
+      expect(imported).toHaveLength(1);
+      expect(imported[0]).toMatchObject({ fatal: true, line: 1 });
+      const enumMessages = await lint("enum E {\n  A,\n}\n", "tests/browser/head_vimma_x.ts");
+      expect(enumMessages).toHaveLength(1);
+      expect(enumMessages[0]).toMatchObject({
+        fatal: true,
+        line: 1,
+        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+      });
+    });
+
+    it("leaves vimma/erased/ out: sync-browser's copies, linted at their .mts source", async () => {
+      expect(
+        await eslint.isPathIgnored(`${ROOT}src/browser/base/content/vimma/erased/start/a.mjs`),
+      ).toBe(true);
+    });
+
+    // A block that grants one named module a global (the component registrar, Cu) must grant it
+    // to that module's .mts source too, so that no conversion drops or moves a restriction.
+    it("gives a block's named module the same options as .mjs and as .mts", async () => {
+      const config = (await import("../../eslint.config.mjs")).default as { files?: string[] }[];
+      const named = config
+        .flatMap((block) => block.files ?? [])
+        .filter((f) => f.startsWith("src/**/vimma/") && !/\*/.test(f.slice(f.lastIndexOf("/"))));
+      expect(named.length).toBeGreaterThan(10);
+      const problems: string[] = [];
+      for (const pattern of named) {
+        const file = `${ROOT}${pattern.replace("src/**/vimma/", "src/browser/base/content/vimma/")}`;
+        const stem = file.replace(/\.(?:mjs|\{mjs,mts\})$/, "");
+        const [mjs, mts] = await Promise.all(
+          [".mjs", ".mts"].map((ext) => eslint.calculateConfigForFile(`${stem}${ext}`)),
+        );
+        if (
+          JSON.stringify(mjs?.languageOptions?.globals) !==
+          JSON.stringify(mts?.languageOptions?.globals)
+        )
+          problems.push(`${pattern}: its .mts source gets other globals than its .mjs`);
+      }
+      expect(problems).toEqual([]);
+    });
+
     it("fails on syntax Node cannot erase, at its line and column", async () => {
       const messages = await lint("const a = 1;\nexport enum E {\n  A,\n}\nexport { a };\n");
       expect(messages).toHaveLength(1);
@@ -174,6 +328,34 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     // runner, so Vitest's 5 s default fails it under load.
   }, 30_000);
 
+  // #1246: the root program, which checks the browser code, allows `.ts` specifiers so that it can
+  // read core's .ts sources through sync-core's .d.mts files; Firefox loads only JavaScript, so the
+  // browser code itself must never import a .ts file.
+  it("keeps .ts specifiers out of the code Firefox loads", () => {
+    const files = execFileSync(
+      "git",
+      ["ls-files", "-z", "src/**/*.js", "src/**/*.mjs", "src/**/*.mts"],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+      },
+    )
+      .split("\0")
+      .filter(Boolean);
+    expect(files.length).toBeGreaterThan(100);
+    const TS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'][^"'\n]+\.m?ts["']/g;
+    const found = files.flatMap((file) =>
+      [...readFileSync(join(ROOT, file), "utf8").matchAll(TS_IMPORT)].map(
+        (m) => `${file}: ${m[0]}`,
+      ),
+    );
+    expect(found).toEqual([]);
+    expect('import { a } from "../core/a.ts";'.match(TS_IMPORT)).toHaveLength(1);
+    // A browser module written as .mts is imported by the URL it is served at, `./a.mjs`
+    // (docs/specs/browser-typescript.md, decision 2): Firefox has no `./a.mts`.
+    expect('import { a } from "./a.mts";'.match(TS_IMPORT)).toHaveLength(1);
+  });
+
   it("reads the imports from the program, not from strings or comments", () => {
     const code = [
       'import type { T } from "./types.ts";',
@@ -189,7 +371,7 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     expect(importSpecifiers(code)).toEqual(["./a.ts", "./b.ts", "./c.ts", "./e.ts"]);
   });
 
-  it("keeps TypeScript in tools/ and vimma-core's tests: Firefox loads the rest unbuilt", () => {
+  it("keeps TypeScript in tools/ and vimma-core: Firefox loads the rest unbuilt", () => {
     const tracked = execFileSync("git", ["ls-files", "-z", "*.ts", "*.mts", "*.cts"], {
       cwd: ROOT,
       encoding: "utf8",
@@ -199,6 +381,64 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     // The root configs whose tool loads TypeScript itself (Vite bundles vitest.config.ts,
     // commitlint loads its config through jiti) are Node-side tooling too (ADR-025).
     expect(outsideTypeScriptHomes(tracked)).toEqual([]);
+  });
+
+  // #1246: sync-core erases a core .ts module for Firefox (ADR-027); .mts and .cts it does not read.
+  it("lets .ts through in vimma-core's src/, but not .mts, .cts or a .ts under vendor/", () => {
+    const sample = [
+      "packages/vimma-core/src/panes/panes.ts",
+      "packages/vimma-core/src/panes/panes.mts",
+      "packages/vimma-core/src/keys/keys.cts",
+      "packages/vimma-core/src/vendor/smol-toml/x.ts",
+      "packages/other/src/x.ts",
+    ];
+    expect(outsideTypeScriptHomes(sample)).toEqual([
+      "packages/vimma-core/src/panes/panes.mts",
+      "packages/vimma-core/src/keys/keys.cts",
+      "packages/vimma-core/src/vendor/smol-toml/x.ts",
+      "packages/other/src/x.ts",
+    ]);
+  });
+
+  // docs/specs/browser-typescript.md, decision 2: a browser module is written as `<path>.mts`,
+  // which sync-browser erases into erased/; core/ and erased/ are generated, never sources.
+  it("lets a browser module's .mts through under vimma/, but not a .ts or one in core/ or erased/", () => {
+    const V = "src/browser/base/content/vimma/";
+    expect(
+      outsideTypeScriptHomes([
+        `${V}start/start.mts`,
+        `${V}start/StartPage.sys.mts`,
+        `${V}start/start.ts`,
+        `${V}core/keys.mts`,
+        `${V}erased/start/start.mts`,
+        "src/browser/themes/shared/vimma/x.mts",
+      ]),
+    ).toEqual([
+      `${V}start/start.ts`,
+      `${V}core/keys.mts`,
+      `${V}erased/start/start.mts`,
+      "src/browser/themes/shared/vimma/x.mts",
+    ]);
+  });
+
+  // ADR-029, decision 1: a test and a head file are `.ts`, never `.mts` (they load as scripts), in
+  // tests/browser/ itself, where browser.toml and the harness find them.
+  it("lets a mochitest's .ts through in tests/browser/, but not a .mts or one elsewhere", () => {
+    expect(
+      outsideTypeScriptHomes([
+        "tests/browser/browser_vimma_x.ts",
+        "tests/browser/head_vimma_x.ts",
+        "tests/browser/browser_vimma_x.mts",
+        "tests/browser/head.d.ts",
+        "tests/browser/sub/browser_vimma_y.ts",
+        "tests/e2e/x.ts",
+      ]),
+    ).toEqual([
+      "tests/browser/browser_vimma_x.mts",
+      "tests/browser/head.d.ts",
+      "tests/browser/sub/browser_vimma_y.ts",
+      "tests/e2e/x.ts",
+    ]);
   });
 
   it("lets only .ts through in vimma-core's tests: .mts and .cts escape tsconfig, eslint and Vitest", () => {

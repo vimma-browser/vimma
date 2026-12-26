@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The tab line (ui/tabline.mjs, docs/specs/tab-line.md): the top row of #navigator-toolbox,
+/* The tab line (ui/tabline.mts, docs/specs/tab-line.md): the top row of #navigator-toolbox,
    before #nav-bar. Colours and the font come only from the --vimma-* theme tokens, and its
    height and font are the status bar's, so the two rows read as one style. Widths are counted
    in columns of the monospace font, so padding is in ch. */
@@ -16,11 +16,14 @@
   line-height: var(--vimma-statusbar-height, 20px);
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
   color-scheme: var(--vimma-color-scheme, dark);
   background-color: var(--vimma-statusbar-bg);
   color: var(--vimma-statusbar-fg);
   user-select: none;
+  /* A press never focuses the line or clears focus, as for Firefox's own tabs
+     (docs/specs/tab-line-mouse.md decision 13). */
+  -moz-user-focus: ignore;
   /* toolbar.css puts the hidden toolbar's revealed bar under it. */
   anchor-name: --vimma-tabline;
   /* The row never wraps or spills, even if a font draws a character wider than its columns. */
@@ -68,6 +71,20 @@
   color: var(--vimma-fg-dim);
 }
 
+/* A temporary tab's marker (docs/specs/temporary-containers.md decision 16): the text says it,
+   in core TEMPORARY_COLOR_TOKEN on the current tab too. The token is its own, though some
+   palettes give it green's value, so the colour alone does not set it apart. */
+.vimma-tabline-temporary {
+  color: var(--vimma-text-bright-green);
+}
+
+/* The agent mark (docs/specs/agent-browser-parity.md behaviour 13, P25): the status bar agent
+   segment's colour, on the current tab too; static, so nothing here needs a rule under
+   prefers-reduced-motion. The words beside it say it without colour. */
+.vimma-tabline-agent {
+  color: var(--vimma-text-cyan);
+}
+
 .vimma-tabline-more {
   flex: none;
   color: var(--vimma-fg-dim);
@@ -104,7 +121,7 @@
   visibility: hidden;
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
 }
 
 /* Visually hidden, still read. */

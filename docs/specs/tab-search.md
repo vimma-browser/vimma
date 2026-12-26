@@ -56,7 +56,8 @@ window`) reopens it with `Enter`.
 4. As a Vimma user who hears audio somewhere, the playing tab's row shows `♪` (and `muted` when
    muted), and typing `playing` or `muted` finds those rows.
 5. As a Vimma user, every letter I type goes into the search, `j`, `k` and `q` included;
-   `ctrl+n` / `ctrl+p` and the arrow keys move, and one `Esc` closes the list.
+   `ctrl+n` / `ctrl+p` and the arrow keys move, and one `Esc` closes the list. (Since changed:
+   `ctrl+j` / `ctrl+k` move too, in every picker, as they do in a page's suggestion list.)
 6. As a user of the private workspace, a normal window's tab search never lists a private tab's
    title or URL, open or closed, and the private window's tab search lists only private tabs.
 7. As a Vimma user running an agent, the agent workspace's tabs are listed marked `◇ agent`,
@@ -78,6 +79,9 @@ Keys and commands (decisions 2 and 7):
 
 No default key and no config key is added. `keys.goto_picker` stays configurable as every
 action is (firefox-keys).
+
+(Since changed: `ctrl+x` in the picker closes the selected open tab, and the list stays open;
+decision 7.)
 
 ## Research
 
@@ -309,11 +313,21 @@ one).
       SessionStore calls Firefox View already relies on. Closed tabs without closed windows were
       rejected because a closed window would then have no keyboard path besides
       `restore_window`, which reopens only the last one; leaving both out would keep
-      `ctrl+shift+t` as the only way back and leave behaviour 2 unsolved.
+      `ctrl+shift+t` as the only way back and leave behaviour 2 unsolved. (Since changed:
+      `[tabs] search_closed` sets how closed tabs take part: `"last"`, the default, lists them
+      after the open ones when a query is typed, `"ranked"` mixes them by score as below, and
+      `"off"` lists none, with no "Recently closed" section. Open tabs are what tab search is
+      mostly for, and live grep already lists its closed results after the open tabs'
+      ([#2333](https://github.com/vimma-browser/vimma/issues/2333)).)
 
    A section starts with a heading row (`role=presentation`, not an option), so moving skips
    it: `work · 12`, `personal · 40 · w2`, `Recently closed · 9`. With a query, matches are ranked
    across sections by score, and each row still shows its workspace, window and `closed` tag.
+   (Since changed: by default a query lists every matching open tab before any matching closed
+   tab or window, each group ranked by score, because open tabs are tab search's main job and
+   live grep orders its results the same way; `[tabs] search_closed = "ranked"` keeps the
+   ranking across sections, and `"off"` leaves closed tabs out; see the note under "Recently
+   closed" above.)
 
 4. **A row** reads: index (the tab's number in its workspace, blank for a closed tab), the
    display label with highlights, then a muted cell: workspace name, window (`w2`, other windows
@@ -346,6 +360,20 @@ one).
    `shift+tab` jump to the next / previous section with or without a query, because neither
    types a character. These are the picker's own keys, not keymap bindings (as before,
    m2-picker-rename "Keys"); the hint line lists them.
+   (Since changed: `ctrl+x` closes the selected open tab without going to it
+   ([#2332](https://github.com/vimma-browser/vimma/issues/2332)), because finding a tab to close
+   and then switching to it only to close it was the step users wanted gone. A control chord
+   types no character, so the type-first list keeps every letter and needs no mode switch, the
+   cost this decision named; closing is the only change taken back, and moving, forgetting and
+   reordering stay with the side panel. The list stays open with its query and the selection
+   moves to the next row, as `x x x` does in the side panel, so several tabs close in a row.
+   `ctrl+w` was rejected because it deletes a word of the query in every picker, and `ctrl+d`
+   because live grep scrolls its preview with it. A pinned tab is refused with the side panel's
+   message, and on a recently closed row the key does nothing, because forgetting a closed tab
+   is a different request. Only a listed tab closes, so the private line and the windows tab
+   search reads (decision 5) bound it too; the window that holds the tab applies its own
+   `[tabs] close_last`. The key is the picker's own, not remappable in `config.toml`, as the
+   other picker keys are.)
 8. **`Enter` on another window's tab** focuses that window (`win.focus()`), selects the tab
    (WindowWorkspaces' `TabSelect` path switches its workspace if needed, as before) and closes
    the picker in this window. On another workspace in this window it behaves as before. A row

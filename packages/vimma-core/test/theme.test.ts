@@ -18,9 +18,9 @@ import {
   resolveTheme,
   themeStylesheet,
   tokensToCss,
-} from "../src/config/theme.mjs";
-import { mergeWithDefaults } from "../src/config/config.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+} from "../src/config/theme.ts";
+import { mergeWithDefaults } from "../src/config/config.ts";
+import { MODES } from "../src/keys/modes.ts";
 import { budget } from "./budget.ts";
 
 const fixture = (name: string) =>
@@ -294,6 +294,19 @@ describe("resolveTheme", () => {
     });
     const dark = resolveTheme({ theme: themeCfg({ source: "file" }), scheme: "dark" });
     expect(dark.tokens["--vimma-bg"]).toBe("#071011");
+  });
+
+  test("text on the error red is picked for contrast (a destructive button)", () => {
+    for (const r of [
+      resolveTheme({ theme: themeCfg({ source: "file" }) }),
+      resolveTheme({ theme: themeCfg({ source: "file" }), scheme: "light" }),
+      resolveTheme({ theme: themeCfg(), omarchy: fixture("sample.colors.toml") }),
+      resolveTheme({ theme: themeCfg(), omarchy: fixture("light.colors.toml") }),
+    ]) {
+      const fg = r.tokens["--vimma-error-fg"] ?? "";
+      expect(fg).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contrastRatio(fg, r.tokens["--vimma-error"] ?? "")).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test("vimma's link hints are the magenta, the aqua is the normal badge", () => {
@@ -1064,5 +1077,74 @@ describe("theme edges", () => {
 
   test("a selector with a brace anywhere is refused", () => {
     expect(() => tokensToCss({}, "{x")).toThrow(new TypeError('unsafe selector "{x"'));
+  });
+});
+
+// docs/specs/ui-font-size.md, decisions 1, 3 and 7.
+describe("[theme] font_size: --vimma-font-scale", () => {
+  test("font_size 13 gives --vimma-font-scale 1", () => {
+    const r = resolveTheme({ theme: themeCfg({ source: "file", fontSize: 13 }) });
+    expect(r.tokens["--vimma-font-scale"]).toBe("1");
+    expect(r.errors).toEqual([]);
+    expect(resolveTheme({ theme: themeCfg({ source: "file" }) }).tokens["--vimma-font-scale"]).toBe(
+      "1",
+    );
+  });
+
+  test("font_size 16 gives 1.2308", () => {
+    const r = resolveTheme({ theme: themeCfg({ source: "file", fontSize: 16 }) });
+    expect(r.tokens["--vimma-font-scale"]).toBe("1.2308");
+    expect(tokensToCss(r.tokens)).toContain("  --vimma-font-scale: 1.2308;\n");
+  });
+
+  test.each([9, 32])("font_size %i gives a factor tokensToCss accepts", (n) => {
+    const r = resolveTheme({ theme: themeCfg({ source: "file", fontSize: n }) });
+    expect(Number(r.tokens["--vimma-font-scale"])).toBeCloseTo(n / 13, 4);
+    expect(() => tokensToCss(r.tokens)).not.toThrow();
+  });
+
+  test("resolveTheme rejects a font_size outside 9 to 32 and uses 13", () => {
+    for (const n of [8, 33, 13.5, Number.NaN, Infinity, -13]) {
+      const r = resolveTheme({ theme: themeCfg({ source: "file", fontSize: n }) });
+      expect(r.tokens["--vimma-font-scale"]).toBe("1");
+      expect(r.errors).toEqual([
+        { path: "theme.font_size", message: expect.stringMatching(/between 9 and 32/) },
+      ]);
+    }
+  });
+
+  test("tokensToCss refuses a --vimma-font-scale that is not a bounded decimal", () => {
+    for (const v of [
+      "1; color: red",
+      "calc(2)",
+      "1e3",
+      "9",
+      "-1",
+      "",
+      "0.5",
+      "1.23456",
+      " 1",
+      "2.47",
+    ]) {
+      expect(() => tokensToCss({ "--vimma-font-scale": v }), JSON.stringify(v)).toThrow(TypeError);
+    }
+  });
+
+  test.each(["1", "0.6923", "2.4615", "1.2308", "1.5"])(
+    "tokensToCss accepts a --vimma-font-scale of %s",
+    (v) => {
+      expect(tokensToCss({ "--vimma-font-scale": v })).toContain(`--vimma-font-scale: ${v};`);
+    },
+  );
+
+  // The bounds are FONT_SIZE_MIN / 13 rounded down and FONT_SIZE_MAX / 13 rounded up to four
+  // places, and are allowed themselves; the next step past either is not.
+  test("tokensToCss takes the bounds of --vimma-font-scale themselves, and no step past them", () => {
+    for (const v of ["0.6923", "2.4616"]) {
+      expect(tokensToCss({ "--vimma-font-scale": v })).toContain(`--vimma-font-scale: ${v};`);
+    }
+    for (const v of ["0.6922", "2.4617"]) {
+      expect(() => tokensToCss({ "--vimma-font-scale": v }), v).toThrow(TypeError);
+    }
   });
 });

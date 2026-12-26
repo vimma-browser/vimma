@@ -26,7 +26,8 @@ walked history, so a user had to know that `Tab` was the way into the list.
 1. With text typed (anything but colons and spaces) and the list showing matches, `Down` puts
    the first match on the line and marks it in the list, as `Tab` does.
 2. In the list, `Down` moves to the next match and wraps from the last to the first, as `Tab`;
-   `Up` moves to the previous one.
+   `Up` moves to the previous one. (Since changed: past the last match `Down` goes back to the
+   typed text; see Design, point 4.)
 3. `Up` on the first match leaves the list: the line goes back to the text as typed, no row is
    selected, and the list shows that text's matches again.
 4. Typing (or deleting) while a match is selected ends the selection, and the list follows the
@@ -39,6 +40,17 @@ walked history, so a user had to know that `Tab` was the way into the list.
    enters the list.
 8. `Tab` and `shift+Tab` are unchanged: both wrap at either end, and `Up` / `Down` continue from
    wherever `Tab` left the selection.
+
+(Since changed: [#2518](https://github.com/vimma-browser/vimma/issues/2518) gave the line `ctrl+n`
+and `ctrl+p`, which do exactly what `Down` and `Up` do above, in the list and in history, as on
+Vim's command line. They are the default `[modal.command]` bindings of `suggestion_next` and
+`suggestion_prev`, the actions insert mode binds to the same keys for a page's suggestion list
+([page-suggestions](page-suggestions.md)), because a user who has learned them there expects them in
+this list too, and `[modal.command]` rebinds them by the same action names as `[modal.insert]`. On
+the line they come before the user's own `[keys]` binding on the chord; a `[modal.command]` binding
+on it takes the chord over. `ctrl+j` and `ctrl+k` are not bound here: `ctrl+j` is the line's `Enter`, as in Vim.
+`ctrl+p` on the line printed the page before; it still prints everywhere else, and `:print_page`
+prints from the line.)
 
 ## Research
 
@@ -73,7 +85,13 @@ began.
    back to the typed text but deleting.
 4. **`Down` on the last match wraps to the first, as `Tab`.** The issue asks for the arrows to
    act as `Tab`. Rejected: stopping, as the pickers do, because the pickers have no `Tab` cycle
-   to match, and a stop at the end is a dead key here.
+   to match, and a stop at the end is a dead key here. (Since changed:
+   [#2355](https://github.com/vimma-browser/vimma/issues/2355) made the arrows symmetric, as Vim's
+   wildmenu is. `Down` on the last match goes back to the typed text, as `Up` on the first does,
+   and from the typed text `Down` goes to the first match and `Up` to the last, until the next
+   edit; `Tab` and `shift+Tab` from there do the same. Points 2 and 3 hold. The wrap is gone,
+   because with `Down` wrapping and `Up` leaving, one `Down` too many at the end meant walking the
+   whole list again to get back to the last match.)
 5. **A recalled history line keeps `Down` in history.** Without this, `Up` `Down` on an empty
    line would recall a line and then jump into its matches instead of going back.
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Framed by file_vimma_agent_parity_editor.html: a rich text editor in a frame, of the same
+   - site, or of another one with `?other`, where it is named "Other site editor", and a region
+   - named as a password beside it. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Editor frame</title>
+    <style>
+      body {
+        margin: 2px;
+        font: 12px sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="inner" contenteditable="true" aria-label="Frame editor" style="min-height: 14px"></div>
+    <script>
+      if (location.search === "?other") {
+        document.getElementById("inner").setAttribute("aria-label", "Other site editor");
+        const pw = document.createElement("div");
+        pw.contentEditable = "true";
+        pw.setAttribute("aria-label", "Other site password");
+        pw.style.minHeight = "14px";
+        document.body.append(pw);
+      }
+    </script>
+  </body>
+</html>

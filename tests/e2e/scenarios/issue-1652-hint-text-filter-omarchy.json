@@ -1,0 +1,94 @@
+{
+  "name": "issue-1652-hint-text-filter-omarchy",
+  "issue": 1652,
+  "description": "Spec hint-text-filter, e2e: issue-1652-hint-text-filter in a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme): the numbers in the theme's hint colours (hint-text-numbers-omarchy), the filtered hints and the status bar's filter segment (hint-text-filtered-omarchy), and the page a unique filter reached (hint-text-followed-omarchy).",
+  "timeoutSeconds": 60,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/hint-filter-text.toml",
+    "vimma.theme.source": "omarchy",
+    "vimma.theme.omarchyPath": "checkout:tests/e2e/fixtures/omarchy-theme"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:hint-text.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "hint text",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "screenshot": "hint-text-numbers-omarchy"
+    },
+    {
+      "keys": "s e t"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "screenshot": "hint-text-filtered-omarchy"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "keys": "r e l"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {
+            "title": "hint text: release",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "screenshot": "hint-text-followed-omarchy"
+    }
+  ]
+}

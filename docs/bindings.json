@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "Generated from packages/vimma-core/src/keys/actions.mjs and config/defaults.mjs by npm run gen-docs; do not edit.",
+  "generated": "Generated from packages/vimma-core/src/keys/actions.ts and config/defaults.ts by npm run gen-docs; do not edit.",
   "prefix": "ctrl+b",
   "legend": "prefix = ctrl+b",
   "modes": [
@@ -56,6 +56,11 @@
               "mode": "help"
             }
           ]
+        },
+        {
+          "name": "messages",
+          "description": "List the window's last notices with their time (:messages)",
+          "keys": []
         }
       ]
     },
@@ -305,6 +310,11 @@
           ]
         },
         {
+          "name": "move_tab_to",
+          "description": "Move the tab to place N (:tabmove N; $, +N, -N; a count: N)",
+          "keys": []
+        },
+        {
           "name": "restore_tab",
           "description": "Reopen the last closed tab",
           "keys": [
@@ -317,6 +327,16 @@
         {
           "name": "sleep_tabs",
           "description": "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)",
+          "keys": []
+        },
+        {
+          "name": "wake_tabs",
+          "description": "Load this workspace's sleeping tabs (:wake; :wake all, :wake N)",
+          "keys": []
+        },
+        {
+          "name": "drop_tab",
+          "description": "Go to the tab showing a URL, else open it (:drop pattern [url])",
           "keys": []
         },
         {
@@ -416,6 +436,16 @@
           ]
         },
         {
+          "name": "next_pane",
+          "description": "Focus the next pane, in reading order",
+          "keys": []
+        },
+        {
+          "name": "previous_pane",
+          "description": "Focus the previous pane, in reading order",
+          "keys": []
+        },
+        {
           "name": "swap_pane_left",
           "description": "Swap with pane to the left",
           "keys": [
@@ -486,9 +516,13 @@
           ]
         },
         {
-          "name": "close_pane",
-          "description": "Close pane; the last pane closes the tab",
+          "name": "break_pane",
+          "description": "Take the pane out of the split (its tab stays open); the last pane closes the tab",
           "keys": [
+            {
+              "keys": "ctrl+b !",
+              "chords": ["ctrl+b", "!"]
+            },
             {
               "keys": "ctrl+b x",
               "chords": ["ctrl+b", "x"]
@@ -832,6 +866,21 @@
             {
               "keys": "ctrl+shift+p",
               "chords": ["ctrl+shift+p"]
+            }
+          ]
+        },
+        {
+          "name": "temporary_tab",
+          "description": "New tab in a new temporary container (deleted when its last tab closes)",
+          "keys": []
+        },
+        {
+          "name": "temporary_pane",
+          "description": "New pane in a new temporary container",
+          "keys": [
+            {
+              "keys": "ctrl+b t",
+              "chords": ["ctrl+b", "t"]
             }
           ]
         }
@@ -1197,6 +1246,11 @@
               "keys": "ctrl+j",
               "chords": ["ctrl+j"],
               "mode": "insert"
+            },
+            {
+              "keys": "ctrl+n",
+              "chords": ["ctrl+n"],
+              "mode": "command"
             }
           ]
         },
@@ -1213,6 +1267,25 @@
               "keys": "ctrl+k",
               "chords": ["ctrl+k"],
               "mode": "insert"
+            },
+            {
+              "keys": "ctrl+p",
+              "chords": ["ctrl+p"],
+              "mode": "command"
+            }
+          ]
+        },
+        {
+          "name": "login_fill",
+          "description": "Fill the login form from your password manager (:login)",
+          "keys": [
+            {
+              "keys": "ctrl+b s",
+              "chords": ["ctrl+b", "s"]
+            },
+            {
+              "keys": "gl",
+              "chords": ["gl"]
             }
           ]
         }
@@ -1269,6 +1342,31 @@
         {
           "name": "restart",
           "description": "Restart Vimma; an installed update applies",
+          "keys": []
+        },
+        {
+          "name": "whats_new",
+          "description": "What changed in the releases since the one you last ran",
+          "keys": []
+        },
+        {
+          "name": "tutor",
+          "description": "The tutorial: learn the keys by pressing them (:tutor)",
+          "keys": []
+        },
+        {
+          "name": "report_bug",
+          "description": "Open the bug report form and copy a redacted report (:bug)",
+          "keys": []
+        },
+        {
+          "name": "request_feature",
+          "description": "Open the feature request form (:feature)",
+          "keys": []
+        },
+        {
+          "name": "version",
+          "description": "Show Vimma's and Firefox's versions; enter copies them (:version)",
           "keys": []
         },
         {
@@ -2853,6 +2951,16 @@
           "name": "control_command",
           "description": "Full control for a while: :control on <minutes>, off",
           "keys": []
+        },
+        {
+          "name": "api_command",
+          "description": "APIs for agents: list the services (:api), :api refresh <name>",
+          "keys": []
+        },
+        {
+          "name": "api_record",
+          "description": "Record a site's own requests as an API for agents (:api record)",
+          "keys": []
         }
       ]
     },
@@ -2872,6 +2980,11 @@
         {
           "name": "addon_popup",
           "description": "Open an add-on's popup by name (:addon name)",
+          "keys": []
+        },
+        {
+          "name": "addon_commands",
+          "description": "Picker of every add-on's commands (:addoncommands)",
           "keys": []
         }
       ]

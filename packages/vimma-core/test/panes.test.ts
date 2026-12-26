@@ -1,8 +1,9 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   createPanes,
   createRow,
+  cyclePane,
   split,
   closePane,
   focus,
@@ -22,9 +23,9 @@ import {
   MIN_RATIO,
   PaneError,
   makeSplit,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 
-import type { Direction, LayoutRect, Leaf, PaneNode, Panes, Split } from "../src/panes/panes.mjs";
+import type { Direction, LayoutRect, Leaf, PaneNode, Panes, Split } from "../src/panes/panes.ts";
 
 /** `value`, failing the test where it is missing. */
 const defined = <T>(value: T | undefined): T => {
@@ -205,6 +206,52 @@ describe("focus", () => {
   test("focusPane focuses a pane directly and rejects unknown ids", () => {
     expect(focusPane(threePanes(), "p1").focus).toBe("p1");
     expectPaneError(() => focusPane(threePanes(), "nope"), "unknown-pane");
+  });
+});
+
+// docs/specs/pane-order.md, behaviours 16 and 17, decision 8.
+describe("cyclePane", () => {
+  test.each([
+    ["p1", 1, "p2"],
+    ["p2", 1, "p3"],
+    ["p3", 1, "p1"], // wraps forward
+    ["p1", -1, "p3"], // wraps back
+    ["p3", -1, "p2"],
+    ["p2", -1, "p1"],
+    ["p1", 2, "p3"],
+    ["p1", 4, "p2"], // a step past the pane count wraps on
+    ["p1", -4, "p3"],
+    ["p2", -7, "p1"],
+  ] as Array<[string, number, string]>)("from %s, step %i → %s", (from, step, to) => {
+    expect(cyclePane(focusPane(threePanes(), from), step).focus).toBe(to);
+  });
+
+  test("walks leaves() in reading order, not the order the panes were made", () => {
+    // x[y[p1,p3],p2]: p3 was split down from p1 after p2 was split right of it
+    let s = split(createPanes("t1"), "p1", "vertical", "t2");
+    s = split(focusPane(s, "p1"), "p1", "horizontal", "t3");
+    expect(shape(s.root)).toBe("x[y[p1,p3],p2]");
+    s = focusPane(s, "p1");
+    const order = [s.focus];
+    for (let i = 0; i < 3; i++) order.push((s = cyclePane(s, 1)).focus);
+    expect(order).toEqual(["p1", "p3", "p2", "p1"]);
+  });
+
+  test("moves the pane to the front of the MRU order and ends a zoom", () => {
+    const z = toggleZoom(focusPane(threePanes(), "p1"));
+    const t = cyclePane(z, 1);
+    expect(t.focus).toBe("p2");
+    expect(t.mru[0]).toBe("p2");
+    expect(t.zoom).toBeNull();
+  });
+
+  test("one pane, or a step that comes back to the focused pane, returns the same tree", () => {
+    const one = createPanes("t1");
+    expect(cyclePane(one, 1)).toBe(one);
+    expect(cyclePane(one, -3)).toBe(one);
+    const s = threePanes();
+    expect(cyclePane(s, 3)).toBe(s);
+    expect(cyclePane(s, 0)).toBe(s);
   });
 });
 
@@ -557,8 +604,8 @@ function walk(
 }
 
 describe("pane tree properties", () => {
-  test("every split has ≥ 2 children, ratios ≥ MIN_RATIO summing to 1, in canonical form", () => {
-    fc.assert(
+  test("every split has ≥ 2 children, ratios ≥ MIN_RATIO summing to 1, in canonical form", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         walk(s.root, (n, parent) => {
           if (n.type !== "split") return;
@@ -576,8 +623,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("split never takes the leaf count past max; a refusal is exactly when it would", () => {
-    fc.assert(
+  test("split never takes the leaf count past max; a refusal is exactly when it would", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 6 }),
         fc.array(opArb, { maxLength: 40 }),
@@ -603,8 +650,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("any pane can grow until its siblings reach MIN_RATIO; nothing goes below it", () => {
-    fc.assert(
+  test("any pane can grow until its siblings reach MIN_RATIO; nothing goes below it", async () => {
+    await fc.assert(
       fc.property(
         stateArb,
         fc.nat(),
@@ -632,8 +679,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("every leaf is reachable, pane and tab ids are unique, focus and zoom name existing leaves", () => {
-    fc.assert(
+  test("every leaf is reachable, pane and tab ids are unique, focus and zoom name existing leaves", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         const panes: string[] = [];
         const tabs: string[] = [];
@@ -654,8 +701,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("closePane(split(s, p)) restores s exactly, with focus on p", () => {
-    fc.assert(
+  test("closePane(split(s, p)) restores s exactly, with focus on p", async () => {
+    await fc.assert(
       fc.property(stateArb, fc.nat(), fc.constantFrom("vertical", "horizontal"), (s, pick, dir) => {
         const ls = leaves(s);
         const p = paneAt(ls, pick);
@@ -678,8 +725,8 @@ describe("pane tree properties", () => {
     height: fc.integer({ min: 1, max: 4000 }),
   });
 
-  test("layout tiles the rect in integer pixels: inside it, areas sum to it, no gap or overlap", () => {
-    fc.assert(
+  test("layout tiles the rect in integer pixels: inside it, areas sum to it, no gap or overlap", async () => {
+    await fc.assert(
       fc.property(
         stateArb,
         rectArb,
@@ -723,9 +770,9 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("focus(d) lands on the most recently used pane touching the d edge, or stays if none", () => {
+  test("focus(d) lands on the most recently used pane touching the d edge, or stays if none", async () => {
     const unit = { x: 0, y: 0, width: 1, height: 1 };
-    fc.assert(
+    await fc.assert(
       fc.property(stateArb, fc.constantFrom(...DIRS), (s0, d) => {
         const s = s0.zoom ? toggleZoom(s0) : s0;
         const rects = new Map(layout(s, unit, { round: false }).map((l) => [l.pane, l.rect]));
@@ -957,5 +1004,72 @@ describe("pane edges", () => {
     expect(paneOfTab(s, "c")).toBe("p2");
     expect(focus(s, "left").focus).toBe("p2");
     expect(focus(s, "up").focus).toBe("p3");
+  });
+});
+
+describe("pane edges: the MIN_RATIO tolerance and the neighbour search", () => {
+  // MIN_RATIO less the tolerance, exactly: the smallest share the model still accepts.
+  const edge = MIN_RATIO - 1e-9;
+  const leaf = (pane: string, tab: string): Leaf => ({ type: "leaf", pane, tab });
+
+  test("a same-axis child is flattened when its smallest share is MIN_RATIO within rounding", () => {
+    const r0 = 2 * edge; // × 0.5 below is edge, exactly
+    const inner = makeSplit("x", [leaf("p2", "b"), leaf("p3", "c")], [r0, 1 - r0]);
+    const node = makeSplit("x", [leaf("p1", "a"), inner], [0.5, 0.5]);
+    expect(childrenOf(node)?.length).toBe(3);
+  });
+
+  test("an adopted row keeps a share at MIN_RATIO within rounding, and lifts one below it", () => {
+    expect(createRow(["a", "b"], { ratios: [edge, 1 - edge] }).root).toMatchObject({
+      ratios: [edge, 1 - edge],
+    });
+    const above = MIN_RATIO + 5e-10;
+    expect(ratiosOf(createRow(["a", "b"], { ratios: [above, 1 - above] }).root)).toEqual([
+      above,
+      1 - above,
+    ]);
+  });
+
+  test("an adopted row's shares are its ratios over their sum, exactly", () => {
+    expect(ratiosOf(createRow(["a", "b", "c", "d"], { ratios: [3, 3, 3, 1] }).root)).toEqual([
+      0.3, 0.3, 0.3, 0.1,
+    ]);
+  });
+
+  test("a split that halves a pane to MIN_RATIO within rounding is allowed", () => {
+    const s = createRow(["a", "b"], { ratios: [2 * edge, 1 - 2 * edge] });
+    expect(splitRefusal(s, "p1", "vertical")).toBeNull();
+  });
+
+  test("a split deep in the tree joins its own parent, not an ancestor on the same axis", () => {
+    let s = createPanes("a");
+    s = split(s, "p1", "vertical", "b");
+    s = split(s, "p2", "horizontal", "c");
+    s = split(s, "p3", "vertical", "d");
+    s = split(s, "p4", "horizontal", "e");
+    expect(shape(s.root)).toBe("x[p1,y[p2,x[p3,y[p4,p5]]]]");
+    expect(shape(split(s, "p5", "horizontal", "f").root)).toBe("x[p1,y[p2,x[p3,y[p4,p5,p6]]]]");
+  });
+
+  test("up goes to the pane above, even when one below was focused more recently", () => {
+    let s = createPanes("a");
+    s = split(s, "p1", "horizontal", "b");
+    s = split(s, "p2", "horizontal", "c");
+    s = focusPane(s, "p2");
+    expect(s.mru).toEqual(["p2", "p3", "p1"]);
+    expect(focus(s, "up").focus).toBe("p1");
+  });
+
+  test("growing never takes from a pane already under MIN_RATIO (a restored tree)", () => {
+    const root = makeSplit(
+      "x",
+      [leaf("p1", "a"), leaf("p2", "b"), leaf("p3", "c")],
+      [0.05, 0.5, 0.45],
+    );
+    const s: Panes = { root, focus: "p2", mru: ["p2", "p1", "p3"], zoom: null, next: 4 };
+    const grown = ratiosOf(resize(s, "wider", 0.4).root) as number[];
+    expect(grown[0]).toBe(0.05);
+    expect(grown[1]).toBeCloseTo(0.85, 12);
+    expect(grown[2]).toBeCloseTo(MIN_RATIO, 12);
   });
 });

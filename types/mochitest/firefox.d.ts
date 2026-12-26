@@ -79,39 +79,6 @@ interface nsIClipboard {
   isClipboardTypeSupported(whichClipboard: number): boolean;
 }
 
-// engine/netwerk/cookie/nsICookie.idl and nsICookieManager.idl (the members the tests use)
-interface nsICookie {
-  readonly name: string;
-  readonly value: string;
-  readonly host: string;
-  readonly path: string;
-  readonly isSession: boolean;
-  readonly expiry: number;
-  readonly originAttributes: { userContextId?: number; privateBrowsingId?: number };
-}
-interface nsICookieManager {
-  add(
-    host: string,
-    path: string,
-    name: string,
-    value: string,
-    isSecure: boolean,
-    isHttpOnly: boolean,
-    isSession: boolean,
-    expiry: number,
-    originAttributes: object,
-    sameSite: number,
-    schemeMap: number,
-    isPartitioned?: boolean,
-  ): unknown;
-  remove(host: string, name: string, path: string, originAttributes: object): void;
-  removeAll(): void;
-  getCookiesFromHost(host: string, originAttributes: object, sorted?: boolean): nsICookie[];
-  /** `pattern` is an origin-attributes pattern as JSON. */
-  getCookiesWithOriginAttributes(pattern: string, host?: string, sorted?: boolean): nsICookie[];
-  removeCookiesWithOriginAttributes(pattern: string, host?: string): void;
-}
-
 // engine/js/xpconnect/idl/mozIJSSubScriptLoader.idl
 interface mozIJSSubScriptLoader {
   /** Runs the script at `url` with `target` as its global (`this` in a test file: its scope). */
@@ -119,7 +86,6 @@ interface mozIJSSubScriptLoader {
 }
 
 interface FirefoxServices {
-  cookies: nsICookieManager;
   // engine/intl/locale/mozILocaleService.idl
   locale: { appLocaleAsBCP47: string };
   scriptloader: mozIJSSubScriptLoader;
@@ -138,6 +104,9 @@ interface IOUtilsNamespace {
 interface nsIDOMWindowUtils {
   advanceTimeAndRefresh(milliseconds: number): void;
   restoreNormalRefresh(): void;
+  readonly refreshDriverHasPendingTick: boolean;
+  /** Whether the document's first paint is still held back (PresShell::IsPaintingSuppressed). */
+  readonly paintingSuppressed: boolean;
 }
 
 // XPCOM (types/firefox.d.ts types the interfaces and classes the product uses): the tests name
@@ -152,7 +121,7 @@ interface XPCOMClasses {
   "@mozilla.org/network/protocol;1?name=resource": nsIJSCID;
   "@mozilla.org/libjar/zip-reader;1": nsIJSCID;
 }
-// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.js):
+// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.ts):
 // engine/netwerk/protocol/res/nsIResProtocolHandler.idl (via nsISubstitutingProtocolHandler),
 // engine/netwerk/base/nsIFileURL.idl, engine/modules/libjar/nsIJARURI.idl and nsIZipReader.idl.
 interface XPCOMInterfaces {
@@ -162,6 +131,8 @@ interface XPCOMInterfaces {
   nsIZipReader: nsIJSIID<nsIZipReader>;
 }
 interface nsIResProtocolHandler extends nsISupports {
+  /** Whether `root` (a resource:// host) is registered. */
+  hasSubstitution(root: string): boolean;
   resolveURI(uri: nsIURI): string;
 }
 interface nsIFileURL extends nsIURI {
@@ -292,6 +263,10 @@ interface Tabbrowser {
     tabs: MozTabbrowserTab[],
     options?: { id?: number | null; insertBefore?: MozTabbrowserTab | null; trigger?: string },
   ): MozTabSplitViewWrapper;
+  addTabGroup(
+    tabs: MozTabbrowserTab[],
+    options?: { insertBefore?: MozTabbrowserTab | null },
+  ): MozTabbrowserTabGroup & { ungroupTabs(): void };
   duplicateTab(
     tab: MozTabbrowserTab,
     restoreTabImmediately?: boolean,
@@ -402,6 +377,8 @@ interface BrowserCommandsApi {
 // engine/browser/components/tabbrowser/Tabbrowser.sys.mjs (addTab's options)
 interface TabbrowserAddOptions {
   pinned?: boolean;
+  /** The browser the tab is opened from: tabbrowser sets the new tab's openerTab to its tab. */
+  openerBrowser?: MozBrowser;
 }
 
 // engine/dom/chrome-webidl/XULPopupElement.webidl: a <menupopup> or <panel>.
@@ -689,21 +666,6 @@ interface nsICategoryManager {
   getCategoryEntry(category: string, entry: string): string;
 }
 
-// engine/toolkit/components/commandlines/nsICommandLine.idl
-interface nsICommandLine extends nsISupports {
-  /** The arguments not handled yet. */
-  readonly length: number;
-  /** A handler set it: the browser's own handler opens nothing for the line. */
-  preventDefault: boolean;
-  /** The flag's index among the arguments, -1 when it is not there. */
-  findFlag(flag: string, caseSensitive: boolean): number;
-}
-// engine/js/xpconnect/idl/xpccomponents.idl: a command line as another process hands one over;
-// `state` is an nsICommandLine STATE_* constant.
-interface XPCComponentsUtils {
-  createCommandLine(args: string[], workingDir: nsIFile | null, state: number): nsISupports;
-}
-
 // engine/dom/webidl/Window.webidl (chrome-only): opens a window, passing `extraArguments` to it
 // as its arguments.
 interface Window {
@@ -860,12 +822,6 @@ interface MozAddonInstalledNotification extends MozPopupNotification {
   readonly pinExtensionEl: XULElement & { checked: boolean };
 }
 
-// engine/dom/webidl/Window.webidl (chrome-only): runs `callback` once no style or layout flush
-// is pending, and resolves with what it returns.
-interface Window {
-  promiseDocumentFlushed<T>(callback: () => T): Promise<T>;
-}
-
 // engine/browser/components/customizableui/CustomizableUI.sys.mjs: a customizable toolbar that
 // overflows has its OverflowableToolbar as `overflowable` (registerToolbarNode sets it, and
 // unregistering the toolbar's window sets it back to null); isHandlingOverflow() is true while
@@ -911,6 +867,20 @@ interface PdfJsViewer {
   spreadMode: number;
   /** 13636: settles once every page is fetched; null while no document is open. */
   readonly pagesPromise: Promise<void> | null;
+  /** 13654: the view of the page at `index`, from 0. */
+  getPageView(index: number): PdfJsPageView | undefined;
+}
+/** `class PDFPageView` (line 12649): `pdfPage` is the page it draws, null until it has one. */
+interface PdfJsPageView {
+  readonly pdfPage: PdfJsPage | null;
+}
+/**
+ * `class PDFPageProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15592):
+ * `getAnnotations` (15653) asks pdf.js's worker for the page's annotations, its links among them,
+ * which the page view's annotation layer then draws.
+ */
+interface PdfJsPage {
+  getAnnotations(...args: unknown[]): Promise<unknown[]>;
 }
 /**
  * `class PDFDocumentProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15353):
@@ -1090,11 +1060,6 @@ interface nsIStringBundleService {
   createBundle(urlSpec: string): nsIStringBundle;
 }
 
-// engine/browser/components/tabbrowser/NewTabPagePreloading.sys.mjs, a browser window global
-// (engine/browser/base/content/browser.js): removes the window's preloaded new-tab browser, if
-// it has one.
-declare var NewTabPagePreloading: { removePreloadedBrowser(window: Window): void };
-
 // engine/browser/components/sidebar/sidebar-history.mjs (SidebarHistory): the History sidebar's
 // <sidebar-history>. Its constructor makes `controller`, so it is undefined until the element is
 // upgraded. engine/browser/components/firefoxview/HistoryController.sys.mjs: isHistoryPending is
@@ -1106,11 +1071,13 @@ interface SidebarHistoryElement extends HTMLElement {
 // engine/toolkit/components/extensions/ExtensionXPCShellUtils.sys.mjs (ExtensionWrapper): what
 // ExtensionTestUtils.loadExtension returns, a test extension. startup() and unload() reject when
 // the extension is not in the state they start from; awaitMessage resolves with the first
-// argument the extension sent with `msg` (browser.test.sendMessage), undefined without one.
+// argument the extension sent with `msg` (browser.test.sendMessage), undefined without one;
+// sendMessage reaches the extension's browser.test.onMessage listeners.
 interface ExtensionWrapper {
   startup(): Promise<unknown>;
   unload(): Promise<void>;
   awaitMessage(msg: string): Promise<unknown>;
+  sendMessage(msg: string, ...args: unknown[]): void;
 }
 // The WebExtension API a test extension's own scripts see as their global `browser`: the members
 // they call. runtime.getBrowserInfo resolves with a BrowserInfo
@@ -1119,6 +1086,11 @@ interface ExtensionWrapper {
 interface WebExtensionApi {
   readonly runtime: {
     getBrowserInfo(): Promise<{ name: string; vendor: string; version: string; buildID: string }>;
+  };
+  // engine/browser/components/extensions/schemas/tabs.json's events; listeners' arguments unread.
+  readonly tabs: {
+    readonly onActivated: { addListener(listener: () => void): void };
+    readonly onRemoved: { addListener(listener: () => void): void };
   };
   readonly test: { sendMessage(msg: string, ...args: unknown[]): void };
 }
@@ -1129,6 +1101,8 @@ interface WebExtensionApi {
 // nsIHttpRequestHandler).
 interface nsIHttpRequest {
   readonly method: string;
+  /** The Host header's name, without its port. */
+  readonly host: string;
   readonly path: string;
   readonly queryString: string;
   readonly httpVersion: string;
@@ -1163,9 +1137,12 @@ interface nsIHttpServer {
 }
 
 // engine/dom/chrome-webidl/InspectorUtils.webidl: a node's children, with its anonymous content
-// (a password field's reveal button) when `showingAnonymousContent` is true. The pseudo-class
-// locks are in types/firefox.d.ts, which the product uses.
+// (a password field's reveal button) when `showingAnonymousContent` is true, and the style rules
+// that match an element (getMatchingCSSRules, its optional pseudo and flags left out). The
+// pseudo-class locks are in types/firefox.d.ts, which the product uses.
 interface InspectorUtilsNamespace {
+  /** The rules that match `element`, and the declarations of its style attribute. */
+  getMatchingCSSRules(element: Element): (CSSRule | object)[];
   getChildrenForNode(
     node: Node,
     showingAnonymousContent: boolean,
@@ -1303,3 +1280,15 @@ declare var FileUtils: { File: new (path: string) => nsIFile };
 // engine/toolkit/content/contentAreaUtils.js, loaded in the browser window: Save Page As for the
 // page in `browser`.
 declare function saveBrowser(browser: MozBrowser, skipPrompt?: boolean): void;
+
+// engine/widget/nsIDragSession.idl: what a test sets on a drag session it started.
+interface nsIDragSession {
+  sourceWindowContext: WindowGlobalParent | null;
+  triggeringPrincipal: nsIPrincipal | null;
+  endDragSession(doneDrag: boolean, keyModifiers?: number): void;
+}
+
+// engine/dom/webidl/DataTransfer.webidl (chrome-only part).
+interface DataTransfer {
+  mozSetDataAt(format: string, data: unknown, index: number): void;
+}

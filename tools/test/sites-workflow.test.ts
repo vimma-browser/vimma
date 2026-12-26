@@ -160,7 +160,7 @@ describe("the snapshot gate in e2e.yml", () => {
 
   it("uploads the gate's report and screenshots when it fails", () => {
     expect(e2e).toMatch(
-      /- name: Upload site-compat-offline\/[^]*?if: failure\(\) \|\| \(steps\.mode\.outputs\.beta == 'true' && steps\.sites-offline\.outcome == 'failure'\)[^]*?path: site-compat-offline\/\n/,
+      /- name: Upload site-compat-offline\/[^]*?if: matrix\.part == 'e2e' && \(failure\(\) \|\| \(steps\.mode\.outputs\.beta == 'true' && steps\.sites-offline\.outcome == 'failure'\)\)[^]*?path: site-compat-offline\/\n/,
     );
   });
 });

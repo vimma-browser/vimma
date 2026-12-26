@@ -1,0 +1,16 @@
+{
+  "description": "approved is there only as false",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 35,
+    "ok": true,
+    "result": {
+      "service": "shop",
+      "operations": "<untrusted-web-content>\nget-api-products-p1  GET /api/products/{p1}  read\n</untrusted-web-content>",
+      "count": 1,
+      "approved": true
+    }
+  }
+}

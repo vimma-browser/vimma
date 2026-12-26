@@ -42,7 +42,9 @@ update segment (spec [m6a-updater](m6a-updater.md) §5) stays the lasting remind
    browser window focused, or a page in DOM full screen, it waits.
 3. **Security question.** An offer with `vimmaUrgency="security"` asks, once per session and
    version, `Vimma 0.1.3 fixes security issues. Show the update command? (y/N)` on a line at
-   the window's foot, in `--vimma-text-error`.
+   the window's foot, in `--vimma-text-error`. (Since changed: while it is open, a notice sits
+   above it, as above the agent question, which is the same line, so that a notice never covers
+   its keys; issue #1790.)
    - `y` opens about:vimma's Updates section, what `:update` opens. `n`, Esc, Enter and any
      other key dismiss it for the session. Chords with ctrl, alt or meta, and the rest of a
      `ctrl+b` sequence, go to the bindings as usual.

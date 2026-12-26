@@ -96,7 +96,9 @@ Sync.
    - a file larger than 4 MiB.
 
    A file with an error is not applied at all (as `config.toml`): Places keeps what it has,
-   and both directions pause (D9).
+   and both directions pause (D9). (Since changed: a bookmark's value may be an inline table
+   with its URL, keyword and tags, as [bookmarks-tags-keywords](bookmarks-tags-keywords.md)
+   Behaviour 1 says; any other inline table is still an error.)
 
    A URL is compared by its parsed form (`new URL(value).href`, which is what Places stores),
    so `https://searchfox.org` in the file and `https://searchfox.org/` in Places are the same
@@ -188,7 +190,9 @@ Sync.
     folders with one title in one parent are treated the same way: the second becomes
     `<title> (2)`.
 16. Separators, tags and keywords in a mirrored folder are left as they are: they are not
-    written to the file, and a load never removes them (D16).
+    written to the file, and a load never removes them (D16). (Since changed: a line holds its
+    bookmark's keyword and tags, as [bookmarks-tags-keywords](bookmarks-tags-keywords.md) says;
+    separators are still left as they are.)
 
 ### Export
 
@@ -491,6 +495,8 @@ that is not I/O: parse and validate, the model, the three-way diff, and the line
     are stored outside the mirrored folders, and keywords follow their URL. They are out of
     scope because each needs syntax of its own (the reserved inline-table value, D3). Toolbar
     and menu layout, and every folder outside the mirrored ones, are unchanged (Behaviour 21).
+    (Since changed: keywords and tags are in the file, in that inline-table value, as
+    [bookmarks-tags-keywords](bookmarks-tags-keywords.md) says; separators are still not.)
 17. **D17. Startup and restores.** At startup the mirror runs once, after the first window
     and after `places-browser-init-complete`, without blocking either, so that Firefox's own
     startup restore (a `replace`, Research) cannot erase the mirror's first apply or reach the
@@ -833,7 +839,10 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   own new lines after the line they followed; a folder the file reordered keeps the file's. The
   edit moves the fewest lines (the longest run already in order stays), so a drag in the Library
   is a one-line diff, and a folder whose lines would not give the merged order is laid out again
-  in it.
+  in it. (Since changed: in a folder the file reordered, an item Places added or moved in goes
+  after the item before it in Places, not at the end, so that it lands in one place whether the
+  file's reorder is merged with it or before it;
+  [#2476](https://github.com/vimma-browser/vimma/issues/2476).)
 - **Guid changes.** `bookmark-guid-changed` names the new guid only, so the run finds an item by
   its kind, its place and its URL (Sync's dedupe changes the guid only of an item with the same
   content in the same folder) and a table's folder by its name at the toolbar's top; the base
@@ -860,7 +869,86 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   had been used last; with no browser window found it falls back to the most recent one. A later
   change to the bookmark itself from a normal window (title, URL or folder, not a sort) takes it off
   `local` and writes it, so an addition is not kept out of the file for good; a private folder stays
-  local with its contents.)
+  local with its contents. Which bookmarks a private window made or changed is kept in the profile
+  (`vimma-bookmarks-private.json`, guids only) until a run has handled them, because that run
+  comes a burst after the event and a quit in between would start the next run without them:
+  [bookmarks-tags-keywords](bookmarks-tags-keywords.md), Design decision 21. Since changed
+  again: a change is marked with its window when it happens, whatever the mirror's state (the
+  file paused, a table paused, no run yet, any `write_back` value), where it was marked only
+  while the mirror ran under "all", because changes made while the mirror is paused are
+  attributed when it resumes; an item that comes into a mirrored folder is followed from that
+  event on. A run works on a snapshot of its marks and writes nothing once the mirror has
+  stopped. `:bookmarks forget`, a paused table and a base without tables keep the `local`
+  list, as they keep what is withheld, so that turning the mirror on again takes over only
+  what it would have taken before. A folder's later title from a normal window replaces one that was to be
+  put back, as for a bookmark; the folder stays on the list when a private window made it.
+  Since changed once more: `:bookmarks forget` also lists what the marks name when it runs, an
+  item a private window made and one it changed whose title, URL or folder is no longer its
+  line's, because no run follows a forget to put a change back or to list an addition, and the
+  table that takes the folder over again would write them to the file. A listed item stays in
+  Places as it is, and a line of its old name makes a bookmark of its own. An item that was only
+  sorted is not listed, because every line of its folder would then make a second bookmark. The
+  plan leaves a listed item alone with all it holds under every `write_back` value, where only
+  the merge of "all" did, because a takeover under "vimma" runs no merge. A table's own folder
+  is never listed, and a list that names one is read without it, because a kept folder keeps
+  every line from its bookmark and each run would then make the lines' bookmarks again; for
+  the same reason a listed folder is kept only down to a table's folder inside it. The marks end
+  only once the forget's base is stored, because a base that could not be written leaves the
+  stored one, which still has its tables and needs them. Since changed for the export:
+  `:bookmarks export` and `export!` leave out what the `local` list and the marks name, with
+  all it holds, and say how many bookmarks that was, because an export reads all of Places
+  where a run writes only its own edits, so the list and the marks have to be applied to it as
+  well. An item a private window changed is written as its base line had it (name, URL and
+  folder), because the file then holds what it last agreed on with Places and the run of it
+  treats the change as any run does (a new title or URL is put back), where leaving the line
+  out would be read as the line's removal; one that no line knows is left out. A bookmark with a line that sits inside a
+  left-out folder is written by its line for the same reason. A left-out item reserves no
+  name, because `Title (2)` on a written item would show that a hidden one of that name
+  exists. What a private window did in a folder that no table mirrored at the time (before any
+  file, in a workspace's folder the file has no table for, after `:bookmarks forget`) is not
+  marked, so an export cannot tell it apart. An export or a forget typed right after a start
+  waits for that start to read the marks the profile kept, because they are read only once
+  Places is ready. Since changed for Firefox's bookmark editors: a change saved by a private
+  window's bookmark panel, by a Library it opened or raised, or by a bookmark dialog of it
+  counts as the private window's whichever window is focused when it lands, because these
+  editors save after the user is done with them (the panel once it is hidden, which losing the
+  focus does; the Library when a field loses the focus; the dialog after it closed), and the
+  focused window is then the one the user went to. The editors all save through one Firefox
+  class and every dialog opens through one function, so the mirror replaces both at run time
+  to note the editor's window, with no upstream patch, and counts every change as private
+  while such a save is under way. A change also counts as private while a private window's
+  bookmark panel is open and for a second after it was hidden, and, when the two could not be
+  replaced, while any private window is open, because a change wrongly kept out of the file
+  can be written by a later edit from a normal window, and one wrongly written cannot be
+  taken back. A normal window's editor whose save lands while a private window is focused
+  still counts as private, as before, for the same reason. Since changed for an item a private
+  window moved out of the mirrored folders: a run keeps its mark, where it dropped every mark it
+  had read, because no run changes an item outside the mirrored folders (Behaviour 21), so
+  Places keeps the title or URL that window gave it; without the mark, `:bookmarks forget`
+  listed nothing, and a normal window that moved it into a mirrored folder while nothing was
+  followed handed that title to the table's takeover. With the mark, the forget lists it, also
+  a bookmark loose at the toolbar's top (only a folder there is never listed, since it may
+  become a table's), and a normal window that moves it into a mirrored folder while the mirror
+  follows still makes it an ordinary item, as for any other change of the item itself. The
+  cost, with `vimma.feature.bookmarksMeta` on: while the mark lasts, a keyword or tag a normal
+  window gives that bookmark's URL is withheld as a private window's is, also for a line's
+  bookmark of that URL (Behaviour 16 of [bookmarks-tags-keywords](bookmarks-tags-keywords.md)),
+  as for a held bookmark (its Design decision 24), and a normal window's change of it outside
+  is not followed and leaves the mark; the mark goes at the next run once the bookmark is
+  removed, or once a normal window moves it into a mirrored folder. Since changed for a folder
+  at the toolbar's top: the forget lists one that a private window made or changed, as an item
+  elsewhere, unless a table of the file takes it at that moment (D6: the base's folder, the
+  workspace's linked folder, else the first top-level toolbar folder of the table's name) or it
+  is a workspace's folder, because a folder a private window renamed and moved loose there was
+  never listed, and a normal window that moved it back into a mirrored folder after the forget
+  handed its name to the takeover as a folder line. A takeover's merge keeps such an item listed
+  while it stays at the toolbar's top, where it used to drop every item there, so that a later forget
+  still has it. A folder a table may take only later keeps no line's bookmark from that table:
+  the merge skips a listed folder at the toolbar's top that a table of the file is named after,
+  and the plan one a table takes. A folder a private window renamed to the name of a table the
+  file has at the forget stays unlisted, because that table may take it; the name is then one
+  the user already wrote in the file. Since changed for keywords and tags: their pref is
+  removed, so the cost named above with `vimma.feature.bookmarksMeta` on always applies.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask
@@ -871,7 +959,13 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   fails (after one more try when the file changed meanwhile), writes nothing and pauses both ways until the file changes, with a notice, keeping
   Places' change: an outside change is never put back because the file could not take it. The
   base is saved as soon as the file is written, so a crash before the run ends leaves the two in
-  agreement.
+  agreement. (Since changed: a line whose names the reader refuses, a control, bidirectional or
+  invisible character or a name over 4,096 characters, fails the merge at once with the
+  reader's error at its line, `bookmarks.toml:<line>: <message>`, whether or not the merge
+  edits the file, because the merge's path keys join names with U+0000: a name such as
+  `"a\u0000b"` shared a key with the folders `a/b`, and its line was rewritten as `a/b/...`
+  or left a folder of that name in the base. A URL the reader refuses still fails the merge
+  only when the merge edits the file, since a URL never takes part in a path key. #2371.)
 - **Loop guard under "all" (open question 2).** Sync's changes the file takes are not put-backs.
   A put-back is the file winning over Places' change of one bookmark, counted by its guid, which
   Sync keeps across devices; three in ten minutes pause the table as before. A put-back after a

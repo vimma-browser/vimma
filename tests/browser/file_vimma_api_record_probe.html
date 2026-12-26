@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- Fixture for the recorded-apis phase 0 probes: a shop page whose scripts call the shop's
+     JSON endpoints (file_vimma_api_record_probe.sjs) with fetch and XMLHttpRequest, and hand
+     back exactly what they received. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Probe shop</title>
+    <script>
+      const ENDPOINT = "file_vimma_api_record_probe.sjs";
+
+      /** POSTs `body` as JSON with fetch to `query`; the status and the text received. */
+      async function viaFetch(query, body) {
+        const r = await fetch(`${ENDPOINT}?${query}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        });
+        return { status: r.status, text: await r.text() };
+      }
+
+      /** GETs `query` with fetch, as the browser's cache allows. */
+      async function viaGet(query) {
+        const r = await fetch(`${ENDPOINT}?${query}`);
+        return { status: r.status, text: await r.text() };
+      }
+
+      /** POSTs `body` as JSON with XMLHttpRequest to `query`. */
+      function viaXhr(query, body) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", `${ENDPOINT}?${query}`);
+          xhr.setRequestHeader("Content-Type", "application/json");
+          xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
+          xhr.onerror = () => reject(new Error("xhr failed"));
+          xhr.send(body);
+        });
+      }
+
+      /** Runs the persisted query `hash` with `variables`, as Apollo Client sends one. */
+      function persisted(hash, variables) {
+        return viaFetch(
+          "case=graphql",
+          JSON.stringify({
+            operationName: "Basket",
+            variables,
+            extensions: { persistedQuery: { version: 1, sha256Hash: hash } },
+          }),
+        );
+      }
+
+      /** Registers the fixture's service worker over this page and the endpoint. */
+      async function installWorker() {
+        const reg = await navigator.serviceWorker.register("file_vimma_api_record_probe_sw.js", {
+          scope: "file_vimma_api_record_probe",
+        });
+        await navigator.serviceWorker.ready;
+        return { status: 200, text: reg.scope };
+      }
+
+      /** Whether a service worker controls this page. */
+      async function controlled() {
+        return { status: 200, text: String(!!navigator.serviceWorker.controller) };
+      }
+
+      /** Unregisters every service worker of this origin. */
+      async function removeWorkers() {
+        for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+        return { status: 200, text: "removed" };
+      }
+    </script>
+  </head>
+  <body>
+    <h1>Probe shop</h1>
+  </body>
+</html>

@@ -25,14 +25,14 @@ import {
   renderStart,
   resolveFolders,
   setBookmarksQuery,
-} from "../src/ui/bookmarks.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { parseCommandLine } from "../src/keys/cmdline.mjs";
+} from "../src/ui/bookmarks.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { parseCommandLine } from "../src/keys/cmdline.ts";
 
-import type { BookmarksState, Folder, PlacesItem } from "../src/ui/bookmarks.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import type { BookmarksState, Folder, PlacesItem } from "../src/ui/bookmarks.ts";
+import type { Mode } from "../src/keys/modes.ts";
 
 const bm = (guid: string, title: string, uri: string): PlacesItem => ({
   guid,
@@ -878,6 +878,13 @@ describe("refreshBookmarks in detail", () => {
     expect(sel(next)?.guid).toBe(PLACES_ROOTS.toolbar);
   });
 
+  test("every row gone: the panel refreshes empty with the highlight at the top", () => {
+    const s = openBookmarks(menuTree(), { selectedGuid: "js" });
+    const next = refreshBookmarks(s, fromPlaces({ guid: "r" }));
+    expect(next.rows).toEqual([]);
+    expect(next.selected).toBe(0);
+  });
+
   test("the last row gone: the highlight moves to the new last row", () => {
     const s = openBookmarks(menuTree(), { selectedGuid: "js" });
     const less = structuredClone(places);
@@ -894,5 +901,13 @@ describe("renderStart at its edges", () => {
   test("a window that starts at the last full window stays; one past it is pulled back", () => {
     expect(renderStart(2000, 1920, 1900)).toBe(1900);
     expect(renderStart(2000, 1990, 1950)).toBe(1900);
+  });
+});
+
+describe("the filter with no terms (mutation slice of #1693)", () => {
+  test("filterBookmarks with no terms lists every bookmark in tree order", () => {
+    const all = ["gh", "mdn", "jira", "lua", "js"];
+    expect(filterBookmarks(root, "").map((r) => r.guid)).toEqual(all);
+    expect(filterBookmarks(root, " \t ").map((r) => r.guid)).toEqual(all);
   });
 });

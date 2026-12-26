@@ -1,7 +1,7 @@
-// Fuzzing config.toml: smol-toml's parse, Vimma's validation and the line locator (config.mjs,
-// toml.mjs). Spec: docs/specs/m7-fuzzing.md.
+// Fuzzing config.toml: smol-toml's parse, Vimma's validation and the line locator (config.ts,
+// toml.ts). Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   CONTAINER_COLORS,
   CONTAINER_ICONS,
@@ -9,13 +9,15 @@ import {
   appendRouteText,
   parseConfig,
   reloadConfig,
-} from "../../src/config/config.mjs";
-import type { ParseResult, ResolvedConfig } from "../../src/config/config.mjs";
-import { formatPath, parsePath, parseToml } from "../../src/config/toml.mjs";
-import { PALETTE_KEYS } from "../../src/config/theme.mjs";
-import { INSERT_SITE_MODES } from "../../src/keys/editable.mjs";
-import { PANES_MAX_LIMIT } from "../../src/panes/panes.mjs";
-import { resolveDownloadDir } from "../../src/agent/agent-downloads.mjs";
+} from "../../src/config/config.ts";
+import type { ParseResult, ResolvedConfig } from "../../src/config/config.ts";
+import { formatPath, parsePath, parseToml } from "../../src/config/toml.ts";
+import { readImports } from "../../src/config/imports.ts";
+import type { ConfigFiles, FileRead } from "../../src/config/imports.ts";
+import { PALETTE_KEYS } from "../../src/config/theme.ts";
+import { INSERT_SITE_MODES } from "../../src/keys/editable.ts";
+import { PANES_MAX_LIMIT } from "../../src/panes/panes.ts";
+import { resolveDownloadDir } from "../../src/agent/agent-downloads.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 
@@ -33,7 +35,7 @@ function expectWellFormed(r: ParseResult): void {
 const HEX6 = /^#[0-9a-f]{6}$/;
 
 /**
- * Everything an accepted config may contain, checked independently of config.mjs: what the
+ * Everything an accepted config may contain, checked independently of config.ts: what the
  * schema allows and nothing else (no function, no prototype object, no stray type).
  */
 function expectInSchema(c: ResolvedConfig): void {
@@ -201,9 +203,9 @@ describe("config.toml fuzzing", () => {
 
   test(
     "a rejected text keeps the active config, the very same object",
-    () => {
+    async () => {
       const active = reloadConfig(null, "schema = 2\n").active;
-      fuzz(
+      await fuzz(
         "config-keeps-last-good",
         fc.property(configText, (text) => {
           const r = reloadConfig(active, text);
@@ -279,9 +281,22 @@ describe("config.toml fuzzing", () => {
           fc.oneof(
             nastyString,
             fc
-              .array(fc.constantFrom("~", "/", ".", "..", "Downloads", "downloads", "x", ""), {
-                maxLength: 6,
-              })
+              .array(
+                fc.constantFrom(
+                  "~",
+                  "<downloads>",
+                  "/",
+                  ".",
+                  "..",
+                  "Downloads",
+                  "downloads",
+                  "x",
+                  "",
+                ),
+                {
+                  maxLength: 6,
+                },
+              )
               .map((p) => p.join("/")),
           ),
           fc.oneof(fc.integer({ min: -5, max: 5000 }), fc.constantFrom('"9"', "1.5")),
@@ -299,8 +314,9 @@ describe("config.toml fuzzing", () => {
             const m = r.config.mcp;
             expect(m.downloadMaxMb >= 1 && m.downloadMaxMb <= 4096).toBe(true);
             const home = "/home/u";
-            const path = resolveDownloadDir(m.downloadDir, home);
-            expect(["/", home, `${home}/Downloads`]).not.toContain(path);
+            const downloads = `${home}/Downloads`;
+            const path = resolveDownloadDir(m.downloadDir, home, downloads);
+            expect(["/", home, downloads]).not.toContain(path);
             expect(path.toLowerCase()).not.toBe(`${home}/downloads`);
           },
         ),
@@ -388,6 +404,87 @@ describe("config.toml fuzzing", () => {
         expect(typeof parseToml(text).ok, name).toBe("boolean");
       }
     },
+    FUZZ_TIMEOUT,
+  );
+});
+
+/**
+ * config.toml and the files its import line names, read as the host reads them (readImports asks
+ * for paths round by round); a path not among `files` does not exist.
+ */
+function loadFiles(files: Record<string, string>): ConfigFiles {
+  const reads = new Map<string, FileRead>();
+  for (;;) {
+    const r = readImports(
+      { path: "/c/config.toml", text: files["/c/config.toml"]! },
+      { home: "/h" },
+      reads,
+    );
+    if (!("need" in r)) return r;
+    for (const p of r.need) {
+      const text = files[p];
+      reads.set(p, text === undefined ? { missing: true } : { text });
+    }
+  }
+}
+
+/** The import lines the merge fuzzing puts first: none, files that exist, absent, cycles. */
+const importLine = fc.constantFrom(
+  "",
+  'import = ["a.toml"]\n',
+  'import = ["a.toml", "b.toml"]\n',
+  'import = ["?b.toml", "a.toml"]\n',
+  'import = ["b.toml", "?gone.toml"]\n',
+  'import = ["a.toml", "a.toml"]\n',
+  'import = ["config.toml"]\n',
+  "import = [1]\n",
+);
+
+describe("config imports fuzzing", () => {
+  test(
+    "merging never throws, on any texts",
+    () =>
+      fuzz(
+        "config-imports-no-throw",
+        fc.property(
+          importLine,
+          configText,
+          importLine,
+          configText,
+          configText,
+          (l0, t0, la, ta, tb) => {
+            const files = {
+              "/c/config.toml": l0 + t0,
+              "/c/a.toml": la + ta,
+              "/c/b.toml": tb,
+            };
+            expectWellFormed(within(4000, () => parseConfig(loadFiles(files))));
+          },
+        ),
+        { weight: 5 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  test(
+    "an accepted merge holds only what the schema allows",
+    () =>
+      fuzz(
+        "config-imports-in-schema",
+        fc.property(importLine, schemaDoc, schemaDoc, schemaDoc, (line, t0, ta, tb) => {
+          // routes belong in config.toml alone; the imported files drop theirs.
+          const noRoutes = (t: string) => t.replace(/\[\[routes\]\][^[]*/g, "");
+          const files = {
+            "/c/config.toml": line + t0,
+            "/c/a.toml": noRoutes(ta),
+            "/c/b.toml": noRoutes(tb),
+          };
+          const r = within(4000, () => parseConfig(loadFiles(files)));
+          expectWellFormed(r);
+          if (r.config) expectInSchema(r.config);
+        }),
+        { weight: 5 },
+      ),
     FUZZ_TIMEOUT,
   );
 });

@@ -6,8 +6,11 @@ hosted runner, signs, and uploads to that draft. Its `build` job builds on `ubun
 freshly verified source in about 2 hours ("Full builds" above). When the maintainer publishes
 the draft, `aur.yml` pushes AUR `vimma-bin`, and once the macOS files are on the published
 release, `homebrew.yml` pushes the Homebrew cask (started by the publish, or by `release.yml`'s
-`macos-tap` job when the macOS files land later); publishing builds nothing. **Every job of these workflows is off until `RELEASE_ENABLED` is `true`**, manual
-runs included, and `homebrew.yml` also needs `MACOS_RELEASE_ENABLED`.
+`macos-tap` job when the macOS files land later), and `nix.yml` builds the release's Nix package
+from the release tarball, then pushes it to the Nix repository; publishing builds nothing else.
+**Every job of these workflows is off until `RELEASE_ENABLED` is `true`**, manual
+runs included, `homebrew.yml` also needs `MACOS_RELEASE_ENABLED`, and `nix.yml`
+`NIX_RELEASE_ENABLED`.
 
 `release.yml` starts only by `workflow_dispatch` and only from `main`, because the alternatives
 are weaker. A draft fires no `release` event, and a tag pushed with `GITHUB_TOKEN` starts no
@@ -27,6 +30,7 @@ same call as the manual re-run, so one path is exercised every time.
 | `vimma-X.Y.Z.cdx.json`                  | CycloneDX 1.6 SBOM (`tools/package/sbom.ts`)                                                                                    |
 | `PKGBUILD`                              | `vimma-bin` for Arch Linux; its only source is the tarball                                                                      |
 | `SRCINFO`                               | its `.SRCINFO` (GitHub renames an asset with a leading period)                                                                  |
+| `vimma.nix`                             | the Nix package of the tarball, `tools/package/nix.ts` (while `NIX_RELEASE_ENABLED` is `true`)                                  |
 | `vimma-X.Y.Z-linux-x86_64.complete.mar` | the complete MAR Firefox's updater applies to a tarball install, signed with the update key (while `UPDATES_ENABLED` is `true`) |
 | `SHA256SUMS`                            | checksums of the files above                                                                                                    |
 | `*.sigstore.json`                       | cosign keyless bundles, one per file above (when signing is on)                                                                 |
@@ -38,7 +42,11 @@ Jobs: `build` (read-only token and the Safe Browsing key; first checks that the 
 `vimma-ctl-licenses/`, the notices of musl, Rust's standard library and LLVM's libunwind, from
 that toolchain, and `vimma-ctl`'s SBOM entry) → `package` (AppImage, `.deb`, `.rpm`, `PKGBUILD`,
 the AUR variant, checksums, each with `vimma-ctl` and `vimma-ctl-licenses/` next to `vimma`, and
-the release tarball repacked with them; adds `vimma-ctl` to the SBOM and checks it against the
+the release tarball repacked with them; while `NIX_RELEASE_ENABLED` is `true`, `vimma.nix`, the
+Nix package that pins the tarball by its SHA-256 and names the commit built, which no job here
+builds: `pkgbuild.yml`'s `nix` job builds a stub tarball's package on pull requests with
+`tools/package/nix-smoke.sh --stub` (spec [nix-package](../specs/nix-package.md));
+adds `vimma-ctl` to the SBOM and checks it against the
 CycloneDX schema; installs the `.deb` and starts it headless, installs the `.rpm` with
 dnf in a Fedora container and with zypper in an openSUSE container and starts it headless there
 with `tools/package/rpm-smoke.sh`, and runs `makepkg -si` on the `PKGBUILD` in an Arch Linux
@@ -63,7 +71,12 @@ and checks that the draft is still on that tag after the notes edit) → `failur
 `release-failure` issue). `aur.yml`, on publish: `aur` (no GitHub token; the SSH key only) →
 `failure`. `homebrew.yml`, on publish: `start` (`actions: write`, and `contents: read` to read the release; starts `main`'s copy for
 the tag when `vimma.rb` is on the release) → `failure`. From `main` when `start` or `macos-tap`
-starts it, or by hand: `homebrew` (no GitHub token; the tap's deploy key only) → `failure`. Locally, from a mach tarball:
+starts it, or by hand: `homebrew` (no GitHub token; the tap's deploy key only) → `failure`.
+`nix.yml`, on publish or by a dispatch on the tag: `check` (`contents: read` alone, no secret:
+builds the release's `vimma.nix` with Nix and smoke-tests it) → `start` (`actions: write` and
+`contents: read`; starts `main`'s copy for the tag with the SHA-256 `check` checked) → `failure`.
+From `main` when `start` starts it: `push` (no GitHub token; the Nix repository's deploy key only)
+→ `failure`. Locally, from a mach tarball:
 
 ```sh
 tools/package/fetch-appimagetool.sh /tmp/ait
@@ -235,21 +248,118 @@ neither needs another file.
      `gh repo deploy-key delete <id> -R vimma-browser/homebrew-tap`). Each push is a commit
      `vimma X.Y.Z` by `PACKAGE_MAINTAINER`. Retry for a published release:
      `gh workflow run homebrew.yml -f tag=vX.Y.Z`.
-8. Enable: `gh variable set RELEASE_ENABLED --body true` (disable: `gh variable delete
+8. Nix repository (optional; `nix.yml`'s push is skipped with a notice until the secret exists,
+   and every job of `nix.yml`, like `vimma.nix` in `release.yml`'s `package` job, runs only while
+   `NIX_RELEASE_ENABLED` is `true`). `nix.yml` pushes the published release's `vimma.nix` to
+   [vimma-browser/nix](https://github.com/vimma-browser/nix) as `package.nix`, so
+   `nix profile add github:vimma-browser/nix#vimma` and a flake input of that repository find it
+   (spec [nix-package](../specs/nix-package.md), decisions 8, 9, 12 and 13). The repository and
+   both its keys are set up; to recreate them, or to rotate a key:
+   - The repository: public, default branch `main`, issues on (the lock refresh reports there),
+     squash merge only, no wiki and no projects, secret scanning and push protection on. Its
+     ruleset `main` is the tap's (step 7, the same `gh api … rulesets` call with
+     `repos/vimma-browser/nix`), and so are its Actions settings, with a read-only default token
+     besides:
+
+     ```sh
+     N=repos/vimma-browser/nix
+     gh api -X PUT $N/actions/permissions -F enabled=true -f allowed_actions=all \
+       -F sha_pinning_required=true
+     gh api -X PUT $N/actions/permissions/fork-pr-contributor-approval \
+       -f approval_policy=all_external_contributors
+     gh api -X PUT $N/actions/permissions/workflow -f default_workflow_permissions=read \
+       -F can_approve_pull_request_reviews=false
+     ```
+
+   - Its own files, `flake.nix`, `default.nix`, the README, `check.yml` and `update-lock.yml`,
+     change there by pull request. `check.yml` builds `package.nix` through the flake and
+     `default.nix` against the lock, the stable branch that the release commit's
+     `tools/package/nixpkgs.json` names, and `nixos-unstable`, and runs this repository's
+     `tools/package/nix-smoke.sh` from a sparse checkout at the commit `package.nix` records,
+     which must be on `main` here; it is not a required check, so it never holds a push. When it
+     fails on the Nix repository's `main`, the pushed package came from a release: fix
+     `tools/package/nix.ts` here and ship a fixed release, since `nix.yml` never replaces a newer
+     package with an older one.
+   - The release key, for `nix.yml` only, with write access to the Nix repository and nothing
+     else, kept in the `nix` environment here, which only `main` may use (the `push` job names
+     that environment; no tag may deploy to it, as for `homebrew` in step 7):
+
+     ```sh
+     ssh-keygen -t ed25519 -N '' -C vimma-nix -f nix_key
+     gh repo deploy-key add nix_key.pub -R vimma-browser/nix --allow-write \
+       --title 'vimma release (nix.yml)'
+     R=repos/vimma-browser/vimma
+     gh api -X PUT $R/environments/nix --input - <<'JSON'
+     { "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
+     JSON
+     gh api -X POST $R/environments/nix/deployment-branch-policies -f name=main -f type=branch
+     gh secret set NIX_SSH_KEY --env nix < nix_key
+     ```
+
+     Then delete `nix_key`.
+
+   - The lock refresh's key, for the Nix repository's `update-lock.yml` only, kept in that
+     repository's `lock-refresh` environment, which only its `main` may use:
+
+     ```sh
+     ssh-keygen -t ed25519 -N '' -C vimma-nix-lock -f lock_key
+     gh repo deploy-key add lock_key.pub -R vimma-browser/nix --allow-write \
+       --title 'flake.lock refresh (update-lock.yml)'
+     N=repos/vimma-browser/nix
+     gh api -X PUT $N/environments/lock-refresh --input - <<'JSON'
+     { "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
+     JSON
+     gh api -X POST $N/environments/lock-refresh/deployment-branch-policies -f name=main -f type=branch
+     gh secret set LOCK_SSH_KEY --env lock-refresh -R vimma-browser/nix < lock_key
+     ```
+
+     Then delete `lock_key`.
+
+   - To rotate either key: make a new key, add it as above under the same title, set its secret
+     again (`NIX_SSH_KEY` here, or `LOCK_SSH_KEY` in the Nix repository), then remove the old key
+     (`gh repo deploy-key list -R vimma-browser/nix`, then
+     `gh repo deploy-key delete <id> -R vimma-browser/nix`). The ruleset lets every deploy key of
+     the repository push, so a key that may have leaked is deleted first, before its replacement
+     is made.
+   - Enable it last, once sub-PRs 1 to 4 of the spec have merged, so that the first package
+     installs a Vimma that knows the `nix` install type:
+     `gh variable set NIX_RELEASE_ENABLED --body true` (disable: `gh variable delete
+NIX_RELEASE_ENABLED`). The next release then carries `vimma.nix`, and publishing it pushes
+     the first `package.nix`; a release built before has no `vimma.nix`, and `nix.yml` says so
+     in a notice and pushes nothing.
+
+   `nix.yml`, on publish, runs from the release tag's copy: `check` builds the release's
+   `vimma.nix` from the release tarball with Nix (installed from its pinned release tarball,
+   `tools/package/install-nix.sh`) against the nixpkgs `tools/package/nixpkgs.json` pins, and runs
+   `tools/package/nix-smoke.sh`, with a read-only token and no secret; then `start` starts
+   `main`'s copy for the tag with the SHA-256 of the `vimma.nix` that `check` checked, and the
+   `push` job there pushes it. Each push is a commit `vimma X.Y.Z` by `PACKAGE_MAINTAINER` that
+   changes `package.nix` alone; when the lock refresh moved the Nix repository's `main` meanwhile,
+   it commits again on the new tip and pushes once more. Retry for a published release, on the
+   tag, so that the check runs first: `gh workflow run nix.yml --ref vX.Y.Z -f tag=vX.Y.Z`.
+   Without `--ref`, the dispatch runs `main`'s copy, which skips `check` and pushes the release's
+   `vimma.nix` unchecked, with a warning; keep that for a tag whose own `check` cannot run (an
+   earlier tag whose copy has a fault fixed since on `main`).
+
+9. Enable: `gh variable set RELEASE_ENABLED --body true` (disable: `gh variable delete
 RELEASE_ENABLED`). Try it on the next release. For the macOS `.dmg` as well:
    `gh variable set MACOS_RELEASE_ENABLED --body true` ("macOS in a release", below).
-9. Recommended: a tag ruleset (Settings → Rules → Rulesets → New tag ruleset, target
-   `refs/tags/v*`, rules "Restrict updates" and "Restrict deletions", no bypass), so a release
-   tag cannot be moved once release-please has created it. `release.yml` builds the commit the
-   tag named when its build started and refuses to publish if the tag has moved since; the
-   ruleset stops the move itself.
+10. Recommended: a tag ruleset (Settings → Rules → Rulesets → New tag ruleset, target
+    `refs/tags/v*`, rules "Restrict updates" and "Restrict deletions", no bypass), so a release
+    tag cannot be moved once release-please has created it. `release.yml` builds the commit the
+    tag named when its build started and refuses to publish if the tag has moved since; the
+    ruleset stops the move itself.
 
 Release jobs cannot be started from a fork, and a manual run of `release.yml` does nothing
 unless started from `main`, nor for a tag whose commit is not on `main`. It uploads only to a
 draft: builds are not bit-for-bit reproducible, so new files under a published release would no
 longer match the `PKGBUILD` the AUR has or a `SHA256SUMS` users saved. To replace a published
 release's files anyway, run it with `-f replace_published=true`, then re-run `aur.yml` for that
-tag (and `homebrew.yml`, when the macOS files were replaced). The release build uses its own fresh objdir (`engine/obj-release`) and an empty sccache
+tag, `nix.yml` on the tag (`gh workflow run nix.yml --ref vX.Y.Z -f tag=vX.Y.Z`), and
+`homebrew.yml`, when the macOS files were replaced. Nix users whose `flake.lock`, or whose
+`fetchTarball` of the Nix repository, pins an earlier revision still hold the replaced tarball's
+hash: once that tarball has left their store, Nix cannot fetch it, and they need to update to
+the new revision. The release build uses its own fresh objdir (`engine/obj-release`) and an empty sccache
 directory, so nothing left by a nightly or another job reaches signed binaries.
 
 **Verify a release** (the user guide's "Installing" points here):
@@ -297,6 +407,9 @@ The regexp is `IDENTITY_REGEXP` in `tools/package/package.ts`, and a test keeps 
    already on the draft, publishing starts it; if they reach the published release later,
    `release.yml`'s `macos-tap` job starts it then. Either way it runs from `main`. To retry, or
    if the tap still shows the previous version: `gh workflow run homebrew.yml -f tag=v0.1.2`.
+   `nix.yml` (with `NIX_RELEASE_ENABLED`) builds and smoke-tests `vimma.nix` on the tag for about
+   5 minutes, then starts the push on `main`, which takes a minute; the Nix repository's `main`
+   then has a commit `vimma 0.1.2`. To retry: `gh workflow run nix.yml --ref v0.1.2 -f tag=v0.1.2`.
 
 Publish only after `release` is green: a draft published earlier is public without its files
 until the build finishes, and `aur.yml` fails on the missing files (re-run it afterwards).
@@ -329,6 +442,10 @@ with `gh workflow run aur.yml -f tag=vX.Y.Z`. That manual run uses `main`'s `aur
 run started by publishing uses the `aur.yml` at the release's tag, so a fix to `aur.yml` reaches
 an already tagged release only through the manual run. A `homebrew.yml` failure opens it as
 well, a failed `start` on publish included; re-run it with `gh workflow run homebrew.yml -f tag=vX.Y.Z`, which, like every run of it,
-uses `main`'s `homebrew.yml`. To pull a bad release: `gh release edit vX.Y.Z --draft`
+uses `main`'s `homebrew.yml`. A `nix.yml` failure, of `check`, `start` or the push, opens it too;
+re-run it on the tag with `gh workflow run nix.yml --ref vX.Y.Z -f tag=vX.Y.Z`, which runs the
+tag's `check` and `start` and then `main`'s push, so a fix to the push reaches the re-run, while a
+fix to `check`, `nix.ts` or `nix-smoke.sh` reaches only the next release. To pull a bad release: `gh release edit vX.Y.Z --draft`
 (hides it); the AUR package cannot go back a version without an `epoch`, and `homebrew.yml`
-never replaces a newer cask in the tap with an older one, so ship a fixed release instead.
+never replaces a newer cask in the tap with an older one, nor `nix.yml` a newer package in the
+Nix repository, so ship a fixed release instead.

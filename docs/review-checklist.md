@@ -30,5 +30,8 @@ maintainer). Each item is ticked, or answered "n/a" with a reason.
       "Mozilla release key unchanged or approved"): the ruleset matches checks by name only, so
       such a job could stand in for the real one (docs/security/14-build-and-release-supply-chain.md
       B1).
+- [ ] A fix for a vulnerability in Vimma that users should be urged to install carries the
+      `security-fix` label, which makes its release a security update; the `security` label alone
+      only routes the change to a fresh review (`CONTRIBUTING.md`, "Triage").
 - [ ] Every commit is a Conventional Commit with a body. The subject is the changelog line; the body
       explains why.

@@ -81,7 +81,8 @@ changed) are already asked separately, whatever is granted.
    shows `◇ agent 14m` (the time left on the grant that ends first) and `◇ agent ·` for 2 s after
    each call; each call under the grant shows a notice naming what it did and the minutes left
    (`claude-code clicked button "Add to basket" in "Milk · Shop" (grant, 9m left)`); and
-   `:mcp log` keeps the last 100 calls with their outcome.
+   `:mcp log` keeps the last 100 calls with their outcome. (Since changed: agent-apis
+   behaviour 74 keeps the last 500 rows of the API tools beside these 100.)
 7. **One key ends it.** `ctrl+b shift+a` with no question waiting ends every grant at once and
    says `mcp: ended 1 agent grant`, without the `Revoke N agent grants? y/N` question it asks
    today. With nothing to end, it says `no agent requests waiting and no grants`, as today.
@@ -150,7 +151,10 @@ publishes a list of what still asks.
    (Problem); a read grant and an act grant, because tasks need both, so it would still ask twice
    per task, and because `vimma_keys` and `vimma_elements` sit on both sides of that line;
    per site, because a task crosses sites (a search, a shop, its payment provider) and a
-   site-bound grant would ask at every one of them.
+   site-bound grant would ask at every one of them. (Since changed: the grant still covers every
+   site, but an address the agent writes itself to a site its task has not used asks once for
+   that site, while links the page offers stay unasked; [agent-task-sites](agent-task-sites.md)
+   T1.)
 2. **What stays asked, and why** (G2, behaviour 3). Each of these has a reason that a grant does
    not change:
    - _A form submission_ sends data to a server, where sign-ups, messages and purchases happen,

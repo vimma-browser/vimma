@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   createWorkspaces,
   addWorkspace,
@@ -26,8 +26,8 @@ import {
   setAlternate,
   leaveSkipped,
   splitsOf,
-} from "../src/workspaces/workspaces.mjs";
-import { createSplits, newSplit } from "../src/panes/splits.mjs";
+} from "../src/workspaces/workspaces.ts";
+import { createSplits, newSplit } from "../src/panes/splits.ts";
 import {
   closePane,
   focus,
@@ -36,10 +36,10 @@ import {
   setPaneTab,
   swap,
   toggleZoom,
-} from "../src/panes/panes.mjs";
-import { toSnapshot, readSnapshot } from "../src/workspaces/snapshot.mjs";
+} from "../src/panes/panes.ts";
+import { toSnapshot, readSnapshot } from "../src/workspaces/snapshot.ts";
 
-import type { Panes } from "../src/panes/panes.mjs";
+import type { Panes } from "../src/panes/panes.ts";
 
 /** The workspace state a snapshot restores to, without its tab renames. */
 const stateOf = (input: unknown, options?: Parameters<typeof readSnapshot>[1]) =>
@@ -543,8 +543,8 @@ function run(ops: any[]) {
 const stateArb = fc.array(opArb, { maxLength: 60 }).map(run);
 
 describe("workspace properties", () => {
-  test("every tab is in exactly one workspace; active tab, panes and tabs agree", () => {
-    fc.assert(
+  test("every tab is in exactly one workspace; active tab, panes and tabs agree", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         const all = s.workspaces.flatMap((w) => w.tabs);
         expect(new Set(all).size).toBe(all.length);
@@ -574,8 +574,8 @@ describe("workspace properties", () => {
     );
   });
 
-  test("readSnapshot(toSnapshot(s)) restores s", () => {
-    fc.assert(
+  test("readSnapshot(toSnapshot(s)) restores s", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         const back = stateOf(JSON.stringify(toSnapshot(s)));
         expect(back).toEqual(s);

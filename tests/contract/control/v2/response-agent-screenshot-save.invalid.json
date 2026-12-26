@@ -1,0 +1,19 @@
+{
+  "description": "A saved screenshot never also returns the image",
+  "kind": "response",
+  "command": "agent-screenshot",
+  "message": {
+    "type": "response",
+    "id": 15,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/signup",
+      "title": "Sign up · Example",
+      "mimeType": "image/png",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaPgPAAIDAYAkYfWXAAAAAElFTkSuQmCC",
+      "width": 1,
+      "height": 1,
+      "saved": "saved signup-error.png (1 x 1 pixels, 70 B) to ~/Downloads/vimma-agent"
+    }
+  }
+}

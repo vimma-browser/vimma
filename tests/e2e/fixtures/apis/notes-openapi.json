@@ -1,0 +1,15 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Notes fixture", "version": "1" },
+  "servers": [{ "url": "https://api.notes.example/v1" }],
+  "paths": {
+    "/notes": {
+      "get": {
+        "operationId": "listNotes",
+        "summary": "List the team's notes",
+        "tags": ["notes"],
+        "responses": { "200": { "description": "the notes" } }
+      }
+    }
+  }
+}

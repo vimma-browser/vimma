@@ -1,0 +1,16 @@
+{
+  "description": "The page after Enter in a search field: the form it submitted loaded a new page",
+  "kind": "response",
+  "command": "agent-press",
+  "message": {
+    "type": "response",
+    "id": 12,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/search?q=oat+drink",
+      "title": "Search · Example",
+      "loading": false,
+      "navigated": true
+    }
+  }
+}

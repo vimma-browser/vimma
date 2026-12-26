@@ -1,0 +1,16 @@
+{
+  "description": "The agent sets no header and no address (agent-apis decision 8)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 24,
+    "command": "agent-api-call",
+    "args": {
+      "service": "github",
+      "operation": "issues/list-for-repo",
+      "headers": {
+        "Authorization": "Bearer x"
+      }
+    }
+  }
+}

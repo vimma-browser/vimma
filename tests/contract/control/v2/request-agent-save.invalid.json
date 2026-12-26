@@ -1,0 +1,13 @@
+{
+  "description": "A save names a file, never a path (agent-export behaviour 6)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 31,
+    "command": "agent-save",
+    "args": {
+      "name": "../.bashrc.txt",
+      "content": "echo hi"
+    }
+  }
+}

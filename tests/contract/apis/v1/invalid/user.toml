@@ -1,0 +1,2 @@
+spec = "x.json"
+base = "https://user@api.example.com"

@@ -1,16 +1,16 @@
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatConfigTemplate } from "../src/config/defaults.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { boundChords } from "../src/keys/firefox-keys.mjs";
-import { KeymapError, compileKeymap } from "../src/keys/keymap.mjs";
-import { CONTEXTS, MODES } from "../src/keys/modes.mjs";
-import { formatKey, parseBinding, parseKey } from "../src/keys/keys.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatConfigTemplate } from "../src/config/defaults.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { boundChords } from "../src/keys/firefox-keys.ts";
+import { KeymapError, compileKeymap } from "../src/keys/keymap.ts";
+import { CONTEXTS, MODES } from "../src/keys/modes.ts";
+import { formatKey, parseBinding, parseKey } from "../src/keys/keys.ts";
 
 // Keymap contexts (docs/specs/pdf-mode.md decision 4, docs/adr/024-keymap-contexts.md): the `pdf`
 // trie of normal mode is normal's bindings with [modal.pdf] merged over them.
 
-function lookup(root: import("../src/keys/keymap.mjs").TrieNode, seq: string) {
+function lookup(root: import("../src/keys/keymap.ts").TrieNode, seq: string) {
   let node = root;
   for (const k of seq.split(" ")) {
     const next = node.children.get(formatKey(parseKey(k)));

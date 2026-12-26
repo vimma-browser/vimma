@@ -1,0 +1,16 @@
+{
+  "description": "The header line and the reply with only the fields asked for, inside the untrusted-content delimiters (agent-apis behaviour 12)",
+  "kind": "response",
+  "command": "agent-api-call",
+  "message": {
+    "type": "response",
+    "id": 24,
+    "ok": true,
+    "result": {
+      "header": "GET https://api.github.com/repos/mozilla/pdf.js/issues?state=open&per_page=30 → 200 application/json, 140,618 characters, 3,544 after fields",
+      "body": "<untrusted-web-content>\n[{\"number\":1,\"title\":\"A bug\",\"user\":{\"login\":\"someone\"}}]\n</untrusted-web-content>",
+      "status": 200,
+      "next": "<untrusted-web-content>\nhttps://api.github.com/repositories/1663468/issues?state=open&per_page=30&page=2\n</untrusted-web-content>"
+    }
+  }
+}

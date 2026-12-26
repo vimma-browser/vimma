@@ -1,0 +1,10 @@
+{
+  "description": "No arguments: the services in force (agent-apis behaviour 9)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 22,
+    "command": "agent-api-find",
+    "args": {}
+  }
+}

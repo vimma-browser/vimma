@@ -1,0 +1,14 @@
+{
+  "description": "Why a step's page was not read is one of Vimma's fixed words, never the page's",
+  "kind": "response",
+  "command": "agent-open",
+  "message": {
+    "type": "response",
+    "id": 3,
+    "ok": true,
+    "result": {
+      "tab": "13",
+      "unread": "the page said so"
+    }
+  }
+}

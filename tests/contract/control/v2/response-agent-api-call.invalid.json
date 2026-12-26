@@ -1,0 +1,15 @@
+{
+  "description": "A reply outside the untrusted-content delimiters",
+  "kind": "response",
+  "command": "agent-api-call",
+  "message": {
+    "type": "response",
+    "id": 24,
+    "ok": true,
+    "result": {
+      "header": "GET https://api.github.com/user → 200 application/json, 20 characters",
+      "body": "{\"login\":\"someone\"}",
+      "status": 200
+    }
+  }
+}

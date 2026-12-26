@@ -2,7 +2,7 @@
 
 Vimma checks `https://updates.vimma.dev/updates/browser/<target>/<channel>/update.xml`
 (`Linux_x86_64-gcc3`, or `Darwin_aarch64-gcc3` on Apple Silicon) every 12 hours and accepts only a manifest signed by a key pinned in
-`packages/vimma-core/src/updates/update-keys.mjs` (step 5; a build with no pinned key refuses every
+`packages/vimma-core/src/updates/update-keys.ts` (step 5; a build with no pinned key refuses every
 manifest and shows nothing). These steps need the maintainer's accounts; do them once, in order.
 All steps but 4 (the offline secondary key) are done. Step 7 sets up `update-publish.yml`, which
 signs and publishes a manifest for every published release; nothing is published while the
@@ -151,7 +151,7 @@ done
 ```
 
 Add `{ id, slot: "primary" | "secondary", spki }` for each to `UPDATE_KEYS` in
-`packages/vimma-core/src/updates/update-keys.mjs`; `npm test` checks that each is an RSA-4096 key
+`packages/vimma-core/src/updates/update-keys.ts`; `npm test` checks that each is an RSA-4096 key
 whose id matches, and that the primary's SHA-256 is the one recorded here. Record each SHA-256 here
 when it is pinned.
 
@@ -187,14 +187,14 @@ cp configs/updater/primary.der configs/updater/secondary.der
 openssl x509 -inform DER -in configs/updater/primary.der -noout -subject -pubkey \
   | openssl pkey -pubin -outform DER | sha256sum   # the primary's SPKI SHA-256 in the table above
 sha256sum configs/updater/*.der
-npm run gen-update-keys   # update-keys.mjs from the certificates; it must not change the key
+npm run gen-update-keys   # update-keys.ts from the certificates; it must not change the key
 ```
 
 `assemble` refuses a signature that does not verify with the certificate's own key, and a key
-other than the primary `update-keys.mjs` pins. The secondary slot holds the primary's
+other than the primary `update-keys.ts` pins. The secondary slot holds the primary's
 certificate again until step 4's ceremony; after it, `secondary.der` is the offline key's
 certificate, made there with openssl, and `npm run gen-update-keys` pins it too. Record each
-certificate's SHA-256 here; `npm test` fails when `update-keys.mjs` and the certificates
+certificate's SHA-256 here; `npm test` fails when `update-keys.ts` and the certificates
 disagree, or when the primary certificate's hash is missing from this file.
 
 | Certificate     | Subject                                 | SHA-256 of the DER                                                 |
@@ -258,8 +258,15 @@ previous offer.
 The urgency is `security` when a commit since the previous published release is a Firefox bump
 (`upstream: firefox …`) whose subject names advisories (they go into `vimmaAdvisories`) or whose
 pull request has the `security` label (the autopilot puts it on a bump whose advisories it could
-not read), a `fix(security)` commit, or any change whose pull request has the `security` label.
-Installs then show the update in red (`⇡ X.Y.Z security: :update`).
+not read), a `fix(security)` commit, or any change whose pull request has the `security-fix`
+label. A pull request with the `upstream` label counts as a bump whatever its subject, and label
+names are matched without case. Installs then show the update in red (`⇡ X.Y.Z security:
+:update`) and ask to restart once it is installed. The `security` label on a change that is not a
+Firefox bump does not count: it routes the change to a fresh review, and features that touch a
+security area carry it too. Put `security-fix` on a pull request that fixes a vulnerability in
+Vimma before the release that carries it is published: the label is read when the manifest is
+built, and the run warns ("Counted as normal") about each change labelled `security` it did not
+count.
 
 `prepare` reads the published releases (to find the previous one) and then those labels with
 `gh api`, one call per commit, and parses each raw JSON response itself. A call that fails with
@@ -493,8 +500,8 @@ vimma-browser/vimma` prints what it would rehearse, and `node tools/update/rehea
 no running Vimma and no installed profile, and kills only the processes it started). Each run
 downloads the previous release's tarball and the offered MAR once, which `downloads.yml` counts
 like any download. It covers the install side of the security rehearsal only: the chain from a
-Firefox advisory to a published release with no person acting is still checked when it first
-runs.
+Firefox advisory to a draft release with no person acting, followed by the person's publish
+(spec m6a-updater, decision 23), is checked when the next Firefox security release comes.
 
 **9. The package repositories** (spec package-repositories). `updates.vimma.dev` also serves
 signed apt, rpm (dnf and zypper) and pacman repositories, so that a system's own upgrade

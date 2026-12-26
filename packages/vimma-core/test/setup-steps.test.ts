@@ -32,13 +32,13 @@ import {
   stepKeys,
   textParts,
   windowSketch,
-} from "../src/system/setup-steps.mjs";
-import { parseConfig, setConfigKeysText } from "../src/config/config.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { getAction } from "../src/keys/actions.mjs";
-import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.mjs";
+} from "../src/system/setup-steps.ts";
+import { parseConfig, setConfigKeysText } from "../src/config/config.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.ts";
 
-import type { SetupChoice, SetupStep } from "../src/system/setup-steps.mjs";
+import type { SetupChoice, SetupStep } from "../src/system/setup-steps.ts";
 
 const keymap = compileKeymap();
 const step = (id: string) => STEPS.find((s) => s.id === id) as SetupStep;
@@ -56,16 +56,20 @@ const parses = (key: string) =>
   });
 
 describe("the chapters and steps (decision 11)", () => {
-  test("eleven steps in five chapters, in the spec's order, chapter digits by list order", () => {
+  test("thirteen steps in five chapters, in the spec's order, chapter digits by list order", () => {
     expect(CHAPTERS.map((c) => [c.digit, c.name, c.steps.map((s) => s.id)])).toEqual([
-      [1, "Essentials", ["content_blocker", "search_engine", "colours"]],
+      [
+        1,
+        "Essentials",
+        ["content_blocker", "password_manager", "saved_passwords", "search_engine", "colours"],
+      ],
       [2, "Moving in", ["default_browser", "bring_your_data"]],
       [3, "The window", ["address_bar", "tab_line"]],
       [4, "Your keys", ["prefix_key", "hint_letters"]],
       [5, "Privacy and agents", ["updates", "agents"]],
     ]);
-    expect(STEPS.length).toBe(11);
-    expect(new Set(STEPS.map((s) => s.id)).size).toBe(11);
+    expect(STEPS.length).toBe(13);
+    expect(new Set(STEPS.map((s) => s.id)).size).toBe(13);
   });
 
   test("every setting step's choices are a table, a key and a value the config schema accepts", () => {
@@ -96,7 +100,12 @@ describe("the chapters and steps (decision 11)", () => {
   });
 
   test("an action step has no choices and writes nothing", () => {
-    for (const id of ["content_blocker", "default_browser", "bring_your_data"]) {
+    for (const id of [
+      "content_blocker",
+      "password_manager",
+      "default_browser",
+      "bring_your_data",
+    ]) {
       expect(step(id)).toMatchObject({ kind: "action", choices: [] });
     }
   });
@@ -149,6 +158,12 @@ describe("keys named on the page (decisions 8 and 9)", () => {
     expect(stepKeys(compileKeymap({ keys: { prefix: "ctrl+a" } }), "toggle_toolbar")).toEqual([
       "ctrl+a u",
     ]);
+  });
+
+  test("a key typed as a run of characters is named", () => {
+    // keysFor shows gF for the sequence g shift+f; it still runs the action from a page.
+    expect(stepKeys(keymap, "follow_link_new_tab")).toEqual(["gF"]);
+    expect(stepKeys(compileKeymap({ keys: { next_tab: ["[l"] } }), "next_tab")).toContain("[l");
   });
 
   test("keys with a mode suffix are left out of a placeholder", () => {
@@ -425,7 +440,7 @@ describe("a prefix the user presses (decision 21)", () => {
       );
     }
     expect(prefixRefusal("meta+q", mac)).toBe(
-      "meta+q is quit (macOS's own key), which Vimma leaves to Firefox and the system.",
+      "cmd+q is quit (macOS's own key), which Vimma leaves to Firefox and the system.",
     );
     // Select all stays takeable, with its note, on both.
     expect(refused("ctrl+a")).toBeNull();
@@ -444,8 +459,9 @@ describe("a prefix the user presses (decision 21)", () => {
       getModifierState: () => false,
     };
     const chord = formatKey(chordFromEvent(e)!);
+    expect(chord).toBe("alt+∑");
     expect(composedRefusal(e, chord, { mac: true })).toBe(
-      `alt+w types ∑ on this keyboard, so Vimma sees ${chord}, not alt+w. Choose a key with ctrl or meta.`,
+      "opt+w types ∑ on this keyboard, so Vimma sees opt+∑, not opt+w. Choose a key with ctrl or cmd.",
     );
     // Linux: alt+w is alt+w.
     expect(composedRefusal({ ...e, key: "w" }, "alt+w")).toBeNull();
@@ -492,7 +508,7 @@ describe("a prefix the user presses (decision 21)", () => {
     // macOS's inventory: select all is cmd+a there, so ctrl+a gives nothing up.
     const mac = prefixRules(compileKeymap({}, { mac: true }));
     expect(prefixNote("meta+a", mac)).toBe(
-      "meta+a is also Firefox's select all; as the prefix, it no longer does that.",
+      "cmd+a is also Firefox's select all; as the prefix, it no longer does that.",
     );
   });
 
@@ -765,6 +781,15 @@ describe("colours: the effect in force (decision 12)", () => {
     const now = inForce('schema = 2\n[theme]\nappearance = "light"\n');
     expect(planAtEnter(colours, light, now, { omarchy: false })).toEqual([]);
   });
+
+  test("a choice is found at enter by its key and its value, not by its value alone", () => {
+    // A source choice whose value is an appearance's: no listed choice has that key and value.
+    const odd: SetupChoice = {
+      label: "Odd",
+      edits: [{ table: "theme", key: "source", value: "dark" }],
+    };
+    expect(planAtEnter(colours, odd, inForce("schema = 2\n"), { omarchy: false })).toBeNull();
+  });
 });
 
 describe("updates (behaviour 27)", () => {
@@ -903,6 +928,26 @@ describe("agents (behaviour 28, decisions 14 and 16)", () => {
         "whatever config.toml says and however often it is read again.",
     );
   });
+
+  // docs/specs/agent-chat-v2.md Behaviour 29: the step names the agent chat's key in force.
+  const chatLine = (filled: string) => filled.split("\n").find((l) => l.includes("own agent"));
+
+  test("a last line names the agent chat's key and says it needs no outside program", () => {
+    expect(agents.actions).toContain("agent_chat");
+    expect(chatLine(fillStepText(agents, keymap))).toBe(
+      "<kbd>ctrl+b i</kbd> opens the chat of Vimma's own agent, which runs a model you pick, " +
+        "with no outside program, whichever you choose here.",
+    );
+  });
+
+  test("the chat line follows a remapped prefix or key, or names :agent when unbound", () => {
+    const prefixed = compileKeymap({ keys: { prefix: "ctrl+a" } });
+    expect(chatLine(fillStepText(agents, prefixed))).toMatch(/^<kbd>ctrl\+a i<\/kbd> opens/);
+    const own = compileKeymap({ keys: { agent_chat: ["alt+a"] } });
+    expect(chatLine(fillStepText(agents, own))).toMatch(/^<kbd>alt\+a<\/kbd> opens/);
+    const unbound = compileKeymap({ keys: { agent_chat: [] } });
+    expect(chatLine(fillStepText(agents, unbound))).toMatch(/^<code>:agent<\/code> opens/);
+  });
 });
 
 describe("step text as page nodes", () => {
@@ -1015,6 +1060,17 @@ describe("the window chapter (behaviours 9, 17 and 24, Page layout)", () => {
     const engine = step("search_engine");
     expect(windowSketch(engine, { label: "x", edits: [] }, {})).toBeNull();
   });
+
+  test("only a choice's [ui] keys change the drawing, not a same-named key of another table", () => {
+    const other: SetupChoice = {
+      label: "Other table",
+      edits: [{ table: "theme", key: "toolbar", value: "hidden" }],
+    };
+    expect(windowSketch(bar, other, { "ui.toolbar": "shown", "ui.tabline": "auto" })).toEqual({
+      toolbar: "shown",
+      tabline: "auto",
+    });
+  });
 });
 
 // docs/specs/setup-v2.md behaviours 22 and 23, decision 17: the Moving in steps act, they save no
@@ -1089,5 +1145,321 @@ describe("the Moving in chapter's action steps", () => {
       expect(o.saved).toEqual([]);
       expect(o.said).not.toBe("");
     }
+  });
+});
+
+// docs/specs/password-storage.md behaviour 5 and decision 6.
+describe("the password steps", () => {
+  test("the password manager step follows the content blocker in essentials", () => {
+    const essentials = CHAPTERS.find((c) => c.id === "essentials");
+    const ids = essentials?.steps.map((s) => s.id) ?? [];
+    expect(ids.slice(0, 3)).toEqual(["content_blocker", "password_manager", "saved_passwords"]);
+    expect(step("password_manager")).toMatchObject({ kind: "action", title: "Password manager" });
+    expect(step("saved_passwords")).toMatchObject({
+      kind: "setting",
+      title: "Saved passwords",
+      question: "Turn off passwords saved in Vimma?",
+    });
+  });
+
+  test("the saved passwords step writes save = true to keep and save = false to turn off", () => {
+    const s = step("saved_passwords");
+    expect(s.choices).toEqual([
+      {
+        label: "Keep saving passwords in Vimma",
+        edits: [{ table: "passwords", key: "save", value: true }],
+      },
+      { label: "Turn them off", edits: [{ table: "passwords", key: "save", value: false }] },
+    ]);
+    const [keep, off] = s.choices;
+    if (!keep || !off) throw new Error("no choices");
+    // Without the key, saving is on (Firefox's default): keep is in force and writes nothing.
+    const none = inForceOf(parseConfig("").config);
+    expect(none["passwords.save"]).toBe(true);
+    expect(stepChoices(s, none)).toEqual({ choices: [keep, off], selected: 0 });
+    expect(planChoice(keep, none)).toEqual([]);
+    expect(planChoice(off, none)).toEqual([{ table: "passwords", key: "save", value: false }]);
+    const turnedOff = inForceOf(parseConfig("[passwords]\nsave = false\n").config);
+    expect(stepChoices(s, turnedOff).selected).toBe(1);
+    expect(planChoice(keep, turnedOff)).toEqual([{ table: "passwords", key: "save", value: true }]);
+    expect(choiceLines(s, keep, turnedOff)).toEqual(["[passwords] save = true"]);
+  });
+});
+
+describe("the step rules at their edges", () => {
+  const rules = (user = {}, mac = false) => prefixRules(compileKeymap(user, { mac }));
+
+  test("a key with ctrl, alt or meta leaves the keys already pressed as they were", () => {
+    const pressed = [{ code: "KeyJ", key: "j" }];
+    for (const mods of [{ ctrl: true }, { alt: true }, { meta: true }]) {
+      expect(rememberKey(pressed, { code: "KeyK", key: "k" }, mods)).toEqual(pressed);
+    }
+  });
+
+  test("a placeholder the step does not declare is left as written", () => {
+    const s = { ...step("tab_line"), text: "{keys:focus_urlbar}, {keys:toggle_tabline}" };
+    expect(fillStepText(s, keymap)).toBe("{keys:focus_urlbar}, <code>:tabline</code>");
+  });
+
+  test("an action whose only command needs an argument is named by the action, not that command", () => {
+    // `:open` needs an address: naming it alone would run nothing.
+    const s = { ...step("tab_line"), text: "{keys:open_url}", actions: ["open_url"] };
+    expect(fillStepText(s, compileKeymap({ keys: { open_url: [] } }))).toBe(
+      "<code>:open_url</code>",
+    );
+  });
+
+  test("an action no table knows is named by its own name", () => {
+    const s = { ...step("tab_line"), text: "{keys:no_such_action}", actions: ["no_such_action"] };
+    expect(fillStepText(s, keymap)).toBe("<code>:no_such_action</code>");
+  });
+
+  test("the prefix step draws only the keys that list every key from a page", () => {
+    // A show_keybinds key of another mode is no key a page shows under the prefix.
+    const visual = compileKeymap({ modal: { visual: { Q: "show_keybinds" } } });
+    const { choices } = stepChoices(step("prefix_key"), inForce("schema = 2\n"));
+    expect(prefixHints(step("prefix_key"), visual, choices)).toEqual([["ctrl+b ?"], []]);
+    expect(prefixRules(visual).lists).toEqual(["prefix+?"]);
+  });
+
+  test("with no engines listed, the search engine step offers none", () => {
+    expect(stepChoices(step("search_engine"), inForce("schema = 2\n"))).toEqual({
+      choices: [],
+      selected: 0,
+    });
+  });
+
+  test("an empty [search] table leaves the engine to Firefox", () => {
+    const now = inForce("schema = 2\n[search]\n", { engine: "Google", engines: ["Google"] });
+    expect(now["search.default"]).toBe("Google");
+    // No file engine and installed engines listed: Firefox's own.
+    expect(inForce("schema = 2\n", { engine: "Bing", engines: ["Google"] })["search.default"]).toBe(
+      "Bing",
+    );
+  });
+
+  test("colours: without the option, the Omarchy choice is neither offered nor planned", () => {
+    const now = inForce("schema = 2\n");
+    const choices = stepChoices(step("colours"), now).choices;
+    expect(choices.map((c) => c.label)).toEqual([
+      "Vimma light",
+      "Vimma dark",
+      "Vimma, following the system",
+    ]);
+    const omarchy = step("colours").choices[0]!;
+    expect(planAtEnter(step("colours"), omarchy, now)).toBeNull();
+    expect(choiceLines(step("colours"), omarchy, now)).toEqual(["Writes nothing"]);
+    // Omarchy turned off in the file: without the option, the choice still writes nothing.
+    const fileTheme = inForce('schema = 2\n[theme]\nsource = "file"\n');
+    expect(choiceLines(step("colours"), omarchy, fileTheme)).toEqual(["Writes nothing"]);
+    expect(choiceLines(step("colours"), omarchy, now, { omarchy: true })).toEqual([
+      "Writes nothing",
+    ]);
+    const off = inForce('schema = 2\n[theme]\nsource = "file"\n');
+    expect(choiceLines(step("colours"), omarchy, off, { omarchy: true })).toEqual([
+      '[theme] source = "omarchy"',
+    ]);
+  });
+
+  test("colours: each choice writes exactly its keys for the effect in force", () => {
+    const colours = step("colours");
+    expect(stepChoices(colours, inForce("schema = 2\n"), { omarchy: false })).toEqual({
+      choices: [
+        { label: "Vimma light", edits: [{ table: "theme", key: "appearance", value: "light" }] },
+        { label: "Vimma dark", edits: [{ table: "theme", key: "appearance", value: "dark" }] },
+        {
+          label: "Vimma, following the system",
+          edits: [{ table: "theme", key: "appearance", value: "system" }],
+        },
+      ],
+      selected: 2,
+    });
+    const other = { ...inForce("schema = 2\n"), "theme.name": "other" };
+    expect(stepChoices(colours, other, { omarchy: false }).choices[0]).toEqual({
+      label: 'Keep "other"',
+      edits: [],
+      keep: true,
+    });
+  });
+
+  test("colours: Omarchy found but off, with another name in force, keeps that name first", () => {
+    const other = {
+      ...inForce('schema = 2\n[theme]\nsource = "file"\n'),
+      "theme.name": "other",
+    };
+    const r = stepChoices(step("colours"), other, { omarchy: true });
+    expect(r.choices.map((c) => c.label)).toEqual([
+      'Keep "other"',
+      "The Omarchy theme",
+      "Vimma light",
+      "Vimma dark",
+      "Vimma, following the system",
+    ]);
+    expect(r.selected).toBe(0);
+  });
+
+  test("a step other than colours and agents is planned from its own choice alone", () => {
+    // Another theme name, and agents on in the file, change nothing for the tab line.
+    const now = {
+      ...inForce("schema = 2\n[mcp]\nenabled = true\n"),
+      "theme.name": "other",
+    };
+    const always = step("tab_line").choices[1]!;
+    expect(planAtEnter(step("tab_line"), always, now)).toEqual([
+      { table: "ui", key: "tabline", value: "always" },
+    ]);
+  });
+
+  test("a prefix in force is never refused or noted, whatever it would be as a new key", () => {
+    // A file may hold a prefix the step would refuse now: copy, a select-all key.
+    const copy = rules({ keys: { prefix: "ctrl+c" } });
+    expect(copy.inForce).toBe("ctrl+c");
+    expect(prefixRefusal("ctrl+c", copy)).toBeNull();
+    const all = rules({ keys: { prefix: "ctrl+a" } });
+    expect(prefixNote("ctrl+a", all)).toBeNull();
+    expect(prefixNote("ctrl+a", rules())).not.toBeNull();
+  });
+
+  test("a chord the notation cannot read, and space alone, are refused with their reason", () => {
+    expect(prefixRefusal("nope+x", rules())).toBe("nope+x is no key Vimma can bind.");
+    expect(prefixRefusal("space", rules())).toBe(
+      "space alone is a key you type: the prefix needs ctrl, alt or meta with it, such as ctrl+a.",
+    );
+  });
+
+  test("a menu key Firefox shares is taken, with a note; only its main keys are kept", () => {
+    expect(rules().kept["alt+f"]).toBeUndefined();
+    expect(prefixRefusal("alt+f", rules())).toBeNull();
+    expect(prefixNote("alt+f", rules())).toBe(
+      "alt+f is also Firefox's open a menu; as the prefix, it no longer does that.",
+    );
+  });
+
+  test("[firefox] enable as one string or a list gives those chords back to Firefox", () => {
+    expect(rules().firefox).toEqual([]);
+    expect(rules({ firefox: { enable: "ctrl+t" } }).firefox).toEqual(["ctrl+t"]);
+    expect(rules({ firefox: { enable: ["ctrl+t", "ctrl+n"] } }).firefox).toEqual([
+      "ctrl+t",
+      "ctrl+n",
+    ]);
+  });
+
+  test("a keydown with alt and no letter key, or no code, is never a composed character", () => {
+    const e = { key: "¡", code: "Digit1", altKey: true };
+    expect(composedRefusal(e, "¡", { mac: true })).toBeNull();
+    expect(composedRefusal({ key: "∑", altKey: true }, "∑", { mac: true })).toBeNull();
+  });
+
+  test("a character typed without alt is never refused as composed", () => {
+    expect(composedRefusal({ key: "ç", code: "KeyC", altKey: false }, "ç", { mac: true })).toBe(
+      null,
+    );
+  });
+
+  test("Option's dead key is refused on macOS: it types no letter", () => {
+    // option+e on a US layout starts an accent: the keydown's key is "Dead".
+    expect(
+      composedRefusal({ key: "Dead", code: "KeyE", altKey: true }, "alt+e", { mac: true }),
+    ).toBe(
+      "opt+e types Dead on this keyboard, so Vimma sees opt+e, not opt+e. Choose a key with ctrl or cmd.",
+    );
+  });
+
+  test("without the option, a composed alt chord is judged as off macOS", () => {
+    expect(composedRefusal({ key: "ц", code: "KeyW", altKey: true }, "alt+ц")).toBeNull();
+  });
+
+  test("white space alone is no prefix the host reads", () => {
+    for (const blank of [" ", "\t"]) expect(readPrefix(blank), JSON.stringify(blank)).toBeNull();
+  });
+
+  test("without the option, the agents step's on shows what it writes", () => {
+    const on = step("agents").choices[1]!;
+    expect(choiceLines(step("agents"), on, inForce("schema = 2\n"))).toEqual([
+      "[mcp] enabled = true",
+    ]);
+  });
+
+  test("off under the hold, with agents not on in the file, has no note", () => {
+    const off = step("agents").choices[0]!;
+    const held = inForce("schema = 2\n", { mcp: { pref: true, off: true } });
+    expect(held["mcp.held"]).toBe(true);
+    expect(choiceNote(step("agents"), off, held)).toBeNull();
+  });
+
+  test("agents on in the file: neither choice has a note", () => {
+    const [off, on] = step("agents").choices as [SetupChoice, SetupChoice];
+    const enabled = inForce("schema = 2\n[mcp]\nenabled = true\n");
+    expect(choiceNote(step("agents"), off, enabled)).toBeNull();
+    expect(choiceNote(step("agents"), on, enabled)).toBeNull();
+  });
+
+  test("the Moving in choices say what each one means", () => {
+    expect(actionChoices("default_browser", { isDefault: true })).toEqual({
+      choices: [{ label: "Go on", edits: [], result: "already" }],
+      selected: 0,
+      status: "Vimma is already your default browser.",
+    });
+    expect(actionChoices("default_browser", { canSet: false }).choices).toEqual([
+      { label: "Go on", edits: [], result: "left" },
+    ]);
+    // No reason given: the policy's.
+    expect(actionChoices("default_browser", { canSet: false }).status).toBe(
+      "Your organisation's policy does not let Vimma change the default browser.",
+    );
+    expect(actionChoices("default_browser", { canSet: true }).choices).toEqual([
+      { label: "Make Vimma the default browser", edits: [], run: true },
+      { label: "Not now", edits: [], result: "not-now" },
+    ]);
+    expect(actionChoices("bring_your_data", { canImport: false }).choices).toEqual([
+      { label: "Go on", edits: [], result: "left" },
+    ]);
+    expect(actionChoices("bring_your_data", { canImport: true })).toEqual({
+      choices: [
+        { label: "Open the import wizard", edits: [], run: true },
+        { label: "Not now", edits: [], result: "not-now" },
+      ],
+      selected: 0,
+      status: "",
+    });
+    expect(actionChoices("colours", { canImport: true })).toEqual({
+      choices: [],
+      selected: 0,
+      status: "",
+    });
+  });
+
+  test("each Moving in result says what happened", () => {
+    expect(actionOutcome("default_browser", "left")).toEqual({
+      advance: true,
+      saved: [],
+      said: "left as it is",
+    });
+    expect(actionOutcome("default_browser", "already").said).toBe("already the default browser");
+    expect(actionOutcome("default_browser", "asked").said).toBe(
+      "asked the system to make Vimma the default; it may ask you to confirm",
+    );
+    expect(actionOutcome("default_browser", "failed").said).toBe(
+      "The system did not make Vimma the default browser.",
+    );
+    expect(actionOutcome("bring_your_data", "unavailable").said).toBe(
+      "The import wizard cannot open here.",
+    );
+    expect(actionOutcome("default_browser", "unavailable").said).toBe(
+      "Vimma cannot change the default browser here.",
+    );
+    // A result the page does not know keeps the step open and says nothing.
+    expect(actionOutcome("default_browser", "other" as never)).toEqual({
+      advance: false,
+      saved: [],
+      said: "",
+    });
+  });
+
+  test("text that ends with a tag has no empty part after it", () => {
+    expect(textParts("Press <kbd>j</kbd>")).toEqual([
+      { tag: null, text: "Press " },
+      { tag: "kbd", text: "j" },
+    ]);
   });
 });

@@ -9,10 +9,10 @@ import {
   parseConfig,
   rawUpdatesCheck,
   setConfigKeysText,
-} from "../src/config/config.mjs";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
-import { withSiteUnbinds } from "../src/keys/keymap.mjs";
-import { resolveActionName } from "../src/keys/actions.mjs";
+} from "../src/config/config.ts";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
+import { withSiteUnbinds } from "../src/keys/keymap.ts";
+import { resolveActionName } from "../src/keys/actions.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 
@@ -34,6 +34,16 @@ describe("an unknown key with no close match", () => {
       { line: 1, path: "hologram", message: 'unknown key "hologram"; skipped' },
     ]);
     expect(r.config).not.toHaveProperty("hologram");
+  });
+
+  test("as a table inside a known table is a warning, not a misplaced top-level line", () => {
+    // Only a top-level table's name (`[ui.keys]`) is read as a `keys.…` line under the wrong
+    // header (#1270); any other table there is a newer Vimma's key.
+    const r = parseConfig(toml("[ui.hologram]", "depth = 3"));
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([
+      { line: 1, path: "ui.hologram", message: 'unknown key "hologram"; skipped' },
+    ]);
   });
 
   test("in a provider, in [mcp], in a site and in [modal] is a warning", () => {
@@ -99,7 +109,7 @@ describe("an unknown action with no close match", () => {
       toml(
         "[keys]",
         'summon_hologram = ["prefix+h"]',
-        'new_tab = ["prefix+t"]',
+        'new_tab = ["prefix+m"]',
         "[scroll]",
         "step = 7",
       ),
@@ -112,7 +122,7 @@ describe("an unknown action with no close match", () => {
         message: 'unknown action "summon_hologram"; skipped',
       },
     ]);
-    expect(r.keymap?.keysFor("new_tab")).toContain("ctrl+b t");
+    expect(r.keymap?.keysFor("new_tab")).toContain("ctrl+b m");
     expect(r.keymap?.keysFor("new_tab")).not.toContain("ctrl+b c");
     expect(r.config?.scroll.step).toBe(7);
     expect(r.config?.keys).not.toHaveProperty("summon_hologram");
@@ -167,7 +177,7 @@ describe("a skipped binding, further", () => {
   });
 
   test("on a default [modal] sequence leaves the default action there (F2's accepted risk)", () => {
-    // `d` is scroll.half_down in normal mode by default (defaults.mjs).
+    // `d` is scroll.half_down in normal mode by default (defaults.ts).
     const name = resolveActionName("scroll.half_down")!.name;
     const r = parseConfig(toml("[modal.normal]", '"d" = "summon_hologram"'));
     expect(r.warnings).toHaveLength(1);

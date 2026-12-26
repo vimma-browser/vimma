@@ -20,8 +20,11 @@ and workspaces, and your hands never leave the keyboard.
 The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)**.
 
 - **Vim on the page:** `j`/`k` to scroll, `f` for link hints, `/` to find, `:` for commands, and
-  `Esc` to get back to normal mode. Copy a paragraph, list item or code block in three keys: `F`,
-  its label, then `y` (or `v` to adjust it first).
+  `Esc` to get back to normal mode, from the address bar too. Copy a paragraph, list item or
+  code block in three keys: `F`, its label, then `y` (or `v` to adjust it first).
+- **Logins from the keyboard:** `gl`, or `ctrl+b s` with the caret already in the field, fills
+  the page's login from Firefox's saved logins or from your password manager add-on (Bitwarden,
+  KeePassXC-Browser, 1Password, Proton Pass and others).
 - **PDFs with the same keys:** Vimma's keys work in PDFs too, plus `J`/`K` and `12G` by page,
   zoom and fit, the outline on `Tab`, marks and presentation mode in Firefox's own PDF viewer,
   with the page count in the status bar.
@@ -33,19 +36,35 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   `config.toml`, Firefox's own keys too: every Firefox shortcut is a Vimma binding with
   Firefox's meaning, listed in `ctrl+b ?`, and `:firefox <id>` runs any other Firefox command.
 - **AI agents, kept apart:** Claude Code, Codex, opencode and Copilot reach Vimma through MCP
-  (`vimma-ctl mcp`), only in an agent workspace with its own cookies. An agent asks you first, and
-  one answer (`a`) lets an agent work through its task until it quits. There they read and open
-  pages, scroll, search and follow links with Vimma's own keys, click buttons and fill forms by hint
-  label (never a password or payment card field), see a page as a screenshot, read its errors, and
-  show you a page when they want you to look at it. Paying and sending a form with text or personal
-  details are checkpoints, asked under any grant (a form button you answer with `a always here`
-  sends without asking until the grant ends): the question shows what the form sends, or the button,
-  the site and the total the page states.
+  (`vimma-ctl mcp`), only in an agent workspace with its own cookies. An agent asks you first,
+  and one answer (`a`) lets it work through its task until it quits. There it reads pages (an
+  overview first, then the part it needs), opens them, scrolls, searches and follows links with
+  Vimma's own keys, clicks buttons and fills forms by hint label (never a password or payment
+  card field), sees a page as a screenshot, reads its errors, and shows you a page when it wants
+  you to look. Paying and sending a form with text or personal details are checkpoints, asked
+  under any grant: the question shows what the form sends, or the button, the site and the total
+  the page states. A form button you answer with `a always here` sends up to 50 more times
+  without asking, until the grant ends.
 - **An agent of its own:** `ctrl+b i` opens a chat window where you write a task and watch every
   step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one by API key, or the
-  Claude Code, Codex or Gemini CLI you already have, on its own login and plan. It works only in the agent
-  workspace, through the same tools and checkpoints as an MCP agent; several conversations can
-  run at once, and they are kept, encrypted, without the page text they read.
+  Claude Code, Codex or Gemini CLI you already have, on its own login and plan. It works only in
+  the agent workspace, through the same tools and checkpoints as an MCP agent. A checkpoint
+  waits for your answer however long you take, and a notice says when a task ends or asks.
+  Several conversations run at once, each on its own tabs and logins, and they are kept,
+  encrypted, without the page text they read; one key saves a conversation or a reply as a
+  Markdown file.
+- **APIs for agents:** an agent calls a service's API instead of working through its pages, with
+  only the fields it needs. Add a service with `:api add` and the address of its OpenAPI
+  description (JSON), or try one an agent proposes before you keep it. Vimma holds the token,
+  and a change through the API asks you, unless you allowed more writes like it on an earlier
+  question.
+- **Recorded site APIs:** for a site that publishes no API, such as a grocery shop,
+  `:api record` records the shapes of the requests its own pages make while you use it in the
+  agent workspace, and of their values only the few the site sends every time. An agent can
+  also ask to record, and only your `y` starts it. An agent proposes the few operations a
+  weekly task needs, one key keeps them, and later tasks call them with the sign-in you made
+  on the site, each change asked. Requests that read as ordering or paying are left out, and
+  `:api export` writes a recording as an OpenAPI document.
 
 ## Install
 
@@ -91,6 +110,15 @@ other app. Without Homebrew, open `vimma-X.Y.Z-macos-aarch64.dmg` and drag Vimma
 For release 0.1.10 or earlier, or a CI test build, which are not notarised, the
 guide's [macOS](docs/guide.md#macos) section has the steps to open it the first time.
 
+**NixOS and Nix:** install from Vimma's flake, or add `github:vimma-browser/nix` as a flake input
+of your configuration; `nix profile upgrade vimma` updates a profile install. Quit Vimma and start
+it again after an update. The guide's [NixOS and Nix](docs/guide.md#nixos-and-nix) section has
+every route.
+
+```sh
+nix profile add github:vimma-browser/nix#vimma
+```
+
 **Debian, Ubuntu, Fedora, openSUSE and other distributions:** the commands for each, and for
 the AppImage, tarball, `.deb` and `.rpm` downloads, are at
 [vimma.dev/install](https://vimma.dev/install/) and in the guide's
@@ -115,7 +143,7 @@ Alpha, with regular releases for Linux x86_64 and macOS on Apple Silicon. Each
 [release](https://github.com/vimma-browser/vimma/releases) has a tarball, an AppImage, a `.deb`,
 an `.rpm` for Fedora and openSUSE, an Arch Linux `PKGBUILD`, and a macOS `.dmg` that also
 installs as a Homebrew cask ([Install](#install)); signed apt, dnf, zypper and pacman
-repositories carry every release. Each carries `vimma-ctl`, the client for
+repositories carry every release, and a Nix flake installs it on NixOS. Each carries `vimma-ctl`, the client for
 scripts and agents, so it updates with the browser ([where it is](docs/guide.md#installing)); you
 can also [build Vimma from source](CONTRIBUTING.md#build-and-run).
 

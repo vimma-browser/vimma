@@ -33,6 +33,13 @@
   );
   ViewedDownloads.init();
 
+  // Saved passwords as `[passwords]` last left them (password-storage), before this window loads
+  // a page: config.toml is read asynchronously, later.
+  const { Passwords } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/Passwords.sys.mjs",
+  );
+  Passwords.init();
+
   // The start page as the new-tab page, before this window opens its first tab (start-page).
   const { StartPage } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/start/StartPage.sys.mjs",
@@ -44,6 +51,18 @@
     "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
   );
   AboutVimma.register();
+
+  // about:vimma-whatsnew, the release notes `:whatsnew` opens (docs/specs/whats-new.md).
+  const { AboutWhatsNew } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/about/AboutWhatsNew.sys.mjs",
+  );
+  AboutWhatsNew.init();
+
+  // about:vimma-tutor and the lesson `:tutor` asks it to show (docs/specs/tutor.md).
+  const { Tutor } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
+  );
+  Tutor.init();
 
   // The address bar's pages get 4 of its rows and the search suggestions 5 (search-engines,
   // decision 10, since changed). Once per process, before the first query.
@@ -111,6 +130,7 @@
     bookmarksFileForget: ConfigHost.bookmarksForget,
     bookmarksFileExport: ConfigHost.bookmarksExport,
     bookmarksFileWords: ConfigHost.bookmarksWords,
+    bugReport: AboutVimma.reportNow,
   });
   VimmaHost.init(win);
 
@@ -159,6 +179,37 @@
   });
   TabSleep.watch(win);
 
+  // Recorded site APIs (docs/specs/recorded-apis.md): the recorder learns whether MCP is on, the
+  // agent workspace, the caps, a page's card fields and the notice from the higher folders,
+  // handed over here (ADR-026).
+  const { ApiRecorder } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+  );
+  const { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/mcp-ops.mjs",
+  );
+  const { CHANGED_TOPIC: WORKSPACES_CHANGED_TOPIC } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+  );
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  const { askReplaceLater } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/api-ops.mjs",
+  );
+  ApiRecorder.init({
+    mcp: McpHost,
+    mcpTopic: MCP_CHANGED_TOPIC,
+    mcpPref: MCP_ENABLED_PREF,
+    workspaces: WorkspaceStore,
+    workspacesTopic: WORKSPACES_CHANGED_TOPIC,
+    configHost: ConfigHost,
+    actors: AgentActors,
+    host: VimmaHost,
+    // Behaviour 30: a new recording of a kept service stopped by anything but the command.
+    stopped: askReplaceLater,
+  });
+
   // The first-run setup (docs/specs/first-run-setup.md): about:vimma-setup once per process, and
   // the welcome screen in front on a profile's first start, after the window's own first tab.
   const { SetupHost } = ChromeUtils.importESModule(
@@ -194,6 +245,7 @@
     "chrome://browser/content/vimma/ctl/AgentPages.sys.mjs",
   );
   AgentPages.init();
+  AgentPages.watchWindow(win);
 
   // docs/specs/mcp-forms.md F22: the agent workspace's failed requests, for vimma_console.
   const { AgentConsole } = ChromeUtils.importESModule(

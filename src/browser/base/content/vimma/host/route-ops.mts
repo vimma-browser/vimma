@@ -1,0 +1,100 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// `:route` (spec docs/specs/workspace-routing.md, decision 7): without text, the rules and the
+// one matching this tab, in about:vimma; `:route add [workspace]` writes a `domain` rule for
+// the tab's site into the routes file, routes.toml or else config.toml (docs/specs/routes-file.md); `:route move` moves the tab to the workspace its rule names.
+
+import { describeRoute, matchRoute, routeDomainFor } from "../core/routes.mjs";
+import { findWorkspace, workspaceRefFor } from "../core/workspaces.mjs";
+import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
+import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
+import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
+import { HostServices } from "./host-services.mjs";
+import { openUrl } from "./tab-ops.mjs";
+
+import type { Workspaces } from "../core/workspaces.mjs";
+
+export const ROUTE_USAGE = ":route, :route add [workspace], :route move";
+
+/**
+ * `:route [add [workspace] | move]`.
+ * @param text  the command's argument, "" without one
+ * @param say  the notice, for what is known only later
+ * @returns the notice to show now, or null
+ */
+export function runRoute(
+  win: BrowserWindow,
+  text: string,
+  say: (text: string) => void,
+): string | null {
+  const [verb = "", ...rest] = text.trim().split(/\s+/);
+  const ww = WindowWorkspaces.get(win);
+  const gBrowser = win.gBrowser;
+  const tab = gBrowser.selectedTab;
+  if (verb === "") {
+    const id = ww?.model ? ww.idOf(tab) : "";
+    openUrl(win, `about:vimma?tab=${encodeURIComponent(id)}#routes`, "tab");
+    return null;
+  }
+  const model = ww?.model;
+  if (!ww || !model) return "no workspaces in this window";
+  if (verb === "add") return addRoute(model, tab, rest.join(" "), say);
+  if (verb === "move") return moveByRoute(ww, tab);
+  return `:route ${verb}: unknown; ${ROUTE_USAGE}`;
+}
+
+/**
+ * @param model  the window's workspaces
+ * @param name  the workspace, "" for the current one
+ */
+function addRoute(
+  model: Workspaces,
+  tab: MozTabbrowserTab,
+  name: string,
+  say: (text: string) => void,
+) {
+  const domain = routeDomainFor(tab.linkedBrowser.currentURI?.spec ?? "");
+  if (!domain) return ":route add: only for http and https pages";
+  const target = name ? findWorkspace(model, workspaceRefFor(model, name)) : null;
+  const workspace = name ? target?.name : model.workspaces.find((w) => w.id === model.active)?.name;
+  if (!workspace) return `:route add: no workspace "${name}"`;
+  const url = `https://${domain.includes(":") ? `[${domain}]` : domain}/`;
+  const earlier = matchRoute(WorkspaceRouter.routes, { url });
+  if (earlier) {
+    return earlier.workspace === workspace
+      ? `:route add: ${domain} already goes to "${workspace}" (route ${earlier.index})`
+      : `:route add: route ${earlier.index} already sends ${domain} to "${earlier.workspace}" ` +
+          `(${describeRoute(earlier)}); edit it in ${WorkspaceRouter.routesSource.file}`;
+  }
+  // ConfigHost's, which vimma.js provides: config/ sits above the host (ADR-026).
+  HostServices.addRoute({ domain, workspace }).then(
+    (r: { error: string } | { added: string }) =>
+      say(
+        "error" in r ? `:route add: ${r.error}` : `added: ${domain} → "${workspace}" (${r.added})`,
+      ),
+    (e: unknown) => say(`:route add: ${(e as Error).message}`),
+  );
+  return null;
+}
+
+/**
+ * @param ww  the window's workspaces
+ */
+function moveByRoute(
+  ww: NonNullable<ReturnType<typeof WindowWorkspaces.get>>,
+  tab: MozTabbrowserTab,
+) {
+  const hit = WorkspaceRouter.matchTab(tab);
+  if (!hit) return ":route move: no rule matches this page";
+  if (hit.workspace.userContextId === tab.userContextId) {
+    return `:route move: already in "${hit.workspace.name}"`;
+  }
+  const def = WorkspaceStore.definitions.workspaces.find((d) => d.id === hit.workspace.id);
+  if (!def) return `:route move: no workspace "${hit.workspace.name}"`;
+  return (
+    ww.moveTab(tab, { id: def.id }) ??
+    `moved to "${def.name}" (route ${hit.route.index}): reopened there, without its history`
+  );
+}

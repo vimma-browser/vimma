@@ -172,6 +172,12 @@ declare const BrowserTestUtils: {
     checkFn?: (win: Window) => boolean | Promise<boolean>,
   ): Promise<Window>;
   domWindowClosed(win?: Window | null): Promise<Window>;
+  /** Resolves with a dialog's window once it is open; `isSubDialog`: one inside a window. */
+  promiseAlertDialogOpen(
+    buttonNameOrElementID: string | null,
+    uri?: string,
+    options?: { isSubDialog?: boolean },
+  ): Promise<Window>;
   isVisible(element: Element | null): boolean;
   waitForEvent<E extends Event = Event>(
     subject: EventTarget,
@@ -223,6 +229,8 @@ declare const SpecialPowers: {
   ): Promise<Awaited<R>>;
   pushPrefEnv(prefs: { set?: PrefEnvEntry[]; clear?: [string][] }): Promise<void>;
   popPrefEnv(): Promise<void>;
+  /** Pops every pref env pushed so far. */
+  flushPrefEnv(): Promise<void>;
   clipboardCopyString(text: string): void;
   getClipboardData(flavor: string, whichClipboard?: number): string;
   // The file picker mock (engine/testing/specialpowers/content/MockFilePicker.sys.mjs); untyped
@@ -303,6 +311,20 @@ declare const EventUtils: {
     event: { type: string; data?: string; key?: { key: string } },
     win?: Window,
   ): boolean;
+  /** A drag session on `win`'s widget; throws without a drag service (headless). */
+  startDragSession(win: Window, dropEffect: "move" | "copy" | "link"): void;
+  /** A drag event's fields for `type` at the centre of `target`, with a copy of `data`. */
+  createDragEventObject(
+    type: string,
+    target: Element,
+    win: Window,
+    data: DataTransfer | null,
+    event: object,
+  ): object;
+  /** Dispatches the drag event through the pres shell; false when it was cancelled. */
+  sendDragEvent(event: object, target: Element, win?: Window): boolean;
+  /** The nsIDOMWindowUtils modifier bits of the event's modifier fields. */
+  _parseModifiers(event: KeyEventOptions): number;
   /** A wheel event at the offset in `target`, through the widget, so APZ scrolls with it. */
   synthesizeWheel(
     target: Element,
@@ -388,8 +410,13 @@ declare const KeyEvent: { readonly [name: `DOM_VK_${string}`]: number | undefine
 // engine/browser/base/content/utilityOverlay.js
 declare function openAboutDialog(): void;
 // engine/browser/base/content/browser-places.js: `star` is the URL bar's star button, an <image>
-// (document.getElementById("star-button"), so null in a window without one).
-declare var BookmarkingUI: { readonly star: XULElement | null };
+// (document.getElementById("star-button"), so null in a window without one). `status` is
+// STATUS_UPDATING while the star's Places lookup for the current page is still running.
+declare var BookmarkingUI: {
+  readonly star: XULElement | null;
+  readonly status: number;
+  readonly STATUS_UPDATING: -1;
+};
 // engine/browser/base/content/browser.js: the View > Toolbars menu items' command handler.
 declare function onViewToolbarCommand(aEvent: Event): void;
 // engine/browser/base/content/browser.js: shows or hides a toolbar (the menu bar by its
@@ -426,6 +453,7 @@ declare var FullZoom: { reset(browser?: MozBrowser): Promise<void> };
 // button or to reset state between tasks. Their APIs are large and Vimma's code does not call
 // them, so they are untyped here: a test's use of one is checked against the page, not by tsc.
 declare const PlacesUtils: any;
+declare const PlacesUIUtils: any;
 // dom/chrome-webidl/PlacesObservers.webidl and PlacesEvent.webidl: a test that changes a guid as
 // Sync's dedupe does notifies the event itself.
 declare const PlacesObservers: { notifyListeners(events: unknown[]): void };

@@ -1,0 +1,34 @@
+{
+  "description": "A seen list nobody approved yet, and a kept recorded service with two stale operations: recorded, with no token (recorded-apis behaviours 15 and 29)",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 34,
+    "ok": true,
+    "result": {
+      "services": [
+        {
+          "name": "shop",
+          "host": "shop.example",
+          "auth": "none",
+          "token": false,
+          "operations": 9,
+          "proposed": false,
+          "recorded": true,
+          "approved": false
+        },
+        {
+          "name": "market",
+          "host": "market.example",
+          "auth": "none",
+          "token": false,
+          "operations": 5,
+          "proposed": false,
+          "recorded": true,
+          "stale": 2
+        }
+      ]
+    }
+  }
+}

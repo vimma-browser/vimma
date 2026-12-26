@@ -298,7 +298,11 @@ detect ──► source-check ──► test (e2e.yml) ──► render ──�
      `testing/mozbase/mozlog/mozlog/formatters/tbplformatter.py:242` in Firefox 157.0.1, and the
      e2e harness's failed scenarios), uploads it with the e2e report, and then fails the job if
      any step failed, so the run is red once every suite has reported. It does not run on a
-     cancelled run.
+     cancelled run. (Since changed: the Linux suites run as three mochitest shards and an e2e
+     job ([#2005](https://github.com/vimma-browser/vimma/issues/2005)); each hands over its steps
+     and its log or report, and the aggregate job `mochitest (artifact build)` combines them
+     into the same `suite-results.json`: a step a job never reached is `not run`, and the suites of
+     a job that handed nothing over are `missing`.)
    - A `workflow_call` input `fail-on-findings` (default `true`) lets the canary keep the job
      green after recording findings (B9): with `false`, the final step exits 0 when
      `suite-results.mjs` reports findings (exit 1) and still fails on a usage error. A failed
@@ -342,7 +346,10 @@ detect ──► source-check ──► test (e2e.yml) ──► render ──�
     classes from their modules, on 157 and 158 alike). A patch whose hunk no longer applies cannot
     be fixed on `main` ahead of time, because a patch applies to one tree; for those the issue
     gives the hunk and its new upstream context, so the re-export on release day is a known,
-    prepared change.
+    prepared change. (Since changed: a hunk whose context alone drifted is fixed on `main` with
+    the context both trees share, so it applies to both; docs/rebase.md, "Fixing a patch on
+    `main` for both versions", #2171. A patch whose file or own lines the Beta changed still
+    waits for release day.)
 11. **The autopilot's bump PR links the canary's issue.** `autopilot-body.mjs` adds a line naming
     the `upstream-beta` issues for the release's major, if any exist, so the release-day
     reviewer sees what was already known. The lookup runs in `upstream.yml`'s `detect` job, which

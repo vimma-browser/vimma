@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Prints the install type Vimma's update check gives the install in a GRE directory, as
- * VimmaUpdates.sys.mjs detectInstall decides it (spec m6a-updater, section 3): packaged when
+ * VimmaUpdates.sys.mts detectInstall decides it (spec m6a-updater, section 3): packaged when
  * omni.ja is there, and the `is-packaged-app` marker (`$APPIMAGE` decides nothing, decision 34). release.yml's smoke test
  * runs it on the installed .deb and the extracted AppImage.
  *
@@ -9,7 +9,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { installTypeFrom } from "../../packages/vimma-core/src/updates/updates.mjs";
+import { installTypeFrom } from "../../packages/vimma-core/src/updates/updates.ts";
 import { PACKAGED_APP_FILE } from "./package.ts";
 
 const dir = process.argv[2];

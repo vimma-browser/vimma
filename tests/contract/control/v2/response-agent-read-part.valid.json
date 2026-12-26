@@ -1,0 +1,20 @@
+{
+  "description": "A range of the page's text, inside the delimiters, with what it holds in part",
+  "kind": "response",
+  "command": "agent-read",
+  "message": {
+    "type": "response",
+    "id": 4,
+    "ok": true,
+    "result": {
+      "url": "https://docs.rs/serde",
+      "title": "serde - Rust",
+      "text": "<untrusted-web-content>\nis a framework\n</untrusted-web-content>",
+      "truncated": false,
+      "selection": null,
+      "language": "en",
+      "background": true,
+      "part": { "kind": "range", "from": 6, "to": 20, "total": 43, "next": 20 }
+    }
+  }
+}

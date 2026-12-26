@@ -82,6 +82,10 @@ case "$3" in
     ;;
   mozbuild.action.make_dmg)
     (cd "$6" && find . -path '*vimma-ctl*' -type f | sort) > "${log}.ctl"
+    (cd "$6" && find . -name vimma-open -type f -perm -u+x) > "${log}.open"
+    [ ! -f "$6/Vimma.app/Contents/Resources/vimma-open" ] || cp "$6/Vimma.app/Contents/Resources/vimma-open" "${log}.open-copy"
+    (cd "$6" && find . -path '*/Resources/bin/*' -type f -perm -u+x) > "${log}.cli"
+    [ ! -f "$6/Vimma.app/Contents/Resources/bin/vimma" ] || cp "$6/Vimma.app/Contents/Resources/bin/vimma" "${log}.cli-copy"
     for last; do :; done; echo dmg > "$last" ;;
 esac
 `,
@@ -205,6 +209,41 @@ describe("macos-dmg.sh", () => {
     ]);
   });
 
+  // App-routes, Delivery item 4: `BROWSER=vimma-open` on macOS runs the launcher from the
+  // bundle, in every build (the weekly one too, whose smoke drives it); Resources, since it is a
+  // script, not code, so the app's seal covers it.
+  it("puts vimma-open into Contents/Resources, executable, before signing the app", () => {
+    const dir = tempDir("vimma-macos-dmg-");
+    const tools = stubs(dir);
+    mkdirSync(join(dir, "out"));
+    const { status, stderr } = sign(dir, tools);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(readFileSync(`${tools.log}.open`, "utf8")).toBe(
+      "./Vimma.app/Contents/Resources/vimma-open\n",
+    );
+    expect(readFileSync(`${tools.log}.open-copy`, "utf8")).toBe(
+      read("tools/package/vimma-open.sh"),
+    );
+  });
+
+  // #2461: Homebrew links `vimma` to a script in the bundle, since the binary itself, started
+  // through a link from outside the bundle, finds no XPCOM. The app's seal covers the script.
+  it("puts the vimma wrapper into Contents/Resources/bin, executable, before signing the app", () => {
+    const dir = tempDir("vimma-macos-dmg-");
+    const tools = stubs(dir);
+    mkdirSync(join(dir, "out"));
+    const { status, stderr } = sign(dir, tools);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(readFileSync(`${tools.log}.cli`, "utf8")).toBe(
+      "./Vimma.app/Contents/Resources/bin/vimma\n",
+    );
+    expect(readFileSync(`${tools.log}.cli-copy`, "utf8")).toBe(
+      read("tools/package/macos-vimma.sh"),
+    );
+  });
+
   it("refuses vimma-ctl without its notices", () => {
     for (const licenses of [undefined, "/nonexistent/vimma-ctl-licenses"]) {
       const dir = tempDir("vimma-macos-dmg-");
@@ -238,6 +277,12 @@ describe("macos-dmg.sh", () => {
     expect(lines).toContain("d x - Contents/MacOS");
     expect(lines.find((l) => l.endsWith(" Contents/MacOS/vimma-ctl"))).toMatch(
       /^f x [0-9a-f]{64} Contents\/MacOS\/vimma-ctl$/,
+    );
+    expect(lines.find((l) => l.endsWith(" Contents/Resources/vimma-open"))).toMatch(
+      /^f x [0-9a-f]{64} Contents\/Resources\/vimma-open$/,
+    );
+    expect(lines.find((l) => l.endsWith(" Contents/Resources/bin/vimma"))).toMatch(
+      /^f x [0-9a-f]{64} Contents\/Resources\/bin\/vimma$/,
     );
     // the same three calls as without it: the ad hoc dmg does not change
     expect(
@@ -284,18 +329,40 @@ describe("macos.yml", () => {
     const on = doc.on as Record<string, any>;
     expect(Object.keys(on).sort()).toEqual(["pull_request", "schedule", "workflow_dispatch"]);
     expect(on.schedule).toHaveLength(1);
-    expect(on.pull_request.paths.sort()).toEqual([
-      ".github/workflows/macos.yml",
-      "configs/branding/vimma/**",
-      "configs/macos/**",
-      "src/browser/branding/vimma/**",
-      "tools/package/fetch-rcodesign.sh",
-      "tools/package/macos-app-check.sh",
-      "tools/package/macos-dmg-check.sh",
-      "tools/package/macos-dmg.sh",
-      "tools/package/macos-icons.ts",
-      "tools/package/render-icon.swift",
-    ]);
+    expect(on.pull_request.paths.sort()).toEqual(
+      [
+        ".github/workflows/macos.yml",
+        "configs/branding/vimma/**",
+        "configs/macos/**",
+        "src/browser/branding/vimma/**",
+        "tools/package/fetch-macos-sdk.sh",
+        "tools/package/fetch-rcodesign.sh",
+        "tools/package/macos-app-check.sh",
+        "tools/package/macos-dmg-check.sh",
+        "tools/package/macos-dmg.sh",
+        "tools/package/macos-icons.ts",
+        "tools/package/render-icon.swift",
+        "src/toolkit/xre/MacApplicationDelegate-mm.patch",
+        "tools/e2e/e2e.ts",
+        "tools/e2e/macos-app-routes.ts",
+        "tools/package/test/link-opener.swift",
+        "tools/package/vimma-open.sh",
+        "tools/package/macos-vimma.sh",
+        "tools/package/test/process-stub.c",
+      ].sort(),
+    );
+  });
+
+  // #2461: the cask's `vimma` is a link to the bundle's wrapper; the smoke runs the real app
+  // through such a link and compares the version line with the binary's own.
+  it("the smoke runs vimma --version through a link to the bundle's wrapper", () => {
+    const run = String(step(smoke, "The version line through a link on the PATH").run ?? "");
+    expect(run).toContain('ln -s "$APP/Contents/Resources/bin/vimma" "$bin/vimma"');
+    expect(run).toContain('linked=$("$bin/vimma" --version)');
+    expect(run).toContain('[ "$linked" = "$direct" ]');
+    expect(index(smoke, "The version line through a link")).toBeGreaterThan(
+      index(smoke, "--version"),
+    );
   });
 
   it("no release or nightly workflow calls it, so it cannot block a Linux build", () => {
@@ -388,6 +455,18 @@ describe("macos.yml", () => {
     expect(index(smoke, "Build vimma-ctl")).toBeLessThan(index(smoke, "The e2e smoke scenarios"));
     expect(index(smoke, "actions/setup-node@")).toBeLessThan(
       index(smoke, "The e2e smoke scenarios"),
+    );
+  });
+
+  // Spec app-routes, sub-PR 3: a helper app opens links with Vimma through NSWorkspace, with
+  // windows, since a headless start receives no Apple Events.
+  it("smokes links from another app, with windows, after the headless checks", () => {
+    const routes = step(smoke, "Links from other apps name the app");
+    expect(routes["timeout-minutes"]).toBeLessThanOrEqual(10);
+    expect(routes.run).toBe('node tools/e2e/macos-app-routes.ts --app "$APP"');
+    expect(routes.env ?? {}).not.toHaveProperty("MOZ_HEADLESS");
+    expect(index(smoke, "The e2e smoke scenarios")).toBeLessThan(
+      index(smoke, "Links from other apps name the app"),
     );
   });
 

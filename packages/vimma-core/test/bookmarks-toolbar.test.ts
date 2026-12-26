@@ -8,22 +8,15 @@ import {
   bookmarksToolbarNotice,
   needsMigration,
   needsToolbarNotice,
-  settingFor,
   visibilityFor,
-} from "../src/ui/bookmarks-toolbar.mjs";
+} from "../src/ui/bookmarks-toolbar.ts";
 
 describe("Vimma's words and Firefox's values (decision 3)", () => {
-  test("shown is always, hidden is never, newtab is newtab, both ways", () => {
+  test("shown is always, hidden is never, newtab is newtab", () => {
     expect(BOOKMARKS_TOOLBAR_SETTINGS).toEqual(["shown", "hidden", "newtab"]);
     expect(visibilityFor("shown")).toBe("always");
     expect(visibilityFor("hidden")).toBe("never");
     expect(visibilityFor("newtab")).toBe("newtab");
-    for (const s of BOOKMARKS_TOOLBAR_SETTINGS) expect(settingFor(visibilityFor(s))).toBe(s);
-  });
-
-  test("a pref value Firefox does not know reads as null", () => {
-    expect(settingFor("sometimes")).toBeNull();
-    expect(settingFor("")).toBeNull();
   });
 });
 
@@ -32,6 +25,10 @@ describe("notices (Behaviour 6)", () => {
     expect(bookmarksToolbarNotice("always", null)).toBe("bookmarks toolbar shown");
     expect(bookmarksToolbarNotice("never", null)).toBe("bookmarks toolbar hidden");
     expect(bookmarksToolbarNotice("newtab", null)).toBe("bookmarks toolbar shown on new tabs");
+  });
+
+  test("a state it does not know reads as always", () => {
+    expect(bookmarksToolbarNotice("sometimes", null)).toBe("bookmarks toolbar shown");
   });
 
   test("while config.toml sets the key, the change lasts until restart, and the notice says so", () => {

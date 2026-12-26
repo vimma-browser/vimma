@@ -130,6 +130,19 @@ nothing until the release gate opens. Windows is not a target platform.
   `taskcluster/kinds/toolchain/macos-sdk.yml`, task `macosx64-sdk-26.5`). The SDK minimum can
   rise with any Firefox release; bootstrap then fetches the new one. Whether redistributing the
   SDK is permitted is **unverified**; Vimma only fetches it, as every Firefox contributor does.
+  (Since changed: bootstrap fetches the package in one try, and Apple's CDN answers GitHub's
+  hosted runners with 403s and cut-off transfers, so `macos.yml` and `release.yml` fetch it first
+  with `tools/package/fetch-macos-sdk.sh`, by the URL and SHA-512 in this same file, and pass it
+  as `MACOS_SDK_DIR`; #2511, `docs/security/14-build-and-release-supply-chain.md`, B28.)
+  (Since changed: `macos.yml` keeps the package in the Actions cache, saved only by runs on
+  `main` and used only with the pinned SHA-512, because Apple's CDN refused hosted runners for
+  long stretches; `release.yml` still fetches it from Apple; #2511, B28.)
+  (Since changed: `release.yml` waits up to 2 hours for Apple's CDN instead of 25 minutes, because
+  it has no cache to fall back on and one outage outlasted five tries; B28.)
+  (Since changed: the 403s were not an outage. Apple had withdrawn the 27.2 package Firefox 162
+  pins, and only copies in edge caches still answered. The script now takes Apple's 27.3 package
+  by its own pin until Firefox's pin moves, `release.yml` runs `main`'s copy of the script so that
+  an existing tag gets it too, and waits 25 minutes again; #2511, B28.)
 - **Deployment target** defaults to 11.0 for aarch64 and 10.15 for x86_64
   (`toolchain.configure:197-208`).
 - **Mozilla builds macOS on Linux.** Its macOS build tasks run on `b-linux-docker-amd` workers
@@ -708,7 +721,9 @@ enable` exists for exactly this case, a Firefox key wanted back as Firefox runs 
     (Since changed: the job runs as two parallel shards, `mochitest (artifact build, macOS,
 shard 1/2)` and `shard 2/2`, both informational, because one 35 to 44 minute job on the
     shared 3-vCPU runner left every test close to its limits;
-    [#1569](https://github.com/vimma-browser/vimma/issues/1569).)
+    [#1569](https://github.com/vimma-browser/vimma/issues/1569). Since changed again: three
+    shards, `shard 1/3` to `shard 3/3`, because the grown suite took two balanced shards to their
+    37-minute limit; [#2005](https://github.com/vimma-browser/vimma/issues/2005).)
 
 ### Not in this spec
 

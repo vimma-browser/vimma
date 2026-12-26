@@ -1,6 +1,6 @@
 # Default bindings
 
-Generated from `packages/vimma-core/src/keys/actions.mjs` and `config/defaults.mjs` by `npm run gen-docs`; do not edit.
+Generated from `packages/vimma-core/src/keys/actions.ts` and `config/defaults.ts` by `npm run gen-docs`; do not edit.
 
 Keys as you press them, with the default keys filled in (`prefix = ctrl+b`).
 A `[mode]` after a key means it works only in that mode. In `config.toml` the same bindings
@@ -9,11 +9,12 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Help
 
-| Action                            | Config name     | Bindings                 |
-| --------------------------------- | --------------- | ------------------------ |
-| Show all bindings (filter with /) | `show_keybinds` | `ctrl+b ?`               |
-| Close the bindings overlay        | `help_close`    | `esc [help]`, `q [help]` |
-| Filter the bindings overlay       | `help_filter`   | `/ [help]`               |
+| Action                                                     | Config name     | Bindings                 |
+| ---------------------------------------------------------- | --------------- | ------------------------ |
+| Show all bindings (filter with /)                          | `show_keybinds` | `ctrl+b ?`               |
+| Close the bindings overlay                                 | `help_close`    | `esc [help]`, `q [help]` |
+| Filter the bindings overlay                                | `help_filter`   | `/ [help]`               |
+| List the window's last notices with their time (:messages) | `messages`      | —                        |
 
 ## Tabs
 
@@ -36,61 +37,68 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Jump to the last tab in this workspace                             | `select_last_tab` | `alt+9`                                           |
 | Move the tab left                                                  | `move_tab_left`   | `ctrl+shift+pageup`                               |
 | Move the tab right                                                 | `move_tab_right`  | `ctrl+shift+pagedown`                             |
+| Move the tab to place N (:tabmove N; $, +N, -N; a count: N)        | `move_tab_to`     | —                                                 |
 | Reopen the last closed tab                                         | `restore_tab`     | `ctrl+shift+t`                                    |
 | Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)  | `sleep_tabs`      | —                                                 |
+| Load this workspace's sleeping tabs (:wake; :wake all, :wake N)    | `wake_tabs`       | —                                                 |
+| Go to the tab showing a URL, else open it (:drop pattern [url])    | `drop_tab`        | —                                                 |
 | Jump to a tab by its label in the tab line (with a count: tab N)   | `tabline_hint`    | `gb`                                              |
 | Show / hide the tab line                                           | `toggle_tabline`  | —                                                 |
 
 ## Panes
 
-| Action                                           | Config name              | Bindings                                                 |
-| ------------------------------------------------ | ------------------------ | -------------------------------------------------------- |
-| Split right                                      | `split_vertical`         | `ctrl+b v`                                               |
-| Split down                                       | `split_horizontal`       | `ctrl+b -`                                               |
-| Focus pane to the left                           | `focus_pane_left`        | `ctrl+b h`, `ctrl+w h`                                   |
-| Focus pane below                                 | `focus_pane_down`        | `ctrl+b j`, `ctrl+w j`                                   |
-| Focus pane above                                 | `focus_pane_up`          | `ctrl+b k`, `ctrl+w k`                                   |
-| Focus pane to the right                          | `focus_pane_right`       | `ctrl+b l`, `ctrl+w l`                                   |
-| Swap with pane to the left                       | `swap_pane_left`         | `ctrl+b shift+h`, `ctrl+w H`                             |
-| Swap with pane below                             | `swap_pane_down`         | `ctrl+b shift+j`, `ctrl+w J`                             |
-| Swap with pane above                             | `swap_pane_up`           | `ctrl+b shift+k`, `ctrl+w K`                             |
-| Swap with pane to the right                      | `swap_pane_right`        | `ctrl+b shift+l`, `ctrl+w L`                             |
-| Zoom pane                                        | `zoom`                   | `ctrl+b z`, `ctrl+w o`                                   |
-| Close pane; the last pane closes the tab         | `close_pane`             | `ctrl+b x`                                               |
-| Resize mode                                      | `resize_mode`            | `ctrl+b r`                                               |
-| Leave resize mode                                | `resize_exit`            | `esc [resize]`, `enter [resize]`, `q [resize]`           |
-| Make pane narrower                               | `resize_narrower`        | `ctrl+w <`, `h [resize]`, `left [resize]`, `< [resize]`  |
-| Make pane wider                                  | `resize_wider`           | `ctrl+w >`, `l [resize]`, `right [resize]`, `> [resize]` |
-| Make pane taller                                 | `resize_taller`          | `ctrl+w +`, `j [resize]`, `down [resize]`, `+ [resize]`  |
-| Make pane shorter                                | `resize_shorter`         | `ctrl+w -`, `k [resize]`, `up [resize]`, `- [resize]`    |
-| New pane, along the longer side                  | `new_pane`               | `ctrl+b enter`                                           |
-| Next layout                                      | `next_layout`            | `ctrl+b space`                                           |
-| Apply a layout preset by name (:layout name)     | `select_layout`          | —                                                        |
-| Layout: all side by side                         | `layout_even_horizontal` | —                                                        |
-| Layout: all stacked                              | `layout_even_vertical`   | —                                                        |
-| Layout: main pane left, rest stacked             | `layout_main_vertical`   | —                                                        |
-| Layout: main pane on top, rest below             | `layout_main_horizontal` | —                                                        |
-| Layout: a grid                                   | `layout_tiled`           | —                                                        |
-| Layout: a spiral (dwindle)                       | `layout_dwindle`         | —                                                        |
-| Split picker: show one of the workspace's splits | `split_picker`           | `ctrl+b shift+s`                                         |
-| Show the next split                              | `next_split`             | `]s`                                                     |
-| Show the previous split                          | `previous_split`         | `[s`                                                     |
+| Action                                                                            | Config name              | Bindings                                                 |
+| --------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- |
+| Split right                                                                       | `split_vertical`         | `ctrl+b v`                                               |
+| Split down                                                                        | `split_horizontal`       | `ctrl+b -`                                               |
+| Focus pane to the left                                                            | `focus_pane_left`        | `ctrl+b h`, `ctrl+w h`                                   |
+| Focus pane below                                                                  | `focus_pane_down`        | `ctrl+b j`, `ctrl+w j`                                   |
+| Focus pane above                                                                  | `focus_pane_up`          | `ctrl+b k`, `ctrl+w k`                                   |
+| Focus pane to the right                                                           | `focus_pane_right`       | `ctrl+b l`, `ctrl+w l`                                   |
+| Focus the next pane, in reading order                                             | `next_pane`              | —                                                        |
+| Focus the previous pane, in reading order                                         | `previous_pane`          | —                                                        |
+| Swap with pane to the left                                                        | `swap_pane_left`         | `ctrl+b shift+h`, `ctrl+w H`                             |
+| Swap with pane below                                                              | `swap_pane_down`         | `ctrl+b shift+j`, `ctrl+w J`                             |
+| Swap with pane above                                                              | `swap_pane_up`           | `ctrl+b shift+k`, `ctrl+w K`                             |
+| Swap with pane to the right                                                       | `swap_pane_right`        | `ctrl+b shift+l`, `ctrl+w L`                             |
+| Zoom pane                                                                         | `zoom`                   | `ctrl+b z`, `ctrl+w o`                                   |
+| Take the pane out of the split (its tab stays open); the last pane closes the tab | `break_pane`             | `ctrl+b !`, `ctrl+b x`                                   |
+| Resize mode                                                                       | `resize_mode`            | `ctrl+b r`                                               |
+| Leave resize mode                                                                 | `resize_exit`            | `esc [resize]`, `enter [resize]`, `q [resize]`           |
+| Make pane narrower                                                                | `resize_narrower`        | `ctrl+w <`, `h [resize]`, `left [resize]`, `< [resize]`  |
+| Make pane wider                                                                   | `resize_wider`           | `ctrl+w >`, `l [resize]`, `right [resize]`, `> [resize]` |
+| Make pane taller                                                                  | `resize_taller`          | `ctrl+w +`, `j [resize]`, `down [resize]`, `+ [resize]`  |
+| Make pane shorter                                                                 | `resize_shorter`         | `ctrl+w -`, `k [resize]`, `up [resize]`, `- [resize]`    |
+| New pane, along the longer side                                                   | `new_pane`               | `ctrl+b enter`                                           |
+| Next layout                                                                       | `next_layout`            | `ctrl+b space`                                           |
+| Apply a layout preset by name (:layout name)                                      | `select_layout`          | —                                                        |
+| Layout: all side by side                                                          | `layout_even_horizontal` | —                                                        |
+| Layout: all stacked                                                               | `layout_even_vertical`   | —                                                        |
+| Layout: main pane left, rest stacked                                              | `layout_main_vertical`   | —                                                        |
+| Layout: main pane on top, rest below                                              | `layout_main_horizontal` | —                                                        |
+| Layout: a grid                                                                    | `layout_tiled`           | —                                                        |
+| Layout: a spiral (dwindle)                                                        | `layout_dwindle`         | —                                                        |
+| Split picker: show one of the workspace's splits                                  | `split_picker`           | `ctrl+b shift+s`                                         |
+| Show the next split                                                               | `next_split`             | `]s`                                                     |
+| Show the previous split                                                           | `previous_split`         | `[s`                                                     |
 
 ## Workspaces
 
-| Action                                                            | Config name          | Bindings                                        |
-| ----------------------------------------------------------------- | -------------------- | ----------------------------------------------- |
-| Next workspace                                                    | `next_workspace`     | `ctrl+b )`, `]w`                                |
-| Previous workspace                                                | `previous_workspace` | `ctrl+b (`, `[w`                                |
-| Previous workspace you were in; again toggles back (Vim's ctrl+^) | `last_workspace`     | `ctrl+b ^`, `ctrl+b ctrl+6`, `ctrl+^`, `ctrl+6` |
-| Switch to a workspace by name or number                           | `switch_workspace`   | —                                               |
-| Workspace picker                                                  | `workspace_picker`   | `ctrl+b w`                                      |
-| New workspace                                                     | `new_workspace`      | `ctrl+b shift+n`                                |
-| Rename workspace                                                  | `rename_workspace`   | `ctrl+b shift+w`                                |
-| Close workspace                                                   | `close_workspace`    | `ctrl+b shift+d`                                |
-| Move the tab to another workspace (reopens it there)              | `move_to_workspace`  | —                                               |
-| Routing rules: list them; :route add [workspace], :route move     | `route_rules`        | —                                               |
-| Private workspace (a private window); again goes back             | `private_workspace`  | `ctrl+b shift+p`, `ctrl+shift+p`                |
+| Action                                                                  | Config name          | Bindings                                        |
+| ----------------------------------------------------------------------- | -------------------- | ----------------------------------------------- |
+| Next workspace                                                          | `next_workspace`     | `ctrl+b )`, `]w`                                |
+| Previous workspace                                                      | `previous_workspace` | `ctrl+b (`, `[w`                                |
+| Previous workspace you were in; again toggles back (Vim's ctrl+^)       | `last_workspace`     | `ctrl+b ^`, `ctrl+b ctrl+6`, `ctrl+^`, `ctrl+6` |
+| Switch to a workspace by name or number                                 | `switch_workspace`   | —                                               |
+| Workspace picker                                                        | `workspace_picker`   | `ctrl+b w`                                      |
+| New workspace                                                           | `new_workspace`      | `ctrl+b shift+n`                                |
+| Rename workspace                                                        | `rename_workspace`   | `ctrl+b shift+w`                                |
+| Close workspace                                                         | `close_workspace`    | `ctrl+b shift+d`                                |
+| Move the tab to another workspace (reopens it there)                    | `move_to_workspace`  | —                                               |
+| Routing rules: list them; :route add [workspace], :route move           | `route_rules`        | —                                               |
+| Private workspace (a private window); again goes back                   | `private_workspace`  | `ctrl+b shift+p`, `ctrl+shift+p`                |
+| New tab in a new temporary container (deleted when its last tab closes) | `temporary_tab`      | —                                               |
+| New pane in a new temporary container                                   | `temporary_pane`     | `ctrl+b t`                                      |
 
 ## Navigation
 
@@ -121,55 +129,61 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Page
 
-| Action                                             | Config name          | Bindings                             |
-| -------------------------------------------------- | -------------------- | ------------------------------------ |
-| Copy the page's URL                                | `yank_url`           | `yy`, `Y [pdf]`                      |
-| Open the clipboard's URL or search in this tab     | `open_clipboard`     | `p`                                  |
-| Open the clipboard's URL or search in a new tab    | `open_clipboard_tab` | `P`                                  |
-| Focus the first text field (with a count: the Nth) | `focus_input`        | `gi`                                 |
-| View the page's source in a new tab                | `view_source`        | `gf`                                 |
-| Next suggestion in an open list                    | `suggestion_next`    | `ctrl+n [insert]`, `ctrl+j [insert]` |
-| Previous suggestion in an open list                | `suggestion_prev`    | `ctrl+p [insert]`, `ctrl+k [insert]` |
+| Action                                                  | Config name          | Bindings                                                 |
+| ------------------------------------------------------- | -------------------- | -------------------------------------------------------- |
+| Copy the page's URL                                     | `yank_url`           | `yy`, `Y [pdf]`                                          |
+| Open the clipboard's URL or search in this tab          | `open_clipboard`     | `p`                                                      |
+| Open the clipboard's URL or search in a new tab         | `open_clipboard_tab` | `P`                                                      |
+| Focus the first text field (with a count: the Nth)      | `focus_input`        | `gi`                                                     |
+| View the page's source in a new tab                     | `view_source`        | `gf`                                                     |
+| Next suggestion in an open list                         | `suggestion_next`    | `ctrl+n [insert]`, `ctrl+j [insert]`, `ctrl+n [command]` |
+| Previous suggestion in an open list                     | `suggestion_prev`    | `ctrl+p [insert]`, `ctrl+k [insert]`, `ctrl+p [command]` |
+| Fill the login form from your password manager (:login) | `login_fill`         | `ctrl+b s`, `gl`                                         |
 
 ## Browser
 
-| Action                                                       | Config name                | Bindings                  |
-| ------------------------------------------------------------ | -------------------------- | ------------------------- |
-| New window                                                   | `new_window`               | `ctrl+b shift+c`          |
-| Close the window                                             | `close_window`             | `ctrl+shift+w`            |
-| Reopen the last closed window                                | `restore_window`           | `ctrl+shift+n`            |
-| Quit (asks first)                                            | `quit`                     | `ctrl+q`                  |
-| Check for a newer Vimma                                      | `check_updates`            | —                         |
-| Restart Vimma; an installed update applies                   | `restart`                  | —                         |
-| Reload, bypassing the cache                                  | `reload_hard`              | `ctrl+f5`, `ctrl+shift+r` |
-| Stop loading the page                                        | `stop_loading`             | `esc`                     |
-| Run a Firefox command or key by its id (:firefox)            | `firefox_command`          | —                         |
-| Go to the home page                                          | `go_home`                  | `alt+home`                |
-| Zoom the page in                                             | `page_zoom_in`             | `ctrl+plus`, `ctrl+=`     |
-| Zoom the page out                                            | `page_zoom_out`            | `ctrl+minus`, `ctrl+_`    |
-| Reset the page's zoom                                        | `page_zoom_reset`          | `ctrl+0`                  |
-| Full screen, or leave it                                     | `toggle_fullscreen`        | `f11`                     |
-| Save the page                                                | `save_page`                | `ctrl+s`                  |
-| Print the page                                               | `print_page`               | `ctrl+p`                  |
-| Downloads (the Library)                                      | `downloads`                | `ctrl+shift+y`            |
-| Downloads picker: open, show in folder, pause, retry, remove | `downloads_picker`         | `ctrl+b d`                |
-| Add-ons manager (about:addons)                               | `addons_manager`           | `ctrl+shift+f`            |
-| Firefox Settings (about:preferences), or a pane by name      | `settings`                 | —                         |
-| History (the Library)                                        | `history_library`          | `ctrl+shift+h`            |
-| Bookmarks (the Library)                                      | `bookmarks_library`        | `ctrl+shift+o`            |
-| Mute or unmute the tab                                       | `mute_tab`                 | `ctrl+m`                  |
-| Picture-in-Picture                                           | `picture_in_picture`       | `ctrl+}`                  |
-| Reader View                                                  | `reader_view`              | `ctrl+alt+r`              |
-| Take a screenshot                                            | `screenshot`               | `ctrl+shift+s`            |
-| Clear recent history                                         | `clear_history`            | `ctrl+shift+delete`       |
-| Web search (the address bar's search)                        | `web_search`               | `ctrl+j`                  |
-| Process manager (about:processes)                            | `about_processes`          | `shift+esc`               |
-| Bookmark all tabs                                            | `bookmark_all_tabs`        | `ctrl+shift+d`            |
-| Show / hide the bookmarks toolbar                            | `toggle_bookmarks_toolbar` | `ctrl+shift+b`            |
-| Firefox sidebar: tabs from other devices                     | `open_tabs_sidebar`        | `ctrl+alt+u`              |
-| Show / hide Firefox's sidebar                                | `toggle_firefox_sidebar`   | `ctrl+alt+z`              |
-| Switch a text field's direction                              | `switch_text_direction`    | `ctrl+shift+x`            |
-| Caret browsing (asks first)                                  | `caret_browsing`           | `f7`                      |
+| Action                                                            | Config name                | Bindings                  |
+| ----------------------------------------------------------------- | -------------------------- | ------------------------- |
+| New window                                                        | `new_window`               | `ctrl+b shift+c`          |
+| Close the window                                                  | `close_window`             | `ctrl+shift+w`            |
+| Reopen the last closed window                                     | `restore_window`           | `ctrl+shift+n`            |
+| Quit (asks first)                                                 | `quit`                     | `ctrl+q`                  |
+| Check for a newer Vimma                                           | `check_updates`            | —                         |
+| Restart Vimma; an installed update applies                        | `restart`                  | —                         |
+| What changed in the releases since the one you last ran           | `whats_new`                | —                         |
+| The tutorial: learn the keys by pressing them (:tutor)            | `tutor`                    | —                         |
+| Open the bug report form and copy a redacted report (:bug)        | `report_bug`               | —                         |
+| Open the feature request form (:feature)                          | `request_feature`          | —                         |
+| Show Vimma's and Firefox's versions; enter copies them (:version) | `version`                  | —                         |
+| Reload, bypassing the cache                                       | `reload_hard`              | `ctrl+f5`, `ctrl+shift+r` |
+| Stop loading the page                                             | `stop_loading`             | `esc`                     |
+| Run a Firefox command or key by its id (:firefox)                 | `firefox_command`          | —                         |
+| Go to the home page                                               | `go_home`                  | `alt+home`                |
+| Zoom the page in                                                  | `page_zoom_in`             | `ctrl+plus`, `ctrl+=`     |
+| Zoom the page out                                                 | `page_zoom_out`            | `ctrl+minus`, `ctrl+_`    |
+| Reset the page's zoom                                             | `page_zoom_reset`          | `ctrl+0`                  |
+| Full screen, or leave it                                          | `toggle_fullscreen`        | `f11`                     |
+| Save the page                                                     | `save_page`                | `ctrl+s`                  |
+| Print the page                                                    | `print_page`               | `ctrl+p`                  |
+| Downloads (the Library)                                           | `downloads`                | `ctrl+shift+y`            |
+| Downloads picker: open, show in folder, pause, retry, remove      | `downloads_picker`         | `ctrl+b d`                |
+| Add-ons manager (about:addons)                                    | `addons_manager`           | `ctrl+shift+f`            |
+| Firefox Settings (about:preferences), or a pane by name           | `settings`                 | —                         |
+| History (the Library)                                             | `history_library`          | `ctrl+shift+h`            |
+| Bookmarks (the Library)                                           | `bookmarks_library`        | `ctrl+shift+o`            |
+| Mute or unmute the tab                                            | `mute_tab`                 | `ctrl+m`                  |
+| Picture-in-Picture                                                | `picture_in_picture`       | `ctrl+}`                  |
+| Reader View                                                       | `reader_view`              | `ctrl+alt+r`              |
+| Take a screenshot                                                 | `screenshot`               | `ctrl+shift+s`            |
+| Clear recent history                                              | `clear_history`            | `ctrl+shift+delete`       |
+| Web search (the address bar's search)                             | `web_search`               | `ctrl+j`                  |
+| Process manager (about:processes)                                 | `about_processes`          | `shift+esc`               |
+| Bookmark all tabs                                                 | `bookmark_all_tabs`        | `ctrl+shift+d`            |
+| Show / hide the bookmarks toolbar                                 | `toggle_bookmarks_toolbar` | `ctrl+shift+b`            |
+| Firefox sidebar: tabs from other devices                          | `open_tabs_sidebar`        | `ctrl+alt+u`              |
+| Show / hide Firefox's sidebar                                     | `toggle_firefox_sidebar`   | `ctrl+alt+z`              |
+| Switch a text field's direction                                   | `switch_text_direction`    | `ctrl+shift+x`            |
+| Caret browsing (asks first)                                       | `caret_browsing`           | `f7`                      |
 
 ## Developer tools
 
@@ -339,19 +353,22 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Agents
 
-| Action                                                 | Config name       | Bindings         |
-| ------------------------------------------------------ | ----------------- | ---------------- |
-| Built-in agent: open its chat window (:agent)          | `agent_chat`      | `ctrl+b i`       |
-| Agents (MCP): :mcp on, off or forget                   | `mcp_command`     | —                |
-| Answer the waiting agent request (none: revoke grants) | `agent_prompt`    | `ctrl+b shift+a` |
-| Full control for a while: :control on <minutes>, off   | `control_command` | —                |
+| Action                                                          | Config name       | Bindings         |
+| --------------------------------------------------------------- | ----------------- | ---------------- |
+| Built-in agent: open its chat window (:agent)                   | `agent_chat`      | `ctrl+b i`       |
+| Agents (MCP): :mcp on, off or forget                            | `mcp_command`     | —                |
+| Answer the waiting agent request (none: revoke grants)          | `agent_prompt`    | `ctrl+b shift+a` |
+| Full control for a while: :control on <minutes>, off            | `control_command` | —                |
+| APIs for agents: list the services (:api), :api refresh <name>  | `api_command`     | —                |
+| Record a site's own requests as an API for agents (:api record) | `api_record`      | —                |
 
 ## Add-ons
 
-| Action                                                | Config name    | Bindings   |
-| ----------------------------------------------------- | -------------- | ---------- |
-| Add-on picker: popup, options, on/off, remove, update | `addon_picker` | `ctrl+b e` |
-| Open an add-on's popup by name (:addon name)          | `addon_popup`  | —          |
+| Action                                                | Config name      | Bindings   |
+| ----------------------------------------------------- | ---------------- | ---------- |
+| Add-on picker: popup, options, on/off, remove, update | `addon_picker`   | `ctrl+b e` |
+| Open an add-on's popup by name (:addon name)          | `addon_popup`    | —          |
+| Picker of every add-on's commands (:addoncommands)    | `addon_commands` | —          |
 
 ## Site
 
@@ -413,22 +430,23 @@ shows as `space n` ([guide](guide.md#configtoml)).
 ## On macOS
 
 Option types characters on a Mac, so the defaults that are `alt` chords on Linux are Firefox's
-macOS keys there (`meta` is `cmd`). Every other binding is the same on both.
+macOS keys there, shown as Vimma shows them on a Mac (`cmd` for Command, `opt` for Option;
+config.toml takes `cmd+` or `meta+`, `opt+` or `alt+`). Every other binding is the same on both.
 
-| Action                                   | Config name       | Bindings on macOS                                  |
-| ---------------------------------------- | ----------------- | -------------------------------------------------- |
-| Jump to tab 1 in this workspace          | `select_tab_1`    | `ctrl+b 1`, `meta+1`                               |
-| Jump to tab 2 in this workspace          | `select_tab_2`    | `ctrl+b 2`, `meta+2`                               |
-| Jump to tab 3 in this workspace          | `select_tab_3`    | `ctrl+b 3`, `meta+3`                               |
-| Jump to tab 4 in this workspace          | `select_tab_4`    | `ctrl+b 4`, `meta+4`                               |
-| Jump to tab 5 in this workspace          | `select_tab_5`    | `ctrl+b 5`, `meta+5`                               |
-| Jump to tab 6 in this workspace          | `select_tab_6`    | `ctrl+b 6`, `meta+6`                               |
-| Jump to tab 7 in this workspace          | `select_tab_7`    | `ctrl+b 7`, `meta+7`                               |
-| Jump to tab 8 in this workspace          | `select_tab_8`    | `ctrl+b 8`, `meta+8`                               |
-| Jump to the last tab in this workspace   | `select_last_tab` | `meta+9`                                           |
-| Go back                                  | `history_back`    | `meta+left`, `meta+[`, `H`, `ctrl+o`, `ctrl+[`     |
-| Go forward                               | `history_forward` | `meta+right`, `meta+]`, `L`, `ctrl+i`, `ctrl+]`    |
-| Focus the address bar, its text selected | `focus_urlbar`    | `ctrl+l`, `meta+l`, `I`, `I [visual]`, `I [panel]` |
+| Action                                   | Config name       | Bindings on macOS                                 |
+| ---------------------------------------- | ----------------- | ------------------------------------------------- |
+| Jump to tab 1 in this workspace          | `select_tab_1`    | `ctrl+b 1`, `cmd+1`                               |
+| Jump to tab 2 in this workspace          | `select_tab_2`    | `ctrl+b 2`, `cmd+2`                               |
+| Jump to tab 3 in this workspace          | `select_tab_3`    | `ctrl+b 3`, `cmd+3`                               |
+| Jump to tab 4 in this workspace          | `select_tab_4`    | `ctrl+b 4`, `cmd+4`                               |
+| Jump to tab 5 in this workspace          | `select_tab_5`    | `ctrl+b 5`, `cmd+5`                               |
+| Jump to tab 6 in this workspace          | `select_tab_6`    | `ctrl+b 6`, `cmd+6`                               |
+| Jump to tab 7 in this workspace          | `select_tab_7`    | `ctrl+b 7`, `cmd+7`                               |
+| Jump to tab 8 in this workspace          | `select_tab_8`    | `ctrl+b 8`, `cmd+8`                               |
+| Jump to the last tab in this workspace   | `select_last_tab` | `cmd+9`                                           |
+| Go back                                  | `history_back`    | `cmd+left`, `cmd+[`, `H`, `ctrl+o`, `ctrl+[`      |
+| Go forward                               | `history_forward` | `cmd+right`, `cmd+]`, `L`, `ctrl+i`, `ctrl+]`     |
+| Focus the address bar, its text selected | `focus_urlbar`    | `ctrl+l`, `cmd+l`, `I`, `I [visual]`, `I [panel]` |
 
 ## Firefox's shortcuts
 
@@ -439,146 +457,146 @@ Vimma does not bind stay Firefox's, unless `[firefox] disable` in config.toml li
 ([guide](guide.md#firefoxs-own-shortcuts)); the field's and the platform's own keys are
 unchanged.
 
-| Key                   | Firefox                                        | In Vimma                                                                      |
-| --------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| `ctrl+n`              | new window                                     | `new_window` is `ctrl+b shift+c`; `suggestion_next` in insert mode            |
-| `ctrl+t`              | new tab                                        | `new_tab`                                                                     |
-| `ctrl+l`              | focus the address bar                          | `focus_urlbar`, page first                                                    |
-| `alt+d`               | focus the address bar                          | `focus_urlbar`, page first                                                    |
-| `ctrl+k`              | web search                                     | Vimma's own key; `suggestion_prev` in an open list                            |
-| `ctrl+j`              | web search                                     | `web_search`, page first; Enter in a field; `suggestion_next` in an open list |
-| `ctrl+shift+y`        | Library: downloads                             | `downloads`, page first                                                       |
-| `ctrl+shift+f`        | add-ons manager                                | `addons_manager`, page first                                                  |
-| `ctrl+o`              | open a file                                    | `history_back` (normal mode)                                                  |
-| `ctrl+s`              | save page                                      | `save_page`, page first                                                       |
-| `ctrl+p`              | print                                          | `print_page`, page first; `suggestion_prev` in an open list                   |
-| `ctrl+w`              | close tab                                      | Vimma's own key                                                               |
-| `ctrl+shift+w`        | close window                                   | `close_window`                                                                |
-| `ctrl+m`              | mute the tab                                   | `mute_tab`, page first; Enter in a field                                      |
-| `ctrl+z`              | undo in a field                                | unchanged                                                                     |
-| `ctrl+shift+z`        | redo in a field                                | unchanged                                                                     |
-| `ctrl+x`              | cut                                            | unchanged                                                                     |
-| `ctrl+c`              | copy                                           | unchanged                                                                     |
-| `ctrl+v`              | paste                                          | unchanged                                                                     |
-| `ctrl+a`              | select all                                     | unchanged                                                                     |
-| `delete`              | delete in chrome fields                        | unchanged                                                                     |
-| `backspace`           | nothing (browser.backspace_action = 2)         | unchanged                                                                     |
-| `shift+backspace`     | nothing (browser.backspace_action = 2)         | unchanged                                                                     |
-| `alt+left`            | back                                           | `history_back`, page first                                                    |
-| `alt+right`           | forward                                        | `history_forward`, page first                                                 |
-| `ctrl+[`              | back                                           | `history_back` (normal mode), page first                                      |
-| `ctrl+]`              | forward                                        | `history_forward` (normal mode), page first                                   |
-| `alt+home`            | home page                                      | `go_home`, page first                                                         |
-| `f5`                  | reload                                         | `reload`, page first                                                          |
-| `ctrl+shift+h`        | Library: history                               | `history_library`, page first                                                 |
-| `ctrl+f5`             | reload, bypassing the cache                    | `reload_hard`, page first                                                     |
-| `f11`                 | full screen                                    | `toggle_fullscreen`, page first                                               |
-| `f11`                 | leave full screen (in full screen)             | `toggle_fullscreen`                                                           |
-| `ctrl+alt+r`          | Reader View                                    | `reader_view`, page first                                                     |
-| `ctrl+}`              | Picture-in-Picture                             | `picture_in_picture`, page first                                              |
-| `ctrl+}`              | Picture-in-Picture (where } is another key)    | `picture_in_picture`, page first                                              |
-| `ctrl+r`              | reload                                         | `reload`, page first                                                          |
-| `ctrl+shift+r`        | reload, bypassing the cache                    | `reload_hard`, page first                                                     |
-| `shift+esc`           | about:processes                                | `about_processes` (normal mode), page first                                   |
-| `ctrl+u`              | view source                                    | `scroll_half_up` (normal mode)                                                |
-| `ctrl+i`              | Page Info                                      | `history_forward` (normal mode)                                               |
-| `ctrl+f`              | find in page                                   | `find_forward`, page first                                                    |
-| `ctrl+g`              | next match                                     | `find_next`, page first                                                       |
-| `ctrl+shift+g`        | previous match                                 | `find_previous`, page first                                                   |
-| `f3`                  | next match                                     | `find_next`, page first                                                       |
-| `shift+f3`            | previous match                                 | `find_previous`, page first                                                   |
-| `ctrl+d`              | bookmark the page                              | `scroll_half_down` (normal mode)                                              |
-| `ctrl+shift+d`        | bookmark all tabs                              | `bookmark_all_tabs`, page first                                               |
-| `ctrl+shift+o`        | Library: bookmarks                             | `bookmarks_library`, page first                                               |
-| `ctrl+b`              | bookmarks sidebar                              | Vimma's own key                                                               |
-| `ctrl+shift+b`        | show or hide the bookmarks toolbar             | `toggle_bookmarks_toolbar`, page first                                        |
-| `esc`                 | stop loading                                   | `stop_loading` (normal mode), page first                                      |
-| `ctrl+alt+x`          | AI chatbot sidebar                             | unbound                                                                       |
-| `ctrl+alt+u`          | open-tabs sidebar                              | `open_tabs_sidebar`, page first                                               |
-| `ctrl+alt+z`          | toggle the sidebar                             | `toggle_firefox_sidebar`, page first                                          |
-| `ctrl+h`              | history sidebar                                | Vimma's own key                                                               |
-| `ctrl+minus`          | zoom out                                       | `page_zoom_out`, page first                                                   |
-| `ctrl+_`              | zoom out                                       | `page_zoom_out`, page first                                                   |
-| `ctrl+plus`           | zoom in                                        | `page_zoom_in`, page first                                                    |
-| `ctrl+=`              | zoom in                                        | `page_zoom_in`, page first                                                    |
-| `ctrl+0`              | reset zoom                                     | `page_zoom_reset`, page first                                                 |
-| `ctrl+shift+tab`      | previous tab                                   | `previous_tab`                                                                |
-| `ctrl+shift+x`        | flip a field's text direction                  | `switch_text_direction`, page first                                           |
-| `ctrl+shift+p`        | new private window                             | `private_workspace`                                                           |
-| `ctrl+shift+s`        | screenshot                                     | `screenshot`, page first                                                      |
-| `ctrl+shift+a`        | search open tabs (the address bar's tabs mode) | `goto_picker`, page first                                                     |
-| `ctrl+shift+delete`   | clear recent history                           | `clear_history`, page first                                                   |
-| `ctrl+q`              | quit (asks first)                              | `quit`                                                                        |
-| `ctrl+shift+t`        | reopen the closed tab                          | `restore_tab`, page first                                                     |
-| `ctrl+shift+n`        | reopen the closed window                       | `restore_window`, page first                                                  |
-| `alt+1`               | tab 1                                          | `select_tab_1`, page first                                                    |
-| `alt+2`               | tab 2                                          | `select_tab_2`, page first                                                    |
-| `alt+3`               | tab 3                                          | `select_tab_3`, page first                                                    |
-| `alt+4`               | tab 4                                          | `select_tab_4`, page first                                                    |
-| `alt+5`               | tab 5                                          | `select_tab_5`, page first                                                    |
-| `alt+6`               | tab 6                                          | `select_tab_6`, page first                                                    |
-| `alt+7`               | tab 7                                          | `select_tab_7`, page first                                                    |
-| `alt+8`               | tab 8                                          | `select_tab_8`, page first                                                    |
-| `alt+9`               | last tab                                       | `select_last_tab`, page first                                                 |
-| `ctrl+alt+r`          | restart (developer builds)                     | unbound (only in some builds)                                                 |
-| `ctrl+#`              | WebRender capture                              | unbound (only in some builds)                                                 |
-| `ctrl+^`              | WebRender capture sequence                     | unbound (only in some builds)                                                 |
-| `ctrl+$`              | window recording (Nightly)                     | unbound (only in some builds)                                                 |
-| `ctrl+shift+i`        | toggle the toolbox                             | `devtools`, page first                                                        |
-| `f12`                 | toggle the toolbox                             | `devtools`, page first                                                        |
-| `ctrl+alt+shift+i`    | Browser Toolbox                                | `browser_toolbox`, page first                                                 |
-| `ctrl+shift+j`        | Browser Console                                | `browser_console`, page first                                                 |
-| `ctrl+shift+m`        | Responsive Design Mode                         | `responsive_design`, page first                                               |
-| `ctrl+shift+c`        | Inspector                                      | `devtools_inspector`, page first                                              |
-| `ctrl+shift+k`        | Web Console                                    | `devtools_console`, page first                                                |
-| `ctrl+shift+z`        | Debugger (redo in a field)                     | `devtools_debugger`, page first                                               |
-| `ctrl+shift+e`        | Network                                        | `devtools_network`, page first                                                |
-| `shift+f7`            | Style Editor                                   | `devtools_style_editor`, page first                                           |
-| `shift+f5`            | Performance                                    | `devtools_performance`, page first                                            |
-| `shift+f9`            | Storage                                        | `devtools_storage`, page first                                                |
-| `ctrl+shift+w`        | DOM panel (close window wins)                  | `devtools_dom` has no default key                                             |
-| `shift+f12`           | Accessibility panel                            | `devtools_accessibility`, page first                                          |
-| `ctrl+!`              | start or stop the profiler                     | unbound (only in some builds)                                                 |
-| `ctrl+@`              | capture a profile                              | unbound (only in some builds)                                                 |
-| `ctrl+alt+!`          | start or stop the profiler                     | unbound (only in some builds)                                                 |
-| `ctrl+alt+@`          | capture a profile                              | unbound (only in some builds)                                                 |
-| `ctrl+%`              | JavaScript tracer                              | unbound (only in some builds)                                                 |
-| `ctrl+tab`            | next tab (or the recent-tabs panel)            | `next_tab`                                                                    |
-| `ctrl+pagedown`       | next tab                                       | `next_tab`                                                                    |
-| `ctrl+pageup`         | previous tab                                   | `previous_tab`                                                                |
-| `ctrl+shift+pagedown` | move the tab right                             | `move_tab_right`                                                              |
-| `ctrl+shift+pageup`   | move the tab left                              | `move_tab_left`                                                               |
-| `ctrl+f4`             | close the tab                                  | `close_tab`                                                                   |
-| `f7`                  | caret browsing (asks first)                    | `caret_browsing`, page first                                                  |
-| `ctrl+f7`             | caret browsing (asks first)                    | unbound                                                                       |
-| `alt+f7`              | caret browsing (asks first)                    | unbound                                                                       |
-| `ctrl+alt+f7`         | caret browsing (asks first)                    | unbound                                                                       |
-| `meta+f7`             | caret browsing (asks first)                    | unbound                                                                       |
-| `ctrl+meta+f7`        | caret browsing (asks first)                    | unbound                                                                       |
-| `alt+meta+f7`         | caret browsing (asks first)                    | unbound                                                                       |
-| `ctrl+alt+meta+f7`    | caret browsing (asks first)                    | unbound                                                                       |
-| `alt+f`               | open a menu                                    | unchanged                                                                     |
-| `alt+e`               | open a menu                                    | unchanged                                                                     |
-| `alt+v`               | open a menu                                    | unchanged                                                                     |
-| `alt+s`               | open a menu                                    | unchanged                                                                     |
-| `alt+b`               | open a menu                                    | unchanged                                                                     |
-| `alt+t`               | open a menu                                    | unchanged                                                                     |
-| `alt+h`               | open a menu                                    | unchanged                                                                     |
-| `alt+p`               | open the Profiles menu                         | unchanged                                                                     |
-| `'`                   | quick find, links only                         | `pdf_mark_go` (normal mode)                                                   |
-| `/`                   | quick find                                     | `find_forward` (normal mode)                                                  |
-| `f10`                 | the menu bar                                   | unchanged                                                                     |
-| `shift+f10`           | the context menu                               | unchanged                                                                     |
-| `f6`                  | focus: address bar and page                    | unchanged                                                                     |
-| `shift+f6`            | focus: address bar and page                    | unchanged                                                                     |
-| `tab`                 | move focus                                     | unchanged                                                                     |
-| `shift+tab`           | move focus                                     | unchanged                                                                     |
-| `alt+enter`           | address bar: open in a new tab                 | unchanged                                                                     |
-| `ctrl+enter`          | address bar: complete .com                     | unchanged                                                                     |
-| `shift+enter`         | address bar: complete .net                     | unchanged                                                                     |
-| `alt+up`              | address bar: search engines                    | unchanged                                                                     |
-| `alt+down`            | address bar: search engines                    | unchanged                                                                     |
-| `f4`                  | address bar: open the results                  | unchanged                                                                     |
-| `shift+delete`        | address bar: delete a suggestion               | unchanged                                                                     |
-| `enter`               | find bar: next match                           | unchanged                                                                     |
-| `ctrl+left`           | text editing and page scrolling                | unchanged                                                                     |
+| Key                   | Firefox                                        | In Vimma                                                                               |
+| --------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `ctrl+n`              | new window                                     | `new_window` is `ctrl+b shift+c`; `suggestion_next` in insert mode and on the `:` line |
+| `ctrl+t`              | new tab                                        | `new_tab`                                                                              |
+| `ctrl+l`              | focus the address bar                          | `focus_urlbar`, page first                                                             |
+| `alt+d`               | focus the address bar                          | `focus_urlbar`, page first                                                             |
+| `ctrl+k`              | web search                                     | Vimma's own key; `suggestion_prev` in an open list                                     |
+| `ctrl+j`              | web search                                     | `web_search`, page first; Enter in a field; `suggestion_next` in an open list          |
+| `ctrl+shift+y`        | Library: downloads                             | `downloads`, page first                                                                |
+| `ctrl+shift+f`        | add-ons manager                                | `addons_manager`, page first                                                           |
+| `ctrl+o`              | open a file                                    | `history_back` (normal mode)                                                           |
+| `ctrl+s`              | save page                                      | `save_page`, page first                                                                |
+| `ctrl+p`              | print                                          | `print_page`, page first; `suggestion_prev` in an open list and on the `:` line        |
+| `ctrl+w`              | close tab                                      | Vimma's own key                                                                        |
+| `ctrl+shift+w`        | close window                                   | `close_window`                                                                         |
+| `ctrl+m`              | mute the tab                                   | `mute_tab`, page first; Enter in a field                                               |
+| `ctrl+z`              | undo in a field                                | unchanged                                                                              |
+| `ctrl+shift+z`        | redo in a field                                | unchanged                                                                              |
+| `ctrl+x`              | cut                                            | unchanged                                                                              |
+| `ctrl+c`              | copy                                           | unchanged                                                                              |
+| `ctrl+v`              | paste                                          | unchanged                                                                              |
+| `ctrl+a`              | select all                                     | unchanged                                                                              |
+| `delete`              | delete in chrome fields                        | unchanged                                                                              |
+| `backspace`           | nothing (browser.backspace_action = 2)         | unchanged                                                                              |
+| `shift+backspace`     | nothing (browser.backspace_action = 2)         | unchanged                                                                              |
+| `alt+left`            | back                                           | `history_back`, page first                                                             |
+| `alt+right`           | forward                                        | `history_forward`, page first                                                          |
+| `ctrl+[`              | back                                           | `history_back` (normal mode), page first                                               |
+| `ctrl+]`              | forward                                        | `history_forward` (normal mode), page first                                            |
+| `alt+home`            | home page                                      | `go_home`, page first                                                                  |
+| `f5`                  | reload                                         | `reload`, page first                                                                   |
+| `ctrl+shift+h`        | Library: history                               | `history_library`, page first                                                          |
+| `ctrl+f5`             | reload, bypassing the cache                    | `reload_hard`, page first                                                              |
+| `f11`                 | full screen                                    | `toggle_fullscreen`, page first                                                        |
+| `f11`                 | leave full screen (in full screen)             | `toggle_fullscreen`                                                                    |
+| `ctrl+alt+r`          | Reader View                                    | `reader_view`, page first                                                              |
+| `ctrl+}`              | Picture-in-Picture                             | `picture_in_picture`, page first                                                       |
+| `ctrl+}`              | Picture-in-Picture (where } is another key)    | `picture_in_picture`, page first                                                       |
+| `ctrl+r`              | reload                                         | `reload`, page first                                                                   |
+| `ctrl+shift+r`        | reload, bypassing the cache                    | `reload_hard`, page first                                                              |
+| `shift+esc`           | about:processes                                | `about_processes` (normal mode), page first                                            |
+| `ctrl+u`              | view source                                    | `scroll_half_up` (normal mode)                                                         |
+| `ctrl+i`              | Page Info                                      | `history_forward` (normal mode)                                                        |
+| `ctrl+f`              | find in page                                   | `find_forward`, page first                                                             |
+| `ctrl+g`              | next match                                     | `find_next`, page first                                                                |
+| `ctrl+shift+g`        | previous match                                 | `find_previous`, page first                                                            |
+| `f3`                  | next match                                     | `find_next`, page first                                                                |
+| `shift+f3`            | previous match                                 | `find_previous`, page first                                                            |
+| `ctrl+d`              | bookmark the page                              | `scroll_half_down` (normal mode)                                                       |
+| `ctrl+shift+d`        | bookmark all tabs                              | `bookmark_all_tabs`, page first                                                        |
+| `ctrl+shift+o`        | Library: bookmarks                             | `bookmarks_library`, page first                                                        |
+| `ctrl+b`              | bookmarks sidebar                              | Vimma's own key                                                                        |
+| `ctrl+shift+b`        | show or hide the bookmarks toolbar             | `toggle_bookmarks_toolbar`, page first                                                 |
+| `esc`                 | stop loading                                   | `stop_loading` (normal mode), page first                                               |
+| `ctrl+alt+x`          | AI chatbot sidebar                             | unbound                                                                                |
+| `ctrl+alt+u`          | open-tabs sidebar                              | `open_tabs_sidebar`, page first                                                        |
+| `ctrl+alt+z`          | toggle the sidebar                             | `toggle_firefox_sidebar`, page first                                                   |
+| `ctrl+h`              | history sidebar                                | Vimma's own key                                                                        |
+| `ctrl+minus`          | zoom out                                       | `page_zoom_out`, page first                                                            |
+| `ctrl+_`              | zoom out                                       | `page_zoom_out`, page first                                                            |
+| `ctrl+plus`           | zoom in                                        | `page_zoom_in`, page first                                                             |
+| `ctrl+=`              | zoom in                                        | `page_zoom_in`, page first                                                             |
+| `ctrl+0`              | reset zoom                                     | `page_zoom_reset`, page first                                                          |
+| `ctrl+shift+tab`      | previous tab                                   | `previous_tab`                                                                         |
+| `ctrl+shift+x`        | flip a field's text direction                  | `switch_text_direction`, page first                                                    |
+| `ctrl+shift+p`        | new private window                             | `private_workspace`                                                                    |
+| `ctrl+shift+s`        | screenshot                                     | `screenshot`, page first                                                               |
+| `ctrl+shift+a`        | search open tabs (the address bar's tabs mode) | `goto_picker`, page first                                                              |
+| `ctrl+shift+delete`   | clear recent history                           | `clear_history`, page first                                                            |
+| `ctrl+q`              | quit (asks first)                              | `quit`                                                                                 |
+| `ctrl+shift+t`        | reopen the closed tab                          | `restore_tab`, page first                                                              |
+| `ctrl+shift+n`        | reopen the closed window                       | `restore_window`, page first                                                           |
+| `alt+1`               | tab 1                                          | `select_tab_1`, page first                                                             |
+| `alt+2`               | tab 2                                          | `select_tab_2`, page first                                                             |
+| `alt+3`               | tab 3                                          | `select_tab_3`, page first                                                             |
+| `alt+4`               | tab 4                                          | `select_tab_4`, page first                                                             |
+| `alt+5`               | tab 5                                          | `select_tab_5`, page first                                                             |
+| `alt+6`               | tab 6                                          | `select_tab_6`, page first                                                             |
+| `alt+7`               | tab 7                                          | `select_tab_7`, page first                                                             |
+| `alt+8`               | tab 8                                          | `select_tab_8`, page first                                                             |
+| `alt+9`               | last tab                                       | `select_last_tab`, page first                                                          |
+| `ctrl+alt+r`          | restart (developer builds)                     | unbound (only in some builds)                                                          |
+| `ctrl+#`              | WebRender capture                              | unbound (only in some builds)                                                          |
+| `ctrl+^`              | WebRender capture sequence                     | unbound (only in some builds)                                                          |
+| `ctrl+$`              | window recording (Nightly)                     | unbound (only in some builds)                                                          |
+| `ctrl+shift+i`        | toggle the toolbox                             | `devtools`, page first                                                                 |
+| `f12`                 | toggle the toolbox                             | `devtools`, page first                                                                 |
+| `ctrl+alt+shift+i`    | Browser Toolbox                                | `browser_toolbox`, page first                                                          |
+| `ctrl+shift+j`        | Browser Console                                | `browser_console`, page first                                                          |
+| `ctrl+shift+m`        | Responsive Design Mode                         | `responsive_design`, page first                                                        |
+| `ctrl+shift+c`        | Inspector                                      | `devtools_inspector`, page first                                                       |
+| `ctrl+shift+k`        | Web Console                                    | `devtools_console`, page first                                                         |
+| `ctrl+shift+z`        | Debugger (redo in a field)                     | `devtools_debugger`, page first                                                        |
+| `ctrl+shift+e`        | Network                                        | `devtools_network`, page first                                                         |
+| `shift+f7`            | Style Editor                                   | `devtools_style_editor`, page first                                                    |
+| `shift+f5`            | Performance                                    | `devtools_performance`, page first                                                     |
+| `shift+f9`            | Storage                                        | `devtools_storage`, page first                                                         |
+| `ctrl+shift+w`        | DOM panel (close window wins)                  | `devtools_dom` has no default key                                                      |
+| `shift+f12`           | Accessibility panel                            | `devtools_accessibility`, page first                                                   |
+| `ctrl+!`              | start or stop the profiler                     | unbound (only in some builds)                                                          |
+| `ctrl+@`              | capture a profile                              | unbound (only in some builds)                                                          |
+| `ctrl+alt+!`          | start or stop the profiler                     | unbound (only in some builds)                                                          |
+| `ctrl+alt+@`          | capture a profile                              | unbound (only in some builds)                                                          |
+| `ctrl+%`              | JavaScript tracer                              | unbound (only in some builds)                                                          |
+| `ctrl+tab`            | next tab (or the recent-tabs panel)            | `next_tab`                                                                             |
+| `ctrl+pagedown`       | next tab                                       | `next_tab`                                                                             |
+| `ctrl+pageup`         | previous tab                                   | `previous_tab`                                                                         |
+| `ctrl+shift+pagedown` | move the tab right                             | `move_tab_right`                                                                       |
+| `ctrl+shift+pageup`   | move the tab left                              | `move_tab_left`                                                                        |
+| `ctrl+f4`             | close the tab                                  | `close_tab`                                                                            |
+| `f7`                  | caret browsing (asks first)                    | `caret_browsing`, page first                                                           |
+| `ctrl+f7`             | caret browsing (asks first)                    | unbound                                                                                |
+| `alt+f7`              | caret browsing (asks first)                    | unbound                                                                                |
+| `ctrl+alt+f7`         | caret browsing (asks first)                    | unbound                                                                                |
+| `meta+f7`             | caret browsing (asks first)                    | unbound                                                                                |
+| `ctrl+meta+f7`        | caret browsing (asks first)                    | unbound                                                                                |
+| `alt+meta+f7`         | caret browsing (asks first)                    | unbound                                                                                |
+| `ctrl+alt+meta+f7`    | caret browsing (asks first)                    | unbound                                                                                |
+| `alt+f`               | open a menu                                    | unchanged                                                                              |
+| `alt+e`               | open a menu                                    | unchanged                                                                              |
+| `alt+v`               | open a menu                                    | unchanged                                                                              |
+| `alt+s`               | open a menu                                    | unchanged                                                                              |
+| `alt+b`               | open a menu                                    | unchanged                                                                              |
+| `alt+t`               | open a menu                                    | unchanged                                                                              |
+| `alt+h`               | open a menu                                    | unchanged                                                                              |
+| `alt+p`               | open the Profiles menu                         | unchanged                                                                              |
+| `'`                   | quick find, links only                         | `pdf_mark_go` (normal mode)                                                            |
+| `/`                   | quick find                                     | `find_forward` (normal mode)                                                           |
+| `f10`                 | the menu bar                                   | unchanged                                                                              |
+| `shift+f10`           | the context menu                               | unchanged                                                                              |
+| `f6`                  | focus: address bar and page                    | unchanged                                                                              |
+| `shift+f6`            | focus: address bar and page                    | unchanged                                                                              |
+| `tab`                 | move focus                                     | unchanged                                                                              |
+| `shift+tab`           | move focus                                     | unchanged                                                                              |
+| `alt+enter`           | address bar: open in a new tab                 | unchanged                                                                              |
+| `ctrl+enter`          | address bar: complete .com                     | unchanged                                                                              |
+| `shift+enter`         | address bar: complete .net                     | unchanged                                                                              |
+| `alt+up`              | address bar: search engines                    | unchanged                                                                              |
+| `alt+down`            | address bar: search engines                    | unchanged                                                                              |
+| `f4`                  | address bar: open the results                  | unchanged                                                                              |
+| `shift+delete`        | address bar: delete a suggestion               | unchanged                                                                              |
+| `enter`               | find bar: next match                           | unchanged                                                                              |
+| `ctrl+left`           | text editing and page scrolling                | unchanged                                                                              |

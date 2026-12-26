@@ -99,7 +99,10 @@ export function parseRun(
   else {
     value.sites.forEach((site, i) => {
       const at = `site ${i}`;
-      if (!isObject(site)) return problems.push(`${at}: not an object`);
+      if (!isObject(site)) {
+        problems.push(`${at}: not an object`);
+        return;
+      }
       if (typeof site.id !== "string" || !SITE_ID.test(site.id)) problems.push(`${at}: bad id`);
       if (typeof site.name !== "string") problems.push(`${at}: bad name`);
       if (typeof site.status !== "string" || !SITE_STATUSES.has(site.status))
@@ -114,7 +117,10 @@ export function parseRun(
         )
       )
         problems.push(`${at}: bad block`);
-      if (!Array.isArray(site.checks)) return problems.push(`${at}: checks is not a list`);
+      if (!Array.isArray(site.checks)) {
+        problems.push(`${at}: checks is not a list`);
+        return;
+      }
       for (const c of site.checks) {
         if (
           !isObject(c) ||

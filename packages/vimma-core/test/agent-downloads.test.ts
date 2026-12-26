@@ -26,11 +26,11 @@ import {
   formatBytes,
   quarantineProblem,
   resolveDownloadDir,
+  DOWNLOADS_TOKEN,
   zipEntryList,
-  zipEntryNames,
   zipLocate,
   zipVerdict,
-} from "../src/agent/agent-downloads.mjs";
+} from "../src/agent/agent-downloads.ts";
 
 const enc = new TextEncoder();
 
@@ -101,12 +101,16 @@ export function makeZip(
   return new Uint8Array(out);
 }
 
+/** The names in a central directory, or null when zipEntryList refuses it. */
+const entryNames = (cd: Uint8Array, entries: number) =>
+  zipEntryList(cd, entries)?.map((e) => e.name) ?? null;
+
 /** The names in a zip, as the browser reads it: the tail, then the central directory. */
 function list(zip: Uint8Array) {
   const tail = zip.subarray(Math.max(0, zip.length - ZIP_TAIL_BYTES));
   const at = zipLocate(tail, zip.length);
   if (at.kind !== "zip") return at.kind;
-  return zipEntryNames(zip.subarray(at.offset, at.offset + at.length), at.entries);
+  return entryNames(zip.subarray(at.offset, at.offset + at.length), at.entries);
 }
 
 describe("dangerous by name (decision 31 d)", () => {
@@ -276,7 +280,7 @@ describe("a zip's names, from its central directory (never extracted)", () => {
     const zip = makeZip(["a.txt", "b.txt"]);
     const at = zipLocate(zip, zip.length);
     if (at.kind !== "zip") throw new Error("expected a zip");
-    expect(zipEntryNames(zip.subarray(at.offset, at.offset + 10), at.entries)).toBe(null);
+    expect(entryNames(zip.subarray(at.offset, at.offset + 10), at.entries)).toBe(null);
   });
 
   test("a dangerous name inside makes the zip dangerous, and says which", () => {
@@ -498,6 +502,7 @@ describe("ClamAV's answer (decision 31 g)", () => {
 
 describe("the quarantine folder (decision 31 b)", () => {
   const home = "/home/u";
+  const DL = "/home/u/Downloads";
   // Never a hidden folder of home, or one anyone can write (security.md M12).
   test.each([
     ["/home/u", "your home folder"],
@@ -520,11 +525,26 @@ describe("the quarantine folder (decision 31 b)", () => {
   );
 
   test("~ expands; an absolute path stays; trailing slashes go", () => {
-    expect(resolveDownloadDir("~/Downloads/vimma-agent/", home)).toBe(
+    expect(resolveDownloadDir("~/Downloads/vimma-agent/", home, DL)).toBe(
       "/home/u/Downloads/vimma-agent",
     );
-    expect(resolveDownloadDir("/srv/q", home)).toBe("/srv/q");
-    expect(resolveDownloadDir("/srv/a/../q/./", home)).toBe("/srv/q");
+    expect(resolveDownloadDir("/srv/q", home, DL)).toBe("/srv/q");
+    expect(resolveDownloadDir("/srv/a/../q/./", home, DL)).toBe("/srv/q");
+  });
+
+  // #1984: the default follows the system's downloads folder (XDG_DOWNLOAD_DIR on Linux), which
+  // the browser hands over; `<downloads>` is how config.toml names it.
+  test("<downloads> stands for the system's downloads folder, given by the browser", () => {
+    const xdg = "/home/u/downloads";
+    expect(DOWNLOADS_TOKEN).toBe("<downloads>");
+    expect(resolveDownloadDir("<downloads>/vimma-agent", home, xdg)).toBe(
+      "/home/u/downloads/vimma-agent",
+    );
+    expect(resolveDownloadDir(" <downloads>/a/../b/ ", home, "/data/dl")).toBe("/data/dl/b");
+    expect(resolveDownloadDir("<downloads>", home, xdg)).toBe(xdg);
+    // Only as the whole first segment: anything else is not the token.
+    expect(resolveDownloadDir("/srv/<downloads>/q", home, xdg)).toBe("/srv/<downloads>/q");
+    expect(resolveDownloadDir("~/q", home, xdg)).toBe("/home/u/q");
   });
 
   test("shown with ~ for the home folder", () => {
@@ -765,14 +785,14 @@ describe("the download checks' edges (mutation-tested)", () => {
       cdRecord("b.txt", { extra: 2 }),
       cdRecord("c.txt", { comment: 5 }),
     );
-    expect(zipEntryNames(cd, 3)).toEqual(["a.txt", "b.txt", "c.txt"]);
-    expect(zipEntryNames(cd.subarray(0, cd.length - 1), 3)).toBe(null);
+    expect(entryNames(cd, 3)).toEqual(["a.txt", "b.txt", "c.txt"]);
+    expect(entryNames(cd.subarray(0, cd.length - 1), 3)).toBe(null);
   });
 
   test("a name that is not UTF-8 is read with replacement characters, never a throw", () => {
     const cd = cdRecord("ab");
     cd[46] = 0xff;
-    expect(zipEntryNames(cd, 1)).toEqual(["\uFFFDb"]);
+    expect(entryNames(cd, 1)).toEqual(["\uFFFDb"]);
   });
 
   test("a zip's verdict: its kind, a colon inside a name, a folder with an exec bit", () => {
@@ -1238,9 +1258,9 @@ describe("the download checks' edges (mutation-tested)", () => {
   });
 
   test("download_dir: spaces around it go, and ~ alone is home", () => {
-    expect(resolveDownloadDir("  ~/q  ", "/home/u")).toBe("/home/u/q");
-    expect(resolveDownloadDir(" /srv/q ", "/home/u")).toBe("/srv/q");
-    expect(resolveDownloadDir("~", "/home/u")).toBe("/home/u");
+    expect(resolveDownloadDir("  ~/q  ", "/home/u", "/home/u/Downloads")).toBe("/home/u/q");
+    expect(resolveDownloadDir(" /srv/q ", "/home/u", "/home/u/Downloads")).toBe("/srv/q");
+    expect(resolveDownloadDir("~", "/home/u", "/home/u/Downloads")).toBe("/home/u");
   });
 
   test("a hidden folder is refused only below home, and home's own path is not read", () => {

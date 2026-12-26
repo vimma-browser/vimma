@@ -22,10 +22,12 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { validateMessage } from "../../packages/vimma-core/src/control/control.mjs";
+import { validateMessage } from "../../packages/vimma-core/src/control/control.ts";
+import { isDesktopDisplay, x11Only } from "../display-env.ts";
 import { CONFIG_PATH_PREF, READ_PATH_PREF, devPrefs } from "../start.ts";
 import { megabytes, readDiskBytes, startupProbe, startupSampler } from "./startup-probe.ts";
 import type { ChildProcess } from "node:child_process";
+import type { TestBus } from "../mochitest-bus.ts";
 import type { Readable } from "node:stream";
 
 const ENGINE = fileURLToPath(new URL("../../engine/", import.meta.url));
@@ -86,11 +88,19 @@ export const PROFILE_PREFS: ReadonlyArray<Pref> = Object.freeze([
   // The browser runs outside a test harness here, so the first-run setup would open a tab of
   // its own in every scenario (docs/specs/first-run-setup.md decision 1).
   ["vimma.setup.offered", true],
+  // Nor the release notes page after an update (docs/specs/whats-new.md, Tests), which a profile
+  // with a milestone and no seen version gets in a packaged build (the site suite's tarball, the
+  // macOS e2e's app). A seen version newer than any build makes each start a downgrade, which
+  // opens nothing whatever version runs; user.js sets it again at each start.
+  ["vimma.whatsnew.seen", "1000.0.0"],
+  // The start page offers `:tutor` until the tutorial was opened (docs/specs/tutor.md, behaviour
+  // 5): every scenario would show the item; the tutor scenarios turn it back on.
+  ["vimma.tutor.opened", true],
   // Screenshots in Vimma's built-in colours, whatever Omarchy theme the machine has (HOME is
   // already inside the profile; this keeps baselines stable if that ever changes).
   ["vimma.theme.source", "builtin"],
   // No first-run config.toml under the profile's HOME: its "created …" notice would sit in the
-  // first screenshots. browser_vimma_config_first_run.js covers the first run.
+  // first screenshots. browser_vimma_config_first_run.ts covers the first run.
   ["vimma.config.firstRunDone", true],
   // first run, default browser, welcome and what's-new pages
   ["browser.shell.checkDefaultBrowser", false],
@@ -296,14 +306,15 @@ export function browserArgs(
 /** Passed through from the caller: who we are, where programs are, and debugging switches. */
 const ENV_PASSTHROUGH = ["PATH", "USER", "LOGNAME", "MOZ_HEADLESS", "MOZ_LOG", "MOZ_LOG_FILE"];
 /** Also passed through when the browser uses the caller's display instead of our Xvfb. */
-const DISPLAY_PASSTHROUGH = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"];
+const DISPLAY_PASSTHROUGH = ["DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"];
 
 /**
  * The browser's environment, built from an allowlist rather than inherited, so a developer's
  * desktop (GDK_SCALE, GDK_DPI_SCALE, QT_*SCALE*, GTK_THEME, Wayland, locale, fontconfig and GTK
  * settings under HOME) cannot change what the screenshots show. HOME and TMPDIR live inside the
- * profile, so the user's ~/.config is not read and temp files go away with the profile. Under
- * our Xvfb the browser is forced onto X11.
+ * profile, so the user's ~/.config is not read and temp files go away with the profile. On any
+ * display, ours or the caller's, the browser is forced onto X11 (tools/display-env.ts): with the
+ * desktop's WAYLAND_DISPLAY it opened on the desktop even when DISPLAY named an Xvfb.
  * Headless (macOS), it gets MOZ_HEADLESS=1 and no display at all.
  * With `fontconfig`, fontconfig reads that file instead of the system's /etc/fonts, so the
  * machine's installed fonts and its choice for monospace or sans-serif do not reach the pixels.
@@ -338,19 +349,22 @@ export function browserEnv(
   env.TZ = "UTC";
   env.GTK_THEME = "Adwaita";
   env.MOZ_CRASHREPORTER_DISABLE = "1";
+  // No session bus, so nothing reaches the developer's desktop over D-Bus (issue #1837): the
+  // system notification backend then shows nothing, where alerts.useSystemBackend=false would
+  // open Firefox's own alert window over the screenshots. Unset is not enough: GLib then uses
+  // $XDG_RUNTIME_DIR/bus, the desktop's bus. A launch with `sessionBus` or `keyring` replaces
+  // this with its own private bus.
+  env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
   if (fontconfig) env.FONTCONFIG_FILE = fontconfig;
   if (headless) env.MOZ_HEADLESS = "1";
-  if (display) {
-    env.DISPLAY = display;
-    env.GDK_BACKEND = "x11";
-    env.MOZ_ENABLE_WAYLAND = "0";
-  }
-  return { ...env, ...extra };
+  // `extra` (the build's own env) wins on purpose, as it did before the X11 switches moved here.
+  return { ...(headless ? env : x11Only(env, display || undefined)), ...extra };
 }
 
 /**
- * Where the browser draws: our own Xvfb ("xvfb"), the caller's display ("display"), or nowhere
- * ("headless", MOZ_HEADLESS=1). macOS defaults to headless, even with a DISPLAY (XQuartz sets
+ * Where the browser draws: our own Xvfb ("xvfb"), the caller's display ("display", only an X
+ * display from :100 up, never a desktop's: tools/display-env.ts), or nowhere ("headless",
+ * MOZ_HEADLESS=1). macOS defaults to headless, even with a DISPLAY (XQuartz sets
  * one): the macOS build draws with Cocoa, not X11, so Xvfb has nothing to show.
  */
 export function displayMode({
@@ -367,7 +381,7 @@ export function displayMode({
   if (xvfb && headless) throw new Error("pass either --xvfb or --headless, not both");
   if (xvfb) return "xvfb";
   if (headless || platform === "darwin") return "headless";
-  return env.DISPLAY ? "display" : "xvfb";
+  return env.DISPLAY && !isDesktopDisplay(env.DISPLAY) ? "display" : "xvfb";
 }
 
 /** @returns the Xvfb binary on PATH */
@@ -383,20 +397,50 @@ const XVFB_PACKAGES =
 
 export type Display = { display: string; fbFile: string; stop: () => Promise<void> };
 
+const FIRST_DISPLAY = 100;
+const LAST_DISPLAY = 999;
+/** Starts tried when other servers keep taking the display picked (see startXvfb). */
+const XVFB_ATTEMPTS = 5;
+
 /**
- * Xvfb's arguments: a free display reported on fd 3, the screen at 24-bit depth and 96 dpi,
- * black root, no cursor, the framebuffer kept as an XWD file in `fbdir` (the capture path).
+ * The display for the harness's Xvfb: the first from :100 with neither a socket
+ * (/tmp/.X11-unix/X<n>) nor a lock file (/tmp/.X<n>-lock). With -displayfd, Xvfb neither writes
+ * nor reads lock files and counts a display as free when nobody holds its abstract socket
+ * (@/tmp/.X11-unix/X<n>); it then replaces the socket file at that path and removes it on exit.
+ * A desktop's Xwayland can listen on the path alone, so Xvfb left to choose took :0, and its
+ * exit removed /tmp/.X11-unix/X0 and cut every X11 app on the desktop off. Hence an explicit
+ * display, chosen by the files and far above the low numbers desktops use.
+ * @param exists whether a path exists (existsSync; a set of paths in the tests)
+ * @param from the first display to try (one past the last pick, on a retry)
+ */
+export function pickDisplay(
+  exists: (path: string) => boolean = existsSync,
+  from: number = FIRST_DISPLAY,
+): number {
+  for (let n = from; n <= LAST_DISPLAY; n++) {
+    if (!exists(`/tmp/.X11-unix/X${n}`) && !exists(`/tmp/.X${n}-lock`)) return n;
+  }
+  throw new Error(`no free X display from :${from} to :${LAST_DISPLAY}`);
+}
+
+/**
+ * Xvfb's arguments: `display`, reported on fd 3 once it is ready, the screen at 24-bit depth and
+ * 96 dpi, black root, no cursor, the framebuffer kept as an XWD file in `fbdir` (the capture
+ * path).
  */
 export function xvfbArgs({
+  display,
   width,
   height,
   fbdir,
 }: {
+  display: number;
   width: number;
   height: number;
   fbdir: string;
 }) {
   return [
+    `:${display}`,
     "-displayfd",
     "3",
     "-screen",
@@ -414,9 +458,15 @@ export function xvfbArgs({
   ];
 }
 
+/** Xvfb's words when another server holds the display's abstract socket. */
+const DISPLAY_TAKEN = /Cannot establish any listening sockets/;
+
 /**
- * Start Xvfb (see xvfbArgs). An abort `signal` while it starts kills it and removes the fbdir;
- * every failure path does too, so nothing outlives a cancelled launch.
+ * Start Xvfb (see xvfbArgs) on the display pickDisplay gives. Another server can take that
+ * display between the pick and Xvfb's start (another lane's harness): Xvfb then exits saying so,
+ * and the next free display is tried, up to XVFB_ATTEMPTS starts. An abort `signal` while it
+ * starts kills it and removes the fbdir; every failure path does too, so nothing outlives a
+ * cancelled launch.
  */
 export async function startXvfb({
   width,
@@ -425,6 +475,7 @@ export async function startXvfb({
   timeoutMs = 10_000,
   signal,
   env = process.env,
+  exists = existsSync,
 }: {
   width: number;
   height: number;
@@ -432,14 +483,47 @@ export async function startXvfb({
   timeoutMs?: number;
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
+  exists?: (path: string) => boolean;
 }): Promise<Display> {
   if (!bin || !existsSync(bin))
     throw new Error(`Xvfb not found (${bin ?? "not on PATH"}); ${XVFB_PACKAGES}`);
+  let from = FIRST_DISPLAY;
+  for (let attempt = 1; ; attempt++) {
+    const display = pickDisplay(exists, from);
+    try {
+      return await startXvfbOn({ display, width, height, bin, timeoutMs, signal, env });
+    } catch (e) {
+      if (!(e instanceof DisplayTaken) || attempt >= XVFB_ATTEMPTS) throw e;
+      from = display + 1;
+    }
+  }
+}
+
+class DisplayTaken extends Error {}
+
+/** One start of Xvfb on `display`; rejects with DisplayTaken when another server holds it. */
+async function startXvfbOn({
+  display,
+  width,
+  height,
+  bin,
+  timeoutMs,
+  signal,
+  env,
+}: {
+  display: number;
+  width: number;
+  height: number;
+  bin: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+  env: Record<string, string | undefined>;
+}): Promise<Display> {
   signal?.throwIfAborted();
   const fbdir = mkdtempSync(join(tmpdir(), "vimma-e2e-xvfb-"));
   let child: ChildProcess;
   try {
-    child = spawn(bin, xvfbArgs({ width, height, fbdir }), {
+    child = spawn(bin, xvfbArgs({ display, width, height, fbdir }), {
       stdio: ["ignore", "ignore", "pipe", "pipe"],
       detached: true,
       env,
@@ -458,7 +542,7 @@ export async function startXvfb({
       rmSync(fbdir, { recursive: true, force: true });
     })());
   try {
-    const display = await new Promise<string>((resolve, reject) => {
+    const ready = await new Promise<string>((resolve, reject) => {
       let out = "";
       const done = () => {
         clearTimeout(timer);
@@ -487,10 +571,22 @@ export async function startXvfb({
       });
       child.on("exit", (code) => {
         done();
-        reject(new Error(`Xvfb exited with code ${code}: ${stderr.trim()}`));
+        const fail = () => {
+          const message = `Xvfb exited with code ${code}: ${stderr.trim()}`;
+          reject(DISPLAY_TAKEN.test(stderr) ? new DisplayTaken(message) : new Error(message));
+        };
+        // 'exit' can come before the last of stderr (Node's child_process docs), and the words
+        // that say the display was taken are its last: wait for its end, briefly.
+        const err = child.stderr;
+        if (!err || err.readableEnded) return fail();
+        const late = setTimeout(fail, 500);
+        err.once("end", () => {
+          clearTimeout(late);
+          fail();
+        });
       });
     });
-    return { display, fbFile: join(fbdir, "Xvfb_screen0"), stop };
+    return { display: ready, fbFile: join(fbdir, "Xvfb_screen0"), stop };
   } catch (e) {
     await stop();
     throw e;
@@ -803,7 +899,7 @@ export async function quitBrowser({
  * `external` step's vimma-open) forwards its command line over reaches the browser under test,
  * never the developer's own Vimma.
  */
-export type Bus = { address: string; stop: () => Promise<void> };
+export type Bus = { address: string; pid: number | undefined; stop: () => Promise<void> };
 
 /**
  * A session bus configuration with no service directories, so nothing is activated on it (a
@@ -871,6 +967,7 @@ export async function startSessionBus(
     });
     return {
       address: address as string,
+      pid: child.pid,
       stop: () => killTree(child, { graceMs: 1000 }),
     };
   } catch (e) {
@@ -994,6 +1091,9 @@ export async function warmUp({
   return { line, slow: socketAt - spawnedAt > slowMs };
 }
 
+/** What a scenario's programs run by name: the fake agent CLI's interpreter, and sleep. */
+export const SYSTEM_PROGRAMS = ["python3", "sleep"];
+
 /**
  * Launch a build and wait for its control socket. On any failure everything started so far is
  * torn down before the error is thrown. `teardown` is handed out (onTeardown) before anything
@@ -1005,34 +1105,47 @@ export async function warmUp({
  * `discovery` then describe the new one. `headless` runs the browser with MOZ_HEADLESS=1 and
  * no display (macOS, displayMode); `display` is then null.
  * `programs` (name to file) are copied into a 0700 folder in the profile, each 0700 under its
- * name, and the browser's PATH is that folder then `programPath` (the system folders, where a
- * fake CLI finds python3): the agent CLI's setup lists what it finds on PATH, which must not
- * include a CLI the caller installed, and C4 of docs/specs/builtin-agent-cli.md runs only a CLI
- * others cannot write. A browser that does not
- * get the caller's XDG_RUNTIME_DIR (our Xvfb, headless) gets a private 0700 one made under
- * `runtimeRoot` (the caller's XDG_RUNTIME_DIR, else ~/.cache), removed on teardown: the agent
- * CLI's run folder (C6) refuses one with an ancestor others can write, such as the profile's
- * /tmp. `fontconfig` is the fontconfig file the browser reads instead of the system's
+ * name, and the browser's PATH is that folder then `programPath`, by default a 0700 folder of the
+ * profile with SYSTEM_PROGRAMS alone, each a script that runs the system's copy (the fake CLI
+ * runs them by name): the agent CLI's setup lists what it finds on PATH, which must not include a
+ * CLI the caller or the system installed (a distribution's claude or codex package is in
+ * /usr/bin), and C4 of docs/specs/builtin-agent-cli.md runs only a CLI others cannot write.
+ * A browser that does not get the caller's XDG_RUNTIME_DIR (our Xvfb, headless) gets a private
+ * 0700 one made under `runtimeRoot` (the caller's XDG_RUNTIME_DIR, else ~/.cache), removed on
+ * teardown: the agent CLI's run folder (C6) refuses one with an ancestor others can write, such
+ * as the profile's /tmp. `fontconfig` is the fontconfig file the browser reads instead of the system's
  * (scenarioFontconfig), and with it GTK gets GTK_SETTINGS; null leaves the system's.
+ * `keyring` gives the browser a private session bus with a throwaway Secret Service on it
+ * (`startKeyringBus`, tools/mochitest-bus.ts's) in place of no bus: Firefox's OSKeyStore uses
+ * libsecret wherever the library is installed, and with no Secret Service what Vimma stores with
+ * it (agent conversations) falls back to the saved passwords' key and says so in the chat, so a
+ * machine with libsecret would otherwise see other transcripts than one without it.
  * @param options `onProfile` changes the new profile before the browser first starts on it (the
- *   update scenarios trust their host's CA in it)
+ *   update scenarios trust their host's CA in it); `startUrl` is the one page on the first
+ *   start's command line (about:blank by default), as a link that starts Vimma passes it
  */
 export async function launch({
   build,
   headless = false,
-  xvfb = !headless && !process.env.DISPLAY,
+  xvfb = !headless && (!process.env.DISPLAY || isDesktopDisplay(process.env.DISPLAY)),
   xvfbBin = findXvfb(),
   xvfbEnv = process.env,
   window = WINDOW,
   tmpRoot = tmpdir(),
   programs = {},
-  programPath = ["/usr/bin", "/bin"],
+  programPath,
   runtimeRoot,
   prefs = {},
   fontconfig = null,
   keep = false,
   sessionBus = false,
+  startBus = startSessionBus,
+  keyring = false,
+  startKeyringBus = async (dir: string) =>
+    // Imported here: mochitest-bus.ts imports this module for its session bus.
+    (await import("../mochitest-bus.ts")).startTestBus(dir),
   args = [],
+  startUrl = "about:blank",
   discoveryTimeoutMs = DEFAULT_DISCOVERY_TIMEOUT_MS,
   slowLaunchMs = SLOW_LAUNCH_MS,
   graceMs = 5000,
@@ -1057,7 +1170,11 @@ export async function launch({
   fontconfig?: string | null;
   keep?: boolean;
   sessionBus?: boolean;
+  startBus?: (dir: string) => Promise<Bus>;
+  keyring?: boolean;
+  startKeyringBus?: (dir: string) => Promise<TestBus>;
   args?: readonly string[];
+  startUrl?: string;
   discoveryTimeoutMs?: number;
   slowLaunchMs?: number;
   graceMs?: number;
@@ -1091,6 +1208,16 @@ export async function launch({
   if (bin) {
     mkdirSync(bin);
     chmodSync(bin, 0o700);
+    if (!programPath) {
+      const system = join(profile, ".e2e-system");
+      mkdirSync(system, { mode: 0o700 });
+      for (const name of SYSTEM_PROGRAMS) {
+        const found = ["/usr/bin", "/bin"].map((d) => join(d, name)).find((p) => existsSync(p));
+        if (!found) throw new Error(`no ${name} in /usr/bin or /bin, which a scenario's CLI runs`);
+        writeFileSync(join(system, name), `#!/bin/sh\nexec '${found}' "$@"\n`, { mode: 0o700 });
+      }
+      programPath = [system];
+    }
     for (const [name, file] of Object.entries(programs)) {
       copyFileSync(file, join(bin, name));
       chmodSync(join(bin, name), 0o700);
@@ -1130,7 +1257,7 @@ export async function launch({
       fontconfig,
       extra: build.env,
     });
-    if (bin) env.PATH = [bin, ...programPath].join(delimiter);
+    if (bin) env.PATH = [bin, ...(programPath ?? [])].join(delimiter);
     if (!env.XDG_RUNTIME_DIR) {
       if (!runDir) {
         const callers = baseEnv.XDG_RUNTIME_DIR;
@@ -1222,6 +1349,13 @@ export async function launch({
     return { spawned, discovery };
   };
 
+  /** Keeps a bus that has started, or stops it when a teardown ran during its start. */
+  const adoptBus = async (started: Bus) => {
+    // That teardown found no bus to stop, and the bus's processes are detached.
+    if (tearingDown) await started.stop();
+    else bus = started;
+  };
+
   const onAbort = () => void teardown();
   if (signal?.aborted) onAbort();
   signal?.addEventListener("abort", onAbort, { once: true });
@@ -1231,10 +1365,29 @@ export async function launch({
       displayStarting = startXvfb({ ...window, bin: xvfbBin, signal: cancel.signal, env: xvfbEnv });
       display = await displayStarting;
     }
-    if (sessionBus && !tearingDown) bus = await startSessionBus(profile);
+    if (keyring && !tearingDown) {
+      // As tools/mochitest.ts does: without dbus-daemon the browser keeps no bus at all, unless
+      // an `external` step needs one for the D-Bus remote.
+      const keyringDir = join(profile, ".e2e-keyring");
+      mkdirSync(keyringDir, { mode: 0o700 });
+      const started = await startKeyringBus(keyringDir).catch((e: Error) => {
+        if (sessionBus) throw e;
+        log(`no session bus for the browser (${e.message}): it runs with none`);
+        return null;
+      });
+      if (started) {
+        await adoptBus({ address: started.address, pid: started.pids[0], stop: started.stop });
+      }
+      if (started && !started.secrets) {
+        log(
+          `no Secret Service for the browser (${started.noSecrets}): where libsecret is ` +
+            "installed, what it stores falls back to the saved passwords' key",
+        );
+      }
+    } else if (sessionBus && !tearingDown) await adoptBus(await startBus(profile));
     const stop = cancelled();
     if (stop) throw stop;
-    const first = await start("about:blank");
+    const first = await start(startUrl);
     signal?.removeEventListener("abort", onAbort);
     const session: Session = {
       profile,

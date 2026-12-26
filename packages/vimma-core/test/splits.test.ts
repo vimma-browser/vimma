@@ -1,6 +1,6 @@
 // docs/specs/multiple-splits.md: several splits per workspace, one shown at a time.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   closePane,
   createPanes,
@@ -8,8 +8,10 @@ import {
   hideView,
   leaves,
   paneOfTab,
+  pickTab,
+  showView,
   split,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 import {
   MAX_SPLITS_DEFAULT,
   NO_SPLITS_TO_PICK,
@@ -31,9 +33,9 @@ import {
   splitsFromPanes,
   stepSplit,
   updateSplit,
-} from "../src/panes/splits.mjs";
+} from "../src/panes/splits.ts";
 
-import type { Splits } from "../src/panes/splits.mjs";
+import type { Splits } from "../src/panes/splits.ts";
 
 const numbers = (s: Splits) => s.splits.map((x) => x.number);
 const tabsOf = (s: Splits, n: number) =>
@@ -164,6 +166,99 @@ describe("selecting a tab (behaviour 2)", () => {
     expect(r.splits.shown).toBeNull();
     expect(r.splits.last).toBe(2);
     expect(selectSplitTab(r.splits, "y")).toEqual({ splits: r.splits, change: "none" });
+  });
+
+  test('a new tab with new_tab "pane" takes the focused pane\'s place in the shown split', () => {
+    const s = made([
+      ["a", "b"],
+      ["c", "d"],
+    ]);
+    const before = shownSplit(s) as any;
+    const r = selectSplitTab(s, "n", { opened: true, newTab: "pane" });
+    expect(r.change).toBe("replace");
+    expect(r.splits.shown).toBe(2);
+    expect(r.splits.last).toBe(2);
+    const replaced = leaves(before).find((l) => l.pane === before.focus)?.tab;
+    expect(tabsOf(r.splits, 2)).toEqual(tabsOf(s, 2).map((t) => (t === replaced ? "n" : t)));
+    expect(shownSplit(r.splits)?.focus).toBe(before.focus);
+    expect(tabsOf(r.splits, 1)).toEqual(["a", "b"]);
+    expect(splitOfTab(r.splits, replaced as string)).toBeUndefined();
+  });
+
+  test('a new tab with new_tab "alone" (the default) shows beside the split, hidden', () => {
+    const s = made([
+      ["a", "b"],
+      ["c", "d"],
+    ]);
+    for (const options of [{ opened: true }, { opened: true, newTab: "alone" as const }]) {
+      const r = selectSplitTab(s, "n", options);
+      expect(r.change).toBe("beside");
+      expect(r.splits.shown).toBeNull();
+      expect(r.splits.last).toBe(2);
+      expect(r.splits.splits).toEqual(s.splits);
+    }
+  });
+
+  test("a new tab that cannot join (pinned, of another workspace) hides the split", () => {
+    const s = made([["a", "b"]]);
+    for (const newTab of ["alone", "pane"] as const) {
+      const r = selectSplitTab(s, "n", { opened: true, canJoin: false, newTab });
+      expect(r.change).toBe("hide");
+      expect(r.splits.shown).toBeNull();
+      expect(r.splits.last).toBe(1);
+    }
+  });
+
+  test("a new tab while no split shows changes nothing, whatever new_tab says", () => {
+    const s = selectSplitTab(made([["a", "b"]]), "z").splits;
+    for (const newTab of ["alone", "pane"] as const) {
+      const r = selectSplitTab(s, "n", { opened: true, newTab });
+      expect(r).toEqual({ splits: s, change: "none" });
+      expect(r.splits).toBe(s);
+    }
+  });
+
+  test("a tab of a split is shown or focused whether it is new or not", () => {
+    const s = selectSplitTab(made([["a", "b"]]), "z").splits;
+    const r = selectSplitTab(s, "a", { opened: true, newTab: "pane" });
+    expect(r.change).toBe("show");
+    expect(tabsOf(r.splits, 1)).toEqual(["a", "b"]);
+  });
+
+  test("property: on the split shown last it decides as pickTab does on that view", async () => {
+    // PaneView keeps the split shown last as its current tree (a hidden view while no split
+    // shows); a selection outside the other splits must change that tree as pickTab says.
+    const tabs = ["a", "b", "c", "d", "e"];
+    await fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.constantFrom(...tabs), { minLength: 2, maxLength: 4 }),
+        fc.boolean(),
+        fc.constantFrom(...tabs, "n"),
+        fc.record({
+          opened: fc.boolean(),
+          canJoin: fc.boolean(),
+          newTab: fc.constantFrom("alone" as const, "pane" as const),
+        }),
+        (group, hide, tab, options) => {
+          let s = made([["x", "y"], group]);
+          if (hide) s = selectSplitTab(s, "z").splits;
+          const current = s.splits.find((x) => x.number === s.last) as any;
+          const view = hide ? hideView(current) : current;
+          const want = pickTab(view, tab, options);
+          const got = selectSplitTab(s, tab, options);
+          expect(got.change).toBe(want.change);
+          const after = got.splits.splits.find((x) => x.number === s.last);
+          expect(after && { ...showView(after), number: 0 }).toEqual({
+            ...showView(want.panes),
+            number: 0,
+          });
+          expect(got.splits.shown === null).toBe(want.panes.hidden === true);
+          expect(got.splits.splits.find((x) => x.number === 1)).toEqual(
+            s.splits.find((x) => x.number === 1),
+          );
+        },
+      ),
+    );
   });
 
   test("showing a split keeps its tree, sizes, zoom and focused pane", () => {
@@ -399,7 +494,7 @@ describe("a snapshot's single tree (decision 15)", () => {
 });
 
 describe("invariants", () => {
-  test("property: a tab is in one split at most, numbers are 1-9, unique and in order", () => {
+  test("property: a tab is in one split at most, numbers are 1-9, unique and in order", async () => {
     const tabs = ["a", "b", "c", "d", "e", "f", "g", "h"];
     const op = fc.oneof(
       fc.record({
@@ -410,7 +505,7 @@ describe("invariants", () => {
       fc.record({ kind: fc.constant("close"), tab: fc.constantFrom(...tabs) }),
       fc.record({ kind: fc.constant("step"), by: fc.constantFrom(1, -1) }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(op, { maxLength: 30 }), fc.integer({ min: 1, max: 9 }), (ops, max) => {
         let s = createSplits();
         for (const o of ops) {
@@ -604,6 +699,10 @@ describe("split edges", () => {
     expect(thrown(() => updateSplit(two, 2, createRow(["c", "a"]))).message).toBe(
       'tab "a" is in split 1',
     );
+    expect(thrown(() => addSplit(s, createRow(["x"]))).message).toBe(
+      "a new split needs two panes or more",
+    );
+    expect(thrown(() => addSplit(s, createRow(["x", "a"]))).message).toBe('tab "a" is in split 1');
   });
 
   test("showing the split already shown changes nothing", () => {

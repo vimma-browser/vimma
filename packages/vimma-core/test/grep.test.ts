@@ -3,6 +3,8 @@ import {
   GREP_CAPS,
   GREP_SCOPE_NAMES,
   closedPreview,
+  closedRows,
+  closedSearchText,
   fitAround,
   grepClosed,
   grepCountText,
@@ -21,8 +23,8 @@ import {
   pruneGrepList,
   setGrepRows,
   stepGrepList,
-} from "../src/ui/grep.mjs";
-import { BLOCK } from "../src/page/motions.mjs";
+} from "../src/ui/grep.ts";
+import { BLOCK } from "../src/page/motions.ts";
 
 import type {
   GrepClosedEntry,
@@ -30,7 +32,7 @@ import type {
   GrepPickerState,
   GrepRow,
   GrepTab,
-} from "../src/ui/grep.mjs";
+} from "../src/ui/grep.ts";
 
 /**
  * The characters `run`'s regular expressions read: for each exec, from where it starts (lastIndex
@@ -201,6 +203,34 @@ describe("fitAround: a row or preview line fitted to its width, the match in vie
     expect(fitAround("a needle b", [2, 8], 20, 16)).toEqual({ text: "a needle b", at: [2, 8] });
   });
 
+  test("a match wider than the box keeps no context before it", () => {
+    const wide = `${"a".repeat(50)}${"M".repeat(20)}${"z".repeat(30)}`;
+    expect(fitAround(wide, [50, 70], 22, 16)).toEqual({
+      text: `\u2026${"M".repeat(20)}\u2026`,
+      at: [1, 21],
+    });
+  });
+
+  test("a cut at the line's start stays there, whatever the first code unit", () => {
+    // A lone low surrogate is still the first character: nothing before it to move over.
+    const lone = `\uDC00${"b".repeat(40)}`;
+    expect(fitAround(lone, [1, 3], 12, 4)).toEqual({
+      text: `\uDC00${"b".repeat(9)}\u2026`,
+      at: [1, 3],
+    });
+  });
+
+  test("a cut between characters past the surrogates is not moved", () => {
+    // U+FF21 and U+E000 are single code units above the surrogate range.
+    for (const c of ["\uFF21", "\uE000"]) {
+      const text = c.repeat(40);
+      expect(fitAround(text, [20, 21], 12, 4)).toEqual({
+        text: `\u2026${c.repeat(10)}\u2026`,
+        at: [4, 5],
+      });
+    }
+  });
+
   test("a long line keeps the match and a third of the width before it, within the width", () => {
     const {
       text,
@@ -284,6 +314,12 @@ describe("fitAround: a row or preview line fitted to its width, the match in vie
     expect(text.slice(a, b)).toBe("needle");
     expect(text).not.toMatch(/^…?[\udc00-\udfff]/u);
     expect(/[\ud800-\udbff]…?$/u.test(text)).toBe(false);
+  });
+});
+
+describe("fitAround: a line exactly as wide as the box", () => {
+  test("is left whole, with no ellipsis", () => {
+    expect(fitAround("abcdefg", [2, 4], 7, 8)).toEqual({ text: "abcdefg", at: [2, 4] });
   });
 });
 
@@ -618,6 +654,13 @@ describe("grepPickerKey", () => {
     expect(press(open(), ["esc", "k", "k", "j"]).state.selected).toBe(1);
   });
 
+  test("ctrl+j moves down as ctrl+n does, ctrl+k up as ctrl+p, typing nothing (issue #1847)", () => {
+    expect(press(open(), ["ctrl+k", "ctrl+k"]).state.selected).toBe(2);
+    expect(press(open(), ["ctrl+k", "ctrl+k", "ctrl+j"]).state.selected).toBe(1);
+    expect(press(open(), ["ctrl+k", "ctrl+j"]).state.query).toBe("x");
+    expect(press(open(), ["esc", "ctrl+k"]).state.selected).toBe(1);
+  });
+
   test("gg goes to the top (the last result), G to the best", () => {
     expect(press(open(), ["esc", "g", "g"]).state.selected).toBe(4);
     expect(press(open(), ["esc", "g", "g", "shift+g"]).state.selected).toBe(0);
@@ -732,6 +775,19 @@ const closedTab = (
   agent: false,
   tabs: [],
   ...extra,
+});
+
+describe("closedSearchText: the text the host greps for closed tabs", () => {
+  test("has one field for each title and URL, and nothing else", () => {
+    expect(closedSearchText([closedTab(1, "Ab", "https://c.test/")])).toEqual({
+      text: "Ab\nhttps://c.test/\n",
+      entries: [closedTab(1, "Ab", "https://c.test/")],
+      fields: [
+        { start: 0, entry: 0, tab: 0, field: "title" },
+        { start: 3, entry: 0, tab: 0, field: "url" },
+      ],
+    });
+  });
 });
 
 describe("grepClosed: recently closed tabs and windows match on title and URL", () => {
@@ -993,6 +1049,8 @@ describe("parseQuery: what ripgrep counts as a literal", () => {
     ["\\u{41}", true],
     ["\\u{61}", false],
     ["\\u{1F600}", false],
+    // The highest code point is one too.
+    ["\\u{10FFFF}", false],
     // Only from where the escape starts: what comes before is read too.
     ["\\dX\\x61", true],
     ["\\dX\\u0061", true],
@@ -1010,6 +1068,9 @@ describe("parseQuery: what ripgrep counts as a literal", () => {
     ["(?<n>\\d)\\k<n>X", true],
     ["(\\d)\\1", true],
     ["\\dx\\1(a)", false],
+    // A back reference ends at its digits: what follows it, and what comes before, is read.
+    ["(\\d)\\1x", false],
+    ["(\\w)\\.\\1", false],
     // A control character and \n, \t, \0 are literals, never upper case.
     ["\\cJ", false],
     ["\\dA\\cj", true],
@@ -1022,6 +1083,7 @@ describe("parseQuery: what ripgrep counts as a literal", () => {
     ["[a-z]", false],
     ["[^A]", true],
     ["[^]", true],
+    ["[\\d^]", false],
     ["[\\dA]", true],
     ["\\d[\\d]", true],
     ["[a](?<Name>b)", false],
@@ -1117,6 +1179,15 @@ describe("previewLines: edges", () => {
       lines: ["b", "c"],
     });
     expect(previewLines("", 5, 6)).toEqual({ first: 1, line: 0, at: [0, 0], lines: [] });
+  });
+
+  // Never asked either: the grep actor checks that a start is an index.
+  test("a start before the text is in no line either, so it shows the last lines too", () => {
+    expect(previewLines("a\nb\nc", -1, 0, 1)).toMatchObject({
+      first: 2,
+      line: 1,
+      lines: ["b", "c"],
+    });
   });
 
   test("the match is clipped to its line", () => {
@@ -1501,5 +1572,67 @@ describe("live grep: more edges", () => {
     let r = grepPickerKey(s, "ctrl+space").state;
     for (const k of "undefined") r = grepPickerKey(r, k).state;
     expect(r.rows).toEqual([]);
+  });
+});
+
+describe("grep: edges of the replies, the preview and the closed rows", () => {
+  test("null, as a reply, a match or a preview, is dropped", () => {
+    expect(parseGrepReply(null)).toBeNull();
+    expect(parseGrepReply({ count: 1, matches: [null] })).toBeNull();
+    expect(parsePreviewReply(null)).toBeNull();
+  });
+
+  test("blank lines before the match stay out of the preview", () => {
+    const text = "a\n\n\nb\nc";
+    expect(previewLines(text, 6, 7)).toEqual({
+      first: 1,
+      line: 2,
+      at: [0, 1],
+      lines: ["a", "b", "c"],
+    });
+  });
+
+  test("among replies of one rank the earlier keeps its matches", () => {
+    const entries = [0, 1, 2].map(() => ({ rank: 0, reply: reply(2) }));
+    const held = holdReplies(entries, { rows: 3 });
+    expect(held.map((e) => e.reply.matches.length)).toEqual([2, 1, 0]);
+  });
+
+  // V8 calls a sort's comparator as (later, earlier); SpiderMonkey, which runs this module in
+  // Vimma, calls it as (earlier, later) (js/src/builtin/Sorting-inl.h, its insertion sort).
+  test("among replies of one rank the earlier wins whichever way the sort compares", () => {
+    const sort = vi.spyOn(Array.prototype, "sort").mockImplementation(function <T>(
+      this: T[],
+      cmp?: (a: T, b: T) => number,
+    ) {
+      for (let i = 1; i < this.length; i++) {
+        const item = this[i]!;
+        let j = i - 1;
+        for (; j >= 0 && cmp!(this[j]!, item) > 0; j--) this[j + 1] = this[j]!;
+        this[j + 1] = item;
+      }
+      return this;
+    });
+    try {
+      const entries = [0, 1].map(() => ({ rank: 0, reply: reply(1) }));
+      const held = holdReplies(entries, { rows: 1 });
+      expect(held.map((e) => e.reply.matches.length)).toEqual([1, 0]);
+    } finally {
+      sort.mockRestore();
+    }
+  });
+
+  test("a match outside every field, or in a closed window's missing tab, is no harm", () => {
+    const entries = [closedTab(1, "Ab", "https://c.test/", { closedWindow: true })];
+    expect(closedRows({ text: "Ab", entries, fields: [] }, [{ start: 0, end: 1 }])).toEqual([]);
+    const fields = [{ start: 0, entry: 0, tab: 0, field: "title" as const }];
+    const [row] = closedRows({ text: "Ab", entries, fields }, [{ start: 0, end: 1 }]);
+    expect(row).toMatchObject({ title: "", url: "", host: "", tabCount: 0 });
+  });
+
+  test("tab and shift+tab with no rows leave the picker as it is", () => {
+    const s = openGrepPicker("x");
+    expect(grepPickerKey(s, "tab").state).toBe(s);
+    expect(grepPickerKey(s, "shift+tab").state).toBe(s);
   });
 });

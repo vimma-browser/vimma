@@ -1,6 +1,7 @@
 # ADR-025: Node-side tooling under `tools/` is TypeScript that Node runs unbuilt
 
-- Status: Accepted
+- Status: Accepted; decision 6 amended by [ADR-027](027-core-typescript-erased.md)
+  (`packages/vimma-core/src` is TypeScript too, erased by `npm run sync-core`)
 - Date: 2026-11-13
 - Amends: [ADR-004](004-javascript-jsdoc.md) ("JavaScript ES modules with JSDoc types"), for
   `tools/` only
@@ -39,7 +40,9 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
    `.mjs` files still to move, and a test fails on a `.mjs`, `.js` or `.cjs` file that is not
    listed or a listed one that is gone, so the list only shrinks. Decision 7's exception stands,
    and a script a browser page loads is outside the rule: it is a `.js` file in a `fixtures/`
-   folder, which the test does not count.
+   folder, which the test does not count. (Since changed: every file moved, and the empty
+   `tools/test/mjs-allowlist.txt` was removed with the browser conversion's list, #2174; the test
+   fails on any `.mjs`, `.js` or `.cjs` file the rule covers.)
 2. Only syntax Node can erase is allowed: no `enum`, `namespace` with code, parameter properties,
    `import x = require()` or `export =`. `tools/tsconfig.json` enforces it with
    `erasableSyntaxOnly`. `verbatimModuleSyntax` makes a type-only import say `import type`, since
@@ -87,6 +90,15 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
    `tools/test/mjs-ratchet.test.ts` counts `packages/vimma-core/test/` against the same allowlist.
    `packages/vimma-core/bench/cases.mjs` stays: `tools/bench/bench.ts` also loads it from the
    baseline commit's checkout.)
+   (Since changed: `packages/vimma-core/src` moves to TypeScript as well, folder by folder
+   ([ADR-027](027-core-typescript-erased.md), #1246). The copy is no longer unbuilt:
+   `tools/sync-core.ts` replaces a `.ts` module's types with spaces, with amaro in strip-only
+   mode, and writes it as `core/<name>.mjs`, after checking that the result differs from the
+   source by blanks only. From the first conversion on, the test above allows a `.ts` file under
+   `packages/vimma-core/src` too, and `tools/test/mjs-ratchet.test.ts` lists the core modules
+   still to convert. Everything Firefox loads from `src/browser/base/content/vimma/` stays
+   JavaScript with JSDoc. Since changed: those modules move to TypeScript too, erased by
+   `npm run sync-browser` ([ADR-028](028-browser-typescript-erased.md)).)
 7. One exception inside `tools/`: the hooks of `tools/claude-plugin` stay `.mjs`. Claude Code and
    Copilot CLI run them on each contributor's own Node, which may be older than 22.18; there a
    `.ts` hook exits 1 with `ERR_UNKNOWN_FILE_EXTENSION`, and a hook that exits with anything but 2
@@ -108,6 +120,14 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
    `tools/test/temp-dir.ts`: no workflow runs that test from the base branch, only Vitest does,
    on the Node `.nvmrc` pins, and the guard script itself imports nothing from `tools/test`. With
    that, every other `.mjs` file has moved and `tools/test/mjs-allowlist.txt` is empty, #946.)
+   (Since changed: the second exception is permanent, #2173. The two ways to give these guards a
+   Node that runs `.ts` were weighed and rejected: setting up Node before `actions/checkout`, in
+   the empty workspace, with a version written into the workflow, and reading `.nvmrc` from the
+   base branch without a checkout to set up Node outside the pull request's tree. Both add a Node
+   download to the trust path of the guard jobs that B18 keeps minimal, change four
+   security-relevant jobs on Linux and macOS, and the first adds a second Node pin to keep in step
+   with `.nvmrc`. Two short guards gain too little from TypeScript to pay for that, so they stay
+   `.mjs` and are not a conversion still to do.)
 
 ## Reasoning
 
@@ -119,7 +139,8 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
 - **Firefox and vimma-core stay JavaScript.** Firefox loads `.sys.mjs` and `.mjs` modules from
   `chrome://` and `resource://` URLs and does not strip types; making it load TypeScript would
   need a build step inside the Surfer tree, which ADR-004 rejected. `packages/vimma-core` is
-  copied into that tree unbuilt, so it has the same constraint for as long as it is.
+  copied into that tree unbuilt, so it has the same constraint for as long as it is. (Since
+  changed: it is no longer copied unbuilt; ADR-027.)
 - **amaro, not typescript-eslint.** typescript-eslint's parser needs TypeScript's JavaScript API
   (its peer range is `typescript <6.1`); TypeScript 7, which the repository pins, is a native
   compiler without that API, and npm cannot install both under the name `typescript`. amaro
@@ -161,7 +182,8 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
   `tools/ci/tree-covered.ts`, #946.)
 - A step that runs the base branch's copy of a tool (`git show "$BASE:tools/…"`: ci.yml and
   e2e.yml for `docs-only.mjs`, key-guard.yml for `key-guard.mjs`) runs it on the runner's own
-  Node, so those tools stay `.mjs` (decision 7, second exception). (Since changed: an earlier
-  draft of this record had such steps look for a `.ts` name first; that needed Node set up in the
-  pull request's checkout before the guard, which decision 7 now rules out.)
+  Node, so those tools stay `.mjs` for good (decision 7, second exception, #2173). (Since
+  changed: an earlier draft of this record had such steps look for a `.ts` name first; that
+  needed Node set up in the pull request's checkout before the guard, which decision 7 now rules
+  out.)
 - Contributors need Node 22.18 or later in the 22 line, or 24.3 or later; `.nvmrc` pins 22.23.3.

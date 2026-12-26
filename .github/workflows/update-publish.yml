@@ -268,7 +268,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -316,7 +316,7 @@ jobs:
               || { echo "::error::$base/$mar: listed in $SUMS but not found"; exit 1; }
           fi
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: env.OFFER == 'release'
 
       # The identity users verify (IDENTITY_REGEXP in tools/package/package.ts), so the
@@ -507,7 +507,7 @@ jobs:
           [ "$(head -n 1 "$CERT")" = "-----BEGIN PGP PUBLIC KEY BLOCK-----" ] \
             || { echo "::error::$CERT is not an armoured OpenPGP certificate"; exit 1; }
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false # nothing is installed, and a cache is no input to trust
@@ -550,7 +550,7 @@ jobs:
             done
           done
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Each SHA256SUMS is release.yml's, as prepare checks the tag's, and each downloaded file
       # is the one line it lists for that name.
@@ -668,7 +668,7 @@ jobs:
           [ "$files" = ".nvmrc configs/package-signing/vimma-packages.asc tools/package/openpgp-kms.ts tools/package/repos.ts " ] \
             || { echo "::error::the checkout holds $files"; exit 1; }
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false # nothing is installed, and a cache is no input to trust
@@ -678,7 +678,7 @@ jobs:
           name: repos-unsigned
           path: tree
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Exactly the metadata for the releases GitHub lists now, read as apt, libsolv and
       # libarchive read it: each package under the SHA-256 of its release's SHA256SUMS and the
@@ -781,7 +781,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -834,7 +834,7 @@ jobs:
           name: repos-signed
           path: repos
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: needs.repo-sign.result == 'success'
 
       # As repo-sign's last check, by this job, before anything is pushed (spec
@@ -970,7 +970,11 @@ jobs:
 
       # The same commit, so served by now or soon: InRelease as pushed, the key the committed
       # one, and each kind of package path (the newest .deb and .rpm, the pacman package and its
-      # .sig) redirected to its GitHub Release file.
+      # .sig) redirected to its GitHub Release file. Each round checks them all and the step
+      # passes on the first round where every one holds: while Workers Builds rolls a deploy out,
+      # one request can reach the new version and the next the old one (run 47666796718 saw the
+      # pushed InRelease and the .deb's redirect, then a 404 for the .rpm's path a moment later).
+      # A path that never redirects fails after 10 minutes with its last answer.
       - name: Wait until the update host serves the package repositories
         if: env.PACKAGE_REPOS == 'true' && env.UPDATES_DEPLOY_KEY_SET == 'true' && vars.UPDATES_ENABLED == 'true' && !inputs.dry_run
         shell: bash
@@ -978,26 +982,35 @@ jobs:
           CERT: configs/package-signing/vimma-packages.asc
         run: |
           host=https://updates.vimma.dev
+          tag=$(head -n 1 repo-tags)
+          v=${tag#v}
+          # Called in an `if`, so -e is off inside: each check returns by hand, with its answer.
+          served() {
+            curl -fsS --proto =https -o served-InRelease "$host/apt/InRelease" 2> /dev/null \
+              && cmp -s served-InRelease repos/apt/InRelease \
+              || { last="$host/apt/InRelease could not be fetched or is not the pushed one"; return 1; }
+            curl -fsS --proto =https -o served-key.asc "$host/vimma-packages.asc" 2> /dev/null \
+              && cmp -s "$CERT" served-key.asc \
+              || { last="$host/vimma-packages.asc could not be fetched or is not $CERT"; return 1; }
+            local path to
+            for path in "apt/pool/$tag/vimma_${v}_amd64.deb" "rpm/packages/$tag/vimma-$v-1.x86_64.rpm" \
+              "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst" "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst.sig"; do
+              to=$(curl -sS --proto =https -o /dev/null -w '%{http_code} %{redirect_url}' "$host/$path" 2> /dev/null) \
+                || to="no answer"
+              [ "$to" = "302 https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/${path##*/}" ] \
+                || { last="$host/$path answers '$to', not a redirect to the release"; return 1; }
+            done
+          }
+          last=
           for _ in $(seq 60); do
-            if curl -fsS --proto =https -o served-InRelease "$host/apt/InRelease" 2> /dev/null \
-              && cmp -s served-InRelease repos/apt/InRelease; then
-              curl -fsS --proto =https --retry 3 -o served-key.asc "$host/vimma-packages.asc"
-              cmp -s "$CERT" served-key.asc \
-                || { echo "::error::$host/vimma-packages.asc is not $CERT"; exit 1; }
-              tag=$(head -n 1 repo-tags)
-              v=${tag#v}
-              for path in "apt/pool/$tag/vimma_${v}_amd64.deb" "rpm/packages/$tag/vimma-$v-1.x86_64.rpm" \
-                "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst" "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst.sig"; do
-                to=$(curl -sS --proto =https -o /dev/null -w '%{http_code} %{redirect_url}' "$host/$path")
-                [ "$to" = "302 https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/${path##*/}" ] \
-                  || { echo "::error::$host/$path answers '$to', not a redirect to the release"; exit 1; }
-              done
+            if served; then
               echo "updates.vimma.dev serves the package repositories for ${tag}"
               exit 0
             fi
+            echo "not yet: $last"
             sleep 10
           done
-          echo "::error::pushed, but $host/apt/InRelease is not the pushed one after 10 minutes (Cloudflare Workers Builds)"
+          echo "::error::pushed, but $last, after 10 minutes (Cloudflare Workers Builds)"
           exit 1
 
   # release.yml's and nightly.yml's call: sign the complete MAR. Only those two on main may call
@@ -1221,7 +1234,7 @@ jobs:
           { echo "RPM=$rpm"; echo "PKG=$pkg"; } >> "$GITHUB_ENV"
           echo "signing $rpm and $pkg"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false # nothing is installed, and a cache is no input to trust
@@ -1341,7 +1354,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -1365,7 +1378,7 @@ jobs:
               || { echo "::error::$base/$f: not found"; exit 1; }
           done
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # nightly.yml's identity alone: the release manifest accepts only release.yml's, so neither
       # channel's sums can stand in for the other's.
@@ -1532,7 +1545,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -1660,7 +1673,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 

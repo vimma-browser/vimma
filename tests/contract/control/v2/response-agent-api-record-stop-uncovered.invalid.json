@@ -1,0 +1,18 @@
+{
+  "description": "What a recording did not cover is one line inside the untrusted-content delimiters, never bare text a page could shape",
+  "kind": "response",
+  "command": "agent-api-record",
+  "message": {
+    "type": "response",
+    "id": 42,
+    "ok": true,
+    "result": {
+      "recording": "shop",
+      "site": "shop.example",
+      "state": "stopped",
+      "operations": 1,
+      "excluded": 0,
+      "not_covered": "9 requests went to a81f-dsn.search.example, which a recording does not cover"
+    }
+  }
+}

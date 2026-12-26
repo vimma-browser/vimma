@@ -53,7 +53,7 @@ jobs:
 
       # .nvmrc's Node for the guard: the runner image's own may be older than the 22.18 a .ts tool
       # needs (ADR-025). No cache here; the setup below adds it when commitlint needs npm ci.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         env:
           YARN_IGNORE_PATH: "1" # its `yarn --version` ignores a .yarnrc yarn-path in the checkout
         with:
@@ -70,7 +70,7 @@ jobs:
 
       # The squash commit's message is new on main (release-please builds the changelog from it,
       # docs/runbook/ci-releases.md "Releases"), so lint it here when the check job below does not run.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.tree.outputs.skip == 'true'
         with:
           node-version-file: .nvmrc
@@ -95,7 +95,7 @@ jobs:
   check:
     name: lint, typecheck, test, commitlint, licences
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -119,7 +119,7 @@ jobs:
             echo "No classifier on the base: running everything"
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc # exact Node pin (docs/runbook/ci-bench-baseline.md, "Bench baseline")
           cache: npm
@@ -169,13 +169,13 @@ jobs:
       - name: Hand-written changelog lines in order (npm run changelog-lint)
         run: npm run changelog-lint
 
-      # docs/bindings.md, docs/bindings.json, defaults.toml and docs/guide.md's config.toml reference
-      # are generated: a hand edit fails here.
+      # docs/bindings.md, docs/bindings.json, defaults.toml and docs/config.md (the config.toml
+      # reference) are generated: a hand edit fails here.
       - name: Generated docs are current (npm run gen-docs)
         run: |
           npm run gen-docs
           if ! git diff --exit-code -- docs/bindings.md docs/bindings.json \
-            packages/vimma-core/defaults.toml docs/guide.md; then
+            packages/vimma-core/defaults.toml docs/config.md; then
             echo "::error::Generated docs differ from npm run gen-docs: edit actions.mjs or defaults.mjs and run it, never the output"
             exit 1
           fi
@@ -270,7 +270,7 @@ jobs:
   vimma-ctl-macos:
     name: vimma-ctl on macOS
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: macos-15
     timeout-minutes: 15
     permissions:

@@ -1,0 +1,4 @@
+spec = "https://petstore3.swagger.io/api/v3/openapi.json"
+base = "https://petstore3.swagger.io/api/v3"
+site = "petstore3.swagger.io"
+source = "scraped"

@@ -22,8 +22,24 @@ interface VimmaModules {
       readonly REMOTE_SETTINGS_SERVER_URLS: string;
     };
   };
+  // engine/toolkit/components/ctypes/ctypes.sys.mjs at its Firefox 162 URL and at its Firefox 163
+  // one (ctl/AgentDownloads.sys.mts); the types are in types/firefox-downloads.d.ts.
+  "resource://gre/modules/ctypes.sys.mjs": { ctypes: CtypesModule };
+  "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs": { ctypes: CtypesModule };
   // engine/toolkit/components/places/PlacesUtils.sys.mjs
   "resource://gre/modules/PlacesUtils.sys.mjs": { PlacesUtils: PlacesUtilsApi };
+  // engine/browser/components/places/PlacesUIUtils.sys.mjs: the class every bookmark editor of
+  // Firefox saves through and the function that opens every bookmark dialog, both of which the
+  // bookmarks.toml mirror replaces to note the editor's window (config/BookmarksFile.sys.mts).
+  "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs": {
+    PlacesUIUtils: {
+      BookmarkState: new (options: { autosave?: boolean }) => { save(): Promise<string> };
+      showBookmarkDialog(
+        info: { bookmarkState?: unknown },
+        parent?: Window | null,
+      ): Promise<string | undefined>;
+    };
+  };
   // engine/browser/components/places/PlacesBrowserStartup.sys.mjs: set once Places' browser
   // start-up (its restore included) is done and places-browser-init-complete was notified.
   "moz-src:///browser/components/places/PlacesBrowserStartup.sys.mjs": {
@@ -50,6 +66,11 @@ interface VimmaModules {
       removeContentClickListener(listener: object): void;
     };
   };
+  // engine/devtools/shared/network-observer/NetworkObserver.sys.mjs: the recorder of recorded
+  // site APIs (services/ApiRecorder.sys.mts) and the browser tests' probes.
+  "resource://devtools/shared/network-observer/NetworkObserver.sys.mjs": {
+    NetworkObserver: LazyModules["NetworkObserver"];
+  };
   // engine/toolkit/modules/PrivateBrowsingUtils.sys.mjs
   "resource://gre/modules/PrivateBrowsingUtils.sys.mjs": {
     PrivateBrowsingUtils: LazyModules["PrivateBrowsingUtils"] & {
@@ -57,6 +78,8 @@ interface VimmaModules {
       isBrowserPrivate(browser: MozBrowser): boolean;
     };
   };
+  // engine/browser/components/extensions/ExtensionPopups.sys.mjs
+  "resource:///modules/ExtensionPopups.sys.mjs": { ViewPopup: LazyModules["ViewPopup"] };
   // engine/browser/modules/webrtcUI.sys.mjs
   "resource:///modules/webrtcUI.sys.mjs": { webrtcUI: LazyModules["webrtcUI"] };
   // engine/toolkit/modules/Timer.sys.mjs
@@ -80,6 +103,11 @@ interface VimmaModules {
       /** The reopened tab; throws for an index the source has no closed tab at. */
       undoCloseTab(source: Window, index: number, targetWindow?: Window): MozTabbrowserTab;
       forgetClosedTab(source: Window, index: number): void;
+      /** Throws for a closedId no window has a closed tab with. */
+      forgetClosedTabById(
+        closedId: number,
+        source?: Window | { sourceWindowId: string } | { includePrivate: boolean },
+      ): void;
       forgetClosedWindow(index: number): void;
     };
   };
@@ -113,8 +141,8 @@ interface VimmaModules {
     };
   };
   // engine/browser/components/urlbar/UrlbarUtils.sys.mjs: the base class of the address bar's
-  // result providers, which host/urlbar-commands.mjs extends (it overrides the members it uses),
-  // and UrlbarUtils, which tab-ops.mjs reads lazily and the browser tests replace a method of.
+  // result providers, which host/urlbar-commands.mts extends (it overrides the members it uses),
+  // and UrlbarUtils, which tab-ops.mts reads lazily and the browser tests replace a method of.
   "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs": {
     UrlbarProvider: new () => object;
     UrlbarUtils: LazyModules["UrlbarUtils"];

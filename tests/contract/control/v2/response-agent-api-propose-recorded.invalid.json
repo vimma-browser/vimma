@@ -1,0 +1,15 @@
+{
+  "description": "recorded is there only as true",
+  "kind": "response",
+  "command": "agent-api-propose",
+  "message": {
+    "type": "response",
+    "id": 31,
+    "ok": true,
+    "result": {
+      "tried": "shop",
+      "operations": 3,
+      "recorded": false
+    }
+  }
+}

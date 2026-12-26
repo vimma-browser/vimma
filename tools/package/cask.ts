@@ -82,8 +82,9 @@ export function cask({ version, dmgSha256, repo, notarised = false }: CaskInput)
   depends_on macos: :sequoia
 
   app "Vimma.app"
-  binary "#{appdir}/Vimma.app/Contents/MacOS/vimma"
+  binary "#{appdir}/Vimma.app/Contents/Resources/bin/vimma"
   binary "#{appdir}/Vimma.app/Contents/MacOS/vimma-ctl"
+  binary "#{appdir}/Vimma.app/Contents/Resources/vimma-open"
 
   uninstall quit: "${BUNDLE_ID}"
 

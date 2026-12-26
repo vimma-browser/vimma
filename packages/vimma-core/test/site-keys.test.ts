@@ -1,14 +1,14 @@
 // :siteunbind and :sitebind (docs/specs/site-unbind-command.md): the arguments, the site's
 // table, the keys until restart, the messages and the config.toml edit.
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate } from "../src/config/defaults.mjs";
-import { parseToml } from "../src/config/toml.mjs";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
-import { compileKeymap, withSiteUnbinds } from "../src/keys/keymap.mjs";
-import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.mjs";
-import { formatKey, parseKey } from "../src/keys/keys.mjs";
-import { AGENT_KEY_ACTIONS, parseAgentKeys, refusalReason } from "../src/agent/agent-keys.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate } from "../src/config/defaults.ts";
+import { parseToml } from "../src/config/toml.ts";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
+import { compileKeymap, withSiteUnbinds } from "../src/keys/keymap.ts";
+import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
+import { formatKey, parseKey } from "../src/keys/keys.ts";
+import { AGENT_KEY_ACTIONS, parseAgentKeys, refusalReason } from "../src/agent/agent-keys.ts";
 import {
   bindMessage,
   createTemporarySiteUnbinds,
@@ -17,9 +17,9 @@ import {
   siteOfUrl,
   siteTableFor,
   unbindMessage,
-} from "../src/keys/site-keys.mjs";
+} from "../src/keys/site-keys.ts";
 
-import type { TrieNode } from "../src/keys/keymap.mjs";
+import type { TrieNode } from "../src/keys/keymap.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
@@ -270,6 +270,78 @@ describe("messages", () => {
     );
     expect(listMessage("github.com", { temporary: [], saved: [] })).toBe(
       "github.com: every key is Vimma's (:siteunbind <key> gives one to the page)",
+    );
+  });
+});
+
+describe("edges", () => {
+  const keymap = compileKeymap({});
+
+  test("no argument at all lists, as an empty one does", () => {
+    expect(parseSiteKeysCommand("siteunbind", undefined, keymap)).toEqual({ kind: "list" });
+  });
+
+  test("a lone -- is two minus keys, not an option", () => {
+    expect(parseSiteKeysCommand("siteunbind", "--", keymap)).toEqual({
+      kind: "refuse",
+      text: ":siteunbind: -- is not one key (did you mean minus minus?)",
+    });
+  });
+
+  test("a hint for three keys, none for four", () => {
+    expect(parseSiteKeysCommand("siteunbind", "abc", keymap)).toEqual({
+      kind: "refuse",
+      text: ":siteunbind: abc is not one key (did you mean a b c?)",
+    });
+    expect(parseSiteKeysCommand("siteunbind", "abcd", keymap)).toEqual({
+      kind: "refuse",
+      text: ":siteunbind: abcd is not one key",
+    });
+  });
+
+  test("--save and --delete each set only their own flag", () => {
+    expect(parseSiteKeysCommand("sitebind", "--delete t", keymap)).toEqual({
+      kind: "keys",
+      keys: ["t"],
+      save: false,
+      delete: true,
+    });
+    expect(parseSiteKeysCommand("siteunbind", "--save t", keymap)).toEqual({
+      kind: "keys",
+      keys: ["t"],
+      save: true,
+      delete: false,
+    });
+  });
+
+  test("only a leading www. is dropped from the table", () => {
+    expect(siteTableFor("foo.www.example.com", [])).toBe("foo.www.example.com");
+  });
+
+  test("the temporary tables: none from an empty add, listed by name, unknown ones empty", () => {
+    const temp = createTemporarySiteUnbinds();
+    expect(temp.add("github.com", [])).toEqual([]);
+    expect(temp.tables()).toEqual([]);
+    expect(temp.keys("nowhere.org")).toEqual([]);
+    expect(temp.remove("nowhere.org", ["t"])).toEqual([]);
+    expect(temp.tables()).toEqual([]);
+    temp.add("github.com", ["t"]);
+    temp.add("example.org", ["x"]);
+    expect(temp.tables()).toEqual(["github.com", "example.org"]);
+  });
+
+  test("several keys take the plural verb in every message", () => {
+    expect(unbindMessage("github.com", [], ["t", "g"], "temporary")).toBe(
+      "github.com: t · g go to the page already",
+    );
+    expect(unbindMessage("github.com", ["x"], ["t", "g"], "temporary")).toBe(
+      "github.com: x goes to the page (until restart); t · g were already",
+    );
+    expect(bindMessage("github.com", { bound: [], saved: [], idle: ["t", "g"] })).toBe(
+      "github.com: t · g were not unbound here",
+    );
+    expect(listMessage("github.com", { temporary: ["t"], saved: [] })).toBe(
+      "github.com: t goes to the page until restart",
     );
   });
 });

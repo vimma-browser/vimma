@@ -6,7 +6,7 @@
    that shows it: <div class="vimma-logo" role="img" aria-label="Vimma"> holding the two parts
    below. Each part is a box painted in one colour through a mask whose alpha carries the brush
    texture (tools/branding/logo-masks.sh), so the theme recolours it and the tokens' live rewrite
-   (ui/theme-host.mjs) changes it with no script here. The page sets the size: width or height. */
+   (ui/theme-host.mts) changes it with no script here. The page sets the size: width or height. */
 
 .vimma-logo {
   display: grid;

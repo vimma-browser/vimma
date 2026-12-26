@@ -5,7 +5,7 @@
 //! This vimma-ctl's version and how it compares with Vimma's (docs/specs/ship-vimma-ctl.md).
 //! vimma-ctl ships with Vimma and carries Vimma's version, so a client older than the browser
 //! it reaches is one that was not updated with it: it still works, with the tools it knows, and
-//! says so to the agent. vimma-core's ctl-version.mjs compares the same way.
+//! says so to the agent. vimma-core's ctl-version.ts compares the same way.
 
 use std::cmp::Ordering;
 

@@ -10,7 +10,7 @@
  * 2. resets the copy to upstream: unlinks the source import's symlinks, `git checkout -- .`,
  *    `git clean -fd` (lanes.ts, resetEngine);
  * 3. runs this worktree's `npm run import`, then tools/artifact-build into engine/obj-artifact;
- * 4. checks no symlink leads into the source checkout, runs browser_vimma_branding.js, and
+ * 4. checks no symlink leads into the source checkout, runs browser_vimma_branding.ts, and
  *    prints the timings and the disk used.
  * The source checkout is only read. Refuses to run in the main checkout.
  */
@@ -33,7 +33,7 @@ import {
   teardownTarget,
 } from "./lanes.ts";
 
-const VERIFY_TEST = "tests/browser/browser_vimma_branding.js";
+const VERIFY_TEST = "tests/browser/browser_vimma_branding.ts";
 
 /**
  * @param quiet capture stdout instead of passing it through

@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_offscreen.ts: a page far taller than the test window,
+   - with elements at its top (and a frame whose own page scrolls), in its middle and at its
+   - bottom. At the bottom: elements a list never gives and the count leaves out (display: none,
+   - visibility: hidden, a label beside its own field, a role=button span inside a link), and a
+   - disabled button, which a list gives and the count counts. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Parity long fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      .gap {
+        height: 3000px;
+      }
+      iframe {
+        width: 300px;
+        height: 60px;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="top">
+      <button type="button">Top one</button>
+      <button type="button">Top two</button>
+      <a href="#top">Top link</a>
+    </p>
+    <iframe
+      id="frame"
+      srcdoc="<body style='margin:0'><button>Framed shown</button><div style='height:400px'></div><button>Framed below one</button><button>Framed below two</button><a href='#x'>Framed below link</a></body>"
+    ></iframe>
+    <div class="gap"></div>
+    <p id="middle">
+      <button type="button">Middle one</button>
+      <button type="button">Middle two</button>
+      <a href="#m">Middle link</a>
+      <input aria-label="Middle field" />
+      <span role="button" tabindex="0">Middle role</span>
+    </p>
+    <div class="gap"></div>
+    <p id="bottom">
+      <a href="#b1">Bottom link one</a>
+      <a href="#b2"><span role="button">Inside a link</span></a>
+      <label for="city">City</label>
+      <input id="city" />
+      <button type="button" disabled>Disabled</button>
+      <button type="button" style="display: none">Display none</button>
+      <button type="button" style="visibility: hidden">Visibility hidden</button>
+      <span style="display: none"><button type="button">In a hidden box</button></span>
+      <select aria-label="Size">
+        <option>S</option>
+      </select>
+    </p>
+  </body>
+</html>

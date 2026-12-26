@@ -1,0 +1,14 @@
+{
+  "description": "A proposal the user tried: its name, held in memory for this agent alone, and its operations (agent-apis behaviour 31)",
+  "kind": "response",
+  "command": "agent-api-propose",
+  "message": {
+    "type": "response",
+    "id": 26,
+    "ok": true,
+    "result": {
+      "tried": "petstore",
+      "operations": 19
+    }
+  }
+}

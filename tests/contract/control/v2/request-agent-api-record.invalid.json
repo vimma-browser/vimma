@@ -1,0 +1,13 @@
+{
+  "description": "A start names its tab: the site is the one Vimma reads from it, never one the agent gives",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 41,
+    "command": "agent-api-record",
+    "args": {
+      "action": "start",
+      "name": "shop"
+    }
+  }
+}

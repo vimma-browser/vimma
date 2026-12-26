@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   DEFAULT_HINT_CHARS,
   HINT_ACTIONS,
@@ -23,11 +23,14 @@ import {
   HINT_TOP_TIMEOUT_MS,
   HINT_AGENT_FRAMES_MS,
   HINT_SIZE_WAIT_MS,
-} from "../src/page/hints.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+  newTabRefusal,
+} from "../src/page/hints.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { stepKeys } from "../src/system/setup-steps.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
+import { parseKey } from "../src/keys/keys.ts";
 
-import type { HintState, ReplyTarget } from "../src/page/hints.mjs";
+import type { HintState, ReplyTarget } from "../src/page/hints.ts";
 
 /** `value`, failing the test where it is missing. */
 const defined = <T>(value: T | undefined): T => {
@@ -102,14 +105,14 @@ describe("hintLabels", () => {
     expect(() => hintLabels(n)).toThrow(expect.objectContaining({ code: "bad-count" }));
   });
 
-  test("property: n labels, unique, prefix-free, minimal, ordered, deterministic", () => {
+  test("property: n labels, unique, prefix-free, minimal, ordered, deterministic", async () => {
     const charsetArb = fc
       .uniqueArray(fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789;,."), {
         minLength: 2,
         maxLength: 12,
       })
       .map((a) => a.join(""));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 2000 }), charsetArb, (n, chars) => {
         const labels = hintLabels(n, chars);
         const k = chars.length;
@@ -184,14 +187,14 @@ describe("orderTargets", () => {
     expect(out[1]).toBe(ts[0]);
   });
 
-  test("property: a permutation of the input, invariant under input order", () => {
+  test("property: a permutation of the input, invariant under input order", async () => {
     const rectArb = fc.record({
       x: fc.integer({ min: 0, max: 400 }),
       y: fc.integer({ min: 0, max: 400 }),
       width: fc.integer({ min: 1, max: 100 }),
       height: fc.integer({ min: 1, max: 60 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc
           .array(rectArb, { maxLength: 40 })
@@ -909,5 +912,33 @@ describe("hint reply edges", () => {
       text,
       unselectable: false,
     });
+  });
+});
+
+describe("newTabRefusal: what gF says about a link it will not open in a new tab", () => {
+  const keysOf = (keymap: ReturnType<typeof compileKeymap>) => (name: string) =>
+    stepKeys(keymap, name);
+
+  test("it names the key that runs the action, as config.toml binds it", () => {
+    const keymap = compileKeymap();
+    expect(newTabRefusal("hint.follow_new_tab", keysOf(keymap))).toBe(
+      "gF opens only web and file links in a new tab",
+    );
+    const remapped = compileKeymap({
+      unbind: { normal: ["gF"] },
+      modal: { normal: { gn: "hint.follow_new_tab", gl: "hint.follow_new_tab_fg" } },
+    });
+    expect(newTabRefusal("hint.follow_new_tab", keysOf(remapped))).toBe(
+      "gn opens only web and file links in a new tab",
+    );
+    expect(newTabRefusal("hint.follow_new_tab_fg", keysOf(remapped))).toBe(
+      "gl opens only web and file links in a new tab",
+    );
+  });
+
+  test("with no key bound it still says why", () => {
+    expect(newTabRefusal("hint.follow_new_tab_fg", keysOf(compileKeymap()))).toBe(
+      "only web and file links open in a new tab",
+    );
   });
 });

@@ -28,6 +28,9 @@ const BUILDS = [
   { name: "release.yml macos-build", block: job(workflow("release.yml"), "macos-build") },
 ];
 
+/** How both macOS builds end the call of fetch-macos-sdk.sh, wherever its copy lies. */
+const SDK_FETCH = ' engine "$RUNNER_TEMP/macos-sdk"';
+
 /**
  * Index of `needle` in `block`, failing the test when it is missing.
  */
@@ -44,6 +47,166 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(block).not.toMatch(/surfer download/);
   });
 
+  // Firefox's --enable-bootstrap fetches the SDK in one try and stops the build on Apple's
+  // CDN's first 403 or cut-off transfer (#2511). fetch-macos-sdk.sh fetches the same package,
+  // pinned by the SHA-512 in the verified source, so the build must find it before configure.
+  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+    "%s fetches the macOS SDK itself before building",
+    (_name, block) => {
+      const sdk = at(block, SDK_FETCH);
+      expect(sdk).toBeGreaterThan(at(block, "run: tools/upstream/firefox-source.sh"));
+      const env = at(block, 'echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"');
+      expect(env).toBeGreaterThan(sdk);
+      expect(at(block, "npx --no -- surfer build")).toBeGreaterThan(env);
+    },
+  );
+
+  // B28: no artifact or release asset holds the SDK, since redistributing it is not known to be
+  // permitted, and only macos.yml's build keeps it in the Actions cache, which only this
+  // repository's runs can read.
+  it("no workflow uploads the macOS SDK, and only macos.yml's build caches it", () => {
+    for (const { name, text } of ALL) {
+      for (const m of text.matchAll(/uses: actions\/upload-artifact[^\n]*\n((?: {8,}.*\n)*)/g)) {
+        expect(m[1], name).not.toMatch(/macos-sdk|RUNNER_TEMP\s*$|runner\.temp\s*}}\s*$/m);
+      }
+      const caches = [...text.matchAll(/uses: actions\/cache\b/g)].length;
+      expect(caches, name).toBe(name === "macos.yml" ? 2 : 0);
+    }
+    expect(job(workflow("macos.yml"), "build").match(/uses: actions\/cache\b/g)).toHaveLength(2);
+  });
+
+  // The Actions cache is a transport, never a source of trust: macos.yml's build restores the
+  // package by a key made of the SDK version and the SHA-512 that the verified Firefox source
+  // pins, fetch-macos-sdk.sh uses it only when its SHA-512 is that one, and only a run on main
+  // writes the entry, with the save half of the action, after the check (B28). release.yml's
+  // macos-build keeps fetching from Apple (B26: the release path touches no cache).
+  it("macos.yml restores the SDK package by its pinned key, and only a run on main saves it", () => {
+    const block = job(workflow("macos.yml"), "build");
+    const steps = block.split(/\n(?= {6}- )/);
+    const step = (needle: string) => {
+      const found = steps.filter((s) => s.includes(needle));
+      expect(found, needle).toHaveLength(1);
+      return found[0] ?? "";
+    };
+    const pin = "@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
+    const key = step("tools/package/fetch-macos-sdk.sh --cache-key engine");
+    expect(key).toMatch(/^ {8}id: sdk-key$/m);
+    // Its own line, so a failing script fails the step (set -e skips a substitution in an argument).
+    expect(key).toMatch(/^ {10}key=\$\(tools\/package\/fetch-macos-sdk\.sh --cache-key engine\)$/m);
+    expect(key).toContain('echo "key=$key" >> "$GITHUB_OUTPUT"');
+    const restore = step("uses: actions/cache/restore@");
+    const save = step("uses: actions/cache/save@");
+    expect(block).not.toMatch(/uses: actions\/cache@/);
+    for (const s of [restore, save]) {
+      expect(s).toContain(pin);
+      expect(s).toMatch(/^ {10}path: \$\{\{ runner\.temp }}\/macos-sdk-cache\/sdk\.pkg$/m);
+      expect(s).toMatch(/^ {10}key: \$\{\{ steps\.sdk-key\.outputs\.key }}$/m);
+      // No restore-keys: only an entry whose key starts with both pins can be restored, and the
+      // script checks the SHA-512 of whatever is.
+      expect(s).not.toMatch(/restore-keys|lookup-only|enableCrossOsArchive/);
+    }
+    expect(restore).toMatch(/^ {8}id: sdk-cache$/m);
+    expect(restore).not.toMatch(/^ {8}if:/m);
+    expect(save).toMatch(
+      /^ {8}if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request' && steps\.sdk-cache\.outputs\.cache-hit != 'true' }}$/m,
+    );
+    const fetch = step('tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+    expect(fetch).toMatch(/^ {10}FETCH_MACOS_SDK_CACHE: \$\{\{ runner\.temp }}\/macos-sdk-cache$/m);
+    const order = [
+      "run: tools/upstream/firefox-source.sh",
+      "--cache-key engine",
+      "uses: actions/cache/restore@",
+      'fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"',
+      "uses: actions/cache/save@",
+      "npm run import",
+    ].map((n) => at(block, n));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("release.yml's macos-build fetches the SDK from Apple and touches no Actions cache", () => {
+    const block = job(workflow("release.yml"), "macos-build");
+    expect(block).not.toMatch(/actions\/cache|FETCH_MACOS_SDK_CACHE|--cache-key/);
+  });
+
+  // Apple withdraws SDK packages (#2511), and a tag's own copy of the pin cannot follow: the
+  // release build runs the script of the commit that release.yml itself comes from, on main, so a
+  // tag made before a withdrawal can still be built. Everything else it builds is the tag's.
+  it("release.yml's macos-build runs the SDK script of the workflow's own commit", () => {
+    const block = job(workflow("release.yml"), "macos-build");
+    const step = block.split(/\n(?= {6}- )/).find((s) => s.includes("fetch-macos-sdk.sh")) ?? "";
+    expect(step).toMatch(/^ {10}WORKFLOW_SHA: \$\{\{ github\.workflow_sha }}$/m);
+    expect(step).toContain('git fetch --quiet --depth 1 origin "$WORKFLOW_SHA"');
+    expect(step).toContain(
+      'git show "$WORKFLOW_SHA:tools/package/fetch-macos-sdk.sh" > "$RUNNER_TEMP/fetch-macos-sdk.sh"',
+    );
+    expect(step).toContain('sh "$RUNNER_TEMP/fetch-macos-sdk.sh" engine "$RUNNER_TEMP/macos-sdk"');
+    expect(step).not.toMatch(/^ {10}tools\/package\/fetch-macos-sdk\.sh/m);
+    expect(block).not.toContain("GITHUB_SHA");
+    expect(block).toContain("github.ref == 'refs/heads/main'");
+  });
+
+  // A refusal that lasts to the script's deadline ends with its own message, so the step's timeout
+  // leaves room for one last try (300 seconds at most) and the unpacking after it.
+  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+    "%s gives the macOS SDK step its own timeout",
+    (_name, block) => {
+      const start = at(block, SDK_FETCH);
+      const step = block.slice(
+        block.lastIndexOf("\n      - ", start),
+        block.indexOf("\n      - ", start + 1),
+      );
+      const script = readFileSync(
+        new URL("../package/fetch-macos-sdk.sh", import.meta.url),
+        "utf8",
+      );
+      const deadline = Number(/\$\{FETCH_MACOS_SDK_DEADLINE:-(\d+)\}/.exec(script)?.[1]);
+      expect(deadline).toBe(1500);
+      expect(step).not.toMatch(/FETCH_MACOS_SDK_(DEADLINE|PAUSE)/);
+      expect(step).toMatch(/^ {8}timeout-minutes: 30$/m);
+      expect(30 * 60).toBeGreaterThanOrEqual(deadline + 300);
+      expect(block).toMatch(/^ {4}timeout-minutes: 200$/m);
+    },
+  );
+
+  // The override of Firefox's withdrawn pin goes with the Firefox update that moves the pin: the
+  // pull request's suites check it on the verified source. Not in Beta mode: main cannot drop the
+  // override while the release it builds still needs it.
+  it("e2e.yml fails a Firefox update that leaves the macOS SDK override behind", () => {
+    const block = job(workflow("e2e.yml"), "suites");
+    const check = block
+      .split(/\n(?= {6}- )/)
+      .filter((s) => s.includes("fetch-macos-sdk.sh --check-override engine"));
+    expect(check).toHaveLength(1);
+    expect(check[0]).toMatch(
+      /^ {8}if: matrix\.part == 'e2e' && steps\.mode\.outputs\.beta != 'true'$/m,
+    );
+    expect(check[0]).not.toContain("continue-on-error");
+    expect(at(block, "--check-override engine")).toBeGreaterThan(
+      at(block, "tools/upstream/firefox-source.sh"),
+    );
+  });
+
+  it("only the macOS builds fetch the macOS SDK", () => {
+    for (const { name, text } of ALL) {
+      if (name === "macos.yml" || name === "release.yml") continue;
+      // e2e.yml only checks the pin, which fetches nothing: its one step that names the script.
+      const rest =
+        name === "e2e.yml"
+          ? text
+              .split(/\n(?= {6}- )/)
+              .filter(
+                (s) =>
+                  !s.includes("run: tools/package/fetch-macos-sdk.sh --check-override engine\n"),
+              )
+              .join("\n")
+          : text;
+      expect(rest, name).not.toContain("fetch-macos-sdk.sh");
+    }
+    for (const { name, block } of BUILDS.slice(0, 2)) {
+      expect(block, name).not.toContain("fetch-macos-sdk.sh");
+    }
+  });
+
   it("no workflow runs surfer download itself", () => {
     for (const { name, text } of ALL) expect(text, name).not.toMatch(/surfer download/);
     // The PR and site-compat jobs use the same script, so every path verifies the same way.
@@ -56,11 +219,16 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     for (const { name, text } of ALL) expect(text, name).not.toContain(".vimma-firefox-version");
   });
 
-  it("the build jobs check out clean and restore nothing from the Actions cache", () => {
+  it("the build jobs check out clean and restore nothing from the Actions cache but the checked SDK", () => {
     for (const { name, block } of BUILDS) {
       expect(block, name).toContain("uses: actions/checkout@");
       expect(block, name).not.toMatch(/clean: false/);
-      expect(block, name).not.toMatch(/actions\/cache/);
+      // macos.yml's build restores one thing, Apple's SDK package checked by its pinned SHA-512
+      // (B28), in the steps the test above pins; no tree, objdir or compiler cache (B2).
+      const others = block
+        .split(/\n(?= {6}- )/)
+        .filter((s) => !(name === "macos.yml" && /uses: actions\/cache\/(restore|save)@/.test(s)));
+      expect(others.join("\n"), name).not.toMatch(/actions\/cache/);
       expect(block, name).not.toContain("SCCACHE_GHA_ENABLED");
       // setup-node pins the version, but without its `cache` input (no npm cache restored).
       const node = block.slice(at(block, "uses: actions/setup-node@"));
@@ -137,13 +305,14 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
       expect(job(text, id), id).not.toContain("github.token");
   });
 
-  // Issue #1033: hosted runners were lost in the Build step, 61 to 72 min in, in the libxul link
-  // window, while the build swapped about 19 GB. The Linux builds run at most 3 jobs (mach picks
-  // 4 for 16 GB), watch memory each minute, and keep the runner agent away from the OOM killer
+  // Issues #1033 and #1572: hosted runners were lost in the Build step, whose memory peak is the
+  // Rust stage (it swapped about 10 GB with debug symbols). Every full build, the macOS cross
+  // builds too, runs at most 3 jobs (mach picks 4 for 16 GB; configs/macos/mozconfig asks for 4),
+  // watches memory each minute, and keeps the runner agent away from the OOM killer
   // (docs/runbook/ci-full-builds.md, "Full builds").
-  it.each(BUILDS.slice(0, 2))(
-    "$name builds with 3 jobs under a memory watch it stops on exit",
-    ({ block }) => {
+  it.each([...BUILDS.map(({ name, block }) => [name, block])])(
+    "%s builds with 3 jobs under a memory watch it stops on exit",
+    (_name, block) => {
       const start = at(block, "- name: Build\n");
       const step = block.slice(start, block.indexOf("\n      - ", start + 1));
       expect(step).toMatch(/npx --no -- surfer build --jobs 3\b/);
@@ -157,6 +326,18 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
       expect(step.indexOf("trap ")).toBeLessThan(step.indexOf("surfer build"));
     },
   );
+
+  // Issue #1572: rustc held 10.6 to 13.8 GB for gkrust alone with full debug info, and the build
+  // swapped 9 to 14 GB; without it the Linux build peaked at 7.1 GB and never swapped. The
+  // packages are stripped, and with no crash reporter nothing reads the symbols.
+  it.each(["linux", "macos"])("configs/%s/mozconfig builds without debug symbols", (platform) => {
+    const mozconfig = readFileSync(
+      new URL(`../../configs/${platform}/mozconfig`, import.meta.url),
+      "utf8",
+    );
+    expect(mozconfig).toMatch(/^ac_add_options --disable-debug-symbols$/m);
+    expect(mozconfig).not.toMatch(/^ac_add_options --enable-debug-symbols/m);
+  });
 
   it("the Linux builds' timeouts leave room for a 3-job build", () => {
     const minutes = (block: string) => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(block)?.[1]);

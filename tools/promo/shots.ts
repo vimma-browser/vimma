@@ -4,7 +4,7 @@
 // that let a viewer follow (a multiple of --pace). `theme` is the shot's `[theme] source`:
 // "file" (the default) shows the built-in palette, "omarchy" the recorder's temp theme
 // directory, which starts empty, so the built-in palette shows there too until a shot sets one.
-import { hintLabels } from "../../packages/vimma-core/src/page/hints.mjs";
+import { hintLabels } from "../../packages/vimma-core/src/page/hints.ts";
 import { PROMO_TASK } from "./agent.ts";
 import { HOSTS } from "./promo.ts";
 import type { Director } from "./record.ts";

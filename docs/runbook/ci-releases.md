@@ -50,7 +50,10 @@ maintainer's one click.
   for a draft, so `"force-tag-creation": true` makes release-please create `vX.Y.Z` first;
   without the tag, the next release PR would not find this release and would list every commit
   since the first one, and `release.yml` would have nothing to build. To ship a draft once its
-  build is green: Releases → the draft → Edit → "Publish release". Publishing builds nothing;
+  build is green: Releases → the draft → Edit → "Publish release". Before the click, check that
+  each pull request in it that fixes a vulnerability in Vimma has the `security-fix` label: the
+  update's urgency is read from the labels when the release is published, and the manifest run
+  warns about each change labelled `security` that it counted as normal. Publishing builds nothing;
   it starts `aur.yml`, which pushes the AUR package (below, "Release packages").
   Once a release is published, `update-rehearsal.yml` checks each day that the release before
   it updates to it from `updates.vimma.dev` (docs/runbook/ci-update-keys-and-update-host.md,
@@ -130,17 +133,21 @@ CHANGELOG.md --version X.Y.Z` on the tag's checkout prints the notes to paste.
   edit last, on top of the `firefox-notes` commit (pull the branch first; keep the
   `· Firefox <version>` in the `0.1.1` heading). From then on every entry is generated.
 - **A merged security bump releases itself** (`security-release`, spec firefox-versions,
-  ADR-020), once `AUTO_SECURITY_RELEASE` is `true`. After a push to `main` that is the squash
-  merge of the autopilot's `upstream/firefox-<version>` PR labelled `upstream` and `security`,
-  `tools/release/security-release.ts` sets the open release PR to auto-merge with
+  ADR-020), while `AUTO_SECURITY_RELEASE` is `true`, as it is now. After a push to `main` that
+  is the squash merge of the autopilot's `upstream/firefox-<version>` PR labelled `upstream` and
+  `security`, `tools/release/security-release.ts` sets the open release PR to auto-merge with
   `RELEASE_PLEASE_TOKEN`, pinned to its head commit (`--match-head-commit`), and comments on the
   bump PR. A draft release PR is first marked ready for review through the same token, since
   GitHub never merges a draft; that starts the full checks the draft skipped, and the job sets
   auto-merge only once the newest mochitest and Semgrep checks on the head are no longer the
-  draft's skips (it polls the head's check runs for up to 3 minutes, and fails without setting
+  draft's skips (the draft's mochitest check is a failure, never a skip, and holds the merge
+  until the ready run's Linux suites end; it polls the head's check runs for up to 3 minutes, and fails without setting
   auto-merge if they do not start; a person then merges the ready PR). GitHub merges it
   when the required checks pass; that merge's push starts this workflow again, which tags and
-  creates the draft release and starts `release.yml`. Publishing the draft stays a click. Any other push logs a notice naming the check that did not hold (the run's
+  creates the draft release and starts `release.yml`. Publishing the draft stays a person's
+  step, for security releases too, because a person checks what ships before installs take it
+  (spec m6a-updater, decision 23); everything before it is automatic, so the one to three day
+  cadence holds. Any other push logs a notice naming the check that did not hold (the run's
   summary), and the job never merges the first release PR (it requires an existing release).
   Commits merged after the bump and before the checks finish ship in the same release.
   `RELEASE_PLEASE_TOKEN` is required: with the variable on and no token, the job fails.
@@ -173,7 +180,9 @@ on `main`), never code from the release branch, and keep no token in their check
 the `workflow_dispatch` for `release.yml` on `main` with the new tag; it runs only when a release
 was created and `RELEASE_ENABLED` is `true`.
 
-Turning on security releases (`AUTO_SECURITY_RELEASE`), once, while releases are still drafts:
+Turning on security releases (`AUTO_SECURITY_RELEASE`). The variable is on
+(`gh variable get AUTO_SECURITY_RELEASE` prints `true`); these steps are for turning it on again
+after it was stopped:
 
 1. Check that `RELEASE_PLEASE_TOKEN` is set and unexpired (`gh secret list`), and that
    Settings → General → "Allow auto-merge" is on (`gh api repos/vimma-browser/vimma --jq

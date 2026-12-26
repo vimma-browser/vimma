@@ -9,10 +9,10 @@ import {
   nextScrollArea,
   orderScrollAreas,
   parseScrollAreasReply,
-} from "../src/page/scroll-areas.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
+} from "../src/page/scroll-areas.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
 
 const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 const viewport = { width: 1000, height: 800 };
@@ -207,5 +207,138 @@ describe("the keys and the status bar", () => {
     const title = segs.find((s) => s.id === "title");
     expect(marker && title && marker.priority > title.priority).toBe(true);
     expect(statusSegments({ mode: "normal", tab }).some((s) => s.id === "scroll-area")).toBe(false);
+  });
+});
+
+describe("scroll areas at their edges", () => {
+  const reply = (over: Record<string, unknown>) => ({
+    viewport: rect(0, 0, 1000, 800),
+    areas: [],
+    frames: [],
+    ...over,
+  });
+  const area = (r: ReturnType<typeof rect>, over = {}) => ({
+    rect: r,
+    current: false,
+    chosen: false,
+    ...over,
+  });
+
+  test("a null where a rect, an area or a frame belongs drops the reply", () => {
+    expect(parseScrollAreasReply(reply({ viewport: null }))).toBeNull();
+    expect(parseScrollAreasReply(reply({ areas: [null] }))).toBeNull();
+    expect(parseScrollAreasReply(reply({ frames: [null] }))).toBeNull();
+    expect(
+      parseScrollAreasReply(reply({ areas: [{ rect: null, current: false, chosen: false }] })),
+    ).toBe(null);
+  });
+
+  test("every side of a rect is checked: x, y and a negative height", () => {
+    for (const r of [rect(NaN, 0, 1, 1), rect(0, Infinity, 1, 1), rect(0, 0, 1, -1)]) {
+      expect(parseScrollAreasReply(reply({ areas: [area(r)] })), JSON.stringify(r)).toBeNull();
+    }
+  });
+
+  test("an area of zero size is a well-formed reply; the order leaves it out", () => {
+    const r = parseScrollAreasReply(reply({ areas: [area(rect(0, 0, 0, 0))] }));
+    expect(r?.areas).toEqual([area(rect(0, 0, 0, 0))]);
+    expect(orderScrollAreas(r?.areas ?? [], viewport)).toEqual([]);
+  });
+
+  test("chosen must be true or false", () => {
+    expect(
+      parseScrollAreasReply(reply({ areas: [area(rect(0, 0, 1, 1), { chosen: "yes" })] })),
+    ).toBe(null);
+  });
+
+  test("an area mostly right of the viewport counts only its part inside", () => {
+    const edge = { rect: rect(900, 0, 500, 800), key: "edge" }; // 100 wide inside: 80,000
+    const sliver = { rect: rect(950, 0, 500, 800), key: "sliver" }; // 50 wide inside
+    expect(orderScrollAreas([edge, sliver], viewport).map((a) => a.key)).toEqual(["edge"]);
+  });
+
+  test("an area wholly above and left of the viewport is not shown", () => {
+    const gone = { rect: rect(-500, -500, 100, 100), key: "gone" };
+    expect(orderScrollAreas([gone], viewport)).toEqual([]);
+  });
+
+  test("a box a pixel off on any side is the same box; two pixels off is another", () => {
+    const base = rect(300, 40, 600, 700);
+    const off = (dx: number, dy: number, dw: number, dh: number) => ({
+      rect: rect(300 + dx, 40 + dy, 600 + dw, 700 + dh),
+      key: `${dx}${dy}${dw}${dh}`,
+    });
+    const first = { rect: base, key: "first" };
+    for (const one of [off(1, 0, 0, 0), off(0, 1, 0, 0), off(0, 0, 1, 0), off(0, 0, 0, 1)]) {
+      expect(
+        orderScrollAreas([first, one], viewport).map((a) => a.key),
+        one.key,
+      ).toEqual(["first"]);
+    }
+    for (const two of [off(2, 0, 0, 0), off(0, 0, 2, 0), off(0, 0, 0, 2)]) {
+      expect(orderScrollAreas([first, two], viewport), two.key).toHaveLength(2);
+    }
+  });
+
+  test("a viewport of no size shows no area", () => {
+    expect(orderScrollAreas([{ rect: rect(0, 0, 10, 10) }], { width: 0, height: 0 })).toEqual([]);
+  });
+
+  test("boxes at one corner go largest first, whatever order they come in", () => {
+    const big = { rect: rect(0, 0, 1000, 800), key: "big" };
+    const mid = { rect: rect(0, 0, 600, 500), key: "mid" };
+    const small = { rect: rect(0, 0, 400, 300), key: "small" };
+    for (const given of [
+      [small, mid, big],
+      [mid, small, big],
+      [small, big, mid],
+    ]) {
+      expect(orderScrollAreas(given, viewport).map((a) => a.key)).toEqual(["big", "mid", "small"]);
+    }
+  });
+
+  test("the first area, chosen, wins over a current one after it", () => {
+    const areas = [
+      { frame: 1, current: false, chosen: true },
+      { frame: 1, current: true, chosen: false },
+    ];
+    expect(currentScrollArea(areas, [1])).toBe(0);
+  });
+
+  test("a frame with no current area passes to the next frame the keys try", () => {
+    const areas = [
+      { frame: 2, current: false, chosen: false },
+      { frame: 1, current: true, chosen: false },
+    ];
+    expect(currentScrollArea(areas, [2, 1])).toBe(1);
+  });
+
+  test("a count of one is the first area, and zero is none", () => {
+    expect(nextScrollArea({ length: 3, current: 2, direction: 1, count: 1 })).toBe(0);
+    expect(nextScrollArea({ length: 3, current: 2, direction: 1, count: 0 })).toBeNull();
+  });
+
+  test("a current index past the last counts as none", () => {
+    expect(nextScrollArea({ length: 3, current: 3, direction: 1 })).toBe(0);
+    expect(nextScrollArea({ length: 3, current: 3, direction: -1 })).toBe(2);
+  });
+});
+
+// A function carries properties as an object does, but no structured-cloned reply is one (#1693).
+describe("parseScrollAreasReply refuses a function that carries the fields", () => {
+  const fn = (fields: object) => Object.assign(() => {}, fields);
+  const area = { rect: rect(0, 0, 300, 800), current: false, chosen: true };
+  const frame = { id: 12, rect: rect(300, 0, 700, 800) };
+  const reply = (areas: unknown[], frames: unknown[]) => ({
+    viewport: rect(0, 0, 1000, 800),
+    areas,
+    frames,
+  });
+
+  test("as the reply, an area or a frame", () => {
+    expect(parseScrollAreasReply(reply([area], [frame]))).not.toBeNull();
+    expect(parseScrollAreasReply(fn(reply([area], [frame])))).toBeNull();
+    expect(parseScrollAreasReply(reply([fn(area)], [frame]))).toBeNull();
+    expect(parseScrollAreasReply(reply([area], [fn(frame)]))).toBeNull();
   });
 });

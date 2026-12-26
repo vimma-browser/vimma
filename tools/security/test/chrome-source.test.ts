@@ -2,31 +2,48 @@
 // Chrome code runs with full privileges, so these hold for every file, not one feature: a
 // string that reaches the DOM as HTML, code built from text, a process started or an add-on
 // installed would each turn a page title, a config value or a clipboard into an attack.
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import { isBrowserSource, sourceOf } from "../../sync-browser.ts";
+import { isCoreModule } from "../../sync-core.ts";
+import { tempDir } from "../../test/temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CHROME = join(ROOT, "src/browser/base/content/vimma");
+/**
+ * A browser module's file by the path it is served at: its `.mts` source once it is TypeScript
+ * (docs/specs/browser-typescript.md), so the rules below follow a module through its conversion.
+ */
+const src = (path: string) => sourceOf(ROOT, path);
 /** The agent CLI runner, C2's third exception. */
-const CLI = "src/browser/base/content/vimma/agent/AgentCli.sys.mjs";
+const CLI = src("src/browser/base/content/vimma/agent/AgentCli.sys.mjs");
 
-/** Our chrome sources; core/ is a copy of packages/vimma-core/src (npm run sync-core). */
-function sources() {
+/**
+ * Our chrome sources; core/ is a copy of packages/vimma-core/src (npm run sync-core), read at
+ * its source, TypeScript modules included (#1246), and erased/ sync-browser's copy of the browser
+ * modules written as .mts, read at their source too (docs/specs/browser-typescript.md).
+ */
+function sources(root = ROOT) {
+  const chrome = join(root, "src/browser/base/content/vimma");
   const out: { path: string; text: string }[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) {
-        if (relative(CHROME, p) !== "core") walk(p);
-      } else if (/\.(m?js|html)$/.test(e.name)) {
-        out.push({ path: relative(ROOT, p), text: readFileSync(p, "utf8") });
+        if (!["core", "erased"].includes(relative(chrome, p))) walk(p);
+      } else if (
+        /\.html$/.test(e.name) ||
+        isCoreModule(e.name) ||
+        isBrowserSource(e.name) ||
+        e.name.endsWith(".js")
+      ) {
+        out.push({ path: relative(root, p), text: readFileSync(p, "utf8") });
       }
     }
   };
-  walk(CHROME);
-  walk(join(ROOT, "packages/vimma-core/src"));
+  walk(chrome);
+  walk(join(root, "packages/vimma-core/src"));
   return out;
 }
 
@@ -42,8 +59,58 @@ function hits(re: RegExp) {
 describe("chrome code", () => {
   test("sanity: the scan sees our sources", () => {
     const paths = sources().map((s) => s.path);
-    expect(paths).toContain("src/browser/base/content/vimma/ui/picker.mjs");
-    expect(paths).toContain("src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs");
+    expect(paths).toContain(src("src/browser/base/content/vimma/ui/picker.mjs"));
+    expect(paths).toContain(src("src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs"));
+  });
+
+  // #1246: a core module converted to TypeScript is still read, as its source with the types.
+  test("sanity: the scan reads core's TypeScript modules, not declaration files", () => {
+    const root = tempDir("vimma-chrome-source-");
+    const files = [
+      "src/browser/base/content/vimma/ui/a.mjs",
+      "src/browser/base/content/vimma/core/b.mjs",
+      "packages/vimma-core/src/keys/c.mjs",
+      "packages/vimma-core/src/panes/d.ts",
+      "packages/vimma-core/src/panes/e.d.ts",
+    ];
+    for (const f of files) {
+      mkdirSync(join(root, dirname(f)), { recursive: true });
+      writeFileSync(join(root, f), "export const x = 1;\n");
+    }
+    expect(
+      sources(root)
+        .map((s) => s.path)
+        .sort(),
+    ).toEqual([
+      "packages/vimma-core/src/keys/c.mjs",
+      "packages/vimma-core/src/panes/d.ts",
+      "src/browser/base/content/vimma/ui/a.mjs",
+    ]);
+  });
+
+  // docs/specs/browser-typescript.md, decision 10: a browser module written as .mts is read as
+  // its source, with the types; sync-browser's erased copy of it is not read a second time.
+  test("sanity: the scan reads a browser module's .mts source, not its erased copy", () => {
+    const root = tempDir("vimma-chrome-source-mts-");
+    const files = [
+      "src/browser/base/content/vimma/start/a.mts",
+      "src/browser/base/content/vimma/start/b.mjs",
+      "src/browser/base/content/vimma/erased/start/a.mjs",
+      "src/browser/base/content/vimma/start/c.d.mts",
+    ];
+    for (const f of files) {
+      mkdirSync(join(root, dirname(f)), { recursive: true });
+      writeFileSync(join(root, f), "export const x = 1;\n");
+    }
+    mkdirSync(join(root, "packages/vimma-core/src"), { recursive: true });
+    expect(
+      sources(root)
+        .map((s) => s.path)
+        .sort(),
+    ).toEqual([
+      "src/browser/base/content/vimma/start/a.mts",
+      "src/browser/base/content/vimma/start/b.mjs",
+    ]);
   });
 
   test("never parses strings as HTML: page titles, add-on and bookmark names stay text", () => {
@@ -63,8 +130,8 @@ describe("chrome code", () => {
   // One file, one call, fixed program lists, arguments only from the three fixed builders with
   // the path after `--`, no shell, no PATH search, and no other way to reach Subprocess.
   test("never starts a process, but ClamAV, an AppImage's restart and an agent CLI", () => {
-    const CLAM = "src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs";
-    const RESTART = "src/browser/base/content/vimma/host/restart.mjs";
+    const CLAM = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mts");
     const all = hits(/Subprocess|nsIProcess|@mozilla\.org\/process\/|\.launch\(\)|\.reveal\(\)/);
     expect(
       all.filter(
@@ -72,6 +139,19 @@ describe("chrome code", () => {
           !h.startsWith(`${CLAM}:`) && !h.startsWith(`${RESTART}:`) && !h.startsWith(`${CLI}:`),
       ),
     ).toEqual([]);
+    // endProcess signals a process its caller started, through the process's worker, and asks
+    // that worker for nothing but a kill.
+    const end = readFileSync(
+      join(ROOT, src("src/browser/base/content/vimma/services/end-process.mjs")),
+      "utf8",
+    );
+    expect(end.match(/\bworker\s*\.\s*\w+\s*\(\s*[^,)]*/g)).toEqual(['worker.call("kill"']);
+    expect(end).not.toMatch(/\bworker\s*\[/);
+    // ChildProcess.kill leaves the worker's "Invalid process ID" uncaught (#1758): the scanners
+    // and the agent CLIs are ended with endProcess only.
+    for (const file of [CLAM, CLI]) {
+      expect(readFileSync(join(ROOT, file), "utf8")).not.toMatch(/\.kill\(/);
+    }
     const text = readFileSync(join(ROOT, CLAM), "utf8");
     // Every mention: the lazy getter's name and module, and one call.
     expect(text.match(/Subprocess\b/g)).toHaveLength(3);
@@ -83,13 +163,13 @@ describe("chrome code", () => {
     // runProgram is the call's only way in: each caller passes a found scanner and a builder's
     // fixed arguments.
     expect([...text.matchAll(/runProgram\((?:[^()]|\([^()]*\))*\)/g)].map((m) => m[0])).toEqual([
-      "runProgram(program, args)",
+      "runProgram(\n  program: string,\n  args: string[],\n)",
       "runProgram(program, args)",
       "runProgram(clamd.path, clamdArguments(clamd.conf, path))",
       "runProgram(clam, clamArguments(path))",
     ]);
     expect(text.match(/definitionsProblem\((?:[^()]|\([^()]*\))*\)/g)).toEqual([
-      "definitionsProblem(program, args)",
+      "definitionsProblem(program: string, args: string[])",
       "definitionsProblem(clamd.path, clamVersionArguments(clamd.conf))",
       "definitionsProblem(clam, clamVersionArguments())",
     ]);
@@ -107,7 +187,7 @@ describe("chrome code", () => {
     expect(text).not.toMatch(/lazy\s*\[|nsIProcess|\/bin\/sh|"sh"|"-c"/);
     // clamArguments: fixed, with the path last, after `--`.
     const core = readFileSync(
-      join(ROOT, "packages/vimma-core/src/agent/agent-downloads.mjs"),
+      join(ROOT, "packages/vimma-core/src/agent/agent-downloads.ts"),
       "utf8",
     );
     expect(core).toMatch(/"--alert-exceeds-max=yes",\s*"--",\s*path,\s*\]/);
@@ -156,7 +236,9 @@ describe("chrome code", () => {
     // run's checked path, each with its CLIS entry's frozen arguments, before any ticket.
     expect(text.match(/runFixed\(/g)).toHaveLength(3);
     expect(text).toContain(
-      "async function runFixed(path, args, { workdir, keep, ms = VERSION_MS }) {",
+      "async function runFixed(\n  path: string,\n  args: readonly string[],\n" +
+        "  { workdir, keep, ms = VERSION_MS }: { workdir: string; keep: number; ms?: number },\n" +
+        "): Promise<{ stdout: string; stderr: string; exitCode: number | null; late?: true } | null> {",
     );
     expect(text).toContain(
       "const ran = await runFixed(r.path, cli.versionArgs, { workdir: await runBase(), keep: 400 });",
@@ -166,7 +248,7 @@ describe("chrome code", () => {
     // `version` runs only a path `inspect` passed, checked inside it whoever calls it, and only
     // while agent CLIs are on; the run only `checked`, inspect's result.
     expect(text).toMatch(
-      /async version\(path, id = CLI_IDS\[0\] \?\? ""\) \{\s*const cli = Object\.hasOwn\(CLIS, id\) \? CLIS\[id\] : null;\s*if \(!this\.enabled \|\| !cli\) return null;\s*const r = await inspect\(path, \{ cli \}\);\s*if \("problem" in r\) return null;/,
+      /async version\(\s*path: string,\s*id: string = CLI_IDS\[0\] \?\? "",\s*\): Promise<\{ stdout: string; late: boolean \} \| null> \{\s*const cli = Object\.hasOwn\(CLIS, id\) \? CLIS\[id\] : null;\s*if \(!this\.enabled \|\| !cli\) return null;\s*const r = await inspect\(path, \{ cli \}\);\s*if \("problem" in r\) return null;/,
     );
     expect(text).toContain("const checked = await inspect(path, { cli });");
     // inspect gives back the path it was given, link kept, once that path and its target pass.
@@ -189,16 +271,16 @@ describe("chrome code", () => {
     expect(text).not.toMatch(/Subprocess\s*\[|=\s*(lazy\.)?Subprocess\b|\}\s*=\s*lazy\b/);
     expect(text).not.toMatch(/lazy\s*\[|nsIProcess|\/bin\/sh|"sh"|"-c"/);
     expect(text).toContain(
-      "await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note)));",
+      "await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));",
     );
-    const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.mjs"), "utf8");
+    const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.ts"), "utf8");
     expect(core).toContain('versionArgs: Object.freeze(["--version"]),');
     expect(core).toContain(
       'if (!/^[0-9a-f]{16,64}$/.test(mark)) throw new Error("the mark is not hex");\n' +
         '  return ["-l", "-i", "-c", `echo ${mark}; /usr/bin/printenv PATH; echo ${mark}`];',
     );
-    expect(core).toContain("args: (/** @type {RunArgs} */ o) => claudeArguments(o),");
-    expect(core).toContain("args: (/** @type {RunArgs} */ o) => codexArguments(o),");
+    expect(core).toContain("args: (o: RunArgs) => claudeArguments(o),");
+    expect(core).toContain("args: (o: RunArgs) => codexArguments(o),");
     expect(core).toContain('args: Object.freeze(["mcp", "list", "--json"]),');
     // Codex's task is on stdin (`-`), its ticket forwarded by name to vimma-ctl and set empty
     // for its own commands (C3).
@@ -206,7 +288,7 @@ describe("chrome code", () => {
     expect(core).toContain(
       '...TICKET_VARIABLES.flatMap((name) => ["-c", `shell_environment_policy.set.${name}=""`]),',
     );
-    expect(core).toContain("input: (/** @type {string} */ text) => userLine(text),");
+    expect(core).toContain("input: (text: string) => userLine(text),");
     expect(core).toMatch(
       /"--permission-mode",\s*"dontAsk",\s*\.\.\.\(model \? \["--model", model\] : \[\]\),/,
     );
@@ -217,7 +299,7 @@ describe("chrome code", () => {
   // `$APPIMAGE`. One call site, the program and arguments only from relaunchCommand, the pid and
   // the path as positional arguments that the script never reads as shell text.
   test("restarts an AppImage through one fixed script, with its path never shell text", () => {
-    const RESTART = "src/browser/base/content/vimma/host/restart.mjs";
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mts");
     const text = readFileSync(join(ROOT, RESTART), "utf8");
     expect(text).not.toMatch(/Subprocess|\.launch\(\)|\.reveal\(\)|\brun(Async)?\(|\brunwAsync\(/);
     expect(text.match(/@mozilla\.org\/process\/util;1/g)).toHaveLength(1);
@@ -241,7 +323,7 @@ describe("chrome code", () => {
     expect(text).toMatch(
       /const \{ program, args \} = relaunchCommand\(\{\s*pid: Services\.appinfo\.processID,\s*appImage: path,\s*\}\);\s*spawn\(program, args\);/,
     );
-    const core = readFileSync(join(ROOT, "packages/vimma-core/src/updates/restart.mjs"), "utf8");
+    const core = readFileSync(join(ROOT, "packages/vimma-core/src/updates/restart.ts"), "utf8");
     expect(core).toContain('program: "/bin/sh",');
     expect(core).toContain(
       'args: ["-c", RELAUNCH_SCRIPT, "vimma-restart", String(pid), appImage],',
@@ -259,7 +341,7 @@ describe("chrome code", () => {
   // (security.md C2): nothing else may load a library or declare a function. lstat's symbol is named in one table, by architecture, and
   // libSystem by its absolute path, since dyld searches the working directory for a bare name.
   test("never calls native code, but statx, lstat or readlink for a file's owner, mode or link", () => {
-    const CLAM = "src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs";
+    const CLAM = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
     const all = hits(/ctypes/);
     expect(all.filter((h) => !h.startsWith(`${CLAM}:`))).toEqual([]);
     const text = readFileSync(join(ROOT, CLAM), "utf8");
@@ -275,7 +357,7 @@ describe("chrome code", () => {
     ]);
     expect(text).toContain('const LSTAT = { aarch64: "lstat", x86_64: "lstat$INODE64" };');
     expect(text.match(/const symbol = [^;]*;/g)).toEqual([
-      "const symbol = LSTAT[/** @type {keyof typeof LSTAT} */ (arch)];",
+      "const symbol = LSTAT[arch as keyof typeof LSTAT];",
     ]);
   });
 
@@ -285,16 +367,16 @@ describe("chrome code", () => {
   // (AgentDownloads' launchDownload) are always on the way; no control, MCP or agent code can
   // reach those ops (D6).
   test("opens and reveals downloads only through Firefox's Download, from download-ops", () => {
-    const OPS = "src/browser/base/content/vimma/host/download-ops.mjs";
-    const AGENT = "src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs";
-    const TOOLBAR = "src/browser/base/content/vimma/ui/toolbar.mjs";
+    const OPS = src("src/browser/base/content/vimma/host/download-ops.mts");
+    const AGENT = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
+    const TOOLBAR = src("src/browser/base/content/vimma/ui/toolbar.mjs");
     const all = hits(
       /\.launch\(|\.reveal\(|launchFile\(|gExternalProtocolService|openDownload\(|showDownloadedFile\(|showDirectory\(|launchDownload\(|loadFileIn\(|launchWithFile\(|showContainingDirectory\(/,
     );
     const at = (h: string) => h.replace(/:\d+:/, ":");
     expect(all.filter((h) => !h.startsWith(`${OPS}:`)).map(at)).toEqual([
       // The agent rule's override and its delegation to Firefox's own launchDownload (M12).
-      `${AGENT}: launchDownload(download, options) {`,
+      `${AGENT}: launchDownload(download: FirefoxDownload, options: unknown) {`,
       `${AGENT}: return super.launchDownload(download, options);`,
       // The toolbar's own method, not nsIFile.reveal.
       `${TOOLBAR}: this.reveal(shown);`,
@@ -316,8 +398,8 @@ describe("chrome code", () => {
   // security.md M65: the setup's agents step is the one caller that may end `:mcp off`'s hold
   // besides `:mcp on`'s own yes; McpHost is imported by ctl/ and agent/ code too.
   test("ends :mcp off's hold from a consent only in the setup host", () => {
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
-    const MCP = "src/browser/base/content/vimma/host/mcp-ops.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
+    const MCP = src("src/browser/base/content/vimma/host/mcp-ops.mjs");
     const all = hits(/\b(consentFromSetup|consentRefusal|consentTicket)\b/);
     expect(all.filter((h) => !h.startsWith(`${SETUP}:`) && !h.startsWith(`${MCP}:`))).toEqual([]);
     const setup = readFileSync(join(ROOT, SETUP), "utf8");
@@ -336,8 +418,247 @@ describe("chrome code", () => {
     ]);
   });
 
+  // security.md C6 (docs/specs/tutor.md, decision 9 and "Security and privacy"): the tutorial
+  // only observes. Its page and its host module import core, the theme and each other, and only
+  // the host module reads the keymap's owner (ConfigHost.keymap), the host's state as the control
+  // socket's read has it (VimmaHost.socketStatus and its change callback), the key list's two
+  // flags (VimmaHost.keyList), the split the tutorial is in by ids (VimmaHost.splitOf), the
+  // workspaces by name (VimmaHost.workspaceList), nothing else of the host's, the prefs and the
+  // chrome window (to tell a private one, where its focus is and which tabs its tab line shows);
+  // every import names its module as a plain literal, so this list sees it. They add no key
+  // listener, notify no topic, and write only the progress prefs.
+  test("the tutorial imports no host operation, listens for no key, writes only its progress", () => {
+    const dir = join(ROOT, "src/browser/base/content/vimma/tutor");
+    const files = readdirSync(dir).sort();
+    expect(files).toEqual(["README.md", "Tutor.sys.mts", "tutor.html", "tutor.mts"]);
+    const page = [
+      "chrome://browser/content/vimma/core/setup-steps.mjs",
+      "chrome://browser/content/vimma/core/tutor.mjs",
+      "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
+      "chrome://browser/content/vimma/tutor/tutor.mjs",
+      "chrome://browser/content/vimma/ui/theme-host.mjs",
+    ];
+    const allowed: Record<string, string[]> = {
+      "tutor.html": page,
+      "tutor.mts": page,
+      "Tutor.sys.mts": [
+        "chrome://browser/content/vimma/core/keymap.mjs",
+        "chrome://browser/content/vimma/core/tutor.mjs",
+        "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+        "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+        "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+      ],
+    };
+    for (const file of files.filter((f) => f !== "README.md")) {
+      const text = readFileSync(join(dir, file), "utf8");
+      const own = allowed[file] ?? [];
+      // Every way to load a module takes a plain double-quoted literal here.
+      expect(text, `${file}: a module loaded by a computed name`).not.toMatch(
+        /(?:importESModule|import)\(\s*[^"\s)]|import\s+'|from\s+'|defineESModuleGetters\([^,]*,\s*[^{\s]/,
+      );
+      const relativeImports = [...text.matchAll(/(?:from|import)\s+"(\.\.?\/[^"]+)"/g)].map(
+        (m) => new URL(m[1] ?? "", "chrome://browser/content/vimma/tutor/").href,
+      );
+      const urls = [...text.matchAll(/"((?:chrome|resource|moz-src):\/\/[^"]+\.m?js)"/g)].map(
+        (m) => m[1],
+      );
+      for (const url of [...relativeImports, ...urls]) {
+        expect(own, `${file} imports ${url}`).toContain(url);
+      }
+      // Listeners only for what each file observes, each named as a literal: the page its own
+      // scroll, history, selection and practice fields, the host module the window's focus and the tab
+      // line's events, the one list it walks (`type`, held below to its literals).
+      const events: Record<string, string[]> = {
+        "tutor.mts": ['"scroll"', '"unload"', '"popstate"', '"input"', '"selectionchange"'],
+        "Tutor.sys.mts": ['"unload"', '"focus"', "type"],
+      };
+      for (const m of text.matchAll(/addEventListener\(\s*([^,]*),/g)) {
+        expect(events[file] ?? [], `${file} listens for ${m[1]}`).toContain(m[1]);
+      }
+      expect(text, `${file} adds no key handler`).not.toMatch(/onkey(down|up|press)/i);
+      expect(text, `${file} runs no action`).not.toMatch(/_runAction|runAction|_runChain|dispatch/);
+      expect(text, `${file} notifies no topic`).not.toMatch(/notifyObservers/);
+      // Lesson 10 ticks on what the reader pastes into its field (spec behaviour 27).
+      expect(text, `${file} neither reads nor writes the clipboard`).not.toMatch(
+        /nsIClipboard|widget\/clipboard|nsITransferable|clipboardhelper|clipboardData|navigator\.clipboard|execCommand|goDoCommand|cmd_(paste|copy|cut)/i,
+      );
+      if (file !== "Tutor.sys.mts") {
+        expect(text, `${file} reads no pref, config or chrome window`).not.toMatch(
+          /Services\.prefs|ConfigHost|topChromeWindow|ownerGlobal|docShell|embedderElement/,
+        );
+      }
+    }
+    // The page reads its own selection in one place, lesson 9's check, which passes on only
+    // which practice word it is on.
+    const pageScript = readFileSync(join(dir, "tutor.mts"), "utf8");
+    expect(pageScript.match(/getSelection\(/g)?.length, "the selection read in one place").toBe(1);
+    expect(pageScript).toContain('observe({ kind: "selection", match, empty });');
+    const host = readFileSync(join(dir, "Tutor.sys.mts"), "utf8");
+    expect([...host.matchAll(/\bConfigHost\.(?!sys\b)(\w+)/g)].map((m) => m[1])).toEqual([
+      "keymap",
+    ]);
+    expect(host.match(/topChromeWindow/g)?.length, "read in one place").toBe(1);
+    // The module's code, its comments left out.
+    const code = host.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    // Every VimmaHost but the import's is one of the six reads, so neither a bracketed member
+    // nor the object passed on slips past.
+    const hostUses = code.replace(/import \{ VimmaHost \} from "[^"]+";/, "");
+    expect(
+      [
+        ...hostUses.matchAll(
+          /\bVimmaHost\b(?!\.(?:socketStatus|onStateChange|keyList|splitOf|workspaceList|panels)\()/g,
+        ),
+      ].length,
+      "the host's state is only read: VimmaHost.socketStatus(, .onStateChange(, .keyList(, " +
+        ".splitOf(, .workspaceList( and .panels( only",
+    ).toBe(0);
+    // Lesson 11 reads the two panels as two flags, never their rows (spec decision 28).
+    expect(code).toContain('return [{ kind: "panel", side, bookmarks }];');
+    // The tab line's events it listens for, and only those: none carries what a page shows.
+    expect(code).toContain(
+      'const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];',
+    );
+    expect(code.match(/addEventListener\(\s*type\s*,/g)?.length, "only TAB_EVENTS is walked").toBe(
+      1,
+    );
+    expect(code).toContain("for (const type of TAB_EVENTS) strip.addEventListener(type, look);");
+    // Of the browser window the module reads only the focus, the selected tab's browser, and the
+    // tabs its tab line shows (their browsers' ids, and whether the tutorial's is hidden), named
+    // `top` (or `to` where it is bound).
+    const reads = new Set(
+      [...code.matchAll(/\b(?:top|to)\??\.([\w.?]+)/g)].map((m) => m[1]?.replace(/\?/g, "")),
+    );
+    for (const read of reads) {
+      expect(
+        [
+          "document.activeElement",
+          "gURLBar.focused",
+          "gBrowser.selectedBrowser",
+          "gBrowser.getTabForBrowser",
+          "gBrowser.visibleTabs.map",
+          "gBrowser.tabContainer",
+          "addEventListener",
+          "removeEventListener",
+        ],
+        `Tutor.sys.mts reads ${read} of the browser window`,
+      ).toContain(read);
+    }
+    // The tabs are read through these names only, and of each only what names no page: whether
+    // the tutorial's tab is hidden, a tab's browser, a browser's id, and the tab line's listeners.
+    const aliasReads = new Set(
+      [...code.matchAll(/\b(tab|t|b|strip)\??\.([\w.?]+)/g)].map(
+        (m) => `${m[1]}.${m[2]?.replace(/\?/g, "")}`,
+      ),
+    );
+    for (const read of aliasReads) {
+      expect(
+        [
+          "tab.hidden",
+          "t.linkedBrowser",
+          "b.browserId",
+          "strip.addEventListener",
+          "strip.removeEventListener",
+        ],
+        `Tutor.sys.mts reads ${read}`,
+      ).toContain(read);
+    }
+    expect(code, "Tutor.sys.mts reads no page's address, title or document").not.toMatch(
+      /ownerGlobal|docShell|currentURI|documentURI|contentTitle|contentDocument|\.label\b|\.title\b/,
+    );
+    // VimmaHost.keyList hands over two flags, and the module passes on only those.
+    expect(code).toContain("const { open, filtered } = VimmaHost.keyList(top);");
+    expect(code).toContain('return [{ kind: "keylist", open, filtered }];');
+    const vimmaHost = readFileSync(
+      join(ROOT, "src/browser/base/content/vimma/host/VimmaHost.sys.mts"),
+      "utf8",
+    );
+    expect(vimmaHost).toContain(
+      "keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {",
+    );
+    expect(vimmaHost).toContain("return { open: !!help?.isOpen, filtered: !!help?.filtered };");
+    // VimmaHost.splitOf hands over browser ids, a preset's name, a flag and a direction, and
+    // VimmaHost.workspaceList workspace ids, the shown one's name and a flag. Each is held whole,
+    // signature and body, so that no field and no read is added to either without this test.
+    const member = (name: string) => {
+      const at = vimmaHost.indexOf(`\n  ${name}(`);
+      expect(at, `VimmaHost.${name}`).toBeGreaterThan(-1);
+      return vimmaHost.slice(at + 1, vimmaHost.indexOf("\n  },\n", at) + "\n  },".length);
+    };
+    expect(member("splitOf")).toBe(
+      [
+        "  splitOf(",
+        "    win: BrowserWindow,",
+        "    browser: MozBrowser,",
+        "  ): {",
+        "    shown: string[];",
+        "    layout: string;",
+        "    zoomed: boolean;",
+        "    back: Direction | null;",
+        '    newPane: "dwindle" | "manual";',
+        "  } {",
+        "    const view = PaneViews.get(win);",
+        '    const newPane = view?.mode ?? "dwindle";',
+        "    const panes = view?.panes;",
+        "    const tab = win.gBrowser?.getTabForBrowser(browser);",
+        "    const own =",
+        "      panes && !view.hidden && tab?.linkedPanel ? paneOfTab(panes, tab.linkedPanel) : undefined;",
+        '    if (!panes || !own) return { shown: [], layout: "", zoomed: false, back: null, newPane };',
+        "    const shown = leaves(panes).flatMap((l) => {",
+        "      const t = view.tabOf(l.tab);",
+        "      return t?.linkedBrowser ? [String(t.linkedBrowser.browserId)] : [];",
+        "    });",
+        "    const back =",
+        "      panes.focus === own",
+        "        ? null",
+        "        : (DIRECTIONS.find((d) => focusToward(panes, d).focus === own) ?? null);",
+        '    return { shown, layout: panes.layout ?? "", zoomed: panes.zoom !== null, back, newPane };',
+        "  },",
+      ].join("\n"),
+    );
+    expect(member("workspaceList")).toBe(
+      [
+        "  workspaceList(win: BrowserWindow): {",
+        "    ids: string[];",
+        "    shown: { id: string; name: string } | null;",
+        "    agent: string | null;",
+        "    picker: boolean;",
+        "  } | null {",
+        "    const model = WindowWorkspaces.get(win)?.model;",
+        "    if (!model) return null;",
+        "    const active = model.workspaces.find((w) => w.id === model.active);",
+        "    return {",
+        "      ids: model.workspaces.map((w) => w.id),",
+        "      shown: active ? { id: active.id, name: active.name } : null,",
+        "      agent: WorkspaceStore.agent?.id ?? null,",
+        "      picker: !!states.get(win)?.wsPicker.isOpen,",
+        "    };",
+        "  },",
+      ].join("\n"),
+    );
+    for (const name of ["splitOf", "workspaceList"]) {
+      expect(member(name), `${name} reads no page`).not.toMatch(
+        /currentURI|URI\b|[tT]itle|label|contentDocument|contentPrincipal|documentURI/,
+      );
+    }
+    expect(code).toContain("const { shown, layout, zoomed, back } = VimmaHost.splitOf(top, b);");
+    expect(code).toContain("shown: VimmaHost.splitOf(top, browser).shown,");
+    expect(code).toContain("const { ids, shown, agent, picker } = list;");
+    expect(host, "Services.prefs is never kept under another name").not.toMatch(
+      /=\s*Services\.prefs\b(?!\.)/,
+    );
+    const writes = [
+      ...host.matchAll(
+        /Services\.prefs\.(set\w+Pref|clearUserPref|lockPref|deleteBranch)\(\s*([\w."]+)/g,
+      ),
+    ];
+    expect(writes.map((m) => `${m[1]}(${m[2]})`)).toEqual([
+      "setStringPref(DONE_PREF)",
+      "setBoolPref(OPENED_PREF)",
+    ]);
+  });
+
   test("installs an add-on only from the setup page", () => {
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const all = hits(
       /getInstallForURL|getInstallForFile|installAddonFromWebpage|installAddonFromAOM|installTemporaryAddon|installBuiltinAddon|\.install\(\)/,
     );
@@ -349,11 +670,108 @@ describe("chrome code", () => {
     ]);
   });
 
+  // security.md A4 and A5 (docs/specs/keyboard-logins.md decision 13): an extension's button or
+  // command runs through one function, runAddonTarget, which makes the checks first; nothing else
+  // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
+  test("runs an extension's button or command only through runAddonTarget, from host/", () => {
+    const OPS = src("src/browser/base/content/vimma/host/addon-ops.mts");
+    const KEYS = src("src/browser/base/content/vimma/host/firefox-keys.mts");
+    const at = (h: string) => h.replace(/:\d+:/, ":");
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
+    const ACTORS = src("src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
+    // The names, not only their calls: an alias, a destructuring or a .call would hold them too.
+    // Every other way to an extension's commands (its shortcuts object, the "command" event it
+    // emits) goes through the Extension object, so any reach of `extension` is listed; and the
+    // toolbar button's node and the extensions' own keys are the ways in from the document.
+    const calls = hits(
+      /\b(triggerAction|browserActionFor|pageActionFor|sidebarActionFor)\b|\.extension\b|\bextension\s*[,}:]|\[\s*["'`]extension|\.shortcuts\b|-browser-action\b|ext-key(set)?-id|emit\(\s*["']command/,
+    );
+    // Comments name them too; the code's lines are what counts.
+    const code = calls.filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h));
+    expect(code.map(at)).toEqual([
+      // The hints actor of an extension's frame (K18): a URL scheme in a match pattern, not the
+      // Extension object.
+      `${ACTORS}: matches: ["moz-extension://*/*"],`,
+      // The add-on picker's list: a type name, not the Extension object.
+      `${OPS}: AddonManager.getAddonsByTypes(["extension"]),`,
+      `${OPS}: const action = win.gUnifiedExtensions?.browserActionFor(policy);`,
+      // The popup of the button's press, looked up by its Extension to give it the keys once it
+      // has loaded (A5): only this lookup leaves pressButton, and it runs nothing of the
+      // extension.
+      `${OPS}: const extension = policy.extension;`,
+      `${OPS}: const popupOf = () => lazy.ViewPopup.for(extension, win);`,
+      `${OPS}: action.triggerAction(win);`,
+      `${OPS}: const shortcuts = policy?.extension?.shortcuts;`,
+      `${OPS}: const shortcuts = policy.extension.shortcuts;`,
+      // shift+p hands the Extension to ExtensionPermissions, as about:addons does.
+      `${OPS}: const extension = globalThis.WebExtensionPolicy.getByID(id)?.extension;`,
+      // Firefox's keys Vimma lets through: the extensions' own keysets are left out of them.
+      `${KEYS}: ? [...this.win.document.querySelectorAll('keyset:not([id^="ext-keyset-id-"]) key')]`,
+      `${SETUP}: const addons = await lazy.AddonManager.getAddonsByTypes(["extension"]);`,
+    ]);
+    // The one call of a command, behind the last check.
+    expect(
+      hits(/\.onCommand\(/)
+        .filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h))
+        .map(at),
+    ).toEqual([`${OPS}: shortcuts.onCommand(plan.command);`]);
+    const text = readFileSync(join(ROOT, OPS), "utf8");
+    // The button's helper has one caller, runAddonTarget, after planAddonRun's checks and the
+    // last look at the window, the tab and the extension.
+    expect(text.match(/\bpressButton\(/g)).toHaveLength(2);
+    expect(text.match(/\bstillTheSame\(/g)).toHaveLength(2);
+    const run = text.slice(text.indexOf("export async function runAddonTarget("));
+    const body = run.slice(0, run.indexOf("\n}\n"));
+    expect(body.indexOf("planAddonRun(target, state")).toBeGreaterThan(
+      body.indexOf("await listed("),
+    );
+    expect(body.indexOf("stillTheSame(")).toBeGreaterThan(
+      body.indexOf("planAddonRun(target, state"),
+    );
+    expect(body.indexOf("pressButton(")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    expect(body.indexOf(".onCommand(")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    expect(body.indexOf("beforeRun();")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    // No await between the last check and the call.
+    expect(body.slice(body.indexOf("stillTheSame(")).includes("await")).toBe(false);
+    expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
+    // Only host/ names the functions that run something, and only host/ imports addon-ops at all.
+    const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName|runCommandRow)\b/;
+    const reach = sources().filter(({ path, text: t }) => path !== OPS && running.test(t));
+    expect(reach.map((r) => r.path).filter((p) => !p.includes("/vimma/host/"))).toEqual([]);
+    const outside = sources().filter(
+      ({ path, text: t }) => !path.includes("/vimma/host/") && /addon-ops\.mjs/.test(t),
+    );
+    expect(outside.map((o) => o.path)).toEqual([]);
+  });
+
+  // security.md P11: Firefox's primary password dialog, and the system login asked before it,
+  // are opened only by the setup host.
+  test("opens the primary password dialog only from the setup host", () => {
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
+    const all = hits(/changemp\.xhtml|ensureLoggedIn\(/);
+    expect(all.filter((h) => !h.startsWith(`${SETUP}:`))).toEqual([]);
+    expect(all.some((h) => h.includes("ensureLoggedIn("))).toBe(true);
+  });
+
+  // security.md P14: Vimma reads saved logins only for its own keys (the agent's and the APIs'
+  // tokens, under their own origins); the login key counts a site's logins and never reads one.
+  test("reads saved logins only for its own keys, never a site's", () => {
+    const OWN = [
+      src("src/browser/base/content/vimma/agent/AgentKeys.sys.mjs"),
+      src("src/browser/base/content/vimma/services/ApiKeys.sys.mjs"),
+    ];
+    const code = hits(/searchLoginsAsync|getAllLogins|\.fillForm\(|decryptString/).filter(
+      (h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h),
+    );
+    expect(code.filter((h) => !OWN.some((own) => h.startsWith(`${own}:`)))).toEqual([]);
+    expect(hits(/countLoginsAsync/).some((h) => /host\/login-ops\.m[jt]s:/.test(h))).toBe(true);
+  });
+
   // security.md O11 and P9: Make default and the import wizard are asked for only by the setup
   // host, through Firefox's own shell service and dialog, and only the setup page and the
   // window script that registers it import the host.
   test("asks for Make default and the import wizard only from the setup host", () => {
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const all = hits(/\.setDefaultBrowser\(|migration-dialog-window|showMigrationWizard\(/);
     expect(all.filter((h) => !h.startsWith(`${SETUP}:`))).toEqual([]);
     expect(all.map((h) => h.slice(h.indexOf(": ") + 2))).toEqual([
@@ -369,7 +787,7 @@ describe("chrome code", () => {
     );
     expect(importers.map((s) => s.path).sort()).toEqual([
       // The setup page's own script (about:vimma-setup).
-      "src/browser/base/content/vimma/setup/flow.mjs",
+      src("src/browser/base/content/vimma/setup/flow.mjs"),
       "src/browser/base/content/vimma/vimma.js",
     ]);
   });
@@ -377,17 +795,30 @@ describe("chrome code", () => {
   // security.md SP4, SP5: a site permission changes only through Firefox's SitePermissions, from
   // the picker's ops, and no control, MCP or agent code can reach those ops.
   test("changes a site permission only from the site permissions picker", () => {
-    const OPS = "src/browser/base/content/vimma/host/permission-ops.mjs";
+    const OPS = src("src/browser/base/content/vimma/host/permission-ops.mts");
     // Every Services.perms writer, including the ...ForBrowser, ...Since and ...ByType forms.
     const writes = hits(
       /setForPrincipal|removeFromPrincipal\w*\(|addFromPrincipal\w*\(|addDefaultFromPrincipal\w*\(|perms\.(add|remove|set)\w*\(|removePermission\(|removeAll(Since|ExceptTypes)\w*\(|removeBy\w*\(|SitePermissions\.(setDefault|remove|clear)\w*/,
     );
-    // The one exception: agent tabs get browser-scoped WebRTC denies (security.md M10), never an
-    // allow, and only through this one call.
-    const AGENT_PAGES = "src/browser/base/content/vimma/ctl/AgentPages.sys.mjs";
-    expect(writes.filter((h) => !h.startsWith(`${OPS}:`))).toEqual([
-      `${AGENT_PAGES}:200: services.perms.addFromPrincipalForBrowser(`,
+    // The exceptions: agent tabs get browser-scoped WebRTC denies (security.md M10), and the
+    // agent APIs' own request principal session-only denies of the local network permissions
+    // (docs/specs/agent-apis.md decision 4), never an allow, each through this one call.
+    const AGENT_PAGES = src("src/browser/base/content/vimma/ctl/AgentPages.sys.mjs");
+    const API_NET = src("src/browser/base/content/vimma/services/api-net.mjs");
+    expect(
+      writes.filter((h) => !h.startsWith(`${OPS}:`)).map((h) => h.replace(/:\d+:/, ":")),
+    ).toEqual([
+      `${AGENT_PAGES}: services.perms.addFromPrincipalForBrowser(`,
+      `${API_NET}: Services.perms.addFromPrincipal(`,
     ]);
+    const apiNet = readFileSync(join(ROOT, API_NET), "utf8");
+    expect(
+      apiNet.match(/perms\.addFromPrincipal\(\s*principal,\s*type,\s*[\w.]+,\s*[\w.]+,?\s*\)/g),
+    ).toEqual([
+      "perms.addFromPrincipal(\n        principal,\n        type,\n        Services.perms.DENY_ACTION,\n        Services.perms.EXPIRE_SESSION,\n      )",
+    ]);
+    expect(apiNet).toContain('const LNA_PERMISSIONS = ["loopback-network", "local-network"];');
+    expect(apiNet).toContain('export const REQUEST_ORIGIN = "https://agent-api.vimma.invalid";');
     const agentPages = readFileSync(join(ROOT, AGENT_PAGES), "utf8");
     expect(
       agentPages.match(/perms\.addFromPrincipalForBrowser\(\s*principal,\s*type,\s*[\w.]+,/g),
@@ -406,7 +837,7 @@ describe("chrome code", () => {
     // The pop-up blocked bar and `:popups` (docs/specs/popup-blocked.md) change the same pop-up
     // permission through the picker's own writer, so a block from either is the same block.
     const popupOps = readFileSync(
-      join(ROOT, "src/browser/base/content/vimma/host/popup-ops.mjs"),
+      join(ROOT, src("src/browser/base/content/vimma/host/popup-ops.mjs")),
       "utf8",
     );
     expect(popupOps).toMatch(

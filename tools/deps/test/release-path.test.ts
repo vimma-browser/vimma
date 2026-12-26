@@ -35,7 +35,7 @@ const fixture = (): {
   lockfileVersion: 3,
   packages: {
     "": {
-      devDependencies: { "@zen-browser/surfer": "1.14.9", ajv: "^8", vitest: "^5" },
+      devDependencies: { "@zen-browser/surfer": "1.14.9", ajv: "^8", amaro: "^1", vitest: "^5" },
     },
     "node_modules/@zen-browser/surfer": entry("@zen-browser/surfer", "1.14.9", {
       dependencies: { chalk: "^4", tar: "^6" },
@@ -49,6 +49,7 @@ const fixture = (): {
     "node_modules/minipass": entry("minipass", "7.1.2"),
     "node_modules/ajv": entry("ajv", "8.20.0", { dependencies: { "fast-uri": "^3" } }),
     "node_modules/fast-uri": entry("fast-uri", "3.0.6"),
+    "node_modules/amaro": entry("amaro", "1.3.0"),
     "node_modules/vitest": entry("vitest", "5.0.3", {
       dependencies: { minipass: "^7", "ansi-styles": "^4" },
     }),
@@ -62,11 +63,14 @@ const bump = (lock: ReturnType<typeof fixture>, key: string, change: LockEntry) 
 };
 
 describe("release path", () => {
-  it("the release path is Surfer, ajv and everything they depend on", () => {
-    expect(ROOTS).toEqual(["@zen-browser/surfer", "ajv"]);
+  it("the release path is Surfer, ajv, amaro and everything they depend on", () => {
+    // amaro erases the types of vimma-core's TypeScript modules in sync-core, which npm run
+    // import runs, so its text decides what ships (#1246).
+    expect(ROOTS).toEqual(["@zen-browser/surfer", "ajv", "amaro"]);
     expect([...releasePath(fixture())].sort()).toEqual([
       "node_modules/@zen-browser/surfer",
       "node_modules/ajv",
+      "node_modules/amaro",
       "node_modules/ansi-styles",
       "node_modules/chalk",
       "node_modules/fast-uri",
@@ -86,6 +90,7 @@ describe("release path", () => {
     const real = releasePath(JSON.parse(read("package-lock.json")));
     expect(real).toContain("node_modules/@zen-browser/surfer");
     expect(real).toContain("node_modules/ajv");
+    expect(real).toContain("node_modules/amaro");
     expect(real).not.toContain("node_modules/vitest");
     expect(real).not.toContain("node_modules/eslint");
     expect(real.size).toBeGreaterThan(100);
@@ -146,7 +151,7 @@ describe("release path", () => {
       }
     }
     // Relative imports resolve against the importing file, so walk them from each module.
-    const modules: string[] = [...seen].filter((p) => /\.m?js$/.test(p));
+    const modules: string[] = [...seen].filter((p) => /\.(?:m?js|ts)$/.test(p));
     while (modules.length > 0) {
       const path = String(modules.pop());
       for (const m of read(path).matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)) {
@@ -162,9 +167,17 @@ describe("release path", () => {
         }
       }
     }
-    // Surfer through npx and npm run import, ajv through validate-sbom.ts.
+    // Surfer through npx and npm run import, ajv through validate-sbom.ts, amaro through
+    // sync-core.ts (npm run import).
     expect(packages).toContain("@zen-browser/surfer");
     expect(packages).toContain("ajv");
+    expect(packages).toContain("amaro");
+    expect(seen).toContain("tools/sync-core.ts");
+    // The walk goes on through TypeScript tools into the core modules they import, which may be
+    // TypeScript too (#1246).
+    expect(
+      [...seen].filter((p) => p.startsWith("packages/vimma-core/src/")).length,
+    ).toBeGreaterThan(0);
     expect([...packages].filter((p) => !ROOTS.includes(p))).toEqual([]);
   });
 

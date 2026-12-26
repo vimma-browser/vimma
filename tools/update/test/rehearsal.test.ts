@@ -11,7 +11,7 @@ import {
   base64Encode,
   signatureComment,
   spkiKeyId,
-} from "../../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../../packages/vimma-core/src/updates/updates.ts";
 import { buildManifest, digestInfo } from "../manifest.ts";
 import {
   MANIFEST_URL,

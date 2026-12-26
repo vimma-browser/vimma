@@ -23,6 +23,7 @@ about: "about/ · 6" { class: folder }
 omarchy: "omarchy/ · 6" { class: folder }
 setup: "setup/ · 6" { class: folder }
 start: "start/ · 6" { class: folder }
+tutor: "tutor/ · 6" { class: folder }
 agent: "agent/ · 5" { class: folder }
 config: "config/ · 4" { class: folder }
 ctl: "ctl/ · 4" { class: folder }
@@ -43,21 +44,23 @@ actors -> layer1 { class: order }
 omarchy -> agent { class: order }
 setup -> agent { class: order }
 start -> agent { class: order }
+tutor -> agent { class: order }
 
 about -> config { class: down }
 about -> ctl { class: down }
 about -> host { class: down }
-about -> layer1: "4" { class: down }
+about -> layer1: "5" { class: down }
 about -> workspaces { class: down }
 agent -> ctl { class: down }
 agent -> host { class: down }
+agent -> layer1.services { class: down }
 config -> actors { class: down }
 config -> host { class: down }
-config -> layer1: "4" { class: down }
+config -> layer1: "5" { class: down }
 config -> workspaces { class: down }
 ctl -> actors { class: down }
 ctl -> host { class: down }
-ctl -> layer1: "4" { class: down }
+ctl -> layer1: "5" { class: down }
 ctl -> workspaces { class: down }
 host -> actors { class: down }
 host -> layer1: "5" { class: down }
@@ -66,7 +69,12 @@ omarchy -> layer1.ui { class: down-lazy }
 setup -> config { class: down }
 setup -> host { class: down }
 setup -> layer1: "3" { class: down }
+start -> config { class: down }
+start -> host { class: down }
 start -> layer1.ui { class: down }
+tutor -> config { class: down }
+tutor -> host { class: down }
+tutor -> layer1.ui { class: down }
 workspaces -> layer1.split { class: down }
 
-legend: "An arrow points from a folder to one it imports: solid when the import loads with the\nmodule (eager), dashed when a getter or a call loads it later (lazy).\nGrey: down the layers, as ADR-026 allows.\nAn arrow to a band: imports that many of its folders.\nNo arrow points up: ADR-026 allows no upward import.\nvimma.js imports every folder drawn here.\ncore/ is imported by every folder drawn here except omarchy/ and start/." { class: legend }
+legend: "An arrow points from a folder to one it imports: solid when the import loads with the\nmodule (eager), dashed when a getter or a call loads it later (lazy).\nGrey: down the layers, as ADR-026 allows.\nAn arrow to a band: imports that many of its folders.\nNo arrow points up: ADR-026 allows no upward import.\nvimma.js imports every folder drawn here.\ncore/ is imported by every folder drawn here except omarchy/." { class: legend }

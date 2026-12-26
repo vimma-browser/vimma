@@ -11,10 +11,11 @@ if (!xvfb && process.env.E2E_REQUIRE_XVFB) {
 }
 
 describe.skipIf(!xvfb)(`Xvfb${xvfb ? "" : " (skipped: Xvfb not installed)"}`, () => {
-  it("starts on a free display, captures a black 1280×800 screen, and stops", async () => {
+  it("starts on a free display from :100, captures a black 1280×800 screen, and stops", async () => {
     const display = await startXvfb({ width: 1280, height: 800 });
     try {
       expect(display.display).toMatch(/^:\d+$/);
+      expect(Number(display.display.slice(1))).toBeGreaterThanOrEqual(100);
       const img = await capture(display.fbFile);
       expect([img.width, img.height]).toEqual([1280, 800]);
       const black = img.data.every((v, i) => (i % 4 === 3 ? v === 255 : v === 0));

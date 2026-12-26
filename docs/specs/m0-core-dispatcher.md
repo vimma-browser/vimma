@@ -43,6 +43,16 @@ exactly the bindings the dispatcher uses.
     rebinds everything that uses them.
 - `formatBinding(parseBinding(s))` is canonical and `parseBinding(formatBinding(b))` round-trips
   (property test).
+- (Since changed: on macOS every key Vimma shows (the key list, the tutor, the status bar's
+  pending keys, the setup's prefix step, about:vimma) names meta `cmd` and alt `opt`, as plain text
+  (`cmd+l`, `ctrl+opt+r`), because Mac keyboards and menus call them Command and Option, and the
+  guide already writes `cmd+l`. Plain text rather than Apple's symbols (`⌘L`), because it is
+  the notation users type into `config.toml`. Canonical text and the config notation are
+  unchanged: `displayKey`, `displayBinding` and `displayChordText` take the platform, and the
+  parser already read `cmd+` and `opt+` (with `option+`) as aliases of `meta+` and `alt+` on every
+  platform, so what a Mac shows can be typed into a config that also loads on Linux.
+  Linux shows `meta` and `alt` as before;
+  [#2565](https://github.com/vimma-browser/vimma/issues/2565).)
 
 ## Dispatcher contract
 
@@ -135,4 +145,5 @@ action implementations.
   `close_workspace`, `goto_picker`, `toggle_sidebar`. The docs only show these with wildcards, so the
   following names are our guess: `select_tab_1..9`, `swap_pane_*`, `close_pane`,
   `workspace_picker`, `show_keybinds`, `next_workspace`, `previous_workspace` (alias
-  `prev_workspace`, as written in plan §2).
+  `prev_workspace`, as written in plan §2). (Since changed: `close_pane` is `break_pane`, after
+  tmux, and the old name is its alias, #2460.)

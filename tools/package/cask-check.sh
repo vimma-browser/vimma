@@ -10,14 +10,15 @@
 #   tools/package/cask-check.sh <vimma.rb> <dmg>
 #       also installs the cask with the dmg placed in Homebrew's download cache, so brew fetches
 #       nothing but still checks the dmg against the cask's sha256; checks the installed app's
-#       signature, its bundle identifier and the `vimma` and `vimma-ctl` links; then uninstalls
-#       with --zap and
+#       signature, its bundle identifier and the `vimma`, `vimma-ctl` and `vimma-open` links,
+#       and that `vimma --version` through the link answers as the app's binary does (#2461);
+#       then uninstalls with --zap and
 #       checks the zap paths are gone and ~/.config/vimma is not. release.yml's macos-smoke job
 #       runs this on the release's dmg before anything is signed. GitHub Actions only: --zap
 #       deletes ~/Library/Application Support/Vimma, which on a developer's Mac is their profile.
 #   tools/package/cask-check.sh --stub
-#       renders a cask for a stub app (shell scripts for `vimma` and `vimma-ctl`) in a dmg made
-#       here, then runs
+#       renders a cask for a stub app (`vimma` compiled from test/xpcom-stub.c, a shell script
+#       for `vimma-ctl`, the bundle's `vimma` wrapper and `vimma-open`) in a dmg made here, then runs
 #       the install check; pkgbuild.yml runs this on pull requests, so a broken cask fails before
 #       a release.
 set -euo pipefail
@@ -65,10 +66,17 @@ id=$(node -p 'require(process.argv[1]).appId' "$repo/surfer.json")
 
 if [ "${1:-}" = "--stub" ]; then
   app="$work/stage/Vimma.app"
-  mkdir -p "$app/Contents/MacOS"
-  printf '#!/bin/sh\necho stub\n' > "$app/Contents/MacOS/vimma"
+  mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+  # A compiled vimma that finds its bundle as Firefox's launcher does, so that it fails, as
+  # Firefox does, when started through a link from outside the bundle (#2461).
+  cc -O2 -Wall -Werror -o "$app/Contents/MacOS/vimma" "$here/test/xpcom-stub.c" \
+    -framework CoreFoundation
   printf '#!/bin/sh\necho stub\n' > "$app/Contents/MacOS/vimma-ctl"
-  chmod 755 "$app/Contents/MacOS/vimma" "$app/Contents/MacOS/vimma-ctl"
+  cp "$here/vimma-open.sh" "$app/Contents/Resources/vimma-open"
+  mkdir -p "$app/Contents/Resources/bin"
+  cp "$here/macos-vimma.sh" "$app/Contents/Resources/bin/vimma"
+  chmod 755 "$app/Contents/MacOS/vimma" "$app/Contents/MacOS/vimma-ctl" \
+    "$app/Contents/Resources/vimma-open" "$app/Contents/Resources/bin/vimma"
   plist="$app/Contents/Info.plist"
   plutil -create xml1 "$plist"
   plutil -insert CFBundleExecutable -string vimma "$plist"
@@ -114,10 +122,22 @@ test -d "$APP" || die "brew installed no $APP"
 codesign --verify --deep --strict "$APP"
 installed=$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")
 [ "$installed" = "$id" ] || die "the app's bundle identifier is $installed, the cask quits and zaps $id"
-[ "$(readlink "$(brew --prefix)/bin/vimma")" = "$APP/Contents/MacOS/vimma" ] \
-  || die "$(brew --prefix)/bin/vimma does not link to $APP/Contents/MacOS/vimma"
+[ "$(readlink "$(brew --prefix)/bin/vimma")" = "$APP/Contents/Resources/bin/vimma" ] \
+  || die "$(brew --prefix)/bin/vimma does not link to $APP/Contents/Resources/bin/vimma"
 [ "$(readlink "$(brew --prefix)/bin/vimma-ctl")" = "$APP/Contents/MacOS/vimma-ctl" ] \
   || die "$(brew --prefix)/bin/vimma-ctl does not link to $APP/Contents/MacOS/vimma-ctl"
+[ "$(readlink "$(brew --prefix)/bin/vimma-open")" = "$APP/Contents/Resources/vimma-open" ] \
+  || die "$(brew --prefix)/bin/vimma-open does not link to $APP/Contents/Resources/vimma-open"
+# What a user types: vimma from the PATH answers as the app's own binary does (#2461).
+# The quarantine flag Homebrew may set, for the log: a quarantined app that Gatekeeper refuses
+# fails here as it would for a user who has not chosen Open Anyway.
+xattr -p com.apple.quarantine "$APP" 2> /dev/null || echo "cask-check: $APP has no quarantine flag"
+direct=$("$APP/Contents/MacOS/vimma" --version) || die "$APP/Contents/MacOS/vimma --version failed"
+linked=$("$(brew --prefix)/bin/vimma" --version) \
+  || die "$(brew --prefix)/bin/vimma --version failed"
+[ "$linked" = "$direct" ] \
+  || die "$(brew --prefix)/bin/vimma --version gives '$linked', the app's binary '$direct'"
+echo "cask-check: $(brew --prefix)/bin/vimma --version: $linked"
 
 zapped=(
   "$HOME/Library/Application Support/Vimma"
@@ -131,9 +151,10 @@ brew uninstall --zap --cask "$TAP/vimma"
 [ ! -e "$APP" ] || die "brew uninstall left $APP"
 [ ! -e "$(brew --prefix)/bin/vimma" ] || die "brew uninstall left $(brew --prefix)/bin/vimma"
 [ ! -e "$(brew --prefix)/bin/vimma-ctl" ] || die "brew uninstall left $(brew --prefix)/bin/vimma-ctl"
+[ ! -e "$(brew --prefix)/bin/vimma-open" ] || die "brew uninstall left $(brew --prefix)/bin/vimma-open"
 for path in "${zapped[@]}"; do
   [ ! -e "$path" ] || die "--zap left $path"
 done
 test -f "$HOME/.config/vimma/cask-check" || die "--zap removed ~/.config/vimma"
 rm "$HOME/.config/vimma/cask-check"
-echo "cask-check: the cask installs $APP, links vimma and vimma-ctl, and uninstalls with --zap"
+echo "cask-check: the cask installs $APP, links vimma, vimma-ctl and vimma-open, and uninstalls with --zap"

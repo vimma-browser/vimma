@@ -71,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -136,7 +136,7 @@ jobs:
           persist-credentials: false # this job never pushes
 
       # No `cache` input: a build restores nothing from the Actions cache (B2).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -202,9 +202,10 @@ jobs:
       # `surfer import` needed engine/'s empty repository; mach must not see it: its taskgraph
       # hashes the files a repository tracks to find Mozilla's toolchains for --enable-bootstrap,
       # and finds none in an empty one. Without .git, engine/ is a source tarball to mach.
-      # Issue #1033: hosted runners were lost here, 61 to 72 min in, in the libxul link window,
-      # while the build swapped about 19 GB. mach would run 4 jobs for 16 GB; 3 leave memory for
-      # the link. tools/ci/memory-watch.sh logs memory each minute, warns when it runs short, and
+      # Issues #1033 and #1572: hosted runners were lost here, 61 to 74 min in. The build's memory
+      # peak is the Rust stage (gkrust), not the libxul link; configs/linux/mozconfig drops debug
+      # symbols, which kept it out of swap, and mach would run 4 jobs for 16 GB where 3 leave
+      # room. tools/ci/memory-watch.sh logs memory each minute, warns when it runs short, and
       # keeps the OOM killer off the runner agent until the build ends (runbook, "Full builds").
       - name: Build
         run: |
@@ -234,7 +235,7 @@ jobs:
         # PRs run them on an artifact build (e2e.yml, ADR-010), which skips what only a full
         # build has (skip-if = ["artifact"], e.g. browser_vimma_crash_reporter.js).
         env:
-          VIMMA_EXPECT_SAFEBROWSING_KEY: "1" # browser_vimma_safebrowsing.js fails without it
+          VIMMA_EXPECT_SAFEBROWSING_KEY: "1" # browser_vimma_safebrowsing.ts fails without it
         run: |
           set -o pipefail
           npm run mochitest -- tests/browser/ 2>&1 | tee -a "$LOG"
@@ -415,7 +416,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -511,7 +512,7 @@ jobs:
           name: nightly-release
           path: release
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign SHA256SUMS
         run: |

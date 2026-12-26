@@ -1,9 +1,9 @@
-// Columns of text as a terminal lays it out (text/textwidth.mjs): grapheme clusters, the generated
+// Columns of text as a terminal lays it out (text/textwidth.ts): grapheme clusters, the generated
 // East Asian Wide table at every one of its edges, and the zero-width, emoji and flag rules
 // (mutation testing, #1119).
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { clusterWidth, graphemes, textWidth } from "../src/text/textwidth.mjs";
+import { clusterWidth, graphemes, textWidth } from "../src/text/textwidth.ts";
 
 /**
  * The [first, last] pairs of the module's generated WIDE table, read from its source: the array
@@ -11,7 +11,7 @@ import { clusterWidth, graphemes, textWidth } from "../src/text/textwidth.mjs";
  * which wraps the declaration.
  */
 function wideRanges(): [number, number][] {
-  const src = readFileSync(new URL("../src/text/textwidth.mjs", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/text/textwidth.ts", import.meta.url), "utf8");
   const body = /\[\s*(0x1100,[^\]]*)\]/.exec(src)?.[1] ?? "";
   const nums = body.match(/0x[0-9a-f]+/gi)?.map(Number) ?? [];
   const pairs: [number, number][] = [];

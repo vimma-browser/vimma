@@ -1,0 +1,16 @@
+{
+  "description": "A file Vimma's own agent saves: a base name and its content, never a folder (agent-export behaviour 6)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 31,
+    "command": "agent-save",
+    "args": {
+      "name": "prices.csv",
+      "content": [
+        ["item", "price"],
+        ["oat drink", 1.39]
+      ]
+    }
+  }
+}

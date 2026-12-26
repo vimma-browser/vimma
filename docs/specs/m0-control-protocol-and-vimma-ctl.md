@@ -250,6 +250,17 @@ such a result, and nothing otherwise.)
   loads it. It names no page, so a private window keeps it. Added without a version bump, like
   `loading`.
   [tab-sleep](tab-sleep.md), behaviour 15 and decision 18.)
+  (Since changed: a tab that SessionStore restores, a sleeping tab woken by selecting it or the
+  selected tab of a restored window, is `loading` from the start of its restore until its page
+  commits, and then as any page. Firefox marks such a tab busy late or not at all, so `state`
+  reported it loaded while its page was still to come, and a script that waited for that went
+  on too early. A restore stopped before its page committed (a download, a hand-off to another
+  app) stays `loading`, as SessionStore still counts the tab restoring;
+  [#1863](https://github.com/vimma-browser/vimma/issues/1863).)
+  (Since changed: a tab in a temporary container is listed with `temporary: true`, and the
+  field is left out for every other tab. Added without a version bump, like `asleep`; behind
+  `vimma.feature.temporary_containers` until that feature is on.
+  [temporary-containers](temporary-containers.md), behaviour 11 and decision 17.)
 - `panes`: the pane tree once split view exists (M3), `null` before. Its shape is that spec's to
   define; it is added without a version bump because clients ignore what they do not know.
   Since m3-workspaces sub-spec 7: `null` while the window shows one pane, else
@@ -364,6 +375,17 @@ false` in place of `hidden`. `panes` keeps its meaning: the shown split, else th
   line a step writes or what was saved. It is `null` in a private window. Added without a
   version bump; vimma-core's validator checks the word against the list (`SETUP_SCREENS`),
   refuses any other field in `setup`, and refuses the object in a private window.
+  (Since changed: a screen is named only once the page's last draw has been painted, `loading`
+  until then, so a screenshot taken as soon as the state names a screen shows that screen,
+  #2246.)
+- `tutor` (since the tutorial's Delivery 2, for its e2e scenarios): `null` unless the window's
+  selected tab shows about:vimma-tutor ([tutor](tutor.md)), else
+  `{ "done": [n…], "ticked": ["<lesson>.<step>"…] }`: the finished lessons' numbers, ascending,
+  and the steps ticked on that page, as `1.bottom`, from the lesson table. Never the practice
+  field's text or anything typed. It is `null` in a private window, whose page keeps no
+  progress. Added without a version bump; vimma-core's validator checks the numbers and the step
+  ids against the lesson table (`TUTOR_TICKS`), refuses any other field in `tutor`, and refuses
+  the object in a private window.
 
 **`open`.** `url` is an absolute URL whose scheme is `http`, `https`, `file` or `about`; anything
 else (notably `javascript:` and `data:`) is `invalid-args`. At most 65536 characters. `where`
@@ -407,13 +429,21 @@ Spec: [vimma-mcp](vimma-mcp.md) (decisions 2-4), ADR-019. Fixtures:
   (with its `reason`) in place of the welcome. The auth may carry `"code"`: 4 characters of 2-9
   and A-Z without I and O, which `vimma-ctl` prints on stderr and the question shows, so the
   user answers for the client they ran. `vimma-ctl` sends it, and waits up to 310 s for the
-  welcome, only when the discovery file lists `agent`.
+  welcome, only when the discovery file lists `agent`. (Since changed: Vimma also asks while an
+  agent CLI's one-time ticket is live, and the discovery file then carries `"fullAsks": true`, a
+  boolean present only while a new full connection asks; `vimma-ctl` sends the code and waits
+  when the file lists `agent` or says `fullAsks`, and an older Vimma that writes no `fullAsks`
+  keeps the old rule. Fixtures: `discovery-full-asks.valid.json`, `.invalid.json`.)
 - **New error codes.** `role-off` (above) and `denied`: an agent request the user did not allow.
   A `denied` error carries `reason`: `user`, `timeout`, `busy`, `muted`, `changed` or
   `cancelled`; no other error has a `reason`. (Since changed: a `busy` denial for a used-up
   per-connection rate also carries `retryAfter`, the milliseconds until the next call is
   allowed, when the connection's vimma-ctl is at least as new as Vimma, and its message names
-  the limit; see [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md) M20 and M32.)
+  the limit; see [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md) M20 and M32.
+  Since changed too: a connection the user muted with `x` is denied with the reason `ignored`,
+  apart from the minute's `muted`, again only to a vimma-ctl at least as new as Vimma; issue
+  [#1786](https://github.com/vimma-browser/vimma/issues/1786). Fixtures:
+  `response-denied-ignored.valid.json`, `.invalid.json`.)
 - **Agent commands** (role `agent` only; `agent-hello` must come first, and only once):
 
   | Command        | `args`                                                     | `result`                                                                         |
@@ -428,7 +458,8 @@ Spec: [vimma-mcp](vimma-mcp.md) (decisions 2-4), ADR-019. Fixtures:
 
   `name` and `version` are 1 to 64 printable characters and `via` 1 to 32 (no control
   characters, no bidirectional marks or overrides). `tab` is a tab id as `state` gives it
-  (digits). `url` is http or https only, at most 65536 characters. `max_chars` is 1 to 500000,
+  (digits). `url` is http or https only, at most 65536 characters (since changed: 2048 for
+  `agent-open`, vimma-mcp decision 48). `max_chars` is 1 to 500000,
   and the server caps it at `[mcp] max_read_chars`. `text` is the page text between
   `<untrusted-web-content>` and `</untrusted-web-content>` lines; a delimiter inside the page
   text is broken with a zero-width space. `selection` and `language` may be `null`.
@@ -506,7 +537,7 @@ vimma-ctl [--profile DIR] mcp                              # MCP over stdio (vim
 The timeout (default 5 s, at most 3600 s) covers connect, handshake and the response; it is
 capped so the deadline cannot overflow. While the discovery file lists `agent`, the welcome of a
 `full` connection may wait up to 310 s for the user's answer, and then the command gets its own
-timeout. `vimma-ctl mcp` takes no `--timeout` or `--json`: each of its calls waits for the user,
+timeout. (Since changed: also while the file says `"fullAsks": true`.) `vimma-ctl mcp` takes no `--timeout` or `--json`: each of its calls waits for the user,
 and it runs until its stdin closes (exit 0); [vimma-mcp](vimma-mcp.md) describes it.
 
 ### What the server must do

@@ -1,0 +1,13 @@
+{
+  "description": "A seen list's operations matching a few words (recorded-apis behaviour 15)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 35,
+    "command": "agent-api-find",
+    "args": {
+      "service": "shop",
+      "query": "products"
+    }
+  }
+}

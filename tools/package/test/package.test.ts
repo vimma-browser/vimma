@@ -3,7 +3,7 @@ import {
   PKGBUILD_INSTALL_COMMAND as CORE_PKGBUILD_INSTALL_COMMAND,
   installTypeFrom,
   updateSteps,
-} from "../../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../../packages/vimma-core/src/updates/updates.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -50,7 +50,7 @@ import {
   type InstallSource,
 } from "../package.ts";
 import { defined } from "../../test/defined.ts";
-import { tempDir } from "../../test/temp-dir.ts";
+import { isolateTmp, tempDir } from "../../test/temp-dir.ts";
 
 const BRAND_DIR = fileURLToPath(new URL("../../../configs/branding/vimma/", import.meta.url));
 const MAINTAINER = "Test Maintainer <test@example.invalid>";
@@ -227,6 +227,7 @@ describe("version and names", () => {
       sbom: "vimma-0.1.0.cdx.json",
       pkgbuild: "PKGBUILD",
       srcinfo: "SRCINFO",
+      nix: "vimma.nix",
       checksums: "SHA256SUMS",
     });
   });
@@ -1184,6 +1185,54 @@ describe("packageRelease on a fake ./mach package tarball", () => {
   });
 });
 
+// Spec nix-package, decision 3: with the commit the release was built from (release.yml passes it
+// only while NIX_RELEASE_ENABLED is `true`), the release gains vimma.nix, listed in SHA256SUMS.
+describe("packageRelease writes the Nix package when given the release commit", () => {
+  const COMMIT = "c91f413acbf2d69f6fcffbab4b327b5319dcd34d";
+  const run = (extra: { nixCommit?: string; display?: string }) => {
+    const out = tempDir("vimma-out-");
+    packageRelease({
+      tarball: fakeMachTarball(),
+      outDir: out,
+      config: surfer(extra.display ?? "0.1.0", "162.0"),
+      maintainer: MAINTAINER,
+      repo: REPO,
+      brandDir: BRAND_DIR,
+      ...fakeCtl(),
+      buildDeb: false,
+      buildRpm: false,
+      nixCommit: extra.nixCommit,
+    });
+    return out;
+  };
+
+  it("writes vimma.nix for the release tarball and lists it in SHA256SUMS", () => {
+    const out = run({ nixCommit: COMMIT });
+    const nix = readFileSync(join(out, "vimma.nix"), "utf8");
+    const sums = readFileSync(join(out, "SHA256SUMS"), "utf8");
+    expect(sums).toContain(`${sha256(nix)}  vimma.nix\n`);
+    const tarball = /^([0-9a-f]{64}) {2}vimma-0\.1\.0-linux-x86_64\.tar\.xz$/m.exec(sums)?.[1];
+    expect(nix).toContain(
+      `hash = "sha256-${Buffer.from(defined(tarball), "hex").toString("base64")}";`,
+    );
+    expect(nix).toContain(`commit = "${COMMIT}";`);
+    expect(nix).toContain('firefoxVersion = "162.0";');
+    expect(nix).toContain("Exec=/vimma-nix-out/lib/vimma/vimma-open %u");
+    expect(spawnSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: out }).status).toBe(0);
+  });
+
+  it("writes no vimma.nix without the commit", () => {
+    const out = run({});
+    expect(existsSync(join(out, "vimma.nix"))).toBe(false);
+    expect(readFileSync(join(out, "SHA256SUMS"), "utf8")).not.toContain("vimma.nix");
+  });
+
+  it("refuses a commit that is not 40 lower-case hex digits, and a pre-release", () => {
+    expect(() => run({ nixCommit: "main" })).toThrow(/commit/);
+    expect(() => run({ nixCommit: COMMIT, display: "0.1.0-rc.1" })).toThrow(/version/);
+  });
+});
+
 describe("packageRelease includes an SBOM given next to it", () => {
   const bom = {
     bomFormat: "CycloneDX",
@@ -1240,8 +1289,21 @@ describe("packageRelease includes an SBOM given next to it", () => {
 });
 
 describe("packageRelease cleans up after itself", () => {
-  /** The tool's own scratch dirs in the temp dir. */
-  const scratch = () => readdirSync(tmpdir()).filter((n) => n.startsWith("vimma-package-"));
+  /**
+   * Runs `fn` with TMPDIR at a fresh dir of its own and returns what was left in it. The shared
+   * temp dir of the run cannot tell the tool's scratch dir from another test file's, such as
+   * update-workflow.test.ts's vimma-package-check- dirs made in parallel.
+   */
+  const leftBy = (fn: (root: string) => void): string[] => {
+    const finish = isolateTmp(process.env, tmpdir());
+    let left: string[];
+    try {
+      fn(process.env.TMPDIR as string);
+    } finally {
+      left = finish();
+    }
+    return left;
+  };
   const opts = (tarball: string) => ({
     tarball,
     outDir: tempDir("vimma-out-"),
@@ -1255,9 +1317,12 @@ describe("packageRelease cleans up after itself", () => {
   });
 
   it("removes its scratch dir when it made one", () => {
-    const before = scratch();
-    packageRelease(opts(fakeMachTarball()));
-    expect(scratch()).toEqual(before);
+    const options = opts(fakeMachTarball());
+    const left = leftBy((root) => {
+      const { appDir } = packageRelease(options);
+      expect(appDir.startsWith(join(root, "vimma-package-"))).toBe(true);
+    });
+    expect(left).toEqual([]);
   });
 
   // Spec ship-vimma-ctl, behaviour 1: no release goes out without the client.
@@ -1283,9 +1348,9 @@ describe("packageRelease cleans up after itself", () => {
   });
 
   it("removes it when packaging fails too", () => {
-    const before = scratch();
-    expect(() => packageRelease(opts(fakeMachTarball({ name: "Firefox" })))).toThrow();
-    expect(scratch()).toEqual(before);
+    const options = opts(fakeMachTarball({ name: "Firefox" }));
+    const left = leftBy(() => expect(() => packageRelease(options)).toThrow());
+    expect(left).toEqual([]);
   });
 
   it("keeps a workDir it was given", () => {

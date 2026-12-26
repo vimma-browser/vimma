@@ -1,0 +1,17 @@
+{
+  "description": "A list that ends with how many elements are off screen, above and below (agent-browser-parity behaviour 8)",
+  "kind": "response",
+  "command": "agent-elements",
+  "message": {
+    "type": "response",
+    "id": 11,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/news",
+      "title": "News · Example",
+      "elements": "<untrusted-web-content>\n{\"label\":\"a\",\"kind\":\"link\",\"text\":\"Next page\"}\n</untrusted-web-content>",
+      "dropped": 0,
+      "offscreen": { "above": 12, "below": 48 }
+    }
+  }
+}

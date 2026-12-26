@@ -90,6 +90,9 @@ statusSegments({
 fitStatus(segments, width) → Segment[]          renderStatusBar(input, width) → Segment[]
 ```
 
+(Since changed: `renderStatusBar` was removed. The status bar calls `statusSegments` and
+`fitStatus` itself, because it fits the segments to its width less its badges; issue #2402.)
+
 | id          | side  | text                                                      | fg / bg tokens                                                                                          | priority | shrinks to    |
 | ----------- | ----- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------- | ------------- |
 | `mode`      | left  | `NORMAL` (mode upper-cased)                               | `--vimma-mode-<mode>-fg` / `--vimma-mode-<mode>`                                                        | 0        | never dropped |
@@ -361,6 +364,8 @@ UI, timers and the state file. For the host:
   hide the strip on any other result. Use the same `runnable` set for `bindingTable`.
 - Recompute `renderStatusBar(input, columns)` on mode, pending, tab, location, progress,
   workspace and config changes; `columns` = bar width ÷ the font's character width.
+  (Since changed: through `statusSegments` and `fitStatus`; `renderStatusBar` was removed,
+  issue #2402.)
 - The picker takes keys before the dispatcher while it is open (it is not a dispatcher mode, so
   no `MODES` change and no ADR); map `effect.select` to `selectTab(workspaces, tabId)`.
 - Rename: prompt prefilled with `displayLabel(tab)`; on `Enter`, `setTabLabel`; prune on close.

@@ -1,0 +1,15 @@
+{
+  "description": "A result that says the service is both widened and tried",
+  "kind": "response",
+  "command": "agent-api-propose",
+  "message": {
+    "type": "response",
+    "id": 27,
+    "ok": true,
+    "result": {
+      "widened": "petstore",
+      "tried": "petstore",
+      "operations": 21
+    }
+  }
+}

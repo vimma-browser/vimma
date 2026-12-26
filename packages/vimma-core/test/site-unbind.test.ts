@@ -1,13 +1,13 @@
 // Keys a site keeps: [sites."<host>"] unbind (docs/specs/site-unbind.md).
 import { beforeAll, describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { formatKey, parseKey } from "../src/keys/keys.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { formatKey, parseKey } from "../src/keys/keys.ts";
 
-import type { TrieNode } from "../src/keys/keymap.mjs";
-import type { Mode, Context } from "../src/keys/modes.mjs";
+import type { TrieNode } from "../src/keys/keymap.ts";
+import type { Mode, Context } from "../src/keys/modes.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
@@ -171,6 +171,32 @@ describe("the dispatcher on a site", () => {
     // The g was pressed elsewhere: on the site the t is the page's.
     expect(d.dispatch("normal", parseKey("t"), "page", site).kind).toBe("pass");
     expect(d.pending()).toEqual([]);
+  });
+
+  // No default binding starts with a digit, so removing one from the trie alone left it a count.
+  test("an unbound digit reaches the page instead of starting a count", () => {
+    const keymap = keymapOf(cfg('[sites."example.com"]', 'unbind = ["1", "0"]'));
+    const d = createDispatcher(keymap);
+    const site = keymap.site("example.com");
+    expect(d.dispatch("normal", parseKey("1"), "page", site).kind).toBe("pass");
+    expect(d.pending()).toEqual([]);
+    expect(d.dispatch("normal", parseKey("j"), "page", site)).toEqual({
+      kind: "action",
+      action: { id: "scroll.down" },
+    });
+    // A digit the site keeps is still a count there, and an unbound one does not join it.
+    expect(d.dispatch("normal", parseKey("2"), "page", site).kind).toBe("pending");
+    expect(d.dispatch("normal", parseKey("0"), "page", site).kind).toBe("cancel");
+    expect(d.pending()).toEqual([]);
+    // Elsewhere, and in Vimma's own modes on the site, the digit is still a count.
+    expect(d.dispatch("normal", parseKey("1"), "page", null).kind).toBe("pending");
+    expect(d.dispatch("normal", parseKey("j"), "page", null)).toEqual({
+      kind: "action",
+      action: { id: "scroll.down", count: 1 },
+    });
+    expect(d.dispatch("visual", parseKey("1"), "page", site).kind).toBe("pending");
+    d.reset();
+    expect(d.dispatch("normal", parseKey("1"), "pdf", site).kind).toBe("pending");
   });
 });
 

@@ -1,39 +1,61 @@
 ### macOS mochitests (`e2e.yml`, spec macos-build)
 
 The job `mochitest-macos` runs the front-end tests on hosted Apple Silicon Macs (`macos-15`), as
-sub-PR 1 of [macos-build](../specs/macos-build.md) describes, in two shards that run in parallel
-on runners of their own: `mochitest (artifact build, macOS, shard 1/2)` and `shard 2/2`. Each
-shard's steps: `npm ci`; the whole Vitest suite (`npm test`); GNU tar and `gpgv` from Homebrew when
-the image lacks them; `tools/upstream/firefox-source.sh`; `npm run import`;
-`node tools/artifact-build/artifact-build.ts`, which fetches Mozilla's `macosx64-aarch64-opt`
-build of the same release; and `npm run mochitest -- --artifact --shard=N/2`, headless, with one
+sub-PR 1 of [macos-build](../specs/macos-build.md) describes, in three shards that run in
+parallel on runners of their own: `mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3`.
+Each shard's steps: `npm ci`; in shard 1 only, the whole Vitest suite (`npm test`); GNU tar and
+`gpgv` from Homebrew when the image lacks them; `tools/upstream/firefox-source.sh`;
+`npm run import`; `node tools/artifact-build/artifact-build.ts`, which fetches Mozilla's
+`macosx64-aarch64-opt` build of the same release; and `npm run mochitest -- --artifact --shard=N/3`, headless, with one
 pref set (below). `df -k .` records the free disk before the download, after the unpack and after
 the tests, because GitHub documents only 14 GB for hosted Macs. On a failure a shard uploads
-`mochitest-macos-logs-1` or `mochitest-macos-logs-2` (its TBPL log and the objdir's `config.log`,
-kept 7 days). `fail-fast` is off, so one shard's failure does not cancel the other.
+`mochitest-macos-logs-N` for its number N (its TBPL log and the objdir's `config.log`, kept 7
+days). `fail-fast` is off, so one shard's failure does not cancel the others.
 
-**Why two shards** ([#1569](https://github.com/vimma-browser/vimma/issues/1569)). As one job,
+**Why shards** ([#1569](https://github.com/vimma-browser/vimma/issues/1569)). As one job,
 green runs took 35 to 44 minutes in November 2026, 33 of them in the mochitests. The hosted Mac is
 a shared virtual machine with 3 vCPU and 7 GB, and its speed varies by 1.3 to 1.5 times between
 runs, so one long job left every test close to its limits, and most macOS-only flakes that month
 were timing failures on the slow runs. Larger macOS runners are billed and are not used.
 
+**Why three** ([#2005](https://github.com/vimma-browser/vimma/issues/2005)). Two shards were
+enough at first, and the suite then grew by about 0.85 minutes of mochitests a day per shard: in
+the 331 green shard jobs of 1 to 4 December 2026 a shard took 30.1 minutes (median; p95 34.7, max
+36.8), 22 of them in the mochitests, and jobs on slow runners were cancelled at the 37-minute
+limit with tests still running. The two shards were within 1 % of each other, so a better split
+could not help. Each shard also ran the same Vitest suite, about 3 minutes; it now runs in shard
+1 only. Three shards of about 14 minutes of tests each, plus about 5 minutes of setup and the
+artifact build (and Vitest in shard 1), use about as many macOS minutes per run as the two did.
+The hosted Macs are also the scarce runner here (a shard waited up to 97 minutes for one in the
+same days), which is why the count stays as low as the time limit allows. When the shards
+approach their limit again, the next step is a fourth entry in the matrix and `--shard=N/4`; the
+split needs no other change. The Linux mochitests use the same split in three shards too
+([ci-pr-mochitests.md](ci-pr-mochitests.md), "The Linux jobs"); keep the two counts equal, so a
+shard holds the same files on both.
+
 **How the files are split.** `--shard=N/M` (`tools/mochitest-shards.ts`) takes the test files of
 `tests/browser/browser.toml` and assigns them, longest first, each to the shard with the least
-time so far, using `tools/mochitest-times.json`: each file's median seconds over six green macOS
-runs (November 2026). A file the table does not name, such as a new test, counts as the median
-file, so it lands in a shard without an edit to the table. The split depends only on the manifest
-and the table, and each shard keeps the manifest's order. With the November table both shards
-hold 985 s of tests; mochitest's own `--total-chunks 2`, which cuts the manifest into halves of
-equal file counts, left them 13 % apart. When the shards drift apart by more than a few minutes,
-refresh the table from the `TEST_START` lines of recent green job logs (`gh run view --log`).
+time so far, using `tools/mochitest-times.json`: each file's median seconds over 24 green macOS
+shard jobs of 3 and 4 December 2026 (a file the job skips counts 0). A file the table does not
+name, such as a new test, counts as the median file, so it lands in a shard without an edit to
+the table. The split depends only on the manifest and the table. mach runs a shard's files in
+the alphabetical order of their paths, not the manifest's order that a run of the whole
+directory follows, so a file can run after files that never precede it in a full run: a file that
+assumes nothing earlier left a row in the window fails only in some shard (`vimma-request-view`
+in `browser_vimma_statusbar.ts`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
+With that table the three shards hold 856 to 857 s of tests each; mochitest's own
+`--total-chunks`, which cuts the manifest into runs of equal file counts, left two halves 13 %
+apart in November. When the shards drift apart by more than a few minutes, or the table
+misses many files (a unit test fails at a tenth of the manifest), refresh the table from the
+`TEST_START` and `TEST_END` lines of recent green job logs
+(`gh api repos/vimma-browser/vimma/actions/jobs/<id>/logs`).
 
-**Time limit.** A shard took 23.6 to 27.2 minutes in three runs in November 2026 (median 24.5;
-about 16.4 of them in the mochitests, the rest setup, Vitest and the artifact build), against 40
-to 44 minutes for the single job, so `timeout-minutes` is 37, about 1.5 times a shard, as for the
-macOS build
+**Time limit.** `timeout-minutes` is 37, about 1.5 times a shard, as for the macOS build
 ([#1546](https://github.com/vimma-browser/vimma/issues/1546)): the growing suite does not hit the
-limit, and a hung run still fails with its own log.
+limit, and a hung run still fails with its own log. When it was set, a shard of two took 23.6 to
+27.2 minutes in three runs in November 2026 (median 24.5; about 16.4 of them in the mochitests),
+against 40 to 44 minutes for the single job. With three shards, shard 1 (with Vitest) is expected
+at about 24 minutes and the others at about 21.
 
 **Per-file time limit** ([#1570](https://github.com/vimma-browser/vimma/issues/1570)). The
 shards pass `--setpref=testing.browserTestHarness.timeout=68`, so a test file's limit is 68 s
@@ -66,9 +88,9 @@ runner and not the file: `requestLongerTimeout` would raise the limit on Linux a
 the same files have the headroom (their Linux medians in the table), and a new file would meet the same runner without one. Mozilla's
 harness does the same for its slower builds (90 s for debug and ASan, 120 s for TSan). The Linux
 job keeps 45 s, so a file that grows towards the limit still fails there first, and gets split.
-The one file that ran past 45 s, `browser_vimma_workspace_desync.js`, was split instead
+The one file that ran past 45 s, `browser_vimma_workspace_desync.ts`, was split instead
 ([#1566](https://github.com/vimma-browser/vimma/issues/1566)): its three cases that close the
-last window took half its time, and they are now `browser_vimma_workspace_desync_last_window.js`.
+last window took half its time, and they are now `browser_vimma_workspace_desync_last_window.ts`.
 The harness reads the pref (`testing.browserTestHarness.timeout`) directly; mach's `--timeout`
 would set it too, but also cuts the no-output limit of the whole run to that value plus 30 s,
 which a file with `requestLongerTimeout(6)` can need. Re-measure from the `TEST_START` and
@@ -79,7 +101,7 @@ It runs on every pull request except one the browser jobs skip ("Pull requests t
 skip"), gated by the same `changes` job as the Linux job, and on a manual run without a `firefox-version`. It does not run when `upstream.yml` or
 `upstream-beta.yml` call `e2e.yml` with a version, because a macOS failure must never block a
 Linux release (spec macos-build, decision 13). It does not build `vimma-ctl`, so
-`browser_vimma_control.js` skips there; vimma-ctl's own macOS tests run in `ci.yml` (`vimma-ctl
+`browser_vimma_control.ts` skips there; vimma-ctl's own macOS tests run in `ci.yml` (`vimma-ctl
 on macOS`). The e2e smoke scenarios run on macOS in the smoke jobs of `macos.yml` and
 `release.yml` instead ("macOS build" below), against the built `.dmg`.
 
@@ -102,9 +124,9 @@ ran out. An A/B run of the same commit had 15 failures with the default and 1 wi
 Two changes follow from it:
 
 - Agent commands raise the content process of the tab they work on to foreground priority while
-  they run (`raisePriority` in `ctl/agent-waits.mjs`, through `nsIRemoteTab.priorityHint`, as the
+  they run (`raisePriority` in `ctl/agent-waits.mts`, through `nsIRemoteTab.priorityHint`, as the
   tab switcher does for a tab about to be shown), so an agent on a real Mac is not slowed by
-  this either. `browser_vimma_mcp_agent.js` checks it on every platform.
+  this either. `browser_vimma_mcp_agent.ts` checks it on every platform.
 - The job runs the mochitests with
   `--setpref=threads.lower_mainthread_priority_in_background.enabled=false`, because a test's own
   loads and page scripts in hidden tabs measure the runner's scheduler rather than Vimma.
@@ -120,13 +142,13 @@ what a test waits for:
 - A page-first key (`ctrl+l`) pressed into a tab whose content process is still starting was
   lost: Firefox sends a page that is not ready for input no key and dispatches the keypress at
   the `<browser>` again, and Vimma waited for a reply that never came. Vimma now runs the key
-  from that second keypress (`browser_vimma_browser_keys.js`,
+  from that second keypress (`browser_vimma_browser_keys.ts`,
   `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting`; it was the tabstrip file's
-  first `ctrl+l`, right after `browser_vimma_tab_search.js` started new processes).
+  first `ctrl+l`, right after `browser_vimma_tab_search.ts` started new processes).
 - A Hyprland request timed out when the main thread was held past its 500 ms (a window opening)
   with the reply already queued behind the timer. The 500 ms now count in steps of at most
-  50 ms, so time the main thread was held does not use them up (`HyprIpc.sys.mjs`;
-  `browser_vimma_private_swap.js`, `a_reply_held_up_by_a_busy_main_thread_still_counts`).
+  50 ms, so time the main thread was held does not use them up (`HyprIpc.sys.mts`;
+  `browser_vimma_private_swap.ts`, `a_reply_held_up_by_a_busy_main_thread_still_counts`).
 - The toolbar's overflow menu was compared after a fixed 300 ms while CustomizableUI was still
   moving buttons, one layout flush per button. The test now waits for
   `overflowable.isHandlingOverflow()` to end, as Firefox's own tests do.
@@ -134,20 +156,37 @@ what a test waits for:
   `about:blank`, and its page then replaces that document with a new window global, after the
   tab shows in the side panel and while `webProgress` reports no load. SpecialPowers'
   `EnsureFocus`, sent to the first document, failed with "Actor 'SpecialPowers' destroyed".
-  `browser_vimma_tabline.js` now waits until each tab it opens has its page's document
+  `browser_vimma_tabline.ts` now waits until each tab it opens has its page's document
   ([#1350](https://github.com/vimma-browser/vimma/issues/1350)).
 - A wait for a reload ended on the document the reload was about to replace. pdf.js sends
   `textlayerrendered` once for each page it draws, page 2 a few milliseconds after page 1; a wait
   for that event, set for the next reload before the previous load had drawn page 2, took page 2's
   event, and the focus wait that followed failed with "Actor 'SpecialPowers' destroyed" when the reload replaced the
-  document. `browser_vimma_pdf_keys.js` now waits until the window global is replaced and the new
+  document. `browser_vimma_pdf_keys.ts` now waits until the window global is replaced and the new
   document has drawn a text layer ([#1511](https://github.com/vimma-browser/vimma/issues/1511)).
 - The harness lists repeating timers once as the run starts, and a repeating timer is out of
   that list while it fires: ConfigHost's poll firing at that moment was reported as left by the
-  first file (`browser_vimma_a11y.js`). The poll is now a one-shot timer set again at each tick.
+  first file (`browser_vimma_a11y.ts`). The poll is now a one-shot timer set again at each tick.
+- A tab switch takes 300 to 400 ms here, and tests acted on the tab before it was shown. A page
+  that is not active yet has `navigator.credentials.create` turned down with `NotAllowedError`
+  at once, so the security key prompt never came (`browser_vimma_webauthn_prompts.ts`); a click
+  into an add-on's frame reached nothing (`browser_vimma_extension_frames.ts`,
+  `browser_vimma_login_guard.ts`); and a scroll followed by `f` was checked before the page had
+  drawn it (`browser_vimma_hints_scroll.ts`). `focusContent` and `clickInFrame` now wait for the
+  selected tab with `tabShown` in `head.ts`, and `VIMMA_SLOW_TAB_SWITCH` reproduces such a switch
+  on Linux ("Testing" in [testing.md](testing.md)).
+- Live grep's picker closes as Enter's jump begins; the jump then waits for its tab switch and
+  its frame, and ends the other frames. A step pressed after the picker closed could see those
+  ends during its own jump (`browser_vimma_live_grep.ts`). The tests now wait until the jump is
+  done.
+- pdf.js draws a page's text layer and its links (the annotation layer) side by side, the links
+  after a second request to its worker. A wait for the text layer ended before the links were
+  drawn, and `f` labelled only the toolbar (`browser_vimma_pdf_marks.ts`). Its load now waits for
+  both layers, as Mozilla's own pdf.js tests do.
 
 A new flake on this job is looked for in the same places first: an event or reply that a busy
-main thread delays, and a fixed wait that a test should replace with the condition it waits for.
+main thread delays, a tab switch the test did not wait for, and a fixed wait that a test should
+replace with the condition it waits for.
 
 When it fails:
 

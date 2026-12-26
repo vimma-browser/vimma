@@ -1,0 +1,18 @@
+{
+  "description": "A stop gives the operations seen and the requests left out, and why it had ended already (recorded-apis behaviour 52)",
+  "kind": "response",
+  "command": "agent-api-record",
+  "message": {
+    "type": "response",
+    "id": 41,
+    "ok": true,
+    "result": {
+      "recording": "shop",
+      "site": "shop.example",
+      "state": "stopped",
+      "operations": 9,
+      "excluded": 3,
+      "reason": "time"
+    }
+  }
+}

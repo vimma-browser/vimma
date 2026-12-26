@@ -15,12 +15,20 @@ on:
       - configs/branding/vimma/**
       - src/browser/branding/vimma/**
       - .github/workflows/macos.yml
+      - tools/package/fetch-macos-sdk.sh
       - tools/package/fetch-rcodesign.sh
       - tools/package/macos-app-check.sh
       - tools/package/macos-dmg-check.sh
       - tools/package/macos-dmg.sh
       - tools/package/macos-icons.ts
       - tools/package/render-icon.swift
+      - src/toolkit/xre/MacApplicationDelegate-mm.patch
+      - tools/e2e/e2e.ts
+      - tools/e2e/macos-app-routes.ts
+      - tools/package/test/link-opener.swift
+      - tools/package/vimma-open.sh
+      - tools/package/macos-vimma.sh
+      - tools/package/test/process-stub.c
 
 permissions: {}
 
@@ -31,9 +39,10 @@ concurrency:
 jobs:
   # As release.yml's build job (spec build-supply-chain, B1, B2 and B5): a standard hosted runner,
   # Firefox source that firefox-source.sh verifies and extracts here, nothing restored from the
-  # Actions cache, a fresh objdir and an empty compiler cache.
+  # Actions cache but Apple's SDK package, checked by its pinned SHA-512 (B28), a fresh objdir
+  # and an empty compiler cache.
   build:
-    if: github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && (github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma') }}
     runs-on: ubuntu-24.04
     # About 1.5 times the measured job, 133 min (docs/runbook/ci-macos-build.md, "macOS build"), well under
     # GitHub's 6 hours, so a hung build fails here with its own log.
@@ -50,7 +59,7 @@ jobs:
           persist-credentials: false
 
       # No `cache` input: a build restores nothing from the Actions cache (B2).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -97,6 +106,43 @@ jobs:
       - name: Firefox source (surfer.json), verified and freshly extracted
         run: tools/upstream/firefox-source.sh
 
+      # Firefox's bootstrap fetches the SDK in one try, and Apple withdraws the packages it pins
+      # (#2511). The script fetches the package by the URL and SHA-512 in the verified source, or
+      # by its own pin of Apple's current package while Firefox pins the withdrawn one; configure
+      # then takes it from MACOS_SDK_DIR (B28). A run on main keeps the package it fetched in the
+      # Actions cache under a key naming the SDK version and the pinned SHA-512, and later runs
+      # restore it. The cache is only a transport: fetch-macos-sdk.sh uses a restored file only
+      # when its SHA-512 is the pinned one, and fetches from Apple otherwise. Restore and save are
+      # the action's separate halves, so the save runs only on main (no pull request writes the
+      # entry; the job never runs on a tag), only after a miss and only after the check.
+      - name: macOS SDK cache key (its version and pinned SHA-512)
+        id: sdk-key
+        run: |
+          key=$(tools/package/fetch-macos-sdk.sh --cache-key engine)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: macOS SDK package from the Actions cache (checked in the next step)
+        id: sdk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/macos-sdk-cache/sdk.pkg
+          key: ${{ steps.sdk-key.outputs.key }}
+
+      - name: macOS SDK (the pinned package, from the cache or Apple)
+        timeout-minutes: 30
+        env:
+          FETCH_MACOS_SDK_CACHE: ${{ runner.temp }}/macos-sdk-cache
+        run: |
+          tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"
+          echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
+
+      - name: Save the checked macOS SDK package to the Actions cache (main only)
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.sdk-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/macos-sdk-cache/sdk.pkg
+          key: ${{ steps.sdk-key.outputs.key }}
+
       - name: Import patches and our sources
         run: npm run import
 
@@ -107,13 +153,17 @@ jobs:
 
       # SURFER_PLATFORM picks configs/macos/mozconfig (--target=aarch64-apple-darwin) and names the
       # bundle Vimma.app. As release.yml: mach must not see engine/'s empty repository, or
-      # --enable-bootstrap finds none of Mozilla's toolchains.
+      # --enable-bootstrap finds none of Mozilla's toolchains. 3 jobs and the memory watch, as the
+      # Linux builds (#1572; docs/runbook/ci-full-builds.md, "Full builds").
       - name: Build
         env:
           SURFER_PLATFORM: darwin
         run: |
           rm -rf engine/.git
-          npx --no -- surfer build
+          tools/ci/memory-watch.sh &
+          watch=$!
+          trap 'kill "$watch" 2>/dev/null || true; wait "$watch" || true' EXIT
+          npx --no -- surfer build --jobs 3
 
       - name: rcodesign (pinned)
         run: tools/package/fetch-rcodesign.sh "$RUNNER_TEMP/rcodesign"
@@ -161,7 +211,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -193,6 +243,21 @@ jobs:
           version=$("$APP/Contents/MacOS/vimma" --version)
           expected=$(node tools/release/version-line.ts)
           [ "$version" = "$expected" ] || { echo "::error::--version is '$version', want '$expected'"; exit 1; }
+
+      # #2461: the cask puts `vimma` on the PATH as a link to the bundle's wrapper, which answers
+      # as the binary does. A link to the binary itself is run too, for the log: Firefox's
+      # launcher, started through it, finds no XPCOM, which is why the wrapper exists.
+      - name: The version line through a link on the PATH
+        run: |
+          bin=$(mktemp -d)
+          ln -s "$APP/Contents/MacOS/vimma" "$bin/vimma-binary"
+          echo "A link to the binary:"
+          "$bin/vimma-binary" --version || echo "(exit $?)"
+          ln -s "$APP/Contents/Resources/bin/vimma" "$bin/vimma"
+          direct=$("$APP/Contents/MacOS/vimma" --version)
+          linked=$("$bin/vimma" --version)
+          echo "A link to the wrapper: $linked"
+          [ "$linked" = "$direct" ] || { echo "::error::vimma --version through a link is '$linked', want '$direct'"; exit 1; }
 
       # The first start creates the profile; the screenshot proves a content process renders a
       # page. A watchdog, as macOS has no `timeout`.
@@ -231,6 +296,16 @@ jobs:
               --vimma-ctl tools/vimma-ctl/target/release/vimma-ctl --filter "$scenario"
           done
 
+      # Spec app-routes, sub-PR 3: a helper app opens links with Vimma through NSWorkspace, as
+      # Slack or Ghostty do, and MacApplicationDelegate-mm.patch names it for [[routes]] app
+      # rules, with Vimma running and from a cold start; a VIMMA_FROM inherited through `open`
+      # names nothing (R7). Sub-PR 4: the bundle's vimma-open, under stub processes named after a
+      # terminal and its shell, names them, running and cold. With windows: a headless start
+      # receives no Apple Events.
+      - name: Links from other apps name the app
+        timeout-minutes: 10
+        run: node tools/e2e/macos-app-routes.ts --app "$APP"
+
       - name: Upload the rendered icon and the screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -247,7 +322,7 @@ jobs:
   # is pinned because its actool writes the catalog. The generated files and their rendering are
   # uploaded, so a change to the artwork is committed from here.
   icons:
-    if: github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && (github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma') }}
     runs-on: macos-26
     timeout-minutes: 15
     permissions:
@@ -259,7 +334,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 

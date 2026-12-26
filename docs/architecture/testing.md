@@ -16,7 +16,7 @@ to test pull requests on artifact builds is [ADR-010](../adr/010-pr-artifact-bui
 sequenceDiagram
   participant Dev as Contributor
   participant CI as ci.yml, check job
-  participant E2E as e2e.yml, mochitest job
+  participant E2E as e2e.yml, Linux jobs
   participant Scan as semgrep, CodeQL, key guard
   participant Main as main
   participant Sched as nightly, fuzz, sites, mutation
@@ -24,7 +24,7 @@ sequenceDiagram
   Dev->>CI: push the pull request
   CI->>CI: lint, typecheck, Vitest with coverage, bench, cargo, licences, commitlint
   Dev->>E2E: the same push
-  E2E->>E2E: artifact build, mochitests, e2e, site snapshots, agent bench
+  E2E->>E2E: artifact build; three mochitest shards; e2e, site snapshots, agent bench
   Dev->>Scan: the same push
   CI-->>Main: required: lint, typecheck, test, commitlint, licences
   E2E-->>Main: required: mochitest (artifact build)
@@ -43,11 +43,12 @@ requires these checks: `lint, typecheck, test, commitlint, licences` (the `check
 needs: the ruleset also blocks one while CodeQL reports a security alert of high severity or more,
 or another alert at error level, and while a review thread is unresolved. A docs-only pull request
 (`tools/ci/docs-only.mjs`, as the base branch has it) skips the steps Markdown cannot affect and the
-mochitest job, and each still reports success. The same classifier skips the mochitest job for a
+mochitest jobs, and each still reports success. The same classifier skips the mochitest jobs for a
 pull request whose every path is one the browser jobs never read (an allowlist of workflows,
 tooling and configs), and vimma-ctl's cargo steps when none of its inputs changed. The `opened` and `synchronize` events of a draft skip
-the three slow required checks, the mochitest job with the e2e scenarios, the Semgrep scan and both
-CodeQL analyses, until the pull request is marked ready. The details are in docs/runbook/,
+the slow suites, the Linux mochitest shards with the e2e job, the Semgrep scan and both CodeQL
+analyses, until the pull request is marked ready; `mochitest (artifact build)` then reports a
+failure, the others success. The details are in docs/runbook/,
 "Docs-only pull requests", "Draft pull requests" and "Once per tree".
 
 ## 1. Unit tests: Vitest
@@ -131,21 +132,23 @@ baseline".
 **What it proves.** The browser code in a real Firefox: key capture and dispatch, every runner,
 the actors in real pages, the UI, workspaces and panes over real tabs, the control socket and the
 agent gate, theme and config loading. The files are `tests/browser/browser_vimma_*.js` with their
-`file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.js`
+`file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.ts`
 also checks key-to-paint times against budgets set from CI runs.
 
-**Where.** The required `mochitest (artifact build)` job of `e2e.yml`, on a hosted Linux runner.
-It downloads Firefox's source for `surfer.json`'s release and checks it
+**Where.** Three jobs of `e2e.yml` on hosted Linux runners, `mochitest (artifact build, Linux,
+shard 1/3)` to `shard 3/3`, which the required check `mochitest (artifact build)` needs. Each
+downloads Firefox's source for `surfer.json`'s release and checks it
 (`tools/upstream/firefox-source.sh`), runs `npm run import`, makes the artifact build
 (`tools/artifact-build/artifact-build.ts`: Vimma's front end over Mozilla's compiled binaries
-for the same release), and runs `npm run mochitest -- --artifact tests/browser/` with
-`VIMMA_REQUIRE_CTL=1`, so the vimma-ctl task fails rather than skips. Files that test
+for the same release), and runs its third of the suite,
+`npm run mochitest -- --artifact --shard=N/3`, with `VIMMA_REQUIRE_CTL=1`, so the vimma-ctl task
+fails rather than skips. Files that test
 compiled-in parts are marked `skip-if = ["artifact"]` in `browser.toml` (at present the crash
 reporter, the `--version` line and the updater); `nightly.yml` runs the whole suite on a full
-build. The separate job `mochitest-macos` only reports: on two hosted Macs at once, as
-`mochitest (artifact build, macOS, shard 1/2)` and `shard 2/2`, it runs `npm test` and half of
-the same suite each (`--shard=N/2`, split by file on measured times), without `vimma-ctl` (so
-`browser_vimma_control.js` skips), and it has no draft skip.
+build. The separate job `mochitest-macos` only reports: on three hosted Macs at once, as
+`mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3`, it runs a third of the same suite
+each (`--shard=N/3`, split by file on measured times) and `npm test` in shard 1, without
+`vimma-ctl` (so `browser_vimma_control.ts` skips), and it has no draft skip.
 
 **Locally.** In a worktree, `npm run lane:setup` once (a copy of the primary checkout's engine,
 docs/runbook/parallel-browser-lanes.md, "Parallel browser lanes"), then
@@ -157,29 +160,33 @@ a page").
 that runs about 15 s on a quiet runner can pass that on a loaded machine, so heavy pages get
 files of their own: each `about:preferences` tab builds its pane on the parent's main thread,
 which takes seconds under load, so the Settings tests are in
-`browser_vimma_firefox_settings_trim.js` and `browser_vimma_firefox_settings_hidden.js`, and a
+`browser_vimma_firefox_settings_trim.ts` and `browser_vimma_firefox_settings_hidden.ts`, and a
 test opens each pane once (#992). `requestLongerTimeout(N)` is the last resort, with its reason
 in a comment; both files take `2` for their Settings tabs.
 
 **Hidden surfaces.** A test that Vimma hides one of Firefox's surfaces shows that Vimma's rule is
 what hides it: a bare `display: none` check passes whatever Vimma's rules say once Firefox hides
 the element itself (`hidden`, a group's `data-hidden-by-setting-group`, a pane not shown).
-`browser_vimma_firefox_settings_hidden.js` takes `firefox-pages.css` off the page, waits for
+`browser_vimma_firefox_settings_hidden.ts` takes `firefox-pages.css` off the page, waits for
 Firefox to show the surface, then asserts `display: none` with the sheet back (#997);
-`browser_vimma_settings_managed.js` checks only an element with nothing on it or above it that
+`browser_vimma_settings_managed.ts` checks only an element with nothing on it or above it that
 Firefox hides.
 
 **Type checking.** `npm run typecheck` checks the mochitests and their helpers too, without a
 browser: `tests/tsconfig.json` with the harness's globals declared in `types/mochitest/`
 (`harness.d.ts` for `add_task`, `Assert`, `BrowserTestUtils`, `SpecialPowers` and the rest,
 `firefox.d.ts` for the Firefox members only tests use, `vimma.d.ts` for Vimma's types a test
-names, and `head.d.ts`, which `npm run gen-mochitest-head` generates from the `head*.js` files),
+names, and `head.d.ts`, which `npm run gen-mochitest-head` generates from the head files),
 and `types/vimma-modules.d.ts`, which `npm run gen-vimma-modules` generates from `jar.mn` and
-vimma-core's layout.
+vimma-core's layout. The head files themselves are checked in `tests/tsconfig.head.json`, with
+the same options except `noUnusedLocals`, which is off: tsc checks each file as a module, so a
+head file's helpers, which only the tests use, would read as unused. eslint's `no-unused-vars`
+checks those against each head file's `/* exported */` list.
 Every file in the program, a new one included, must be free of type errors. The `.sjs` handlers
 that httpd.js runs to serve test pages are checked by `tools/sjs-typecheck.ts`: tsc reads no
 `.sjs` file, so it checks byte-for-byte `.js` copies in a temporary folder with
-`tests/tsconfig.json`'s options and reports each error at the `.sjs` file's own line. That
+`tests/tsconfig.json`'s options except `noUnusedLocals`, which is off (httpd.js calls a handler's
+`handleRequest` by name), and reports each error at the `.sjs` file's own line. That
 program has Firefox's declarations and the sandbox's globals (`getState`, `setSharedState` and
 the rest, in `types/sjs/`), not the harness's. It also has the DOM lib, so a DOM global the
 sandbox lacks (`setTimeout`, `document`) is not caught; a handler that waits uses `nsITimer`.
@@ -196,9 +203,9 @@ the tests read of it: `types/firefox-modules.d.ts` for a module the product impo
 gives `unknown`, as in the product's check, and `tools/test/vimma-modules.test.ts` fails on a
 literal one. A head file's own imports reach the tests through `head.d.ts`, whose generator
 emits a destructured `importESModule` as `any`; a head file that
-shares a Vimma module with its tests types it by name instead (`/** @type
-{VimmaModules["<url>"]["<export>"]} */ const X = ChromeUtils.importESModule("<url>").X;`, as
-`head_vimma_grep.js` does), and `head.d.ts` keeps that type. The declarations themselves are
+shares a Vimma module with its tests types it by name instead
+(`const X: VimmaModules["<url>"]["<export>"] = ChromeUtils.importESModule("<url>").X;`, as
+`head_vimma_grep.ts` does), and `head.d.ts` keeps that type. The declarations themselves are
 checked too:
 `tests/tsconfig.json` turns off the root's `skipLibCheck`, because an error in a
 `types/mochitest/*.d.ts` file (a wrong import path, a member read off a type that may be null) would
@@ -216,14 +223,15 @@ or `RefusedUpdate`, which says what it assumes.
 what a scenario says, driven only from outside through the control socket, and that the screens
 it photographs match their baselines.
 
-**Where.** In the same `e2e.yml` job: first the harness's own tests (`npx vitest run
-tools/e2e/`, with a real Xvfb and vimma-ctl), and after the mochitests the scenarios,
-`npm run e2e -- --artifact`. `tools/e2e/e2e.ts` runs each JSON scenario in
+**Where.** In the job `e2e scenarios (artifact build, Linux)` of `e2e.yml`, beside the mochitest
+shards and with the same setup, which the required check `mochitest (artifact build)` also needs:
+first the harness's own tests (`npx vitest run tools/e2e/`, with a real Xvfb and vimma-ctl), then
+the scenarios, `npm run e2e -- --artifact`. `tools/e2e/e2e.ts` runs each JSON scenario in
 `tests/e2e/scenarios/` in its own temporary profile and browser under its own Xvfb, sends keys
 and reads state with vimma-ctl, and can restart the browser on the same profile, or kill it as a
 crash would. A screenshot is compared with `tests/e2e/baselines/<name>.png` (`screenshot.ts`): a
 pixel differs when a channel is more than 2 off, and more than 0.5 % of differing pixels fails.
-A scenario marked pending is reported as a notice and passes nothing; the suite has a 5-minute
+A scenario marked pending is reported as a notice and passes nothing; the suite has a 7.5-minute
 budget; `--update-baselines` is refused when `CI` is set, so a baseline changes only in a
 reviewed commit that says why.
 
@@ -301,7 +309,7 @@ ARCHITECTURE.md.
   screenshots, in the smoke jobs of `macos.yml` and `release.yml`.
 - **Window managers and desktops.** The e2e browser runs on X11 under Xvfb at one size and one pixel
   ratio, so Wayland and HiDPI screens are not exercised there. Hyprland is a fake made of two Unix
-  sockets in `browser_vimma_private_swap.js`; the Omarchy hook script runs with fake `busctl`,
+  sockets in `browser_vimma_private_swap.ts`; the Omarchy hook script runs with fake `busctl`,
   `vimma-ctl` and `vimma` in `tools/omarchy/test/`.
 - **Real sites and real accounts.** Only the recorded pages gate; the live suite is a report,
   and no test logs in to a real account.

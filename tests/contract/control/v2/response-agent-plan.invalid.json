@@ -1,0 +1,14 @@
+{
+  "description": "A plan's result names at least one site",
+  "kind": "response",
+  "command": "agent-plan",
+  "message": {
+    "type": "response",
+    "id": 17,
+    "ok": true,
+    "result": {
+      "sites": [],
+      "granted": false
+    }
+  }
+}

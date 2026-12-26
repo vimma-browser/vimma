@@ -9,9 +9,9 @@ import {
   downloadProblem,
   ownAppImage,
   stagedSteps,
-} from "../src/updates/appimage-update.mjs";
-import { RELEASES_URL } from "../src/updates/updates.mjs";
-import type { Offer } from "../src/updates/updates.mjs";
+} from "../src/updates/appimage-update.ts";
+import { RELEASES_URL } from "../src/updates/updates.ts";
+import type { Offer } from "../src/updates/updates.ts";
 
 const H = (c: string) => c.repeat(128);
 const URL = `${RELEASES_URL}/download/v0.3.1/vimma-0.3.1-x86_64.AppImage`;

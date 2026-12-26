@@ -25,34 +25,45 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 - `npm test`: Vitest for `packages/vimma-core` and `tools/` (fast, run constantly).
 - `npm run typecheck`: `tsc --checkJs` over `src/**/vimma/**` and `packages/**` (`tsconfig.json`,
-  no Node types), then over `tools/`, tests included (`tools/tsconfig.json`, with Node's),
-  then over `packages/vimma-core`'s tests (`packages/vimma-core/test/tsconfig.json`,
-  with Node's), then over the mochitests and their helpers (`tests/tsconfig.json`, with the
-  harness's globals from `types/mochitest/`), then over the `.sjs` handlers in `tests/browser/`
-  (`tools/sjs-typecheck.ts`, with httpd.js's sandbox globals from `types/sjs/`).
-  `tools/` and vimma-core's tests are moving to TypeScript that Node runs unbuilt (ADR-025); the
-  code Firefox loads and `packages/vimma-core/src` stay JavaScript with JSDoc.
+  no Node types), then over vimma-core's source with only erasable syntax allowed
+  (`packages/vimma-core/tsconfig.json`), then over `tools/`, tests included
+  (`tools/tsconfig.json`, with Node's), then over `packages/vimma-core`'s tests
+  (`packages/vimma-core/test/tsconfig.json`, with Node's), then over the mochitests and their
+  helpers (`tests/tsconfig.json`, with the harness's globals from `types/mochitest/`), then over
+  the `.sjs` handlers in `tests/browser/` (`tools/sjs-typecheck.ts`, with httpd.js's sandbox
+  globals from `types/sjs/`).
+  `tools/` and vimma-core's tests are TypeScript that Node runs unbuilt (ADR-025), and
+  `packages/vimma-core/src` TypeScript whose types sync-core erases on the way to the browser
+  (ADR-027; `CONTRIBUTING.md`, "TypeScript in vimma-core"). The code Firefox loads from
+  `src/browser/base/content/vimma/` is `.mts` whose types sync-browser erases the same way
+  (ADR-028; `CONTRIBUTING.md`, "TypeScript in the browser code").
 - `npm run lint`: eslint, prettier, the Markdown and comment wording checks (`tools/md-wording`),
   spec-lint, and arch-lint (`ARCHITECTURE.md` names every `vimma/` folder, `tools/` folder and
   workflow).
-- `npm run gen-docs`: regenerate `docs/bindings.md`, `docs/bindings.json` and `defaults.toml`
-  after changing `actions.mjs` or `defaults.mjs`.
+- `npm run gen-docs`: regenerate `docs/bindings.md`, `docs/bindings.json`, `docs/config.md` and
+  `defaults.toml` after changing `actions.ts` or `defaults.ts`.
 - `npm run gen-agent-tools`: regenerate the built-in agent's tool list and system text
-  (`packages/vimma-core/src/agent/agent-tools-data.mjs`) after changing vimma-ctl's MCP tool fixture
+  (`packages/vimma-core/src/agent/agent-tools-data.ts`) after changing vimma-ctl's MCP tool fixture
   (`tools/vimma-ctl/tests/fixtures/mcp/tools-list.json`) or `INSTRUCTIONS` in
   `tools/vimma-ctl/src/mcp/instructions.rs`.
 - `npm run gen-mochitest-head`: regenerate `types/mochitest/head.d.ts`, the type check's
-  declarations of the shared mochitest helpers, after changing a `tests/browser/head*.js` file.
+  declarations of the shared mochitest helpers, after changing a `tests/browser/head*` file.
 - `npm run gen-vimma-modules`: regenerate `types/vimma-modules.d.ts`, which types
   `ChromeUtils.importESModule` for each of Vimma's `chrome://` module URLs, after adding, moving
   or removing a module in `jar.mn` or vimma-core. A Firefox module the product newly imports goes
   in `types/firefox-modules.d.ts` by hand, one only a browser test imports in
   `types/mochitest/firefox-test-modules.d.ts`.
 - `npm run gen-update-keys`: regenerate the pinned update keys
-  (`packages/vimma-core/src/updates/update-keys.mjs`) after changing the updater's certificates
+  (`packages/vimma-core/src/updates/update-keys.ts`) after changing the updater's certificates
   (`configs/updater/*.der`).
-- `npm run import`: sync-core plus surfer import (symlinks `src/` and `tests/` into `engine/`);
-  rerun after editing `packages/vimma-core`.
+- `npm run import`: sync-core and sync-browser plus surfer import (symlinks `src/` and `tests/`
+  into `engine/`); rerun after adding, moving or removing a module or a `jar.mn` line, then
+  rebuild the UI.
+- `npm run sync-browser`: erase the types of the browser modules written as `.mts` into the
+  git-ignored `src/browser/base/content/vimma/erased/`, which `jar.mn` packages. The import
+  script (before `surfer import`), `npm run typecheck`, `npm start`, `npm run mochitest` and
+  `npm run e2e` run it and sync-core themselves, so an edit to a module that exists applies at
+  the next launch through the last three.
 - `npx surfer build --ui`: rebuild the UI only; plain `./mach build` in `engine/` after a
   `moz.build` change. It exits 0 even when make fails: grep the log for `E`.
 - `npm start`: launch the dev build with its own profile and the prefs a dev build needs.
@@ -80,7 +91,19 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   sleep or skip; without evidence of a cause, record the findings on its issue and leave it open.
 - **Core stays pure.** `packages/vimma-core` imports nothing from Firefox (enforced by eslint; do
   not disable the rule). `src/browser/base/content/vimma/core/` is a git-ignored copy made by
-  sync-core: edit `packages/vimma-core` instead.
+  sync-core, with the types of `.ts` modules erased: edit `packages/vimma-core` instead.
+- **New core modules are `.ts`.** `tools/test/mjs-ratchet.test.ts` fails on a core `.mjs` module
+  outside `vendor/` (`CONTRIBUTING.md`, "TypeScript in vimma-core").
+- **New browser modules are `.mts`.** Under `src/browser/base/content/vimma/` a new module is
+  TypeScript, packaged by a `jar.mn` line that names its erased copy
+  (`content/browser/vimma/<path>/<name>.mjs (erased/<path>/<name>.mjs)`), and imported as
+  `./<name>.mjs` or by its `chrome://` URL. `tools/test/mjs-ratchet.test.ts` fails on a `.mjs`
+  module there (ADR-028). `erased/` is generated: edit the `.mts` source (`CONTRIBUTING.md`,
+  "TypeScript in the browser code").
+- **New mochitests are `.ts`.** `tests/browser/browser_vimma_<name>.ts`, named
+  `browser_vimma_<name>.js` in `browser.toml`; `tools/sync-tests.ts` erases it into the engine
+  tree. `tools/test/mjs-ratchet.test.ts` fails on a new `.js` test (ADR-029; `CONTRIBUTING.md`,
+  "TypeScript in the mochitests").
 - **Upstream files.** Vimma's code lives in `src/browser/base/content/vimma/`. Touch upstream
   files only to inject Vimma's, in the smallest hunk possible; a new `.patch` needs a line in
   ADR-003's patch register.
@@ -100,7 +123,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   commits, so do not edit it by hand. Run a squash message through `npx commitlint` before merging.
 - **User-visible change** → update `docs/guide.md` (and its "Features at a glance", or the
   README's status line, when it changes what works).
-- **Keymap changes** (`actions.mjs`, `defaults.mjs`) go one pull request at a time: each
+- **Keymap changes** (`actions.ts`, `defaults.ts`) go one pull request at a time: each
   regenerates the bindings docs and the help snapshot. Screenshot the `ctrl+b ?` overlay.
 - **Baselines and snapshots.** Never change a screenshot baseline or snapshot without saying why
   in the commit body.
@@ -124,11 +147,11 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 `ARCHITECTURE.md` is the full map, with a line per folder; in short:
 
-- `packages/vimma-core`: dispatcher, key notation, `actions.mjs`, keymap, config, theme, control
+- `packages/vimma-core`: dispatcher, key notation, `actions.ts`, keymap, config, theme, control
   protocol validator, agent gate logic, state tree (pure).
-- `src/browser/base/content/vimma/`:
-  - `host/`: `VimmaHost.sys.mjs` (key capture, applies actions to `gBrowser`), `*-ops.mjs` and
-    `AgentGate.sys.mjs` (the agent gate).
+- `src/browser/base/content/vimma/` (`.mts`; `erased/` is sync-browser's git-ignored output):
+  - `host/`: `VimmaHost.sys.mts` (key capture, applies actions to `gBrowser`), `*-ops.mts` and
+    `AgentGate.sys.mts` (the agent gate).
   - `actors/`: JSWindowActor parent/child (focus, scroll, hints, caret, page reads).
   - `ui/`: status bar, help overlay, command line, side panel, pickers, prompts, agent line.
   - `ctl/`: control socket server (protocol 2, full and agent roles), agent commands, agent pages.
@@ -140,8 +163,13 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 - `tools/`: e2e harness, artifact builds, upstream autopilot, packaging, lanes, bench, sites. New
   Node code under `tools/` is written as `.ts`; Rust, shell and Python stay as they are (ADR-025;
   `tools/test/mjs-ratchet.test.ts` fails on a new `.mjs`, `.js` or `.cjs` file).
-  The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs`; its tests are `.ts`.
-  `packages/vimma-core/test/` is under the same ratchet: its tests move to `.ts` (#1114).
+  The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs`; its tests are `.ts`. So do, for good,
+  the guards workflows run from the base branch on the runner's own Node (`tools/ci/docs-only.mjs`,
+  `tools/ci/key-guard.mjs` and its test; ADR-025, decision 7).
+  `packages/vimma-core/test/` is under the same rule: its tests are `.ts` (#1114).
+  So is `packages/vimma-core/src`: its modules are `.ts` (ADR-027, #1246), but for the vendored
+  TOML parser, which stays `.mjs`. The browser modules are `.mts`, and the same test fails on a
+  `.mjs` module among them (ADR-028, #2174).
 - `tests/browser`: mochitests; `tests/e2e`: socket scenarios and baselines; `tests/contract`:
   protocol fixtures.
 - `docs/`: `README.md` (the index), `guide.md` (users), `security/`, `limits.md`, `runbook/`,
@@ -162,7 +190,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 - One item (a pull request or an issue) per session or agent, each in its own worktree. At most
   three run at once, on items that touch different files: two changes to a shared host file
-  (`VimmaHost.sys.mjs`, `index.mjs`) or to the keymap run one after the other.
+  (`VimmaHost.sys.mts`, `index.ts`) or to the keymap run one after the other.
 - Finish before starting: clear the open pull requests (`gh pr list`) before opening new ones, and
   an agent that finishes one sub-PR does not start the next.
 - Start a fresh session after a merge, before a review, after three failed attempts at the same
@@ -213,6 +241,12 @@ labels`). An item with the other machine's label is not yours: do not push to it
   `false` (`CONTRIBUTING.md`, "Unfinished features"): `main` must stay releasable.
 - A pull request that completes an issue says `Closes #N` in its body and in the squash body; one
   that does part of it says `Part of #N`. After merging, check that the issue closed.
+- Implementing an issue someone outside the team opened: count their issues already closed as
+  completed by a merged change
+  (`gh issue list --author <login> --state closed --search "reason:completed"`). When this one is
+  the fifth, the squash body carries a `Co-authored-by:` trailer with their noreply address
+  (`<id>+<login>@users.noreply.github.com`, the id from `gh api users/<login> --jq .id`) and the
+  pull request adds them to `CONTRIBUTORS.md`, as its intro describes.
 
 ## Landing a pull request
 

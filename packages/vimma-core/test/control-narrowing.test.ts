@@ -1,14 +1,14 @@
 // parseAgentRequest reads each argument again after the validator passed it, "so a shape the
-// checks let through by mistake is refused here rather than handed on" (control.mjs). With the
+// checks let through by mistake is refused here rather than handed on" (control.ts). With the
 // shipped agent-act no such shape gets through, so these tests make agent-act's checks loose on
 // purpose: a hoisted mock lets isAgentLabel take the number 7 and adds 7 to ELEMENT_KINDS. What
 // then reaches a handler is still a string label and string kinds (docs/security/12-agents-mcp.md;
 // the mutation run of issue #1119).
 import { describe, test, expect, vi } from "vitest";
-import { parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 
-vi.mock("../src/agent/agent-act.mjs", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/agent/agent-act.mjs")>();
+vi.mock("../src/agent/agent-act.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/agent/agent-act.ts")>();
   return {
     ...real,
     isAgentLabel: (v: unknown) => v === 7 || real.isAgentLabel(v),

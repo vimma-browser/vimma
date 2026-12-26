@@ -1,9 +1,11 @@
 import { describe, test, expect } from "vitest";
-import { pickerItems } from "../src/ui/picker.mjs";
+import { pickerItems } from "../src/ui/picker.ts";
 import {
   CLOSED_TAB_CAP,
   CLOSED_WINDOW_CAP,
   ROW_CAP,
+  TAB_SEARCH_CLOSED_DEFAULT,
+  TAB_SEARCH_CLOSED_VALUES,
   accessibleName,
   closedTabItem,
   closedWindowItem,
@@ -12,10 +14,10 @@ import {
   sectionHeading,
   sectionOf,
   tabSearchItems,
-} from "../src/ui/tabsearch.mjs";
+} from "../src/ui/tabsearch.ts";
 
-import type { PickerItem } from "../src/ui/picker.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
+import type { PickerItem } from "../src/ui/picker.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
 
 /**
  * A workspaces model from what the pickers read of each workspace: its id, name, tabs and active
@@ -166,6 +168,31 @@ describe("tab search lists (docs/specs/tab-search.md, decisions 3 and 5)", () =>
     expect(closedWindowItem({ closedId: 1, title: "", tabCount: 2, closedAt: 0 }).display).toBe(
       "Closed window",
     );
+  });
+});
+
+// `[tabs] search_closed`: "off" lists no recently closed tab or window at all; "last" (the
+// default) and "ranked" list them as before, and differ only in how a query orders them.
+describe("[tabs] search_closed", () => {
+  const input = (searchClosed?: "last" | "ranked" | "off") => ({
+    private: false,
+    windows: [{ private: false, items: here }],
+    closedTabs: [closedTab(1)],
+    closedWindows: [{ closedId: 9, title: "Old window", tabCount: 3, closedAt: 5 }],
+    ...(searchClosed ? { searchClosed } : {}),
+  });
+
+  test('its values, "last" first as the default', () => {
+    expect(TAB_SEARCH_CLOSED_VALUES).toEqual(["last", "ranked", "off"]);
+    expect(TAB_SEARCH_CLOSED_DEFAULT).toBe("last");
+  });
+
+  test('"off" lists open tabs only; "last", "ranked" and the default list the closed ones', () => {
+    expect(tabSearchItems(input("off")).map((i) => i.tabId)).toEqual(["t1", "t2", "t3"]);
+    const all = ["t1", "t2", "t3", "closed:1", "closedwin:9"];
+    expect(tabSearchItems(input("last")).map((i) => i.tabId)).toEqual(all);
+    expect(tabSearchItems(input("ranked")).map((i) => i.tabId)).toEqual(all);
+    expect(tabSearchItems(input()).map((i) => i.tabId)).toEqual(all);
   });
 });
 

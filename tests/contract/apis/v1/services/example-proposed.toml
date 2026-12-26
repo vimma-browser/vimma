@@ -1,0 +1,5 @@
+# A service an agent may call (docs/specs/agent-apis.md, behaviours 27 and 28).
+spec = "https://petstore3.swagger.io/api/v3/openapi.json"
+base = "https://petstore3.swagger.io/api/v3"
+write = false
+proposed = true

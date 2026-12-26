@@ -7,9 +7,29 @@
 // across folders (coreLayout refuses two of the same name) and each module's relative imports
 // rewritten for the flat copy (rewriteSpecifiers); test/sync-core.test.ts checks both, and that
 // the copy differs from the package in nothing else. vendor/ keeps its own folder.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+//
+// A module may be TypeScript, `x.ts` (#1246, docs/adr/027-core-typescript-erased.md). Firefox
+// loads only JavaScript, so its types are erased: replaced with spaces (stripTypes), so the copy
+// keeps the source's lines and columns and a stack trace points into the .ts file without a source
+// map. The erased text lands at core/x.mjs, the name a .mjs module would have, and core/x.d.mts
+// re-exports the .ts source, so the browser code's tsc, which reads core/ through its
+// `../core/x.mjs` imports, checks against the source's types (a .d.mts wins over the .mjs beside
+// it). jar.mn packs core/**/*.mjs: the .d.mts never ships.
+import { transformSync } from "amaro";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isCoreModule, isTypeScript } from "./core-modules.ts";
 
 /**
  * Where each file of the package lands in core/: a module at the top, whatever its folder; a
@@ -20,16 +40,126 @@ import { fileURLToPath } from "node:url";
 export function coreLayout(files: readonly string[]): Map<string, string> {
   const layout = new Map<string, string>();
   const owner = new Map<string, string>();
-  for (const file of files) {
-    const to = file.startsWith("vendor/") ? file : posix.basename(file);
+  const claim = (to: string, file: string) => {
     const other = owner.get(to);
     if (other !== undefined) {
       throw new Error(`sync-core: ${other} and ${file} both become core/${to}; rename one`);
     }
     owner.set(to, file);
+  };
+  for (const file of files) {
+    const to = file.startsWith("vendor/") ? file : flatName(posix.basename(file));
+    claim(to, file);
+    // A TypeScript module's types file goes beside it (syncCore), so nothing else may go there.
+    if (!file.startsWith("vendor/") && isTypeScript(file)) claim(shimName(to), file);
     layout.set(file, to);
   }
   return layout;
+}
+
+export { isCoreModule };
+
+/** The name a module has in core/: `x.ts` becomes `x.mjs`, the name Firefox and jar.mn know. */
+const flatName = (name: string) => (isTypeScript(name) ? `${name.slice(0, -3)}.mjs` : name);
+
+/** core/x.d.mts for core/x.mjs: what tsc reads for an import of `./x.mjs`. */
+const shimName = (flat: string) => `${flat.slice(0, -4)}.d.mts`;
+
+/** Erases a TypeScript module's types; the one place the stripper is chosen. */
+export type Stripper = (text: string) => string;
+
+/**
+ * amaro, Node's own type stripper, in strip-only mode: each type becomes spaces, and syntax that
+ * cannot be erased (an enum, a parameter property, a namespace with code) throws. Node's
+ * `node:module` stripTypeScriptTypes is the same engine, but experimental in Node 22 and 24 (it
+ * warns on stderr) and its version follows the contributor's Node; amaro's is locked in
+ * package-lock.json. Switching is a change to this function only.
+ */
+export const amaroStrip: Stripper = (text) => transformSync(text, { mode: "strip-only" }).code;
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/**
+ * The offset of the first character where `out` is not `source` with some characters blanked
+ * (replaced by a space, line breaks kept), or -1. Strings are compared in UTF-16 units, as amaro
+ * blanks them: one space for each unit of a type's text.
+ */
+function firstUnblanked(source: string, out: string): number {
+  const n = Math.min(source.length, out.length);
+  for (let i = 0; i < n; i++) {
+    const a = source[i] ?? "";
+    const b = out[i] ?? "";
+    if (b !== a && !(b === " " && !LINE_BREAK.test(a))) return i;
+  }
+  if (source.length !== out.length) return n;
+  // Half of a surrogate pair blanked leaves the other half alone, which is written to disk as
+  // U+FFFD: a changed character, not a blank.
+  const lone = LONE_SURROGATE.exec(out);
+  if (lone && out[lone.index] === source[lone.index] && !LONE_SURROGATE.test(source)) {
+    return lone.index;
+  }
+  return -1;
+}
+
+/** A surrogate code unit that is not half of a pair (with the u flag, pairs are one character). */
+const LONE_SURROGATE = /\p{Cs}/u;
+
+/**
+ * A TypeScript module's text with its types erased by `strip`, checked to be the source with some
+ * characters replaced by spaces and nothing else: same length, same line breaks, every other
+ * character in its place. A fault in the stripper, or a compromised one, can then only remove
+ * text, never add any to what Firefox loads. A removal can still change the program (a blanked
+ * `!`, or comment delimiters blanked so the comment's text runs), so it has to pass the parser
+ * and the tests that run the erased copy, as ADR-027 decision 4 says. amaro
+ * itself moves text in two layouts, refused here too: a return type on its own line before `=>`
+ * (it moves the `)`) and a type alias after a line without a semicolon (it adds one).
+ * @param file  the module's path, for messages: relative to packages/vimma-core/src, or to vimma/
+ *   for a browser module (tools/sync-browser.ts)
+ * @param strip  the stripper; tests pass a faulty one
+ * @param tool  the step named in messages
+ */
+export function stripTypes(
+  text: string,
+  file: string,
+  strip: Stripper = amaroStrip,
+  tool = "sync-core",
+): string {
+  let out: string;
+  try {
+    out = strip(text);
+  } catch (e) {
+    // amaro's lines count from 1 and its columns from 0.
+    const at = e as { startLine?: unknown; startColumn?: unknown; message?: unknown };
+    const where =
+      typeof at.startLine === "number" && typeof at.startColumn === "number"
+        ? `${file}:${at.startLine}:${at.startColumn + 1}`
+        : file;
+    throw new Error(`${tool}: ${where}: ${String(at.message ?? e)}`, { cause: e });
+  }
+  const bad = firstUnblanked(text, out);
+  if (bad >= 0) {
+    const before = text.slice(0, bad);
+    const line = before.split("\n").length;
+    const column = bad - before.lastIndexOf("\n");
+    throw new Error(
+      `${tool}: ${file}:${line}:${column}: the erased text is not only blanks over the ` +
+        "source (a character was added, changed or moved), so it is not what was reviewed. " +
+        "Keep a return type on the line of its `)` and end the line before a type alias with `;`",
+    );
+  }
+  return out;
+}
+
+/**
+ * The line of a default export in an erased module, or 0. core/x.d.mts re-exports with
+ * `export *`, which leaves a default export out, so tsc would not see it.
+ */
+function defaultExportLine(text: string): number {
+  // `export default …`, and `default` in an export list: `{ a as default }`, `{ default }`.
+  for (const m of text.matchAll(/\bexport\s+default\b|\bexport\s*\{[^}]*\bdefault\b/g)) {
+    if (!inStringOnLine(text, m.index)) return text.slice(0, m.index).split("\n").length;
+  }
+  return 0;
 }
 
 /**
@@ -38,7 +168,7 @@ export function coreLayout(files: readonly string[]): Map<string, string> {
  * a type in JSDoc). Groups: the text before the quote, the quote, the path.
  */
 const IMPORT_SPECIFIER =
-  /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.\.?\/[^"'\s]+?\.m?js)\2/g;
+  /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.\.?\/[^"'\s]+?\.(?:m?js|ts))\2/g;
 
 /**
  * Any quoted relative path, in any quotes, imported or not: a module, a query string, a data file,
@@ -133,62 +263,198 @@ export function rewriteSpecifiers(text: string, file: string, layout: Map<string
 }
 
 /**
- * What jar.mn packs (core/**\/*.mjs), plus the vendored .d.mts types so `npm run typecheck` of
- * chrome code that imports theme.mjs or config.mjs sees the same types as packages/ (jar.mn does
- * not pack them). Vendored LICENSE/README stay in packages/ (the .mjs files carry their own
- * licence headers).
+ * What jar.mn packs (core/**\/*.mjs), from .mjs and .ts modules, plus the vendored .d.mts types so
+ * `npm run typecheck` of chrome code that imports theme.mjs or config.mjs sees the same types as
+ * packages/ (jar.mn does not pack them). Vendored LICENSE/README stay in packages/ (the .mjs files
+ * carry their own licence headers).
  */
-const wanted = (path: string) => !path.endsWith(".test.mjs") && /\.(mjs|d\.mts)$/.test(path);
+const wanted = (path: string) =>
+  !/\.test\.(mjs|ts)$/.test(path) && (/\.(mjs|d\.mts)$/.test(path) || isTypeScript(path));
 
-/**
- * The flat copy of the package at `from`, without writing it: each file's path in core/ and its
- * text. The promo recorder serves modules from it too.
- * @param from  packages/vimma-core/src
- * @returns  path in core/ -> text
- */
-export function flatCore(from: string): Map<string, string> {
-  const files = readdirSync(from, { recursive: true, withFileTypes: true })
+/** The package's files that go into core/, relative to `from`, with `/`, sorted. */
+function flatSources(from: string): string[] {
+  return readdirSync(from, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(from, join(entry.parentPath, entry.name)).split(sep).join("/"))
     .filter(wanted)
     .sort();
-  const layout = coreLayout(files);
+}
+
+/**
+ * The flat copy of the package at `from`, without writing it: each file's path in core/ and its
+ * text, a TypeScript module's with its types erased. The promo recorder serves modules from it too.
+ * @param from  packages/vimma-core/src
+ * @param strip  the type stripper (stripTypes)
+ * @returns  path in core/ -> text
+ */
+export function flatCore(from: string, strip: Stripper = amaroStrip): Map<string, string> {
+  const layout = coreLayout(flatSources(from));
   const out = new Map<string, string>();
   for (const [file, dest] of layout) {
-    const text = readFileSync(join(from, file), "utf8");
+    let text = readFileSync(join(from, file), "utf8");
     // Vendored files keep their folder, so their own imports hold; upstream's text stays byte for
     // byte what vendor-smol-toml.ts generated.
-    out.set(dest, file.startsWith("vendor/") ? text : rewriteSpecifiers(text, file, layout));
+    if (file.startsWith("vendor/")) {
+      if (isTypeScript(file)) {
+        throw new Error(
+          `sync-core: ${file}: a TypeScript file under vendor/, which is copied as it is and so ` +
+            "would not be erased; vendor the JavaScript build with its .d.mts",
+        );
+      }
+      out.set(dest, text);
+      continue;
+    }
+    if (isTypeScript(file)) {
+      // Erased first, so a type-only import is gone before the rewrite, and the rewrite's checks
+      // read the program Firefox gets, at the source's lines.
+      text = stripTypes(text, file, strip);
+      const line = defaultExportLine(text);
+      if (line > 0) {
+        throw new Error(
+          `sync-core: ${file}:${line}: a default export, which core/${shimName(dest)}'s ` +
+            "`export *` does not pass on to tsc; export it by name",
+        );
+      }
+    }
+    out.set(dest, rewriteSpecifiers(text, file, layout));
   }
   return out;
+}
+
+/**
+ * The MPL header: the shims are files under src/, and `surfer license-check` refuses any file
+ * there without it.
+ */
+const SHIM_HEADER =
+  "/* This Source Code Form is subject to the terms of the Mozilla Public\n" +
+  " * License, v. 2.0. If a copy of the MPL was not distributed with this\n" +
+  " * file, You can obtain one at http://mozilla.org/MPL/2.0/. */\n";
+
+/**
+ * core/x.d.mts for each TypeScript module: the MPL header, then one line that re-exports its
+ * source, by a path relative to `to`, so tsc checks the browser code's imports of core/x.mjs
+ * against the .ts file's own types.
+ * @returns  path in core/ -> text
+ */
+function shims(from: string, to: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [file, dest] of coreLayout(flatSources(from))) {
+    if (file.startsWith("vendor/") || !isTypeScript(file)) continue;
+    const source = relative(dirname(join(to, dest)), join(from, file))
+      .split(sep)
+      .join("/");
+    out.set(
+      shimName(dest),
+      `${SHIM_HEADER}export * from ${JSON.stringify(source.startsWith(".") ? source : `./${source}`)};\n`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Makes the folder `to` hold exactly `files` (path relative to `to` -> text): writes a file only
+ * when its text changed, through a temporary file renamed over it, and removes every other file,
+ * every link, each folder left empty, and `to` itself when `files` is empty. A build running from
+ * the folder (in a local objdir each chrome file is a link into it) then never reads a missing or
+ * half-written module, and an unchanged module keeps its file. A link is never followed, `to`
+ * included: it is removed and a folder made in its place.
+ * @returns  the files written, relative to `to`
+ */
+export function writeTree(to: string, files: Map<string, string>): string[] {
+  // A link (or a file) where a folder goes is removed itself, never followed: `to` is a
+  // git-ignored path, and a link committed there could otherwise point the prune below at any
+  // folder on the machine.
+  const ownFolder = (dir: string) => {
+    const kind = lstatOrNull(dir);
+    if (kind && !kind.isDirectory()) rmSync(dir);
+    if (!kind || !kind.isDirectory()) mkdirSync(dir);
+  };
+  /** Removes what `files` does not name under `dir`; true when `dir` is then empty. */
+  const prune = (dir: string): boolean => {
+    let empty = true;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const rel = relative(to, path).split(sep).join("/");
+      // A Dirent of a link is never a directory, so the walk does not follow one.
+      if (entry.isDirectory()) {
+        if (prune(path)) rmdirSync(path);
+        else empty = false;
+      } else if (files.has(rel) && entry.isFile()) empty = false;
+      else rmSync(path);
+    }
+    return empty;
+  };
+  const top = lstatOrNull(to);
+  if (top && !top.isDirectory()) rmSync(to);
+  else if (top && prune(to) && files.size === 0) rmdirSync(to);
+  const written: string[] = [];
+  for (const [path, text] of files) {
+    const dest = join(to, path);
+    if (lstatOrNull(dest)?.isFile() && readFileSync(dest, "utf8") === text) continue;
+    let dir = to;
+    for (const segment of [
+      "",
+      ...posix
+        .dirname(path)
+        .split("/")
+        .filter((s) => s !== "."),
+    ]) {
+      dir = join(dir, segment);
+      ownFolder(dir);
+    }
+    const temp = join(dirname(dest), `.${posix.basename(path)}.${process.pid}.tmp`);
+    writeFileSync(temp, text, { flag: "wx" });
+    renameSync(temp, dest);
+    written.push(path);
+  }
+  return written;
+}
+
+/** The lstat of `path`, or null when nothing is there. */
+export function lstatOrNull(path: string) {
+  try {
+    return lstatSync(path);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
 }
 
 /**
  * Replaces `to` with the flat copy of the package at `from`.
  * @param from  packages/vimma-core/src
  * @param to  the chrome tree's core/
+ * @param strip  the type stripper (stripTypes)
  * @returns  the files written, relative to `to`
  */
-export function syncCore(from: string, to: string): string[] {
-  const core = flatCore(from);
-  rmSync(to, { recursive: true, force: true });
-  for (const [dest, text] of core) {
-    mkdirSync(dirname(join(to, dest)), { recursive: true });
-    writeFileSync(join(to, dest), text);
-  }
+export function syncCore(from: string, to: string, strip: Stripper = amaroStrip): string[] {
+  const core = new Map([...flatCore(from, strip), ...shims(from, to)]);
+  mkdirSync(dirname(to), { recursive: true });
+  writeTree(to, core);
   return [...core.keys()];
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL("../", import.meta.url));
+/**
+ * `npm run sync-core` in the checkout at `root`: the copy, then the links `surfer import` made
+ * for renamed or removed modules dropped.
+ * @returns  the number of entries in core/
+ */
+export function syncCoreTree(root: string): number {
   const to = join(root, "src/browser/base/content/vimma/core");
   syncCore(join(root, "packages/vimma-core/src"), to);
-  // `surfer import` symlinks each file here; drop links left behind by renamed or removed modules.
   const linked = join(root, "engine/browser/base/content/vimma/core");
   if (existsSync(linked)) {
     for (const f of readdirSync(linked)) {
       if (!existsSync(join(to, f))) rmSync(join(linked, f), { recursive: true });
     }
   }
-  console.log(`sync-core: ${readdirSync(to).length} entries -> ${to}/`);
+  return readdirSync(to).length;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const entries = syncCoreTree(root);
+  console.log(
+    `sync-core: ${entries} entries -> ${join(root, "src/browser/base/content/vimma/core")}/`,
+  );
 }

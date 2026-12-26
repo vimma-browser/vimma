@@ -1,10 +1,9 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   WORKSPACE_COLOR_TOKENS,
   displayUrl,
   fitStatus,
-  renderStatusBar,
   securityFromState,
   sharingCues,
   truncateUrl,
@@ -13,10 +12,10 @@ import {
   statusWidth,
   textWidth,
   truncate,
-} from "../src/ui/statusbar.mjs";
-import { THEME_TOKENS } from "../src/config/theme.mjs";
-import { hintKey, hintStatus, startHints } from "../src/page/hints.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+} from "../src/ui/statusbar.ts";
+import { THEME_TOKENS } from "../src/config/theme.ts";
+import { hintKey, hintStatus, startHints } from "../src/page/hints.ts";
+import { parseKey } from "../src/keys/keys.ts";
 
 import type {
   Announced,
@@ -24,7 +23,11 @@ import type {
   SecurityLevel,
   StatusInput,
   UrlOrigin,
-} from "../src/ui/statusbar.mjs";
+} from "../src/ui/statusbar.ts";
+
+/** The bar for `input` in `width` columns: its segments, fitted. */
+const renderBar = (input: Parameters<typeof statusSegments>[0], width: number) =>
+  fitStatus(statusSegments(input), width);
 
 const base = {
   mode: "normal" as const,
@@ -177,6 +180,80 @@ describe("status bar segments", () => {
     expect(hint?.text).not.toContain("go there");
   });
 
+  // docs/specs/hint-text-filter.md decision 11: the filter, and how many targets it leaves.
+  test("text filtering shows the filter and the targets it leaves", () => {
+    const seg = (hint: StatusInput["hint"]) =>
+      statusSegments({ mode: "hint", hint }).find((s) => s.id === "hint");
+    const f = { action: "hint.follow" as const, label: "1", text: true as const };
+    expect(seg({ ...f, filter: "set", shown: 2, all: 9 })).toMatchObject({
+      text: '"set" · 2 of 9',
+      fg: "--vimma-fg-bright",
+      priority: 1,
+      cut: "end",
+    });
+    // gF's outcome follows the count; a number has no upper case, so only the background half.
+    const gF = { ...f, action: "hint.follow_new_tab" as const, filter: "set", shown: 2, all: 9 };
+    expect(seg(gF)?.text).toBe('"set" · 2 of 9 · 1 background');
+    const fg = { ...gF, action: "hint.follow_new_tab_fg" as const };
+    expect(seg(fg)?.text).toBe('"set" · 2 of 9 · 1 go there');
+    // An empty filter shows what label typing shows: nothing for f, the outcome for gF.
+    expect(seg({ ...f, filter: "", shown: 9, all: 9 })).toBeUndefined();
+    expect(seg({ ...gF, filter: "", shown: 9, all: 9 })?.text).toBe("1 background");
+    // The quotes show a trailing space.
+    expect(seg({ ...f, filter: "read ", shown: 3, all: 9 })?.text).toBe('"read " · 3 of 9');
+  });
+
+  test("a filter wider than 24 columns shows an ellipsis and its last 23", () => {
+    const filter = "abcdefghij".repeat(3);
+    const hint = { action: "hint.follow" as const, label: "1", text: true as const };
+    const text = statusSegments({ mode: "hint", hint: { ...hint, filter, shown: 1, all: 9 } }).find(
+      (s) => s.id === "hint",
+    )?.text;
+    expect(text).toBe(`"…${filter.slice(-23)}" · 1 of 9`);
+    const fits = "x".repeat(24);
+    expect(
+      statusSegments({ mode: "hint", hint: { ...hint, filter: fits, shown: 1, all: 9 } }).find(
+        (s) => s.id === "hint",
+      )?.text,
+    ).toBe(`"${fits}" · 1 of 9`);
+    // Wide characters count two columns each.
+    const wide = "漢".repeat(13);
+    expect(
+      statusSegments({ mode: "hint", hint: { ...hint, filter: wide, shown: 1, all: 9 } }).find(
+        (s) => s.id === "hint",
+      )?.text,
+    ).toBe(`"…${"漢".repeat(11)}" · 1 of 9`);
+  });
+
+  test("a hint session with text filtering says how to type, once", () => {
+    let last: Announced = { mode: "normal", notFound: null };
+    const said: string[] = [];
+    const speak = (input: Parameters<typeof statusAnnouncement>[1]) => {
+      const r = statusAnnouncement(last, input);
+      if (r.text !== null) said.push(r.text);
+      last = r.last;
+    };
+    const f = { action: "hint.follow" as const, label: "1", text: true as const };
+    speak({ mode: "hint", hint: { ...f, filter: "", shown: 9, all: 9 } });
+    speak({ mode: "hint", hint: { ...f, filter: "s", shown: 4, all: 9 } });
+    speak({ mode: "normal" });
+    const gF = { ...f, action: "hint.follow_new_tab" as const };
+    speak({ mode: "hint", hint: { ...gF, filter: "", shown: 9, all: 9 } });
+    speak({ mode: "normal" });
+    // The status may arrive after the mode was said: the sentence comes then.
+    speak({ mode: "hint", hint: null });
+    speak({ mode: "hint", hint: { ...f, filter: "", shown: 9, all: 9 } });
+    speak({ mode: "hint", hint: { ...f, filter: "", shown: 9, all: 9 } });
+    expect(said).toEqual([
+      "hint mode: type text to filter, a number to pick",
+      "normal mode",
+      "hint mode: type text to filter, a number to pick. new tab: opens in the background",
+      "normal mode",
+      "hint mode",
+      "type text to filter, a number to pick",
+    ]);
+  });
+
   test("starting gF's hints announces both outcomes once", () => {
     let last: Announced = { mode: "normal", notFound: null };
     const said: string[] = [];
@@ -233,6 +310,38 @@ describe("status bar segments", () => {
     expect(texts(statusSegments({ ...base, progress: 0.5 })).loading).toBeUndefined();
     expect(texts(statusSegments({ ...base, pane: { index: 1, count: 1 } })).pane).toBeUndefined();
     expect(texts(statusSegments({ ...base, pane: { index: 1, count: 2 } })).pane).toBe("pane 1/2");
+  });
+
+  // docs/specs/statusbar-load-progress.md behaviours 3 and 5.
+  test("the load percentage reads NN% and keeps the loading segment's place in a narrow bar", () => {
+    expect(texts(statusSegments({ ...base, loading: true, progress: 0.99 })).loading).toBe("99%");
+    const input: StatusInput = {
+      mode: "normal",
+      loading: true,
+      progress: 0.42,
+      tab: {
+        index: 1,
+        count: 2,
+        title: "A rather long page title",
+        url: "https://www.example.com/some/long/path",
+        origin: { host: "www.example.com", base: "example.com" },
+      },
+    };
+    const segs = statusSegments(input);
+    for (let w = 1; w <= statusWidth(segs) + 1; w++) {
+      const fit = fitStatus(segs, w);
+      const ids = fit.map((s) => s.id);
+      const at = `${w}: ${fit.map((s) => s.text).join("|")}`;
+      // The URL gives way before the percentage.
+      if (ids.includes("url")) expect(ids, at).toContain("loading");
+      // The percentage gives way before the title is cut.
+      const title = fit.find((s) => s.id === "title");
+      if (title && title.text !== "A rather long page title") {
+        expect(ids, at).not.toContain("loading");
+      }
+      const loading = fit.find((s) => s.id === "loading");
+      if (loading) expect(loading.text, at).toBe("42%");
+    }
   });
 
   test("a hidden view (side-panel-unsplit decision 27): split N hidden, dim, cut first", () => {
@@ -334,6 +443,37 @@ describe("status bar segments", () => {
     expect(s[1]).toMatchObject({ id: "workspace", text: "◆ private", fg: "--vimma-text-magenta" });
   });
 
+  // docs/specs/temporary-containers.md decision 16: after the workspace, in a colour of its own.
+  test("a temporary tab shows ◇ tmp1 after the workspace segment", () => {
+    const s = statusSegments({
+      mode: "normal",
+      workspace: { name: "work", index: 1, color: "green" },
+      tab: { index: 2, count: 3, title: "Sign in" },
+      temporary: 1,
+    });
+    const at = s.findIndex((x) => x.id === "workspace");
+    expect(s[at + 1]).toMatchObject({
+      id: "temporary",
+      text: "◇ tmp1",
+      fg: "--vimma-text-bright-green",
+      label: "temporary container tmp1",
+    });
+    const plain = statusSegments({ mode: "normal", workspace: { name: "work", index: 1 } });
+    expect(plain.some((x) => x.id === "temporary")).toBe(false);
+  });
+
+  test("the temporary segment gives way after the tab and title, before the workspace", () => {
+    const s = statusSegments({
+      mode: "normal",
+      workspace: { name: "work", index: 1 },
+      tab: { index: 2, count: 3, title: "Sign in" },
+      temporary: 2,
+    });
+    const p = (id: string) => s.find((x) => x.id === id)?.priority ?? NaN;
+    expect(p("temporary")).toBeGreaterThan(p("workspace"));
+    expect(p("temporary")).toBeLessThan(p("tab"));
+  });
+
   // docs/specs/builtin-agent.md Behaviour 35: the built-in agent's running tasks, unless a
   // question waits, which comes first.
   test("the agent segment shows the built-in agent's running tasks", () => {
@@ -401,6 +541,37 @@ describe("status bar segments", () => {
     expect(fitted).not.toContain("url");
   });
 
+  // docs/specs/agent-browser-parity.md behaviour 13, P25: who acts in the tab the window shows,
+  // static and in the agent segment's colour, beside it.
+  test("◇ claude-code working here while an agent acts in the selected tab", () => {
+    const agent = { waiting: 0, minutes: Infinity, ran: false };
+    expect(statusSegments({ ...base, agent }).some((s) => s.id === "agent-here")).toBe(false);
+    const all = statusSegments({ ...base, agent, agentHere: "claude-code" });
+    const here = all.find((s) => s.id === "agent-here");
+    expect(here).toMatchObject({
+      text: "◇ \u2068claude-code\u2069 working here",
+      fg: "--vimma-text-cyan",
+      bg: null,
+      side: "right",
+      cut: "end",
+    });
+    expect(here?.dot).toBeUndefined();
+    // Just before the agent segment, which it does not replace: a question waiting still shows.
+    const ids = all.map((s) => s.id);
+    expect(ids.indexOf("agent-here")).toBe(ids.indexOf("agent") - 1);
+    const asked = statusSegments({ ...base, agent: { ...agent, waiting: 1 }, agentHere: "x" });
+    expect(asked.find((s) => s.id === "agent")?.text).toBe("◇ agent 1?");
+    // It outlasts the title and the URL, and gives way to the workspace and the agent segment,
+    // its agent's name cut first.
+    const p = (id: string) => all.find((s) => s.id === id) as Segment;
+    expect(p("agent-here").priority).toBeLessThan(p("title").priority);
+    expect(p("agent-here").priority).toBeGreaterThan(p("agent").priority);
+    const long = statusSegments({ ...base, agent, agentHere: "a".repeat(80) });
+    const fitted = fitStatus(long, 60).find((s) => s.id === "agent-here");
+    expect(fitted?.text.startsWith("◇ \u2068aaa")).toBe(true);
+    expect(fitted?.text.endsWith("…")).toBe(true);
+  });
+
   test("displayUrl drops http(s) and a lone trailing slash", () => {
     expect(displayUrl("https://github.com/")).toBe("github.com");
     expect(displayUrl("http://a.org/b/")).toBe("a.org/b/");
@@ -457,20 +628,20 @@ describe("truncation", () => {
     };
     const full = statusSegments(input);
     const w = statusWidth(full);
-    const a = renderStatusBar(input, w - 4);
+    const a = renderBar(input, w - 4);
     expect(texts(a).url).toBe("example…a/b/c/d");
     expect(texts(a).title).toBe("A fairly long page title");
-    const b = renderStatusBar(input, w - 20);
+    const b = renderBar(input, w - 20);
     expect(texts(b).url).toBeUndefined();
     expect(texts(b).title).toBe("A fairly long page title");
-    const c = renderStatusBar(input, statusWidth(full.filter((s) => s.id !== "url")) - 5);
+    const c = renderBar(input, statusWidth(full.filter((s) => s.id !== "url")) - 5);
     expect(texts(c).title).toBe("A fairly long page…");
-    expect(renderStatusBar(input, 3).map((s) => s.text)).toEqual(["NO…"]);
-    expect(renderStatusBar(input, 1).map((s) => s.text)).toEqual(["N"]);
-    expect(renderStatusBar(input, 0)).toEqual([]);
+    expect(renderBar(input, 3).map((s) => s.text)).toEqual(["NO…"]);
+    expect(renderBar(input, 1).map((s) => s.text)).toEqual(["N"]);
+    expect(renderBar(input, 0)).toEqual([]);
   });
 
-  test("properties: fits, keeps mode and order, gives way least important first", () => {
+  test("properties: fits, keeps mode and order, gives way least important first", async () => {
     const seg = fc.record({
       text: fc.string({
         unit: fc.constantFrom("a", "b", " ", "家", "e\u0301", "😀"),
@@ -482,7 +653,7 @@ describe("truncation", () => {
       cut: fc.constantFrom("end", "middle", "none"),
       side: fc.constantFrom("left", "right"),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 8 }),
         fc.array(seg, { maxLength: 8 }),
@@ -581,7 +752,7 @@ describe("status bar with the toolbar hidden", () => {
     const url = full.find((s) => s.id === "url");
     const title = full.find((s) => s.id === "title");
     expect(url && title && url.priority < title.priority).toBe(true);
-    const narrow = renderStatusBar(input, statusWidth(full) - textWidth("A long page title here"));
+    const narrow = renderBar(input, statusWidth(full) - textWidth("A long page title here"));
     expect(texts(narrow).url).toBe("example.org/x");
     expect(texts(narrow).title).toBeUndefined();
   });
@@ -591,10 +762,10 @@ describe("status bar with the toolbar hidden", () => {
     expect(texts(statusSegments(hidden)).url).toBe("github.com");
   });
 
-  test("with the toolbar shown the segments are exactly today's, whatever the new inputs say", () => {
+  test("with the toolbar shown the segments are exactly today's, whatever the new inputs say", async () => {
     const security = fc.constantFrom("secure", "insecure", "neutral", undefined);
     const url = fc.constantFrom("http://a.org/", "https://b.org/x", "about:vimma", null);
-    fc.assert(
+    await fc.assert(
       fc.property(
         security,
         fc.boolean(),
@@ -638,7 +809,7 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
   const hiddenInput = { mode: "normal" as const, toolbarHidden: true, tab: spoofTab };
 
   test.each([[80], [120], [160]])("the reviewer's spoof URL at %i columns", (width) => {
-    const url = texts(renderStatusBar(hiddenInput, width)).url;
+    const url = texts(renderBar(hiddenInput, width)).url;
     expect(url).toBeDefined();
     if (url === undefined) return;
     // The base domain is whole and ends the host: what follows is the path or nothing.
@@ -689,7 +860,7 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
   test.each([[50], [80], [120]])("blob:, view-source: and no host at %i columns", (width) => {
     const at = (url: string, origin?: UrlOrigin | null) =>
       texts(
-        renderStatusBar(
+        renderBar(
           {
             mode: "normal",
             toolbarHidden: true,
@@ -715,9 +886,9 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     expect(truncateUrl("about:preferences#privacy", 12, null)).toBe("about:prefe…");
   });
 
-  test("property: at any width the URL is whole, keeps its base domain, or is gone with the title", () => {
+  test("property: at any width the URL is whole, keeps its base domain, or is gone with the title", async () => {
     const label = fc.stringMatching(/^[a-z0-9-]{1,12}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(label, { minLength: 0, maxLength: 6 }),
         fc.array(label, { minLength: 1, maxLength: 2 }),
@@ -733,7 +904,7 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
             toolbarHidden: true,
             tab: { index: 1, count: 1, title, url, origin: { host, base } },
           };
-          const out = texts(renderStatusBar(input, width));
+          const out = texts(renderBar(input, width));
           if (out.url !== undefined && !out.url.includes(base)) {
             // The last resort: a bar narrower than `…<base>…` next to the mode cuts its end.
             expect(width).toBeLessThan(textWidth(base) + 10);
@@ -766,8 +937,8 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     };
     const segs = statusSegments(input);
     expect(texts(segs).url).toBe(url);
-    expect(texts(renderStatusBar(input, 50)).url).toMatch(/evil\.example/);
-    expect(texts(renderStatusBar(input, 30)).url).toMatch(/evil\.example/);
+    expect(texts(renderBar(input, 50)).url).toMatch(/evil\.example/);
+    expect(texts(renderBar(input, 30)).url).toMatch(/evil\.example/);
   });
 });
 
@@ -856,7 +1027,7 @@ describe("the security cues outrank the kept URL", () => {
     const host = `login.paypal.com.${base}`;
     for (const width of [50, 80]) {
       const out = texts(
-        renderStatusBar(
+        renderBar(
           {
             mode: "normal",
             toolbarHidden: true,
@@ -880,9 +1051,9 @@ describe("the security cues outrank the kept URL", () => {
     }
   });
 
-  test("property: from 40 to 160 columns the cues stay, the URL shows, the URL never cuts the mode", () => {
+  test("property: from 40 to 160 columns the cues stay, the URL shows, the URL never cuts the mode", async () => {
     const label = fc.stringMatching(/^[a-z0-9]{1,63}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(label, { maxLength: 3 }),
         label,
@@ -892,7 +1063,7 @@ describe("the security cues outrank the kept URL", () => {
           const base = `${name}.example`;
           const host = [...subs, base].join(".");
           const out = texts(
-            renderStatusBar(
+            renderBar(
               {
                 mode: "normal",
                 toolbarHidden: true,
@@ -934,6 +1105,198 @@ describe("the security cues outrank the kept URL", () => {
   });
 });
 
+describe("the mark of a running recording (docs/specs/recorded-apis.md behaviour 3)", () => {
+  const mark = (recording: StatusInput["recording"]) =>
+    statusSegments({ ...base, recording }).find((s) => s.id === "recording");
+
+  test("names the recording and the operations seen, in words for a screen reader", () => {
+    // The count says what it counts, so that a bare number is not read as a step or a tab.
+    expect(mark({ name: "shop", count: 9 })).toMatchObject({
+      text: "● rec shop 9 seen",
+      label: "recording shop, 9 operations seen",
+      side: "right",
+      keep: true,
+      cut: "end",
+    });
+    expect(mark({ name: "shop", count: 1 })?.label).toBe("recording shop, 1 operation seen");
+    expect(mark({ name: "shop", count: 0 })).toMatchObject({
+      text: "● rec shop 0 seen",
+      label: "recording shop, 0 operations seen",
+    });
+    const fg = mark({ name: "shop", count: 9 })?.fg;
+    expect(THEME_TOKENS.some((t) => t.name === fg)).toBe(true);
+  });
+
+  test("is absent without a recording", () => {
+    expect(mark(undefined)).toBeUndefined();
+    expect(mark(null)).toBeUndefined();
+    expect(statusSegments(base).some((s) => s.id === "recording")).toBe(false);
+  });
+
+  // The order of docs/security/06-chrome-ui-rendering.md C3 with the mark in it: the mode's
+  // one-column short form, then the error, security, private and in-use cues, then the mark, then
+  // the kept URL, then the rest. The mark must be visible for as long as a request is observed,
+  // so it stays at every width that holds the mode's column, every cue and `● rec…`; narrower,
+  // it is dropped whole rather than cut to a glyph that means nothing alone (m7-a11y).
+  const cues = {
+    security: "insecure" as const,
+    privateWindow: true,
+    sharing: ["camera"],
+    alerts: ["containers are off"],
+    configErrors: [{ line: 3, path: "keys.x", message: "unknown key" }],
+  };
+  const cueIds = ["security", "private", "sharing", "alert", "error"];
+  const rest = {
+    agent: { waiting: 1, minutes: null, ran: false },
+    update: { text: "update 0.2.0", tone: "urgent" as const },
+    workspace: { name: "work", index: 1 },
+    loading: true,
+    tab: {
+      index: 1,
+      count: 2,
+      title: "A long page title",
+      url: "http://www.example.com/path",
+      origin: { host: "www.example.com", base: "example.com" },
+    },
+  };
+  const recording = { name: "shop", count: 9 };
+
+  for (const toolbarHidden of [true, false]) {
+    test(`outranks the URL and the rest, gives way to the cues (toolbar hidden: ${toolbarHidden})`, () => {
+      const input: StatusInput = { mode: "insert", toolbarHidden, ...cues, ...rest };
+      const without = statusSegments(input);
+      const segs = statusSegments({ ...input, recording });
+      const shown = without.filter((s) => cueIds.includes(s.id));
+      const floor = 1 + shown.reduce((n, s) => n + 1 + textWidth(s.text), 0);
+      const narrowest = floor + 1 + textWidth("● rec…");
+      for (let w = 1; w <= statusWidth(segs) + 1; w++) {
+        const fit = fitStatus(segs, w);
+        const ids = fit.map((s) => s.id);
+        const at = `${w}: ${fit.map((s) => s.text).join("|")}`;
+        expect(statusWidth(fit), at).toBeLessThanOrEqual(w);
+        expect(ids[0], at).toBe("mode");
+        // The cues never give way to the mark: each one shown without it is shown with it.
+        for (const id of fitStatus(without, w).map((s) => s.id)) {
+          if (cueIds.includes(id)) expect(ids, at).toContain(id);
+        }
+        const rec = fit.find((s) => s.id === "recording");
+        if (w >= narrowest)
+          expect(rec?.text.startsWith("● rec…") || rec?.text.startsWith("● rec "), at).toBe(true);
+        // Cut only at its end, never below `● rec…`.
+        if (rec) expect(textWidth(rec.text), at).toBeGreaterThanOrEqual(textWidth("● rec…"));
+        if (rec && rec.text !== "● rec shop 9 seen") {
+          expect(rec.text.endsWith("…"), at).toBe(true);
+          // `● rec …` would read as a word left out.
+          expect(rec.text, at).not.toMatch(/\s…$/u);
+          expect("● rec shop 9 seen".startsWith(rec.text.slice(0, -1)), at).toBe(true);
+        }
+        // The rest shows only beside the mark, and so does the URL, except cut to fewer columns
+        // than `● rec…` as the last resort (C3), where the mark does not fit.
+        for (const id of ["title", "tab", "workspace", "agent", "update", "loading"]) {
+          if (ids.includes(id)) expect(rec, at).toBeDefined();
+        }
+        const url = fit.find((s) => s.id === "url");
+        if (url && textWidth(url.text) >= textWidth("● rec…")) expect(rec, at).toBeDefined();
+      }
+      expect(texts(fitStatus(segs, statusWidth(segs))).recording).toBe("● rec shop 9 seen");
+    });
+  }
+
+  // The error is cut, not dropped, when the room the mark and the mode's word gave up is enough.
+  test("a config error beside the mark is cut, never dropped for it", () => {
+    const input: StatusInput = {
+      mode: "insert",
+      workspace: { name: "work", index: 1 },
+      loading: true,
+      tab: { index: 1, count: 2, title: "A long page title" },
+      configErrors: [{ line: 3, path: "keys.x", message: "unknown key" }],
+    };
+    const segs = statusSegments({ ...input, recording });
+    for (let w = 1; w <= statusWidth(segs) + 1; w++) {
+      const ids = fitStatus(segs, w).map((s) => s.id);
+      if (fitStatus(statusSegments(input), w).some((s) => s.id === "error")) {
+        expect(ids, `${w}`).toContain("error");
+      }
+    }
+  });
+
+  test("a long name is cut at its end, never the `● rec` before it", () => {
+    const name = "a".repeat(32);
+    const segs = statusSegments({ mode: "normal", recording: { name, count: 120 } });
+    expect(texts(fitStatus(segs, textWidth("NORMAL") + 1 + 20)).recording).toBe(
+      truncate(`● rec ${name} 120 seen`, 20, "end"),
+    );
+    expect(texts(fitStatus(segs, 1 + 1 + 6))).toEqual({ mode: "N", recording: "● rec…" });
+  });
+});
+
+describe("the mark of a recording not kept (docs/specs/recorded-apis.md behaviour 3)", () => {
+  const mark = (unkept: StatusInput["unkept"], more: Partial<StatusInput> = {}) =>
+    statusSegments({ ...base, ...more, unkept }).find((s) => s.id === "unkept");
+
+  test("names the recording, quietly, with words for a screen reader", () => {
+    expect(mark(["shop"])).toMatchObject({
+      text: "○ shop not kept",
+      label: "recording shop not kept: :api lists it",
+      fg: "--vimma-fg-dim",
+      side: "right",
+    });
+    expect(mark(["shop", "shop2", "news"])).toMatchObject({
+      text: "○ shop not kept +2",
+      label: "recordings shop, shop2 and news not kept: :api lists them",
+    });
+    const fg = mark(["shop"])?.fg;
+    expect(THEME_TOKENS.some((t) => t.name === fg)).toBe(true);
+  });
+
+  test("is absent with none, and leaves out the name that is recording again", () => {
+    expect(mark(undefined)).toBeUndefined();
+    expect(mark([])).toBeUndefined();
+    expect(mark(["shop"], { recording: { name: "shop", count: 0 } })).toBeUndefined();
+    expect(mark(["news", "shop"], { recording: { name: "shop", count: 0 } })?.text).toBe(
+      "○ news not kept",
+    );
+  });
+
+  // The bar of a 1280 px window holds about 150 columns. It never overflows; with ordinary names
+  // every mark shows, and with the longest names a service can have (32 characters) the quiet
+  // mark is the one that gives way, before the running recording and the allowance.
+  test("at 1280 px: the bar fits, and the marks give way in their order", () => {
+    const bar = (rec: string, unkept: string[], allowed: string) =>
+      fitStatus(
+        statusSegments({
+          mode: "normal",
+          workspace: { name: "work", index: 1 },
+          tab: {
+            index: 3,
+            count: 12,
+            title: "A long page title of a shop's product page with its many words",
+            url: "https://www.example.com/products/oat-drink-1-l?ref=search&q=oat",
+          },
+          recording: { name: rec, count: 120 },
+          unkept,
+          agent: { waiting: 0, minutes: 9, ran: false, allowance: `▲ ${allowed} 49 more writes` },
+        }),
+        150,
+      );
+    const usual = bar("k-ruoka", ["shop", "news"], "shop");
+    const at = usual.map((s) => s.text).join("|");
+    expect(statusWidth(usual), at).toBeLessThanOrEqual(150);
+    expect(texts(usual), at).toMatchObject({
+      recording: "● rec k-ruoka 120 seen",
+      unkept: "○ shop not kept +1",
+      agent: "▲ shop 49 more writes",
+    });
+    const long = "a".repeat(32);
+    const longest = bar(long, [`b${long.slice(1)}`, "shop"], `c${long.slice(1)}`);
+    const at2 = longest.map((s) => s.text).join("|");
+    expect(statusWidth(longest), at2).toBeLessThanOrEqual(150);
+    expect(texts(longest).recording, at2).toBe(`● rec ${long} 120 seen`);
+    expect(texts(longest).agent, at2).toBe(`▲ c${long.slice(1)} 49 more writes`);
+    expect(texts(longest).unkept, at2).toBeUndefined();
+  });
+});
+
 describe("the PDF viewer's page (docs/specs/pdf-mode.md)", () => {
   const pdf = {
     page: 4,
@@ -965,6 +1328,12 @@ describe("the PDF viewer's page (docs/specs/pdf-mode.md)", () => {
 describe("truncateUrl: finding the host, exactly", () => {
   const www: UrlOrigin = { host: "www.example.com", base: "example.com" };
   const example: UrlOrigin = { host: "example.com", base: "example.com" };
+
+  test("a scheme in the query does not hide the host before it", () => {
+    // The bar drops https://, so the first :// may be in the query, after the host.
+    const o = { host: "x.y.a.example", base: "a.example" };
+    expect(truncateUrl("x.y.a.example/r?u=https://b.example/z", 13, o)).toBe("…y.a.example…");
+  });
 
   test("the host is the first one after the scheme, or the first in a URL without one", () => {
     expect(truncateUrl("https://a.com/a.com/x/y/z", 15, { host: "a.com", base: "a.com" })).toBe(
@@ -1408,5 +1777,229 @@ describe("statusSegments and truncateUrl: small cases", () => {
     const tab = { index: 1, count: 1, title: "T", url: null };
     const ids = statusSegments({ mode: "normal", toolbarHidden: true, tab }).map((s) => s.id);
     expect(ids).not.toContain("url");
+  });
+});
+
+describe("truncateUrl and the agent and hover segments: exact edges", () => {
+  test("a host named like the scheme is found after the scheme, not inside it", () => {
+    const ftp = { host: "ftp", base: "ftp" };
+    // Too narrow for scheme and host: the host after the scheme is what stays.
+    expect(truncateUrl("ftp://ftp/long/path/here", 9, ftp)).toBe("…ftp…");
+  });
+
+  test("a URL that is its host alone and exactly as wide as the room is whole", () => {
+    const example = { host: "example.com", base: "example.com" };
+    expect(truncateUrl("example.com", 11, example)).toBe("example.com");
+    expect(truncateUrl("https://example.com", 19, example)).toBe("https://example.com");
+  });
+
+  test("the hover segment is bright and cut at its end", () => {
+    const segs = statusSegments({
+      mode: "normal",
+      hover: { text: "a long link target here", agent: false },
+    });
+    const hover = segs.find((s) => s.id === "hover");
+    expect(hover).toMatchObject({ fg: "--vimma-fg-bright", cut: "end" });
+    expect(fitStatus(segs, 22).find((s) => s.id === "hover")?.text).toBe("hover · a long…");
+  });
+
+  test("a standing write allowance is the agent's text, in the warning colour, and its label", () => {
+    const agent = (more: object) =>
+      statusSegments({
+        mode: "normal",
+        agent: { waiting: 0, minutes: 9, ran: false, ...more },
+      }).find((s) => s.id === "agent");
+    expect(agent({ allowance: "▲ github 7 more writes" })).toMatchObject({
+      text: "▲ github 7 more writes",
+      fg: "--vimma-text-yellow",
+      label: "agent writes allowed: github 7 more writes",
+    });
+    // A question waiting comes first: the allowance is not said, nor its colour or label.
+    const waiting = agent({ waiting: 1, allowance: "▲ github 7 more writes" });
+    expect(waiting).toMatchObject({ text: "◇ agent 1?", fg: "--vimma-text-cyan" });
+    expect(waiting).not.toHaveProperty("label");
+  });
+});
+
+describe("fitStatus: segments at their limits", () => {
+  const seg = (s: Partial<Segment> & Pick<Segment, "id" | "text" | "priority">): Segment => ({
+    fg: "--vimma-fg-dim",
+    bg: null,
+    side: "left",
+    min: 0,
+    cut: "none",
+    ...s,
+  });
+  const www = { host: "www.example.com", base: "example.com" };
+
+  test("the mode keeps one column whatever its min, when all else is gone", () => {
+    const segs = [
+      seg({ id: "mode", text: "ABCDE", priority: 0, min: 3, cut: "middle" }),
+      seg({ id: "info", text: "a long info text", priority: 8, min: 7, cut: "middle" }),
+    ];
+    expect(fitStatus(segs, 1).map((s) => s.text)).toEqual(["A"]);
+  });
+
+  test("a URL cut to exactly its min is still cut as a URL, keeping its domain", () => {
+    const segs = [
+      seg({ id: "mode", text: "N", priority: 0, min: 1 }),
+      seg({
+        id: "url",
+        text: "https://www.example.com/path",
+        priority: 8,
+        min: 13,
+        cut: "url",
+        origin: www,
+      }),
+    ];
+    // " N" + separator + 13 columns of URL.
+    expect(fitStatus(segs, 15).map((s) => s.text)).toEqual(["N", "…example.com…"]);
+  });
+
+  test("a URL with no room left at all goes, rather than staying with no text", () => {
+    const segs = [
+      seg({ id: "mode", text: "N", priority: 0, min: 1 }),
+      seg({ id: "url", text: "www.example.com/p", priority: 8, min: 0, cut: "url", origin: www }),
+    ];
+    expect(fitStatus(segs, 2)).toEqual([segs[0]]);
+  });
+});
+
+describe("fitStatus: the mode, the cues, the recording mark and the kept URL share the room", () => {
+  const seg = (s: Partial<Segment> & Pick<Segment, "id" | "text" | "priority">): Segment => ({
+    fg: "--vimma-fg-dim",
+    bg: null,
+    side: "left",
+    min: 0,
+    cut: "end",
+    ...s,
+  });
+  const mode = (text: string) => seg({ id: "mode", text, priority: 0, min: 1 });
+  const mark = (text: string) => seg({ id: "recording", text, priority: 2.1, min: 6, keep: true });
+  const error = (cut: Segment["cut"]) =>
+    seg({ id: "error", text: "config error", priority: 2, min: 3, cut });
+  const url = (text: string, origin: UrlOrigin | null) =>
+    seg({
+      id: "url",
+      text,
+      priority: 4.9,
+      min: 12,
+      cut: "url",
+      keep: true,
+      side: "right",
+      ...(origin ? { origin } : {}),
+    });
+  const a = (host: string) => ({ host, base: "a.example" });
+  const at = (segs: Segment[], width: number) => fitStatus(segs, width).map((s) => s.text);
+
+  test("the mode's word gives way, and the mark only what is still missing", () => {
+    const segs = [
+      mode("INSERT"),
+      mark("● rec a-very-long-name"),
+      url("http://x.y.a.example/p?q=1", a("x.y.a.example")),
+    ];
+    expect(at(segs, 22)).toEqual(["IN…", "● rec…", "…a.example…"]);
+  });
+
+  test("the URL takes back exactly what the mode's word gave beyond the need", () => {
+    const segs = [
+      mode("NORMAL"),
+      error("end"),
+      mark("● rec shop"),
+      url("www.a.example/path/to/x", a("www.a.example")),
+    ];
+    expect(at(segs, 37)).toEqual(["NORM…", "config error", "● rec…", "…a.example…"]);
+  });
+
+  test("the mark is cut to its floor before the URL is cut further", () => {
+    const segs = [
+      mode("INSERT"),
+      error("none"),
+      mark("● rec shop"),
+      url("www.a.example/path/to/x", a("www.a.example")),
+    ];
+    expect(at(segs, 30)).toEqual(["I", "config error", "● rec…", "…a.exam…"]);
+  });
+
+  test("a mark that fits exactly at its floor stays, and the URL keeps one column", () => {
+    const segs = [mode("NORMAL"), mark("● rec a-very-long-name"), url("about:preferences", null)];
+    expect(at(segs, 10)).toEqual(["N", "● rec…", "a"]);
+  });
+
+  test("column by column with a cue, a title and a middle-cut segment", () => {
+    const segs = [
+      seg({ id: "mode", text: "NORMAL", priority: 0, min: 1, cut: "middle" }),
+      error("none"),
+      mark("● rec shop 12 seen"),
+      {
+        ...url("https://a.b.example.com/path/to", { host: "a.b.example.com", base: "example.com" }),
+        min: 13,
+      },
+      seg({ id: "title", text: "Some page title", priority: 5, min: 3 }),
+      seg({ id: "pos", text: "2/5", priority: 7, min: 3, cut: "middle" }),
+    ];
+    const widths = [1, 2, 3, 5, 8, 9, 10, 14, 15, 16, 21, 22, 23, 31, 35, 36, 40, 42, 46, 54, 63];
+    expect(widths.map((w) => at(segs, w).join("|"))).toEqual([
+      "N",
+      "N…",
+      "N|…",
+      "N|…e…",
+      "N|● rec…",
+      "N…|● rec…",
+      "N|● rec s…",
+      "N|config error",
+      "N…|config error",
+      "N|config error|…",
+      "N|config error|● rec…",
+      "N…|config error|● rec…",
+      "N|config error|● rec…|…",
+      "N|config error|● rec…|…example…",
+      "N|config error|● rec…|…example.com…",
+      "N…|config error|● rec…|…example.com…",
+      "NORMAL|config error|● rec…|…example.com…",
+      "NORMAL|config error|● rec s…|…example.com…",
+      "NORMAL|config error|● rec shop…|…example.com…",
+      "NORMAL|config error|● rec shop 12 seen|…b.example.com…",
+      "NORMAL|config error|● rec shop 12 seen|https://a.b.example.com…",
+    ]);
+  });
+
+  test("a segment at the kept segments' bound does not make them yield", () => {
+    const segs = [mode("NORMAL"), seg({ id: "x", text: "abcdef", priority: 2.5, min: 1 })];
+    segs.push(url("www.a.example/path", a("www.a.example")));
+    // At 2.4 the URL would take its room first: ["N", "abcdef", "…a.example…"].
+    expect(at(segs, 20)).toEqual(["NORMAL", "a", "…a.example…"]);
+  });
+});
+
+describe("truncateUrl: the host's brackets and its registrable domain", () => {
+  const ex = { host: "example.com", base: "example.com" };
+
+  test("brackets around the host are taken with it only in pairs", () => {
+    expect(truncateUrl("https://example.com/xyz", 13, ex)).toBe("…example.com…");
+    expect(truncateUrl("https://example.com]/abc", 14, ex)).toBe("…example.com…");
+    expect(truncateUrl("https://[example.com/abc", 14, ex)).toBe("…example.com…");
+  });
+
+  test("a host that is its registrable domain is shown after an ellipsis when cut", () => {
+    expect(truncateUrl("example.com/abcdef", 5, ex)).toBe("…exa…");
+  });
+
+  test("the scroll area's word is shown whole or not at all", () => {
+    const segs = statusSegments({ mode: "normal", scrollArea: true });
+    expect(segs.find((s) => s.id === "scroll-area")).toMatchObject({
+      text: "scroll area",
+      priority: 8.5,
+      min: 11,
+      cut: "end",
+    });
+  });
+
+  test("the allowance's label drops only a leading triangle", () => {
+    const seg = statusSegments({
+      mode: "normal",
+      agent: { waiting: 0, minutes: 9, ran: false, allowance: "github ▲ 7 more" },
+    }).find((s) => s.id === "agent");
+    expect(seg?.label).toBe("agent writes allowed: github ▲ 7 more");
   });
 });

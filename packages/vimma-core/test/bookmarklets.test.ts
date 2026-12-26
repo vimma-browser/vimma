@@ -9,12 +9,12 @@ import {
   bookmarksKey,
   fromPlaces,
   openBookmarks,
-} from "../src/ui/bookmarks.mjs";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
+} from "../src/ui/bookmarks.ts";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
-import type { PlacesItem } from "../src/ui/bookmarks.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
+import type { PlacesItem } from "../src/ui/bookmarks.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
@@ -51,6 +51,9 @@ describe("bookmarkKind (B4, B5)", () => {
     [" \t\njavascript:void(0)", "bookmarklet"],
     ["\u0001javascript:void(0)", "bookmarklet"],
     ["java\tscript:void(0)", "bookmarklet"],
+    // Only leading spaces and control characters are dropped: one inside the scheme stays.
+    ["java script:void(0)", "refused"],
+    ["java\u0001script:void(0)", "refused"],
     ["data:text/html,<b>hi</b>", "refused"],
     ["DATA:text/html,hi", "refused"],
     ["view-source:javascript:void(0)", "refused"],
@@ -107,7 +110,9 @@ describe("bookmarkletDecision (B6, B7, B13)", () => {
   test.each([...BELOW_AGENT])("an agent is refused at %s, naming the setting", (setting) => {
     expect(bookmarkletDecision({ url: JS, setting, by: "agent", where })).toEqual({
       kind: "refuse",
-      text: 'bookmarklets are off for agents: [bookmarks] bookmarklets = "agent" in config.toml allows them',
+      text:
+        'bookmarklets are off for agents: ask the user to set [bookmarks] bookmarklets = "agent" ' +
+        "in config.toml",
     });
   });
 
@@ -131,7 +136,10 @@ describe("bookmarkletDecision (B6, B7, B13)", () => {
   test("an agent never opens even an ordinary bookmark through it: agents only run bookmarklets", () => {
     expect(
       bookmarkletDecision({ url: "https://a.example/", setting: "agent", by: "agent", where }),
-    ).toEqual({ kind: "refuse", text: "only a bookmarklet can be run" });
+    ).toEqual({
+      kind: "refuse",
+      text: "only a bookmarklet can be run: pass the title of one of the user's bookmarklets",
+    });
   });
 
   test("an unknown setting is treated as none", () => {

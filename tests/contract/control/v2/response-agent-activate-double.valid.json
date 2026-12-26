@@ -1,0 +1,17 @@
+{
+  "description": "A double-click the page let only the first click of run says so (agent-browser-parity P17)",
+  "kind": "response",
+  "command": "agent-activate",
+  "message": {
+    "type": "response",
+    "id": 12,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/sheet",
+      "title": "Sheet · Example",
+      "loading": false,
+      "navigated": false,
+      "once": true
+    }
+  }
+}

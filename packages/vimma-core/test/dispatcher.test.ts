@@ -1,11 +1,13 @@
 import { describe, test, expect } from "vitest";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.mjs";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
-import type { Chord } from "../src/keys/keys.mjs";
-import type { DispatchResult } from "../src/keys/dispatcher.mjs";
+import type { Mode } from "../src/keys/modes.ts";
+import type { Chord } from "../src/keys/keys.ts";
+import type { DispatchResult } from "../src/keys/dispatcher.ts";
+import type { ActionDef } from "../src/keys/actions.ts";
+import type { Keymap, TrieNode } from "../src/keys/keymap.ts";
 
 /** Feed space-separated chords; return all results. */
 function feed(d: ReturnType<typeof createDispatcher>, mode: Mode, keys: string) {
@@ -695,6 +697,43 @@ describe("dispatcher: the pending buffer", () => {
     expect(last(feed(d, "normal", "g d"))).toStrictEqual({
       kind: "action",
       action: { id: "cmdline.run", line: "firefox Tools:Downloads" },
+    });
+  });
+});
+
+// docs/specs/keyboard-logins.md I7: an `[addons.keys]` binding's action carries its add-on target,
+// copied from the definition as a `:` binding's line is.
+describe("dispatcher: an add-on target", () => {
+  const keymapWith = (def: ActionDef): Keymap => {
+    const node: TrieNode = { children: new Map(), action: def, label: "u" };
+    const root: TrieNode = { children: new Map([["u", node]]), label: "" };
+    return { trie: () => root, unbinds: () => false } as unknown as Keymap;
+  };
+
+  test("the addon field of a definition reaches the action", () => {
+    const d = createDispatcher(
+      keymapWith({
+        name: "addon:uBlock0@raymondhill.net",
+        id: "addons.run",
+        group: "Add-ons",
+        description: "Open the popup of uBlock0@raymondhill.net",
+        addon: { id: "uBlock0@raymondhill.net", command: null },
+      }),
+    );
+    expect(d.dispatch("normal", parseKey("u"))).toStrictEqual({
+      kind: "action",
+      action: { id: "addons.run", addon: { id: "uBlock0@raymondhill.net", command: null } },
+    });
+  });
+
+  test("a command target keeps its command", () => {
+    const addon = { id: "keepassxc-browser@keepassxc.org", command: "show_password_generator" };
+    const d = createDispatcher(
+      keymapWith({ name: "addon:k", id: "addons.run", group: "Add-ons", description: "", addon }),
+    );
+    expect(d.dispatch("normal", parseKey("u"))).toStrictEqual({
+      kind: "action",
+      action: { id: "addons.run", addon },
     });
   });
 });

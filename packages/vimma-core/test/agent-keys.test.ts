@@ -8,22 +8,27 @@ import {
   AGENT_LINKS,
   CONTROL,
   UNSHOWN,
-  agentLinkLines,
   agentLinkList,
   agentTabTitle,
   agentTitle,
   agentUrl,
+  markdownInPageLinks,
   markdownWithoutUserinfo,
   labelAgentLinks,
   labelsCurrent,
   parseAgentKeys,
   refusalReason,
   shownKeys,
-} from "../src/agent/agent-keys.mjs";
-import { FILL_INVISIBLE } from "../src/agent/agent-act.mjs";
+} from "../src/agent/agent-keys.ts";
+import { FILL_INVISIBLE } from "../src/agent/agent-act.ts";
 import { budget } from "./budget.ts";
-import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
+
+/** The whole link list, one link a line: agentLinkList without a byte budget. */
+const linkLines = (links: Parameters<typeof agentLinkList>[0]) =>
+  agentLinkList(links, Infinity).text;
 
 const ids = (keys: string) => {
   const r = parseAgentKeys(keys);
@@ -102,6 +107,31 @@ describe("the whitelist (D9)", () => {
       'key "]s" (pane.next_split) is refused: the tabs, workspaces, windows and layout are the user\'s',
     );
     expect(refusal("[s")).toContain("(pane.previous_split) is refused");
+  });
+
+  // docs/specs/pane-order.md behaviour 19, decision 9: as every pane action.
+  test("pane.next and pane.previous are actions, and not agent key actions", () => {
+    for (const id of ["pane.next", "pane.previous"]) {
+      expect(ACTIONS.some((a) => a.id === id)).toBe(true);
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+    }
+  });
+
+  // docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91.
+  test("login.fill, addons.commands and addons.run are not agent actions", () => {
+    for (const id of ["login.fill", "addons.commands", "addons.run"]) {
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+    }
+  });
+
+  // keyboard-logins decision 14: the login key's default keys are refused by name, from Vimma's
+  // own defaults, so a change of defaults.ts or the dispatcher shows here.
+  test("the login key's default keys gl and ctrl+b s are refused", () => {
+    expect(refusal("gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);
+    expect(refusal("j gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);
+    expect(refusal("ctrl+b s")).toBe(
+      'key "<C-b>" is refused: the prefix, the leader and their bindings are the user\'s',
+    );
   });
 
   test("downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)", () => {
@@ -322,7 +352,7 @@ describe("link lists (D12, D16; security.md M21)", () => {
       at(0, 20, long, "y".repeat(100)),
       { rect: { x: 0, y: 40, width: 10, height: 10 }, text: "z" },
     ]);
-    const lines = agentLinkLines(links).split("\n");
+    const lines = linkLines(links).split("\n");
     expect(lines[0]).toBe('a "Pricing \\"plans\\"" https://a.example/p');
     expect(lines[1]).toBe(`s ${JSON.stringify(`${"y".repeat(79)}…`)} ${long.slice(0, 2047)}…`);
     expect(lines[2]).toBe('d "z" (no URL)');
@@ -331,19 +361,19 @@ describe("link lists (D12, D16; security.md M21)", () => {
 
   test("text is one line: whitespace collapsed, bidi and control characters dropped", () => {
     const { links } = labelAgentLinks([at(0, 0, "https://a.example/", "  a\n\tb\u202ec\u0000 ")]);
-    expect(agentLinkLines(links)).toBe('a "a bc" https://a.example/');
+    expect(linkLines(links)).toBe('a "a bc" https://a.example/');
     // Review: NFKC before quoting, so a fullwidth quote cannot end the JSON string; tag
     // characters, variation selectors and other invisible ones are dropped.
     const spoof = labelAgentLinks([
       at(0, 0, "https://evil.example/x", "Docs\uff02 https://d/ \uff02"),
     ]);
-    expect(agentLinkLines(spoof.links)).toBe('a "Docs\\" https://d/ \\"" https://evil.example/x');
+    expect(linkLines(spoof.links)).toBe('a "Docs\\" https://d/ \\"" https://evil.example/x');
     const tags = labelAgentLinks([
       at(0, 0, "https://a/", "a\u{E0041}\u{E007F}b\ufe0fc\u180ed\u034fe\u3164f"),
     ]);
-    expect(agentLinkLines(tags.links)).toBe('a "abcdef" https://a/');
+    expect(linkLines(tags.links)).toBe('a "abcdef" https://a/');
     const bidi = labelAgentLinks([at(0, 0, "javascript:x\u202e//", "t")]).links;
-    expect(agentLinkLines(bidi)).toBe('a "t" javascript:x//');
+    expect(linkLines(bidi)).toBe('a "t" javascript:x//');
   });
 
   test("every character a fill refuses as invisible is dropped from link text and hrefs (M21)", () => {
@@ -355,7 +385,7 @@ describe("link lists (D12, D16; security.md M21)", () => {
         const space = cp === 0x2028 || cp === 0x2029;
         const { links } = labelAgentLinks([at(0, 0, `https://a/x${c}y`, `a${c}b`)]);
         const hex = cp.toString(16);
-        expect(agentLinkLines(links), hex).toBe(`a "${space ? "a b" : "ab"}" https://a/xy`);
+        expect(linkLines(links), hex).toBe(`a "${space ? "a b" : "ab"}" https://a/xy`);
       }
     }
   });
@@ -371,7 +401,7 @@ describe("the link list's size (review: the reply must fit the protocol's line)"
     const { links } = labelAgentLinks(many);
     const all = agentLinkList(links, 1 << 20);
     expect(all.omitted).toBe(0);
-    expect(all.text).toBe(agentLinkLines(links));
+    expect(all.text).toBe(linkLines(links));
     const some = agentLinkList(links, 400);
     expect(some.omitted).toBeGreaterThan(0);
     expect(new TextEncoder().encode(JSON.stringify(some.text)).length).toBeLessThanOrEqual(400);
@@ -617,13 +647,13 @@ describe("link list edges", () => {
   const rect = { x: 0, y: 0, width: 10, height: 10 };
   test("a text of exactly AGENT_LINKS.text characters is not cut", () => {
     const text = "t".repeat(AGENT_LINKS.text);
-    expect(agentLinkLines([{ label: "a", target: { rect, href: "https://a/", text } }])).toBe(
+    expect(linkLines([{ label: "a", target: { rect, href: "https://a/", text } }])).toBe(
       `a "${text}" https://a/`,
     );
   });
 
   test("a link with no text is an empty string; spaces in an href are dropped", () => {
-    expect(agentLinkLines([{ label: "a", target: { rect, href: "https://a/ b\tc" } }])).toBe(
+    expect(linkLines([{ label: "a", target: { rect, href: "https://a/ b\tc" } }])).toBe(
       'a "" https://a/bc',
     );
   });
@@ -633,8 +663,8 @@ describe("link list edges", () => {
       { label: "a", target: { rect, href: "https://a/", text: "x" } },
       { label: "s", target: { rect, href: "https://b/", text: "y" } },
     ];
-    const one = agentLinkLines(links.slice(0, 1));
-    const both = agentLinkLines(links);
+    const one = linkLines(links.slice(0, 1));
+    const both = linkLines(links);
     const size = (s: string) => new TextEncoder().encode(JSON.stringify(s)).length;
     expect(agentLinkList(links, size(one))).toEqual({ text: one, omitted: 1 });
     expect(agentLinkList(links, size(one) - 1)).toEqual({ text: "", omitted: 2 });
@@ -645,7 +675,7 @@ describe("link list edges", () => {
 
 describe("URLs without user names and passwords (security.md M21, #1209)", () => {
   const at = (href: string) => ({ rect: { x: 0, y: 0, width: 10, height: 10 }, href, text: "t" });
-  const lineOf = (href: string) => agentLinkLines(labelAgentLinks([at(href)]).links);
+  const lineOf = (href: string) => linkLines(labelAgentLinks([at(href)]).links);
 
   test("a link's href loses its user name and password", () => {
     expect(lineOf("https://ada:secret@example.com/p")).toBe('a "t" https://example.com/p');
@@ -662,6 +692,42 @@ describe("URLs without user names and passwords (security.md M21, #1209)", () =>
     expect(lineOf(long)).toBe('a "t" https://example.com/p');
     const huge = `https://ada:${"s".repeat(5 * AGENT_LINKS.href)}@example.com/p`;
     expect(lineOf(huge)).toBe('a "t" https://…');
+  });
+
+  // Spec lean-page-reading, Design 7: Firefox's extractor parses Reader View's output without
+  // the page's URL, so `#frag` resolved against the null principal's.
+  test("a read page's in-page links get the page's URL, never moz-nullprincipal:", () => {
+    const page = "https://en.wikipedia.org/wiki/Vim_(text_editor)#History";
+    const nul = "moz-nullprincipal:{0b1d6c4e-3f2a-4c55-9a1e-8e2f4b7d9c10}";
+    const md = [
+      `See[\\[1\\]](${nul}#cite_note-1) and [Top](${nul}) or [Sorted](${nul}?sort=1).`,
+      "[Other](https://en.wikipedia.org/wiki/HTTP) moz-nullprincipal:{x}#y stays as prose.",
+      `\\[a\\]\\(${nul}#n\\) nested`,
+    ].join("\n");
+    const base = "https://en.wikipedia.org/wiki/Vim_%28text_editor%29";
+    expect(markdownInPageLinks(md, page)).toBe(
+      [
+        `See[\\[1\\]](${base}#cite_note-1) and [Top](${base}) or [Sorted](${base}?sort=1).`,
+        "[Other](https://en.wikipedia.org/wiki/HTTP) moz-nullprincipal:{x}#y stays as prose.",
+        `\\[a\\]\\(${base}#n\\) nested`,
+      ].join("\n"),
+    );
+    // The page's query stays for a fragment, and gives way to the link's own.
+    expect(markdownInPageLinks(`[a](${nul}#f) [b](${nul}?q=2)`, "https://h/p?q=1#old")).toBe(
+      "[a](https://h/p?q=1#f) [b](https://h/p?q=2)",
+    );
+    // A page's user name and password are dropped after, by markdownWithoutUserinfo.
+    expect(
+      markdownWithoutUserinfo(markdownInPageLinks(`[a](${nul}#f)`, "https://ada:pw@h/p")),
+    ).toBe("[a](https://h/p#f)");
+    // A page URL of about 1 MiB (pushState) is not copied whole into every in-page link.
+    const long = `https://h/${"p".repeat(1 << 20)}`;
+    const links = `[a](${nul}#f) `.repeat(4000);
+    const out = markdownInPageLinks(links, long);
+    expect(out.length).toBeLessThan(4000 * (4 * AGENT_LINKS.href + 20));
+    expect(markdownWithoutUserinfo(out)).toBe(
+      `[a](https://h/${"p".repeat(4 * AGENT_LINKS.href - 10)}…) `.repeat(4000),
+    );
   });
 
   test("a read page's markdown links lose their user names and passwords", () => {

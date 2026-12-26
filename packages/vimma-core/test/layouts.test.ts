@@ -1,7 +1,7 @@
 // Tiling layouts (docs/specs/tiling-layouts.md): tmux's presets and Hyprland's dwindle, as pure
 // tree builders over the pane tree.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   createPanes,
   createRow,
@@ -14,7 +14,7 @@ import {
   swap,
   toggleZoom,
   MIN_RATIO,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 import {
   LAYOUTS,
   MAIN_SIZE_DEFAULT,
@@ -28,14 +28,14 @@ import {
   repaneRefusal,
   showTogether,
   togetherRefusal,
-} from "../src/panes/layouts.mjs";
-import { getAction } from "../src/keys/actions.mjs";
-import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { createWorkspaces } from "../src/workspaces/workspaces.mjs";
-import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.mjs";
+} from "../src/panes/layouts.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { createWorkspaces } from "../src/workspaces/workspaces.ts";
+import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.ts";
 
 /** The workspace state a snapshot restores to, without its tab renames. */
 const stateOf = (input: unknown, options?: Parameters<typeof readSnapshot>[1]) =>
@@ -375,8 +375,8 @@ describe("property: any tree, any preset", () => {
     dir: fc.constantFrom("vertical" as const, "horizontal" as const),
   });
 
-  test("same leaves, canonical, focus kept, and the snapshot reads it back", () => {
-    fc.assert(
+  test("same leaves, canonical, focus kept, and the snapshot reads it back", async () => {
+    await fc.assert(
       fc.property(
         fc.array(opArb, { maxLength: 15 }),
         fc.constantFrom(...LAYOUTS),
@@ -763,5 +763,25 @@ describe("layout edges", () => {
   test("re-paning keeps the tree's preset when none is asked for", () => {
     const s = arrange(createRow(tabs(2)), "even-horizontal");
     expect(repaneRefusal(s, tabs(11))?.message).toBe("no space for 11 panes in even-horizontal");
+  });
+
+  test("an unknown layout and a bad main size throw with their codes", () => {
+    const e = thrown(() => arrange(createRow(tabs(2)), "grid" as any));
+    expect([e.code, e.message]).toEqual(["bad-direction", 'unknown layout "grid"']);
+    const m = thrown(() => layoutRefusal(createRow(tabs(2)), "main-vertical", { mainSize: 2 }));
+    expect([m.code, m.message]).toEqual(["bad-amount", "main size must be between 0.1 and 0.9"]);
+  });
+
+  test("a main size given as text is refused, even one that reads as a number", () => {
+    const e = thrown(() =>
+      arrange(createRow(tabs(3)), "main-vertical", { mainSize: "0.5" as any }),
+    );
+    expect(e.code).toBe("bad-amount");
+  });
+
+  test("the main size's bounds allow the same rounding as the pane tree", () => {
+    const s = createRow(tabs(2));
+    expect(layoutRefusal(s, "main-vertical", { mainSize: MIN_RATIO - 1e-9 })).toBeNull();
+    expect(layoutRefusal(s, "main-vertical", { mainSize: 1 - MIN_RATIO + 1e-9 })).toBeNull();
   });
 });

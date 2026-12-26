@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Link-hint labels (ui/hint-overlay.mjs), in chrome over the page's <browser>. Colours are the
+/* Link-hint labels (ui/hint-overlay.mts), in chrome over the page's <browser>. Colours are the
  * theme tokens of m5-core-config-and-theme; the fallbacks are the built-in vimma dark. */
 
 #vimma-hints {
@@ -20,7 +20,7 @@
     background: var(--vimma-hint-bg, #ff4fb8);
     color: var(--vimma-hint-fg, #071011);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
-    font: bold 11px/1.4 monospace;
+    font: bold calc(11px * var(--vimma-font-scale, 1))/1.4 monospace;
     text-transform: uppercase;
     white-space: nowrap;
 

@@ -13,8 +13,8 @@ import {
   securityQuestion,
   shouldAsk,
   shouldAskRestart,
-} from "../src/updates/update-notices.mjs";
-import type { Offer } from "../src/updates/updates.mjs";
+} from "../src/updates/update-notices.ts";
+import type { Offer } from "../src/updates/updates.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 9, 17, 12);
@@ -133,6 +133,16 @@ describe("announcement (the one-time message per new version)", () => {
     );
     expect(announcement({ ...flatpak, offer: offer({ urgent: true }) })).toBe(
       "Vimma 0.1.3 fixes security issues · run flatpak update dev.vimma.browser",
+    );
+  });
+
+  // Spec nix-package, decision 7: no one command fits every Nix install, so the message keeps
+  // pointing at :update, which shows the text and the profile's command.
+  test("a Nix install's message points to :update, for an ordinary and a security release", () => {
+    const nix = { ...base, installType: "nix" as const };
+    expect(announcement(nix)).toBe("Vimma 0.1.3 is available · :update shows the command");
+    expect(announcement({ ...nix, offer: offer({ urgent: true }) })).toBe(
+      "Vimma 0.1.3 fixes security issues · :update shows the command",
     );
   });
 

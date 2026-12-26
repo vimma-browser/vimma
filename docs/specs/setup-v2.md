@@ -185,7 +185,8 @@ none of its choices (behaviour 9).
     always ask the user. `enter` on "on" is the user's consent, as answering `y` to `:mcp on`
     is. The step also says that `:mcp off` turns agents off until Vimma restarts, whatever the
     file says and however often it is read again (decision 16). That `enter` is checked and
-    applied as the yes is (decision 20).
+    applied as the yes is (decision 20). (Since changed: a last line names the key of the
+    built-in agent's chat, by [agent-chat-v2](agent-chat-v2.md) Behaviour 29.)
 29. Neither the control socket nor an MCP agent can open, read or drive the page (unchanged
     from first-run-setup, behaviour 10).
 
@@ -479,7 +480,10 @@ Firefox paths are in Vimma's engine tree at Firefox 160.0.1 (`surfer.json`,
     - **a character Option composes** (macOS; AltGr elsewhere): `chordFromEvent` reads
       option+w as `∑`, the character it types, so the keymap would see `∑` (or `alt+∑`), never
       `alt+w`. The page says so and asks for a key with ctrl or meta, because recording `alt+w`
-      from the physical key would save a prefix that never fires, and saving `∑` would surprise;
+      from the physical key would save a prefix that never fires, and saving `∑` would surprise
+      (Since changed: on macOS the page names the keys `opt+w` and `cmd`, and every refusal
+      and note names a chord with `cmd` and `opt`, as every key Vimma shows there does, #2565;
+      the line it writes keeps `meta+` and `alt+`);
     - **`esc`, `enter` and `tab`, with any modifier**, because `esc` is the way back to normal
       mode and out of a pending key (site-unbind decision 3), and `enter` and `tab` are what
       forms, fields and focus need;

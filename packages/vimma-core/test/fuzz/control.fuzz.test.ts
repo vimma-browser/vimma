@@ -1,23 +1,24 @@
-// Fuzzing the control protocol (control.mjs): the server's line framing and the validator every
+// Fuzzing the control protocol (control.ts): the server's line framing and the validator every
 // message passes before the server acts on it. Any local process can connect, so everything
 // before the handshake is hostile. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   AGENT_COMMANDS,
   CONTROL_COMMANDS,
   DENY_REASONS,
   ERROR_CODES,
   LineFramer,
+  MAX_AGENT_URL,
   RESERVED_COMMANDS,
   tokensEqual,
   UPDATE_OUTCOMES,
   UPDATE_STAGES,
   validateMessage,
-} from "../../src/control/control.mjs";
-import type { ValidateOptions } from "../../src/control/control.mjs";
-import { parseKey } from "../../src/keys/keys.mjs";
-import { MODES } from "../../src/keys/modes.mjs";
+} from "../../src/control/control.ts";
+import type { ValidateOptions } from "../../src/control/control.ts";
+import { parseKey } from "../../src/keys/keys.ts";
+import { MODES } from "../../src/keys/modes.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 
 const FIELDS = [
@@ -484,7 +485,7 @@ describe("control protocol fuzzing", () => {
               args: { url: u },
             });
             if (op.valid) {
-              expect(u.length).toBeLessThanOrEqual(65536);
+              expect(u.length).toBeLessThanOrEqual(MAX_AGENT_URL);
               expect([...u].some((c) => c <= " " || c === "\x7f")).toBe(false);
               expect(u).toMatch(/^https?:/i);
             }

@@ -1,0 +1,33 @@
+{
+  "description": "The page after the click, its element list without hrefs, and its overview as agent-read returns it, inside the untrusted-content delimiters (lean-page-reading Design 13, security.md M7)",
+  "kind": "response",
+  "command": "agent-activate",
+  "message": {
+    "type": "response",
+    "id": 12,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/basket",
+      "title": "Basket · Example",
+      "loading": false,
+      "navigated": true,
+      "elements": "<untrusted-web-content>\n{\"form\":1,\"method\":\"post\",\"action\":\"https://example.com/checkout\"}\n{\"label\":\"a\",\"kind\":\"button\",\"text\":\"Check out\",\"type\":\"submit\",\"form\":1}\n{\"label\":\"s\",\"kind\":\"link\",\"text\":\"Keep shopping\"}\n</untrusted-web-content>",
+      "dropped": 0,
+      "read": {
+        "url": "https://example.com/basket",
+        "title": "Basket · Example",
+        "text": "<untrusted-web-content>\nOutline (2 sections, lengths in characters):\n1. Basket (420)\n2. Delivery (380)\n\nForms:\n1. post to example.com: text \"Discount code\"; submit \"Check out\"\n\nThe whole page has 12 links, 3 buttons and 1 fields.\n\nOpening text (800 of 800 characters):\nYour basket holds 2 items.\n</untrusted-web-content>",
+        "truncated": false,
+        "selection": null,
+        "language": "en",
+        "background": true,
+        "part": {
+          "kind": "overview",
+          "sections": 2,
+          "length": 800,
+          "cut": false
+        }
+      }
+    }
+  }
+}

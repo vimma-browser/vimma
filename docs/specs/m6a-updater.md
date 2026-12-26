@@ -1,6 +1,6 @@
 # Spec: m6a-updater
 
-Status: accepted (sub-PRs 1 to 4, sub-PR 5's e2e scenarios, and the nightly's signed MAR, release and manifest implemented, the last off until `NIGHTLY_RELEASE_ENABLED` is set (decision 42), and its skip of unchanged days (decision 44); the security rehearsal's scheduled install check implemented (`update-rehearsal.yml`), and the rehearsal's chain from advisory to release with no person acting still to run (decision 23), tracked in [#456](https://github.com/vimma-browser/vimma/issues/456)) · Area: `configs/common/mozconfig`, `src/browser/branding/vimma/pref/firefox-branding.js`,
+Status: accepted (sub-PRs 1 to 4, sub-PR 5's e2e scenarios, and the nightly's signed MAR, release and manifest implemented, the last off until `NIGHTLY_RELEASE_ENABLED` is set (decision 42), and its skip of unchanged days (decision 44); the security rehearsal's scheduled install check implemented (`update-rehearsal.yml`), and the rehearsal's chain from advisory to draft release with no person acting, and the person's publish of that draft, still to run with the next Firefox security release (decision 23), tracked in [#2508](https://github.com/vimma-browser/vimma/issues/2508)) · Area: `configs/common/mozconfig`, `src/browser/branding/vimma/pref/firefox-branding.js`,
 `src/browser/base/content/vimma/updates/` (new), `packages/vimma-core/src/updates.mjs` (new),
 `packages/vimma-core/src/update-keys.mjs` (new), `vimma/about/`,
 `config.mjs`, `actions.mjs`, `cmdline.mjs`, `statusbar.mjs`, `tools/package/`, `tools/update/`
@@ -16,7 +16,9 @@ update channel"; the number is free on `main` and reserved for this spec), ADR-0
 lines), ADR-010 (the artifact-build gap, unchanged)
 
 Issues: [#217](https://github.com/vimma-browser/vimma/issues/217) (delivered parts),
-[#456](https://github.com/vimma-browser/vimma/issues/456) (Firefox's updater for tarball installs)
+[#456](https://github.com/vimma-browser/vimma/issues/456) (Firefox's updater for tarball installs),
+[#2232](https://github.com/vimma-browser/vimma/issues/2232) (an install folder the user cannot write),
+[#2508](https://github.com/vimma-browser/vimma/issues/2508) (the security rehearsal, decision 23)
 
 Prerequisites: m0-updater (whose `--disable-updater` this reverses for release and nightly
 builds), m6-packaging (the artifacts), build-supply-chain delivery 4
@@ -37,7 +39,8 @@ Firefox's own updater back on and point it at a static, signed manifest on updat
 applies complete MARs signed with Vimma's own key, never Mozilla's server. The AppImage replaces
 its own file; `.deb` and AUR installs get a status-bar hint. A release that carries a Firefox
 security fix is marked urgent and reaches installs with no person in the pipeline, and Vimma never
-restarts on its own.
+restarts on its own. (Since changed: a person publishes the draft release, the one step by hand,
+security releases included; decision 23.)
 
 ## Problem
 
@@ -66,6 +69,13 @@ restarts on its own.
    intact. No request goes to Mozilla's update server.
 2. **Read-only tarball.** If the install directory is not writable, the status bar says an update
    exists and `:update` explains that the owner of the directory has to update it.
+   (Since changed: the About dialog and Settings say so too. On Linux Firefox's update lock is a
+   file in the install directory, so a directory the user cannot write failed the lock, and
+   Firefox's `AppUpdater` reported it as "being updated by another instance".
+   `AppUpdater-sys-mjs.patch` asks `VimmaUpdates.updaterBlock`, which tells the two apart, and
+   shows the manual-update message, which says the install folder is not writable by the user,
+   because a misleading reason sends the user looking for an instance that does not exist;
+   [#2232](https://github.com/vimma-browser/vimma/issues/2232).)
 3. **AppImage** (decision 19). Vimma downloads the new AppImage next to the running one,
    checks it against the signed manifest and renames it over the old file; the next start runs
    the new version under the same path.
@@ -279,7 +289,11 @@ appVersion="1.23.2b" buildID=…>` with one complete MAR from the GitHub Release
   writes the version line.
 - Releases are drafts until the maintainer has daily-driven Vimma (the release gate, spec
   release-versioning); `release.yml` runs on `release: published` only, so it does not run for a
-  draft. The rolling `nightly` release is a public prerelease (`nightly.yml`, `gh release create
+  draft. (Since changed: `release.yml` starts only by `workflow_dispatch`, from
+  `release-please.yml`'s `release-build` job for the draft release-please creates, or by hand,
+  and uploads to that draft; publishing the draft starts `update-publish.yml` on
+  `release: released`; docs/runbook/ci-releases.md, "Releases".) The rolling `nightly` release
+  is a public prerelease (`nightly.yml`, `gh release create
 nightly --prerelease`), and its schedule does nothing until the repository variable
   `NIGHTLY_ENABLED` is `true`.
 - `vimma-site` deploys `main` to vimma.dev via Cloudflare Workers Builds in one or two minutes;
@@ -686,6 +700,17 @@ request with the `security` label, because a Vimma security fix needs the same p
 a Firefox one. docs/runbook/ci-update-keys-and-update-host.md, "Update signing keys and the update
 host", step 7, and docs/security/16-update-check.md UP7.)
 
+(Since changed: a pull request counts when it has the `security-fix` label, not the `security`
+label, because `security` marks a change that touches a security area and needs a fresh review,
+which features carry too (CONTRIBUTING.md, "Triage"). Counting it offered 0.1.26 as a security
+update, with the restart question and the red status-bar segment, for a hardening change that
+fixed nothing users had to hurry for, and a prompt that is often wrong teaches users to ignore it.
+`security-fix` marks a change whose release users should be urged to install. A Firefox bump with
+the `security` label still counts, because the autopilot labels a bump whose advisories it could
+not read that way (firefox-versions G3); a pull request with the `upstream` label, which the
+autopilot puts on its bumps alone, counts as a bump too, so a bump squashed under another subject
+is not missed. Label names are matched without case, as GitHub matches them.)
+
 - **Urgency** is computed in `update-sign` by `tools/update/urgency.mjs`: the release is urgent
   when any commit since the previous tag is an `upstream: firefox <version>` bump whose PR carried
   the `security` label, the same classification `tools/upstream/detect.mjs` (since changed:
@@ -693,7 +718,8 @@ host", step 7, and docs/security/16-update-check.md UP7.)
   automatic release on. The advisory IDs in those subjects (firefox-versions decision 9) go into
   `vimmaAdvisories`. (Since changed: no `urgency.mjs` was written; `urgencyOf` in
   `tools/update/manifest.ts` computes it, in update-publish.yml's `prepare` job, from the commits
-  `manifest.ts commits` lists.)
+  `manifest.ts commits` lists, with the `fix(security)` and `security-fix` rules of the notes
+  above.)
 - **Direct push, not a PR**, to the manifest repository, because a PR would need a merge, a
   manual step. The deploy key can write only that repository, and the commit touches only the
   `updates/` tree. A CI check there cannot stop a bad push, because Cloudflare deploys without
@@ -738,6 +764,9 @@ decision 44.)
 upstream-bump-automation merges a green bump PR under `AUTO_MERGE_UPSTREAM`, and spec
 firefox-versions (decision 17) merges the release PR under `AUTO_SECURITY_RELEASE` and releases
 whatever is on `main` after the bump. From there `release.yml` and the jobs above publish.
+(Since changed: `release.yml` builds and uploads to the draft release, started by
+`release-please.yml`'s `release-build` job; a person publishes the draft, and that publish
+starts `update-publish.yml` on `release: released`; docs/runbook/ci-releases.md, "Releases".)
 `update-publish` comments on the m7 tracking issue "reached <host> at <time>, <hours> after the
 advisory", so the issue shows the whole path from advisory to installs.
 
@@ -882,6 +911,16 @@ mar` needs the host `mar` tool from the same objdir. Nothing here can ship befor
     nightly builds are private workflow artifacts until the gate lifts, so they have no public
     MAR to offer); keeping M6a open until the gate lifts, because the work that can be verified
     would wait on a decision unrelated to it.
+    (Since changed: in the rehearsal, and in every security release, publishing the draft release
+    stays the one step a person does. Everything before it is automatic: with
+    `AUTO_SECURITY_RELEASE` set (spec firefox-versions, decision 15; ADR-020), a merged Firefox
+    security bump sets the release PR to auto-merge, and its merge tags the release, builds it
+    and uploads it to a draft, so the one to three day cadence for security releases holds
+    without waiting on anyone. The publish stays by hand because a person checks what ships
+    before users get it: publishing starts `update-publish.yml`, and installs take the release
+    from the served manifest at their next check. Rejected: publishing a security release
+    automatically, because a release with a broken build or wrong files would reach every
+    install before anyone saw it, and the publish is one click.)
 24. **A `vimma-bin` built from the release's PKGBUILD gets the exact command as its hint**:
     `:update` shows `curl -fLO https://github.com/vimma-browser/vimma/releases/latest/download/PKGBUILD && makepkg -si`,
     the command that installed it (`PKGBUILD_INSTALL_COMMAND` in `tools/package/package.ts`),
@@ -951,6 +990,14 @@ mar` needs the host `mar` tool from the same objdir. Nothing here can ship befor
     keeps the setting in effect and never turns checks on: held stays held, and checks stay on
     only when both the setting in effect and the config in force have them on;
     [#967](https://github.com/vimma-browser/vimma/issues/967).)
+    (Since changed: `[updates]` also holds `whats_new` ([whats-new](whats-new.md), decision 11),
+    so a file whose `[updates]` holds only a boolean `whats_new` says nothing about `check`,
+    which reads as missing; any other key there without `check`, or a `whats_new` that is not a
+    boolean, still counts as unreadable.)
+    (Since changed: the key is now `release_notes`, and `whats_new` is still read as its older
+    name ([whats-new](whats-new.md), decision 17), so a boolean of either alone reads as missing;
+    any other key there without `check`, or either key holding something other than a boolean,
+    still counts as unreadable.)
 32. **A manifest response may hold at most 256 KiB, counted after decompression**: a larger
     `Content-Length` is refused before reading, and the body is read as a stream and cancelled
     past the cap, because a compromised host could otherwise send a body or a gzip or brotli bomb
@@ -1295,6 +1342,13 @@ Written first and seen to fail.
   offering an older release 6 hours after a newer one was published fails it, because
   `update-publish.yml` takes minutes and a missing manifest leaves every install behind. The
   chain from advisory to release with no person acting is still to be run.)
+
+  (Since changed: "with no person acting in between" now ends at the draft release; a person
+  publishes the draft, in the rehearsal as in every security release, because a person checks
+  what ships before users get it (decision 23). The tracking issue records advisory → bump PR
+  merged → draft release built with no person acting, then the publish, then `update.xml`
+  served and `update-rehearsal.yml` seeing the previous release take the update. The run waits
+  for the next Firefox security release.)
 
 ## Docs and changelog
 

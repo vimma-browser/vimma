@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /* Firefox's focus colour is the theme's (docs/specs/m7-a11y.md, "Focus colour"), loaded by
- * ui/theme-host.mjs into every window next to the token sheet. Two of Firefox's tokens carry it:
+ * ui/theme-host.mts into every window next to the token sheet. Two of Firefox's tokens carry it:
  * --focus-outline-color draws the chrome's focus rings and, through --focus-outline, the focused
  * pane's outline in a split (content-area.css, .deck-selected > .browserContainer);
  * --toolbar-field-border-color-focus is the address bar's focus ring, which Firefox sets to

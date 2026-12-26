@@ -51,8 +51,9 @@ import {
   MAX_MANIFEST_CHARS,
   parseManifest,
   verifyManifest,
-} from "../../packages/vimma-core/src/updates/updates.mjs";
-import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.mjs";
+} from "../../packages/vimma-core/src/updates/updates.ts";
+import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.ts";
+import { x11Only } from "../display-env.ts";
 import { iniValue, lastBuildId } from "../e2e/update-host.ts";
 import { killTree, startSessionBus, startXvfb } from "../e2e/launcher.ts";
 import {
@@ -64,7 +65,7 @@ import {
   parseSums,
   previousRelease,
 } from "./manifest.ts";
-import type { PinnedKey } from "../../packages/vimma-core/src/updates/updates.mjs";
+import type { PinnedKey } from "../../packages/vimma-core/src/updates/updates.ts";
 import type { ChildProcess } from "node:child_process";
 
 /** Where the browser's pref `vimma.update.url` leads on the release channel's Linux build. */
@@ -521,9 +522,7 @@ async function install(
     XDG_DATA_HOME: join(dirs.home, ".local/share"),
     XDG_STATE_HOME: join(dirs.home, ".local/state"),
     XDG_RUNTIME_DIR: dirs.run,
-    DISPLAY: display.display,
-    GDK_BACKEND: "x11",
-    MOZ_ENABLE_WAYLAND: "0",
+    ...x11Only({}, display.display),
     DBUS_SESSION_BUS_ADDRESS: bus.address,
     LANG: "C.UTF-8",
     MOZ_CRASHREPORTER_DISABLE: "1",

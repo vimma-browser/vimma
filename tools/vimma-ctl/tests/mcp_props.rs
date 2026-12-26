@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use vimma_ctl::json::{self, Value};
 use vimma_ctl::mcp::{
-    Action, Call, Era, Failure, FillField, FillValue, ListFilters, Protocol, ToolCall, tool_result,
+    Action, Call, ConsoleFilters, Era, Failure, FillField, FillValue, ListFilters, Protocol,
+    ReadPart, ToolCall, tool_result,
 };
 
 const FIXED_SEED: u64 = 20_261_014;
@@ -54,6 +55,9 @@ fn key() -> impl Strategy<Value = String> {
             "result",
             "error",
             "cursor",
+            "steps",
+            "tool",
+            "args",
             "io.modelcontextprotocol/protocolVersion",
             "io.modelcontextprotocol/clientCapabilities",
             "io.modelcontextprotocol/clientInfo",
@@ -80,6 +84,7 @@ fn scalar() -> impl Strategy<Value = Value> {
             "server/discover",
             "notifications/cancelled",
             "notifications/initialized",
+            "vimma_plan",
             "vimma_tabs",
             "vimma_read_page",
             "vimma_open",
@@ -91,6 +96,8 @@ fn scalar() -> impl Strategy<Value = Value> {
             "vimma_fill",
             "vimma_screenshot",
             "vimma_console",
+            "vimma_batch",
+            "vimma_bookmarklet",
             "sdf",
             "3j /pricing<CR> gg",
             "/x",
@@ -185,27 +192,54 @@ fn tool() -> impl Strategy<Value = ToolCall> {
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Read {
             tab,
             format: None,
-            max_chars: None
+            max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
         }),
         any::<String>().prop_map(|url| ToolCall::Open {
             url,
             tab: None,
             elements: false,
-            filters: ListFilters::default()
+            filters: ListFilters::default(),
+            read: false,
         }),
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Close { tab }),
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Show { tab }),
-        ("[0-9]{1,20}", any::<String>()).prop_map(|(tab, keys)| ToolCall::Keys { tab, keys }),
+        ("[0-9]{1,20}", any::<String>()).prop_map(|(tab, keys)| ToolCall::Keys {
+            tab,
+            keys,
+            label: None,
+        }),
         ("[0-9]{1,20}", any::<bool>()).prop_map(|(tab, labels)| ToolCall::Screenshot {
             tab,
             labels,
-            full: false
+            full: false,
+            label: None,
+            save_as: None
         }),
         (
             "[0-9]{1,20}",
-            proptest::option::of(0u64..=9_007_199_254_740_991)
+            proptest::option::of(0u64..=9_007_199_254_740_991),
+            proptest::option::of("[a-z]{1,10}"),
+            proptest::option::of(1u8..=100),
+            proptest::option::of(proptest::sample::subsequence(
+                vec!["error", "warn", "info", "log"],
+                1..=4
+            )),
+            any::<bool>(),
         )
-            .prop_map(|(tab, since)| ToolCall::Console { tab, since }),
+            .prop_map(|(tab, since, pattern, limit, levels, requests_all)| {
+                ToolCall::Console {
+                    tab,
+                    since,
+                    filters: ConsoleFilters {
+                        pattern,
+                        limit,
+                        levels: levels.map(|l| l.into_iter().map(String::from).collect()),
+                        requests_all,
+                    },
+                }
+            }),
         ("[0-9]{1,20}", "[asdfghjkl]{1,3}", any::<String>()).prop_map(|(tab, label, value)| {
             ToolCall::Fill {
                 tab,
@@ -216,6 +250,7 @@ fn tool() -> impl Strategy<Value = ToolCall> {
                 submit: None,
                 elements: false,
                 filters: ListFilters::default(),
+                read: false,
             }
         }),
     ]
@@ -250,15 +285,35 @@ proptest! {
         for line in lines {
             match p.handle_line(&line) {
                 Action::Reply(reply) => check_reply(&reply)?,
+                // agent-browser-parity P10: a batch's first step is an ordinary agent command,
+                // never one of the tools a batch refuses.
+                Action::Batch(batch) => {
+                    if let Some(Ok(call)) = batch.next_call() {
+                        let (command, _) = call.tool.command();
+                        prop_assert!(command.starts_with("agent-"));
+                        prop_assert!(!matches!(
+                            call.tool.name(),
+                            "vimma_show"
+                                | "vimma_bookmarklet"
+                                | "vimma_api_propose"
+                                | "vimma_api_record"
+                                | "vimma_plan"
+                        ));
+                    }
+                }
                 Action::Call(call) => {
                     // What a call sends Vimma is a well-formed agent command.
                     let (command, args) = call.tool.command();
                     prop_assert!(command.starts_with("agent-"));
                     prop_assert!(matches!(args, Value::Object(_)));
                     // mcp-drive D15 (security.md M20): keys within their limits, or a tool error.
-                    if let ToolCall::Keys { keys, tab } = &call.tool {
+                    // agent-browser-parity P14: no keys only with a label to scroll into view.
+                    if let ToolCall::Keys { keys, tab, label } = &call.tool {
                         let n = keys.chars().count();
-                        prop_assert!((1..=vimma_ctl::mcp::MAX_KEYS).contains(&n));
+                        prop_assert!(
+                            (1..=vimma_ctl::mcp::MAX_KEYS).contains(&n)
+                                || (n == 0 && label.is_some())
+                        );
                         prop_assert!(!keys.chars().any(|c| c.is_control() && c != '\t'));
                         prop_assert!(!tab.is_empty() && tab.bytes().all(|b| b.is_ascii_digit()));
                     }

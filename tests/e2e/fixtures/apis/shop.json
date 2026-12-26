@@ -1,0 +1,22 @@
+{
+  "description": { "path": "/openapi.json", "file": "shop-openapi.json" },
+  "routes": {
+    "GET /v1/items": {
+      "json": [
+        {
+          "id": 1,
+          "name": "oat drink",
+          "price": 2.5,
+          "owner": { "login": "ann", "email": "ann@shop.example" }
+        },
+        {
+          "id": 2,
+          "name": "rye bread",
+          "price": 3.1,
+          "owner": { "login": "bob", "email": "bob@shop.example" }
+        }
+      ]
+    },
+    "POST /v1/items": { "status": 201, "echo": true }
+  }
+}

@@ -3,8 +3,11 @@
 // no schema any more (#1379): the line is ignored, so every valid file here loads with every key.
 import { describe, test, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { parseConfig } from "../src/config/config.mjs";
-import { parseOmarchyColors } from "../src/config/theme.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { parseOmarchyColors } from "../src/config/theme.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { ApiRequestError, buildRequest } from "../src/api/api-request.ts";
 
 const contract = new URL("../../../tests/contract/", import.meta.url);
 
@@ -49,5 +52,68 @@ describe("Omarchy colors.toml", () => {
 
   test("invalid.colors.toml is rejected", () => {
     expect(parseOmarchyColors(read("invalid.colors.toml")).palette).toBeNull();
+  });
+});
+
+// Service files (docs/specs/agent-apis.md, behaviours 2 to 4, 27 and 28) and the requests a
+// service and an operation make (behaviour 13): what a file written today must keep meaning, and
+// the exact address, content type and body the host will send. Recorded services
+// (docs/specs/recorded-apis.md, behaviour 21) add two optional keys, `source` and `site`, that
+// change nothing a published file means, so they sit in v1; a recorded fixture is read as any
+// other, with no option.
+describe("service files v1", () => {
+  const dir = new URL("apis/v1/", contract);
+  const read = (name: string) => readFileSync(new URL(name, dir), "utf8");
+  const expected: Record<string, { line: number | null; path: string }[]> = JSON.parse(
+    read("expected-errors.json"),
+  );
+  const valid = readdirSync(new URL("services/", dir)).filter((f) => f.endsWith(".toml"));
+  const invalid = readdirSync(new URL("invalid/", dir)).filter((f) => f.endsWith(".toml"));
+  const services = valid.map((f) => parseServiceFile(f, read(`services/${f}`)));
+
+  test.each(valid)("services/%s parses without errors", (name) => {
+    const r = parseServiceFile(name, read(`services/${name}`));
+    expect(r.errors).toEqual([]);
+    expect(r.service?.name).toBe(name.replace(/\.toml$/, ""));
+  });
+
+  test("the fixtures hold a recorded service, read with no option as a published one is", () => {
+    const sources = Object.fromEntries(services.map((s) => [s.service?.name, s.service?.source]));
+    expect(sources.shop).toBe("recorded");
+    expect(sources.github).toBe("published");
+    expect(parseServiceFile).toHaveLength(2);
+  });
+
+  test("each invalid fixture has its expected errors", () => {
+    expect(valid).toContain("github.toml");
+    expect(
+      Object.keys(expected)
+        .filter((k) => !k.startsWith("$"))
+        .sort(),
+    ).toEqual([...invalid].sort());
+  });
+
+  test.each(invalid)("invalid/%s gives exactly the expected errors", (name) => {
+    const r = parseServiceFile(name, read(`invalid/${name}`));
+    expect(r.service).toBeNull();
+    expect(r.errors.map((e) => ({ line: e.line ?? null, path: e.path }))).toEqual(expected[name]);
+  });
+
+  test("requests.json: each call builds exactly its request, or is refused", () => {
+    const fixture = JSON.parse(read("requests.json"));
+    const index = buildIndex(fixture.description);
+    expect(fixture.cases.length).toBeGreaterThan(0);
+    for (const c of fixture.cases) {
+      const service = services.find((s) => s.service?.name === c.service)?.service;
+      if (!service) throw new Error(`no service ${c.service} in services/`);
+      let got: unknown;
+      try {
+        got = { ...buildRequest(service, index, c.operation, { args: c.args, body: c.body }) };
+      } catch (e) {
+        if (!(e instanceof ApiRequestError)) throw e;
+        got = { error: e.message };
+      }
+      expect(got, c.name).toEqual(c.expect);
+    }
   });
 });

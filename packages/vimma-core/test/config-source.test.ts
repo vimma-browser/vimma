@@ -1,11 +1,11 @@
 // `:source <path>` and `:config` (spec m5-config-load, § `:source <path>` and `:config`).
 import { describe, test, expect } from "vitest";
-import { parseConfig, resolveSourcePath } from "../src/config/config.mjs";
-import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { bindingTable } from "../src/ui/help.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+import { parseConfig, resolveSourcePath } from "../src/config/config.ts";
+import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
+import { bindingTable } from "../src/ui/help.ts";
+import { MODES } from "../src/keys/modes.ts";
 
-import type { Keymap } from "../src/keys/keymap.mjs";
+import type { Keymap } from "../src/keys/keymap.ts";
 
 const env = {
   home: "/home/u",
@@ -49,9 +49,11 @@ describe("resolveSourcePath", () => {
 });
 
 describe("formatConfigTemplate", () => {
-  const text = formatConfigTemplate();
+  // Made in each test, not once for the describe: Stryker counts a test as reaching only the code
+  // that runs inside it.
 
   test("means exactly the defaults: every setting is commented out", () => {
+    const text = formatConfigTemplate();
     const r = parseConfig(text);
     const none = parseConfig("");
     expect(r.errors).toEqual([]);
@@ -72,6 +74,7 @@ describe("formatConfigTemplate", () => {
   });
 
   test("says what it is and how to use it, and lists every default binding", () => {
+    const text = formatConfigTemplate();
     expect(text.startsWith("# Vimma config")).toBe(true);
     expect(text).toContain(":source");
     expect(text).not.toMatch(/^schema\b/m);
@@ -81,7 +84,9 @@ describe("formatConfigTemplate", () => {
   });
 
   test("its header, all comments, says how to edit it, that saves reload, :config and ctrl+b ?", () => {
-    const header = text.slice(0, text.indexOf("\n\n[keys]")).split("\n");
+    const text = formatConfigTemplate();
+    // The header ends at the first blank line; the commented import line follows it.
+    const header = text.slice(0, text.indexOf("\n\n")).split("\n");
     expect(header.every((line) => line.startsWith("#"))).toBe(true);
     const said = header.join("\n");
     expect(said).toMatch(/uncomment/i);

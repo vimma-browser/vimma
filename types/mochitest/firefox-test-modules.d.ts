@@ -5,6 +5,11 @@
 // imports a URL that no map has, and the tests' type check fails where it reads one
 // (importESModule gives `unknown` for it).
 interface VimmaModules {
+  // engine/toolkit/components/pageextractor/PageExtractorParent.sys.mjs: the tests stub its
+  // prototype's getText.
+  "resource://gre/actors/PageExtractorParent.sys.mjs": {
+    PageExtractorParent: { prototype: PageExtractorParent };
+  };
   // engine/browser/components/migration/InternalTestingProfileMigrator.sys.mjs: the tests stub
   // its prototype's methods.
   "moz-src:///browser/components/migration/InternalTestingProfileMigrator.sys.mjs": {
@@ -15,6 +20,21 @@ interface VimmaModules {
         getResources(profile: { id: string; name: string }): unknown;
         getSourceProfiles(): Promise<{ id: string; name: string }[]>;
       };
+    };
+  };
+  // engine/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs: head.ts's
+  // VIMMA_SLOW_TAB_SWITCH hands the events its prototype's handleEvent hears to it late.
+  "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs": {
+    AsyncTabSwitcher: { prototype: { handleEvent(e: Event, delayed?: boolean): void } };
+  };
+  // engine/browser/components/miniwindow/MiniWindowManager.sys.mjs: pops a tab into a mini
+  // window, as the tab context menu does.
+  "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs": {
+    MiniWindowManager: {
+      popTab(
+        tab: MozTabbrowserTab,
+        entryPoint: string,
+      ): Promise<{ close(method?: string): void } | null>;
     };
   };
   // engine/browser/components/sessionstore/SessionFile.sys.mjs: the session file's paths.
@@ -102,6 +122,22 @@ interface VimmaModules {
     };
     AddonManagerPrivate: { backgroundUpdateCheck(): Promise<void> };
   };
+  // engine/toolkit/mozapps/update/AppUpdater.sys.mjs: the About dialog's and Settings' update
+  // status; the tests give an instance a stand-in update service (#2232).
+  "resource://gre/modules/AppUpdater.sys.mjs": {
+    AppUpdater: {
+      new (): {
+        aus: nsIApplicationUpdateService;
+        addListener(listener: (status: number) => void): void;
+        check(): Promise<void>;
+        stop(): void;
+      };
+      readonly STATUS: {
+        readonly MANUAL_UPDATE: number;
+        readonly OTHER_INSTANCE_HANDLING_UPDATES: number;
+      };
+    };
+  };
   // engine/toolkit/components/downloads/DownloadIntegration.sys.mjs: the spam protection is
   // made on first use.
   "resource://gre/modules/DownloadIntegration.sys.mjs": {
@@ -111,6 +147,9 @@ interface VimmaModules {
       };
     };
   };
+  // engine/toolkit/components/downloads/DownloadHistory.sys.mjs: the list a normal window's
+  // downloads picker shows, the session's downloads then the newest from history.
+  "resource://gre/modules/DownloadHistory.sys.mjs": Pick<LazyModules, "DownloadHistory">;
   // engine/toolkit/components/downloads/Downloads.sys.mjs, as the tests use it.
   "resource://gre/modules/Downloads.sys.mjs": { Downloads: DownloadsApi };
   // engine/toolkit/components/extensions/ExtensionPermissions.sys.mjs
@@ -139,6 +178,13 @@ interface VimmaModules {
       };
     };
   };
+  // engine/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs: a hook for the messages
+  // its child sends, such as "FormProcessed" once a login form was looked at.
+  "resource://gre/modules/LoginManagerParent.sys.mjs": {
+    LoginManagerParent: {
+      setListenerForTests(listener: ((msg: string, data: unknown) => void) | null): void;
+    };
+  };
   // engine/netwerk/base/NetUtil.sys.mjs
   "resource://gre/modules/NetUtil.sys.mjs": {
     NetUtil: LazyModules["NetUtil"] & {
@@ -149,7 +195,27 @@ interface VimmaModules {
         asyncOpen(listener: object): void;
       };
       readInputStream(stream: nsIInputStream, count: number): ArrayBuffer;
-      readInputStreamToString(stream: nsIInputStream, count: number): string;
+      readInputStreamToString(
+        stream: nsIInputStream,
+        count: number,
+        options?: { charset?: string },
+      ): string;
+      asyncFetch(
+        source: nsIChannel,
+        callback: (stream: nsIInputStream, status: number, request: nsIRequest) => void,
+      ): void;
+    };
+  };
+  // engine/toolkit/components/passwordmgr/test/LoginTestUtils.sys.mjs: a primary password set
+  // and removed again.
+  "resource://testing-common/LoginTestUtils.sys.mjs": {
+    LoginTestUtils: {
+      primaryPassword: {
+        /** The password `enable` sets. */
+        readonly primaryPassword: string;
+        enable(stayLoggedIn?: boolean): Promise<void>;
+        disable(): Promise<void>;
+      };
     };
   };
   // engine/toolkit/modules/OSKeyStore.sys.mjs: the tests replace encrypt.
@@ -161,6 +227,11 @@ interface VimmaModules {
       _setHomeRegion(region: string | null, notify?: boolean): void;
     };
   };
+  // engine/browser/components/tabbrowser/NewTabPagePreloading.sys.mjs: removes the window's
+  // preloaded new-tab browser, if it has one.
+  "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs": {
+    NewTabPagePreloading: { removePreloadedBrowser(window: Window): void };
+  };
   // engine/toolkit/components/url-classifier/SafeBrowsing.sys.mjs: checkGoogleSafeBrowsingKey
   // gives "" (falsy) for a Google provider without a key; a provider has no entry until read.
   "resource://gre/modules/SafeBrowsing.sys.mjs": {
@@ -171,12 +242,15 @@ interface VimmaModules {
       checkGoogleSafeBrowsingKey(provider: string): boolean | "";
     };
   };
+  // The same module where Firefox 163 ships it.
+  "moz-src:///toolkit/components/url-classifier/SafeBrowsing.sys.mjs": VimmaModules["resource://gre/modules/SafeBrowsing.sys.mjs"];
   // engine/toolkit/modules/ShortcutUtils.sys.mjs: the system action a key event triggers, or
   // undefined.
   "resource://gre/modules/ShortcutUtils.sys.mjs": {
     ShortcutUtils: { getSystemActionForEvent(event: KeyboardEvent): number | undefined };
   };
-  // engine/toolkit/modules/subprocess/Subprocess.sys.mjs: a process started without a shell.
+  // engine/toolkit/modules/subprocess/Subprocess.sys.mjs: a process started without a shell;
+  // with `stderr` other than "pipe" its `stderr` is not a pipe.
   "resource://gre/modules/Subprocess.sys.mjs": {
     Subprocess: {
       call(options: {
@@ -186,7 +260,7 @@ interface VimmaModules {
         environmentAppend?: boolean;
         stderr?: "ignore" | "stdout" | "pipe";
         workdir?: string;
-      }): Promise<SubprocessProcess>;
+      }): Promise<ChildProcess>;
       /** Rejects when no folder of PATH has the command. */
       pathSearch(command: string): Promise<string>;
     };
@@ -292,13 +366,6 @@ interface TestAddon extends AddonWrapper {
   uninstall(): Promise<void>;
 }
 
-// engine/toolkit/modules/subprocess/subprocess_common.sys.mjs (BaseProcess): readString resolves
-// to "" at the end of the output.
-interface SubprocessProcess {
-  readonly stdout: { readString(): Promise<string> };
-  wait(): Promise<{ readonly exitCode: number }>;
-}
-
 // engine/browser/components/urlbar/tests/UrlbarTestUtils.sys.mjs: a row's details; searchParams
 // only for a search result.
 interface UrlbarResultDetails {
@@ -327,6 +394,9 @@ interface SinonSpy {
 interface SinonStub extends SinonSpy {
   returns(value: unknown): SinonStub;
   resolves(value?: unknown): SinonStub;
+  rejects(error?: unknown): SinonStub;
+  /** For a stubbed property: its value until restored. */
+  value(value: unknown): SinonStub;
   throws(error: Error): SinonStub;
   callsFake(fn: (...args: never[]) => unknown): SinonStub;
   get(getter: () => unknown): SinonStub;

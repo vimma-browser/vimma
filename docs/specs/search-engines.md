@@ -154,6 +154,11 @@ running it, not recalled.
    made there is overwritten at the next apply (the file wins, decision 7).
 4. **Aliases on installed engines** set `engine.alias = "@w"` (the user alias; defined aliases
    like `@wikipedia` stay). The previous user alias is recorded and put back when the line goes.
+   (Since changed: when a line is renamed (`v = "Wikipedia (en)"` to `w = "Wikipedia (en)"`),
+   the alias recorded for the engine before Vimma's stays the one put back, because the engine
+   still carries the alias Vimma gave it under the old name; an alias set in Settings since is
+   the user's own and is the one recorded instead; `planSearch` in
+   `packages/vimma-core/src/config/search.mjs`, #1930.)
    Aliases are stored with the `@`, so a bare word (`gh foo`) is never taken from the default
    engine: Firefox treats a non-`@` alias as a bare keyword too (`UrlbarProviderAliasEngines`).
 5. **`:open` / `:tabnew` resolve aliases and bookmark keywords as the URL bar does.**

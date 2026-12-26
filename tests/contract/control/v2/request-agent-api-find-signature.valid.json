@@ -1,0 +1,13 @@
+{
+  "description": "One operation's whole signature (agent-apis behaviour 10)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 23,
+    "command": "agent-api-find",
+    "args": {
+      "service": "github",
+      "operation": "issues/list-for-repo"
+    }
+  }
+}

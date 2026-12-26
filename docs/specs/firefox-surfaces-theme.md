@@ -59,7 +59,26 @@ Their accent was Firefox's violet, not the theme's.
    buttons and checkboxes from its tokens, while its dialog and list of browsers sit in the
    view's shadow root, out of the page sheet's reach, and keep the UA's Canvas and CanvasText
    and the system's Menu colours. Issue
-   [#912](https://github.com/vimma-browser/vimma/issues/912).)
+   [#912](https://github.com/vimma-browser/vimma/issues/912).) (Since changed: on every page
+   and dialog these sheets reach, a button that is not the main one is bordered `--vimma-muted`,
+   as a prompt in a window of its own draws it, where Nova outlines it in the accent and makes it
+   look like the main one; a disabled main button, such as Change Primary Password's OK while its
+   fields are empty, is the accent dimmed by the disabled opacity instead of Nova's desaturated
+   violet. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed:
+   text selected on these pages and dialogs, a prompt's field included, is on `--vimma-selection`
+   with `--vimma-fg-bright`, as a selected row is, where the UA paints the system's Highlight,
+   a blue that belongs to no theme. Issue
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed: a destructive
+   button, such as Clear data's Delete, is `--vimma-error` with `--vimma-error-fg` text, where
+   Firefox paints its own red; the theme's error red keeps it recognisable as destructive and
+   apart from the accent of a main button. Issue
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed: a XUL tree's
+   scrollbar in these pages and dialogs, such as the certificate manager's and the device
+   manager's, is `--vimma-muted` on `--vimma-bg-dark`, as the dialog's own scrollbar is, where it
+   showed the system's GTK scrollbar. The tree keeps its `<scrollbar>` in its shadow root, reset
+   by the UA's `scrollbars.css` to initial values, so no document sheet reaches it: `ThemeHost`
+   adopts the sidebar trees' sheet into each tree's shadow root once the document is parsed.
+   Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 5. Firefox's privileged pages listed in Summary, and the print settings, are on `--vimma-bg`,
    their cards on `--vimma-bg-dark` bordered `--vimma-muted`, their text `--vimma-fg` and
    `--vimma-fg-dim`, their links `--vimma-text-accent`, their accent (the selected category,
@@ -73,6 +92,15 @@ Their accent was Firefox's violet, not the theme's.
    `browser.tabs.firefox-view.importHistory.dismissed` set to `false`, is a card on `--vimma-bg`
    bordered `--vimma-muted` with `--vimma-fg` text instead of Firefox's violet. Issue
    [#912](https://github.com/vimma-browser/vimma/issues/912).)
+   (Since changed: the area around the paper in the print preview is `--vimma-bg`, and the
+   preview's scrollbar `--vimma-muted` on `--vimma-bg`, where Firefox paints a grey gradient
+   under every theme. The preview is a static copy of the page in its web content process, and
+   the grey is the page sequence's background, an anonymous box only a user-agent sheet can
+   style (`ua.css`, `::-moz-page-sequence`), so `ThemeHost` registers one agent sheet with the
+   style sheet service, with the tokens inside `@media (-moz-print-preview)`: it applies to no
+   other document, and a web page cannot query that media feature. A preview already open takes
+   a theme change when it is opened again. Issue
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 6. Settings' default-browser card shows its text and button without Firefox's mascot.
 7. All of it follows a theme change (`omarchy-theme-set`, `:theme`) without reopening the surface.
 8. With the system's high-contrast setting on (`prefers-contrast` or `forced-colors`), every
@@ -205,6 +233,17 @@ loaded only into parent-process, system-principal documents, never a web page. T
 colours only: no security or permission UI lives in Tab Overview or the promo, and under high
 contrast Firefox's own colours stay. Issue
 [#912](https://github.com/vimma-browser/vimma/issues/912).)
+(Since changed: Settings and the dialogs these sheets reach get one more agent sheet,
+`firefox-settings-controls.css`, a constant file loaded only into those parent-process,
+system-principal documents; it sets the font family of a visual picker's item and of checkboxes,
+nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed:
+it also sets the font family of a drop-down list, `panel-list`, with `!important`, still in
+those documents only. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+(Since changed: it also colours Privacy & Security's status shield, which `jar.mn` overrides with
+a context-paint copy ([firefox-surfaces-trim](firefox-surfaces-trim.md) decision 9): the
+accent and the card's surface, or under high contrast the system's text and canvas colours, as
+Firefox's purple gradients are no longer in the file. Issue
+[#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 
 ## Tests
 
@@ -224,6 +263,12 @@ contrast Firefox's own colours stay. Issue
   (computed and painted), cards, links, accent, selected and other navigation items and button
   tints, and the History sidebar's import promo, in the same three themes with Nova on; with
   high contrast both keep Firefox's colours.
+- `tests/browser/browser_vimma_firefox_dialogs_look.js` (since added, #1617): Change Primary
+  Password's other button bordered `--vimma-muted` and its disabled OK the accent, with the
+  corners and font of [firefox-surfaces-trim](firefox-surfaces-trim.md) decision 8, and selected
+  text in its field and a prompt's on `--vimma-selection` with `--vimma-fg-bright`, and Clear
+  data's Delete on `--vimma-error` with `--vimma-error-fg` text, and the certificate and device
+  managers' tree scrollbars `--vimma-muted` on `--vimma-bg-dark`.
 - `tools/test/chrome-css.test.ts`: every Firefox text-colour token the sheets set
   (`--*text-color*`, `--*link-color*`, `--*icon-color*`, `--*icon-fill*`) is set to a Vimma
   text token whose contrast `packages/vimma-core/test/a11y.test.mjs` checks.

@@ -1,0 +1,418 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/addon-manager.md. ctrl+b e lists the installed extensions (never system or
+// hidden ones); Enter opens an add-on's popup with focus inside (Esc closes it, focus returns to
+// the page) or runs its button's command; o options, x enable/disable, d remove after y/N with a
+// stale-answer guard, u update check, shift+p private windows; :addon <name> with Tab completion.
+// Three extensions from inline XPIs: one with a popup, one with options_ui (and a button
+// without a popup), one with neither.
+
+"use strict";
+
+/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice -- from head.js */
+/* global shownPromptText, vimmaStateOf -- from head.js */
+
+const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+const { ExtensionPermissions } = ChromeUtils.importESModule(
+  "resource://gre/modules/ExtensionPermissions.sys.mjs",
+);
+const { ExtensionTestCommon } = ChromeUtils.importESModule(
+  "resource://testing-common/ExtensionTestCommon.sys.mjs",
+);
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
+
+const ROOT = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+const UPDATES = ROOT + "file_vimma_addon_updates.json";
+const PAGE = "https://example.com/";
+const PICKER_ID = "vimma-addon-picker";
+const PROMPT_ID = "vimma-rename";
+const INPUT_ID = "vimma-cmdline-input";
+
+const POPUP = { id: "popup@vimma.test", name: "Popup <b>one</b>" };
+const OPTIONS = { id: "options@vimma.test", name: "Options two" };
+const PLAIN = { id: "plain@vimma.test", name: "Plain three" };
+
+/**
+ * A value the test's own lookup found. It changes nothing at run time: a read through a missing
+ * one throws, as it did before.
+ */
+function found<T>(value: T | null | undefined) {
+  return value as T;
+}
+
+// The picker is a modal <dialog> in the chrome document (ui/picker.mts), its rows HTML elements.
+const picker = () => document.getElementById(PICKER_ID) as HTMLDialogElement | null;
+const isOpen = () => !!picker()?.open;
+const rows = () => [...(picker()?.querySelectorAll("[role=option]") ?? [])] as HTMLElement[];
+const cell = (row: Element | undefined, name: string) =>
+  found(found(row).querySelector(`.vimma-picker-${name}`)).textContent;
+const names = () => rows().map((r) => cell(r, "title"));
+const rowOf = (id: string) => rows().find((r) => r.dataset.id === id);
+const selected = () =>
+  found(picker()).querySelector("[role=option][aria-selected=true]") as HTMLElement | null;
+/** An add-on the test installed (getAddonByID gives null for one that is not). */
+const installedAddon = async (id: string) => (await AddonManager.getAddonByID(id)) as TestAddon;
+const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
+const popupFocused = () =>
+  !!document.activeElement?.classList?.contains("webextension-popup-browser");
+
+/**
+ * ctrl+b, then `key`.
+ */
+function prefix(key: string, mods: KeyEventOptions = {}) {
+  EventUtils.synthesizeKey("b", { ctrlKey: true });
+  EventUtils.synthesizeKey(key, mods);
+}
+
+const extensions: ExtensionWrapper[] = [];
+
+async function install(manifest: object, files: Record<string, string> = {}) {
+  const ext: ExtensionWrapper = ExtensionTestUtils.loadExtension({
+    useAddonManager: "permanent",
+    manifest,
+    files,
+  });
+  await ext.startup();
+  extensions.push(ext);
+  return ext;
+}
+
+// The setup task sets these before any other task runs.
+let popupExt: ExtensionWrapper;
+let optionsExt: ExtensionWrapper;
+let tab: MozTabbrowserTab;
+
+add_task(async function setup() {
+  await SpecialPowers.pushPrefEnv({ set: [["extensions.checkUpdateSecurity", false]] });
+  popupExt = await install(
+    {
+      name: POPUP.name,
+      version: "1.0",
+      browser_specific_settings: { gecko: { id: POPUP.id, update_url: UPDATES } },
+      browser_action: { default_popup: "popup.html" },
+    },
+    {
+      "popup.html": `<!doctype html><meta charset=utf-8><input id=i><script src=popup.js></script>`,
+      "popup.js": `browser.test.sendMessage("popup-ready");`,
+    },
+  );
+  optionsExt = await install(
+    {
+      name: OPTIONS.name,
+      version: "2.0",
+      browser_specific_settings: { gecko: { id: OPTIONS.id, update_url: UPDATES } },
+      options_ui: { page: "options.html" },
+      browser_action: {},
+      background: { scripts: ["background.js"] },
+    },
+    {
+      "options.html": `<!doctype html><meta charset=utf-8><title>opts</title><p>options`,
+      "background.js": `browser.browserAction.onClicked.addListener(() =>
+        browser.test.sendMessage("clicked"));`,
+    },
+  );
+  await install({
+    name: PLAIN.name,
+    version: "3.0",
+    browser_specific_settings: { gecko: { id: PLAIN.id } },
+  });
+  tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+});
+
+registerCleanupFunction(async () => {
+  if (isOpen()) EventUtils.synthesizeKey("KEY_Escape");
+  if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
+  for (const ext of extensions) await ext.unload().catch(() => {});
+  for (const id of [POPUP.id, OPTIONS.id, PLAIN.id]) {
+    const addon = await AddonManager.getAddonByID(id);
+    await addon?.uninstall();
+  }
+  while (gBrowser.tabs.length > 1) {
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
+  }
+});
+
+/**
+ * head.js's focusContent for a browser of another window.
+ */
+async function focusIn(browser: XULBrowserElement) {
+  await SimpleTest.promiseFocus(browser);
+  Assert.equal(browser.ownerDocument.activeElement, browser, "focus is in the content browser");
+}
+
+/** Focuses the test page, so keys reach Vimma in normal mode. */
+async function focusPage() {
+  if (isOpen()) EventUtils.synthesizeKey("KEY_Escape"); // left open by a failed task
+  gBrowser.selectedTab = tab;
+  const browser = tab.linkedBrowser;
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await focusContent(browser);
+}
+
+/** ctrl+b e from the page, waiting for the picker's rows. */
+async function openPicker() {
+  await focusPage();
+  prefix("e");
+  await waitUntil(isOpen, "ctrl+b e opens the add-on picker");
+}
+
+/**
+ * Opens the picker and selects the add-on named `query` (/ filter, Esc back to browse).
+ */
+async function pick(query: string, id: string) {
+  await openPicker();
+  EventUtils.synthesizeKey("/");
+  EventUtils.sendString(query);
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => selected()?.dataset.id === id, `"${query}" selects ${id}`);
+  Assert.ok(isOpen(), "Esc in the filter keeps the picker open");
+}
+
+add_task(async function lists_extensions_but_not_system_ones() {
+  await openPicker();
+  const listed = names();
+  for (const { name } of [POPUP, OPTIONS, PLAIN]) {
+    Assert.ok(listed.includes(name), `${name} is listed`);
+  }
+  // Each is an AddonWrapper (engine/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs).
+  const system = (await AddonManager.getAddonsByTypes(["extension"])).filter(
+    (a: { isSystem: boolean; hidden: boolean; isBuiltin: boolean }) =>
+      a.isSystem || a.hidden || a.isBuiltin,
+  );
+  Assert.greater(system.length, 0, "sanity: the build has system add-ons");
+  for (const a of system) {
+    Assert.ok(!rows().some((r) => r.dataset.id === a.id), `system add-on ${a.id} is not listed`);
+  }
+  Assert.equal(cell(rowOf(PLAIN.id), "host"), "3.0 · enabled", "version and state");
+  Assert.equal(VimmaHost.status(window).mode, "help", "modal while open");
+  EventUtils.synthesizeKey("q");
+  await waitUntil(() => !isOpen(), "q closes");
+  await openPicker();
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => !isOpen(), "Esc closes");
+  Assert.equal(document.activeElement, tab.linkedBrowser, "focus is back on the page");
+});
+
+add_task(async function names_with_html_are_text() {
+  await openPicker();
+  const title = found(found(rowOf(POPUP.id)).querySelector(".vimma-picker-title"));
+  Assert.equal(title.textContent, POPUP.name, "the name as written");
+  Assert.strictEqual(title.querySelector("b"), null, "no markup was parsed");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => !isOpen(), "closed");
+});
+
+add_task(async function enter_opens_the_popup_with_focus_and_esc_returns() {
+  await pick("popup", POPUP.id);
+  const ready = popupExt.awaitMessage("popup-ready");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await ready;
+  Assert.ok(!isOpen(), "the picker closed");
+  await waitUntil(popupFocused, "focus is inside the popup");
+  const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
+  EventUtils.synthesizeKey("KEY_Escape");
+  await hidden;
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
+  Assert.equal(VimmaHost.status(window).mode, "normal", "back in normal mode");
+});
+
+add_task(async function enter_runs_a_button_command_or_says_there_is_none() {
+  await pick("options", OPTIONS.id);
+  const clicked = optionsExt.awaitMessage("clicked");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await clicked;
+  Assert.ok(true, "a button without a popup ran its onClicked command");
+
+  await pick("plain", PLAIN.id);
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitForNotice(`${PLAIN.name}: no popup or button`);
+});
+
+add_task(async function o_opens_the_options_or_the_details() {
+  await pick("options", OPTIONS.id);
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, (url) => url.endsWith("/options.html"));
+  EventUtils.synthesizeKey("o");
+  const optionsTab = await opened;
+  Assert.ok(!isOpen(), "the picker closed");
+  Assert.ok(
+    optionsTab.linkedBrowser.currentURI.spec.startsWith("moz-extension://"),
+    "the add-on's own options page",
+  );
+  BrowserTestUtils.removeTab(optionsTab);
+
+  await pick("plain", PLAIN.id);
+  const details = BrowserTestUtils.waitForNewTab(gBrowser, "about:addons");
+  EventUtils.synthesizeKey("o");
+  const detailsTab = await details;
+  await waitUntil(
+    () =>
+      detailsTab.linkedBrowser.contentDocument?.querySelector(`addon-card[addon-id="${PLAIN.id}"]`),
+    "about:addons shows the add-on's details",
+  );
+  BrowserTestUtils.removeTab(detailsTab);
+});
+
+add_task(async function x_toggles_enabled() {
+  await pick("plain", PLAIN.id);
+  EventUtils.synthesizeKey("x");
+  await waitUntil(async () => (await installedAddon(PLAIN.id)).userDisabled, "disabled");
+  await waitUntil(
+    () => cell(rowOf(PLAIN.id), "host").includes("disabled"),
+    "the row says disabled",
+  );
+  Assert.ok(isOpen(), "the picker stays open");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => shownNoticeText().startsWith(`${PLAIN.name} is disabled`), "Enter refuses");
+  await pick("plain", PLAIN.id);
+  EventUtils.synthesizeKey("x");
+  await waitUntil(async () => !(await installedAddon(PLAIN.id)).userDisabled, "enabled");
+  await waitUntil(() => cell(rowOf(PLAIN.id), "host") === "3.0 · enabled", "the row says enabled");
+  EventUtils.synthesizeKey("KEY_Escape");
+});
+
+add_task(async function shift_p_toggles_private_windows() {
+  const allowed = async () =>
+    (await ExtensionPermissions.get(PLAIN.id)).permissions.includes(
+      "internal:privateBrowsingAllowed",
+    );
+  Assert.ok(!(await allowed()), "sanity: not allowed in private windows");
+  await pick("plain", PLAIN.id);
+  EventUtils.synthesizeKey("P", { shiftKey: true });
+  await waitUntil(allowed, "allowed in private windows");
+  await waitUntil(() => cell(rowOf(PLAIN.id), "host").includes("private ok"), "the row says so");
+  EventUtils.synthesizeKey("P", { shiftKey: true });
+  await waitUntil(async () => !(await allowed()), "not allowed again");
+  await waitUntil(() => !cell(rowOf(PLAIN.id), "host").includes("private ok"), "the row too");
+  EventUtils.synthesizeKey("KEY_Escape");
+});
+
+add_task(async function u_reports_the_update_check() {
+  await pick("options", OPTIONS.id);
+  EventUtils.synthesizeKey("u");
+  await waitForNotice(`${OPTIONS.name}: no update`);
+  await pick("popup", POPUP.id);
+  EventUtils.synthesizeKey("u");
+  await waitUntil(
+    () => shownNoticeText().startsWith(`${POPUP.name}: update 9.0 available`),
+    "found",
+  );
+  await waitUntil(() => cell(rowOf(POPUP.id), "host").endsWith("· update"), "the row says update");
+  Assert.equal(
+    (await installedAddon(POPUP.id)).version,
+    "1.0",
+    "the update is not installed by Vimma",
+  );
+  EventUtils.synthesizeKey("KEY_Escape");
+});
+
+add_task(async function colon_addon_opens_a_popup_with_tab_completion() {
+  await focusPage();
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString("addon popu");
+  EventUtils.synthesizeKey("KEY_Tab");
+  // The command line's <input>; a read through a missing one throws, as it did before.
+  const input = document.getElementById(INPUT_ID) as HTMLInputElement;
+  await waitUntil(() => input.value === `addon ${POPUP.name}`, "Tab completes the add-on's name");
+  const ready = popupExt.awaitMessage("popup-ready");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await ready;
+  await waitUntil(popupFocused, "focus is inside the popup");
+  const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
+  EventUtils.synthesizeKey("KEY_Escape");
+  await hidden;
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
+
+  await focusPage();
+  await runCommandLine("addon zzzz");
+  await waitForNotice('no add-on matches "zzzz"');
+});
+
+// docs/specs/keyboard-logins.md behaviour 13: Enter and :addon go through the extension layer,
+// which refuses an add-on not allowed in private windows there, as Firefox's own key set does.
+add_task(
+  async function colon_addon_and_enter_refuse_a_private_window_for_an_add_on_not_allowed_there() {
+    const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    try {
+      const privTab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE);
+      const refused = `${POPUP.name} is not allowed in private windows (P in ctrl+b e)`;
+      const popupShown = () =>
+        !!win.document.activeElement?.classList?.contains("webextension-popup-browser");
+
+      await focusIn(privTab.linkedBrowser);
+      await runCommandLine("addon popu", win);
+      await waitForNotice(refused, win);
+      Assert.ok(!popupShown(), "no popup");
+
+      await focusIn(privTab.linkedBrowser);
+      EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
+      EventUtils.synthesizeKey("e", {}, win);
+      const privPicker = () => win.document.getElementById(PICKER_ID);
+      await waitUntil(() => (privPicker() as HTMLDialogElement | null)?.open, "the picker");
+      EventUtils.synthesizeKey("/", {}, win);
+      EventUtils.sendString("popup", win);
+      EventUtils.synthesizeKey("KEY_Escape", {}, win);
+      await waitUntil(
+        () =>
+          (privPicker()?.querySelector("[role=option][aria-selected=true]") as HTMLElement | null)
+            ?.dataset.id === POPUP.id,
+        "the popup add-on is selected",
+      );
+      // The notice of :addon above says the same, so it is hidden before Enter.
+      vimmaStateOf(win).notice.hide();
+      EventUtils.synthesizeKey("KEY_Enter", {}, win);
+      await waitForNotice(refused, win);
+      Assert.ok(!popupShown(), "no popup");
+    } finally {
+      await BrowserTestUtils.closeWindow(win);
+    }
+  },
+);
+
+add_task(async function d_removes_after_yes_and_keeps_after_no() {
+  await pick("plain", PLAIN.id);
+  EventUtils.synthesizeKey("d");
+  await waitUntil(promptOpen, "d asks first");
+  Assert.ok(!isOpen(), "the picker closed for the question");
+  Assert.equal(shownPromptText(), `remove "${PLAIN.name}" 3.0? (y/N)`, "the question");
+  EventUtils.synthesizeKey("n");
+  await waitUntil(() => !promptOpen(), "n answers");
+  Assert.ok(await AddonManager.getAddonByID(PLAIN.id), "n keeps it");
+
+  await pick("plain", PLAIN.id);
+  EventUtils.synthesizeKey("d");
+  await waitUntil(promptOpen, "d asks again");
+  EventUtils.synthesizeKey("y");
+  await waitUntil(async () => !(await AddonManager.getAddonByID(PLAIN.id)), "y removes it");
+  await waitForNotice(`removed "${PLAIN.name}"`);
+});
+
+add_task(async function a_stale_yes_removes_nothing() {
+  await pick("options", OPTIONS.id);
+  EventUtils.synthesizeKey("d");
+  await waitUntil(promptOpen, "d asks");
+  // While the question is open, the add-on is updated to another version.
+  const xpi = ExtensionTestCommon.generateXPI({
+    manifest: {
+      name: OPTIONS.name,
+      version: "2.1",
+      browser_specific_settings: { gecko: { id: OPTIONS.id } },
+    },
+  });
+  const upgrade = await AddonManager.getInstallForFile(xpi);
+  await upgrade.install();
+  Assert.equal((await installedAddon(OPTIONS.id)).version, "2.1", "sanity: updated");
+  EventUtils.synthesizeKey("y");
+  await waitUntil(
+    () => shownNoticeText().includes("changed since you were asked"),
+    "the guard refuses",
+  );
+  Assert.ok(await AddonManager.getAddonByID(OPTIONS.id), "nothing was removed");
+});

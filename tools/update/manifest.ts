@@ -8,7 +8,7 @@
  * .github/workflows/update-publish.yml. Its `prepare` job builds the unsigned body here, its
  * `sign` job signs it with Cloud KMS (no repository code runs there), and its `publish` job
  * checks the signed file here, with the verifier the browser runs
- * (packages/vimma-core/src/updates/updates.mjs) and the keys the browser pins, before it is pushed.
+ * (packages/vimma-core/src/updates/updates.ts) and the keys the browser pins, before it is pushed.
  *
  *   manifest.ts commits --tag vX.Y.Z --repo owner/name  > commits.json
  *       the subjects and pull-request labels since the previous published release (git, gh)
@@ -48,9 +48,9 @@ import {
   signedBytes,
   splitManifest,
   verifyManifest,
-} from "../../packages/vimma-core/src/updates/updates.mjs";
-import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.mjs";
-import type { Assets, PinnedKey } from "../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../packages/vimma-core/src/updates/updates.ts";
+import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.ts";
+import type { Assets, PinnedKey } from "../../packages/vimma-core/src/updates/updates.ts";
 
 /** The release channel (`app.update.channel` in channel-prefs.js). */
 export const CHANNEL = "vimma";
@@ -271,27 +271,73 @@ export function checkAssets(
 }
 
 /**
+ * The label that marks a change whose release users should be urged to install. It is not
+ * `security`: that label routes a change to a fresh review (CONTRIBUTING.md) and sits on features
+ * that touch a security area, which are no reason to ask users to restart.
+ */
+export const SECURITY_FIX_LABEL = "security-fix";
+
+type Commit = { subject: string; labels: readonly string[] };
+
+/**
+ * How one commit counts towards the urgency. A bump is known by its subject, or by the `upstream`
+ * label, which the autopilot puts on its bump pull requests alone, so a bump squashed under
+ * another subject still counts. GitHub's label names ignore case, so the match does too: a
+ * renamed label must not quietly stop counting.
+ */
+function classify({ subject, labels }: Commit) {
+  const names = labels.map((l) => l.toLowerCase());
+  const bySubject = /^upstream(?:\([^)]*\))?!?: firefox /i.test(subject);
+  const ids = bySubject ? [...subject.matchAll(/MFSA \d{4}-\d{1,4}/g)].map((m) => m[0]) : [];
+  const bump = bySubject || names.includes("upstream");
+  const labelled = names.includes("security");
+  const urgent =
+    ids.length > 0 ||
+    (bump && labelled) ||
+    names.includes(SECURITY_FIX_LABEL) ||
+    /^fix\(security\)!?:/.test(subject);
+  return { ids, urgent, labelled };
+}
+
+/**
  * Whether a release is urgent (spec §7, "Urgency"), from the commits since the previous
  * published release: a Firefox bump (`upstream: firefox …`) whose subject names advisories or
  * whose pull request carries the `security` label (the autopilot labels a bump whose advisories
  * it could not read as security, G3), a `fix(security)` commit, or any change whose pull
- * request carries the `security` label.
+ * request carries the `security-fix` label.
  */
-export function urgencyOf(commits: readonly { subject: string; labels: readonly string[] }[]): {
+export function urgencyOf(commits: readonly Commit[]): {
   urgency: "normal" | "security";
   advisories: string[];
 } {
   const advisories: string[] = [];
   let security = false;
-  for (const { subject, labels } of commits) {
-    const bump = /^upstream(?:\([^)]*\))?!?: firefox /i.test(subject);
-    const ids = bump ? [...subject.matchAll(/MFSA \d{4}-\d{1,4}/g)].map((m) => m[0]) : [];
+  for (const commit of commits) {
+    const { ids, urgent } = classify(commit);
     for (const id of ids) if (!advisories.includes(id)) advisories.push(id);
-    if (ids.length || labels.includes("security") || /^fix\(security\)!?:/.test(subject)) {
-      security = true;
-    }
+    if (urgent) security = true;
   }
   return { urgency: security ? "security" : "normal", advisories };
+}
+
+/**
+ * A workflow warning for each change labelled `security` that the urgency did not count, so the
+ * run shows a fix whose `security-fix` label was forgotten. The subject is escaped as GitHub's
+ * workflow commands expect, so it cannot end the line and start a command of its own.
+ */
+export function uncountedSecurity(commits: readonly Commit[]): string[] {
+  const escape = (s: string) =>
+    s.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+  return commits
+    .filter((c) => {
+      const { urgent, labelled } = classify(c);
+      return labelled && !urgent;
+    })
+    .map(
+      (c) =>
+        `::warning title=Counted as normal::${escape(c.subject)} has the security label` +
+        ` but not ${SECURITY_FIX_LABEL}`,
+    );
 }
 
 const semver = (tag: string) => TAG.exec(tag)?.[1]?.split(".").map(Number) ?? null;
@@ -326,7 +372,7 @@ export function digestInfo(body: string) {
 /** The pinned primary key as a PEM SubjectPublicKeyInfo, for `openssl dgst -verify`. */
 export function pinnedPem() {
   const primary = UPDATE_KEYS.find((k) => k.slot === "primary");
-  if (!primary) throw new Error("no primary key is pinned in update-keys.mjs");
+  if (!primary) throw new Error("no primary key is pinned in update-keys.ts");
   const lines = primary.spki.match(/.{1,64}/g) ?? [];
   return `-----BEGIN PUBLIC KEY-----\n${lines.join("\n")}\n-----END PUBLIC KEY-----\n`;
 }
@@ -1076,6 +1122,7 @@ async function main() {
         os,
       });
       writeFileSync(values.out, body);
+      for (const line of uncountedSecurity(commits)) process.stdout.write(`${line}\n`);
       const offer = (parseManifest(body) as any).manifest.update;
       console.error(
         `manifest: Vimma ${offer.displayVersion} · Firefox ${offer.appVersion}, build ${offer.buildId}, ` +

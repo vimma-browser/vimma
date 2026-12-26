@@ -1,0 +1,17 @@
+{
+  "description": "A list asked with a query: a match off screen marked so, and the matches past the 50 listed off screen counted (agent-browser-parity P14)",
+  "kind": "response",
+  "command": "agent-elements",
+  "message": {
+    "type": "response",
+    "id": 11,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/shop",
+      "title": "Shop · Example",
+      "elements": "<untrusted-web-content>\n{\"label\":\"a\",\"kind\":\"button\",\"text\":\"Checkout\",\"offscreen\":true}\n</untrusted-web-content>",
+      "dropped": 0,
+      "offscreen": { "above": 0, "below": 0, "capped": true }
+    }
+  }
+}

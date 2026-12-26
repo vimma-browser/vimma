@@ -154,5 +154,21 @@
     "name": "Excalidraw",
     "url": "https://excalidraw.com/",
     "notes": "A canvas app: nothing scrolls, few links."
+  },
+  {
+    "id": "lexical",
+    "name": "Lexical playground",
+    "url": "https://playground.lexical.dev/",
+    "find": "playground",
+    "search": "[contenteditable=true][role=textbox]",
+    "notes": "A rich-text composer of the kind chat apps use: it autofocuses, so the tab starts in insert; the insert check uses the editor, as there is no search field."
+  },
+  {
+    "id": "zulip",
+    "name": "Zulip chat",
+    "url": "https://chat.zulip.org/",
+    "find": "conversations",
+    "search": "#left-sidebar-search input.left-sidebar-search-input",
+    "notes": "A chat app read as a logged-out spectator: channels, topics and live messages, no composer; its own single-key shortcuts open a Join Zulip dialog."
   }
 ]

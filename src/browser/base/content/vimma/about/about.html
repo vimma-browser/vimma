@@ -4,7 +4,7 @@
    - License, v. 2.0. If a copy of the MPL was not distributed with this
    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
 
-<!-- about:vimma (spec: docs/specs/m5-about-vimma.md). Read-only: about.mjs fills each section
+<!-- about:vimma (spec: docs/specs/m5-about-vimma.md). Read-only: about.mts fills each section
    - from AboutVimma.collect() on load and on Refresh; r (page.reload) reloads the page. -->
 <html lang="en">
   <head>
@@ -34,7 +34,8 @@
       <p id="attribution" class="hint">Built on Firefox by Mozilla</p>
       <p class="hint">
         j / k scroll · r reloads · :bug copies a redacted report ·
-        <a href="about:vimma-setup">set up add-ons and search again</a> (:setup)
+        <a href="about:vimma-setup">set up add-ons and search again</a> (:setup) ·
+        <a href="about:vimma-tutor">learn the keys</a> (:tutor)
       </p>
       <section id="version" aria-labelledby="version-heading">
         <h2 id="version-heading">Version</h2>

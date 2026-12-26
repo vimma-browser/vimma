@@ -2,8 +2,10 @@
 
 Vimma is only as safe as the Firefox release under it. The autopilot finds each new release,
 rebases our patches onto it, runs the suites and opens the PR; a person reviews and merges a
-bump unless `AUTO_MERGE_UPSTREAM` lets GitHub's auto-merge take a green, version-only bump (G13). A merged bump labelled `security` then releases on its own when `AUTO_SECURITY_RELEASE` is
-on ([ADR-020](../adr/020-security-release-without-a-person.md), G11 and G12). Spec:
+bump unless `AUTO_MERGE_UPSTREAM` lets GitHub's auto-merge take a green, version-only bump (G13). A merged bump labelled `security` then releases on its own up to a draft release when `AUTO_SECURITY_RELEASE` is
+on, as it is ([ADR-020](../adr/020-security-release-without-a-person.md), G11 and G12); a person
+publishes the draft, the one step left by hand, so someone checks what ships before installs take
+it ([m6a-updater](../specs/m6a-updater.md), decision 23). Spec:
 [m7-upstream-autopilot](../specs/m7-upstream-autopilot.md), [ADR-015](../adr/015-upstream-autopilot.md),
 playbook: [docs/rebase.md](../rebase.md). The Beta canary tests `main` on each Firefox Beta build and
 reports in an issue, so a release's breakage is known before its deadline (spec
@@ -116,9 +118,12 @@ Taskcluster index) and this repository. Nothing here runs code from a pull reque
   head commit, and **never** any other PR. The merge goes through `RELEASE_PLEASE_TOKEN` and
   GitHub's auto-merge, so the `main` ruleset's required checks still gate it. The release PR
   opens as a draft, whose rebuilds skip the mochitests, Semgrep and CodeQL while still reporting
-  every required check (docs/runbook/ci-draft-pull-requests.md, "Draft pull requests"); the job marks it ready for review
+  every required check, Semgrep's as a skipped success and `mochitest (artifact build)` as a
+  failure (docs/runbook/ci-draft-pull-requests.md, "Draft pull requests"); the job marks it ready for review
   through the same token, which starts those checks on the pinned head, and sets auto-merge only
-  once the newest mochitest and Semgrep checks there are not the draft's skips. No CodeQL
+  once the newest mochitest and Semgrep checks there are not the draft's skips. The mochitest
+  check of the ready run appears only once its Linux suite jobs end, and until then the draft's
+  failure holds the merge. No CodeQL
   analysis exists for a draft's head, so the code scanning rule also holds the merge until the
   run after "ready for review" has uploaded one. Only `opened` and `synchronize` skip, so no
   skipped success ever replaces a real result on a head, and a run whose checks were skipped

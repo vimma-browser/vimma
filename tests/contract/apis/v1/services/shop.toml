@@ -1,0 +1,8 @@
+# A service recorded from a site's own traffic (docs/specs/recorded-apis.md, behaviour 21).
+source = "recorded"
+site = "shop.example"
+purpose = "weekly groceries"
+only = ["get-api-products-p1", "post-api-basket-items", "query-SearchProducts"]
+read_ops = ["post-api-search"]
+write = false
+proposed = true

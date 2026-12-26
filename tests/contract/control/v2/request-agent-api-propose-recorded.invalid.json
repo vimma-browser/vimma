@@ -1,0 +1,15 @@
+{
+  "description": "spec and base come together or not at all: a spec without a base is neither a published API nor a recording",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 31,
+    "command": "agent-api-propose",
+    "args": {
+      "name": "shop",
+      "purpose": "weekly groceries",
+      "spec": "https://shop.example/openapi.json",
+      "only": ["get-api-products-p1"]
+    }
+  }
+}

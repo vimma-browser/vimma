@@ -17,7 +17,9 @@ sequence completes, is cancelled, or I press `Esc`.
 - `ui/statusbar.mjs` (`StatusBar`, one per window, started by `VimmaHost.init` after the keys,
   in a `try`/`catch` like `TabStrip`): renders `renderStatusBar()` from vimma-core
   (`statusbar.mjs`, widths in `textwidth.mjs` columns) into `#vimma-statusbar`, and
-  `whichKey()` into `#vimma-whichkey`.
+  `whichKey()` into `#vimma-whichkey`. (Since changed: the status bar calls `statusSegments`
+  and `fitStatus` itself, fitting the segments to its width less its badges, and
+  `renderStatusBar` was removed; issue #2402.)
 - `browser/themes/shared/vimma/statusbar.css`, registered in our `jar.mn` as
   `chrome://browser/skin/vimma/statusbar.css` (as m0-help-overlay did).
 - Theme tokens: until M5 wires the Omarchy adapter, `resolveTheme()` of the built-in theme
@@ -106,6 +108,9 @@ screenshot baselines (the e2e harness).
   fullscreen and customize mode). The notice (`notice.css`) sits that far plus 0.5rem above the
   window bottom, and hides while the root has `vimma-whichkey-open` (set by the strip), so the
   two never overlap.
+  (Since changed (#1792): the 20px height and the bar's 12px text are multiplied by
+  `[theme] font_size` over 13, the height rounded up to a whole pixel;
+  [ui-font-size](ui-font-size.md) decision 4.)
 - **Accessibility.** The bar is `role="status"` with `aria-live="off"`, so title and URL changes
   are not announced; a visually hidden child with `aria-live="polite"` holds the mode name and
   changes only when the mode does. The strip is plain text with
@@ -121,7 +126,9 @@ screenshot baselines (the e2e harness).
   shown decoded), none for `about:blank`. (Since changed: in Reader View the URL is the
   article's, `pageUrl` in `core/pageurl.mjs`, as Firefox's address bar shows it; issue #1310.)
   Loading is the tab's `busy` attribute; Firefox exposes
-  no page-load fraction, so the segment reads `loading`.
+  no page-load fraction, so the segment reads `loading`. (Since changed: Firefox does send one, to
+  each tab's progress listener; `[statusbar] progress` shows it as a percentage, a line or both,
+  [statusbar-load-progress](statusbar-load-progress.md).)
 - **Tab labels.** `StatusBar` takes a `labelFor(tab)` option (default: none), which the tab
   rename spec fills from its label store; core's `displayLabel` already prefers it.
 - **Typecheck.** `tools/sync-core.mjs` (Since changed: `sync-core.ts`, ADR-025) now also copies the

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { decodePng, encodePng } from "../png.ts";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { decodeXwd } from "../xwd.ts";
 import {
   CHANNEL_TOLERANCE,
@@ -156,8 +156,8 @@ describe("XWD (Xvfb -fbdir)", () => {
     expect(() => decodeXwd(patched(field, value))).toThrow(message);
   });
 
-  it("never hangs or throws a non-Error on any corrupted header field (fuzz)", () => {
-    fc.assert(
+  it("never hangs or throws a non-Error on any corrupted header field (fuzz)", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 24 }),
         fc.oneof(fc.constantFrom(0, 1, 7, 31, 32, 0xffffffff, 0x80000000), fc.nat()),

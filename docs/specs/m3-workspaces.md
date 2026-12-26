@@ -63,7 +63,11 @@ relative to `engine/` (Firefox 157.0.1); Zen paths are relative to `zen-browser/
   dropping the identity. It does **not** close tabs. The same clear broadcasts
   `clear-origin-attributes-data`, on which SessionStore forgets closed tabs of that container
   (`browser/components/sessionstore/SessionStore.sys.mjs:1016-1024, 5004-5014`): after a delete,
-  "undo close tab" cannot bring them back.
+  "undo close tab" cannot bring them back. (Since changed: a closed tab's last session update
+  can come after its content browser is gone and would list the tab again, so a delete closes
+  the container's tabs and waits for SessionStore's `sessionstore-browser-shutdown-flush` for
+  each before `remove`, rather than `closeContainerTabs`, which waits for the browsers only;
+  [security model W10](../security/03-workspace-deletion-and-containers.md).)
 - **Prefs** (`browser/app/profile/firefox.js:2766-2771`): `privacy.userContext.enabled` (default
   true). Flipping it to false makes CIS close every container tab, clear the data of every public
   container and reset `containers.json` to the defaults (CIS:237, 268-283): every workspace
@@ -1047,6 +1051,17 @@ dependency for 4b, 5 and parts of 4a.
   `prefix+c`, the `+` button, all of which focus the new tab page's address bar) and a click into
   the address bar type there instead of running panel keys; the bookmarks panel does the same,
   issue #1481.)
+  (Since changed: the user's click into a page closes the panel too, so the field clicked gets
+  the keys typed next instead of the panel's (`x` closed the highlighted tab). Only the click,
+  which the chrome window sees on the tab's `<browser>`: focus also moves to the page after every
+  tab switch and when the page's script asks, and the panel stays open for those. It closes at
+  the button's release, because the page widens as the panel goes and a release after a close at
+  the press landed elsewhere (a centred link was not followed). The bookmarks panel does the
+  same, issue #2459.)
+  (Since changed: a page loaded in the parent process, such as `about:vimma-tutor` or
+  `about:preferences`, is a document of the chrome process, and the chrome window sees a click
+  into it on the page's own node, not on its `<browser>`; that click closes the panel too, so
+  the rule holds on every page, issue #2436.)
 - **Not-yet examples:** with `ctrl+b b` built, no default binding under the prefix and no `:`
   command is unbuilt. `head.js` `bindUnbuiltPrefixKey()` binds `history_back` to `ctrl+b o` for
   the notice tests in `browser_vimma_tab_keys.js`, `_statusbar.js`, `_cmdline.js` and

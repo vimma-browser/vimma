@@ -454,16 +454,25 @@ describe("workflow wiring", () => {
   // failed, leaves it empty, and the job runs.
   const RUNS = "needs.changes.outputs.browser-tests != 'false'";
 
-  it("e2e.yml: the mochitest job runs unless the change cannot reach the browser", () => {
+  // Issue #2005: the Linux suites run as the jobs of `suites`, which the required check
+  // "mochitest (artifact build)" needs; both are gated alike.
+  it("e2e.yml: the mochitest jobs run unless the change cannot reach the browser", () => {
     const text = workflow("e2e.yml");
     expectChangesJob(text);
     const mochitest = job(text, "mochitest");
+    const suites = job(text, "suites");
     expect(mochitest).toMatch(/^ {4}name: mochitest \(artifact build\)$/m);
-    expect(mochitest).toMatch(/^ {4}needs: changes$/m);
+    expect(mochitest).toMatch(/^ {4}needs: \[changes, suites\]$/m);
+    expect(suites).toMatch(/^ {4}needs: changes$/m);
     // !cancelled(), not success(): a failed classifier runs the job instead of skipping it.
-    // A draft pull request skips it too (issue #443, tools/test/draft-pull-requests.test.mjs).
+    // A draft pull request skips the suites too (issue #443, tools/test/draft-pull-requests.test.ts),
+    // while the required check runs there and fails; it also runs and fails on a cancelled run of
+    // the pinned version (tools/test/linux-mochitest-workflow.test.ts).
+    expect(jobIf(suites)).toBe(
+      `\${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
+    );
     expect(jobIf(mochitest)).toBe(
-      `\${{ !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
+      `\${{ !startsWith(github.ref, 'refs/tags/') && ((inputs.firefox-version == '' && always()) || !cancelled()) && ${RUNS} }}`,
     );
   });
 
@@ -473,11 +482,13 @@ describe("workflow wiring", () => {
     const text = workflow("e2e.yml");
     const mac = job(text, "mochitest-macos");
     expect(mac).toMatch(
-      /^ {4}name: mochitest \(artifact build, macOS, shard \$\{\{ matrix.shard \}\}\/2\)$/m,
+      /^ {4}name: mochitest \(artifact build, macOS, shard \$\{\{ matrix.shard \}\}\/3\)$/m,
     );
     expect(mac).toMatch(/^ {4}runs-on: macos-15$/m);
     expect(mac).toMatch(/^ {4}needs: changes$/m);
-    expect(jobIf(mac)).toBe(`\${{ !cancelled() && ${RUNS} && inputs.firefox-version == '' }}`);
+    expect(jobIf(mac)).toBe(
+      `\${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && ${RUNS} && inputs.firefox-version == '' }}`,
+    );
     // Informational by branch protection, not by hiding a failure.
     expect(mac).not.toContain("continue-on-error");
     const names = steps(mac).map((s) => s.text);
@@ -557,7 +568,9 @@ describe("workflow wiring", () => {
     const mac = job(text, "vimma-ctl-macos");
     expect(mac).toMatch(/^ {4}runs-on: macos-15$/m);
     expect(mac).toMatch(/^ {4}needs: covered$/m);
-    expect(jobIf(mac)).toBe("${{ !cancelled() && needs.covered.outputs.skip != 'true' }}");
+    expect(jobIf(mac)).toBe(
+      "${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}",
+    );
     expect(mac).toMatch(/^ {4}permissions:\n {6}contents: read\n(?! {6})/m);
     expect(mac).toContain("persist-credentials: false");
     expectClassifyStep(mac);

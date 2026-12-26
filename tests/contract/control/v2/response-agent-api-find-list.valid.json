@@ -1,0 +1,30 @@
+{
+  "description": "The services in force: name, host of base, auth, whether a token is set, operations once indexed",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 22,
+    "ok": true,
+    "result": {
+      "services": [
+        {
+          "name": "github",
+          "host": "api.github.com",
+          "auth": "token",
+          "token": false,
+          "operations": null,
+          "proposed": false
+        },
+        {
+          "name": "petstore",
+          "host": "petstore3.swagger.io",
+          "auth": "none",
+          "token": false,
+          "operations": 19,
+          "proposed": false
+        }
+      ]
+    }
+  }
+}

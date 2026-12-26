@@ -7,8 +7,8 @@
  * prototype member names and random text, so the validators past the TOML parser see input
  * often enough. A share of documents is then mangled (cut, a byte swapped) for the parser.
  */
-import fc from "fast-check";
-import { PALETTE_KEYS } from "../../src/config/theme.mjs";
+import * as fc from "fast-check";
+import { PALETTE_KEYS } from "../../src/config/theme.ts";
 import { PROTO_NAMES, nastyString } from "./harness.ts";
 
 const SCHEMA_KEYS = [

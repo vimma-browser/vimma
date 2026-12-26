@@ -31,55 +31,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-
-const UNRELEASED = "## [Unreleased]";
-/** Keep a Changelog's section names: the headings a hand-written item may sit under. */
-const HAND_SECTIONS = new Set(["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]);
-/**
- * Headings inside a release entry: Keep a Changelog's, release-please's (release-please-config
- * .json changelog-sections) and its breaking-changes heading. Any other `### ` heading, such as
- * the `### Third-party notice` release.yml appends to a release's notes, ends the entry.
- */
-const ENTRY_SECTIONS = new Set([
-  ...HAND_SECTIONS,
-  "Documentation",
-  "Tests",
-  "Build",
-  "CI",
-  "Miscellaneous",
-  "⚠ BREAKING CHANGES",
-]);
-/** A release heading as release-please writes it, with or without a compare link. */
-const VERSION_HEADING = /^## \[?(\d+\.\d+\.\d+[^\]\s(]*)\]?[\s(]/;
-
-type Section = {
-  name: string;
-  /** each a `- ` line plus its indented continuation lines, joined by "\n" */
-  items: string[];
-};
-
-const isHeading2 = (line: string) => line.startsWith("## ");
-
-/**
- * The hand-written items at the top of each section of `lines` (an entry without its heading).
- */
-function handItems(lines: string[]): Section[] {
-  const sections: Section[] = [];
-  let current: Section | undefined;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] as string;
-    const heading = /^### (.+)$/.exec(line);
-    if (heading) {
-      current = { name: heading[1] as string, items: [] };
-      sections.push(current);
-    } else if (current && line.startsWith("- ")) {
-      let item = line;
-      while (/^ {2}\S/.test(lines[i + 1] ?? "")) item += `\n${lines[++i]}`;
-      current.items.push(item);
-    }
-  }
-  return sections.filter((s) => s.items.length > 0);
-}
+import {
+  HAND_SECTIONS,
+  type Section,
+  UNRELEASED,
+  VERSION_HEADING,
+  handItems,
+  isHeading2,
+  newestEntry,
+} from "../whats-new/changelog-entries.ts";
 
 /**
  * Adds `sections`' items to `entry`, the lines of one release entry from its heading up to (not
@@ -129,24 +89,6 @@ function mergeInto(entry: string[], sections: Section[]): string[] {
     }
   }
   return out;
-}
-
-/**
- * Where the newest release entry starts and ends in `lines`: from the first version heading up
- * to the next `## ` heading, a `---` rule or a heading that is not a changelog section.
- */
-function newestEntry(lines: string[]): { start: number; end: number; version: string } | null {
-  const start = lines.findIndex((l) => VERSION_HEADING.test(l));
-  if (start === -1) return null;
-  let end = start + 1;
-  for (; end < lines.length; end++) {
-    const line = lines[end] as string;
-    if (isHeading2(line) || line === "---") break;
-    const h3 = /^### (.+)$/.exec(line);
-    if (h3 && !ENTRY_SECTIONS.has(h3[1] as string)) break;
-  }
-  const version = VERSION_HEADING.exec(lines[start] ?? "")?.[1] as string;
-  return { start, end, version };
 }
 
 /**

@@ -259,6 +259,26 @@ describe("canary render (B5–B7)", () => {
     expect(keys.filter((k: string) => k.startsWith("mochitest "))).toHaveLength(14);
   });
 
+  // Issue #2005: the mochitests run in shards, so failures logged by one shard can sit beside
+  // another shard that never ran its suite; that one must still show in the issue.
+  it("names a suite that did not run in some shard even when another shard logged failures", () => {
+    for (const [id, outcome] of [
+      ["mochitest", "not run"],
+      ["mochitest", "missing"],
+      ["e2e", "not run"],
+    ]) {
+      const { issue } = renderWith({
+        patchCheck: passingPatches,
+        testResult: "success",
+        suiteResults: { ...suites, steps: { ...suites.steps, [id as string]: outcome as string } },
+      });
+      expect(issue.body, `${id} ${outcome}`).toContain(`: ${outcome}`);
+    }
+    // a failure the logged results already show is not listed again
+    const { issue } = renderWith({ patchCheck: passingPatches, suiteResults: suites });
+    expect(issue.body).not.toMatch(/^- mochitests \(.*\): failure$/m);
+  });
+
   it("updates the open issue and comments what is new and what is fixed", () => {
     const first = renderWith({ patchCheck, sourceResult: "fail", testResult: "skipped" });
     const second = renderWith({

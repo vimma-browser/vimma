@@ -140,7 +140,11 @@ each without a change in behaviour:
   every host module and every folder above import it, so `RESTRICTED` in
   `tools/layering/layers.ts` lists exactly its seven importers of today (`host/VimmaHost.sys.mjs`,
   `host/agent-ui.mjs`, `host/mcp-ops.mjs`, `ctl/VimmaControl.sys.mjs`, `ctl/agent-commands.mjs`,
-  `ctl/AgentDownloads.sys.mjs`, `agent/AgentChat.sys.mjs`). `npm run layering` fails on any other
+  `ctl/AgentDownloads.sys.mjs`, `agent/AgentChat.sys.mjs`). (Since changed, #2398: the agent
+  commands split into `ctl/agent-commands.mjs`, `ctl/agent-api-commands.mjs` and
+  `ctl/agent-page-commands.mjs`; the two new modules import the gate and the agent tab model,
+  so the gate has nine listed importers, the tab model three, and the new modules are
+  restricted in turn to `ctl/agent-commands.mjs`.) `npm run layering` fails on any other
   importer, eager or lazy; on a listed one that stops importing it; on a module that hands it
   on; and on an added line of a Firefox patch that names it. A new caller of the gate is a
   security review, then a line there; it is a rule on importers, not a layering exception. What
@@ -296,7 +300,9 @@ the one function `native-swap.mjs` took from `private-swap.mjs`, moved to `nativ
   the form `target (source)` with no `.` or `..` segment, `%` lines that override one `.svg`
   image with another outside `content/vimma/`, and word for word the one `category` line that
   has BrowserGlue call `AppLauncher.beforeUIStartup` by its own `chrome://` URL before the command
-  line runs (#855, security §7 O10); a preprocessor directive (`#include`, `#ifdef`,
+  line runs (#855, security §7 O10) (since changed, #1898: and the one that has it call
+  `WorkspaceRouter.beforeUIStartup` the same way, which registers routing's command-line
+  handlers before the startup command line runs); a preprocessor directive (`#include`, `#ifdef`,
   `#filter`), a preprocessed (`*`) entry or any other line is refused. A script or page (`.mjs`,
   `.js`, `.html`, `.xhtml`), and any file taken from `vimma/`, is packaged only as
   `content/browser/vimma/<its path>`. `vimma/moz.build` must have its shape of today line by

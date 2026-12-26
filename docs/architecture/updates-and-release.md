@@ -116,7 +116,7 @@ a release-failure issue (`failure`).
 A maintainer publishes the draft; that click rebuilds nothing. The `released` event starts
 `update-publish.yml`, whose `start` job only dispatches the same workflow again on `main` with the
 tag, so that every job with a secret runs from `main`'s copy of the file. The published release
-also starts `aur.yml` and `homebrew.yml`.
+also starts `aur.yml`, `homebrew.yml` and `nix.yml`.
 
 1. **`prepare`** (no secret) checks that the release is published and its tag is on `main`,
    downloads the target's files, verifies `SHA256SUMS` against its cosign bundle with the
@@ -163,11 +163,11 @@ Two copies of the same trust anchor ship in every build, both made from
   build whose copies are missing or differ from the committed ones, since Firefox would otherwise
   fall back to Mozilla's test keys or embed other keys.
 - `npm run gen-update-keys` (`tools/update/gen-update-keys.ts`) writes their public keys into
-  `packages/vimma-core/src/updates/update-keys.mjs` (`UPDATE_KEYS`), which the manifest check uses.
+  `packages/vimma-core/src/updates/update-keys.ts` (`UPDATE_KEYS`), which the manifest check uses.
   Until the offline recovery key exists, only the primary is pinned and the secondary slot repeats
   it.
 
-## 5. The client's check: `updates/VimmaUpdates.sys.mjs`
+## 5. The client's check: `updates/VimmaUpdates.sys.mts`
 
 `vimma.js` calls `VimmaUpdates.init` once per process. It loads the last result, checks 5 s after
 the first window's delayed startup when a check is due, and asks every hour whether one is due
@@ -179,7 +179,7 @@ off, and a build run from source checks nothing.
 `%CHANNEL%` filled in and only `https`, with no cookies, no cache, no referrer, an empty
 `Accept-Language` and no redirects, and reads at most 256 KiB after decompression (`readCapped`).
 A host that does not answer is `unreachable`, logged and otherwise quiet. `judge` then applies
-core's rules (`packages/vimma-core/src/updates/updates.mjs`):
+core's rules (`packages/vimma-core/src/updates/updates.ts`):
 
 1. `verifyManifest` checks the signature line against `UPDATE_KEYS` (plus test keys only in
    automation). A missing, altered or foreign signature is `refused`.
@@ -202,10 +202,10 @@ What happens to an offer depends on the install type (`installInfo`, core `insta
   the command that updates them (`updateSteps`).
 
 Tests: [updates.test.ts](../../packages/vimma-core/test/updates.test.ts),
-[browser_vimma_update_check.js](../../tests/browser/browser_vimma_update_check.js),
-[browser_vimma_update_verify.js](../../tests/browser/browser_vimma_update_verify.js),
-[browser_vimma_update_appimage.js](../../tests/browser/browser_vimma_update_appimage.js) and
-[browser_vimma_updater.js](../../tests/browser/browser_vimma_updater.js); rules UP1 to UP6, UP8 to
+[browser_vimma_update_check.ts](../../tests/browser/browser_vimma_update_check.ts),
+[browser_vimma_update_verify.ts](../../tests/browser/browser_vimma_update_verify.ts),
+[browser_vimma_update_appimage.ts](../../tests/browser/browser_vimma_update_appimage.ts) and
+[browser_vimma_updater.ts](../../tests/browser/browser_vimma_updater.ts); rules UP1 to UP6, UP8 to
 UP11 and UP13.
 
 ## The nightly channel

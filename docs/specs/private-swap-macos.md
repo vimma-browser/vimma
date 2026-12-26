@@ -299,6 +299,28 @@ window is then shown as before. Not covered, so shown as before: a slot that is 
 applied after the swap reads X's size), a move to a screen of another scale at the same size in
 CSS pixels, and a page without the content actor (`moz-extension:`, `data:`, `blob:`).)
 
+(Since changed: the refresh Vimma waits for counts only when the page X shows is active during
+it ([#1625](https://github.com/vimma-browser/vimma/issues/1625),
+[#1626](https://github.com/vimma-browser/vimma/issues/1626)). Reason: a refresh sends no size to
+an inactive page (`Document::UpdateEffectsOnBrowsingContext`), and the page of a window made
+active wakes only in the window's `visibilitychange`, which runs as a separate task
+(`nsDocShell::ActivenessMaybeChanged`, Tabbrowser's `on_visibilitychange`) and can come after a
+refresh. Asked then, the page answered with the paint its waking causes, still at the old size,
+and X was shown about one slow paint before its page had the new size, as seen on the macOS
+runner.)
+
+(Since changed: Vimma asks each page in the same refresh that sends it the size, from that
+refresh's frame callbacks, so the question reaches the page before the size, and the page answers
+once a paint after its size changed has reached the compositor: it looks at its own size in each
+of its refreshes before that refresh paints
+([#1680](https://github.com/vimma-browser/vimma/issues/1680)). Reason: asked after the size, a
+page whose own refresh ran between the two had already painted at the new size, waited for one
+more paint that a still page never makes, and held the swap until the 300 ms timeout. The window
+was shown late, never stale. Counting only paints after the size changed keeps a paint at the old
+size, made while the question waits for the size, from ending the wait. A page whose size does
+not change waits for the timeout, as a hung page does; a swap changes the size of each page it
+shows.)
+
 ### Decisions
 
 1. **Swap in place on macOS by native window visibility.** Vimma hides the normal window with
@@ -495,6 +517,14 @@ this.)
   cannot answer holds the swap no longer than the timeout; a second switch during the wait waits
   for the same paint; a swap at the same size stays synchronous; a switch begun during the wait
   leaves the window hidden and no longer kept active.)
+- (Since changed: the same mochitest covers a page that wakes one refresh after its window, with
+  the parent busy for a moment after: the window is still shown only after its page painted at
+  the new size (#1625, #1626).)
+- (Since changed: the same mochitest covers a parent busy for a moment before it asks, so that a
+  page asked after the size would paint at the new size before reading the question: the window
+  is shown after that paint, and less than the 300 ms timeout after it. It also covers a parent
+  busy right after it asks, while the page keeps painting at its old size: the window is still
+  shown only after its page painted at the new size (#1680).)
 - **e2e:** none. The e2e harness runs under Xvfb on Linux, where this backend is never selected.
 - **By hand on a Mac** (recorded in a Results section, as private-swap does), on the current
   macOS release with a non-headless build (`npm start`, or `npm run mochitest -- --headed` for

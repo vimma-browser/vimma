@@ -17,8 +17,8 @@ import {
   DOWNLOAD_SEGMENTS,
   SETUP_SCREENS,
   controlUpdateState,
-} from "../src/control/control.mjs";
-import type { ValidateOptions } from "../src/control/control.mjs";
+} from "../src/control/control.ts";
+import type { ValidateOptions } from "../src/control/control.ts";
 
 const FIXTURES = fileURLToPath(new URL("../../../tests/contract/control/v1/", import.meta.url));
 const files = readdirSync(FIXTURES).filter((f) => f.endsWith(".json"));
@@ -335,6 +335,21 @@ describe("validateMessage: state", () => {
     }
   });
 
+  test("a temporary tab is listed temporary: true; the field is true or left out (#1602)", () => {
+    // docs/specs/temporary-containers.md, decision 17.
+    const tab = { id: "7", url: "https://example.com/", title: "Example", selected: false };
+    const with_ = (extra: Record<string, unknown>) => ({
+      ...state,
+      tabs: [...state.tabs, { ...tab, ...extra }],
+    });
+    expect(errorsOf(ok(with_({ temporary: true })), { command: "state" })).toEqual([]);
+    for (const temporary of [false, "yes", 1, null]) {
+      expect(errorsOf(ok(with_({ temporary })), { command: "state" })).toEqual([
+        "result.tabs[1].temporary must be true when present",
+      ]);
+    }
+  });
+
   test("reports each broken field", () => {
     const broken = {
       mode: 1,
@@ -618,6 +633,58 @@ describe("validateMessage: state", () => {
     for (const setup of [{}, { screen: 1 }, { screen: "ublock origin" }]) {
       expect(errorsOf(ok({ ...state, setup }), { command: "state" })).toEqual([screens]);
     }
+  });
+
+  // docs/specs/tutor.md: the tutorial's finished lessons and the steps ticked on the page shown,
+  // as numbers and step ids from the lesson table, so an e2e scenario waits for a tick; never
+  // the practice field's text or anything typed (security.md S9).
+  test("tutor is the lessons done and the steps ticked, from closed lists, or null", () => {
+    for (const tutor of [
+      null,
+      { done: [], ticked: [] },
+      { done: [1, 2, 8], ticked: ["1.bottom", "1.top"] },
+      { done: [], ticked: ["7.close", "8.delete"] },
+      { done: [9, 10], ticked: ["9.find", "10.word"] },
+      { done: [11], ticked: ["11.side", "11.bookmarks-close"] },
+    ]) {
+      expect(errorsOf(ok({ ...state, tutor }), { command: "state" })).toEqual([]);
+    }
+    for (const tutor of [
+      "1",
+      [],
+      {},
+      { done: [1] },
+      { ticked: [] },
+      { done: [0], ticked: [] },
+      { done: [15], ticked: [] },
+      // a reading lesson has no steps and is never finished (tutor.md decision 29)
+      { done: [12], ticked: [] },
+      { done: [1.5], ticked: [] },
+      { done: ["1"], ticked: [] },
+      { done: [2, 1], ticked: [] },
+      { done: [1, 1], ticked: [] },
+      { done: [], ticked: ["1.typed"] },
+      { done: [], ticked: ["hello world"] },
+      { done: [], ticked: [1] },
+      { done: [], ticked: "1.top" },
+    ]) {
+      expect(
+        errorsOf(ok({ ...state, tutor }), { command: "state" }),
+        JSON.stringify(tutor),
+      ).not.toEqual([]);
+    }
+    expect(
+      errorsOf(ok({ ...state, tutor: { done: [], ticked: [], field: "x" } }), { command: "state" }),
+    ).toEqual(['unknown field "result.tutor.field"']);
+    const hidden = {
+      ...state,
+      private: true,
+      tabs: [{ id: "1", url: null, title: null, selected: true }],
+    };
+    expect(errorsOf(ok({ ...hidden, tutor: null }), { command: "state" })).toEqual([]);
+    expect(
+      errorsOf(ok({ ...hidden, tutor: { done: [], ticked: [] } }), { command: "state" }),
+    ).toEqual(["result.tutor must be null in a private window"]);
   });
 
   test("controlUpdateState keeps only the fields the protocol names (m6a-updater 41)", () => {

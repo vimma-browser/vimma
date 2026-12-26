@@ -9,10 +9,10 @@
  * idle and every run does the same work.
  * Names key the baseline: renaming a case means re-recording it (docs/runbook/).
  */
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { focus } from "../src/panes/panes.mjs";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { focus } from "../src/panes/panes.ts";
 import {
   activeWorkspace,
   createWorkspaces,
@@ -20,7 +20,7 @@ import {
   selectTab,
   splitPane,
   withPanes,
-} from "../src/workspaces/workspaces.mjs";
+} from "../src/workspaces/workspaces.ts";
 
 /** @typedef {{ name: string, run: () => unknown, expected: unknown }} BenchCase */
 

@@ -1,11 +1,11 @@
-// keymap.mjs at the edges its other tests leave open (#1119, mutation testing): the order config
+// keymap.ts at the edges its other tests leave open (#1119, mutation testing): the order config
 // errors are reported in, [firefox] enable on macOS, the [sites] checks compileKeymap makes of
 // its own, the site lookups for a table that unbinds nothing, and withSiteUnbinds' shortcuts.
 import { describe, test, expect } from "vitest";
-import { compileKeymap, KeymapError, readSiteKey, withSiteUnbinds } from "../src/keys/keymap.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+import { compileKeymap, KeymapError, readSiteKey, withSiteUnbinds } from "../src/keys/keymap.ts";
+import { parseKey } from "../src/keys/keys.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 
 type Keymap = ReturnType<typeof compileKeymap>;
 
@@ -65,7 +65,7 @@ describe("text-field keys on macOS", () => {
 });
 
 describe("[sites] unbind checked by compileKeymap itself", () => {
-  // config.mjs refuses these first; the keymap checks them too, for a config built in code
+  // config.ts refuses these first; the keymap checks them too, for a config built in code
   // (withSiteUnbinds).
   test("an unbind that is not a list says so at the table", () => {
     expect(failure(() => compileKeymap({ sites: { "a.com": { unbind: "t" } } } as never))).toEqual({

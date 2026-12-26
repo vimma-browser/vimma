@@ -1,18 +1,21 @@
-## 22. The `:bug` report (`ui/report.mjs`)
+## 22. The `:bug` report (`ui/report.ts`)
 
 `:bug` (or **Copy redacted report** on `about:vimma`) copies a plain-text report of Vimma's state
 to the clipboard, made to be pasted into a public GitHub issue. These rules keep addresses and
-your home directory out of it; what they cannot keep out is under Limits. Spec:
-[m5-about-vimma](../specs/m5-about-vimma.md).
+your home directory out of it; what they cannot keep out is under Limits. `:bug` also opens the
+bug report form on GitHub with the version, the install type and the distribution filled in
+(BG9). Spec: [m5-about-vimma](../specs/m5-about-vimma.md).
 
-**Reach:** only you, with `:bug`, `:about` or the page's button; the report goes to the
-clipboard and nowhere else. Paths in it come from your config, your theme and Firefox's
+**Reach:** only you, with `:bug`, `:about`, the page's button or a key you bind to them: no web
+page, agent command or `vimma_keys` step runs one. The report goes to the clipboard and nowhere
+else. Paths in it come from your config, your theme and Firefox's
 errors.
 
 - BG1. The report **never** contains a URL: every `scheme://…` (web pages, `file:///`,
   extensions) becomes `<url>`, and page titles **never** enter it.
   [`drops URLs, whatever the scheme`](../../packages/vimma-core/test/report.test.ts),
-  [`bug_copies_a_redacted_report`](../../tests/browser/browser_vimma_about.js)
+  [`bug_opens_the_form_and_copies_the_redacted_report`](../../tests/browser/browser_vimma_issue_forms.ts),
+  [`the_bug_fragment_copies_a_redacted_report`](../../tests/browser/browser_vimma_about.ts)
 - BG2. Every path under `$HOME` **must** start with `~`, with the home matched as a whole name:
   what follows it in the report is the end or a character that ends a name. Those are
   whitespace, `/`, `\`, the ASCII punctuation around a path in the report or an error message
@@ -47,7 +50,34 @@ errors.
   [`stays linear on near misses and on one long run of non-ASCII text`](../../packages/vimma-core/test/report.test.ts),
   [`each runs in bounded time on long runs of one character`](../../packages/vimma-core/test/fuzz/strings.fuzz.test.ts)
 - BG6. The control socket's token **never** appears in `about:vimma` or the report.
-  [`the_control_token_never_appears`](../../tests/browser/browser_vimma_about.js)
+  [`the_control_token_never_appears`](../../tests/browser/browser_vimma_about.ts)
+- BG7. The agent APIs appear in `about:vimma` and the report as counts only: services kept,
+  tried and off, files with an error and services paused
+  ([agent-apis](../specs/agent-apis.md) behaviour 67, decision 58). Neither **ever** holds a
+  service's name, purpose, `base` or `spec` address, file path or the text of a file's error,
+  because the services set up say which ones a person uses and a parser's message can carry the
+  file's own text; the report's line is the page's, with nothing to strip.
+  [`the counts of about:vimma's APIs section`](../../packages/vimma-core/test/api-list.test.ts),
+  [`the_apis_section_counts_services_and_names_none`](../../tests/browser/browser_vimma_about.ts),
+  [`the_report_holds_no_service_name_purpose_or_address`](../../tests/browser/browser_vimma_about.ts)
+- BG8. A file config.toml imports appears in the report by its name alone, in its list of files
+  and in each error or warning located in it, never by its folder
+  ([config-imports](../specs/config-imports.md) behaviour 26), because BG2 redacts only paths
+  under the home and an import may live elsewhere (`/work/<employer>/vimma.toml`). An error
+  about an `import` line still shows the path as the user wrote it there.
+  [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)
+- BG9. The address `:bug` opens reaches GitHub when the page loads, before you submit anything, so
+  it **must** hold only the form's name, the Vimma version, the Firefox version, the build ID, the
+  install type where the form lists it and, on Linux, the distribution's name (`PRETTY_NAME` of
+  `os-release`, one line of at most 80 characters, encoded as one value). It **never** holds the
+  report, a page's address or title, or anything from `config.toml` or the profile. The address of
+  `:feature` holds only the form's name. Neither form **ever** opens in the agent workspace, whose
+  tabs an agent reads and fills in: from there the command first goes back to the workspace shown
+  before.
+  [`opens the bug form with the version, the install type and the system`](../../packages/vimma-core/test/report.test.ts),
+  [`leaves out the system of a Flatpak, which sees its runtime's, and an odd one`](../../packages/vimma-core/test/report.test.ts),
+  [`bug_opens_the_form_and_copies_the_redacted_report`](../../tests/browser/browser_vimma_issue_forms.ts),
+  [`from_the_agent_workspace_the_forms_open_where_the_user_came_from`](../../tests/browser/browser_vimma_issue_forms.ts)
 
 **Limits.** Read the report before you paste it. Redaction knows only `$HOME` and URLs:
 

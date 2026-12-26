@@ -1,0 +1,14 @@
+{
+  "description": "A key is one of the fixed set, never text or a chord with a modifier",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 12,
+    "command": "agent-press",
+    "args": {
+      "tab": "12",
+      "label": "sd",
+      "key": "Control+a"
+    }
+  }
+}

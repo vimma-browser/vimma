@@ -57,13 +57,24 @@ upstream's classes from their modules, on 157 and 158 alike). Run the suite on t
 branch with `gh workflow run e2e.yml --ref <branch> -f firefox-version=159.0b2`, and on the
 release as PR CI does.
 
-**Preparing a patch re-export.** A patch applies to one tree, so a patch the Beta breaks cannot
-be fixed on `main` ahead of time. Prepare the re-export instead: check out the Beta's source
-(`surfer.json` set to the Beta in a scratch checkout, `python3 tools/upstream/bump-surfer-json.py
---allow-beta 159.0b2`, never committed), redo the hunk the issue shows (section 3), and keep the
-new patch on a branch. On release day the autopilot's PR fails on the same patch; apply the
-prepared change there. The autopilot's tracking issue then already has the work done, and its
-bump PR names the canary's issues for that version.
+**Fixing a patch on `main` for both versions.** When only a hunk's context drifted and the lines
+it adds and removes are still in both trees, fix it on `main`: keep the hunk's context to the
+lines both trees share, splitting the hunk where a changed line sits between them. A hunk needs at
+least one line of context after its change (`git apply` anchors a hunk without trailing context
+to the end of the file); it may start without context above it. Check the patch with
+`python3 tools/upstream/patch-check.py --engine DIR` against the release and the Beta (the
+patched files extracted from each verified tarball into a plain directory). Firefox 162 and 163
+needed this for `Tabbrowser-sys-mjs.patch`, `originControls-ftl.patch` and
+`appstrings-properties.patch` (#2171). The next `surfer export` of the file restores the full
+context, which is fine on its own tree.
+
+**Preparing a patch re-export.** Otherwise a patch applies to one tree: a patch whose file or
+own lines the Beta changed cannot be fixed on `main` ahead of time. Prepare the re-export
+instead: check out the Beta's source (`surfer.json` set to the Beta in a scratch checkout,
+`python3 tools/upstream/bump-surfer-json.py --allow-beta 159.0b2`, never committed), redo the
+hunk the issue shows (section 3), and keep the new patch on a branch. On release day the
+autopilot's PR fails on the same patch; apply the prepared change there. The autopilot's tracking
+issue then already has the work done, and its bump PR names the canary's issues for that version.
 
 ## 1. The autopilot: from release to PR
 
@@ -278,12 +289,12 @@ npm run mochitest -- tests/browser/
 
 These are the nightly's own smoke checks. Expect the same pass count as on `main` and zero
 failures. Tests marked `skip-if = ["artifact"]` (crash reporter, updater) run only here.
-Our patches change upstream behaviour (e.g. `tab-bar-visibility-js.patch`), and so do the
+Our patches change upstream behaviour (e.g. `tab-bar-visibility-mjs.patch`), and so do the
 prefs, so a green import alone is not enough: run the whole directory, not a subset.
 
-When a bump fails here, read `tests/browser/browser_vimma_firefox_coverage.js` first: it compares
+When a bump fails here, read `tests/browser/browser_vimma_firefox_coverage.ts` first: it compares
 Firefox's keysets, `ShortcutUtils` and the menu bar with `FIREFOX_SHORTCUTS` in
-`packages/vimma-core/src/keys/firefox-keys.mjs`, and each failure names the row to add (with a fate)
+`packages/vimma-core/src/keys/firefox-keys.ts`, and each failure names the row to add (with a fate)
 or drop. On a Mac it compares them with `FIREFOX_SHORTCUTS_MACOS`, the same rows with macOS's
 chords (`MAC_CHANGES`) and macOS's own keys (`MAC_ONLY`): a macOS failure is fixed there. Then
 run `npm run gen-docs` so `docs/bindings.md` lists the new table.
@@ -325,7 +336,7 @@ tail -1 src/browser/config/vimma/version.txt          # → X.Y (Firefox)
 tail -1 src/browser/config/vimma/version_display.txt  # → 0.x.y (Vimma, unchanged)
 ```
 
-`browser_vimma_app_version.js` compares against `Services.appinfo.platformVersion`, so a bump
+`browser_vimma_app_version.ts` compares against `Services.appinfo.platformVersion`, so a bump
 needs no test edit. If it fails, the version files are stale (re-run the import), or Firefox's app
 and platform versions have diverged (never so far on release). **Stop and investigate**; do not
 edit the test.
@@ -401,9 +412,14 @@ upstream renamed or removed the provider: read `firefox.js` and the spec before 
 then run `tools/safebrowsing-smoke/safebrowsing-smoke.sh` on the keyed full build: phishing,
 malware and unwanted lists must arrive.
 
+**The macOS SDK override (#2511).** While Firefox pins an SDK package that Apple has withdrawn,
+`tools/package/fetch-macos-sdk.sh` uses its own pin. The first release that pins another package
+fails `e2e.yml` with "Firefox now pins …"; remove the override as the runbook says
+([macOS build](runbook/ci-macos-build.md), "The macOS SDK package").
+
 ## 7. Split-view contract: the canary (M4)
 
-`tests/browser/browser_vimma_split_contract.js` (M4 sub-spec 1, ADR-013) pins the upstream
+`tests/browser/browser_vimma_split_contract.ts` (M4 sub-spec 1, ADR-013) pins the upstream
 split-view behaviour we rely on without a patch (spec m4-split-panes, Contract). It always uses
 wrappers of three and four tabs, never only two. It covers an L shape of three and a 2×2 grid of
 four placed at vimma-core's `layout()` rectangles, focus and the URL bar following the pane, the
@@ -411,8 +427,8 @@ find bar and notifications per pane, zoom, and `removeTab` on a member of a thre
 it first on both builds, before the rest of the suite:
 
 ```sh
-npm run mochitest -- tests/browser/browser_vimma_split_contract.js
-npm run mochitest -- --artifact tests/browser/browser_vimma_split_contract.js
+npm run mochitest -- tests/browser/browser_vimma_split_contract.ts
+npm run mochitest -- --artifact tests/browser/browser_vimma_split_contract.ts
 ```
 
 **Decide:** if it fails, Firefox changed its split view (renames, a two-tab limit, panel

@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   TIER,
   filterItems,
@@ -17,14 +17,15 @@ import {
   matchWork,
   unitsBuilt,
   workspaceItems,
-} from "../src/ui/picker.mjs";
-import { downloadSections } from "../src/ui/downloads.mjs";
-import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.mjs";
+} from "../src/ui/picker.ts";
+import { downloadSections } from "../src/ui/downloads.ts";
+import { commandItems } from "../src/ui/addon-commands.ts";
+import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.ts";
 import { budget } from "./budget.ts";
 
-import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
-import type { DownloadRecord } from "../src/ui/downloads.mjs";
+import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
+import type { DownloadRecord } from "../src/ui/downloads.ts";
 
 /**
  * A workspaces model from what the pickers read of each workspace: its id, name, tabs and active
@@ -263,9 +264,10 @@ describe("picker state machine", () => {
     expect(pickerKey(none, "enter")).toEqual({ state: none, effect: null });
     expect(pickerKey(none, "down").state).toBe(none);
     expect(pickerKey(s, "x").state).toBe(s);
-    expect(pickerKey(s, "ctrl+x").state).toBe(s);
+    // ctrl+x closes a tab (issue #2332); ctrl+e is a chord no picker reads.
+    expect(pickerKey(s, "ctrl+e").state).toBe(s);
     const searching = press(s, ["/"]).state;
-    expect(pickerKey(searching, "ctrl+x").state).toBe(searching);
+    expect(pickerKey(searching, "ctrl+e").state).toBe(searching);
     expect(pickerKey(searching, "backspace").state).toBe(searching);
     expect(pickerKey(searching, "f5").state).toBe(searching);
   });
@@ -303,8 +305,8 @@ describe("properties", () => {
     }
   };
 
-  test("a substring always matches with tier ≥ substring, and its range spells it", () => {
-    fc.assert(
+  test("a substring always matches with tier ≥ substring, and its range spells it", async () => {
+    await fc.assert(
       fc.property(text, fc.nat(), fc.nat(), field, (s, x, y, f) => {
         const i = x % s.length;
         const j = i + 1 + (y % (s.length - i));
@@ -320,8 +322,8 @@ describe("properties", () => {
     );
   });
 
-  test("matches iff the term is a subsequence; ranges are well formed and spell the term", () => {
-    fc.assert(
+  test("matches iff the term is a subsequence; ranges are well formed and spell the term", async () => {
+    await fc.assert(
       fc.property(text, fc.string({ minLength: 1, maxLength: 4 }), (s, q) => {
         fc.pre(!/\s/.test(q));
         const m = scoreField(s, q);
@@ -335,7 +337,7 @@ describe("properties", () => {
     );
   });
 
-  test("a better tier always scores higher, whatever the field; exact beats everything", () => {
+  test("a better tier always scores higher, whatever the field; exact beats everything", async () => {
     const pair = fc
       .tuple(text, fc.array(fc.nat(), { minLength: 1, maxLength: 5 }), field)
       .map(([s, picks, f]) => {
@@ -343,7 +345,7 @@ describe("properties", () => {
         return { s, q: idx.map((i) => s[i]).join(""), f };
       })
       .filter(({ q }) => !/\s/.test(q));
-    fc.assert(
+    await fc.assert(
       fc.property(pair, pair, (a, b) => {
         const ma = scoreField(a.s, a.q, a.f);
         const mb = scoreField(b.s, b.q, b.f);
@@ -357,9 +359,9 @@ describe("properties", () => {
     );
   });
 
-  test("filterItems is sorted by score, ties in input order", () => {
+  test("filterItems is sorted by score, ties in input order", async () => {
     const alpha = fc.string({ unit: fc.constantFrom(..."abc "), maxLength: 8 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.record({ title: alpha, url: alpha }), { maxLength: 8 }),
         fc.string({ unit: fc.constantFrom(..."abc "), maxLength: 4 }),
@@ -421,6 +423,7 @@ describe("workspace picker (m3-workspaces 5)", () => {
         workspaceIndex: 1,
         tabCount: 2,
         foreignCount: 1,
+        temporaryCount: 0,
         display: "work",
         active: false,
       },
@@ -429,6 +432,20 @@ describe("workspace picker (m3-workspaces 5)", () => {
     ]);
     expect(Object.isFrozen(ws[0])).toBe(true);
     expect(workspaceItems(model)[0]?.foreignCount).toBe(0);
+  });
+
+  test("counts a workspace's temporary tabs (temporary-containers decision 16)", () => {
+    const items = workspaceItems(
+      model,
+      () => false,
+      null,
+      (id) => id === "t1" || id === "t2",
+    );
+    expect(items.map((i) => [i.workspaceId, i.temporaryCount])).toEqual([
+      ["w1", 2],
+      ["w2", 0],
+      ["w3", 0],
+    ]);
   });
 
   test("filters by name only, with highlights", () => {
@@ -542,6 +559,56 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     }
   });
 
+  test("ctrl+x closes the selected open tab and selects the next row (issue #2332)", () => {
+    const s = openPicker(list, { activeId: "t1", typeFirst: true });
+    const { state, effect } = pickerKey(s, "ctrl+x");
+    expect(effect).toEqual({ type: "closeTab", id: "t1" });
+    // The list stays as it is until the host lists the rows again; the selection has moved on,
+    // so the refresh keeps it on the row after the closed one, as `x x x` in the side panel.
+    expect(state.query).toBe("");
+    expect(state.matches).toBe(s.matches);
+    expect(selectedTab(state)).toBe("t2");
+    const after = setPickerItems(
+      state,
+      list.filter((i) => tabIdOf(i) !== "t1"),
+    );
+    expect(selectedTab(after)).toBe("t2");
+    // The last row: the one before it is selected.
+    const last = openPicker(tabs, { activeId: "a1", typeFirst: true });
+    expect(pickerKey(last, "ctrl+x").effect).toEqual({ type: "closeTab", id: "a1" });
+    expect(selectedTab(pickerKey(last, "ctrl+x").state)).toBe("t2");
+    // A query stays typed; the chord types nothing.
+    const typed = press(s, ["d", "o", "c"]).state;
+    const closing = pickerKey(typed, "ctrl+x");
+    expect(closing.effect).toEqual({ type: "closeTab", id: selectedTab(typed) });
+    expect(closing.state.query).toBe("doc");
+  });
+
+  test("ctrl+x skips recently closed rows when it moves the selection (issue #2332)", () => {
+    // "docs": t2 and a1 open, then the closed "Old docs" (closed last by default).
+    const s = press(openPicker(list, { typeFirst: true, closedLast: true }), ["d", "o", "c", "s"]);
+    expect(s.state.matches.map((m) => tabIdOf(m.item))).toEqual(["t2", "a1", "closed:7"]);
+    const onAgent = press(s.state, ["ctrl+n"]).state;
+    const closing = pickerKey(onAgent, "ctrl+x");
+    expect(closing.effect).toEqual({ type: "closeTab", id: "a1" });
+    expect(selectedTab(closing.state)).toBe("t2");
+  });
+
+  test("ctrl+x refuses a pinned tab and does nothing on a closed row (issue #2332)", () => {
+    const pinned = openPicker(list, { activeId: "t4", typeFirst: true });
+    expect(pickerKey(pinned, "ctrl+x")).toEqual({
+      state: pinned,
+      effect: { type: "refuse", text: "pinned tab: unpin it to close it" },
+    });
+    const gone = openPicker(list, { activeId: "closed:7", typeFirst: true });
+    expect(pickerKey(gone, "ctrl+x")).toEqual({ state: gone, effect: null });
+    const empty = openPicker([], { typeFirst: true });
+    expect(pickerKey(empty, "ctrl+x")).toEqual({ state: empty, effect: null });
+    // Other pickers' rows are not tabs: the chord does nothing there.
+    const ws = openPicker(workspaceItems(model));
+    expect(pickerKey(ws, "ctrl+x")).toEqual({ state: ws, effect: null });
+  });
+
   test("type-first: every letter types, Esc closes, ctrl+n/p and arrows move", () => {
     const s = openPicker(list, { activeId: "t3", typeFirst: true });
     expect(s.mode).toBe("search");
@@ -554,6 +621,17 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     expect(selectedTab(press(s, ["ctrl+n"]).state)).toBe("t4");
     expect(selectedTab(press(s, ["down", "up", "ctrl+p"]).state)).toBe("t3");
     expect(press(s, ["d", "o", "c", "s", "backspace"]).state.query).toBe("doc");
+  });
+
+  test("ctrl+j and ctrl+k move as ctrl+n and ctrl+p do, typing nothing (issue #1847)", () => {
+    const s = openPicker(list, { activeId: "t3", typeFirst: true });
+    expect(selectedTab(press(s, ["ctrl+j"]).state)).toBe("t4");
+    expect(selectedTab(press(s, ["ctrl+j", "ctrl+j"]).state)).toBe("t1");
+    expect(selectedTab(press(s, ["ctrl+j", "ctrl+j", "ctrl+k"]).state)).toBe("t4");
+    expect(press(s, ["ctrl+j", "ctrl+k"]).state.query).toBe("");
+    const browse = openPicker(items, { activeId: "t2" });
+    expect(selectedTab(press(browse, ["ctrl+j"]).state)).toBe("t3");
+    expect(selectedTab(press(browse, ["ctrl+k"]).state)).toBe("t1");
   });
 
   test("tab and shift+tab jump sections, with a query and in search mode too", () => {
@@ -577,6 +655,40 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     // The add-on and workspace pickers have one section: nothing to jump to.
     const one = openPicker(tabs.slice(0, 2), {});
     expect(pickerKey(one, "tab").state).toBe(one);
+  });
+
+  // `[tabs] search_closed` (docs/specs/tab-search.md, decision 3's later change): with a query,
+  // "last" lists every matching open tab before any matching closed one, by score within each.
+  test("closedLast lists matching open tabs before closed ones; without it they rank by score", () => {
+    const exact = { ...(closed as object), tabId: "closed:8", title: "Radio", display: "Radio" };
+    const mixed = [...tabs, exact as PickerItem, closed];
+    const r = filterItems(mixed, "o").map((m) => tabIdOf(m.item));
+    const last = filterItems(mixed, "o", { closedLast: true }).map((m) => tabIdOf(m.item));
+    // The ranked order puts a closed row above an open one; closedLast never does.
+    expect(r.indexOf("closed:7")).toBeLessThan(r.indexOf("t1"));
+    const firstClosed = last.findIndex((id) => id?.startsWith("closed:"));
+    expect(last.slice(firstClosed).every((id) => id?.startsWith("closed:"))).toBe(true);
+    expect(last.slice(0, firstClosed)).toEqual(r.filter((id) => !id?.startsWith("closed:")));
+    expect(last.slice(firstClosed)).toEqual(r.filter((id) => id?.startsWith("closed:")));
+    // A blank query keeps the sections' order either way.
+    const blank = filterItems(mixed, "", { closedLast: true }).map((m) => tabIdOf(m.item));
+    expect(blank).toEqual(mixed.map((i) => i.tabId));
+  });
+
+  test("the picker keeps closedLast through typing and new items", () => {
+    const old = { ...(closed as object), tabId: "closed:9", title: "Docs", display: "Docs" };
+    const withOld = [old as PickerItem, ...tabs];
+    const s = openPicker(withOld, { typeFirst: true, closedLast: true });
+    expect(s.closedLast).toBe(true);
+    const typed = press(s, ["d", "o", "c", "s"]).state;
+    expect(typed.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
+    const again = setPickerItems(typed, [...withOld]);
+    expect(again.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
+    const plain = openPicker(withOld, { typeFirst: true, query: "docs" });
+    expect("closedLast" in plain).toBe(false);
+    expect(plain.matches.map((m) => tabIdOf(m.item))[0]).toBe("closed:9");
+    const opened = openPicker(withOld, { typeFirst: true, query: "docs", closedLast: true });
+    expect(opened.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
   });
 
   test("openPicker can start type-first with a query already typed (:tabsearch text)", () => {
@@ -1143,5 +1255,223 @@ describe("rows and keys, built inside each test", () => {
       op: "allow",
       id: "p1",
     });
+  });
+});
+
+describe("fields, ties and rows of every kind (mutation slice of #1693)", () => {
+  test("the letters-in-order check reads the text's own letters, nothing between them", () => {
+    const before = matchWork();
+    // A text no other test uses, of several clusters, and a letter it does not have.
+    expect(scoreField("ab 1693", "e")).toBeNull();
+    const after = matchWork();
+    expect(after.tried - before.tried).toBe(1);
+    expect(after.full - before.full).toBe(0);
+  });
+
+  test("a later alignment replaces the best only when its span is shorter", () => {
+    // From 1: a..b spans 3; from 5: a..b spans 4, so the first stays.
+    expect(scoreField("-ayb axxb", "ab")?.ranges).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+  });
+
+  test("a later field that scores higher takes the term's highlight", () => {
+    const row = {
+      ...(items[0] as PickerItem),
+      display: "xhome-",
+      title: "",
+      label: null,
+      url: "",
+      workspaceName: "home",
+    } as PickerItem;
+    // display: a substring (2878); workspace: exact, 5000 + 100 + 200 + 200 + 192
+    expect(matchItem(row, "home")).toMatchObject({
+      score: 5692,
+      highlights: { workspace: [[0, 4]] },
+    });
+  });
+
+  test("a query of spaces lists every item in order, an agent's row included", () => {
+    const base = items[0] as PickerItem;
+    const agentRow = { ...base, tabId: "a1", agent: true } as PickerItem;
+    const userRow = { ...base, tabId: "u1" } as PickerItem;
+    expect(filterItems([agentRow, userRow], "   ").map((m) => tabIdOf(m.item))).toEqual([
+      "a1",
+      "u1",
+    ]);
+  });
+
+  test("a bookmark matches its title, host and folders, each under its own field", () => {
+    const bookmark = {
+      kind: "bookmark",
+      bookmarkId: "g1",
+      title: "Docs",
+      listed: "Docs",
+      display: "Docs",
+      host: "example.org",
+      path: "Work / Reading",
+      detail: "",
+      active: false,
+    } as AnyItem;
+    expect(itemId(bookmark)).toBe("g1");
+    // exact, display: 5000 + 300 + 200 + 200 + 192
+    expect(matchItem(bookmark, "docs")).toMatchObject({
+      score: 5892,
+      highlights: { display: [[0, 4]] },
+    });
+    // prefix, url: 4000 + 150 + 200 + 200 + 178
+    expect(matchItem(bookmark, "example")).toMatchObject({
+      score: 4728,
+      highlights: { url: [[0, 7]] },
+    });
+    // word, workspace: 3000 + 100 + 130 + 200 + 172
+    expect(matchItem(bookmark, "reading")).toMatchObject({
+      score: 3602,
+      highlights: { workspace: [[7, 14]] },
+    });
+  });
+
+  test("an API row is selected by its id and matches its name, state and detail", () => {
+    const api = {
+      kind: "api",
+      apiId: "github",
+      display: "GitHub",
+      state: "kept",
+      detail: "3 operations",
+      active: false,
+    } as AnyItem;
+    expect(itemId(api)).toBe("github");
+    expect(matchItem(api, "git")?.highlights).toEqual({ display: [[0, 3]] });
+    // prefix, markers: 4000 + 50 + 200 + 200 + 166 (17 clusters)
+    expect(matchItem(api, "kept")).toMatchObject({
+      score: 4616,
+      highlights: { markers: [[0, 4]] },
+    });
+    expect(matchItem(api, "operations")?.highlights).toEqual({ markers: [[7, 17]] });
+    expect(matchItem(api, "zzz")).toBeNull();
+  });
+});
+
+describe("command rows and c in the add-on picker (keyboard-logins behaviour 11)", () => {
+  const rows = commandItems(
+    [
+      {
+        addonId: "bw@x",
+        addon: "Bitwarden",
+        name: "autofill_login",
+        description: "Auto-fill login",
+        shortcut: "Ctrl+Shift+L",
+      },
+      {
+        addonId: "bw@x",
+        addon: "Bitwarden",
+        name: "generate_password",
+        description: "",
+        shortcut: "",
+      },
+      {
+        addonId: "ub@x",
+        addon: "uBlock Origin",
+        name: "launch-logger",
+        description: "Open the logger",
+        shortcut: "Alt+Shift+L",
+      },
+    ],
+    { taken: () => null },
+  );
+
+  test("a command row is selected by its command id, and Enter selects it", () => {
+    expect(rows.map(itemId)).toEqual([
+      "bw@x/autofill_login",
+      "bw@x/generate_password",
+      "ub@x/launch-logger",
+    ]);
+    const s = openPicker(rows);
+    expect(pickerKey(s, "enter").effect).toEqual({ type: "select", id: "bw@x/autofill_login" });
+    expect(pickerKey(pickerKey(s, "j").state, "enter").effect).toEqual({
+      type: "select",
+      id: "bw@x/generate_password",
+    });
+  });
+
+  test("a command row matches by its description or name and by its add-on, not by its shortcut", () => {
+    const ids = (q: string) => filterItems(rows, q).map((m) => itemId(m.item));
+    expect(ids("logger")).toEqual(["ub@x/launch-logger"]);
+    expect(ids("generate")).toEqual(["bw@x/generate_password"]);
+    expect(ids("ublock")).toEqual(["ub@x/launch-logger"]);
+    expect(ids("bitwarden fill")).toEqual(["bw@x/autofill_login"]);
+    expect(ids("ctrl+shift")).toEqual([]);
+    // The description is the row's text: it outranks the add-on's name.
+    const both = commandItems(
+      [
+        { addonId: "a@x", addon: "Zapper", name: "x", description: "Other", shortcut: "" },
+        { addonId: "b@x", addon: "Other", name: "y", description: "Zapper", shortcut: "" },
+      ],
+      { taken: () => null },
+    );
+    expect(filterItems(both, "zapper").map((m) => itemId(m.item))).toEqual(["b@x/y", "a@x/x"]);
+    const logger = rows[2];
+    if (!logger) throw new Error("expected a third row");
+    const m = matchItem(logger, "ublock logger");
+    expect(m?.highlights.display).toEqual([[9, 15]]);
+    expect(m?.highlights.workspace).toEqual([[0, 6]]);
+  });
+
+  test("c on an add-on opens its commands", () => {
+    const s = openPicker([
+      {
+        kind: "addon",
+        addonId: "bw@x",
+        display: "Bitwarden",
+        version: "1",
+        enabled: true,
+        privateAllowed: false,
+        update: false,
+        active: false,
+      },
+    ]);
+    expect(pickerKey(s, "c").effect).toEqual({ type: "addon", op: "commands", id: "bw@x" });
+  });
+
+  test("c typed in the add-on picker's / search is text", () => {
+    const s = openPicker([
+      {
+        kind: "addon",
+        addonId: "bw@x",
+        display: "Bitwarden",
+        version: "1",
+        enabled: true,
+        privateAllowed: false,
+        update: false,
+        active: false,
+      },
+    ]);
+    const { state, effect } = pickerKey(pickerKey(s, "/").state, "c");
+    expect(effect).toBeNull();
+    expect(state.query).toBe("c");
+  });
+
+  test("c, x and the other add-on keys do nothing on a command row", () => {
+    const s = openPicker(rows);
+    for (const key of ["c", "o", "x", "d", "u", "shift+p", "m"]) {
+      expect(pickerKey(s, key).effect, key).toBeNull();
+    }
+    expect(pickerKey(s, "esc").effect).toEqual({ type: "close" });
+  });
+});
+
+describe("pickers: the order of equal workspaces, and an empty list", () => {
+  test("workspaces after the current one keep their order", () => {
+    const tabs = (id: string) => ({ id, name: id, tabs: [`${id}t`], activeTab: null });
+    const state = fixture({ active: "c", workspaces: ["a", "b", "c", "d", "e"].map(tabs) });
+    const items = pickerItems(state, () => undefined, {});
+    expect(items.map((i) => i.workspaceId)).toEqual(["c", "a", "b", "d", "e"]);
+  });
+
+  test("right and left with nothing listed leave the picker as it is", () => {
+    const s = openPicker([]);
+    expect(pickerKey(s, "right").state).toBe(s);
+    expect(pickerKey(s, "left").state).toBe(s);
   });
 });

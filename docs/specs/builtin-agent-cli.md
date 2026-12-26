@@ -131,6 +131,9 @@ own configuration allows; Vimma does not confine them, and the window states whi
    for a CLI that does not report its tools (Codex), the line says
    `its own tools: as its configuration allows`. The transcript's run-started line lists the
    reported tools in full.
+   (Since changed: the run-started line counts them, `its own tools: 27`, and `Enter` on it in
+   normal mode lists them all (builtin-agent Behaviour 14), because a list of 27 names on every
+   run took eight lines of a 420 px window and pushed the replies out of view. Issue #1696.)
 6. **`local_only` refuses a CLI.** With `[agent] local_only = true`, a CLI provider is refused in
    setup, in the picker and at each task, with
    `an agent CLI may send page text off this machine ([agent] local_only)` (C11).
@@ -151,6 +154,11 @@ own configuration allows; Vimma does not confine them, and the window states whi
    `◆ claude-code ran its own tool: Bash "ls ~/Downloads"`, cut at 200 characters, in the
    muted colour, so it is never mistaken for a step in the browser. Vimma shows it; it does not
    approve or refuse it, and the gate never sees it (C7).
+   (Since changed: the line names the tool and one argument, never the raw JSON input: the
+   tool's known field (a command, a path, a URL, a query) quoted, else the input's first field
+   with a plain value as `name: value` (`◆ claude-code ran its own tool: ToolSearch query:
+select:…`), cut at 60 characters. `Enter` on the line shows the whole input as indented
+   JSON, cut at 4,000 characters, because a tool's input can be a page long. Issue #1696.)
 10. **Added instructions.** A message sent while a Claude Code task runs is written to the CLI's
     input at once and reaches the model no later than its next turn, marked
     `(added during the task)` (builtin-agent Behaviour 15). For a CLI without a live input
@@ -180,7 +188,13 @@ own configuration allows; Vimma does not confine them, and the window states whi
     on its output, the line also names the program that ran
     (`claude-code at /usr/bin/mise exited (2): For more information, try '--help'.`), because
     the program then most likely never started as the CLI, and its path is the first thing to
-    check.
+    check. (Since changed: a stop Vimma made is named by its reason and never by an exit code,
+    and an exit by a signal says `ended by a signal Vimma did not send`; a CLI that is not
+    logged in gets its login command under the end line, agent-chat-v2 Behaviours 12 and 15.
+    Issue #1701.)
+
+    (Since changed: the task's text also carries the last task's page reads, which Vimma keeps
+    in memory for the conversation's next run: agent-chat-v2 Behaviours 24-25, V16.)
 
 ### Budgets and cost
 
@@ -493,7 +507,9 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
    Vimma gives the CLI exactly one MCP server, `vimma-ctl mcp`, which connects to the control
    socket with a one-time ticket instead of the token (C3), and the server binds that connection
    to the conversation's gate connection (`builtin:<n>`, M35): its label, its tabs (M36), its
-   grant (M37), its rates and its budget. So every rule of §12 holds for the CLI's steps, the
+   grant (M37), its rates and its budget. (Since changed: the label names the CLI,
+   `claude-code · Weekly groceries`, not `built-in`, because the user answering a checkpoint
+   decides on which program asks, issue #1743.) So every rule of §12 holds for the CLI's steps, the
    conversation grant made by `Enter` covers them as it covers a model provider's (builtin-agent
    B18), and checkpoints ask in the window's prompt slot. Rejected: the ordinary agent role with
    the token and `:mcp on`, because it opens the agent role to every local process
@@ -751,7 +767,9 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
    | ignored               | other `system` subtypes, `tool_result` bodies, thinking      | `reasoning`, `todo_list`, `item.updated`, unknown kinds  |
 
    An own-tool line whose call the CLI's settings refused says `refused by its settings`,
-   because a line that says the CLI ran a command it was not allowed to run would be wrong. An
+   because a line that says the CLI ran a command it was not allowed to run would be wrong. (Since changed: for a Claude Code call that no rule
+   allowed, the line also names the rule to add and its settings file;
+   [agent-chat-v2](agent-chat-v2.md) Behaviour 42, V29-V31.) An
    `assistant` message with a top-level `error` is not a reply: it repeats the result's error,
    which the task's end shows once. The input closes after a `result` whose
    `queued_turn_count` is 0, so the CLI exits; a message added during the turn is part of that
@@ -785,7 +803,8 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     and cost is handled by C13. The `max_minutes` limit exists for CLIs only, because a CLI can spend minutes and money on its
     own tools or its own reasoning without a single step reaching the gate, and wall-clock time
     is the one measure Vimma has of that; 30 minutes is the bench's time limit
-    ([agent-speed](agent-speed.md), Summary). Rejected: a token estimate from the stream's text,
+    ([agent-speed](agent-speed.md), Summary). (Since changed: the time a checkpoint waits for
+    the user is left out of `max_minutes`; agent-chat-v2 V3.) Rejected: a token estimate from the stream's text,
     because most of a CLI's input (its system text, tool definitions, cached context) never
     appears in its output, so the estimate would be far too low and look precise.
 11. **A CLI is never local-only** (C11, Behaviour 6), because Vimma cannot see where a CLI sends

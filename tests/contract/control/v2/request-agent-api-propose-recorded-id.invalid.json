@@ -1,0 +1,14 @@
+{
+  "description": "No seen operation's id holds a space, so an agent cannot name one that does",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 33,
+    "command": "agent-api-propose",
+    "args": {
+      "name": "shop",
+      "purpose": "weekly groceries",
+      "only": ["get api products"]
+    }
+  }
+}

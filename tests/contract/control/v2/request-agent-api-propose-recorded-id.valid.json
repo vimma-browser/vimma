@@ -1,0 +1,14 @@
+{
+  "description": "A seen operation's id is 1 to 100 of letters, digits, _ . / : and - (recorded-apis behaviour 11)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 33,
+    "command": "agent-api-propose",
+    "args": {
+      "name": "shop",
+      "purpose": "weekly groceries",
+      "only": ["api:query-SearchProducts", "get-api/v2.products_p1"]
+    }
+  }
+}

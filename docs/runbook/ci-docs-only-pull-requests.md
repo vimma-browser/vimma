@@ -6,9 +6,10 @@ title or body); ci.yml and e2e.yml run it as the base branch has it, so a pull
 request cannot change the classifier that judges it. It runs on the runner image's own Node, and
 only the checkout comes before it: no step runs anything in the pull request's checkout first,
 not even `actions/setup-node`, whose version checks start the package managers there, and those
-read their configuration from the checkout (docs/security/14-build-and-release-supply-chain.md, B18). That is why it stays `.mjs`
-(ADR-025, decision 7). Started through a symlinked path the classifier does nothing and exits 0,
-which runs everything; the runners' `$RUNNER_TEMP` is a real path.
+read their configuration from the checkout (docs/security/14-build-and-release-supply-chain.md,
+B18). That is why it stays `.mjs` for good (ADR-025, decision 7, #2173). Started through a
+symlinked path the classifier does nothing and exits 0, which runs everything; the runners'
+`$RUNNER_TEMP` is a real path.
 
 **Docs-only** means all of these hold:
 
@@ -44,10 +45,11 @@ Markdown file of the repo through `new URL("../…/x.md", import.meta.url)` mean
 `if:` wiring of each required job.
 
 **Pull requests the browser jobs skip.** The mochitest jobs of `e2e.yml` (the artifact build, the mochitests, the e2e scenarios, the
-site snapshot gate and the agent bench, about 30 minutes, plus the two macOS shards) are the
-slowest checks, and most tooling and workflow changes cannot reach them. The same classifier
-answers a second question, `browser-tests`, with `needsBrowser`; the job `changes` passes it on,
-and both mochitest jobs skip with `if:` when it is `false`. The required check
+site snapshot gate and the agent bench, in four Linux jobs of about 10 to 16 minutes, plus the
+three macOS shards) are the slowest checks, and most tooling and workflow changes cannot reach
+them. The same classifier answers a second question, `browser-tests`, with `needsBrowser`; the
+job `changes` passes it on, and the Linux jobs, their aggregate check and the macOS shards skip
+with `if:` when it is `false`. The required check
 `mochitest (artifact build)` then reports success in seconds.
 
 Browser tests are skipped when the event is `pull_request` and every changed path is one of:
@@ -64,9 +66,10 @@ Browser tests are skipped when the event is `pull_request` and every changed pat
 top-level file included, runs the browser jobs. So does everything they read: `src/`,
 `packages/`, `tests/`, `configs/`, `surfer.json`, `package.json` and its lockfile, `.nvmrc`,
 `.npmrc`, `vitest.config.ts`, `e2e.yml` itself, and the tools that build, launch or drive the
-browser (`tools/import`, `tools/sync-core.ts`, `tools/version-files`, `tools/artifact-build`,
-`tools/mochitest.ts`, `tools/e2e`, `tools/sites`, `tools/agent-bench`, `tools/branding`,
-`tools/upstream`, `tools/vimma-ctl`, `tools/lanes`, `tools/build.ts`, `tools/start.ts`, and the
+browser (`tools/import`, `tools/sync-core.ts`, `tools/version-files`, `tools/whats-new`,
+`tools/artifact-build`, `tools/mochitest.ts`, `tools/e2e`, `tools/sites`, `tools/agent-bench`,
+`tools/branding`, `tools/upstream`, `tools/vimma-ctl`, `tools/lanes`, `tools/build.ts`,
+`tools/start.ts`, and the
 modules these import, such as `tools/update`, `tools/package` and `tools/test`). A test in
 `tools/ci/test/docs-only.test.ts` walks every tracked script that is not skipped and fails when
 one imports a file that is, so a skipped folder cannot quietly become one the browser jobs load.

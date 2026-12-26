@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   MAX_TAB_LABEL,
   clearTabLabel,
@@ -10,7 +10,7 @@ import {
   setTabLabel,
   tabLabel,
   writeTabLabels,
-} from "../src/workspaces/tablabels.mjs";
+} from "../src/workspaces/tablabels.ts";
 
 describe("tab labels", () => {
   test("setTabLabel normalises whitespace and control characters", () => {
@@ -100,8 +100,8 @@ describe("tab labels", () => {
     });
   });
 
-  test("property: readTabLabels never throws", () => {
-    fc.assert(
+  test("property: readTabLabels never throws", async () => {
+    await fc.assert(
       fc.property(fc.anything(), (raw) => {
         const r = readTabLabels(raw, new Set(["t1"]));
         for (const v of Object.values(r.labels)) expect(normalizeTabLabel(v)).toBe(v);
@@ -109,14 +109,14 @@ describe("tab labels", () => {
     );
   });
 
-  test("property: normalizeTabLabel is idempotent and labels round-trip", () => {
-    fc.assert(
+  test("property: normalizeTabLabel is idempotent and labels round-trip", async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: "binary", maxLength: 200 }), (s) => {
         const n = normalizeTabLabel(s);
         expect(normalizeTabLabel(n)).toBe(n);
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.dictionary(fc.constantFrom("t1", "t2", "t3"), fc.string()), (raw) => {
         let l = {};
         for (const [k, v] of Object.entries(raw)) l = setTabLabel(l, k, v);

@@ -5,6 +5,7 @@ exports[`help table > help text for defaults matches the snapshot 1`] = `
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab
@@ -24,8 +25,11 @@ Tabs
   select_last_tab           alt+9                                                Jump to the last tab in this workspace
   move_tab_left             ctrl+shift+pageup                                    Move the tab left
   move_tab_right            ctrl+shift+pagedown                                  Move the tab right
+  move_tab_to               (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab               ctrl+shift+t                                         Reopen the last closed tab
   sleep_tabs                (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
+  wake_tabs                 (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
+  drop_tab                  (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
   tabline_hint              gb                                                   Jump to a tab by its label in the tab line (with a count: tab N)
   toggle_tabline            (unbound)                                            Show / hide the tab line
 
@@ -36,12 +40,14 @@ Panes
   focus_pane_down           ctrl+b j, ctrl+w j                                   Focus pane below
   focus_pane_up             ctrl+b k, ctrl+w k                                   Focus pane above
   focus_pane_right          ctrl+b l, ctrl+w l                                   Focus pane to the right
+  next_pane                 (unbound)                                            Focus the next pane, in reading order
+  previous_pane             (unbound)                                            Focus the previous pane, in reading order
   swap_pane_left            ctrl+b shift+h, ctrl+w H                             Swap with pane to the left
   swap_pane_down            ctrl+b shift+j, ctrl+w J                             Swap with pane below
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above
   swap_pane_right           ctrl+b shift+l, ctrl+w L                             Swap with pane to the right
   zoom                      ctrl+b z, ctrl+w o                                   Zoom pane
-  close_pane                ctrl+b x                                             Close pane; the last pane closes the tab
+  break_pane                ctrl+b !, ctrl+b x                                   Take the pane out of the split (its tab stays open); the last pane closes the tab
   resize_mode               ctrl+b r                                             Resize mode
   resize_exit               esc [resize], enter [resize], q [resize]             Leave resize mode
   resize_narrower           ctrl+w <, h [resize], left [resize], < [resize]      Make pane narrower
@@ -73,6 +79,8 @@ Workspaces
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)
   route_rules               (unbound)                                            Routing rules: list them; :route add [workspace], :route move
   private_workspace         ctrl+b shift+p, ctrl+shift+p                         Private workspace (a private window); again goes back
+  temporary_tab             (unbound)                                            New tab in a new temporary container (deleted when its last tab closes)
+  temporary_pane            ctrl+b t                                             New pane in a new temporary container
 
 Navigation
   goto_picker               ctrl+b g, ctrl+shift+a, b                            Tab search: every tab, every window, recently closed
@@ -104,8 +112,9 @@ Page
   open_clipboard_tab        P                                                    Open the clipboard's URL or search in a new tab
   focus_input               gi                                                   Focus the first text field (with a count: the Nth)
   view_source               gf                                                   View the page's source in a new tab
-  suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
-  suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  suggestion_next           ctrl+n [insert], ctrl+j [insert], ctrl+n [command]   Next suggestion in an open list
+  suggestion_prev           ctrl+p [insert], ctrl+k [insert], ctrl+p [command]   Previous suggestion in an open list
+  login_fill                ctrl+b s, gl                                         Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -114,6 +123,11 @@ Browser
   quit                      ctrl+q                                               Quit (asks first)
   check_updates             (unbound)                                            Check for a newer Vimma
   restart                   (unbound)                                            Restart Vimma; an installed update applies
+  whats_new                 (unbound)                                            What changed in the releases since the one you last ran
+  tutor                     (unbound)                                            The tutorial: learn the keys by pressing them (:tutor)
+  report_bug                (unbound)                                            Open the bug report form and copy a redacted report (:bug)
+  request_feature           (unbound)                                            Open the feature request form (:feature)
+  version                   (unbound)                                            Show Vimma's and Firefox's versions; enter copies them (:version)
   reload_hard               ctrl+f5, ctrl+shift+r                                Reload, bypassing the cache
   stop_loading              esc                                                  Stop loading the page
   firefox_command           (unbound)                                            Run a Firefox command or key by its id (:firefox)
@@ -288,10 +302,13 @@ Agents
   mcp_command               (unbound)                                            Agents (MCP): :mcp on, off or forget
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
+  api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
+  api_record                (unbound)                                            Record a site's own requests as an API for agents (:api record)
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
   addon_popup               (unbound)                                            Open an add-on's popup by name (:addon name)
+  addon_commands            (unbound)                                            Picker of every add-on's commands (:addoncommands)
 
 Site
   site_permissions          (unbound)                                            Site permissions picker: allow, block, reset (:site)
@@ -345,27 +362,31 @@ exports[`help table > help text for the macOS defaults matches the snapshot (#38
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab
   next_tab                  ctrl+b n, ctrl+tab, ctrl+pagedown, gt                Next tab (with a count: go to tab N)
   previous_tab              ctrl+b p, ctrl+shift+tab, ctrl+pageup, gT            Previous tab
-  select_tab_1              ctrl+b 1, meta+1                                     Jump to tab 1 in this workspace
-  select_tab_2              ctrl+b 2, meta+2                                     Jump to tab 2 in this workspace
-  select_tab_3              ctrl+b 3, meta+3                                     Jump to tab 3 in this workspace
-  select_tab_4              ctrl+b 4, meta+4                                     Jump to tab 4 in this workspace
-  select_tab_5              ctrl+b 5, meta+5                                     Jump to tab 5 in this workspace
-  select_tab_6              ctrl+b 6, meta+6                                     Jump to tab 6 in this workspace
-  select_tab_7              ctrl+b 7, meta+7                                     Jump to tab 7 in this workspace
-  select_tab_8              ctrl+b 8, meta+8                                     Jump to tab 8 in this workspace
+  select_tab_1              ctrl+b 1, cmd+1                                      Jump to tab 1 in this workspace
+  select_tab_2              ctrl+b 2, cmd+2                                      Jump to tab 2 in this workspace
+  select_tab_3              ctrl+b 3, cmd+3                                      Jump to tab 3 in this workspace
+  select_tab_4              ctrl+b 4, cmd+4                                      Jump to tab 4 in this workspace
+  select_tab_5              ctrl+b 5, cmd+5                                      Jump to tab 5 in this workspace
+  select_tab_6              ctrl+b 6, cmd+6                                      Jump to tab 6 in this workspace
+  select_tab_7              ctrl+b 7, cmd+7                                      Jump to tab 7 in this workspace
+  select_tab_8              ctrl+b 8, cmd+8                                      Jump to tab 8 in this workspace
   select_tab_9              ctrl+b 9                                             Jump to tab 9 in this workspace; tab 10 and above: {N}gt or :tab N
   rename_tab                ctrl+b shift+t                                       Rename tab
   close_tab                 ctrl+b shift+x, ctrl+f4, x                           Close tab
-  select_last_tab           meta+9                                               Jump to the last tab in this workspace
+  select_last_tab           cmd+9                                                Jump to the last tab in this workspace
   move_tab_left             ctrl+shift+pageup                                    Move the tab left
   move_tab_right            ctrl+shift+pagedown                                  Move the tab right
+  move_tab_to               (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab               ctrl+shift+t                                         Reopen the last closed tab
   sleep_tabs                (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
+  wake_tabs                 (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
+  drop_tab                  (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
   tabline_hint              gb                                                   Jump to a tab by its label in the tab line (with a count: tab N)
   toggle_tabline            (unbound)                                            Show / hide the tab line
 
@@ -376,12 +397,14 @@ Panes
   focus_pane_down           ctrl+b j, ctrl+w j                                   Focus pane below
   focus_pane_up             ctrl+b k, ctrl+w k                                   Focus pane above
   focus_pane_right          ctrl+b l, ctrl+w l                                   Focus pane to the right
+  next_pane                 (unbound)                                            Focus the next pane, in reading order
+  previous_pane             (unbound)                                            Focus the previous pane, in reading order
   swap_pane_left            ctrl+b shift+h, ctrl+w H                             Swap with pane to the left
   swap_pane_down            ctrl+b shift+j, ctrl+w J                             Swap with pane below
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above
   swap_pane_right           ctrl+b shift+l, ctrl+w L                             Swap with pane to the right
   zoom                      ctrl+b z, ctrl+w o                                   Zoom pane
-  close_pane                ctrl+b x                                             Close pane; the last pane closes the tab
+  break_pane                ctrl+b !, ctrl+b x                                   Take the pane out of the split (its tab stays open); the last pane closes the tab
   resize_mode               ctrl+b r                                             Resize mode
   resize_exit               esc [resize], enter [resize], q [resize]             Leave resize mode
   resize_narrower           ctrl+w <, h [resize], left [resize], < [resize]      Make pane narrower
@@ -413,6 +436,8 @@ Workspaces
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)
   route_rules               (unbound)                                            Routing rules: list them; :route add [workspace], :route move
   private_workspace         ctrl+b shift+p, ctrl+shift+p                         Private workspace (a private window); again goes back
+  temporary_tab             (unbound)                                            New tab in a new temporary container (deleted when its last tab closes)
+  temporary_pane            ctrl+b t                                             New pane in a new temporary container
 
 Navigation
   goto_picker               ctrl+b g, ctrl+shift+a, b                            Tab search: every tab, every window, recently closed
@@ -430,13 +455,13 @@ Navigation
   scroll_bottom             G                                                    Scroll to bottom
   scroll_area_next          gs                                                   Scroll keys: next scroll area (a count: the Nth)
   scroll_area_prev          gS                                                   Scroll keys: previous scroll area
-  history_back              meta+left, meta+[, H, ctrl+o, ctrl+[                 Go back
-  history_forward           meta+right, meta+], L, ctrl+i, ctrl+]                Go forward
+  history_back              cmd+left, cmd+[, H, ctrl+o, ctrl+[                   Go back
+  history_forward           cmd+right, cmd+], L, ctrl+i, ctrl+]                  Go forward
   reload                    f5, ctrl+r, r, R [pdf]                               Reload page
   open_url                  (unbound)                                            Open a URL or search in this tab
   url_up                    gu                                                   Go up a level in the URL path
   url_root                  gU                                                   Go to the site's root
-  focus_urlbar              ctrl+l, meta+l, I, I [visual], I [panel]             Focus the address bar, its text selected
+  focus_urlbar              ctrl+l, cmd+l, I, I [visual], I [panel]              Focus the address bar, its text selected
 
 Page
   yank_url                  yy, Y [pdf]                                          Copy the page's URL
@@ -444,8 +469,9 @@ Page
   open_clipboard_tab        P                                                    Open the clipboard's URL or search in a new tab
   focus_input               gi                                                   Focus the first text field (with a count: the Nth)
   view_source               gf                                                   View the page's source in a new tab
-  suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
-  suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  suggestion_next           ctrl+n [insert], ctrl+j [insert], ctrl+n [command]   Next suggestion in an open list
+  suggestion_prev           ctrl+p [insert], ctrl+k [insert], ctrl+p [command]   Previous suggestion in an open list
+  login_fill                ctrl+b s, gl                                         Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -454,10 +480,15 @@ Browser
   quit                      ctrl+q                                               Quit (asks first)
   check_updates             (unbound)                                            Check for a newer Vimma
   restart                   (unbound)                                            Restart Vimma; an installed update applies
+  whats_new                 (unbound)                                            What changed in the releases since the one you last ran
+  tutor                     (unbound)                                            The tutorial: learn the keys by pressing them (:tutor)
+  report_bug                (unbound)                                            Open the bug report form and copy a redacted report (:bug)
+  request_feature           (unbound)                                            Open the feature request form (:feature)
+  version                   (unbound)                                            Show Vimma's and Firefox's versions; enter copies them (:version)
   reload_hard               ctrl+f5, ctrl+shift+r                                Reload, bypassing the cache
   stop_loading              esc                                                  Stop loading the page
   firefox_command           (unbound)                                            Run a Firefox command or key by its id (:firefox)
-  go_home                   alt+home                                             Go to the home page
+  go_home                   opt+home                                             Go to the home page
   page_zoom_in              ctrl+plus, ctrl+=                                    Zoom the page in
   page_zoom_out             ctrl+minus, ctrl+_                                   Zoom the page out
   page_zoom_reset           ctrl+0                                               Reset the page's zoom
@@ -472,21 +503,21 @@ Browser
   bookmarks_library         ctrl+shift+o                                         Bookmarks (the Library)
   mute_tab                  ctrl+m                                               Mute or unmute the tab
   picture_in_picture        ctrl+}                                               Picture-in-Picture
-  reader_view               ctrl+alt+r                                           Reader View
+  reader_view               ctrl+opt+r                                           Reader View
   screenshot                ctrl+shift+s                                         Take a screenshot
   clear_history             ctrl+shift+delete                                    Clear recent history
   web_search                ctrl+j                                               Web search (the address bar's search)
   about_processes           shift+esc                                            Process manager (about:processes)
   bookmark_all_tabs         ctrl+shift+d                                         Bookmark all tabs
   toggle_bookmarks_toolbar  ctrl+shift+b                                         Show / hide the bookmarks toolbar
-  open_tabs_sidebar         ctrl+alt+u                                           Firefox sidebar: tabs from other devices
-  toggle_firefox_sidebar    ctrl+alt+z                                           Show / hide Firefox's sidebar
+  open_tabs_sidebar         ctrl+opt+u                                           Firefox sidebar: tabs from other devices
+  toggle_firefox_sidebar    ctrl+opt+z                                           Show / hide Firefox's sidebar
   switch_text_direction     ctrl+shift+x                                         Switch a text field's direction
   caret_browsing            f7                                                   Caret browsing (asks first)
 
 Developer tools
   devtools                  ctrl+shift+i, f12                                    Open / close the developer tools
-  browser_toolbox           ctrl+alt+shift+i                                     Browser Toolbox
+  browser_toolbox           ctrl+opt+shift+i                                     Browser Toolbox
   browser_console           ctrl+shift+j                                         Browser Console
   responsive_design         ctrl+shift+m                                         Responsive Design Mode
   devtools_inspector        ctrl+shift+c                                         Developer tools: Inspector
@@ -628,10 +659,13 @@ Agents
   mcp_command               (unbound)                                            Agents (MCP): :mcp on, off or forget
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
+  api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
+  api_record                (unbound)                                            Record a site's own requests as an API for agents (:api record)
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
   addon_popup               (unbound)                                            Open an add-on's popup by name (:addon name)
+  addon_commands            (unbound)                                            Picker of every add-on's commands (:addoncommands)
 
 Site
   site_permissions          (unbound)                                            Site permissions picker: allow, block, reset (:site)

@@ -1,8 +1,8 @@
 // Regenerates packages/vimma-core/defaults.toml, docs/bindings.md and docs/bindings.json (which
 // vimma.dev mirrors: docs/specs/site-keys-mirror.md) from vimma-core, and the config.toml
-// reference in docs/guide.md from the same annotated lines as defaults.toml.
-import { readFileSync, writeFileSync } from "node:fs";
-import { spliceConfigReference } from "./config-reference/config-reference.ts";
+// reference, docs/config.md, from the same annotated lines as defaults.toml.
+import { writeFileSync } from "node:fs";
+import { configReferencePage } from "./config-reference/config-reference.ts";
 import {
   FIREFOX_SHORTCUTS,
   INSERT_ENTER,
@@ -13,12 +13,11 @@ import {
   formatDefaultsToml,
   insertEditCommand,
   keyLegend,
-} from "../packages/vimma-core/src/index.mjs";
+} from "../packages/vimma-core/src/index.ts";
 
 const root = new URL("../", import.meta.url);
 writeFileSync(new URL("packages/vimma-core/defaults.toml", root), formatDefaultsToml());
-const guide = new URL("docs/guide.md", root);
-writeFileSync(guide, spliceConfigReference(readFileSync(guide, "utf8")));
+writeFileSync(new URL("docs/config.md", root), configReferencePage());
 
 const keymap = compileKeymap();
 const rows = bindingTable(keymap);
@@ -26,7 +25,7 @@ const cell = (s: string) => s.replaceAll("|", "\\|");
 const lines = [
   "# Default bindings",
   "",
-  "Generated from `packages/vimma-core/src/keys/actions.mjs` and `config/defaults.mjs` by `npm run gen-docs`; do not edit.",
+  "Generated from `packages/vimma-core/src/keys/actions.ts` and `config/defaults.ts` by `npm run gen-docs`; do not edit.",
   "",
   `Keys as you press them, with the default keys filled in (\`${keyLegend(keymap)}\`).`,
   "A `[mode]` after a key means it works only in that mode. In `config.toml` the same bindings",
@@ -55,7 +54,8 @@ lines.push(
   "## On macOS",
   "",
   "Option types characters on a Mac, so the defaults that are `alt` chords on Linux are Firefox's",
-  "macOS keys there (`meta` is `cmd`). Every other binding is the same on both.",
+  "macOS keys there, shown as Vimma shows them on a Mac (`cmd` for Command, `opt` for Option;",
+  "config.toml takes `cmd+` or `meta+`, `opt+` or `alt+`). Every other binding is the same on both.",
   "",
   "| Action | Config name | Bindings on macOS |",
   "| --- | --- | --- |",
@@ -80,6 +80,11 @@ lines.push(
   "| Key | Firefox | In Vimma |",
   "| --- | --- | --- |",
 );
+/** " and on the `:` line" when the command line binds `chord` to `action` too (issue #2518). */
+const onLine = (chord: string, action: string | undefined) =>
+  action && keymap.trie("command").children.get(chord)?.action?.name === action
+    ? " and on the `:` line"
+    : "";
 const fate = (r: (typeof FIREFOX_SHORTCUTS)[number]) => {
   // The row's action is on other keys (ctrl+n: new_window, page-suggestions decision 7); Firefox's
   // key stays off while a mode binds the chord, ctrl+n's suggestion_next in insert mode.
@@ -90,13 +95,15 @@ const fate = (r: (typeof FIREFOX_SHORTCUTS)[number]) => {
       keymap.trie("insert").children.get(r.chord)?.action?.name;
     return [
       `\`${r.action}\` ${keys.length ? `is ${keys.join(", ")}` : "has no default key"}`,
-      ...(insert ? [`\`${insert}\` in insert mode`] : []),
+      ...(insert ? [`\`${insert}\` in insert mode${onLine(r.chord, insert)}`] : []),
     ].join("; ");
   }
   // A suggestion key in insert mode on a chord with another meaning (ctrl+p, ctrl+j, ctrl+k):
   // it moves an open list, and the chord keeps that meaning outside one (issue #1261).
   const insert = keymap.trie("insert").children.get(r.chord)?.action?.name;
-  const list = insert?.startsWith("suggestion_") ? `; \`${insert}\` in an open list` : "";
+  const list = insert?.startsWith("suggestion_")
+    ? `; \`${insert}\` in an open list${onLine(r.chord, insert)}`
+    : "";
   if (r.action) {
     const where = r.modes === "normal" ? " (normal mode)" : "";
     // In a text field ctrl+j and ctrl+m are Enter (docs/specs/key-handling-batch.md § 2).
@@ -117,5 +124,5 @@ writeFileSync(
   JSON.stringify(bindingsJson(keymap), null, 2) + "\n",
 );
 console.log(
-  "wrote packages/vimma-core/defaults.toml, docs/guide.md's config.toml reference, docs/bindings.md, docs/bindings.json",
+  "wrote packages/vimma-core/defaults.toml, docs/config.md, docs/bindings.md, docs/bindings.json",
 );

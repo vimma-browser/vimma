@@ -4,12 +4,12 @@ import {
   mergeWithDefaults,
   parseConfig,
   reloadConfig,
-} from "../src/config/config.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { formatDefaultsToml } from "../src/config/defaults.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+} from "../src/config/config.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { formatDefaultsToml } from "../src/config/defaults.ts";
+import { MODES } from "../src/keys/modes.ts";
 
-import type { ConfigError } from "../src/config/config.mjs";
+import type { ConfigError } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 
@@ -109,6 +109,7 @@ describe("parseConfig: valid input", () => {
       source: "file",
       name: "vimma",
       font: "CaskaydiaMono Nerd Font",
+      fontSize: 13,
       colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800" },
     });
   });
@@ -283,17 +284,22 @@ describe("parseConfig: errors carry line numbers", () => {
     expect(e).toMatchObject({ line: 2, path: "modal.normal.j", suggestion: "scroll.down" });
   });
 
-  test("a conflict with a default binding points at the user's line", () => {
-    const e = oneError(toml("schema = 1", "", "[keys]", 'new_tab = ["prefix+n"]'));
-    expect(e).toMatchObject({ line: 4, path: "keys.new_tab" });
-    expect(e.message).toMatch(/already bound/);
+  test("a conflict between two of the user's bindings points at the second one's line", () => {
+    const e = oneError(
+      toml("schema = 1", "", "[keys]", 'new_tab = ["ctrl+alt+p"]', 'close_tab = ["ctrl+alt+p"]'),
+    );
+    expect(e).toMatchObject({ line: 5, path: "keys.close_tab" });
+    expect(e.message).toMatch(/already bound to new_tab/);
   });
 
   test("an error on an alias names the alias the user wrote, at its line", () => {
     // prev_workspace is an alias (spec m0-core-dispatcher); compileKeymap's canonical name is
     // previous_workspace
-    const e = oneError(toml("schema = 1", "", "[keys]", 'prev_workspace = ["prefix+n"]'));
-    expect(e).toMatchObject({ line: 4, path: "keys.prev_workspace" });
+    const e = oneError(
+      toml("[keys]", 'new_tab = ["ctrl+alt+p"]', 'prev_workspace = ["ctrl+alt+p"]'),
+    );
+    expect(e).toMatchObject({ line: 3, path: "keys.prev_workspace" });
+    expect(e.message).toMatch(/already bound to new_tab/);
     expect(e.message).not.toMatch(/previous_workspace/);
   });
 
@@ -302,6 +308,19 @@ describe("parseConfig: errors carry line numbers", () => {
       toml("[keys]", 'prev_workspace = ["ctrl+alt+p"]', 'new_tab = ["ctrl+alt+p"]'),
     );
     expect(e.message).toMatch(/already bound to prev_workspace/);
+  });
+
+  test("an error on an alias quotes the user's own key text as written", () => {
+    const e = oneError(toml("[keys]", 'prev_workspace = "ctrl+previous_workspace"'));
+    expect(e).toMatchObject({ line: 2, path: "keys.prev_workspace" });
+    expect(e.message).toBe('unknown key "previous_workspace" in "ctrl+previous_workspace"');
+  });
+
+  test("an error on an alias still names the alias where it names the action", () => {
+    const e = oneError(
+      toml("[keys]", 'prev_workspace = ["ctrl+alt+p"]', 'new_tab = ["ctrl+alt+p"]'),
+    );
+    expect(e.message).toBe('"ctrl+alt+p" is already bound to prev_workspace in normal mode');
   });
 
   test("an unknown top-level table suggests the closest one", () => {
@@ -389,10 +408,12 @@ describe("mergeWithDefaults", () => {
       keys: {},
       modal: {},
       unbind: {},
+      commands: {},
       workspaces: [],
-      theme: { source: "omarchy", name: "vimma", font: "monospace", colors: {} },
+      theme: { source: "omarchy", name: "vimma", font: "monospace", fontSize: 13, colors: {} },
       panes: { max: 8, layout: "dwindle", mainSize: 0.6, maxSplits: 9, newTab: "alone" },
       hintChars: "asdfghjkl",
+      hintFilter: "label",
       sites: [],
       routes: [],
       routing: { defaultWorkspace: null },
@@ -412,11 +433,19 @@ describe("mergeWithDefaults", () => {
         grantMaxMinutes: 480,
         maxReadChars: 200000,
         notify: true,
-        downloadDir: "~/Downloads/vimma-agent",
+        downloadDir: "<downloads>/vimma-agent",
         downloadMaxMb: 200,
         clamavMaxAgeDays: 7,
         openPerMinute: 15,
         loadPerMinute: 60,
+        apiPerMinute: 120,
+        apiPropose: "ask",
+        saveMaxChars: 500000,
+        recordMaxMinutes: 30,
+        recordMaxRequests: 1000,
+        recordedReadsPerDay: 1000,
+        recordedWritesPerDay: 200,
+        sites: [],
       },
       ui: {
         toolbar: "hidden",
@@ -425,10 +454,13 @@ describe("mergeWithDefaults", () => {
         pdfOutline: "shown",
         tabline: "auto",
         tablineWidth: 14,
+        tablineMouse: false,
+        noticeMs: 1500,
       },
-      statusbar: { tab: true },
-      tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker" },
-      updates: { check: true },
+      statusbar: { tab: true, progress: "off" },
+      tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
+      passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
+      updates: { check: true, releaseNotes: true },
       search: null,
       agent: {
         default: null,
@@ -499,12 +531,14 @@ describe("[tabs] and [sites] sleep", () => {
       sleepAfter: 120,
       sleepOnLowMemory: true,
       closeLast: "picker",
+      searchClosed: "last",
     });
     for (const v of [0, 5, 120, 10080]) {
       expect(parseConfig(toml("[tabs]", `sleep_after = ${v}`)).config?.tabs).toEqual({
         sleepAfter: v,
         sleepOnLowMemory: true,
         closeLast: "picker",
+        searchClosed: "last",
       });
     }
     for (const v of ["1", "4", "10081", "-5"]) {
@@ -536,11 +570,12 @@ describe("[tabs] and [sites] sleep", () => {
         sleepAfter: 120,
         sleepOnLowMemory: v,
         closeLast: "picker",
+        searchClosed: "last",
       });
     }
     expect(
       parseConfig(toml("[tabs]", "sleep_after = 0", "sleep_on_low_memory = true")).config?.tabs,
-    ).toEqual({ sleepAfter: 0, sleepOnLowMemory: true, closeLast: "picker" });
+    ).toEqual({ sleepAfter: 0, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" });
     expect(oneError(toml("[tabs]", 'sleep_on_low_memory = "no"'))).toEqual({
       line: 2,
       path: "tabs.sleep_on_low_memory",
@@ -609,5 +644,73 @@ describe("[tabs] close_last", () => {
       path: "tabs.close_last",
       message: "expected a string, got a boolean",
     });
+  });
+});
+
+// docs/specs/tab-search.md, decision 3 (since changed): where recently closed tabs go in tab search.
+describe("[tabs] search_closed", () => {
+  test('defaults to "last" when absent', () => {
+    expect(parseConfig("").config?.tabs.searchClosed).toBe("last");
+    expect(mergeWithDefaults({}).tabs.searchClosed).toBe("last");
+    expect(formatDefaultsToml()).toMatch(/^search_closed = "last" +# .*$/m);
+  });
+
+  test.each([["last"], ["ranked"], ["off"]])('search_closed = "%s" is accepted', (value) => {
+    const r = parseConfig(toml("[tabs]", `search_closed = "${value}"`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.tabs.searchClosed).toBe(value);
+  });
+
+  test("any other value or type is an error, with the nearest value when one is close", () => {
+    expect(oneError(toml("[tabs]", 'search_closed = "never"'))).toEqual({
+      line: 2,
+      path: "tabs.search_closed",
+      message: 'must be "last", "ranked" or "off"',
+    });
+    expect(oneError(toml("[tabs]", 'search_closed = "rank"'))).toEqual({
+      line: 2,
+      path: "tabs.search_closed",
+      message: 'must be "last", "ranked" or "off"',
+      suggestion: "ranked",
+    });
+    expect(oneError(toml("[tabs]", "search_closed = false"))).toEqual({
+      line: 2,
+      path: "tabs.search_closed",
+      message: "expected a string, got a boolean",
+    });
+  });
+});
+
+// docs/specs/ui-font-size.md: an integer in CSS pixels, 9 to 32, 13 when left out.
+describe("[theme] font_size", () => {
+  test.each([9, 13, 32])("[theme] font_size accepts %i", (n) => {
+    const r = parseConfig(toml("[theme]", `font_size = ${n}`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.theme.fontSize).toBe(n);
+  });
+
+  test.each(["8", "33", "13.5", '"14"', "true"])(
+    "font_size %s is an error naming the range",
+    (v) => {
+      const e = oneError(toml("[theme]", `font_size = ${v}`));
+      expect(e).toMatchObject({ line: 2, path: "theme.font_size" });
+      expect(e.message).toBe("must be an integer between 9 and 32 (CSS pixels)");
+    },
+  );
+
+  test("font_size left out resolves to 13", () => {
+    expect(parseConfig(toml("[theme]", 'font = "monospace"')).config?.theme.fontSize).toBe(13);
+    expect(mergeWithDefaults({}).theme.fontSize).toBe(13);
+  });
+
+  test("an unknown [theme] key suggests font_size", () => {
+    const e = oneError(toml("[theme]", "fontsize = 14"));
+    expect(e).toMatchObject({ path: "theme.fontsize", suggestion: "font_size" });
+  });
+
+  test('the annotated config has a font_size line and no "CSS font list"', () => {
+    const text = formatDefaultsToml();
+    expect(text).toMatch(/^font_size = 13 +# /m);
+    expect(text).not.toContain("CSS font list");
   });
 });

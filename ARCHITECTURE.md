@@ -36,12 +36,20 @@ uses:
 - `packages/vimma-core` is Vimma's logic with no Firefox in it
   ([ADR-005](docs/adr/005-pure-core-package.md)). `npm run sync-core` copies it into
   `src/browser/base/content/vimma/core/` (git-ignored), where the chrome code imports it.
-- Code is JavaScript ES modules with JSDoc types, checked by `tsc --checkJs`
-  ([ADR-004](docs/adr/004-javascript-jsdoc.md)). The Node-side tools under `tools/` are moving to
-  TypeScript that Node runs as it is, by erasing the types, with no build step
-  ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
-  Vitest loads; `tools/vimma-ctl` is Rust
-  ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
+- The code Firefox loads from `src/browser/base/content/vimma/` is ES modules, checked by
+  `tsc`. Firefox loads JavaScript through Surfer's symlinks as it is, so the modules began as
+  `.mjs` files with JSDoc types ([ADR-004](docs/adr/004-javascript-jsdoc.md)). vimma-core's
+  source is TypeScript: sync-core replaces each `.ts` module's types with spaces and
+  writes the result as `core/<name>.mjs`, so lines and columns in the browser match the source,
+  and it checks on every run that only types were blanked
+  ([ADR-027](docs/adr/027-core-typescript-erased.md)). The browser modules moved to TypeScript
+  the same way, slice by slice, and every one is now `.mts`, as a new one is: a module written as
+  `<path>/<name>.mts` is erased by `npm run sync-browser` into the git-ignored
+  `erased/<path>/<name>.mjs`, which `jar.mn` packages under the URL the module always had, so no
+  import changes ([ADR-028](docs/adr/028-browser-typescript-erased.md)). The Node-side tools under
+  `tools/` are TypeScript that Node runs as it is, by erasing the types, with no build
+  step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
+  Vitest loads; `tools/vimma-ctl` is Rust ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
 There are two ways to build. A **full build** compiles all of Firefox (about 40 minutes) and is
 what releases, the nightly and macOS ship. An **artifact build** puts Vimma's front end on top of
@@ -61,7 +69,7 @@ file, C++, `moz.build`, `configs/` or branding needs a full build to verify. Com
 The picture is drawn from [docs/assets/diagrams/system.d2](docs/assets/diagrams/system.d2); the
 dashed boxes and the yellow content-process box are the trust boundaries, and the blue arrows
 cross a boundary: into `ctl/` past the control socket's token, and, for every call of the agent
-role, from `ctl/` past the agent gate, `host/AgentGate.sys.mjs`. The built-in agent runs the
+role, from `ctl/` past the agent gate, `host/AgentGate.sys.mts`. The built-in agent runs the
 same agent commands in process, without the token, so its calls cross only the gate. A full-role
 connection passes the gate once, at its handshake and only while MCP is on (`AgentGate.askFull`);
 after that, and always while MCP is off, its commands reach the host on the token alone. In words:
@@ -72,8 +80,11 @@ after that, and always while MCP is off, its commands reach the host on the toke
   line, pickers, side panel, help overlay, agent prompt) is HTML and CSS in this process.
 - **Content processes.** Web pages run in sandboxed processes. Vimma reaches them only through
   one JSWindowActor pair: `VimmaChild` runs in every frame and reports focus changes, scrolls,
-  collects link hints, drives the caret, searches text; `VimmaParent` (`host/VimmaParent.sys.mjs`)
-  hands its reports to the host, and the host sends commands through `actors/VimmaActors.sys.mjs`.
+  collects link hints, drives the caret, searches text; `VimmaParent` (`host/VimmaParent.sys.mts`)
+  hands its reports to the host, and the host sends commands through `actors/VimmaActors.sys.mts`.
+  An extension's frame embedded in a page gets no `VimmaChild`, only a second, smaller actor,
+  `VimmaFrameHintsChild`, which answers the parent's two hint queries for the user's `f` with
+  rectangles and kinds and no text.
 - **The control socket.** Off by default. A local TCP server on 127.0.0.1 and a random port,
   speaking JSON lines; a client proves it holds the token in `<profile>/vimma-control.json`
   (mode 0600) before any command ([ADR-007](docs/adr/007-control-socket.md),
@@ -103,28 +114,29 @@ after that, and always while MCP is off, its commands reach the host on the toke
 
 ## How a key is handled
 
-1. `host/VimmaHost.sys.mjs` listens for `keydown` on the browser window in the capture phase, so
+1. `host/VimmaHost.sys.mts` listens for `keydown` on the browser window in the capture phase, so
    it sees a key before the address bar, Firefox's own pages, the PDF viewer and the page. The
    one exception is a page-first binding: its key goes to the page first, and Vimma acts only if
    the page left it alone ([firefox-keys](docs/specs/firefox-keys.md), decision 6).
 2. It turns the event into a chord (`ctrl+b`, `shift+t`) and asks vimma-core's dispatcher what it
    means in the current mode. The modes are `normal`, `insert`, `visual`, `command`, `hint`,
    `element`, `help`, `panel`, `resize` and `index`; a pending `ctrl+b` prefix is tracked by the
-   dispatcher itself (`packages/vimma-core/src/keys/modes.mjs`).
+   dispatcher itself (`packages/vimma-core/src/keys/modes.ts`).
 3. The dispatcher answers with an action, "pending" (more keys may follow), "cancel" (a pending
    sequence ends with no action, such as an unknown key after `ctrl+b`) or "pass". A key that
    passes reaches Firefox and the page untouched.
-4. An action is a name from the closed list in `packages/vimma-core/src/keys/actions.mjs`.
-   `host/runners.mjs` holds the action tables, which `VimmaHost.sys.mjs` dispatches to. A chrome
+4. An action is a name from the closed list in `packages/vimma-core/src/keys/actions.ts`.
+   `host/runners.mts` holds the action tables, which `VimmaHost.sys.mts` dispatches to. A chrome
    action runs in the browser window (tab, pane, workspace, picker and others, through the
-   `host/*-ops.mjs` modules); a page action goes to the focused page through the actor (scroll,
+   `host/*-ops.mts` modules); a page action goes to the focused page through the actor (scroll,
    hints, caret, find).
 5. The status bar, help overlay and pickers redraw from the same state. `ctrl+b ?` renders the
    binding table the dispatcher uses, so the help cannot drift from the keys.
 
-The keymap is vimma-core's defaults (`defaults.mjs`) merged with the user's `config.toml`; every
+The keymap is vimma-core's defaults (`defaults.ts`) merged with the user's `config.toml`; every
 key, the prefix and the leader can be remapped. `npm run gen-docs` writes
-[docs/bindings.md](docs/bindings.md) from the same tables. Which keys Vimma takes from Firefox and
+[docs/bindings.md](docs/bindings.md) from the same tables, and the config.toml reference
+[docs/config.md](docs/config.md) from the defaults' annotated lines. Which keys Vimma takes from Firefox and
 from pages: [docs/specs/firefox-keys.md](docs/specs/firefox-keys.md) and
 [ADR-024](docs/adr/024-keymap-contexts.md). Step by step, with the code that carries a key:
 [The life of a keypress](docs/architecture/keypress.md).
@@ -140,51 +152,63 @@ the Omarchy hook, the host, workspaces, split panes, `config.toml`, the first-ru
 update check, the control server, the agent modules and the private-workspace swap. `jar.mn` lists
 every file that ships; `moz.build` adds the folder to the build.
 
-| Folder              | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vimma/host/`       | `VimmaHost.sys.mjs`: key capture, dispatch through vimma-core, modes and window state. `runners.mjs`: the action tables, what each action does. `window-state.mjs`: each window's widgets, built for `init`. The `*-ops.mjs` files apply one area's actions to Firefox (tabs, panes, workspaces, bookmarks, downloads, permissions, PDF, MCP). `AgentGate.sys.mjs`: the agent gate, which every agent command asks and whose questions the agent line shows. `VimmaParent.sys.mjs`: the parent side of the JSWindowActor pair, which hands page reports to the host and the PDF code. `hypr/HyprIpc.sys.mjs` talks to Hyprland's IPC sockets, checked against core's whitelist ([ADR-017](docs/adr/017-window-manager-ipc.md)). |
-| `vimma/actors/`     | The JSWindowActor pair's registration and child (`VimmaActors`, `VimmaChild`; the parent, `VimmaParent`, is in `host/`), the agent's requests to it (`AgentActors`, with the submission blocker in `submit-marks.mjs`) and what runs in the page: hint collection, caret and text model, Enter key, the PDF viewer, live grep's matcher and its worker.                                                                                                                                                                                                                                                                                                                                                                         |
-| `vimma/ui/`         | Vimma's own UI in the browser window: status bar, command line, help overlay, hints overlay, pickers, side panel, bookmarks panel, prompts, notices, the agent chat window, the theme (`theme-host.mjs`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `vimma/workspaces/` | Workspaces as Firefox containers: the app's workspace definitions and their file, each window's tab membership and hidden tabs, and the `[[routes]]` rules that send a URL to a workspace.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `vimma/split/`      | Split panes on Firefox's own split view ([ADR-013](docs/adr/013-split-on-firefox-split-view.md)): the window's pane tree and the CSS geometry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `vimma/config/`     | `ConfigHost.sys.mjs`: reads and polls `config.toml`, hands each validated part to the module that uses it, keeps the last good config on an error. `BookmarksFile.sys.mjs`: mirrors `bookmarks.toml`, the file beside it, into each workspace's bookmarks folder.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `vimma/ctl/`        | The control socket server (`VimmaControl.sys.mjs`) and the agent commands: open, read, keys, elements, fill, activate, screenshot, console, downloads, page limits. Each asks the agent gate in `host/` first.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `vimma/agent/`      | The built-in agent: conversations, agent CLI runs, API keys in the OS keyring, encrypted stored conversations.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `vimma/updates/`    | The update check and the AppImage's self-update ([m6a-updater](docs/specs/m6a-updater.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `vimma/search/`     | `config.toml`'s `[search]` applied to Firefox's search engines, and how the address bar shares its rows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `vimma/omarchy/`    | The Omarchy theme-set hook script and the command-line handler that reloads the theme.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `vimma/services/`   | Process-wide adjustments to Firefox: the app launcher name, Mozilla service defaults, the wake lock for video, downloads that open in a tab, tabs put to sleep after a time unseen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `vimma/about/`      | `about:vimma`: mode, recent keys, config errors, versions, patch count, a redacted bug report.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `vimma/setup/`      | `about:vimma-setup`, the first-run setup page and its privileged half.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `vimma/start/`      | The start page used as the home and new-tab page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `vimma/licence/`    | Vimma's parts of `about:license`, which the build merges into Firefox's licence page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+Two folders here are generated and git-ignored, and neither is edited by hand: `core/`, the copy
+of `packages/vimma-core` that sync-core writes, and `erased/`, which mirrors the folders below
+and holds, for each module written as `.mts`, the `.mjs` file with its types blanked that
+sync-browser writes and `jar.mn` packages. Every module in the folders below is `<name>.mts`,
+and its `chrome://` URL ends in `.mjs`.
+
+| Folder              | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vimma/host/`       | `VimmaHost.sys.mts`: key capture, dispatch through vimma-core, modes and window state. `runners.mts`: the action tables, what each action does. `window-state.mts`: each window's widgets, built for `init`. The `*-ops.mts` files apply one area's actions to Firefox (tabs, panes, workspaces, bookmarks, downloads, permissions, PDF, MCP, hint mode). `AgentGate.sys.mts`: the agent gate, which every agent command asks and whose questions the agent line shows. `VimmaParent.sys.mts`: the parent side of the JSWindowActor pair, which hands page reports to the host and the PDF code. `hypr/HyprIpc.sys.mts` talks to Hyprland's IPC sockets, checked against core's whitelist ([ADR-017](docs/adr/017-window-manager-ipc.md)). |
+| `vimma/actors/`     | The JSWindowActor pair's registration and child (`VimmaActors`, `VimmaChild`; the parent, `VimmaParent`, is in `host/`), the hints actor of an extension's frame (`VimmaFrameHintsChild`), the agent's requests to it (`AgentActors`, with the submission blocker in `submit-marks.mts`) and what runs in the page: hint collection, caret and text model, Enter key, the PDF viewer, live grep's matcher and its worker.                                                                                                                                                                                                                                                                                                                  |
+| `vimma/ui/`         | Vimma's own UI in the browser window: status bar, command line, help overlay, hints overlay, pickers, side panel, bookmarks panel, prompts, notices, the agent chat window, the theme (`theme-host.mts`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `vimma/workspaces/` | Workspaces as Firefox containers: the app's workspace definitions and their file, each window's tab membership and hidden tabs, and the `[[routes]]` rules that send a URL to a workspace.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `vimma/split/`      | Split panes on Firefox's own split view ([ADR-013](docs/adr/013-split-on-firefox-split-view.md)): the window's pane tree and the CSS geometry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `vimma/config/`     | `ConfigHost.sys.mts`: reads and polls `config.toml`, hands each validated part to the module that uses it, keeps the last good config on an error. Reads the folder `apis/` and hands its service files to `ApiHost`; it is that folder's one writer (a proposal's new file, `:api remove` and `:api restore`), in the same edit queue. `BookmarksFile.sys.mts`: mirrors `bookmarks.toml`, the file beside it, into each workspace's bookmarks folder.                                                                                                                                                                                                                                                                                     |
+| `vimma/ctl/`        | The control socket server (`VimmaControl.sys.mts`) and the agent commands (`agent-commands.mts` runs them; the page commands are in `agent-page-commands.mts`, the API commands in `agent-api-commands.mts`): open, read, keys, elements, fill, activate, screenshot, console, API calls, downloads, page limits. Each asks the agent gate in `host/` first.                                                                                                                                                                                                                                                                                                                                                                               |
+| `vimma/agent/`      | The built-in agent: conversations, agent CLI runs, API keys in the OS keyring, encrypted stored conversations.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `vimma/updates/`    | The update check and the AppImage's self-update ([m6a-updater](docs/specs/m6a-updater.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `vimma/search/`     | `config.toml`'s `[search]` applied to Firefox's search engines, and how the address bar shares its rows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `vimma/omarchy/`    | The Omarchy theme-set hook script and the command-line handler that reloads the theme.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `vimma/services/`   | Process-wide adjustments to Firefox: the app launcher name, Mozilla service defaults, the wake lock for video, downloads that open in a tab, tabs put to sleep after a time unseen, saved-password prefs from `[passwords]`. `ApiHost.sys.mts`: the services for agents, one file each in `apis/` beside `config.toml`, their descriptions downloaded, converted in a worker and cached as indexes.                                                                                                                                                                                                                                                                                                                                        |
+| `vimma/about/`      | `about:vimma`: mode, recent keys, config errors, versions, patch count, a redacted bug report.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `vimma/setup/`      | `about:vimma-setup`, the first-run setup page and its privileged half.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `vimma/start/`      | The start page used as the home and new-tab page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `vimma/tutor/`      | `about:vimma-tutor`, the tutorial `:tutor` opens: lessons with steps ticked as the user does them; it only observes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `vimma/licence/`    | Vimma's parts of `about:license`, which the build merges into Firefox's licence page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ### `packages/vimma-core`
 
-Pure ES modules, about 80 of them, tested with Vitest in Node. No Firefox API and no Node built-in
-may be imported there; eslint enforces it. `src/` groups them in folders by area; `npm run
+Pure ES modules, about 150 of them, tested with Vitest in Node. No Firefox API and no Node
+built-in may be imported there; eslint enforces it. `src/` groups them in folders by area; `npm run
 sync-core` copies them into the chrome tree as one flat `core/` folder, so browser code imports
 `../core/<name>.mjs` whichever folder holds the module, and module names stay unique across folders
-(`tools/test/sync-core.test.ts`). The tests stay in one flat `test/` folder, named after the module
+(`tools/test/sync-core.test.ts`). A module written as `<name>.ts` is copied with its types erased
+to `core/<name>.mjs`, beside a one-line `core/<name>.d.mts` that re-exports the source, so the
+browser code is type-checked against the TypeScript source; `jar.mn` does not ship the `.d.mts`
+([ADR-027](docs/adr/027-core-typescript-erased.md)). A module named here as `<name>.mjs` may
+since have converted to `<name>.ts`. The tests stay in one flat `test/` folder, named after the module
 they test.
 
-| Folder                                | Role                                                                                                                                                                                                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/vimma-core/src/keys/`       | Key notation (`keys.mjs`), modes, the action list (`actions.mjs`), keymap compilation, the dispatcher, Escape, the `:` command line, insert-mode detection, Firefox's own shortcuts, keys left to the page, prompt and suggestion-list keys. |
-| `packages/vimma-core/src/config/`     | `config.toml`: TOML (`toml.mjs`, on the vendored parser), validation and migrations (`config.mjs`), the defaults (`defaults.mjs`), theme tokens, `[search]`, `[[routes]]`.                                                                   |
-| `packages/vimma-core/src/workspaces/` | The workspace model and definitions, the switch planner, the state snapshot, tab labels and tab selection, the private workspace and its in-place swap on Hyprland and macOS.                                                                |
-| `packages/vimma-core/src/panes/`      | The pane tree, several splits per workspace, tiling layouts, the split reconcile planner.                                                                                                                                                    |
-| `packages/vimma-core/src/page/`       | What Vimma does in a page: hints, text blocks, copy-mode motions, find, page URLs, the PDF viewer's state.                                                                                                                                   |
-| `packages/vimma-core/src/ui/`         | Vimma's own surfaces as plain data: the status bar, the pickers (goto, tab search, add-ons, downloads, pop-ups, site permissions, PDF outline, live grep), the side panel, bookmarks, the help table, `about:vimma`'s report.                |
-| `packages/vimma-core/src/agent/`      | AI agents: the agent gate's queue and grants, checkpoints, the question line, page actions, `vimma_keys`, agent downloads, and the built-in agent's tools, providers, loop, chat, CLIs and stored conversations.                             |
-| `packages/vimma-core/src/control/`    | The control protocol validator (versions 1 and 2) and vimma-ctl's version check.                                                                                                                                                             |
-| `packages/vimma-core/src/updates/`    | The update manifest's checks, the pinned update keys, update notices, the AppImage's self-update, restart.                                                                                                                                   |
-| `packages/vimma-core/src/system/`     | Vimma on the desktop: the first-run setup's pure parts, whether Vimma is the default browser.                                                                                                                                                |
-| `packages/vimma-core/src/text/`       | Text helpers every area uses: linear-time string edits, terminal-width text measurement.                                                                                                                                                     |
-| `packages/vimma-core/src/vendor/`     | Vendored smol-toml ([ADR-012](docs/adr/012-toml-parser-smol-toml.md)), generated by `tools/vendor-smol-toml.ts`.                                                                                                                             |
+| Folder                                | Role                                                                                                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/vimma-core/src/keys/`       | Key notation (`keys.ts`), modes, the action list (`actions.ts`), keymap compilation, the dispatcher, Escape, the `:` command line, insert-mode detection, Firefox's own shortcuts, keys left to the page, prompt and suggestion-list keys. |
+| `packages/vimma-core/src/config/`     | `config.toml`: TOML (`toml.ts`, on the vendored parser), validation and migrations (`config.ts`), the defaults (`defaults.ts`), theme tokens, `[search]`, `[[routes]]`.                                                                    |
+| `packages/vimma-core/src/workspaces/` | The workspace model and definitions, the switch planner, the state snapshot, tab labels and tab selection, the private workspace and its in-place swap on Hyprland and macOS.                                                              |
+| `packages/vimma-core/src/panes/`      | The pane tree, several splits per workspace, tiling layouts, the split reconcile planner.                                                                                                                                                  |
+| `packages/vimma-core/src/page/`       | What Vimma does in a page: hints, text blocks, copy-mode motions, find, page URLs, the PDF viewer's state.                                                                                                                                 |
+| `packages/vimma-core/src/ui/`         | Vimma's own surfaces as plain data: the status bar, the pickers (goto, tab search, add-ons, downloads, pop-ups, site permissions, PDF outline, live grep), the side panel, bookmarks, the help table, `about:vimma`'s report.              |
+| `packages/vimma-core/src/agent/`      | AI agents: the agent gate's queue and grants, checkpoints, the question line, page actions, `vimma_keys`, agent downloads, and the built-in agent's tools, providers, loop, chat, CLIs and stored conversations.                           |
+| `packages/vimma-core/src/api/`        | Agent APIs: an OpenAPI description to an operation index and the search over it, and what a reply becomes (the fields asked for, the cap, the token scrubbed).                                                                             |
+| `packages/vimma-core/src/control/`    | The control protocol validator (versions 1 and 2) and vimma-ctl's version check.                                                                                                                                                           |
+| `packages/vimma-core/src/updates/`    | The update manifest's checks, the pinned update keys, update notices, the AppImage's self-update, restart.                                                                                                                                 |
+| `packages/vimma-core/src/system/`     | Vimma on the desktop: the pure parts of the first-run setup and the tutorial (`:tutor`), whether Vimma is the default browser.                                                                                                             |
+| `packages/vimma-core/src/text/`       | Text helpers every area uses: linear-time string edits, terminal-width text measurement, the character classes that keep text shown to the user from hiding or reordering a line.                                                          |
+| `packages/vimma-core/src/vendor/`     | Vendored smol-toml ([ADR-012](docs/adr/012-toml-parser-smol-toml.md)), generated by `tools/vendor-smol-toml.ts`.                                                                                                                           |
 
-`src/index.mjs` re-exports the public part. Generated files: `agent/agent-tools-data.mjs`
-(`npm run gen-agent-tools`) and `updates/update-keys.mjs` (`npm run gen-update-keys`).
+`src/index.ts` re-exports the public part. Generated files: `agent/agent-tools-data.ts`
+(`npm run gen-agent-tools`) and `updates/update-keys.ts` (`npm run gen-update-keys`).
 
 ### The rest of `src/`, and `configs/`
 
@@ -198,13 +222,15 @@ they test.
 
 ### `tests/`
 
-- `tests/browser/`: mochitests (`browser_vimma_*.js`), Firefox's browser test framework, run on a
-  real build. `npm run typecheck` checks them too (`tests/tsconfig.json`, the harness's globals
-  in `types/mochitest/`), and its `.sjs` handlers (`tools/sjs-typecheck.ts`, httpd.js's
-  sandbox globals in `types/sjs/`).
+- `tests/browser/`: mochitests (`browser_vimma_*.ts`, and `.js` ones still to convert), Firefox's
+  browser test framework, run on a real build; `tools/sync-tests.ts` erases each `.ts` file into
+  the `.js` the harness loads (ADR-029). `npm run typecheck` checks them too
+  (`tests/tsconfig.json`, the harness's globals in `types/mochitest/`), and its `.sjs` handlers
+  (`tools/sjs-typecheck.ts`, httpd.js's sandbox globals in `types/sjs/`).
 - `tests/e2e/`: scenarios driven through the control socket, with screenshot baselines.
 - `tests/contract/`: fixtures for each version of the control protocol, the config, the state
-  file and the workspace file, and sample Omarchy themes; vimma-core's tests read them all, and
+  file, the workspace file and the service files of `apis/` (with the requests their services make), and sample
+  Omarchy themes; vimma-core's tests read them all, and
   vimma-ctl's the protocol ones.
 
 ### `tools/`
@@ -218,9 +244,10 @@ they test.
 | `tools/lanes/`              | Parallel browser lanes: a worktree with its own copy of `engine/`.                                          |
 | `tools/upstream/`           | The upstream autopilot and Beta canary: detecting Firefox releases, verifying source, bumping, patch audit. |
 | `tools/release/`            | Release notes, the version line, build ids, the self-releasing security bump, and the Discord announcement. |
-| `tools/package/`            | Release packages (tarball, AppImage, `.deb`, `.rpm`, PKGBUILD, Flatpak, dmg, SBOM), repositories.           |
+| `tools/package/`            | Release packages (tarball, AppImage, `.deb`, `.rpm`, PKGBUILD, Nix, Flatpak, dmg, SBOM), repositories.      |
 | `tools/update/`             | The update manifest, MAR files and signing certificates.                                                    |
 | `tools/version-files/`      | The app version files the build reads.                                                                      |
+| `tools/whats-new/`          | The release notes bundled into the build for `:whatsnew`, and the changelog parser it shares with releases. |
 | `tools/branding/`           | Generated brand strings and icon rendering.                                                                 |
 | `tools/sites/`              | The site-compatibility suite, live and from recorded pages.                                                 |
 | `tools/bench/`              | The key-to-action benchmark and its regression gate.                                                        |
@@ -236,7 +263,7 @@ they test.
 | `tools/deps/`               | Which npm packages the release build runs, so their updates wait for a person.                              |
 | `tools/commitlint/`         | The commitlint rule that a feature or fix commit has a body.                                                |
 | `tools/ci/`                 | CI helpers: docs-only pull requests, trees a pull request already passed, the release-key guard.            |
-| `tools/config-reference/`   | The config.toml reference in docs/guide.md, written by gen-docs from the lines of defaults.toml.            |
+| `tools/config-reference/`   | The config.toml reference, docs/config.md, written by gen-docs from the lines of defaults.toml.             |
 | `tools/test/`               | Tests of the workflows, the build scripts and repository-wide rules.                                        |
 | `tools/omarchy/`            | Tests of the Omarchy theme-set hook script.                                                                 |
 | `tools/stats/`              | Daily release download counts.                                                                              |
@@ -246,7 +273,7 @@ they test.
 | `tools/claude-plugin/`      | The Claude Code plugin whose hooks enforce the repository's contributor rules.                              |
 
 The scripts at the top of `tools/` are the `npm run` entry points (`build.ts`, `start.ts`,
-`mochitest.ts`, `sync-core.ts`, `gen-docs.ts` and others).
+`mochitest.ts`, `sync-core.ts`, `sync-tests.ts`, `gen-docs.ts` and others).
 
 ## Dependency direction
 
@@ -259,7 +286,7 @@ both on every import form (`import`, `ChromeUtils.importESModule`, lazy getter m
 
 ```text
   7  vimma.js                         wires everything at startup
-  6  about/ setup/ start/ omarchy/    pages and hooks
+  6  about/ setup/ start/ tutor/ omarchy/    pages and hooks
   5  agent/                           the built-in agent, a client of ctl/
   4  config/ ctl/                     front doors that drive the host
   3  host/                            the orchestrator: keys in, actions out
@@ -269,13 +296,13 @@ both on every import form (`import`, `ChromeUtils.importESModule`, lazy getter m
 ```
 
 A lower layer reaches a higher one through an observer topic, a callback or an interface object
-passed in, as `host/runners.mjs` is passed the host. The commands of higher folders the host runs
-(`:route add`, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
-picker's agent mark) come from `host/host-services.mjs`, which `vimma.js` fills, once,
+passed in, as `host/runners.mts` is passed the host. The commands of higher folders the host runs
+(`:route add`, `:bug`'s report, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
+picker's agent mark) come from `host/host-services.mts`, which `vimma.js` fills, once,
 before the first window's host starts; so do the agent CLIs, the API keys and `config.toml`'s
-refusal and setup write, which the host hands the agent chat window (`ui/agent-chat.mjs`) when
+refusal and setup write, which the host hands the agent chat window (`ui/agent-chat.mts`) when
 it builds it, with the `[agent]` providers. No import points upwards: the agent gate
-(`host/AgentGate.sys.mjs`), which the host shows, sits in `host/`, below the control commands
+(`host/AgentGate.sys.mts`), which the host shows, sits in `host/`, below the control commands
 and the built-in agent that ask it. `tools/layering/layers.ts` lists no exception, and the check
 refuses one. Each folder's `README.md` says what it may import.
 
@@ -295,8 +322,8 @@ In words, as the code stands:
   start it, and every folder drawn but `omarchy/` and `start/` imports core; neither is drawn,
   and nor is `licence/`, which holds no module.
 - Grey arrows go down the layers, as the rule allows. An importer that reaches two or more of
-  layer 1's folders has one arrow to the layer, labelled with how many: `about/`, `config/` and
-  `host/` import four of them, `ctl/` three.
+  layer 1's folders has one arrow to the layer, labelled with how many: `about/` and `config/`
+  import five of them, `host/` four, `ctl/` three.
 - No arrow points up: the exception list is empty since issue
   [#936](https://github.com/vimma-browser/vimma/issues/936), and `npm run layering` refuses an
   entry in it. An upward import would be drawn in orange, and the check fails before that.
@@ -305,15 +332,17 @@ In words, as the code stands:
 
 ## State and where it lives
 
-| State                                           | Where                                                                                                                                                                                                      |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Keymap, workspaces, theme, `[mcp]` and the rest | `$XDG_CONFIG_HOME/vimma/config.toml`; Vimma writes it only when asked (first-run setup, `:config` on a missing file, `:route add`, the built-in agent's setup, `:siteunbind --save`, `:sitebind --delete`) |
-| Workspace definitions                           | `<profile>/vimma-workspaces.json`                                                                                                                                                                          |
-| Tab membership, labels, pane trees per window   | Firefox SessionStore values on tabs and windows                                                                                                                                                            |
-| Control socket port and token                   | `<profile>/vimma-control.json`, mode 0600, written when the server starts                                                                                                                                  |
-| Agent gate, grants, `:mcp log`                  | Memory only; a restart ends them                                                                                                                                                                           |
-| Built-in agent's conversations and API keys     | `<profile>/vimma/agent/`, encrypted with the OS keyring; keys in Firefox's login store under the same encryption                                                                                           |
-| Switches and small settings                     | Prefs (`vimma.*`), default values in `firefox-branding.js`                                                                                                                                                 |
+| State                                           | Where                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Keymap, workspaces, theme, `[mcp]` and the rest | `$XDG_CONFIG_HOME/vimma/config.toml`; Vimma writes it only when asked (first-run setup, `:config` on a missing file, `:route add`, the built-in agent's setup, `:siteunbind --save`, `:sitebind --delete`)                                                                                        |
+| Workspace definitions                           | `<profile>/vimma-workspaces.json`                                                                                                                                                                                                                                                                 |
+| Tab membership, labels, pane trees per window   | Firefox SessionStore values on tabs and windows                                                                                                                                                                                                                                                   |
+| Control socket port and token                   | `<profile>/vimma-control.json`, mode 0600, written when the server starts                                                                                                                                                                                                                         |
+| Agent gate, grants, `:mcp log`                  | Memory only; a restart ends them                                                                                                                                                                                                                                                                  |
+| Built-in agent's conversations and API keys     | `<profile>/vimma/agent/`, encrypted with the OS keyring, or with the saved passwords' key while no keyring answers; keys in Firefox's login store under the keyring's encryption                                                                                                                  |
+| Agent APIs' services                            | `$XDG_CONFIG_HOME/vimma/apis/<name>.toml`, one file each, removed ones kept as `<name>.toml.removed`; Vimma writes there only to create a new file after the user's yes to a proposal, and on `:api remove` or `:api restore`. The file names already announced: `<profile>/vimma/apis-seen.json` |
+| Agent APIs' operation indexes                   | `<profile>/vimma/api-index/`, one per description, compiled from it and revalidated daily; nothing of the user's                                                                                                                                                                                  |
+| Switches and small settings                     | Prefs (`vimma.*`), default values in `firefox-branding.js`                                                                                                                                                                                                                                        |
 
 Persisted formats carry a version and have fixtures in `tests/contract/`; the specs
 ([m3-workspaces](docs/specs/m3-workspaces.md), [m5-config-load](docs/specs/m5-config-load.md))
@@ -351,8 +380,8 @@ the tests that enforce it. In short:
 | Contract    | Control protocol, config, state and workspace files                    | `tests/contract/`, read by vimma-core's tests; the protocol fixtures by vimma-ctl's too         |
 | Rust        | vimma-ctl                                                              | `cargo test`, `cargo clippy -- -D warnings`                                                     |
 | Browser     | The host on a real build: keys, actions, UI, actors, workspaces, panes | Mochitests on an artifact build, every pull request (`e2e.yml`)                                 |
-| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 5 minutes                                   |
-| Performance | Key-to-action in core; key-to-paint in the window                      | `tools/bench`: under 50 µs per key and no regression above 10 %; `browser_vimma_perf.js`        |
+| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 10 minutes                                  |
+| Performance | Key-to-action in core; key-to-paint in the window                      | `tools/bench`: under 50 µs per key and no regression above 10 %; `browser_vimma_perf.ts`        |
 | Mutation    | Whether core's tests catch changes                                     | Stryker weekly (`mutation.yml`); survivors go to one tracking issue                             |
 | Sites       | Real websites                                                          | Recorded pages on every pull request; live sites nightly, as a report (`sites.yml`)             |
 
@@ -371,7 +400,7 @@ hold secrets are in security.md §10 and §14.
 | Workflow                   | Runs on                     | What it does                                                                                                                          |
 | -------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `ci.yml`                   | Pull requests, `main`       | Lint, typecheck, Vitest with coverage, the bench gate, commitlint, licences, vimma-ctl tests.                                         |
-| `e2e.yml`                  | Pull requests               | Artifact build, mochitests (Linux, and macOS in two shards), e2e scenarios, the recorded-site gate.                                   |
+| `e2e.yml`                  | Pull requests               | Artifact build, mochitests (Linux and macOS, three shards each), e2e scenarios, the recorded-site gate.                               |
 | `key-guard.yml`            | Pull requests               | Holds a change to Mozilla's pinned release key until a maintainer labels it.                                                          |
 | `pkgbuild.yml`             | Packaging changes           | Installs the Arch package, `.rpm` and Homebrew cask from a stub; tests the package repositories.                                      |
 | `flatpak.yml`              | Packaging changes, releases | Builds and runs the Flatpak.                                                                                                          |
@@ -394,13 +423,15 @@ hold secrets are in security.md §10 and §14.
 | `update-rehearsal.yml`     | Daily                       | Installs the previous release and checks it takes the release updates.vimma.dev offers.                                               |
 | `aur.yml`                  | A published release         | Pushes `vimma-bin` to the AUR; skipped until the `AUR_SSH_KEY` secret exists.                                                         |
 | `homebrew.yml`             | A published release         | Pushes the cask to the Homebrew tap.                                                                                                  |
+| `nix.yml`                  | A published release         | Builds the Nix package from the release tarball on the tag, then pushes it to `vimma-browser/nix`.                                    |
 | `site-dispatch.yml`        | Bindings change, releases   | Tells vimma.dev to sync the key list or the latest release.                                                                           |
 | `dependabot-automerge.yml` | Dependabot pull requests    | Lets patch and minor updates merge once green, except Actions and the release path.                                                   |
 | `claude.yml`               | Issue and review comments   | Claude Code answering `@claude` in issues and pull requests.                                                                          |
 
 How a release flows: release-please keeps a release pull request open; merging it tags the
 version and creates a draft release; `release.yml` builds, signs and uploads the packages; a
-maintainer publishes the draft, which starts `update-publish.yml`, `aur.yml` and `homebrew.yml`.
+maintainer publishes the draft, which starts `update-publish.yml`, `aur.yml`, `homebrew.yml` and
+`nix.yml`.
 With `AUTO_SECURITY_RELEASE` on, a merged Firefox security bump becomes a draft release with no
 person acting; publishing the draft stays a person's click
 ([ADR-020](docs/adr/020-security-release-without-a-person.md)). Step by step:

@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_query.ts: a page far taller than the test window, with
+   - a few elements at its top (and a frame whose own page scrolls), and far below them a
+   - checkout button, a gift note field, matches the page hides (display: none, visibility:
+   - hidden, a hidden box), and 60 "Item" buttons, more than a list gives off screen. The page
+   - records each click and input in `seen`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Parity query fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      .gap {
+        height: 4000px;
+      }
+      iframe {
+        width: 300px;
+        height: 60px;
+        border: 0;
+      }
+    </style>
+    <script>
+      window.seen = [];
+      document.addEventListener("click", (e) => {
+        if (e.target.id) window.seen.push(`click ${e.target.id}`);
+      });
+      document.addEventListener("input", (e) => window.seen.push(`input ${e.target.id}`));
+    </script>
+  </head>
+  <body>
+    <p id="top">
+      <button type="button" id="start">Start here</button>
+      <a href="#top">Top link</a>
+    </p>
+    <iframe
+      id="frame"
+      srcdoc="<body style='margin:0'><button>Framed shown</button><div style='height:400px'></div><button>Framed checkout</button></body>"
+    ></iframe>
+    <div class="gap"></div>
+    <p id="far">
+      <button type="button" id="checkout">Checkout now</button>
+      <input id="note" aria-label="Gift note" />
+      <button type="button" id="gone" style="display: none">Checkout hidden</button>
+      <button type="button" id="invisible" style="visibility: hidden">Checkout invisible</button>
+      <span style="display: none"><button type="button">Checkout in a hidden box</button></span>
+      <button type="button" id="later">Checkout later</button>
+    </p>
+    <div class="gap"></div>
+    <p id="items"></p>
+    <script>
+      const items = document.getElementById("items");
+      for (let i = 1; i <= 60; i++) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = `Item ${i}`;
+        items.append(b);
+      }
+    </script>
+  </body>
+</html>

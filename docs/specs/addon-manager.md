@@ -33,6 +33,11 @@ private windows) without the mouse or about:addons.
    Private access is Firefox's `internal:privateBrowsingAllowed` permission
    (`ExtensionPermissions.get`, as about:addons' `isAllowedInPrivateBrowsing`); an add-on with
    `incognito: "not_allowed"` is never "private ok". Every name is set with `textContent`.
+   (Since changed: a row shows the name without control and bidi characters, or the add-on's id
+   when the name shows as nothing, or `Unnamed add-on` when the id does too (`addonLabel` in
+   `packages/vimma-core/src/ui/addon-run.ts`, #2224), because a blank or bidi-reversed name gave
+   a blank or misleading row. The rows sort and match on that text, and the remove question of
+   decision 8 names the add-on by it.)
 5. **Popups (Enter, `:addon`) go through Firefox's own keyboard path**:
    `gUnifiedExtensions.browserActionFor(policy).triggerAction(window)`, the same call an
    extension's `_execute_action` / `_execute_browser_action` shortcut makes
@@ -46,7 +51,11 @@ private windows) without the mouse or about:addons.
    popup's: it is a `<browser>` without Vimma's actor, so the host treats it as insert mode
    (only global chords such as `ctrl+b` stay Vimma's). No browser action at all: the notice
    says `<name>: no popup or button`. A disabled add-on:
-   `<name> is disabled (x in ctrl+b e enables it)`.
+   `<name> is disabled (x in ctrl+b e enables it)`. (Since changed: Enter and `:addon` call
+   the extension layer's `runAddonTarget` ([keyboard-logins](keyboard-logins.md), decisions 5,
+   6 and 13), which makes the same `triggerAction` call after the same checks, and also refuses
+   a private window for an add-on not allowed there, as Firefox's own key set does, with
+   `<name> is not allowed in private windows (P in ctrl+b e)`.)
 6. **Options (`o`)**: an add-on with an options page (`optionsURL`, from `options_ui`) opens it
    in a tab with `switchToTabHavingURI` (a tab already showing it is selected), as about:addons'
    `openOptionsInTab`. Deviation: an inline (`open_in_tab: false`) options page opens in a tab
@@ -86,7 +95,9 @@ private windows) without the mouse or about:addons.
     type a few letters, Tab, Enter), or give the add-on's own "Activate the extension" shortcut
     a key in about:addons → Manage Extension Shortcuts, which is the same `triggerAction` call.
     Vimma lets every chord it has no binding for through, so such a shortcut works as in
-    Firefox; a chord Vimma binds wins.
+    Firefox; a chord Vimma binds wins. (Since changed: `[addons.keys]` binds a key to an
+    add-on's popup or one of its commands, [keyboard-logins](keyboard-logins.md) behaviour 12
+    and decision 18.)
 13. **Safety.** Vimma never installs an add-on: installing stays AMO's page plus Firefox's
     permission prompt. Removing always asks. The picker never lists or acts on system, built-in
     or hidden add-ons, and every op looks the add-on up again by id through the same filter
@@ -122,7 +133,8 @@ private windows) without the mouse or about:addons.
   Firefox opens nothing, as a click would.
 - Names with markup (`<b>x</b>`) or very long names: text only; CSS ellipsis as other rows.
 - Private window: the picker works (add-ons are app-wide); an options page of an add-on not
-  allowed in private windows does not load there (Firefox's own rule).
+  allowed in private windows does not load there (Firefox's own rule). (Since changed: Enter
+  and `:addon` there refuse an add-on not allowed in private windows and say so, decision 5.)
 
 ## Tests (written first)
 

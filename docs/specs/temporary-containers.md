@@ -1,15 +1,14 @@
 # Spec: temporary-containers
 
-Status: accepted · Area: core (`packages/vimma-core/src/actions.mjs`, `defaults.mjs`,
+Status: implemented · Area: core (`packages/vimma-core/src/actions.mjs`, `defaults.mjs`,
 `cmdline.mjs`, a new `packages/vimma-core/src/workspaces/tempcontainers.mjs`, `statusbar.mjs`,
 `ui/tabline.mjs`, `ui/sidepanel.mjs`, `ui/picker.mjs`), chrome (`workspaces/WorkspaceStore.sys.mjs`,
 `workspaces/WindowWorkspaces.sys.mjs`, `workspaces/WorkspaceRouter.sys.mjs`, `host/tab-ops.mjs`,
 `host/pane-ops.mjs`, `host/close-last-ops.mjs`, `ui/statusbar.mjs`, `ui/tabline.mjs`,
 `ui/side-panel.mjs`, `ctl/VimmaControl.sys.mjs`) · Upstream patches: one more hunk in
-`Tabbrowser-sys-mjs.patch` (decision 12); its line in ADR-003's patch register comes with the
-pull request that adds it · ADR: none
+`Tabbrowser-sys-mjs.patch` (decision 12), with its line in ADR-003's patch register · ADR: none
 
-Issue: [#1602](https://github.com/vimma-browser/vimma/issues/1602)
+Issue: [#1602](https://github.com/vimma-browser/vimma/issues/1602) (Since changed: [#2439](https://github.com/vimma-browser/vimma/issues/2439); decision 14.)
 
 Builds on [m3-workspaces](m3-workspaces.md) (every workspace is a container, `foreign` tabs),
 [private-workspace](private-workspace.md) (the private workspace, and its option B and decision
@@ -57,7 +56,9 @@ Every key below is rebindable in `config.toml`, like the prefix and the leader.
 
 1. As a Vimma user, `:tmp` (long form `:temporary`) opens a new tab in a new temporary container
    in the current workspace and selects it. `:tmp <url or search>` opens that page in it.
-   `ctrl+b t` (action `temporary_tab`) does the same as `:tmp`.
+   `ctrl+b t` (action `temporary_tab`) does the same as `:tmp`. (Since changed: `ctrl+b t` is
+   `temporary_pane`, a new pane in a new temporary container, as decision 14's note says;
+   `temporary_tab` keeps `:tmp` and has no default key.)
 2. As a Vimma user, `:tmp vsplit` / `:tmp split` (`:tmp vs` / `:tmp sp`) split the current pane
    right / down, as `:vsplit` / `:split` do, with the new pane in a new temporary container.
    This puts a temporary session beside a signed-in tab of the same workspace in one split.
@@ -76,7 +77,7 @@ Every key below is rebindable in `config.toml`, like the prefix and the leader.
 6. As a Vimma user, a temporary container is not restored at the next start, and anything a crash
    left behind is deleted then.
 7. As a Vimma user, a temporary tab stays in the workspace it was opened in: `:wsmove`, the
-   picker's `m` and the side panel's move refuse it with
+   picker's `m` and the side panel's move refuse it, onto the private workspace's row too, with
    `a temporary tab stays in its workspace: open it again with :tmp there`.
 8. As a Vimma user, `:tmp` in the agent workspace and in the private workspace is refused, with
    `no temporary containers in the agent workspace` / `the private workspace is discarded when
@@ -119,7 +120,10 @@ userContextId })` before dropping the identity (same file, 552-575), so the cont
 - **History.** The docshell skips global history when the browsing context's
   `UseGlobalHistory` is false or it is private (`docshell/base/nsDocShell.cpp:11920`).
   `UseGlobalHistory` is set from the absence of a `disableglobalhistory` attribute on the
-  embedding `<browser>` when the context attaches (`docshell/base/BrowsingContext.cpp:855-856`).
+  embedding `<browser>` when the context attaches (`docshell/base/BrowsingContext.cpp:855-856`),
+  and again for each browsing context that later attaches to that `<browser>`. The field can also
+  be set from chrome, but a navigation that replaces the top browsing context does not carry it
+  over (`CanonicalBrowsingContext::ReplacedBy`, `docshell/base/CanonicalBrowsingContext.cpp:284`).
   `Tabbrowser.sys.mjs` never sets that attribute (grep), so keeping a tab's visits out of history
   needs a change where it builds the tab's browser (`createBrowser`, 3178, called from
   `#createBrowserForTab`, 4843).
@@ -205,7 +209,10 @@ userContextId })` before dropping the identity (same file, 552-575), so the cont
 5. **Vimma records the containers it made**, in `vimma-workspaces.json` next to the workspace
    definitions, so that a container left by a crash or a kill is deleted at the next start. A
    recorded id is deleted only when its identity still has the name Vimma gave it, so that a
-   container reused or renamed outside Vimma keeps its data, as W4 asks for workspaces.
+   container reused or renamed outside Vimma keeps its data, as W4 asks for workspaces. The
+   record is an optional `temporary` list of ids and names beside schema 1's fields, and the
+   schema stays 1, because an older Vimma reads such a file and skips the list, while a raised
+   schema would make its workspaces read-only after a downgrade.
 6. **Optional and out of the way**, because Vimma lets each user choose how to work: with no
    temporary container open, no marker, notice, setting or Firefox surface changes (decision 15).
 7. **No temporary containers in the agent workspace or the private workspace** (behaviour 8).
@@ -235,9 +242,12 @@ close_last` decides, and its container is deleted as the tab closes, so that no 
     visits in history, address-bar suggestions or history search. A hunk in
     `Tabbrowser-sys-mjs.patch` sets it in `createBrowser` when the tab's `userContextId` is one of
     Vimma's temporary containers (asked of the host's container map), because `UseGlobalHistory`
-    is read from the attribute when the browsing context attaches (Research, "History") and
-    cannot be changed afterwards; asking by container also covers tabs and pop-ups the page
-    opens, which take its container (decision 13). The hunk changes an upstream file, so its
+    is read from the attribute each time a browsing context attaches to the `<browser>`, while a
+    value set on the browsing context afterwards is lost when a navigation replaces it (Research,
+    "History"); asking by container also covers tabs and pop-ups the page
+    opens, which take its container (decision 13). A container the startup cleanup deleted
+    counts too, because session restore may bring back its tabs before their window closes them
+    (decision 18). The hunk changes an upstream file, so its
     pull request is verified in a full build (ADR-010) and adds its line to ADR-003's patch
     register. Rejected: recording history like any tab, because it needs no patch but leaves a
     record of a session meant to be thrown away; and private browsing per tab, because it needs a
@@ -253,17 +263,32 @@ close_last` decides, and its container is deleted as the tab closes, so that no 
 14. **Default key `ctrl+b t`**, bound to `temporary_tab`, because it was free, `t` stands for
     temporary, and it sits with the other tab keys under the prefix. `:tmp vsplit` / `:tmp split`
     have no default key, so that the prefix table grows by one key only. The keymap change
-    regenerates the bindings docs and the help snapshot in its own pull request.
+    regenerates the bindings docs and the help snapshot in its own pull request. (Since changed:
+    `ctrl+b t` is bound to a new action, `temporary_pane`, and `temporary_tab` has no default
+    key, because the main use of a temporary container is a second session beside a signed-in
+    page (decision 9), and a plain tab hides that page. `temporary_pane` opens the pane as
+    `ctrl+b enter` (`new_pane`) does, through the same code: along the focused pane's longer
+    side with the dwindle layout, to the right with `[panes] layout = "manual"`, from a lone tab
+    too, and refused past `[panes] max` with `new_pane`'s reason. `:tmp pane` is its command
+    form, beside `:tmp vsplit` and `:tmp split`; `:tmp` and `:tmp <url or search>` still open a
+    tab.)
 15. **No automatic mode** (no setting that makes every new tab temporary), so that the feature
     stays out of the way of a user who does not open one, and every temporary container is one
     the user opened on purpose. It can be added later as a setting if it is needed.
 16. **Numbered text markers.** `tmp1`, `tmp2` in the tab line and the side panel, `◇ tmp1` in the
     status bar after the workspace segment when the current tab is temporary, and `2 temporary`
-    in the picker's count, in a theme colour no workspace marker uses, because text works without
+    in the picker's count, in a theme colour token of their own, because text works without
     colour, the number tells two temporary sessions in one split apart, and `◇` echoes the
     private workspace's `◆` without claiming to be it. Numbers count up from 1 within a window
     and are not reused while a container with that number is open, so that a marker never
-    changes under a tab.
+    changes under a tab. A new container takes the lowest number no open one has, so that the
+    numbers stay short. The colour is the theme's bright green (`--vimma-text-bright-green`),
+    because the workspace colours, the private workspace's magenta, the agent's cyan and the
+    accent take the others, and the palette's `brown` falls back to the muted text in themes that
+    leave it out. The token is distinct, not the colour on screen: many palettes, 13 of the 23
+    stock Omarchy themes among them, give bright green the same value as green, a workspace
+    colour and the side panel's mark gutter, and split 8's stripe uses bright green too, so the
+    `tmp` text, never the colour, is what tells a temporary tab apart.
 17. **Agents, MCP and `vimma-ctl`.** Agents cannot open or see a temporary tab, and
     `vimma-ctl state` (the user's full role) lists temporary tabs with `"temporary": true`; no
     command or agent tool is added, because the agent workspace's confinement is its container
@@ -341,8 +366,13 @@ Written first and seen to fail.
   `tmp_vsplit_puts_a_temporary_pane_beside_a_workspace_pane`;
   `a_visit_in_a_temporary_tab_or_its_popup_is_not_in_history`;
   `a_new_tab_from_a_temporary_tab_takes_the_workspace_container`;
-  `prefix_t_opens_a_temporary_tab`;
-  `a_temporary_tab_cannot_move_workspace`; `tmp_is_refused_in_the_agent_workspace`;
+  `prefix_t_opens_a_temporary_tab` (Since changed: for decision 14's note,
+  `prefix_t_opens_a_temporary_pane_along_the_longer_side`,
+  `prefix_t_past_the_pane_max_is_refused_as_ctrl_b_enter_is`,
+  `tmp_pane_opens_the_same_temporary_pane` and `tmp_still_opens_a_temporary_tab`.);
+  `a_temporary_tab_cannot_move_workspace`;
+  `a_temporary_tab_cannot_move_into_the_private_workspace`;
+  `tmp_is_refused_in_the_agent_workspace`;
   `an_external_link_never_lands_in_a_temporary_container`;
   `a_recorded_container_left_by_a_crash_is_removed_at_startup`;
   `a_renamed_recorded_container_is_kept`;

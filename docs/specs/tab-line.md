@@ -23,6 +23,8 @@ never takes focus or keys, so the page keeps every key it had. It is off by defa
 with `[ui] tabline` in `config.toml` or `:tabline`.
 (Since changed: the line is `"auto"` by default, decision 3: it shows once a workspace has two
 tabs, and `[ui] tabline = "off"` keeps the window without it.)
+(Since changed: `[ui] tabline_mouse = true` lets a click on an entry switch to its tab and a
+double click close it; off by default; [tab-line-mouse](tab-line-mouse.md).)
 
 ## Problem
 
@@ -50,6 +52,11 @@ tabs, and `[ui] tabline = "off"` keeps the window without it.)
 4. It lists the current workspace's tabs, in tab order, numbered as the side panel numbers them
    (the numbers `alt+N`, `ctrl+b N` and `{N}gt` take). A private window lists its own tabs; the
    agent workspace lists its own. No other workspace's tab is ever listed.
+   (Since changed: a Firefox 162 mini window (`[mini-window]` on the root) draws no line, as a
+   popup draws none: Firefox counts it a single-tab window and shows its own strip once it holds
+   a second tab. `gb` labels nothing there. The window keeps its workspaces, because leaving
+   them out as for a popup made Firefox's session store throw when the window closed with its
+   popped tab in the background.)
 5. Each entry is the tab's number and its name: the tab's rename (`ctrl+b shift+t`) if it has one,
    else its title, else its URL, cut to `[ui] tabline_width` columns (default 14) with `…`: a
    tab with no title shows its URL as its name, as the side panel does. A tab
@@ -84,7 +91,9 @@ tabs, and `[ui] tabline = "off"` keeps the window without it.)
     window draws the tab line, since the line shows both. Left out, it is `true`, and the status
     bar is unchanged. The URL segment is never dropped.
 12. The line never takes focus, never takes a key, and does nothing on a click, a drag or the
-    wheel. Pages keep every key they had.
+    wheel. Pages keep every key they had. (Since changed: under `[ui] tabline_mouse = true` a
+    click on an entry switches to its tab and a double click closes it;
+    [tab-line-mouse](tab-line-mouse.md).)
 13. The line takes its colours and font from Vimma's theme: the status bar's background and
     text colours, the accent for the current tab's number, the hint label colours for labels.
     It follows a theme change at once.
@@ -296,7 +305,9 @@ hint_chars)` in tab order, and the host reports mode `hint` while the session la
     no key handler and no pointer handler, so it cannot take focus from the page or a key from
     the dispatcher, and a click on it does what a click on an empty toolbox does. A click to
     select a tab is left for later, because a pointer target in a row of 14-column entries
-    needs its own design (drag, middle-click close) and the keys cover selection.
+    needs its own design (drag, middle-click close) and the keys cover selection. (Since
+    changed: that design is [tab-line-mouse](tab-line-mouse.md), behind `[ui] tabline_mouse`,
+    off by default; the line still takes no focus and no key.)
 18. **Accessibility: speak the switch, not the list.** The line has `aria-label="Tab line"` and
     is not a live region, because re-reading the list on every title change would bury
     everything else a screen reader says. After a `gb` or `{N}gb` jump the status bar's live
@@ -309,6 +320,8 @@ hint_chars)` in tab order, and the host reports mode `hint` while the session la
     Omarchy theme and the built-in palettes, light and dark, and a theme switch, like the status
     bar. It hides where the status bar hides (`[inDOMFullscreen]`, `[customizing]`), and with
     the toolbox in browser full screen, because it is part of the toolbox.
+    (Since changed (#1792): the 12 px and the 20 px follow `[theme] font_size`, as the status
+    bar's do; [ui-font-size](ui-font-size.md).)
 20. **Rendering costs one frame at most.** The line redraws at most once per animation frame,
     on the tab events the status bar listens to, the host's state changes, the window's
     workspace changes and the pref. A fit is linear in the tabs: each name is measured once

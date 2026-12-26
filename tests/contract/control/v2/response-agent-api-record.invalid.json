@@ -1,0 +1,18 @@
+{
+  "description": "A start's result holds a name, a site, a state and caps, never a value of the traffic",
+  "kind": "response",
+  "command": "agent-api-record",
+  "message": {
+    "type": "response",
+    "id": 41,
+    "ok": true,
+    "result": {
+      "recording": "shop",
+      "site": "shop.example",
+      "state": "recording",
+      "minutes": 30,
+      "requests": 1000,
+      "url": "https://shop.example/api/products?q=oat"
+    }
+  }
+}
