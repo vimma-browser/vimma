@@ -78,7 +78,10 @@ of the same commit read it too, so a tree without it could not be released anywa
   the `key-rotation-approved` label, which needs triage access to the repository. No automation
   or agent adds that label; a maintainer adds it only after the checks in `docs/runbook/ci-mozillas-release-key.md`,
   "Mozilla's release key", and removes it if a later push changes the key again, since the label
-  stays on the pull request across pushes. The check runs the base branch's copy of the script,
+  stays on the pull request across pushes. Every run of the check finishes (no concurrency group
+  cancels one), so a run passes only when both its own event and the pull request, read with a
+  read-only token when the run starts, carry the label: a run started before the label was
+  removed fails too. The check runs the base branch's copy of the script,
   and is skipped only on a merged pull request: release-please relabels a merged release pull
   request after its branch is deleted. A skipped job reports success, which is safe only once
   merged, because the head is already in `main`. A label change on a closed, unmerged pull
@@ -116,7 +119,10 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`passes event values to run: through env only`](../../tools/ci/test/key-guard.test.mjs),
   [`skips the whole job once the pull request is merged, and still runs on a closed unmerged one`](../../tools/ci/test/key-guard.test.mjs),
   [`still judges when started through a symlinked path`](../../tools/ci/test/key-guard.test.mjs),
-  [`lets every run finish: no concurrency group cancels one`](../../tools/ci/test/key-guard.test.mjs)
+  [`lets every run finish: no concurrency group cancels one`](../../tools/ci/test/key-guard.test.mjs),
+  [`fails a run whose event carried the label after the label was removed`](../../tools/ci/test/key-guard.test.mjs),
+  [`fails a run whose event lacked the label, even when the pull request has it now`](../../tools/ci/test/key-guard.test.mjs),
+  [`keeps the token from the guard: it is unset before node runs`](../../tools/ci/test/key-guard.test.mjs)
 - B2. A nightly or release build **never** builds from an `engine/` it did not extract in the
   same job from the tarball it verified, and **never** restores a tree, an objdir or a compiler
   cache from the Actions cache; a release **must** build in a fresh objdir with an empty
@@ -919,7 +925,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   directory, so a pull request could run its own code before the guard and change what the guard
   answers. The guard step's `run:` text is pinned exactly, so a command appended after it fails
   the test; it has no `shell:` or `working-directory:`, and its environment holds only the event
-  values it reads, each pinned (`BASE` is the base commit, `HEAD`, `PR_LABELS`): `NODE_OPTIONS` or
+  values it reads, each pinned (`BASE` is the base commit, `HEAD`, the event's labels, the pull
+  request's number, and key-guard.yml's read-only token, which the step unsets before its node
+  runs): `NODE_OPTIONS` or
   `BASH_ENV` would make its own node or bash load a file from the checkout. The job's keys come
   from a short allow-list (no `container:`, `services:`, `defaults:`, `env:` or
   `continue-on-error:`), and so do its workflow's (no `defaults:` or `env:`), since each changes

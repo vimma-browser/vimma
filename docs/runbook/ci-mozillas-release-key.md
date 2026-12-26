@@ -35,9 +35,11 @@ The pull request fails the required check "Mozilla release key unchanged or appr
 review such a change as a change to the key check. Never add it to a pull request whose key change
 is not a reviewed rotation; remove it if a later push changes the key again, since the label
 stays on the pull request across pushes. Every run of the check finishes (it has no concurrency
-group), and GitHub does not document which of two runs on the same commit the ruleset reads:
-after removing the label, confirm that the check on the pull request shows a failure, and re-run
-the newest run if it does not.
+group), and a run passes only when both its own event and the pull request when the run starts
+carry the label, so a run started before the label was removed fails as well. GitHub does not
+document which of two runs on the same commit the ruleset reads: after removing the label,
+confirm that the check on the pull request shows a failure, and re-run the newest run if it
+does not.
 
 **The key watch.** Every 4 hours `upstream.yml`'s `detect` job compares Mozilla's
 `nightly/latest-mozilla-central/KEY` with the pinned key (`tools/upstream/mozilla-key-check.py`,
