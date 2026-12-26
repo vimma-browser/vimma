@@ -1668,11 +1668,12 @@ function watchedStates(target: Element | null, focus: Element | null) {
   const watch = (el: Element | null) => {
     if (el && !states.has(el)) states.set(el, stateOf(el));
   };
-  const widgets: Element[] = [];
+  // A set: the step's element and the focused one are often in the same widget.
+  const widgets: Set<Element> = new Set();
   for (const el of [target, focus]) {
     if (!el) continue;
     watch(el);
-    for (const w of [widgetOf(el), ...controlledBy(el)]) if (w) widgets.push(w);
+    for (const w of [widgetOf(el), ...controlledBy(el)]) if (w) widgets.add(w);
   }
   for (const widget of widgets) {
     watch(widget);
