@@ -1,10 +1,10 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 12, 14, 16 and 17 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P16, P19, P22, P24, and behaviour 2 for
+Status: accepted (deliveries 1 to 14, 16 and 17 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P16, P19, P22, P23, P24, and behaviour 2 for
 every refusal the agent commands write and every error `vimma-ctl mcp` words itself; the API tools' service messages from `packages/vimma-core/src/api/` and `ApiHost` still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
-`agent-tools.ts`, `agent-tools-data.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,
+`agent-tools.ts`, `agent-tools-data.ts`, `agent-plan.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,
 `ctl/AgentAct.sys.mts`, `ctl/AgentShot.sys.mts`, `ctl/AgentConsole.sys.mts`,
 `actors/agent-page.mts`, `actors/agent-fields.mts`, `host/AgentGate.sys.mts`, `host/agent-ui.mts`, `host/agent-marks.mts`,
 `host/mcp-ops.mts`, `ctl/agent-sites.mts`, `ui/` for the tab marker and `:mcp sites`); `packages/vimma-core/src/config/` (`[mcp] sites`); `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·

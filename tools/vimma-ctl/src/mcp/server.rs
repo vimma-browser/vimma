@@ -8,7 +8,7 @@
 use super::args::{
     activate_args, api_call_args, api_find_args, api_propose_args, api_record_args,
     bookmarklet_args, console_args, elements_args, fill_args, hover_args, inspect_args, keys_args,
-    only, open_args, press_args, read_args, screenshot_args, tab_arg, wait_args,
+    only, open_args, plan_args, press_args, read_args, screenshot_args, tab_arg, wait_args,
 };
 use super::batch::Batch;
 use super::instructions::INSTRUCTIONS;
@@ -425,6 +425,7 @@ pub(super) fn check_tool(
     arguments: &BTreeMap<String, Value>,
 ) -> Option<Result<ToolCall, String>> {
     Some(match name {
+        "vimma_plan" => plan_args(arguments),
         "vimma_tabs" => only(arguments, &[]).map(|()| ToolCall::Tabs),
         "vimma_read_page" => read_args(arguments),
         "vimma_open" => open_args(arguments),

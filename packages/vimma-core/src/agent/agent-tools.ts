@@ -8,6 +8,7 @@
 // where an MCP client's program writes files with its own tools.
 
 import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.ts";
+import { PLAN_TOOL } from "./agent-plan.ts";
 import type { ToolDef as AgentToolDef } from "./agent-providers.ts";
 
 export { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST };
@@ -24,6 +25,10 @@ const RECORD_TOOL = "vimma_api_record";
  * loop already runs one turn's tool calls one after another, each through the gate.
  */
 const BATCH_TOOL = "vimma_batch";
+/*
+ * `vimma_plan` (docs/specs/agent-browser-parity.md P23) is an MCP agent's: a conversation's task
+ * and sites are the user's own messages (agent-task-sites T2), and its `Enter` is its grant.
+ */
 /** `vimma_save` (docs/specs/agent-export.md behaviours 6 to 11). */
 export const SAVE_TOOL_DEF = Object.freeze({
   name: "vimma_save",
@@ -83,7 +88,8 @@ export function agentTools({
         (vision || t.name !== "vimma_screenshot") &&
         (apis || !API_TOOLS.includes(t.name)) &&
         (record || t.name !== RECORD_TOOL) &&
-        t.name !== BATCH_TOOL,
+        t.name !== BATCH_TOOL &&
+        t.name !== PLAN_TOOL,
     ),
     SAVE_TOOL_DEF,
   ].map((t) => ({

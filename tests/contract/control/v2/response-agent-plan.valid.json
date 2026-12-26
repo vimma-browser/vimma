@@ -1,0 +1,14 @@
+{
+  "description": "The plan's sites as the user allowed them, and whether a grant is in force",
+  "kind": "response",
+  "command": "agent-plan",
+  "message": {
+    "type": "response",
+    "id": 17,
+    "ok": true,
+    "result": {
+      "sites": ["shop.example", "pay.example"],
+      "granted": true
+    }
+  }
+}

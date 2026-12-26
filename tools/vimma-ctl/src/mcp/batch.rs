@@ -20,10 +20,12 @@ use std::time::Duration;
 /// user, `vimma_bookmarklet` runs the user's own code, `vimma_api_propose` and
 /// `vimma_api_record` ask the user to change their own setup, so each is a decision the agent
 /// makes after reading what came before; a batch in a batch would multiply the step limit.
+/// `vimma_plan` asks the user every time and comes before the task's steps (P23).
 /// `vimma_api_call` with `calls` (up to 20 writes under one question, agent-apis behaviour 38) is
 /// one step: its writes are asked and limited as that call's are alone.
-pub(super) const NOT_IN_A_BATCH: [&str; 5] = [
+pub(super) const NOT_IN_A_BATCH: [&str; 6] = [
     "vimma_batch",
+    "vimma_plan",
     "vimma_show",
     "vimma_bookmarklet",
     "vimma_api_propose",

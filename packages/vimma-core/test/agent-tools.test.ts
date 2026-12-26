@@ -103,7 +103,9 @@ describe("agent tools", () => {
       agentTools({ vision, apis: true, record: true }).map((t) => t.name);
     // vimma_save is the built-in agent's own (docs/specs/agent-export.md decision 13).
     expect(names(true)).toEqual([
-      ...fixture.tools.map((t: any) => t.name).filter((n: string) => n !== "vimma_batch"),
+      ...fixture.tools
+        .map((t: any) => t.name)
+        .filter((n: string) => n !== "vimma_batch" && n !== "vimma_plan"),
       "vimma_save",
     ]);
     expect(names(true)).toContain("vimma_screenshot");
@@ -139,6 +141,15 @@ describe("agent tools", () => {
     expect(fixture.tools.map((t: any) => t.name)).toContain("vimma_batch");
     for (const opts of [{ vision: true, apis: true, record: true }, { vision: false }]) {
       expect(agentTools(opts).map((t) => t.name)).not.toContain("vimma_batch");
+    }
+  });
+
+  // docs/specs/agent-browser-parity.md P23: a conversation's task and sites are the user's own
+  // messages, and its Enter is its grant, so a plan is an MCP agent's alone.
+  test("vimma_plan is offered to MCP agents only", () => {
+    expect(fixture.tools.map((t: any) => t.name)).toContain("vimma_plan");
+    for (const opts of [{ vision: true, apis: true, record: true }, { vision: false }]) {
+      expect(agentTools(opts).map((t) => t.name)).not.toContain("vimma_plan");
     }
   });
 

@@ -25,14 +25,18 @@ describe("tool calls as agent commands", () => {
   test("every agent tool has its command, and nothing else does", () => {
     // vimma_save is the built-in agent's own tool, in no MCP list (agent-export decision 13);
     // vimma_batch is vimma-ctl's own, which sends its steps as these commands
-    // (agent-browser-parity P10).
+    // (agent-browser-parity P10); vimma_plan is an MCP agent's alone, since a conversation's
+    // task and sites are its user's messages (P23).
     expect(Object.keys(TOOL_COMMANDS).sort()).toEqual(
       [
-        ...AGENT_TOOL_LIST.map((t) => t.name).filter((n) => n !== "vimma_batch"),
+        ...AGENT_TOOL_LIST.map((t) => t.name).filter(
+          (n) => n !== "vimma_batch" && n !== "vimma_plan",
+        ),
         "vimma_save",
       ].sort(),
     );
     expect(toolCommand("vimma_batch", { steps: [] })).toBeNull();
+    expect(toolCommand("vimma_plan", { task: "x", sites: ["shop.example"] })).toBeNull();
     expect(toolCommand("vimma_read_page", { tab: "3", format: "text" })).toEqual({
       command: "agent-read",
       args: { tab: "3", format: "text" },

@@ -5,8 +5,8 @@
 // The sites a task starts with, on the host side (docs/specs/agent-task-sites.md; security.md
 // M95): those the user named in a conversation or gave it a tab of, the services of `apis/`, the
 // default search engine and the hosts of config.toml's `[mcp] sites` (agent-browser-parity P24,
-// M107), worked out here as registrable domains; the sites of the addresses
-// the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
+// M107), worked out here as registrable domains; the sites of the addresses and of the plans
+// (P23, M109) the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
 // redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
 // holds are the gate's (T5): this module never imports the gate.
 
@@ -104,15 +104,39 @@ export function isAnsweredSite(conn: ConnId, site: string) {
 }
 
 /**
+ * The sites of the plans the user answered yes on each connection (agent-browser-parity P23), for
+ * as long as it lasts, as an answered address's (T3): the question showed each of them.
+ */
+const plannedSites: Map<ConnId, Set<string>> = new Map();
+
+/** The user answered yes to a plan of `conn` that named `sites` (P23). */
+export function notePlannedSites(conn: ConnId, sites: readonly string[]) {
+  const mine = plannedSites.get(conn) ?? new Set();
+  const before = mine.size;
+  for (const site of sites) if (site) mine.add(site);
+  plannedSites.set(conn, mine);
+  if (mine.size !== before) told();
+}
+
+/** Whether a plan of `conn` the user answered yes named `site` (P23). */
+export function isPlannedSite(conn: ConnId, site: string) {
+  return !!plannedSites.get(conn)?.has(site);
+}
+
+/**
  * The sites `conn`'s task holds outside its grant, for `:mcp sites`
  * (docs/specs/agent-browser-parity.md behaviour 14), and `d` on one of their rows, handed to the
  * host below, as host/ may not import ctl/ (ADR-026 decision 4).
  */
 export const TaskSites = {
-  /** Those answered yes (T3) and those named in a conversation or given a tab of (T2). */
+  /**
+   * Those answered yes (T3), those of a plan answered yes (P23) and those named in a
+   * conversation or given a tab of (T2).
+   */
   of(conn: ConnId) {
     return {
       answered: [...(yesSites.get(conn) ?? [])],
+      planned: [...(plannedSites.get(conn) ?? [])],
       named: [...(userSites.get(conn) ?? [])],
       config: [...configSites()],
     };
@@ -134,12 +158,13 @@ export const TaskSites = {
    */
   end(conn: ConnId, site: string) {
     const answered = !!yesSites.get(conn)?.delete(site);
+    const planned = !!plannedSites.get(conn)?.delete(site);
     const named = !!userSites.get(conn)?.delete(site);
     const ended = endedSites.get(conn) ?? new Set();
     ended.add(site);
     endedSites.set(conn, ended);
-    if (answered || named) told();
-    return answered || named;
+    if (answered || planned || named) told();
+    return answered || planned || named;
   },
 };
 
@@ -149,6 +174,7 @@ McpHost.useTaskSites(TaskSites);
 export function forgetUserSites(conn: ConnId) {
   userSites.delete(conn);
   yesSites.delete(conn);
+  plannedSites.delete(conn);
   endedSites.delete(conn);
 }
 

@@ -26,6 +26,7 @@ import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agen
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
 import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
+import { MAX_PLAN_HOST, MAX_PLAN_SITES, MAX_PLAN_TASK } from "../agent/agent-plan.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
@@ -60,7 +61,8 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * text is on an agent tab's page or an element there matches a query, for at most 30 s
  * (docs/specs/agent-browser-parity.md behaviour 10). `agent-inspect` reads fixed facts about one
  * element by its label (agent-browser-parity P22). `agent-press` sends one key of a fixed set to
- * one element by its label (agent-browser-parity P16). `agent-api-find` lists the
+ * one element by its label (agent-browser-parity P16). `agent-plan` asks the user once for a task
+ * and the sites it will use (agent-browser-parity P23). `agent-api-find` lists the
  * services of `apis/`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
  * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22).
@@ -89,6 +91,7 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-hover",
   "agent-wait",
   "agent-inspect",
+  "agent-plan",
   "agent-press",
   "agent-api-find",
   "agent-api-call",
@@ -1037,6 +1040,14 @@ function checkRequest(m: Obj, errors: string[]) {
     if (!isAgentLabel(args.label)) {
       errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
     }
+  } else if (command === "agent-plan") {
+    // A task and the sites it will use, never a grant or an allowance (agent-browser-parity
+    // P23): the browser reads each site as a host name and asks every time.
+    noExtraFields(args, ["task", "sites"], errors, "args.");
+    if (!isPlanTask(args.task)) {
+      errors.push(`task must be a string of 1 to ${MAX_PLAN_TASK} characters`);
+    }
+    if (!isPlanSites(args.sites)) errors.push(PLAN_SITES_SHAPE);
   } else if (command === "agent-wait") {
     // A text, a list's query or both, never a selector or a script (agent-browser-parity
     // behaviour 10, P3, P8), and a time within the wait's bound.
@@ -1091,6 +1102,17 @@ export type StepListArgs = {
 };
 export type TabArgs = { tab: string };
 export type FillField = { label: string; value: string | boolean };
+/** A plan's task as the message carries it; the browser checks its characters (planTaskProblem). */
+const isPlanTask = (v: unknown) =>
+  typeof v === "string" && v.length > 0 && [...v].length <= MAX_PLAN_TASK;
+/** A plan's sites as the message carries them; the browser reads each (planSiteHost). */
+const isPlanSites = (v: unknown): v is string[] =>
+  Array.isArray(v) &&
+  v.length >= 1 &&
+  v.length <= MAX_PLAN_SITES &&
+  v.every((h) => typeof h === "string" && h.length > 0 && h.length <= MAX_PLAN_HOST);
+const PLAN_SITES_SHAPE = `sites must be 1 to ${MAX_PLAN_SITES} host names, each a string of 1 to ${MAX_PLAN_HOST} characters`;
+
 export type AgentArgs = {
   "agent-hello": {
     client: { name: string; version?: string };
@@ -1133,6 +1155,7 @@ export type AgentArgs = {
   };
   "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
   "agent-inspect": TabArgs & { label: string };
+  "agent-plan": { task: string; sites: string[] };
   "agent-press": TabArgs & StepListArgs & { label: string; key: PressKey; read?: boolean };
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
@@ -1315,6 +1338,13 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
       command,
       args: { name, spec, base, purpose, ...(isApiOnly(only) ? { only: [...only] } : {}) },
     };
+  }
+  if (command === "agent-plan") {
+    const { task, sites } = args;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused both
+    return isPlanTask(task) && isPlanSites(sites)
+      ? { command, args: { task: task as string, sites: [...sites] } }
+      : null;
   }
   if (command === "agent-save") {
     const { name, content } = args;
@@ -2442,6 +2472,11 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkWaitResult(result, errors);
   } else if (command === "agent-inspect") {
     checkInspectResult(result, errors);
+  } else if (command === "agent-plan") {
+    // The sites as the user allowed them and whether a grant is in force; never the task back.
+    noExtraFields(result, ["sites", "granted"], errors, "result.");
+    if (!isPlanSites(result.sites)) errors.push(`result.${PLAN_SITES_SHAPE}`);
+    if (typeof result.granted !== "boolean") errors.push("result.granted must be a boolean");
   } else if (command === "agent-api-find") {
     checkApiFindResult(result, errors);
   } else if (command === "agent-api-call") {

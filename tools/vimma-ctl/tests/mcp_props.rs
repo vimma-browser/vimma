@@ -84,6 +84,7 @@ fn scalar() -> impl Strategy<Value = Value> {
             "server/discover",
             "notifications/cancelled",
             "notifications/initialized",
+            "vimma_plan",
             "vimma_tabs",
             "vimma_read_page",
             "vimma_open",
@@ -292,7 +293,11 @@ proptest! {
                         prop_assert!(command.starts_with("agent-"));
                         prop_assert!(!matches!(
                             call.tool.name(),
-                            "vimma_show" | "vimma_bookmarklet" | "vimma_api_propose" | "vimma_api_record"
+                            "vimma_show"
+                                | "vimma_bookmarklet"
+                                | "vimma_api_propose"
+                                | "vimma_api_record"
+                                | "vimma_plan"
                         ));
                     }
                 }
