@@ -31,7 +31,9 @@ allows; after it the agent browses, clicks, fills and sends forms, opens new sit
 ordinary files and saves its own without another question, until it quits. An agent never pays:
 at a payment step Vimma refuses the step, leaves the tab open for the user and says so, instead
 of asking for each payment. The few questions that remain are for changes that outlast the task
-or cannot be undone.
+or cannot be undone. An agent also keeps its tabs in order: it starts in the tab that is already
+open in the agent workspace, holds few tabs at a time, and Vimma closes the ones it opened when
+it ends, without ever closing a tab of the user's.
 
 ## Problem
 
@@ -179,6 +181,52 @@ model assumes, so it can ask less, not more.
     plans), the first read with a token, and every write through a service. Behaviours 5 to 8
     and the removals of rows 13, 16, 17 and 23 to 26 hold in both modes.
 
+### Tabs
+
+15. **An agent starts in the tab that is already open.** `vimma_open` with no `tab` loads the
+    address into the agent workspace's idle tab when there is one, and opens no new tab beside
+    it. An idle tab is a tab of the agent workspace's own container that shows Vimma's start
+    page, Firefox's new tab page or `about:blank`, has shown no other page, is not loading, is
+    not pinned and was opened by no agent session; with several, the selected one, else the one
+    selected last. It is the tab the user sees on switching to the agent workspace. The result
+    gives its id as for a new tab and says `loaded into the agent workspace's open tab`. The
+    load takes no focus and switches no workspace. A conversation of Vimma's own agent, whose
+    tabs have a container of their own, gets the idle tab reopened in that container, as a tab
+    given to it is.
+
+16. **An agent holds few tabs.** With no idle tab, `vimma_open` with no `tab` opens a new tab in
+    the background, as today, and its result says how many tabs the session then has open
+    (`you have 3 tabs open: close those you no longer need`). A session **must not** have more
+    than `[mcp] max_tabs` tabs open that it opened (6 by default, 1 to 30): the open that would
+    pass it is refused before anything is asked, with
+    `you have 6 tabs open (1, 4, 7, 9, 12, 15): close one with vimma_close_tab, or load the address into one of them with tab`.
+    A tab a page opened from one of the session's tabs counts as the session's.
+
+17. **Vimma closes an agent's tabs when it ends.** When an MCP agent's session ends (its
+    connection closed and no reconnect claimed its grant within the two minutes of M5), and when
+    a conversation of Vimma's own agent is deleted, Vimma closes the tabs that session opened. A
+    task of a conversation that ends closes the tabs that task opened, except the one its agent
+    used last, which `gt` goes to (Open question 6). These tabs are kept:
+    - a tab handed to the user that the user has not yet visited (behaviours 5 to 8);
+    - a tab selected in a window that shows the agent workspace at that moment, since the user
+      is looking at it;
+    - the last tab of the agent workspace: it is loaded with the start page instead of closed,
+      so that it is the idle tab of the next task.
+
+    A notice says what happened: `closed 3 tabs of claude-code · kept 1 it left for you`. Ending
+    a grant (`ctrl+b shift+a`, `:mcp revoke`) closes nothing, because the session may ask again.
+
+18. **An agent never closes a tab of the user's.** `vimma_close_tab` closes only a tab the
+    calling session opened, the idle tab it started in, or a tab a page opened from one of
+    those. On any other tab of the agent workspace (one the user opened there, one the user gave,
+    another session's) it is refused before anything is asked, with
+    `this tab is not one you opened: the user closes it`. Behaviour 17 closes only the same
+    tabs. An agent still reads and acts in a tab the user opened in the agent workspace, as
+    today (M2).
+
+19. `:mcp` lists, for each connected agent, the tabs it has open, and `vimma_tabs` marks each
+    tab as `yours` or `the user's`, so that an agent knows which it may close.
+
 ## Inventory
 
 Every question that an agent's work can raise today, with the rule that makes it ask, the threat
@@ -294,6 +342,27 @@ user's own action, not an agent's.
   - On Chrome's side the downloads went to the user's own downloads folder, and nothing in a
     tool result showed a guard at the checkout: the agent stopped because its prompt said so.
   - Under this spec the seven tasks ask seven questions, one each.
+- **Tabs today.** Checked in the code at `main` c043f0fb and in the logs of the two
+  measurements.
+  - `vimma_open` with no `tab` always adds a tab (`gBrowser.addTab` in `agent-open`,
+    `src/browser/base/content/vimma/ctl/agent-page-commands.mts`), in the background. It never
+    uses a tab that is already open, so the start page that a switch to the empty agent
+    workspace opens (`workspaces/WindowWorkspaces.sys.mts`) stays beside the agent's first tab.
+  - Nothing limits how many tabs an agent has open: the only limit is 15 new tabs a minute
+    (M3). The one place that closes a tab for an agent is `agent-close` in the same file, so a
+    session that ends, by quitting or by a crash, leaves its tabs open.
+  - An MCP agent may close any tab of the agent workspace's container, one the user opened there
+    included: only a conversation of Vimma's own agent has tabs of its own (M36).
+  - Only `vimma-ctl mcp`'s instructions ask an agent to work in one tab and to close what it
+    opened. In the 21 measured runs the agent followed them every time: each run opened one new
+    tab with its first `vimma_open`, loaded every later page into it (8 further loads, 5 of
+    them in the research task) and closed it before it ended, so 21 tabs were opened, 21
+    closed and none left. The runs do not show the idle tab, because the measuring script never
+    switched to the agent workspace. On Chrome's side 2 of 7 runs left a blank tab in their tab
+    group.
+  - So what the instructions cover held when the agent followed them, and nothing held it
+    otherwise: the first tab is always an extra one, and a session that stops early, loops or
+    ignores its instructions leaves any number of tabs.
 - **Vimma's own rules.** The inventory was made from M1 to M110 of
   [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md), M35 to M80 of
   [12-agents-mcp-built-in-agent.md](../security/12-agents-mcp-built-in-agent.md) and "What a grant
@@ -430,10 +499,44 @@ user's own action, not an agent's.
     be a way around the first. Its remaining questions wait without the ask timeout, as M74
     says; a hand-off line never blocks its task.
 
-14. **No feature flag.** Deliveries 1 to 5 each change one behaviour that is complete by
-    itself, and delivery 6 adds the config key and its default together, so `main` stays
+14. **No feature flag.** Deliveries 1 to 6 each change one behaviour that is complete by
+    itself, and delivery 7 adds the config key and its default together, so `main` stays
     releasable after each, because no pull request leaves a question removed without the
     refusal that makes its removal safe: the payment refusal lands first.
+
+15. **The first open reuses the idle tab.** `vimma_open` with no `tab` loads into the agent
+    workspace's idle tab, because a user who switches to the agent workspace to watch a task
+    should see the task in the tab that is there, and a blank tab left beside every task is
+    the first unnecessary tab. Only a tab that has shown nothing but a blank or start page
+    counts, so that no page of the user's and no history is replaced, and only in the agent
+    workspace's own container, so that M2 and M24 hold unchanged. M6's "never in the
+    foreground" becomes "never takes focus and never switches the workspace", since the idle
+    tab may be the selected one of a window that shows the agent workspace. Rejected: reusing
+    any tab the agent used before in an earlier session, because its page may be one the user
+    kept open to read.
+
+16. **Tabs are counted per session, and the count is capped.** Vimma records which tabs each
+    MCP session opened, with core's `TabOwners` that Vimma's own agent already uses, and
+    refuses an open past `[mcp] max_tabs`, because instructions alone do not hold an agent that
+    loops or ignores them, and the 15 new tabs a minute of M3 still allow hundreds in an hour.
+    The refusal names the open tabs and both ways on, so the agent can continue without the
+    user. The default of 6 leaves room to compare several pages (Open question 5). Rejected:
+    closing the oldest tab to make room, because the agent may still need it and Vimma cannot
+    tell. Rejected: a question to the user at the cap, because this spec removes questions.
+
+17. **Vimma closes what a session opened when the session ends.** The tabs are closed by Vimma,
+    not left to the agent's last step, because an agent that crashes, is stopped or runs out of
+    turns never takes that step. A tab handed to the user, the tab the user is looking at and
+    the workspace's last tab are kept, so that a checkout left to pay is still there, nothing
+    disappears under the user's eyes, and the next task finds an idle tab. An MCP session ends
+    only once its two-minute reconnect window has passed, so that a suspended laptop does not
+    lose a task's tabs.
+
+18. **Only a session's own tabs are closed, by the agent or by Vimma.** `vimma_close_tab` and
+    the close at a session's end act on the tabs that session opened and on no other, because
+    the agent workspace is also where the user opens pages for agents and signs in for them,
+    and today any MCP agent can close those. Reading and acting in such a tab stays allowed,
+    since the user put it there for agents to use.
 
 ## Security and privacy
 
@@ -480,28 +583,38 @@ recognised as a delete; a total is the page's own claim. New with this spec: a p
 on a page that shows no card field and states no total runs (decision 4), which Open question 4
 weighs.
 
+**Tabs.** Reusing the idle tab, the cap and the closes give an agent nothing it lacks today,
+and take away its closing of the user's tabs. The idle tab is chosen by Vimma, in the agent
+container only, and only when it has shown no page, so no agent reaches a tab, a history entry
+or a cookie through it that M2 kept from it. Which tabs a session opened is recorded by Vimma
+from its own `addTab` and the tab's opener, never from anything the agent says.
+
 **Rule changes** in `docs/security/12-agents-mcp.md`, each made by the delivery that changes the
 behaviour. New rules take the next free numbers at that time; they are lettered here so that
 parallel work cannot collide with them.
 
-| Rule                 | Change                                                                                                                                                                                  |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M1                   | The list of what always asks becomes M13, M63, M73, the irreversible writes of M72 and M89, and a page's own download of M11. The first question's second line is required text.        |
-| M11                  | A download within 10 s of a granted step in the same tab is that agent's; any other still asks as a page's.                                                                             |
-| M13                  | The questions for a failed, partial or outdated scan become notices; the `!` questions stay.                                                                                            |
-| M19                  | Under a grant `agent-show` asks nothing and never changes the view: it raises a hand-off (new rule B). Without a grant it asks as M1 says.                                              |
-| M28, M97             | In the mode `"start"` a consequential submission and a typed send run under a grant, but for a secret (new rule C). In `"sends"` they stand as written. The payment clause moves to A.  |
-| M33                  | Replaced by new rule A: the same detection, a refusal in place of the question.                                                                                                         |
-| M37, M74             | A conversation's grant covers what an MCP agent's does; the checkpoints that wait untimed are those that remain.                                                                        |
-| M70, M71             | The first read with a token asks nothing when the start question named the service.                                                                                                     |
-| M72, M85, M86, M89   | In the mode `"start"` a write asks only when it reads as irreversible. In `"sends"` they stand as written. A write that reads as paying is refused under A in both.                     |
-| M75, M106            | A save asks nothing under a grant; names, types, sizes, rates and the folder are unchanged.                                                                                             |
-| M94                  | A recording's start asks nothing under a grant; its counts, the `n` that holds for a site and its end are unchanged.                                                                    |
-| M95, M96, M107, M109 | In the mode `"start"` the site question and the redirect guard apply to the user's own hosts only, and a plan under a grant asks nothing. In `"sends"` they stand as written.           |
-| New A                | A payment step **must** be refused for every agent, in every mode, before anything is asked, and **must** raise a hand-off; no answer, grant, allowance or config key allows it.        |
-| New B                | A hand-off **must** be drawn by Vimma outside the page, open its line only under M4, change the view only on the user's `y`, block no agent call, and lock the tab as behaviour 7 says. |
-| New C                | A send whose form holds a non-empty password, card or one-time-code field, or a file, **must** be refused for every agent and raise a hand-off.                                         |
-| New D                | `[mcp] ask` **must** be read only from `config.toml`, take only `"start"` or `"sends"`, fall back to `"sends"` on any other value, and never be set by an agent, a page or a command.   |
+| Rule                 | Change                                                                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1                   | The list of what always asks becomes M13, M63, M73, the irreversible writes of M72 and M89, and a page's own download of M11. The first question's second line is required text.                                                                  |
+| M11                  | A download within 10 s of a granted step in the same tab is that agent's; any other still asks as a page's.                                                                                                                                       |
+| M13                  | The questions for a failed, partial or outdated scan become notices; the `!` questions stay.                                                                                                                                                      |
+| M19                  | Under a grant `agent-show` asks nothing and never changes the view: it raises a hand-off (new rule B). Without a grant it asks as M1 says.                                                                                                        |
+| M28, M97             | In the mode `"start"` a consequential submission and a typed send run under a grant, but for a secret (new rule C). In `"sends"` they stand as written. The payment clause moves to A.                                                            |
+| M33                  | Replaced by new rule A: the same detection, a refusal in place of the question.                                                                                                                                                                   |
+| M37, M74             | A conversation's grant covers what an MCP agent's does; the checkpoints that wait untimed are those that remain.                                                                                                                                  |
+| M70, M71             | The first read with a token asks nothing when the start question named the service.                                                                                                                                                               |
+| M72, M85, M86, M89   | In the mode `"start"` a write asks only when it reads as irreversible. In `"sends"` they stand as written. A write that reads as paying is refused under A in both.                                                                               |
+| M75, M106            | A save asks nothing under a grant; names, types, sizes, rates and the folder are unchanged.                                                                                                                                                       |
+| M94                  | A recording's start asks nothing under a grant; its counts, the `n` that holds for a site and its end are unchanged.                                                                                                                              |
+| M95, M96, M107, M109 | In the mode `"start"` the site question and the redirect guard apply to the user's own hosts only, and a plan under a grant asks nothing. In `"sends"` they stand as written.                                                                     |
+| New A                | A payment step **must** be refused for every agent, in every mode, before anything is asked, and **must** raise a hand-off; no answer, grant, allowance or config key allows it.                                                                  |
+| New B                | A hand-off **must** be drawn by Vimma outside the page, open its line only under M4, change the view only on the user's `y`, block no agent call, and lock the tab as behaviour 7 says.                                                           |
+| New C                | A send whose form holds a non-empty password, card or one-time-code field, or a file, **must** be refused for every agent and raise a hand-off.                                                                                                   |
+| M6                   | An open with no `tab` uses the idle tab of the agent container when there is one; "never in the foreground" becomes "never takes focus and never switches the workspace".                                                                         |
+| New E                | `agent-close`, and Vimma's close at a session's end, **must** act only on a tab that session opened, the idle tab it started in, or a tab opened from one of those; never on a tab the user opened or gave, or another session's.                 |
+| New F                | A session **must not** hold more than `[mcp] max_tabs` tabs it opened; the open past it is refused before anything is asked.                                                                                                                      |
+| New G                | When a session ends, Vimma **must** close the tabs it opened, but for a tab handed to the user and not yet visited, a tab selected in a window that shows the agent workspace, and the workspace's last tab, which is loaded with the start page. |
+| New D                | `[mcp] ask` **must** be read only from `config.toml`, take only `"start"` or `"sends"`, fall back to `"sends"` on any other value, and never be set by an agent, a page or a command.                                                             |
 
 The change is security-sensitive throughout: each delivery updates `docs/security/` and is
 reviewed by a session that did not write it.
@@ -528,7 +641,11 @@ Written first and seen to fail. Vitest in `packages/vimma-core/test/`:
   `an empty password field is not`.
 - `api-allowance.test.ts`: `a write that reads as irreversible asks under a grant; another runs`;
   `a write that reads as paying is refused`.
-- `config.test.ts`: `[mcp] ask takes start and sends, and anything else is sends with a warning`.
+- `config.test.ts`: `[mcp] ask takes start and sends, and anything else is sends with a warning`;
+  `[mcp] max_tabs takes 1 to 30 and defaults to 6`.
+- `agent-owners.test.ts`: `an MCP session owns the tabs it opened and those opened from them`;
+  `the idle tab a session started in is its own`;
+  `property: no sequence of opens and closes makes a session own a tab the user opened`.
 
 Mochitests in `tests/browser/`:
 
@@ -539,6 +656,17 @@ Mochitests in `tests/browser/`:
   `test_a_form_with_a_typed_password_is_handed_over`;
   `test_show_under_a_grant_returns_at_once_and_marks_the_tab`;
   `test_the_built_in_agent_is_refused_a_payment_too`.
+- `browser_vimma_mcp_tabs.ts` (new): `test_the_first_open_loads_into_the_idle_tab_and_adds_none`;
+  `test_a_tab_that_showed_a_page_is_not_idle`;
+  `test_a_conversation_gets_the_idle_tab_in_its_own_container`;
+  `test_an_open_past_max_tabs_is_refused_and_names_the_open_tabs`;
+  `test_a_session_that_ends_has_its_tabs_closed_after_the_reconnect_window`;
+  `test_a_reconnect_within_two_minutes_keeps_the_tabs`;
+  `test_a_handed_off_tab_and_the_selected_tab_are_kept`;
+  `test_the_last_tab_is_blanked_not_closed`;
+  `test_an_agent_cannot_close_a_tab_the_user_opened`;
+  `test_the_users_tabs_survive_a_sessions_end`;
+  `test_ending_a_grant_closes_nothing`.
 - `browser_vimma_mcp_checkpoint.ts`: `test_a_form_with_text_runs_under_a_grant_in_the_mode_start`;
   `test_a_form_with_text_asks_in_the_mode_sends`;
   `test_a_typed_send_runs_under_a_grant_in_the_mode_start`;
@@ -560,7 +688,9 @@ Mochitests in `tests/browser/`:
 
 E2e in `tests/e2e/`: `agent-one-question`, a scenario on fixture pages that grants at the first
 question, searches by a form, opens a second site, downloads from a button, saves a file and
-presses a pay button, and asserts one question, one hand-off line and the `▲` tab mark, with
+presses a pay button, and asserts one question, one hand-off line and the `▲` tab mark, that the
+agent workspace never held more than one tab during the task, and that after the agent quits
+only the handed-off tab is left, with
 screenshots of the start question and the hand-off line in the Omarchy theme and a stock theme.
 
 ## Docs and changelog
@@ -570,7 +700,10 @@ screenshots of the start question and the hand-off line in the Omarchy theme and
   "Showing you a page", "What asks", "Saving to a file", "Downloads from the agent workspace",
   "An agent's plan", "Sites every task starts with" and "What Vimma protects, and what it does
   not" follow; "Features at a glance" says that an agent asks once and never pays.
-- `docs/config.md` and `defaults.toml` (generated): `[mcp] ask`.
+- `docs/guide.md`, also: "The agent's tabs", "What Vimma protects, and what it does not" and
+  "Ending an agent's access" say where an agent starts, how many tabs it may hold and what is
+  closed when it ends; `docs/limits.md` names the cap.
+- `docs/config.md` and `defaults.toml` (generated): `[mcp] ask` and `[mcp] max_tabs`.
 - `docs/security/12-agents-mcp.md` and the built-in agent's page: the rule changes above.
 - The MCP instructions (`tools/vimma-ctl/src/mcp/instructions.rs`) and the built-in agent's
   system text (`npm run gen-agent-tools`): what asks, and what to do at a hand-off.
@@ -585,15 +718,18 @@ Each is one pull request with its tests, docs and security rules, reviewed by a 
 1. **The payment refusal and the hand-off.** New rules A and B; the tab mark, the line, the
    status bar count and the lock. Both modes. It comes first, so that no later delivery removes
    a question while a payment can still be answered yes.
-2. **Secret sends are handed over.** New rule C.
-3. **`vimma_show` as a hand-off** under a grant (M19).
-4. **Saves, scan results and recordings without a question** (M13, M75, M94, M106).
-5. **Downloads after the agent's step** (M11).
-6. **`[mcp] ask` and the start question.** The key, the first question's second line and the
+2. **Tabs.** Behaviours 15 to 19, M6 and new rules E, F and G: the idle tab, the per-session
+   count and `[mcp] max_tabs`, the close at a session's end and `vimma_close_tab` on a session's
+   own tabs only. It follows delivery 1 because the close keeps a handed-off tab.
+3. **Secret sends are handed over.** New rule C.
+4. **`vimma_show` as a hand-off** under a grant (M19).
+5. **Saves, scan results and recordings without a question** (M13, M75, M94, M106).
+6. **Downloads after the agent's step** (M11).
+7. **`[mcp] ask` and the start question.** The key, the first question's second line and the
    token services in it, and in the mode `"start"`: forms, typed sends, new public sites, plans and the
    first token read without a question. The default becomes `"start"` here, with the guide's
    rewrite, the instructions and the e2e scenario.
-7. **Writes through a service** (decision 7), once Open question 2 is answered.
+8. **Writes through a service** (decision 7), once Open question 2 is answered.
 
 The last of these sets this spec to `implemented`.
 
@@ -639,5 +775,22 @@ The last of these sets this spec to `implemented`.
      one button, is not caught.
    - (c) The words alone, as today. Every `Buy`, `Order` and `Place order` button is refused,
      also where it only leads on, as the measurement found twice in seven tasks.
+
+   Recommendation: (a).
+
+5. **How many tabs may a session hold?**
+   - (a) 6 by default, set with `[mcp] max_tabs` from 1 to 30. Room to compare several pages;
+     a looping agent is stopped early.
+   - (b) 3 by default. Tighter; a comparison of four shops needs the user to raise it.
+   - (c) No cap, only the notice of the count in each result.
+
+   Recommendation: (a).
+
+6. **What does a task of Vimma's own agent close when it ends?**
+   - (a) The tabs that task opened, except the one its agent used last, tabs handed to the user
+     and the tab the user is looking at. The next task of the conversation goes on in the kept
+     tab.
+   - (b) Nothing until the conversation is deleted, as today: every page stays for a follow-up
+     task, and tabs pile up over a long conversation, up to the cap.
 
    Recommendation: (a).
