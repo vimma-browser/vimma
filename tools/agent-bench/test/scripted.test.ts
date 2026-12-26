@@ -131,7 +131,10 @@ describe("shopper", () => {
     messages.push(toolMsg("Opened x in tab 3 of"));
     next({ messages } as ScriptRequest);
     messages.push(
-      toolMsg("Error: Vimma could not do it: elements are listed only on http and https pages."),
+      toolMsg(
+        "Error: Vimma could not do it: elements are listed only on http and https pages: open " +
+          "one with vimma_open.",
+      ),
     );
     expect(next({ messages } as ScriptRequest).calls).toEqual([
       { name: "vimma_elements", args: { tab: "3" } },

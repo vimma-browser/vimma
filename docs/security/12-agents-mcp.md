@@ -4631,7 +4631,8 @@ agent` when nothing visible is left, a built-in conversation by its program with
   used, the rows or lines, the size, the folder and, for a `.csv` file without `fields`, its
   columns as the header would show keys (printable, at most 24 characters each, the rest
   counted), never a value of the reply; a no writes nothing and returns
-  `the user declined to save the reply`, a question that ends otherwise says that the read was
+  `the user declined to save the reply: call it with save_as again only if they ask you to`, a
+  question that ends otherwise says that the read was
   sent and nothing was saved, and neither returns any of the reply. The
   call's `:mcp log` row gains the file's name and size. A service's pages
   ([agent-export](../specs/agent-export.md) behaviours 19 to 24, decisions 18 and 23): the

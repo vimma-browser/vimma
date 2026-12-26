@@ -47,20 +47,28 @@ const DRAW_TIMEOUT_MS = 10000;
 
 /** Why a screenshot is refused (F18, F19, F21; keyboard-logins behaviour 15). */
 export const SHOT_REFUSALS = Object.freeze({
-  sensitive: "a payment or password field on screen has a value; Vimma does not capture it",
-  unchecked: "Vimma could not check every frame of this page for payment fields",
+  sensitive:
+    "a payment or password field on screen has a value; Vimma does not capture it: call " +
+    "vimma_read_page to read the page instead",
+  unchecked:
+    "not every frame of this page could be checked for payment fields: call vimma_read_page to " +
+    "read the page instead",
   extensionFrame:
     "an extension has a frame of its own on this page, such as a password manager's menu; " +
-    "Vimma takes no screenshot of the page while it is there",
-  notWeb: "screenshots are taken only of http and https pages",
-  scrolled: "the page scrolled while the screenshot was taken; try again",
-  acting: "the agent is acting on this tab; try again when that call is done",
+    "Vimma takes no screenshot of the page while it is there: ask the user to close it, then " +
+    "try again",
+  notWeb: "screenshots are taken only of http and https pages: open one with vimma_open",
+  scrolled: "the page scrolled while the screenshot was taken: try again",
+  acting: "the agent is acting on this tab: try again when that call is done",
   unpainted: "the tab is not painted in the background: call vimma_show first",
-  tooLarge: "the screenshot is too large",
+  tooLarge:
+    "the screenshot is too large: call vimma_screenshot with label for one element of the page",
   // agent-browser-parity P19: a saved PNG over SCREENSHOT_SAVE_MAX_BYTES.
   fileTooLarge:
     "the PNG file would be over 16 MiB: call vimma_screenshot with label for one element of the page",
-  failed: "Vimma could not take a screenshot of this page",
+  failed:
+    "this page's screenshot could not be taken: try again in a moment, or read the page with " +
+    "vimma_read_page",
 });
 
 /**

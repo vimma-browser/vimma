@@ -404,6 +404,13 @@ function offscreenNote(value: unknown, filtered: Filter) {
 const quoted = (s: string) => JSON.stringify(s);
 
 /**
+ * The start of every refusal that is not a denial, in vimma-ctl's words (mcp/render.rs,
+ * `COULD_NOT`; agent-browser-parity behaviour 2): the cause follows, then a colon and the next
+ * step.
+ */
+export const COULD_NOT = "Vimma could not do it: ";
+
+/**
  * The model's view of a command's result (mcp/render.rs, `success`); a result Vimma should never send
  * becomes the protocol failure mcp/render.rs reports.
  * @param name  the tool @param args  as the model sent them
@@ -427,7 +434,10 @@ export function toolResult(
     return failed ? { content: [item(failed), ...content], isError: true } : { content };
   } catch (e) {
     if (!(e instanceof Broken)) throw e;
-    return toolError(`Vimma's answer broke the control protocol: ${e.message}.`);
+    return toolError(
+      `${COULD_NOT}Vimma's answer broke the control protocol (${e.message}): tell the user, ` +
+        "since Vimma and vimma-ctl may be of different releases.",
+    );
   }
 }
 
@@ -1194,7 +1204,7 @@ function queryIntro(tab: string, dropped: number, none: boolean) {
 /** The start of a step's result whose page did not load (issue #643). */
 export const LOAD_FAILED = "The page did not load in tab ";
 /** The start of a refusal of a page that did not load, as `vimma_elements` meets it. */
-const LOAD_FAILED_REFUSAL = `Vimma could not do it: ${NOT_LOADED}`;
+const LOAD_FAILED_REFUSAL = `${COULD_NOT}${NOT_LOADED}`;
 
 /**
  * Why a step's page did not load, as the error result's first line (mcp/render.rs, `load_failed`), or
@@ -1844,9 +1854,51 @@ function afterStep(
   ];
 }
 
-/** The start of a refusal of the call's arguments, and the user's no, in vimma-ctl's words. */
-export const REFUSED_ARGS = "Vimma refused the arguments: ";
+/**
+ * The verbs a next step starts with (agent-browser-parity behaviour 2), as vimma-ctl's
+ * `NEXT_STEPS` (mcp/render.rs), which a cargo test keeps equal to this list.
+ */
+export const NEXT_STEPS = [
+  "ask",
+  "call",
+  "check",
+  "close",
+  "correct",
+  "do",
+  "fill",
+  "follow",
+  "give",
+  "leave",
+  "list",
+  "load",
+  "name",
+  "open",
+  "pass",
+  "run",
+  "save",
+  "scroll",
+  "set",
+  "start",
+  "stop",
+  "tell",
+  "try",
+  "update",
+  "use",
+  "wait",
+  "work",
+];
 
+/** The start of a refusal of the call's arguments (mcp/render.rs, `refused_args`). */
+const REFUSED_ARGS = `${COULD_NOT}the arguments were refused (`;
+
+/**
+ * A refusal of a call's arguments: `why` in brackets, so that its own colons stay inside the
+ * cause, then the next step that names the tool.
+ */
+const refusedArgs = (why: string, tool = "the tool") =>
+  `${REFUSED_ARGS}${why.endsWith(".") ? why.slice(0, -1) : why}): correct them and call ${tool} again.`;
+
+/** The user's no, in vimma-ctl's words. */
 export const USER_DENIED = "The user denied this request in Vimma.";
 
 /**
@@ -1959,10 +2011,19 @@ export function failureText(failure: Failure, tool?: string) {
   }
   switch (failure.code) {
     case "invalid-args":
-      return `${REFUSED_ARGS}${sentence(failure.message)}`;
+      return refusedArgs(failure.message, tool);
     case "failed":
-      return `Vimma could not do it: ${sentence(failure.message)}`;
+      return `${COULD_NOT}${sentence(failure.message)}`;
+    case "unknown-command":
+      return (
+        `${COULD_NOT}this Vimma does not know the command (${failure.message}): update Vimma ` +
+        "to match this vimma-ctl."
+      );
     default:
-      return `Vimma answered with an error: ${failure.code}: ${sentence(failure.message)}`;
+      return (
+        `${COULD_NOT}Vimma answered with an error (${failure.code}: ` +
+        `${failure.message.endsWith(".") ? failure.message.slice(0, -1) : failure.message}): ` +
+        "tell the user what it said."
+      );
   }
 }

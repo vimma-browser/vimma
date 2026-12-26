@@ -3510,9 +3510,16 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 denied.` Codex CLI gives up on a tool call
   after 300 s by default in 0.172.0 and 60 s in older versions (`tool_timeout_sec`): raise it if
   you raise `ask_timeout`.
-- **When it cannot reach Vimma**, the call says what to do: `Vimma is not running…`,
-  `MCP is off in Vimma: run :mcp on…`, or `This Vimma is too old for MCP…`. `initialize` and the
-  tool list work without Vimma, so the tool shows the server as connected either way.
+- **When it cannot reach Vimma**, the call says what to do:
+  `Vimma could not do it: Vimma is not running…`,
+  `Vimma could not do it: MCP is off in Vimma: run :mcp on…`, or
+  `Vimma could not do it: this Vimma is too old for MCP…`. `initialize` and the tool list work
+  without Vimma, so the tool shows the server as connected either way.
+- **Every refusal has one form.** What went wrong, a colon, and what to do next, such as
+  `Vimma could not do it: label "sd" is gone (the page removed it): call vimma_elements again.`
+  A refusal of the arguments names the tool to call again:
+  `Vimma could not do it: the arguments were refused (url must be a string): correct them and call vimma_open again.`
+  A denial keeps its own words, so the agent can tell your no from a failure.
 - **One connection per agent session.** It opens at the agent's first call and stays while the
   session runs; `◇ agent` in the status bar shows it. Grants belong to it: when the session ends
   (or Vimma restarts), they end, and the next session asks again.

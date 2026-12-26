@@ -46,7 +46,9 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const SHOT = `${DIR}file_vimma_agent_shot.html`;
-const SENSITIVE = "a payment or password field on screen has a value; Vimma does not capture it";
+const SENSITIVE =
+  "a payment or password field on screen has a value; Vimma does not capture it: call " +
+  "vimma_read_page to read the page instead";
 /** The margin around the box, in the page's CSS pixels (AGENT_SCREENSHOT_CROP). */
 const MARGIN = 16;
 

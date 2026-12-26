@@ -11,6 +11,16 @@ import {
   parseFillTarget,
 } from "../src/agent/agent-act.ts";
 import { wrapUntrusted } from "../src/agent/agent.ts";
+import {
+  NEXT_STEPS,
+  failureResult,
+  failureText,
+  isFinalRefusal,
+  toolResult,
+} from "../src/agent/agent-results.ts";
+
+const texts = (r: { content: { type: string; text?: string }[] }) =>
+  r.content.map((c) => c.text ?? "");
 
 const ok = { crossSite: false };
 const button = { alive: true, kind: "button", text: "Add to list" };
@@ -164,5 +174,84 @@ describe("a select's refusal lists its options (behaviour 5)", () => {
     ]) {
       expect(parseFillTarget(bad), JSON.stringify(bad).slice(0, 80)).toBe(null);
     }
+  });
+});
+
+describe("one refusal form for every failure the built-in agent words (behaviour 2)", () => {
+  /** `Vimma could not do it: <cause>: <next step>.`, the next step after the last colon. */
+  const WORDED = /^Vimma could not do it: .+: (call|correct|tell|update|try|work) [^:]+\.$/;
+
+  test("Vimma's refusals of the arguments, its other codes and a broken result", () => {
+    const refused = (code: string, message: string) =>
+      failureText({ kind: "refused", code, message }, "vimma_open");
+    expect(refused("invalid-args", "url scheme must be http or https")).toBe(
+      "Vimma could not do it: the arguments were refused (url scheme must be http or https): " +
+        "correct them and call vimma_open again.",
+    );
+    expect(refused("invalid-args", "such as user.login.")).toMatch(WORDED);
+    expect(refused("failed", "that element is gone: call vimma_elements again")).toMatch(WORDED);
+    expect(refused("bad-request", "agent-hello was already sent")).toBe(
+      "Vimma could not do it: Vimma answered with an error (bad-request: agent-hello was " +
+        "already sent): tell the user what it said.",
+    );
+    expect(failureText({ kind: "refused", code: "invalid-args", message: "x" })).toMatch(
+      /: correct them and call the tool again\.$/,
+    );
+    const broken = toolResult("vimma_tabs", {}, null);
+    expect(broken.isError).toBe(true);
+    expect(texts(broken)[0]).toMatch(WORDED);
+  });
+
+  test("a refusal of the arguments stays final, so the same call is not repeated", () => {
+    const r = failureResult({ kind: "refused", code: "invalid-args", message: "bad tab" }, "x");
+    expect(isFinalRefusal(r)).toBe(true);
+    const failed = failureResult({ kind: "refused", code: "failed", message: "a: call b" }, "x");
+    expect(isFinalRefusal(failed)).toBe(false);
+  });
+
+  test("the user's no keeps its words, and no denial reads as a failure", () => {
+    expect(failureText({ kind: "denied", reason: "user" })).toBe(
+      "The user denied this request in Vimma.",
+    );
+    for (const reason of [
+      "user",
+      "timeout",
+      "busy",
+      "muted",
+      "ignored",
+      "changed",
+      "cancelled",
+      "in-use",
+      "x",
+    ]) {
+      expect(failureText({ kind: "denied", reason, waitedS: 50 })).not.toMatch(
+        /^Vimma could not do it: /,
+      );
+      expect(failureText({ kind: "denied", reason }, "vimma_api_call")).not.toMatch(
+        /^Vimma could not do it: /,
+      );
+    }
+  });
+
+  test("an older Vimma's unknown command says to update it, as vimma-ctl does", () => {
+    expect(
+      failureText({ kind: "refused", code: "unknown-command", message: "unknown command agent-x" }),
+    ).toBe(
+      "Vimma could not do it: this Vimma does not know the command (unknown command agent-x): " +
+        "update Vimma to match this vimma-ctl.",
+    );
+  });
+
+  test("a message of Vimma's is passed on as it is, so its own words carry the next step", () => {
+    // Vimma's refusals each end in their next step (tools/test/agent-refusal-form.test.ts);
+    // the built-in agent adds none of its own.
+    expect(failureText({ kind: "refused", code: "failed", message: "no such tab" })).toBe(
+      "Vimma could not do it: no such tab.",
+    );
+  });
+
+  test("the next step's verbs are vimma-ctl's (render.rs, NEXT_STEPS)", () => {
+    expect(NEXT_STEPS).toContain("call");
+    expect(NEXT_STEPS).toContain("scroll");
   });
 });

@@ -436,7 +436,12 @@ describe("the loop", () => {
     const r = runner({
       vimma_open: () => ({
         isError: true,
-        content: [{ type: "text", text: "Vimma refused the arguments: url is not a valid URL." }],
+        content: [
+          {
+            type: "text",
+            text: "Vimma could not do it: the arguments were refused (url is not a valid URL): correct them and call vimma_open again.",
+          },
+        ],
       }),
     });
     const res = await start({ fetch: s.fetch, runTool: r.runTool }).done;
@@ -571,7 +576,12 @@ describe("the loop", () => {
     const r = runner({
       vimma_open: () => ({
         isError: true,
-        content: [{ type: "text", text: "Vimma refused the arguments: url is not a valid URL." }],
+        content: [
+          {
+            type: "text",
+            text: "Vimma could not do it: the arguments were refused (url is not a valid URL): correct them and call vimma_open again.",
+          },
+        ],
       }),
     });
     const res = await start({ fetch: s.fetch, runTool: r.runTool }).done;

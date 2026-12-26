@@ -78,7 +78,8 @@ const NEXT = `${RACE}?next`;
 const NO_BFCACHE = "browser.sessionhistory.max_total_viewers";
 /** What the child tells the test about the message it held (see `holdInChild`). */
 const PROBE = "VimmaTest:RaceProbe";
-const SKIPPED = "the element changed as it was clicked; nothing was clicked";
+const SKIPPED =
+  "the element changed as it was clicked; nothing was clicked: call vimma_elements again";
 
 const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>

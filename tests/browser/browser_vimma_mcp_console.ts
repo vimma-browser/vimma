@@ -297,7 +297,10 @@ add_task(async function test_console_only_of_agent_tabs_and_web_pages() {
   const x = await c.call("agent-console", { tab: idOf(about) });
   Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   Assert.equal(x.error?.code, "failed", "an about: page is refused");
-  Assert.equal(x.error?.message, "console output is read only of http and https pages");
+  Assert.equal(
+    x.error?.message,
+    "console output is read only of http and https pages: open one with vimma_open",
+  );
   BrowserTestUtils.removeTab(about);
   c.close();
   await mcp(false);

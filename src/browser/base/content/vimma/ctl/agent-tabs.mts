@@ -149,7 +149,11 @@ function containerOf(conn: ConnId, shared: number, create: boolean = false): num
   if (!isBuiltinConn(conn)) return shared;
   const uid = storedIds.get(conn);
   if (!uid) {
-    if (create) throw new AgentError("failed", "this conversation has no container");
+    if (create)
+      throw new AgentError(
+        "failed",
+        "this conversation has no container: tell the user, and stop here",
+      );
     return NO_CONTAINER;
   }
   const known = WorkspaceStore.conversationContainer(uid);
@@ -159,7 +163,10 @@ function containerOf(conn: ConnId, shared: number, create: boolean = false): num
     return WorkspaceStore.createConversationContainer(uid);
   } catch (e) {
     console.error("vimma agent: a conversation's container could not be made", e);
-    throw new AgentError("failed", "this conversation's container could not be made");
+    throw new AgentError(
+      "failed",
+      "this conversation's container could not be made: tell the user, and stop here",
+    );
   }
 }
 
@@ -174,7 +181,11 @@ export function agentWorkspace(
 ): AgentWorkspace {
   const w = WorkspaceStore.agent;
   if (!w || w.userContextId === null || w.userContextId === undefined) {
-    throw new AgentError("failed", "there is no agent workspace in Vimma (containers off?)");
+    throw new AgentError(
+      "failed",
+      "there is no agent workspace in Vimma (containers off?): ask the user to turn " +
+        "containers on, then try again",
+    );
   }
   return { id: w.id, name: w.name, userContextId: containerOf(conn, w.userContextId, create) };
 }

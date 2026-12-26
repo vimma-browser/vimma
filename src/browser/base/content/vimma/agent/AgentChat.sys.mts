@@ -605,7 +605,11 @@ async function runTool(
 ) {
   const mapped = toolCommand(name, args);
   if (!mapped) {
-    return failureResult({ kind: "refused", code: "invalid-args", message: `no tool ${name}` });
+    return failureResult({
+      kind: "refused",
+      code: "failed",
+      message: `there is no tool ${name}: call one of the tools listed`,
+    });
   }
   const rid = nextRid++;
   // The checks a socket request gets (control protocol 2), before anything is asked.
@@ -615,7 +619,7 @@ async function runTool(
   );
   if (!check.valid) {
     const message = check.errors.map((e) => e.replace(/^args\./, "")).join("; ");
-    return failureResult({ kind: "refused", code: "invalid-args", message });
+    return failureResult({ kind: "refused", code: "invalid-args", message }, name);
   }
   let failure = await runOnce(c, name, args, mapped, rid, signal);
   if ("content" in failure) return failure;

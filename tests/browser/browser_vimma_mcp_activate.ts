@@ -380,7 +380,7 @@ addTidyTask(async function test_activate_never_follows_a_link_moved_elsewhere_or
   r = await activate(c, tab, by["Swap link"]);
   Assert.equal(
     r.error?.message,
-    "the element changed as it was clicked; nothing was clicked",
+    "the element changed as it was clicked; nothing was clicked: call vimma_elements again",
     "the click does not follow a link moved after the question",
   );
   Assert.equal(tab.linkedBrowser.currentURI.spec, CLICK, "nothing loaded");

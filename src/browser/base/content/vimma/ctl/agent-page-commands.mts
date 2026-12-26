@@ -55,7 +55,7 @@ import { actingName, fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { MAX_LINE_LENGTH, MAX_READ_CHARS } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
 import { PAGE_PARTS, readPart } from "../core/page-parts.mjs";
-import { AGENTS_OFF, bookmarkletDecision } from "../core/bookmarks.mjs";
+import { AGENTS_OFF, AGENT_NOT_BOOKMARKLET, bookmarkletDecision } from "../core/bookmarks.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
@@ -204,7 +204,10 @@ async function saveScreenshot(
       );
     }
     if (e instanceof AgentError && e.code === "denied") {
-      throw new AgentError("failed", `the screenshot was not saved: ${e.message}`);
+      throw new AgentError(
+        "failed",
+        `the screenshot was not saved (${e.message}): ask the user before you save it again`,
+      );
     }
     throw e;
   }
@@ -222,7 +225,10 @@ async function saveScreenshot(
     if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
     AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
     AgentGate.notify(`deleted "${shownName}": ${e.message}`);
-    throw new AgentError("failed", `the screenshot was not saved: ${e.message}`);
+    throw new AgentError(
+      "failed",
+      `the screenshot was not saved (${e.message}): ask the user before you save it again`,
+    );
   }
   AgentGate.notify(
     downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
@@ -447,7 +453,11 @@ async function pageElements(
   } catch (e) {
     // Fixed text: an error's message could carry the page's words past the untrusted header.
     console.error("vimma agent-elements:", e);
-    listed = { refused: "Vimma could not list this page's elements" };
+    listed = {
+      refused:
+        "this page's elements could not be listed: try again in a moment, or read the page " +
+        "with vimma_read_page",
+    };
   }
   if ("refused" in listed) return listed;
   still();
@@ -511,7 +521,10 @@ async function stepList(
       sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn);
     if (!still) {
       AgentGate.note(conn, tool, what, "stopped", "changed");
-      throw new AgentError("failed", "the tab left the agent workspace before its page was listed");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace before its page was listed: list the tabs again with vimma_tabs",
+      );
     }
     return {
       url: pageUrl(tabUrl(tab)),
@@ -580,7 +593,10 @@ async function stepRead(
   const still = () => {
     if (!(sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn))) {
       AgentGate.note(conn, tool, what, "stopped", "changed");
-      throw new AgentError("failed", "the tab left the agent workspace before its page was read");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace before its page was read: list the tabs again with vimma_tabs",
+      );
     }
   };
   const isReady = await ready();
@@ -666,7 +682,11 @@ async function loadedPage(win: Win, tab: Tab, url: string, userContextId: number
     Date.now() + LOAD_TIMEOUT_MS,
   );
   const wg = browser.browsingContext?.currentWindowGlobal;
-  if (!ready || !wg) throw new AgentError("failed", "the page did not load in time");
+  if (!ready || !wg)
+    throw new AgentError(
+      "failed",
+      "the page did not load in time: wait for it with vimma_wait, then try again",
+    );
   return wg;
 }
 
@@ -720,7 +740,11 @@ const COMMANDS = {
     try {
       extractor = wg.getActor("PageExtractor");
     } catch {
-      throw new AgentError("failed", "Vimma cannot read this page (an error page or a viewer)");
+      throw new AgentError(
+        "failed",
+        "this page cannot be read, as it is an error page or a viewer: load another page with " +
+          "vimma_open, or tell the user",
+      );
     }
     const options = {
       removeBoilerplate: true,
@@ -744,7 +768,11 @@ const COMMANDS = {
     // The page's process's answer (PageExtractorChild), checked as any.
     const read = fieldOf(result, "text");
     if (typeof read !== "string") {
-      throw new AgentError("failed", "Vimma could not read text from this page");
+      throw new AgentError(
+        "failed",
+        "no text could be read from this page: call vimma_screenshot to see it, or " +
+          "vimma_elements to list its controls",
+      );
     }
     // The extractor resolves each link against the page's URL, user name and password included;
     // a link to the page itself it leaves on a null principal's URL, given the page's here.
@@ -822,7 +850,11 @@ const COMMANDS = {
       } else if (text.length) {
         text = cut(text, Math.floor([...text].length * 0.9)).text;
       } else {
-        throw new AgentError("failed", "the page's reply does not fit the protocol's line");
+        throw new AgentError(
+          "failed",
+          "the page's text does not fit in one reply: pass a smaller max_chars, or read a " +
+            "part with section, find or offset",
+        );
       }
     }
     return reply();
@@ -938,7 +970,7 @@ const COMMANDS = {
         if (stopped) {
           throw new AgentError(
             "failed",
-            `Vimma stopped a redirect to ${wf(stopped)}, a site this task has not used; ` +
+            `Vimma stopped a redirect to ${wf(stopped)}, a site this task has not used: ` +
               "open that address with vimma_open to ask the user",
           );
         }
@@ -987,7 +1019,12 @@ const COMMANDS = {
       lazy.BrowserWindowTracker.getTopWindow({ private: false, allowPopups: false }) ??
       normalWindows()[0];
     const ww = win && WindowWorkspaces.get(win);
-    if (!win || !ww?.model) throw new AgentError("failed", "no normal browser window to open in");
+    if (!win || !ww?.model)
+      throw new AgentError(
+        "failed",
+        "there is no normal browser window to open in: ask the user to open a Vimma window, " +
+          "then try again",
+      );
     const watch = watchLoads(win, uri);
     let tab: Tab;
     let release: () => void;
@@ -1246,7 +1283,10 @@ const COMMANDS = {
     const bookmark = named.length === 1 ? named[0] : undefined;
     if (!bookmark) throw refuse("failed", new AgentError("failed", NOT_ONE_BOOKMARKLET));
     if (!bookmarkletPage(asked.tab.linkedBrowser)) {
-      throw refuse("failed", new AgentError("failed", "bookmarklets run only on web pages"));
+      throw refuse(
+        "failed",
+        new AgentError("failed", "bookmarklets run only on web pages: open one with vimma_open"),
+      );
     }
     if (inUse(asked.tab.linkedBrowser)) throw refuse("in-use", denied("in-use"));
     const what = { ...base, bookmarklet: bookmark.path };
@@ -1274,7 +1314,7 @@ const COMMANDS = {
       where: "current",
     });
     if (decided.kind !== "run") {
-      const text = decided.kind === "refuse" ? decided.text : "only a bookmarklet can be run";
+      const text = decided.kind === "refuse" ? decided.text : AGENT_NOT_BOOKMARKLET;
       throw refuse("failed", new AgentError("failed", text), what);
     }
     const refused = runBookmarklet(browser, stored.url, { popups: false });
@@ -1354,7 +1394,10 @@ const COMMANDS = {
     // Only a web page is captured (F18): refused before anything is asked or counted, and
     // AgentShot checks the page's principal again around the drawing.
     if (!/^https?:/i.test(what.url)) {
-      throw new AgentError("failed", "screenshots are taken only of http and https pages");
+      throw new AgentError(
+        "failed",
+        "screenshots are taken only of http and https pages: open one with vimma_open",
+      );
     }
     // Counted when asked, before the question, so a refused screenshot cannot loop (F21).
     if (!shotCalls.take(conn, Date.now())) {
@@ -1408,7 +1451,11 @@ const COMMANDS = {
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-screenshot:", e);
-      shot = { refused: "Vimma could not take a screenshot of this page" };
+      shot = {
+        refused:
+          "this page's screenshot could not be taken: try again in a moment, or read the " +
+          "page with vimma_read_page",
+      };
     }
     if ("refused" in shot) {
       AgentGate.note(conn, "vimma_screenshot", what, "failed");
@@ -1468,7 +1515,10 @@ const COMMANDS = {
     // Only a web page's (as F2): a privileged about: page, the start page or a local file moved
     // into the agent workspace is not the agent's to read. Refused before anything is asked.
     if (!/^https?:/i.test(what.url)) {
-      throw new AgentError("failed", "console output is read only of http and https pages");
+      throw new AgentError(
+        "failed",
+        "console output is read only of http and https pages: open one with vimma_open",
+      );
     }
     // Counted when asked, before the question, so a refused read cannot loop (F26).
     if (!consoleCalls.take(conn, Date.now())) {
@@ -1498,7 +1548,7 @@ const COMMANDS = {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-console:", e);
       AgentGate.note(conn, "vimma_console", what, "failed");
-      throw new AgentError("failed", "Vimma could not read this page's errors");
+      throw new AgentError("failed", "this page's errors could not be read: try again in a moment");
     }
     still();
     return {
@@ -1739,7 +1789,7 @@ const COMMANDS = {
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-activate:", e);
-      checked = { refused: "Vimma could not check this element" };
+      checked = { refused: "this element could not be checked: call vimma_elements again" };
     }
     if ("refused" in checked) {
       throw refuse("failed", new AgentError("failed", checked.refused));
@@ -1892,7 +1942,10 @@ const COMMANDS = {
     if (!now || now.id !== agent.id || win.closed || !isAgentTab(win, tab, agent, conn)) {
       // The tab left the agent workspace while the click's page loaded: nothing of it is said.
       AgentGate.note(conn, "vimma_activate", what, "stopped", "changed");
-      throw new AgentError("failed", "the tab left the agent workspace after the click");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace after the click: list the tabs again with vimma_tabs",
+      );
     }
     if (result.blocked) {
       // M23, M28: a submission Vimma stopped is a row of its own, naming where it would have gone.
@@ -2120,7 +2173,10 @@ const COMMANDS = {
     const now = WorkspaceStore.agent;
     if (!now || now.id !== agent.id || win.closed || !isAgentTab(win, tab, agent, conn)) {
       AgentGate.note(conn, tool, what, "stopped", "changed");
-      throw new AgentError("failed", "the tab left the agent workspace after the key");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace after the key: list the tabs again with vimma_tabs",
+      );
     }
     if (result.blocked) {
       const stopped = { ...what, detail: `${what.detail} · stopped a form to ${result.blocked}` };
@@ -2210,7 +2266,7 @@ const COMMANDS = {
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-hover:", e);
-      checked = { refused: "Vimma could not check this element" };
+      checked = { refused: "this element could not be checked: call vimma_elements again" };
     }
     if ("refused" in checked) throw refuse("failed", new AgentError("failed", checked.refused));
     // A hover's handlers may load a page, which takes the load rate (F11).
@@ -2234,7 +2290,7 @@ const COMMANDS = {
     if (!call.stillWanted()) {
       throw refuse(
         "stopped",
-        new AgentError("failed", "the hover was released before it ran"),
+        new AgentError("failed", "the hover was released before it ran: call vimma_hover again"),
         what,
       );
     }
@@ -2273,7 +2329,10 @@ const COMMANDS = {
     if (!now || now.id !== agent.id || win.closed || !isAgentTab(win, tab, agent, conn)) {
       HoverOps.agentRelease(tab.linkedBrowser, conn);
       AgentGate.note(conn, "vimma_hover", what, "stopped", "changed");
-      throw new AgentError("failed", "the tab left the agent workspace after the hover");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace after the hover: list the tabs again with vimma_tabs",
+      );
     }
     if (result.blocked) {
       const stopped = { ...what, detail: `${what.detail} · stopped a form to ${result.blocked}` };
@@ -2362,7 +2421,7 @@ const COMMANDS = {
       } catch (e) {
         // Fixed text: an error's message could carry the page's words past the untrusted header.
         console.error("vimma agent-fill:", e);
-        checked = { refused: "Vimma could not check this field" };
+        checked = { refused: "this field could not be checked: call vimma_elements again" };
       }
       if ("refused" in checked) throw refuse("failed", new AgentError("failed", checked.refused));
       steps.push({ label, target: found.target, value, name: checked.name, field: checked.field });
@@ -2380,38 +2439,67 @@ const COMMANDS = {
         checked = await AgentAct.clickable(browser, found.target, submitArg);
       } catch (e) {
         console.error("vimma agent-fill:", e);
-        checked = { refused: "Vimma could not check this element" };
+        checked = { refused: "this element could not be checked: call vimma_elements again" };
       }
       if ("refused" in checked) throw refuse("failed", new AgentError("failed", checked.refused));
       if (!checked.element.submit) {
-        const message = `label "${submitArg}" is not a submit button: submit takes a submit button's label, or true`;
-        throw refuse("failed", new AgentError("failed", message));
+        throw refuse(
+          "failed",
+          new AgentError(
+            "failed",
+            `label "${submitArg}" is not a submit button: pass a submit button's label as ` +
+              "submit, or true",
+          ),
+        );
       }
       // The question names the button's form: it must be the one whose fields are filled.
       const key = found.target.form?.key;
       if (!key || steps.some((s) => s.target.form?.key !== key)) {
-        const message = `label "${submitArg}" submits another form: submit takes a submit button of the same form as the fields`;
-        throw refuse("failed", new AgentError("failed", message));
+        throw refuse(
+          "failed",
+          new AgentError(
+            "failed",
+            `label "${submitArg}" submits another form: pass as submit a button of the same ` +
+              "form as the fields",
+          ),
+        );
       }
       submitting = { by: "click", target: found.target, submit: checked.element.submit };
     } else if (submitArg === true) {
       const first = steps[0];
       const key = first?.target.form?.key;
       if (!first || !key || steps.some((s) => s.target.form?.key !== key)) {
-        const message = "submit: true sends one form: every field must be in one form";
-        throw refuse("failed", new AgentError("failed", message));
+        throw refuse(
+          "failed",
+          new AgentError(
+            "failed",
+            "submit: true sends one form, and these fields are not all in one: fill one form's " +
+              "fields at a time",
+          ),
+        );
       }
       const own = first.field.submit;
       if (!own) {
-        const message =
-          "that form cannot be sent from here (its default button is disabled, or it only closes a dialog)";
-        throw refuse("failed", new AgentError("failed", message));
+        throw refuse(
+          "failed",
+          new AgentError(
+            "failed",
+            "that form cannot be sent from here (its default button is disabled, or it only " +
+              "closes a dialog): tell the user, who can send it in Vimma",
+          ),
+        );
       }
       submitting = { by: "form", target: first.target, submit: own };
     }
     if (submitting && submitting.submit.action.length >= ELEMENT_REPLY_CAPS.action) {
-      const message = "that form's destination is too long to show; nothing was asked";
-      throw refuse("failed", new AgentError("failed", message));
+      throw refuse(
+        "failed",
+        new AgentError(
+          "failed",
+          "that form's destination is too long to show, so nothing was asked: tell the user, who " +
+            "can send it in Vimma",
+        ),
+      );
     }
     // A fill may load a page (a change handler's, or the submit), which takes the load rate (F11).
     if (!loads.can(conn, Date.now())) {
@@ -2543,7 +2631,10 @@ const COMMANDS = {
     if (!now || now.id !== agent.id || win.closed || !isAgentTab(win, tab, agent, conn)) {
       // The tab left the agent workspace during the fill: nothing of it is said.
       AgentGate.note(conn, "vimma_fill", what, "stopped", "changed");
-      throw new AgentError("failed", "the tab left the agent workspace during the fill");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace during the fill: list the tabs again with vimma_tabs",
+      );
     }
     if (result.blocked) noteBlocked(result.blocked);
     if (result.stopped) AgentGate.note(conn, "vimma_fill", what, "stopped", result.stopped);
