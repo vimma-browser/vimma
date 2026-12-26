@@ -136,15 +136,21 @@ model assumes, so it can ask less, not more.
      `[mcp] ask_timeout` closes the line and changes nothing else.
    - While a handed-over tab is unvisited, the status bar says `▲ agent 1 for you`, and
      `ctrl+b shift+a` opens the oldest waiting hand-off line, as it opens a waiting question.
+     Pressed again while that line is open, it ends the grants, because the one-key stop must
+     never wait on a visit.
    - When Vimma is not in front, the desktop notification says
      `claude-code stopped at a payment; the tab waits for you`, with no site or amount.
-   - From the hand-off until the user has selected the tab and a page has loaded in it
-     afterwards, the tab is closed, or the grant ends, the agent's clicks, fills, key presses
-     and `vimma_keys` in that tab are refused with
+   - From the hand-off until the user has selected the tab, a page has loaded in it afterwards
+     and the user has left the tab, the tab is closed, or no agent holds a grant any more, the
+     agents' clicks, fills, hovers, key presses and `vimma_keys` in that tab are refused with
      `this tab is handed to the user: try another tab, or wait until the user has been there`,
-     which ends with its next step as every refusal does. Reads are not refused.
+     which ends with its next step as every refusal does. Reads are not refused. The lock waits
+     for the user to leave, because a payment's own redirects, such as the bank's check, load
+     while the user is still on the tab; a session's reconnect or another agent's grant does
+     not end it, because the same agent would otherwise come back to the page the user is
+     paying on.
    - One hand-off is announced for a tab at a time: a second refused step there repeats the
-     tool result and announces nothing.
+     tool result and announces nothing; one after the lock ended is a new hand-off.
 
 8. **Showing a page is a hand-off.** Under a grant, `vimma_show` returns at once with
    `the user has been told; the tab is marked for them`, the tab is marked and the line says

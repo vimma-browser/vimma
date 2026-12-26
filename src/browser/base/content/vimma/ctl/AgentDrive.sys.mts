@@ -113,6 +113,8 @@ type DriveContext = {
   canLoad: () => boolean;
   /** the tab is still an agent tab (M2), checked before each step */
   stillAgent: () => boolean;
+  /** Whether the tab has been handed to the user since the call began (security.md M112). */
+  handed?: () => boolean;
   /**
    * loads `url` in the tab as the agent's (its principal, its downloads, a slot of the load
    * rate); false when the rate is used up
@@ -436,6 +438,7 @@ export const AgentDrive = {
       followed,
       canLoad,
       stillAgent,
+      handed,
       load,
       countLoad,
       deadline,
@@ -460,7 +463,7 @@ export const AgentDrive = {
     const halt = (): KeysResult["stopped"] | null =>
       Date.now() > deadline
         ? "timeout"
-        : !stillAgent()
+        : !stillAgent() || handed?.()
           ? "changed"
           : VimmaHost.inUse(browser) || AgentShot.capturing(browser)
             ? "in-use"

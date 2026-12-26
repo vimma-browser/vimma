@@ -90,6 +90,17 @@ describe("what the user is told (behaviour 7)", () => {
     ]);
   });
 
+  // Review of M112: the agent's name and keys are the agent's own text, cut and cleaned as the
+  // page's are, zero-width characters included.
+  test("the agent's name and keys are cut and carry no zero-width character", () => {
+    const long = "x".repeat(200);
+    const notice = handoffNotice({ ...what, who: `a\u200Bb${long}`, text: "", keys: long });
+    expect(notice).not.toContain("\u200B");
+    expect(notice.length).toBeLessThan(200);
+    expect(handoffAlert(`a\u2060b${long}`).length).toBeLessThan(100);
+    expect(handoffAlert("a\uFEFFb")).toBe("ab stopped at a payment; the tab waits for you");
+  });
+
   test("text a page or an agent chose cannot break the line", () => {
     const line = handoffLine({ ...what, title: "A\nB\u202Ec", who: "x\u0000y" });
     for (const ch of ["\n", "\u0000", "\u202E"]) expect(line.label).not.toContain(ch);
@@ -116,65 +127,97 @@ describe("what the user is told (behaviour 7)", () => {
 
 describe("the hand-offs (behaviour 7, decision 10)", () => {
   const info = { conn: "c1", what };
+  const granted = () => true;
+  const none = () => false;
 
   test("a hand-off marks the tab, counts it and opens its line once", () => {
     const h = new Handoffs<string>();
-    expect(h.hand("t1", info, 1, null)).toBe(true);
+    expect(h.hand("t1", info, 1, true)).toBe(true);
     expect(h.marked("t1")).toBe(true);
     expect(h.waiting()).toEqual(["t1"]);
     expect(h.lines()).toEqual(["t1"]);
-    expect(h.locked("t1", () => null)).toBe(true);
+    expect(h.locked("t1", granted)).toBe(true);
     // A second refused step there is told the same and announces nothing.
-    expect(h.hand("t1", info, 2, null)).toBe(false);
+    expect(h.hand("t1", info, 2, true)).toBe(false);
     expect(h.lines()).toEqual(["t1"]);
   });
 
   test("n closes the line and keeps the mark, the count and the lock", () => {
     const h = new Handoffs<string>();
-    h.hand("t1", info, 1, null);
+    h.hand("t1", info, 1, true);
     h.later("t1");
     expect(h.lines()).toEqual([]);
     expect(h.marked("t1")).toBe(true);
     expect(h.waiting()).toEqual(["t1"]);
-    expect(h.locked("t1", () => null)).toBe(true);
+    expect(h.locked("t1", granted)).toBe(true);
     // ctrl+b shift+a opens the oldest that waits.
-    h.hand("t2", info, 2, null);
+    h.hand("t2", info, 2, true);
     expect(h.oldest()).toBe("t1");
   });
 
-  test("the lock ends only once the user was there and a page loaded after", () => {
+  // Review of M112: the payment's own redirects (3-D Secure, a review page) load while the user
+  // is still on the tab, so the lock lasts until the user has left the tab after a load.
+  test("the lock ends once the user was there, a page loaded, and the user left", () => {
     const h = new Handoffs<string>();
-    h.hand("t1", info, 1, null);
+    h.hand("t1", info, 1, true);
     h.loaded("t1");
-    expect(h.locked("t1", () => null)).toBe(true);
+    h.left("t1");
+    expect(h.locked("t1", granted)).toBe(true);
     h.selected("t1");
     expect(h.marked("t1")).toBe(false);
     expect(h.waiting()).toEqual([]);
     expect(h.lines()).toEqual([]);
-    expect(h.locked("t1", () => null)).toBe(true);
+    expect(h.locked("t1", granted)).toBe(true);
+    h.left("t1");
+    expect(h.locked("t1", granted), "leaving before any load keeps it").toBe(true);
+    h.selected("t1");
     h.loaded("t1");
-    expect(h.locked("t1", () => null)).toBe(false);
+    expect(h.locked("t1", granted), "a load while the user is there keeps it").toBe(true);
+    h.loaded("t1");
+    expect(h.locked("t1", granted)).toBe(true);
+    h.left("t1");
+    expect(h.locked("t1", granted)).toBe(false);
     // The next payment step there is a new hand-off.
-    expect(h.hand("t1", info, 3, null)).toBe(true);
+    expect(h.hand("t1", info, 3, true)).toBe(true);
+    expect(h.locked("t1", granted)).toBe(true);
   });
 
   test("a closed tab takes its hand-off with it", () => {
     const h = new Handoffs<string>();
-    h.hand("t1", info, 1, null);
+    h.hand("t1", info, 1, true);
     h.closed("t1");
     expect(h.waiting()).toEqual([]);
-    expect(h.locked("t1", () => null)).toBe(false);
+    expect(h.locked("t1", granted)).toBe(false);
   });
 
-  test("the end of the grant it came under ends the lock, not the mark", () => {
+  // Review of M112: a session's reconnect or a new grant keeps the lock; only no agent holding a
+  // grant any more ends it, since every step then asks the user.
+  test("the lock lasts while any agent holds a grant, and ends when none does", () => {
     const h = new Handoffs<string>();
-    h.hand("t1", info, 1, 500);
-    expect(h.locked("t1", () => 500)).toBe(true);
-    expect(h.locked("t1", () => null)).toBe(false);
+    h.hand("t1", info, 1, true);
+    expect(h.locked("t1", granted)).toBe(true);
+    expect(h.locked("t1", none)).toBe(false);
     // A later grant does not lock it again.
-    expect(h.locked("t1", () => 500)).toBe(false);
+    expect(h.locked("t1", granted)).toBe(false);
     expect(h.marked("t1")).toBe(true);
     expect(h.waiting()).toEqual(["t1"]);
+    // A hand-off made without a grant stays locked until the user was there.
+    h.hand("t2", info, 2, false);
+    expect(h.locked("t2", none)).toBe(true);
+  });
+
+  // Review of M112: a tab whose lock ended is handed over anew at its next payment step.
+  test("a payment step in a tab whose lock ended hands it over again", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", info, 1, true);
+    expect(h.locked("t1", none)).toBe(false);
+    expect(h.hand("t1", info, 2, true)).toBe(true);
+    expect(h.locked("t1", granted)).toBe(true);
+    expect(h.lines()).toEqual(["t1"]);
+    // So is one the user visited and that has not ended yet: it is marked again.
+    h.selected("t1");
+    expect(h.hand("t1", info, 3, true)).toBe(true);
+    expect(h.marked("t1")).toBe(true);
   });
 
   test("property: no sequence of events locks a tab never handed, or leaves a closed one", async () => {
@@ -183,6 +226,7 @@ describe("the hand-offs (behaviour 7, decision 10)", () => {
       fc.record({ k: fc.constant("later"), t: fc.constantFrom("a", "b", "c") }),
       fc.record({ k: fc.constant("selected"), t: fc.constantFrom("a", "b", "c") }),
       fc.record({ k: fc.constant("loaded"), t: fc.constantFrom("a", "b", "c") }),
+      fc.record({ k: fc.constant("left"), t: fc.constantFrom("a", "b", "c") }),
       fc.record({ k: fc.constant("closed"), t: fc.constantFrom("a", "b", "c") }),
     );
     await fc.assert(
@@ -191,16 +235,18 @@ describe("the hand-offs (behaviour 7, decision 10)", () => {
         const closed = new Set<string>();
         events.forEach((e, i) => {
           if (e.k === "hand") {
-            h.hand(e.t, info, i, null);
+            h.hand(e.t, info, i, true);
             closed.delete(e.t);
+            // A hand-off always locks, whatever came before.
+            expect(h.locked(e.t, granted)).toBe(true);
           } else {
-            h[e.k as "later" | "selected" | "loaded" | "closed"](e.t);
+            h[e.k as "later" | "selected" | "loaded" | "left" | "closed"](e.t);
             if (e.k === "closed") closed.add(e.t);
           }
         });
-        expect(h.locked("c", () => null)).toBe(false);
+        expect(h.locked("c", granted)).toBe(false);
         for (const t of closed) {
-          expect(h.locked(t, () => null)).toBe(false);
+          expect(h.locked(t, granted)).toBe(false);
           expect(h.waiting()).not.toContain(t);
         }
         // Every line that opens waits, and everything that waits is marked.

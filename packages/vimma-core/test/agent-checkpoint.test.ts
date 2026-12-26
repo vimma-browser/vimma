@@ -50,6 +50,13 @@ describe("a payment step (C5, C6)", () => {
     expect(isPayStep({ cards: false, texts: [] })).toBe(false);
   });
 
+  // A page whose total could not be read (its frame did not answer in time) fails closed: pay
+  // words there are a payment step, since a doubt must not let a saved card pay.
+  test("pay words where the total could not be read are a payment step", () => {
+    expect(isPayStep({ cards: false, texts: ["Place order"], unread: true })).toBe(true);
+    expect(isPayStep({ cards: false, texts: ["Continue"], unread: true })).toBe(false);
+  });
+
   // security.md M110: a double-click is refused on what may pay, the wider test, since a second
   // click costs the agent nothing to give up and a pay button whose total Vimma missed still pays.
   test("a double-click counts a pay phrase or a card page as paying, with no total", () => {

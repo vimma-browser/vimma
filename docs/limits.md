@@ -311,9 +311,11 @@ the [user guide](guide.md); planned work is on the
   site from such a button, up to that site's own card fields or pay button
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
   without a form, and whose words do not say it pays, is an ordinary click. The total the hand-off
-  notice quotes is what the page states. The hand-off holds the agent's acting calls in that tab
-  only until you have been there and a page has loaded; after that, the agent may act in it
-  again.
+  notice quotes is what the page states, and a total drawn as an image, or split across elements,
+  is not seen. The hand-off holds the agents' acting calls in that tab only until you have been
+  there, a page has loaded and you have left it; after that, an agent may act in it again. A
+  page that opens a link in a named window from an agent's click elsewhere loads into a tab the
+  hand-off does not know of.
 - [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 and Swagger 2.0
   descriptions in JSON only, never YAML. File uploads, binary replies and streams are not
   supported, and GraphQL only for a [recorded site](guide.md#recording-a-sites-api).

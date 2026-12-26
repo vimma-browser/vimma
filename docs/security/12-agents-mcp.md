@@ -4621,10 +4621,14 @@ agent` when nothing visible is left, a built-in conversation by its program with
   the user's money is never answered yes by habit. A payment step is a `vimma_activate` click, a
   `vimma_press` key, a `vimma_fill` that submits, or a `vimma_keys` follow, `gu`, `gU`, `H` or
   `L`, in an agent tab whose page shows a payment card field in any frame, or whose pressed
-  control has a phrase of `PAY_PHRASES` while the page states a total before it (C7: a total
-  word and an amount with a currency), each read as M33 reads it. A pay phrase on a page with
-  neither is an ordinary click, because a refusal cannot be answered, and such words also name
-  buttons that only lead on to an order form. The click, key or fill **must not** happen: a
+  control has a phrase of `PAY_PHRASES` while the page states a total (C7: a total word and an
+  amount with a currency), each read as M33 reads it. The total is the last one before the
+  control in its own document, else that document's last one (a summary below a one-click
+  button), else, for a control in a frame of its own such as a payment provider's, the top
+  page's last one. A pay phrase whose total could not be read (no answer in time, or a failed
+  read) **must** count as a payment step, so that a doubt fails closed. A pay phrase on a page
+  that states no total is an ordinary click, because a refusal cannot be answered, and such
+  words also name buttons that only lead on to an order form. The click, key or fill **must not** happen: a
   fill that would submit sets no field. A later step of a `vimma_keys` call that pays stops the
   call there, with `stopped: "payment"`. The result **must** name the step by the agent's own
   label or keys and the host, never by the page's words, which reach the model only inside the
@@ -4632,11 +4636,17 @@ agent` when nothing visible is left, a built-in conversation by its program with
   refusal **must** raise a hand-off (M112), log a `:mcp log` row `refused (a payment, handed to
 you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does not recognise
   (no card field shown and a button worded otherwise, or pay words with no stated total) runs
-  under the grant as M33 already said of the first; a total is the page's own claim; a write
+  under the grant as M33 already said of the first; a total is the page's own claim, so a page
+  that writes its total as an image or splits it across elements Vimma does not join states
+  none; a frame that does not answer in time while the card fields are looked for counts as a
+  card page, so every click on such a page is refused until it answers (a cost kept on purpose,
+  since a card field can sit in that frame); a write
   through a service that reads as paying is a later delivery's (agent-one-question decision 7)
   and asks as M72 and M89 say.
   [`a pay phrase on a page with no card field and no total is not a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a pay phrase with a stated total, and any click on a card page, are`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`pay words where the total could not be read are a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`test_a_total_after_the_button_still_makes_a_payment_step`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`names the step by its label or keys and the site, never the page's words`](../../packages/vimma-core/test/agent-handoff.test.ts),
   [`a_payment_stop_says_vimma_never_pays_and_what_to_do`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`test_a_pay_button_is_refused_and_the_tab_handed_over`](../../tests/browser/browser_vimma_mcp_handoff.ts),
@@ -4658,28 +4668,42 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   holds no question back, and close on `n`, Esc, Enter or after `[mcp] ask_timeout`, changing
   nothing else. The user's view **must** change only on the user's `y`, through the same switch
   as a shown page (M19), so `ctrl+^` goes back. With a hand-off unvisited, `ctrl+b shift+a`
-  **must** open the oldest one's line, as it opens a waiting question, and end no grant. A
+  **must** open the oldest one's line, as it opens a waiting question, and end no grant; pressed
+  again while that line is open in the window, it **must** end the grants as M5 says, so the
+  one-key stop never waits on a visit. A
   hand-off **must not** block, delay or answer any agent call, and **must not** make, lengthen
-  or end a grant. One hand-off is announced for a tab at a time: a second refused step there
-  repeats the refusal and announces nothing. From the hand-off until the user has selected the
-  tab and a page has loaded in it after that, the tab closes, or the grant the step came under
-  ends, every agent's clicks, keys, fills, `vimma_keys`, loads into that tab with `vimma_open`
+  or end a grant. One hand-off is announced for a tab at a time: a second refused step there,
+  while it is marked and locked, repeats the refusal and announces nothing; one after its lock
+  ended, or after the user's visit, is a new hand-off. From the hand-off until the user has
+  selected the tab, a page has loaded in it after that and the user has left the tab, the tab
+  closes, or (for a step made under a grant) no agent holds a grant any more, every agent's
+  clicks, keys, fills, hovers, bookmarklets, `vimma_keys`, loads into that tab with `vimma_open`
   and `vimma_close_tab` of it **must** be refused with `this tab is handed to the user` and a
   `:mcp log` row, so that no agent presses or types in a page while the user enters a card
-  number, takes the page from under the user, or tries a second route to the same step; reads
-  are not refused. Which tabs are handed over is kept by Vimma from its own refusals, never from
-  anything an agent or a page says. Not covered: a tab moved to another window leaves its
-  hand-off behind.
+  number or passes the bank's check (whose redirects load while the user is there), takes the
+  page from under the user, or tries a second route to the same step; reads are not refused. A
+  session's reconnect or another agent's grant **must not** end it. The lock **must** be checked
+  again after the question and the reads before the call acts, and before each `vimma_keys`
+  step, so a hand-off made meanwhile by another call holds. Which tabs are handed over is kept
+  by Vimma from its own refusals, never from anything an agent or a page says. Not covered: a
+  tab moved to another window leaves its hand-off behind; any selection of the tab counts as the
+  user's visit, a `vimma_show` the user answered included; a page that opens a link by
+  `window.open` or a named target from an agent's click elsewhere loads into a tab the lock does
+  not know of.
   [`a hand-off line offers y and n only and names the tab`](../../packages/vimma-core/test/agent-handoff.test.ts),
   [`the desktop notification names no site or amount`](../../packages/vimma-core/test/agent-handoff.test.ts),
-  [`the lock ends only once the user was there and a page loaded after`](../../packages/vimma-core/test/agent-handoff.test.ts),
-  [`the end of the grant it came under ends the lock, not the mark`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the lock ends once the user was there, a page loaded, and the user left`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the lock lasts while any agent holds a grant, and ends when none does`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`a payment step in a tab whose lock ended hands it over again`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the agent's name and keys are cut and carry no zero-width character`](../../packages/vimma-core/test/agent-handoff.test.ts),
   [`property: no sequence of events locks a tab never handed, or leaves a closed one`](../../packages/vimma-core/test/agent-handoff.test.ts),
   [`tabs handed to the user: ▲ agent 1 for you, in the warning colour`](../../packages/vimma-core/test/statusbar.test.ts),
   [`a tab handed to the user carries ▲ in place of ◇`](../../packages/vimma-core/test/tabline.test.ts),
   [`test_the_handover_line_switches_only_on_y`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_a_handed_over_tab_refuses_the_agents_clicks_until_the_user_was_there`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_end_of_the_grant_ends_the_lock`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_handed_over_tab_refuses_a_hover`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_second_ctrl_b_shift_a_ends_the_grants_while_a_tab_waits`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_desktop_notification_names_no_site_or_amount`](../../tests/browser/browser_vimma_mcp_handoff.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves

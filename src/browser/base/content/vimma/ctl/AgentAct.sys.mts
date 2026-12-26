@@ -42,7 +42,13 @@ import {
   labelAgentElements,
   labelRefusal,
 } from "../core/agent-act.mjs";
-import { isPayStep, mayPay, pageText, statedTotal } from "../core/agent-checkpoint.mjs";
+import {
+  hasPayPhrase,
+  isPayStep,
+  mayPay,
+  pageText,
+  statedTotal,
+} from "../core/agent-checkpoint.mjs";
 import { AGENT_WAITS } from "../core/agent-wait.mjs";
 import { ACTIVATE_CHANGES } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
@@ -465,9 +471,17 @@ export const AgentAct = {
     ]);
     // A control whose words did not come back is judged by what the parent knows of it.
     const texts = [text, ...(info?.texts ?? [])];
-    if (!isPayStep({ cards, texts, total: info?.total })) return null;
+    // A control in a payment provider's frame states no total of its own: the shop's page does
+    // (agent-one-question decision 4). A read that did not come back fails closed (M111).
+    let pageTotal: string | undefined;
+    if (!cards && !info?.total && target && info && texts.some(hasPayPhrase)) {
+      pageTotal =
+        (await bounded(AgentActors.agentPageTotal(browser), null, COLLECT_TIMEOUT_MS)) ?? undefined;
+    }
+    const found = info?.total ?? pageTotal;
+    if (!isPayStep({ cards, texts, total: found, unread: !info })) return null;
     const shownText = pageText(texts.find((t) => pageText(t)) ?? "");
-    const total = statedTotal(info?.total);
+    const total = statedTotal(found);
     const tabHost = uriHost(browser.currentURI);
     // A control in a frame of another site, such as a payment provider's hosted frame, pays that
     // site: the question names it, then the tab's (mcp-checkpoints Behaviour 3).

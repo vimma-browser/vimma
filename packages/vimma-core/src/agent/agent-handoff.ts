@@ -17,9 +17,12 @@ import type { Part } from "./agent-prompt.ts";
 import type { ConnId } from "./agent.ts";
 
 const UNSAFE = new RegExp(`${UNSAFE_TO_SHOW}+`, "g");
+/** Characters that draw nothing, which could hide text between what the line shows. */
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
 /** One line of text: no control, bidirectional or other unsafe character, no run of spaces. */
 const clean = (s: unknown) =>
   String(s ?? "")
+    .replace(INVISIBLE, "")
     .replace(UNSAFE, " ")
     .replace(/ {2,}/g, " ")
     .trim();
@@ -83,10 +86,10 @@ const stepPlace = (w: HandoffWhat) => `${clean(w.site)}${w.top ? ` (in ${clean(w
 /** The notice of a hand-off (behaviour 7). */
 export function handoffNotice(w: HandoffWhat): string {
   const text = cut(w.text);
-  const step = text ? `"${text}"` : `keys ${clean(w.keys)}`;
+  const step = text ? `"${text}"` : `keys ${cut(w.keys)}`;
   const total = cut(w.total);
   return (
-    `${clean(w.who)} stopped before paying on ${stepPlace(w)}: ${step}` +
+    `${cut(w.who)} stopped before paying on ${stepPlace(w)}: ${step}` +
     `${total ? ` · the page says "${total}"` : ""} · the tab is yours to finish`
   );
 }
@@ -96,7 +99,7 @@ export function handoffLine(w: HandoffWhat): { parts: Part[]; hint: string; labe
   const place = Number.isInteger(w.index) ? `${w.index} ` : "";
   const parts: Part[] = [
     { text: `${CHECKPOINT_GLYPH} `, warn: true },
-    { text: clean(w.who) || "an agent", isolate: "auto" },
+    { text: cut(w.who) || "an agent", isolate: "auto" },
     { text: " left you a payment", warn: true },
     { text: `: ${place}"` },
     { text: cut(w.title), isolate: "auto" },
@@ -108,7 +111,7 @@ export function handoffLine(w: HandoffWhat): { parts: Part[]; hint: string; labe
 
 /** The desktop notification of a hand-off: no site, amount or URL (behaviour 7). */
 export const handoffAlert = (who: string) =>
-  `${clean(who) || "an agent"} stopped at a payment; the tab waits for you`;
+  `${cut(who) || "an agent"} stopped at a payment; the tab waits for you`;
 
 /**
  * A key on the hand-off line: `y` goes to the tab, `n`, Esc and Enter leave it for later, and any
@@ -128,39 +131,50 @@ type Entry = {
   conn: ConnId;
   what: HandoffWhat;
   at: number;
-  /** The grant it came under (its end), or null without one. */
-  grant: number | null;
+  /** It came under a grant: the lock ends once no agent holds one. */
+  granted: boolean;
   /** The user selected the tab since. */
   visited: boolean;
+  /** A page loaded in the tab after the user's visit. */
+  loadedAfter: boolean;
   /** Its line is still offered: not yet answered, timed out or visited. */
   line: boolean;
-  /** The grant it came under ended: the agents may act there again. */
+  /** No agent holds a grant now: the agents may act there again. */
   freed: boolean;
 };
 
 /**
  * The tabs handed to the user, by a key of the host's (its tab), in the order handed. A tab
  * carries its mark and counts in the status bar until the user selects it; the agents' acting
- * calls there are refused until the user has selected it and a page has loaded after that, the
- * tab is closed, or the grant the hand-off came under ends.
+ * calls there are refused until the user has selected it, a page has loaded after that and the
+ * user has left the tab (so that the payment's own redirects, such as a bank's check, load while
+ * the lock holds), the tab is closed, or, for a hand-off made under a grant, no agent holds a
+ * grant any more (every step then asks the user). A session's reconnect or a new grant keeps it.
  */
 export class Handoffs<K> {
   #by: Map<K, Entry> = new Map();
 
   /**
    * A payment step was refused in `key`'s tab at `now`.
-   * @param grant  the end of the grant the step came under, or null
+   * @param granted  the step came under a grant
    * @returns whether this is a new hand-off to announce; a second refused step in a tab already
-   *   handed over announces nothing
+   *   handed over, still marked and locked, announces nothing; one whose lock ended, or that the
+   *   user has visited, is handed over anew
    */
-  hand(
-    key: K,
-    { conn, what }: { conn: ConnId; what: HandoffWhat },
-    now: number,
-    grant: number | null,
-  ) {
-    if (this.#by.has(key)) return false;
-    this.#by.set(key, { conn, what, at: now, grant, visited: false, line: true, freed: false });
+  hand(key: K, { conn, what }: { conn: ConnId; what: HandoffWhat }, now: number, granted: boolean) {
+    const e = this.#by.get(key);
+    if (e && !e.freed && !e.visited) return false;
+    this.#by.delete(key);
+    this.#by.set(key, {
+      conn,
+      what,
+      at: now,
+      granted,
+      visited: false,
+      loadedAfter: false,
+      line: true,
+      freed: false,
+    });
     return true;
   }
 
@@ -176,7 +190,10 @@ export class Handoffs<K> {
     if (e) e.line = false;
   }
 
-  /** The user selected `key`'s tab: its mark, count and line end; the lock waits for a load. */
+  /**
+   * The user selected `key`'s tab: its mark, count and line end; the lock waits for a load and
+   * for the user to leave.
+   */
   selected(key: K) {
     const e = this.#by.get(key);
     if (!e) return;
@@ -184,9 +201,16 @@ export class Handoffs<K> {
     e.line = false;
   }
 
-  /** A page loaded in `key`'s tab: after the user's visit, the hand-off is over. */
+  /** A top-level page loaded in `key`'s tab. */
   loaded(key: K) {
-    if (this.#by.get(key)?.visited) this.#by.delete(key);
+    const e = this.#by.get(key);
+    if (e?.visited) e.loadedAfter = true;
+  }
+
+  /** The user left `key`'s tab: after a visit and a load there, the hand-off is over. */
+  left(key: K) {
+    const e = this.#by.get(key);
+    if (e?.visited && e.loadedAfter) this.#by.delete(key);
   }
 
   /** `key`'s tab closed. */
@@ -202,12 +226,12 @@ export class Handoffs<K> {
 
   /**
    * Whether the agents' acting calls in `key`'s tab are refused.
-   * @param grantOf  the end of the grant a connection holds now, or null
+   * @param anyGrant  whether any agent holds a grant now
    */
-  locked(key: K, grantOf: (conn: ConnId) => number | null): boolean {
+  locked(key: K, anyGrant: () => boolean): boolean {
     const e = this.#by.get(key);
     if (!e || e.freed) return false;
-    if (e.grant !== null && grantOf(e.conn) !== e.grant) {
+    if (e.granted && !anyGrant()) {
       e.freed = true;
       return false;
     }

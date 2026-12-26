@@ -25,7 +25,7 @@ const book = new Handoffs<Tab>();
 const listeners: Set<(event: HandoffEvent) => void> = new Set();
 /** Tabs whose selection and close end their hand-off. */
 const watched: WeakSet<Tab> = new WeakSet();
-/** Windows whose page loads end the hand-off of a tab the user has visited. */
+/** Windows whose page loads and tab selections end the hand-off of a tab the user has visited. */
 const progress: WeakSet<BrowserWindow> = new WeakSet();
 
 function changed(event: HandoffEvent = { kind: "changed" }) {
@@ -38,8 +38,10 @@ function changed(event: HandoffEvent = { kind: "changed" }) {
   }
 }
 
-/** The end of the grant `conn` holds now, or null. */
-const grantOf = (conn: ConnId) => AgentGate.grants().find((g) => g.conn === conn)?.until ?? null;
+/** Whether `conn` holds a grant now. */
+const hasGrant = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn);
+/** Whether any agent holds a grant now: while one does, a lock made under a grant holds. */
+const anyGrant = () => AgentGate.grants().length > 0;
 
 /** Whether the user is looking at `tab`: selected in the window in front. */
 function inView(tab: Tab) {
@@ -59,7 +61,7 @@ function watch(tab: Tab) {
         _l: unknown,
         flags: number,
       ) {
-        // A load after the user's visit ends the hand-off; a fragment or pushState is no load.
+        // A load after the user's visit counts toward the end; a fragment or pushState is no load.
         if (!wp?.isTopLevel || flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) {
           return;
         }
@@ -69,6 +71,12 @@ function watch(tab: Tab) {
           changed();
         }
       },
+    });
+    // The user leaving a visited tab, once a page has loaded there, ends its hand-off: the
+    // payment's own redirects load while the user is still there.
+    win.gBrowser.tabContainer.addEventListener("TabSelect", () => {
+      for (const t of win.gBrowser.tabs) if (!t.selected && book.get(t)) book.left(t);
+      changed();
     });
   }
   if (watched.has(tab)) return;
@@ -121,7 +129,7 @@ export const AgentHandoff = {
       ...(pay.keys ? { keys: pay.keys } : {}),
       ...(pay.total ? { total: pay.total } : {}),
     };
-    if (!book.hand(tab, { conn, what }, Date.now(), grantOf(conn))) return;
+    if (!book.hand(tab, { conn, what }, Date.now(), hasGrant(conn))) return;
     watch(tab);
     // The user is on the tab already: nothing to go to, but the notice still says why it stopped.
     if (inView(tab)) book.selected(tab);
@@ -130,7 +138,7 @@ export const AgentHandoff = {
 
   /** Whether the agents' acting calls in `tab` are refused (behaviour 7). */
   locked(tab: Tab): boolean {
-    return book.locked(tab, grantOf);
+    return book.locked(tab, anyGrant);
   },
 
   /** Whether `tab` carries `▲` in the tab line. */

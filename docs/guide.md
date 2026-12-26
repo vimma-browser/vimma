@@ -6355,8 +6355,8 @@ total, and not to look for another way to pay.
 - **What counts as paying.** A click, a fill that sends a form, or a key that loads a page (a
   followed link, `gu`, `gU`, `H`, `L`) when the page shows a payment card field, also inside a
   payment provider's frame, or when the button or link says it pays and the page states a total
-  before it (a total word such as `Total` or `Yhteensä` with an amount in a currency,
-  `42,90 €`): `pay`, `buy`,
+  (a total word such as `Total` or `Yhteensä` with an amount in a currency, `42,90 €`), or its
+  total could not be read in time: `pay`, `buy`,
   `place order`, `confirm order`, `complete purchase` and their Finnish, Swedish, German, French
   and Spanish counterparts (`maksa`, `osta`, `tilaa`, `vahvista tilaus`, `betala`, `köp`,
   `jetzt kaufen`, `zahlungspflichtig bestellen`, `payer`, `commander`, `pagar`, `comprar`, …),
@@ -6400,11 +6400,13 @@ When an agent reaches a payment step, Vimma refuses it and hands the tab to you:
   status bar shows `▲ agent 1 for you`, until you select the tab. When Vimma is not in front, the
   desktop notification says only `claude-code stopped at a payment; the tab waits for you`,
   never the site or the amount.
-- **The agent keeps its hands off.** Until you have been to the tab and a page has loaded there
-  after your visit, the agent's clicks, fills, keys and loads in that tab, and its close, are
-  refused (`this tab is handed to the user: …`), so it cannot change the basket under you. It may
-  read the tab and work in others. The lock also ends when the tab closes or the grant it came
-  under ends.
+- **The agent keeps its hands off.** Until you have been to the tab, a page has loaded there
+  after your visit and you have left it, the agents' clicks, fills, hovers, keys and loads in
+  that tab, and its close, are refused (`this tab is handed to the user: …`), so no agent can
+  change the basket under you, even while your bank's check loads. They may read the tab and
+  work in others. The lock also ends when the tab closes or no agent holds a grant any more.
+  `ctrl+b shift+a` opens the waiting tab's line; pressed again while the line is open, it ends
+  the grants.
 - **The record.** `:mcp log` marks the step `refused (a payment, handed to you)`, and a later
   step in that tab `refused (the tab is handed to you)`.
 

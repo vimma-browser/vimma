@@ -199,21 +199,25 @@ export function hasPayPhrase(text: unknown): boolean {
 /**
  * Whether a step pays (C5, C6, narrowed by docs/specs/agent-one-question.md decision 4): the
  * tab's page holds a payment card field in any frame, or the control the step acts on has a pay
- * phrase in any of its words and the page states a total before it (C7). A payment step is
- * refused, not asked, so pay words alone, which also name buttons that only lead on to a form,
- * are not one; the total keeps a saved card that pays from one button.
- * @param total  the text of the total the child found before the control, or the page's
+ * phrase in any of its words and the page states a total (C7). A payment step is refused, not
+ * asked, so pay words alone, which also name buttons that only lead on to a form, are not one;
+ * the total keeps a saved card that pays from one button.
+ * @param total  the text of the total the child found in the control's document, or the page's
+ * @param unread  the page's total could not be read (no answer in time, or a failed read): pay
+ *   words then count as a payment step, so that a doubt fails closed
  */
 export function isPayStep({
   cards,
   texts,
   total,
+  unread = false,
 }: {
   cards: boolean;
   texts: readonly unknown[];
   total?: unknown;
+  unread?: boolean;
 }): boolean {
-  return cards || (texts.some(hasPayPhrase) && isStatedTotal(total));
+  return cards || (texts.some(hasPayPhrase) && (unread || isStatedTotal(total)));
 }
 
 /**

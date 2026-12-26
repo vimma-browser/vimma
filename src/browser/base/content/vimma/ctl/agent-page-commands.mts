@@ -1060,6 +1060,8 @@ const COMMANDS = {
     };
     if (current) {
       const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
+      // Again after the question: a hand-off may have come meanwhile (M112).
+      refuseHanded(conn, "vimma_open", what, tab);
       const before = docOf(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
@@ -1164,6 +1166,8 @@ const COMMANDS = {
       throw refuse("changed", e);
     }
     const { win, tab } = found;
+    // Again after the question and the awaits before it: a hand-off may have come meanwhile.
+    refuseHanded(conn, "vimma_keys", what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use");
     const deadline = Date.now() + KEYS_CALL_MS;
     // A lazy tab (restored, or unloaded under memory pressure) loads first, in the background.
@@ -1225,6 +1229,9 @@ const COMMANDS = {
         canLoad: () => loads.can(conn, Date.now()),
         stillAgent: () =>
           sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn),
+        // A tab handed to the user since the call began (another call's payment step) stops
+        // the steps here too (M112).
+        handed: () => AgentHandoff.locked(tab),
         load: (url) => {
           const uri = agentUri(url);
           if (!countLoad(uri.spec)) return false;
@@ -1348,6 +1355,8 @@ const COMMANDS = {
       throw refuse("changed", e, what);
     }
     const browser = found.tab.linkedBrowser;
+    // A bookmarklet acts on the page, so a handed tab refuses it too (M112).
+    refuseHanded(conn, "vimma_bookmarklet", what, found.tab);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"), what);
     // The level may have changed while the question waited: decided again, as the agent.
     const decided = bookmarkletDecision({
@@ -1975,6 +1984,8 @@ const COMMANDS = {
       throw refuse("changed", e, what);
     }
     const { win, tab } = found2;
+    // Again after the question and the awaits before it: a hand-off may have come meanwhile.
+    refuseHanded(conn, "vimma_activate", what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
@@ -2212,6 +2223,8 @@ const COMMANDS = {
       throw refuse("changed", e, what);
     }
     const { win, tab } = found2;
+    // Again after the question and the awaits before it: a hand-off may have come meanwhile.
+    refuseHanded(conn, tool, what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
@@ -2359,6 +2372,8 @@ const COMMANDS = {
       throw refuse("changed", e, what);
     }
     const { win, tab } = found2;
+    // A hover moves the page under the user, so a handed tab refuses it too (M112).
+    refuseHanded(conn, "vimma_hover", what, tab);
     if (usersTab(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     if (!call.stillWanted()) {
       throw refuse(
@@ -2649,6 +2664,8 @@ const COMMANDS = {
       throw refuse("changed", e, what);
     }
     const { win, tab } = found2;
+    // Again after the question and the awaits before it: a hand-off may have come meanwhile.
+    refuseHanded(conn, "vimma_fill", what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.fill(
@@ -2768,6 +2785,8 @@ const COMMANDS = {
     refuseHanded(conn, "vimma_close_tab", what, asked.tab);
     await ask(conn, "agent-close", what, state, rid);
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
+    // Again after the question and the awaits before it: a hand-off may have come meanwhile.
+    refuseHanded(conn, "vimma_close_tab", what, tab);
     win.gBrowser.removeTab(tab, { closeWindowWithLastTab: false, skipPermitUnload: true });
     return { closed: true };
   },

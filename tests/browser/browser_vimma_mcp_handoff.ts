@@ -238,6 +238,32 @@ addTidyTask(async function test_place_order_with_no_card_field_and_no_total_runs
   Assert.deepEqual(await clicked(tab), ["place"], "and not clicked");
 });
 
+// Review of M111: a one-click page that states its total below the button still states one, and
+// the button is refused (agent-one-question decision 4: "the page states a total").
+addTidyTask(async function test_a_total_after_the_button_still_makes_a_payment_step() {
+  await mcp(true);
+  const tab = await openAgentTab(PAGE);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const d = content.document;
+    const button = d.createElement("button");
+    button.type = "button";
+    button.textContent = "Place order";
+    button.addEventListener("click", () => (d.title = "ordered"));
+    const total = d.createElement("p");
+    total.textContent = "Order total: 12,90 €";
+    d.body.append(button, total);
+  });
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Place order"] });
+  Assert.equal(
+    r.error?.message,
+    payRefusal({ label: by["Place order"], site: "example.com" }),
+    "refused as a payment step",
+  );
+  Assert.notEqual(tab.linkedBrowser.contentTitle, "ordered", "and not clicked");
+});
+
 // The measurement's second false match: a test order form's "Submit order" sends text and pays
 // nothing; it asks as a form that sends text (mcp-consequence K2), never as a payment.
 addTidyTask(async function test_a_submit_order_form_asks_as_a_form_not_a_payment() {
@@ -414,6 +440,24 @@ addTidyTask(async function test_the_handover_line_switches_only_on_y() {
   await waitUntil(() => segment() !== "▲ agent 1 for you", "and the count");
 });
 
+// Review of M112: the one-key stop (M5) never waits on a visit: a second ctrl+b shift+a while
+// the hand-off line is open ends the grants.
+addTidyTask(async function test_a_second_ctrl_b_shift_a_ends_the_grants_while_a_tab_waits() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  await waitUntil(lineOpen, "the line opens");
+  Assert.ok(AgentGate.grants().length, "a grant");
+  await focusContent(gBrowser.selectedBrowser);
+  EventUtils.synthesizeKey("b", { ctrlKey: true });
+  EventUtils.synthesizeKey("A", { shiftKey: true });
+  await waitUntil(() => AgentGate.grants().length === 0, "the second press ends the grants");
+  Assert.ok(!lineOpen(), "and closes the line");
+  Assert.ok(AgentHandoff.marked(tab), "the tab still waits for the user");
+});
+
 addTidyTask(
   async function test_a_handed_over_tab_refuses_the_agents_clicks_until_the_user_was_there() {
     await mcp(true);
@@ -431,18 +475,39 @@ addTidyTask(
     tab.linkedBrowser.reload();
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, SHOP);
     Assert.equal((await add()).error?.message, HANDED_TAB, "a load before the visit keeps it");
-    // The user goes there; the page they leave it on is a new one.
+    // The user goes there; a page loads while they are there, as a payment's own redirect does.
     Assert.equal(AgentHandoff.go(tab), null, "the user goes to the tab");
     await waitUntil(() => gBrowser.selectedTab === tab, "it is selected");
     Assert.equal((await add()).error?.message, HANDED_TAB, "a visit alone keeps it");
-    ww().switchTo({ id: mainId() });
     tab.linkedBrowser.reload();
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, SHOP);
+    Assert.equal(
+      (await add()).error?.message,
+      HANDED_TAB,
+      "a load while the user is still there keeps it",
+    );
+    // The user leaves the tab.
+    ww().switchTo({ id: mainId() });
+    await waitUntil(() => gBrowser.selectedTab !== tab, "the user left");
     const by2 = await labels(c, tab);
     const r = await c.call("agent-activate", { tab: idOf(tab), label: by2["Lisää ostoskoriin"] });
-    Assert.ok(r.ok, `after the visit and a load, the agent acts there again: ${r.error?.message}`);
+    Assert.ok(
+      r.ok,
+      `after the visit, a load and the user leaving, the agent acts there again: ${r.error?.message}`,
+    );
   },
 );
+
+// Review of M112: a hover moves the page under the user too, so a handed tab refuses it.
+addTidyTask(async function test_a_handed_over_tab_refuses_a_hover() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  const r = await c.call("agent-hover", { tab: idOf(tab), label: by["Lisää ostoskoriin"] });
+  Assert.equal(r.error?.message, HANDED_TAB, "refused while it waits");
+});
 
 addTidyTask(async function test_the_end_of_the_grant_ends_the_lock() {
   await mcp(true);
@@ -451,8 +516,15 @@ addTidyTask(async function test_the_end_of_the_grant_ends_the_lock() {
   const by = await labels(c, tab);
   await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
   Assert.ok(AgentHandoff.locked(tab), "locked");
+  // Another agent's connection, or the same session's after a reconnect, gets a grant: the lock
+  // holds while any agent holds one.
+  c.close();
+  const c2 = await agentClient();
+  await labels(c2, tab);
+  Assert.ok(AgentGate.grants().length > 0, "a grant again");
+  Assert.ok(AgentHandoff.locked(tab), "a new connection's grant keeps the lock");
   AgentGate.revoke();
-  Assert.ok(!AgentHandoff.locked(tab), "the end of the grant ends the lock");
+  Assert.ok(!AgentHandoff.locked(tab), "the end of every grant ends the lock");
   Assert.ok(AgentHandoff.marked(tab), "but the tab still waits for the user");
 });
 

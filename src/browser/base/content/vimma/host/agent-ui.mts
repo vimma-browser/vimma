@@ -746,15 +746,16 @@ export const AgentUi = {
       return;
     }
     // agent-one-question behaviour 7: a tab handed to the user and not yet visited opens its
-    // line, as a waiting question does; the grants end only once nothing waits.
+    // line, as a waiting question does. A press while a hand-off line is open in this window
+    // ends the grants, so the one-key stop (M5) never waits on a visit.
     const handed = AgentHandoff.oldest();
-    if (handed) {
-      if (line?.win === win && line.tab === handed) return;
+    if (handed && line?.win !== win) {
       closeLine();
       if (!openLine(win, handed)) w.notice("agent request: leave full screen to answer it");
       redraw();
       return;
     }
+    closeLine();
     // The built-in agent's running tasks stop too (docs/specs/builtin-agent.md Behaviour 16).
     HostServices.agentChat.stopAll();
     const ended = AgentGate.revoke();
