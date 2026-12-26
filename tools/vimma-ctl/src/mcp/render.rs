@@ -4652,23 +4652,22 @@ mod tests {
             assert_eq!(said.last().unwrap(), note, "{said:?}");
         }
         // Without it, nothing is said of labels: there was no list of the page to keep.
-        let none = texts(&tool_result(&query, Ok(&result(empty, ""))));
-        assert!(!none.join("\n").contains("still stand"), "{none:?}");
+        let unkept = texts(&tool_result(&query, Ok(&result(empty, ""))));
+        assert!(!unkept.join("\n").contains("still stand"), "{unkept:?}");
         // Kept with a list that gave elements, unfiltered, or not true, is not Vimma's.
         let list = "<untrusted-web-content>\n{\"label\":\"a\"}\n</untrusted-web-content>";
         // A step's kept labels come only with its list.
         let mut step = Protocol::new();
         reply(&mut step, INIT);
-        let activate = match handle(
+        let Action::Call(activate) = handle(
             &mut step,
             &call_line(
                 3,
                 "vimma_activate",
                 r#"{"tab":"9","label":"a","elements":true,"query":"nothing"}"#,
             ),
-        ) {
-            Action::Call(c) => c,
-            _ => panic!("not a call"),
+        ) else {
+            panic!("not a call")
         };
         let unlisted = parse(
             r#"{"url":"https://a/","title":"A","loading":false,"navigated":false,
