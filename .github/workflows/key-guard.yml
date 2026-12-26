@@ -1,30 +1,49 @@
 # ADR-021, docs/security.md B1: a pull request that changes Mozilla's pinned release key
 # (tools/upstream/mozilla-release-key.asc), the fingerprint pinned in verify-sha512.py, or this
-# guard's own files (tools/ci/key-guard.mjs GUARD_PATHS) fails this check until a maintainer adds the `key-rotation-approved` label (docs/runbook.md,
-# "Mozilla's release key"). The ruleset on main requires the job below by its name.
+# guard's own files (tools/ci/key-guard.mjs GUARD_PATHS) fails this check until a maintainer adds
+# the `key-rotation-approved` label (docs/runbook.md, "Mozilla's release key"). The ruleset on
+# main requires the job below by its name.
 #
-# pull_request, never pull_request_target: nothing here needs a token that can write, and the
-# label is in the event payload for fork pull requests too. labeled and unlabeled re-run the
-# check when the label is added or removed; the newest run for the head commit is the one the
-# ruleset reads. The job is skipped only on a merged pull request: release-please relabels a
-# merged release pull request (`autorelease: pending` to `autorelease: tagged`) after its head
-# branch is deleted, and a run started then cannot find the head commit (#357). A skipped job
-# reports success, which is safe only once merged, because the head is already in main. A closed,
-# unmerged pull request still runs on a label change, so its head commit cannot gain a passing
-# check that a later pull request with the same head would inherit. The detection runs from the
-# base branch's copy of tools/ci/key-guard.mjs; the pull request's own copy runs only while the base has none.
+# pull_request_target, never pull_request: under pull_request GitHub runs the pull request's own
+# copy of this file, so a pull request could rewrite the step to pass. Under pull_request_target
+# this file and the script come from the base branch, which a pull request cannot change before
+# it merges. This is the one workflow on pull_request_target (upstream-workflow.test.ts), and it
+# is fenced so that nothing from the head runs: a read-only token (contents and pull requests)
+# that is not kept in the checkout and is unset before the guard runs, no secret, the base checked
+# out (no `ref:`), and the head fetched by its hash and read by the script as git objects; nothing
+# checks it out, installs from it or runs it.
+#
+# labeled and unlabeled re-run the check when the label is added or removed. edited re-runs it
+# when the pull request's base branch changes: a pull request first opened against another branch
+# runs that branch's workflows, and its later move to main would otherwise leave their verdict on
+# the head. Which of two same-named checks the ruleset reads is not documented (docs/security B1).
+# Under pull_request_target a fork's run needs no approval, so anyone can start runs by editing a
+# pull request; each takes seconds and one API call. Never skip the job on some of these events:
+# a skipped job reports success under the required name.
+# The job is skipped only on a merged pull request:
+# release-please relabels a merged release pull request (`autorelease: pending` to
+# `autorelease: tagged`) after its head branch is deleted (#357). A skipped job reports success,
+# which is safe only once merged, because the head's content is already in main. A closed, unmerged pull
+# request still runs on a label change, so its head commit cannot gain a passing check that a
+# later pull request with the same head would inherit.
 name: key-guard
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
+  pull-requests: read
 
-concurrency:
-  group: key-guard-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group. Opening a pull request with labels fires opened and labeled within a
+# second; a group kept whichever run reached it last, which was not always the newest-created,
+# and cancelled the rest, and the ruleset then left the required check unreported until someone
+# re-ran the cancelled run. Every run is left to finish, so a run started by `labeled` can finish
+# after the run of a later `unlabeled`; the step therefore passes a key change only when both the
+# labels of its own event and the labels the pull request has when the step runs carry the
+# approval. A newer event without the label fails whatever the API returns, and an older event's
+# run fails once the label is gone.
 
 jobs:
   key-guard:
@@ -33,24 +52,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The base branch: pull_request_target's default ref.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the merge base of base and head
           persist-credentials: false
 
-      # Event values reach the script through env, never through `${{ }}` in the script text.
+      # Event values reach the script through env, never through `${{ }}` in the script text. The
+      # token is read-only and only reads the labels; it is unset before git fetches the head and
+      # before the guard's node runs. The guard is read from the base commit, like every guard from
+      # the base (docs/security B18). BASE is github.sha, the base branch's tip: the commit checked
+      # out, the one this file came from, and the one a merge combines the head with. The event's
+      # base.sha can be older, and judged against an older base a head that merges main and then
+      # reverts a rotation made since would show no change. The head commit is fetched by its hash
+      # into the object store only: the repository is public, so no token is needed. A head
+      # force-pushed since the event is still judged and keeps its own check; the newer event's run
+      # judges the new head.
       - name: Key unchanged, or changed with the key-rotation-approved label
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           guard="$RUNNER_TEMP/key-guard.mjs"
           git cat-file -e "$BASE^{commit}" || exit 2
-          if git cat-file -e "$BASE:tools/ci/key-guard.mjs"; then
-            git show "$BASE:tools/ci/key-guard.mjs" > "$guard"
-          else
-            echo "No key guard on the base: running the pull request's copy"
-            cp tools/ci/key-guard.mjs "$guard"
-          fi
-          node "$guard" --base "$BASE" --head "$HEAD"
+          git show "$BASE:tools/ci/key-guard.mjs" > "$guard"
+          live="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels?per_page=100" --jq '[.[].name]')" || exit 2
+          unset GH_TOKEN
+          git fetch --no-tags origin "$HEAD"
+          git cat-file -e "$HEAD^{commit}" || exit 2
+          PR_LABELS="$EVENT_LABELS" node "$guard" --base "$BASE" --head "$HEAD"
+          PR_LABELS="$live" node "$guard" --base "$BASE" --head "$HEAD"

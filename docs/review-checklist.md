@@ -26,6 +26,10 @@ maintainer). Each item is ticked, or answered "n/a" with a reason.
       `tools/upstream/verify-sha512.py` cites Mozilla's announcement and keeps every revocation
       (ADR-021; `docs/runbook/ci-mozillas-release-key.md`, "Mozilla's release key"), and gets the
       `key-rotation-approved` label only after that check.
+- [ ] A new or changed workflow names no job after a check the `main` ruleset requires (such as
+      "Mozilla release key unchanged or approved"): the ruleset matches checks by name only, so
+      such a job could stand in for the real one (docs/security/14-build-and-release-supply-chain.md
+      B1).
 - [ ] A fix for a vulnerability in Vimma that users should be urged to install carries the
       `security-fix` label, which makes its release a security update; the `security` label alone
       only routes the change to a fresh review (`CONTRIBUTING.md`, "Triage").

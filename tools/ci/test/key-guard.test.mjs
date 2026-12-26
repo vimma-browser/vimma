@@ -8,7 +8,16 @@
 
 import { describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "../../test/temp-dir.ts";
@@ -309,6 +318,34 @@ describe("the command line", () => {
     expect(run(r, "[]", newMain).status).toBe(0);
   });
 
+  it("judges a head it only fetched, from a checkout of the base", () => {
+    // key-guard.yml checks out the base and fetches the head commit by its hash, as git objects:
+    // the head's files are never in the working tree, and no branch names the head.
+    const r = repo((dir) => writeFileSync(join(dir, KEY_PATH), KEY + "more\n"));
+    git(r.dir, "checkout", "-q", "main");
+    git(r.dir, "branch", "-q", "-D", "pr");
+    expect(git(r.dir, "cat-file", "-t", r.head).trim()).toBe("commit");
+    expect(readFileSync(join(r.dir, KEY_PATH), "utf8")).toBe(KEY);
+    expect(run(r).status).toBe(1);
+    expect(run(r, JSON.stringify([APPROVAL_LABEL])).status).toBe(0);
+  });
+
+  it("judges against the base branch as it is now: a stale base hides a reverted rotation", () => {
+    // A pull request opened before a rotation merges main, then reverts the key. Against the
+    // event's older base.sha the head looks unchanged; a merge would still revert main's key.
+    const r = repo(() => {});
+    git(r.dir, "checkout", "-q", "main");
+    writeFileSync(join(r.dir, KEY_PATH), "rotated\n");
+    const tip = commit(r.dir, "rotation");
+    git(r.dir, "checkout", "-q", "pr");
+    git(r.dir, "merge", "-q", "--no-edit", "main");
+    writeFileSync(join(r.dir, KEY_PATH), KEY);
+    const head = commit(r.dir, "revert the rotation");
+    const reverted = { ...r, head };
+    expect(run(reverted, "[]", r.base).status).toBe(0);
+    expect(run(reverted, "[]", tip).status).toBe(1);
+  });
+
   it("sees a change that a later commit of the branch does not undo", () => {
     const r = repo((dir) => {
       writeFileSync(join(dir, KEY_PATH), "other\n");
@@ -364,26 +401,135 @@ describe("the command line", () => {
     );
     expect(res.status).toBe(1);
   });
+
+  describe("the workflow step", () => {
+    const workflow = readFileSync(join(ROOT, ".github", "workflows", "key-guard.yml"), "utf8");
+    const step = /^ {8}run: \|\n((?: {10}.*\n|\n)+)/m.exec(workflow)?.[1].replace(/^ {10}/gm, "");
+
+    /**
+     * Runs the workflow's `run:` text as the runner does (bash -eo pipefail), on a repository
+     * whose head changes the key, with a stand-in `gh` that prints the pull request's labels
+     * now (or fails when `live` is null).
+     * @param {string[]} event the labels in the event payload
+     * @param {string[] | null} live the labels the pull request has when the step runs
+     */
+    function runStep(event, live) {
+      const r = repo((dir) => writeFileSync(join(dir, KEY_PATH), "other\n"));
+      git(r.dir, "checkout", "-q", "main");
+      copyFileSync(SCRIPT, join(r.dir, GUARD_SCRIPT));
+      const base = commit(r.dir, "real guard");
+      git(r.dir, "checkout", "-q", "pr");
+      git(r.dir, "merge", "-q", "--no-edit", "main");
+      const head = commit(r.dir, "merge");
+      const bin = tempDir("vimma-key-guard-bin-");
+      const seen = join(bin, "seen");
+      writeFileSync(
+        join(bin, "gh"),
+        live === null
+          ? "#!/bin/sh\nexit 1\n"
+          : `#!/bin/sh\nprintf '%s\\n' "$GH_TOKEN $*" > '${seen}'\nprintf '%s\\n' '${JSON.stringify(live)}'\n`,
+        { mode: 0o755 },
+      );
+      /** @type {Record<string, string | undefined>} */
+      const env = {
+        ...process.env,
+        ...GIT_ENV,
+        PATH: `${bin}:${process.env.PATH}`,
+        RUNNER_TEMP: tempDir("vimma-key-guard-tmp-"),
+        GITHUB_REPOSITORY: "owner/repo",
+        BASE: base,
+        HEAD: head,
+        PR: "7",
+        GH_TOKEN: "t0ken",
+        EVENT_LABELS: JSON.stringify(event),
+      };
+      delete env.PR_LABELS;
+      const res = spawnSync(
+        "bash",
+        ["--noprofile", "--norc", "-eo", "pipefail", "-c", step ?? ""],
+        {
+          cwd: r.dir,
+          encoding: "utf8",
+          env,
+        },
+      );
+      // No file when gh was never asked (it failed, or the step stopped before it).
+      const asked = existsSync(seen) ? readFileSync(seen, "utf8") : "";
+      return { status: res.status, out: res.stdout + res.stderr, asked };
+    }
+
+    it("passes a key change only when the event and the pull request now both carry the label", () => {
+      const both = runStep([APPROVAL_LABEL], [APPROVAL_LABEL]);
+      expect(both.status, both.out).toBe(0);
+      expect(both.asked).toBe(
+        "t0ken api repos/owner/repo/issues/7/labels?per_page=100 --jq [.[].name]\n",
+      );
+    });
+
+    it("fails a run whose event carried the label after the label was removed", () => {
+      // Every run finishes (no concurrency group), so a run started by `labeled` can finish after
+      // the run of a later `unlabeled`; it must not pass on the labels of its own, older event.
+      expect(runStep([APPROVAL_LABEL], []).status).toBe(1);
+    });
+
+    it("fails a run whose event lacked the label, even when the pull request has it now", () => {
+      // A newer event without the label is the one that counts, whatever the API returns.
+      expect(runStep([], [APPROVAL_LABEL]).status).toBe(1);
+    });
+
+    it("fails the check when the labels cannot be read (exit 2)", () => {
+      expect(runStep([APPROVAL_LABEL], null).status).toBe(2);
+    });
+
+    it("keeps the token from the guard: it is unset before node runs", () => {
+      const lines = (step ?? "").split("\n");
+      const unset = lines.indexOf("unset GH_TOKEN");
+      expect(unset).toBeGreaterThan(-1);
+      expect(lines.findIndex((l) => /\bnode\b/.test(l))).toBeGreaterThan(unset);
+      // git fetch talks to the network: the token is gone before it runs too.
+      expect(lines.findIndex((l) => /^git fetch\b/.test(l))).toBeGreaterThan(unset);
+      expect(lines.findIndex((l) => /\bgh\b/.test(l))).toBeLessThan(unset);
+    });
+  });
 });
 
 describe("workflow wiring", () => {
   const text = readFileSync(join(ROOT, ".github", "workflows", "key-guard.yml"), "utf8");
 
-  it("runs on pull_request, never pull_request_target, for every label change and push", () => {
-    expect(text).toMatch(/^ {2}pull_request:\n {4}types: \[(.*)\]$/m);
+  it("runs on pull_request_target, never pull_request, for every label change, push and edit", () => {
+    // pull_request runs the pull request's own copy of this file, which could replace the step
+    // with one that passes; pull_request_target runs the base branch's copy (docs/security B1).
+    expect(text).toMatch(/^ {2}pull_request_target:\n {4}types: \[(.*)\]$/m);
     const types = /^ {4}types: \[(.*)\]$/m.exec(text)?.[1].split(/,\s*/) ?? [];
-    expect(types.sort()).toEqual(["labeled", "opened", "reopened", "synchronize", "unlabeled"]);
-    expect(text).not.toMatch(/^\s*pull_request_target:/m);
+    // edited: a change of base branch fires only edited, and must not keep another branch's verdict.
+    expect(types.sort()).toEqual([
+      "edited",
+      "labeled",
+      "opened",
+      "reopened",
+      "synchronize",
+      "unlabeled",
+    ]);
+    expect(text).not.toMatch(/^\s*pull_request:/m);
   });
 
-  it("holds contents: read and nothing else", () => {
-    expect(text).toMatch(/^permissions:\n {2}contents: read\n\n/m);
+  it("holds read-only contents and pull requests, and nothing else", () => {
+    // pull-requests: read lets the step read the labels the pull request has when it runs.
+    expect(text).toMatch(/^permissions:\n {2}contents: read\n {2}pull-requests: read\n\n/m);
     expect(text).not.toMatch(/^ +permissions:/m);
     expect(text).toContain("persist-credentials: false");
   });
 
   it("has the job name the ruleset requires", () => {
     expect(text).toMatch(/^ {4}name: Mozilla release key unchanged or approved$/m);
+  });
+
+  it("lets every run finish: no concurrency group cancels one", () => {
+    // Opening a pull request with labels fires opened and labeled within a second. A group kept
+    // whichever run reached it last, which was not always the newest-created, and cancelled the
+    // rest; the ruleset then left the required check unreported until someone re-ran it.
+    expect(text).not.toMatch(/^\s*concurrency:/m);
+    expect(text).not.toMatch(/cancel-in-progress/);
   });
 
   it("skips the whole job once the pull request is merged, and still runs on a closed unmerged one", () => {
@@ -397,21 +543,81 @@ describe("workflow wiring", () => {
   });
 
   it("passes event values to run: through env only", () => {
-    expect(text).toContain("PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}");
-    expect(text).toContain("BASE: ${{ github.event.pull_request.base.sha }}");
+    expect(text).toContain("EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}");
+    expect(text).toContain("PR: ${{ github.event.pull_request.number }}");
+    expect(text).toContain("GH_TOKEN: ${{ github.token }}");
+    // The base branch's tip under pull_request_target, not the event's base.sha, which can be
+    // older (see "judges against the base branch as it is now" above).
+    expect(text).toContain("BASE: ${{ github.sha }}");
+    expect(text).not.toContain("pull_request.base.sha");
     expect(text).toContain("HEAD: ${{ github.event.pull_request.head.sha }}");
     const runs = text.split(/^ {8}run: /m).slice(1);
     expect(runs.length).toBeGreaterThan(0);
     for (const block of runs) expect(block.split(/^ {6}- /m)[0]).not.toContain("${{");
   });
 
-  it("runs the guard as the base branch has it, falling back to the pull request's only when the base has none", () => {
-    expect(text).toContain('git show "$BASE:tools/ci/key-guard.mjs"');
-    // A base that is not there is an error, not a reason to run the pull request's copy, and the
-    // fallback is taken only when the base commit lacks the file.
-    expect(text).toContain('git cat-file -e "$BASE^{commit}" || exit 2');
-    expect(text).toMatch(/if git cat-file -e "\$BASE:tools\/ci\/key-guard\.mjs"/);
-    expect(text).not.toContain("2>/dev/null");
+  it("checks out only the base and reads the head as git objects, never running it", () => {
+    // Under pull_request_target the default checkout is the base branch; a `ref:` could name the
+    // head. The head is fetched into the object store only: nothing checks it out, installs from
+    // it or runs it, and no secret is named, so its content is data to the base's script.
+    const uses = [...text.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
+    expect(uses).toHaveLength(1);
+    expect(uses[0]).toMatch(/^actions\/checkout@/);
+    expect(text).not.toMatch(/^ +ref:/m);
+    expect(text).not.toMatch(/secrets\./);
+    expect(text).toContain('git show "$BASE:tools/ci/key-guard.mjs" > "$guard"');
+    expect(text).toContain('git fetch --no-tags origin "$HEAD"');
+    expect(text).toContain('git cat-file -e "$HEAD^{commit}" || exit 2');
+    expect(text).toContain('node "$guard" --base "$BASE" --head "$HEAD"');
+    expect(text).not.toMatch(/^ +NUMBER:/m);
+    const run = text
+      .split(/^ {8}run: /m)
+      .slice(1)
+      .join("\n");
+    for (const banned of [
+      "git checkout",
+      "git switch",
+      "git worktree",
+      "git restore",
+      "git reset",
+      "git merge",
+      "npm",
+      "npx",
+      "$GITHUB_ENV",
+      "$GITHUB_PATH",
+      "$GITHUB_OUTPUT",
+    ])
+      expect(run, banned).not.toContain(banned);
+    expect(run).not.toMatch(/\bsource\b|\bbash\b|\bsh\b|eval/);
+    // Two node calls, both on the base's copy of the guard: one on the event's labels and one on
+    // the labels the pull request has when the step runs.
+    expect([...run.matchAll(/\bnode\b/g)]).toHaveLength(2);
+    expect([...run.matchAll(/\bnode "\$guard" --base "\$BASE" --head "\$HEAD"$/gm)]).toHaveLength(
+      2,
+    );
+  });
+
+  it("ends with the guard step: one checkout, then the one run step", () => {
+    // The fence in runner-node.test.ts holds the steps before the guard; nothing may come after it
+    // either, where a step could run the head it fetched.
+    const steps = text.split(/^ {6}- /m).slice(1);
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toMatch(/^uses: actions\/checkout@/);
+    expect(steps[1]).toMatch(
+      /^name: Key unchanged, or changed with the key-rotation-approved label\n/,
+    );
+    expect([...text.matchAll(/^ {8}run: /gm)]).toHaveLength(1);
+  });
+
+  it("is the only workflow with a job of that name", () => {
+    // The ruleset matches checks by name, so a same-named job elsewhere could stand in for this
+    // one (docs/security B1). A pull request can edit this test too; it catches the accident, and
+    // makes the deliberate case a visible edit for review.
+    const dir = join(ROOT, ".github", "workflows");
+    const others = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && f !== "key-guard.yml");
+    expect(others.length).toBeGreaterThan(0);
+    for (const f of others)
+      expect(readFileSync(join(dir, f), "utf8"), f).not.toMatch(/release key unchanged/i);
   });
 
   it("pins every action by commit", () => {

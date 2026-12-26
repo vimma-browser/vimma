@@ -106,7 +106,19 @@ const GUARD_KEYS = ["name", "id", "if", "env", "run"];
 const GUARD_ENV: Record<string, string> = {
   BASE: "${{ github.event.pull_request.base.sha }}",
   HEAD: "${{ github.event.pull_request.head.sha }}",
-  PR_LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}",
+};
+// key-guard.yml runs on pull_request_target, where github.sha is the base branch's tip: the commit
+// checked out, the one its workflow came from, and the one a merge would combine the head with.
+// The event's base.sha can be older than that tip, and judged against an older base a head that
+// merges main and reverts a rotation made since would show no key change.
+const KEY_GUARD_ENV: Record<string, string> = {
+  BASE: "${{ github.sha }}",
+  HEAD: "${{ github.event.pull_request.head.sha }}",
+  EVENT_LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}",
+  PR: "${{ github.event.pull_request.number }}",
+  // Read-only (the workflow holds contents: read and pull-requests: read), and unset before the
+  // head is fetched and the guard's node runs.
+  GH_TOKEN: "${{ github.token }}",
 };
 const JOB_KEYS = [
   "name",
@@ -123,8 +135,9 @@ const WORKFLOW_KEYS = ["name", "run-name", "on", "permissions", "concurrency", "
 
 // The guard steps' exact text. The tests of docs-only.mjs and key-guard.mjs check that each step
 // contains its `git show "$BASE:…"` line, which a command appended after it would still pass.
-// key-guard.yml cannot change without the key-rotation-approved label anyway (B1); its text is
-// pinned here too, so that every guard is held to the same rule.
+// key-guard.yml runs on pull_request_target, so its checkout is the base already, and it cannot
+// change without the key-rotation-approved label (B1); its text is pinned here too, so that every
+// guard is held to the same rule.
 const DOCS_ONLY_GUARD = `if git show "$BASE:tools/ci/docs-only.mjs" > "$RUNNER_TEMP/docs-only.mjs"; then
   node "$RUNNER_TEMP/docs-only.mjs" --event pull_request --base "$BASE" --head "$HEAD"
 else
@@ -133,13 +146,13 @@ fi
 `;
 const KEY_GUARD = `guard="$RUNNER_TEMP/key-guard.mjs"
 git cat-file -e "$BASE^{commit}" || exit 2
-if git cat-file -e "$BASE:tools/ci/key-guard.mjs"; then
-  git show "$BASE:tools/ci/key-guard.mjs" > "$guard"
-else
-  echo "No key guard on the base: running the pull request's copy"
-  cp tools/ci/key-guard.mjs "$guard"
-fi
-node "$guard" --base "$BASE" --head "$HEAD"
+git show "$BASE:tools/ci/key-guard.mjs" > "$guard"
+live="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels?per_page=100" --jq '[.[].name]')" || exit 2
+unset GH_TOKEN
+git fetch --no-tags origin "$HEAD"
+git cat-file -e "$HEAD^{commit}" || exit 2
+PR_LABELS="$EVENT_LABELS" node "$guard" --base "$BASE" --head "$HEAD"
+PR_LABELS="$live" node "$guard" --base "$BASE" --head "$HEAD"
 `;
 const GUARD_RUNS = [DOCS_ONLY_GUARD, KEY_GUARD];
 
@@ -168,8 +181,9 @@ function guardFaults(workflow: object, job: Job): string[] {
   const g = steps[guard] as Record<string, unknown>;
   for (const k of extra(g, GUARD_KEYS)) faults.push(`guard ${k}`);
   if (!GUARD_RUNS.includes(String(g.run))) faults.push("guard run: not the pinned text");
+  const pinned = g.run === KEY_GUARD ? KEY_GUARD_ENV : GUARD_ENV;
   for (const [k, v] of Object.entries((g.env as Record<string, unknown> | undefined) ?? {}))
-    if (GUARD_ENV[k] !== v) faults.push(`guard env ${k}`);
+    if (pinned[k] !== v) faults.push(`guard env ${k}`);
   return faults;
 }
 
@@ -482,6 +496,16 @@ describe("the Node a workflow job runs its tools on", () => {
     [
       "BASE taken from the head",
       { steps: [CHECKOUT, { ...GUARD, env: { ...GUARD.env, BASE: GUARD_ENV.HEAD } }] },
+      "guard env BASE",
+    ],
+    [
+      "the key guard judged against the event's base.sha, not the base branch's tip",
+      {
+        steps: [
+          CHECKOUT,
+          { name: "guard", env: { ...KEY_GUARD_ENV, BASE: GUARD_ENV.BASE }, run: KEY_GUARD },
+        ],
+      },
       "guard env BASE",
     ],
     [
