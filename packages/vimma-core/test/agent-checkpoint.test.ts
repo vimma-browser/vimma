@@ -10,6 +10,7 @@ import {
   isConsequential,
   isPayStep,
   mayAllowHere,
+  mayPay,
   isStatedTotal,
   pageText,
   parsePayInfo,
@@ -20,12 +21,48 @@ import { textWidth } from "../src/text/textwidth.ts";
 import type { SentField, SentFields } from "../src/agent/agent-checkpoint.ts";
 
 describe("a payment step (C5, C6)", () => {
-  test("card fields alone, and a pay phrase alone, make a payment step; neither makes none", () => {
+  // docs/specs/agent-one-question.md decision 4: a payment is refused, so pay words alone,
+  // which also name buttons that only lead on, no longer make one.
+  test("a pay phrase on a page with no card field and no total is not a payment step", () => {
+    expect(isPayStep({ cards: false, texts: ["Confirm order"] })).toBe(false);
+    expect(isPayStep({ cards: false, texts: ["Place Order"], total: "Total 400" })).toBe(false);
+    expect(isPayStep({ cards: false, texts: ["Submit order"] })).toBe(false);
+    expect(isPayStep({ cards: false, texts: ["", "Vahvista tilaus"], total: "" })).toBe(false);
+  });
+
+  test("a pay phrase with a stated total, and any click on a card page, are", () => {
     expect(isPayStep({ cards: true, texts: ["Apply coupon"] })).toBe(true);
-    expect(isPayStep({ cards: false, texts: ["Confirm order"] })).toBe(true);
-    expect(isPayStep({ cards: false, texts: ["", "Vahvista tilaus"] })).toBe(true);
-    expect(isPayStep({ cards: false, texts: ["Add to basket", "Lisää ostoskoriin"] })).toBe(false);
+    expect(isPayStep({ cards: true, texts: [] })).toBe(true);
+    expect(isPayStep({ cards: false, texts: ["Confirm order"], total: "Total 42.90 EUR" })).toBe(
+      true,
+    );
+    expect(
+      isPayStep({ cards: false, texts: ["", "Vahvista tilaus"], total: "Yhteensä 42,90 €" }),
+    ).toBe(true);
+    // A total with no pay words on the control is an ordinary click.
+    expect(
+      isPayStep({
+        cards: false,
+        texts: ["Add to basket", "Lisää ostoskoriin"],
+        total: "Total 9 €",
+      }),
+    ).toBe(false);
     expect(isPayStep({ cards: false, texts: [] })).toBe(false);
+  });
+
+  // A page whose total could not be read (its frame did not answer in time) fails closed: pay
+  // words there are a payment step, since a doubt must not let a saved card pay.
+  test("pay words where the total could not be read are a payment step", () => {
+    expect(isPayStep({ cards: false, texts: ["Place order"], unread: true })).toBe(true);
+    expect(isPayStep({ cards: false, texts: ["Continue"], unread: true })).toBe(false);
+  });
+
+  // security.md M110: a double-click is refused on what may pay, the wider test, since a second
+  // click costs the agent nothing to give up and a pay button whose total Vimma missed still pays.
+  test("a double-click counts a pay phrase or a card page as paying, with no total", () => {
+    expect(mayPay({ cards: false, texts: ["Pay now"] })).toBe(true);
+    expect(mayPay({ cards: true, texts: ["Apply coupon"] })).toBe(true);
+    expect(mayPay({ cards: false, texts: ["Edit cell", "Continue"] })).toBe(false);
   });
 
   test.each([

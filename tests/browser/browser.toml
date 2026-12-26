@@ -534,11 +534,21 @@ support-files = [
 ["browser_vimma_mcp_checkpoint.js"]
 support-files = [
   "file_vimma_agent_basket_form.html",
-  "file_vimma_agent_checkout.html",
-  "file_vimma_agent_hosted_pay.html",
   "file_vimma_agent_page.html",
   "file_vimma_agent_shop.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_mcp_handoff.js"]
+support-files = [
+  "file_vimma_agent_checkout.html",
+  "file_vimma_agent_hosted_pay.html",
+  "file_vimma_agent_order_form.html",
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_place_order.html",
+  "file_vimma_agent_shop.html",
   "file_vimma_agent_shot_card.html",
+  "head_vimma_agent_model.js",
   "head_vimma_control.js",
 ]
 
@@ -1110,8 +1120,8 @@ support-files = [
 
 ["browser_vimma_agent_notice.js"]
 support-files = [
+  "file_vimma_agent_basket_form.html",
   "file_vimma_agent_page.html",
-  "file_vimma_agent_shop.html",
   "head_vimma_agent_model.js",
   "head_vimma_control.js",
 ]

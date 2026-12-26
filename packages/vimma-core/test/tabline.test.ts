@@ -170,6 +170,24 @@ describe("tabLineEntries", () => {
     expect(lineWidth(fit)).toBeLessThanOrEqual(22);
   });
 
+  // docs/specs/agent-one-question.md behaviour 7: a tab handed to the user carries ▲ until the
+  // user selects it, in place of the agent's mark, in the same fixed columns.
+  test("a tab handed to the user carries ▲ in place of ◇", () => {
+    const entries = tabLineEntries(
+      [row(1, "mail"), row(2, "checkout at the shop", { active: true }), row(3, "docs")],
+      [],
+      new Set(["t2", "t3"]),
+      new Set(["t2"]),
+    );
+    expect(entries.map((e) => e.handed)).toEqual([undefined, true, undefined]);
+    expect(entries.map((e) => e.agent)).toEqual([undefined, undefined, true]);
+    const plain = { number: 2, name: "", pane: false, playing: false };
+    expect(itemWidth({ ...plain, handed: true })).toBe(itemWidth(plain) + 2);
+    const fit = fitTabLine(entries, { width: 22, nameWidth: 14 });
+    expect(fit.items.find((i) => i.tabId === "t2")?.handed).toBe(true);
+    expect(lineWidth(fit)).toBeLessThanOrEqual(22);
+  });
+
   test("tabs shown in a pane of the shown split are marked (decision 11)", () => {
     const entries = tabLineEntries([row(1, "a"), row(2, "b"), row(3, "c")], ["t1", "t3"]);
     expect(entries.map((e) => e.pane)).toEqual([true, false, true]);

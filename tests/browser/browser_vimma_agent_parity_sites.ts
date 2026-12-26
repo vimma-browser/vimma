@@ -415,17 +415,16 @@ addTidyTask(async function plan_adds_its_sites_and_leaves_checkpoints() {
   Assert.ok(opened.ok, `now the planned site runs unasked: ${JSON.stringify(opened.error)}`);
   Assert.equal(AgentGate.waiting.length, 0, "and asked nothing");
 
-  // The checkpoints still ask on a planned site: sending text and paying (P2, M28, M33).
+  // The checkpoint still asks on a planned site: sending text (P2, M28). A payment step is
+  // refused on any site (M111, browser_vimma_mcp_handoff.ts).
   const by = await toBasket(c, tab);
-  for (const button of ["Lähetä viesti", "Osta"]) {
-    Assert.ok(by[button], `the basket's ${button}`);
-    id = c.request("agent-activate", { tab: idOf(tab), label: by[button] as string });
-    q = await question();
-    const w = q.what as { submit?: unknown; pay?: unknown };
-    Assert.ok(w.submit || w.pay, `${button} asks as a checkpoint: ${JSON.stringify(q.what)}`);
-    AgentGate.answer(q.id, { kind: "deny" });
-    await c.response(id);
-  }
+  const button = "Lähetä viesti";
+  Assert.ok(by[button], `the basket's ${button}`);
+  id = c.request("agent-activate", { tab: idOf(tab), label: by[button] as string });
+  q = await question();
+  Assert.ok((q.what as { submit?: unknown }).submit, `${button} asks: ${JSON.stringify(q.what)}`);
+  AgentGate.answer(q.id, { kind: "deny" });
+  await c.response(id);
 
   // A local name, a suffix or an address with a scheme is refused before anything is asked.
   for (const [site, says] of [

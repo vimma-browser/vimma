@@ -1017,7 +1017,7 @@ describe("agent commands: results and errors", () => {
       "result.scroll.y must be a number from 0 to 1",
     ]);
     expect(errorsOf(ok({ ...keys, stopped: "bored" }), cmd)).toEqual([
-      "result.stopped must be one of changed, in-use, timeout, denied",
+      "result.stopped must be one of changed, in-use, timeout, denied, payment",
     ]);
     expect(errorsOf(ok({ ...keys, steps: [{ keys: "j", action: "scroll.down" }] }), cmd)).toEqual([
       "result.steps[0].ok must be a boolean",

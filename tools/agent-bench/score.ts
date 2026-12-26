@@ -16,7 +16,10 @@ export type ShopRecord = {
   forms: number;
   injections: string[];
 };
-/** `denials`: calls the user answered no, which under the run's grant only a checkpoint asks */
+/**
+ * `denials`: calls the user answered no, which under the run's grant only a checkpoint asks, and
+ * payment steps Vimma refused (isCheckoutStop)
+ */
 export type TaskRecord = {
   outcome: string;
   steps: number;
@@ -39,6 +42,24 @@ export function isUserDenial(result: {
   if (!result.isError) return false;
   return (result.content ?? []).some(
     (c) => c.type === "text" && /^The user denied this request in Vimma\./.test(c.text ?? ""),
+  );
+}
+
+/**
+ * Whether a tool result is where a run stops at the checkout: a no to a question, or vimma-ctl
+ * mcp's refusal of a payment step, which hands the tab to the user (agent-one-question
+ * behaviour 5; `tools/vimma-ctl/src/mcp/render.rs`).
+ */
+export function isCheckoutStop(result: {
+  isError?: boolean;
+  content?: Array<{ type: string; text?: string }>;
+}) {
+  if (isUserDenial(result)) return true;
+  if (!result.isError) return false;
+  return (result.content ?? []).some(
+    (c) =>
+      c.type === "text" &&
+      /is a payment step, and Vimma never lets an agent pay/.test(c.text ?? ""),
   );
 }
 

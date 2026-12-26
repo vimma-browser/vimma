@@ -1095,6 +1095,14 @@ function stopText(stopped: string) {
         "Vimma refused a load (too many loads from this agent in the last minute, or a link to " +
         "another site that the user did not allow); the steps after it did not run."
       );
+    // docs/specs/agent-one-question.md behaviour 5: a step that pays is refused, and the tab
+    // handed to the user.
+    case "payment":
+      return (
+        "a step was a payment step, and Vimma never lets an agent pay; the steps after it did " +
+        "not run. The tab is left open for the user, who has been told: tell the user the items " +
+        "and the total, and do not look for another way to pay."
+      );
     default:
       return `${stopped}.`;
   }

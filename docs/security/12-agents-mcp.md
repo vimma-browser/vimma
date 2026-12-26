@@ -241,11 +241,13 @@ them under one question (M85), a show, a
 file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75) or a screenshot it
 saves with `save_as` (M106), a plan's task and sites (M109), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
-M28, M33, M75, M106, M109). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
-one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
+M28, M75, M106, M109). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form a checkpoint:
+one `y` or `n` (and, on a form that sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site for 50 sends until the grant
 ends) that shows
-what the step sends or spends and leaves the grant as it was (M28, M33). The question's hint names
+what the step sends and leaves the grant as it was (M28). A payment step is not asked: it is refused
+for every agent, with or without a grant, and its tab is handed to the user
+([agent-one-question](../specs/agent-one-question.md) behaviours 5 and 7; M111, M112). The question's hint names
 only the keys (`a until it quits`, or `10a 10 min`), so that the question fits one line; the guide's
 key table says that `a` covers every tool, and the grant's notice, shown the moment it is made, says
 so and names what still asks and the key that ends it.
@@ -321,7 +323,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M33, M75, M106, M109); another connection's grant **never** covers it. A
+  that always ask (M11, M13, M19, M28, M75, M106, M109), and never a payment step, which is refused
+  (M111); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -1512,7 +1515,7 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`test_basket_form_runs_under_a_grant`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
   [`test_message_form_asks_under_a_grant`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
   [`test_a_allows_that_button_on_that_site`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_a_is_not_offered_on_a_pay_step`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+  [`test_a_buy_form_pays_only_where_the_page_states_a_total`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
   [`free text, an identity field, a secret or a file makes it consequential`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a allows only a known form that pays nothing and sends no secret or file (K5)`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a is not offered for a form with a value cut to fit: it is not known whole (K5)`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
@@ -1971,7 +1974,11 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`wait_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
   [`its own rate: 30 calls a minute per connection`](../../packages/vimma-core/test/agent-inspect.test.ts),
   [`inspect_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_inspect.ts)
-- M33. A payment step (mcp-checkpoints C6) **must** ask under any grant, with only `y` and `n`
+- M33. (Since changed: replaced by M111 and M112. A payment step is no longer asked: it is refused
+  for every agent and its tab handed to the user, and only card fields, or a pay phrase together
+  with a stated total, make one. The detection below, its frames, phrases and readings, stands;
+  the question, its keys, its total and its count of writes are no longer shown, since nothing
+  asks it.) A payment step (mcp-checkpoints C6) **must** ask under any grant, with only `y` and `n`
   (`x` is a plain no; `a` is no answer there and an allowance of M28 **never** covers it), and
   its yes **never** makes, lengthens or ends a grant; its no denies that step only. The pay
   phrases only add questions (mcp-consequence K6). A payment step is a `vimma_activate` click, a `vimma_fill` that submits, or a
@@ -2008,17 +2015,13 @@ the page's own and can carry tokens it put there; they come only from the agent'
   otherwise) is not recognised; a frame Vimma's actor does not cover (a data: or blob: document)
   is not asked for card fields; and the total is the page's own claim, which the user's bank or
   card statement settles.
-  [`test_pay_button_outside_a_form_asks_under_a_grant`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_card_fields_in_a_cross_site_frame_make_a_pay_step`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_a_pay_button_in_a_cross_site_frame_names_the_frames_site`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_a_followed_pay_link_in_a_cross_site_frame_names_the_frames_site`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+  [`test_a_pay_button_is_refused_and_the_tab_handed_over`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_card_fields_refuse_a_click_and_allow_a_fill`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_pay_button_in_a_cross_site_frame_names_the_frames_site`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`a pay button in a frame of another site names that site, then the tab's`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`test_basket_button_does_not_ask`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_a_no_stops_the_step_and_keeps_the_grant`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_the_stated_total_is_quoted`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_a_key_that_acts_where_it_may_pay_asks`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`test_checkpoint_notice_log_row_and_notification`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
-  [`card fields alone, and a pay phrase alone, make a payment step; neither makes none`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`test_a_key_that_pays_is_refused`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`a pay phrase with a stated total, and any click on a card page, are`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a phrase inside another word is not one`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a phrase is matched in both case folds`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a phrase is read through invisible characters`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
@@ -4611,6 +4614,98 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`activate_takes_count_2_for_a_double_click`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a_double_click_says_so_and_when_only_one_click_ran`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`activate_takes_count_for_a_double_click`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
+- M111. A payment step ([agent-one-question](../specs/agent-one-question.md) behaviour 5,
+  decisions 3 and 4) **must** be refused for every agent, MCP agents, the built-in agent's
+  conversations and an agent CLI's ticket alike, with or without a grant, before anything is
+  asked; no answer, grant, allowance or config key allows it, so that the one step that spends
+  the user's money is never answered yes by habit. A payment step is a `vimma_activate` click, a
+  `vimma_press` key, a `vimma_fill` that submits, or a `vimma_keys` follow, `gu`, `gU`, `H` or
+  `L`, in an agent tab whose page shows a payment card field in any frame, or whose pressed
+  control has a phrase of `PAY_PHRASES` while the page states a total (C7: a total word and an
+  amount with a currency), each read as M33 reads it. The total is the last one before the
+  control in its own document, else that document's last one (a summary below a one-click
+  button), else, for a control in a frame of its own such as a payment provider's, the top
+  page's last one. A pay phrase whose total could not be read (no answer in time, or a failed
+  read) **must** count as a payment step, so that a doubt fails closed. A pay phrase on a page
+  that states no total is an ordinary click, because a refusal cannot be answered, and such
+  words also name buttons that only lead on to an order form. The click, key or fill **must not** happen: a
+  fill that would submit sets no field. A later step of a `vimma_keys` call that pays stops the
+  call there, with `stopped: "payment"`. The result **must** name the step by the agent's own
+  label or keys and the host, never by the page's words, which reach the model only inside the
+  untrusted-content delimiters (M7), and say that the tab is left open for the user. The
+  refusal **must** raise a hand-off (M112), log a `:mcp log` row `refused (a payment, handed to
+you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does not recognise
+  (no card field shown and a button worded otherwise, or pay words with no stated total) runs
+  under the grant as M33 already said of the first; a total is the page's own claim, so a page
+  that writes its total as an image or splits it across elements Vimma does not join states
+  none; a frame that does not answer in time while the card fields are looked for counts as a
+  card page, so every click on such a page is refused until it answers (a cost kept on purpose,
+  since a card field can sit in that frame); a write
+  through a service that reads as paying is a later delivery's (agent-one-question decision 7)
+  and asks as M72 and M89 say.
+  [`a pay phrase on a page with no card field and no total is not a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`a pay phrase with a stated total, and any click on a card page, are`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`pay words where the total could not be read are a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`test_a_total_after_the_button_still_makes_a_payment_step`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`names the step by its label or keys and the site, never the page's words`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`a_payment_stop_says_vimma_never_pays_and_what_to_do`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`test_a_pay_button_is_refused_and_the_tab_handed_over`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_card_fields_refuse_a_click_and_allow_a_fill`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_later_key_step_that_pays_stops_the_call`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_submit_order_form_asks_as_a_form_not_a_payment`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_buy_form_pays_only_where_the_page_states_a_total`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+  [`test_place_order_with_no_card_field_and_no_total_runs`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_the_built_in_agent_is_refused_a_payment_too`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`no_agent_answer_or_grant_runs_a_payment_step`](../../tests/browser/browser_vimma_mcp_handoff.ts)
+- M112. A hand-off ([agent-one-question](../specs/agent-one-question.md) behaviour 7, decision 10) **must** be drawn by Vimma outside the page: `▲` on the tab's entry in the tab line until
+  the user selects the tab, a notice in the window that asks naming the agent, the step's site,
+  the button's words or the keys and the total the page states, a line where questions open,
+  `▲ claude-code left you a payment: 2 "Kassa · Shop" shop.example` with `y go to the tab · n
+later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisited, and, while
+  Vimma is not in front, a desktop notification that names no site, amount or URL. The line
+  **must** open only under M4's rules (never while the user types or in a field, never taking
+  focus, armed before a key answers it), only while no question waits or shows, so that it
+  holds no question back, and close on `n`, Esc, Enter or after `[mcp] ask_timeout`, changing
+  nothing else. The user's view **must** change only on the user's `y`, through the same switch
+  as a shown page (M19), so `ctrl+^` goes back. With a hand-off unvisited, `ctrl+b shift+a`
+  **must** open the oldest one's line, as it opens a waiting question, and end no grant; pressed
+  again while that line is open in the window, it **must** end the grants as M5 says, so the
+  one-key stop never waits on a visit. A
+  hand-off **must not** block, delay or answer any agent call, and **must not** make, lengthen
+  or end a grant. One hand-off is announced for a tab at a time: a second refused step there,
+  while it is marked and locked, repeats the refusal and announces nothing; one after its lock
+  ended, or after the user's visit, is a new hand-off. From the hand-off until the user has
+  selected the tab, a page has loaded in it after that and the user has left the tab, the tab
+  closes, or (for a step made under a grant) no agent holds a grant any more, every agent's
+  clicks, keys, fills, hovers, bookmarklets, `vimma_keys`, loads into that tab with `vimma_open`
+  and `vimma_close_tab` of it **must** be refused with `this tab is handed to the user` and a
+  `:mcp log` row, so that no agent presses or types in a page while the user enters a card
+  number or passes the bank's check (whose redirects load while the user is there), takes the
+  page from under the user, or tries a second route to the same step; reads are not refused. A
+  session's reconnect or another agent's grant **must not** end it. The lock **must** be checked
+  again after the question and the reads before the call acts, and before each `vimma_keys`
+  step, so a hand-off made meanwhile by another call holds. Which tabs are handed over is kept
+  by Vimma from its own refusals, never from anything an agent or a page says. Not covered: a
+  tab moved to another window leaves its hand-off behind; any selection of the tab counts as the
+  user's visit, a `vimma_show` the user answered included; a page that opens a link by
+  `window.open` or a named target from an agent's click elsewhere loads into a tab the lock does
+  not know of.
+  [`a hand-off line offers y and n only and names the tab`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the desktop notification names no site or amount`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the lock ends once the user was there, a page loaded, and the user left`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the lock lasts while any agent holds a grant, and ends when none does`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`a payment step in a tab whose lock ended hands it over again`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the agent's name and keys are cut and carry no zero-width character`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`property: no sequence of events locks a tab never handed, or leaves a closed one`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`tabs handed to the user: ▲ agent 1 for you, in the warning colour`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a tab handed to the user carries ▲ in place of ◇`](../../packages/vimma-core/test/tabline.test.ts),
+  [`test_the_handover_line_switches_only_on_y`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_handed_over_tab_refuses_the_agents_clicks_until_the_user_was_there`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_the_end_of_the_grant_ends_the_lock`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_handed_over_tab_refuses_a_hover`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_second_ctrl_b_shift_a_ends_the_grants_while_a_tab_waits`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_question_that_comes_while_the_line_is_open_takes_its_place`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_the_desktop_notification_names_no_site_or_amount`](../../tests/browser/browser_vimma_mcp_handoff.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

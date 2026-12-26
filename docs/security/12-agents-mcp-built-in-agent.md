@@ -157,8 +157,9 @@ deletes it.
   when the task it was made for ends (done, stopped, at its budget or on an error), on a send
   that asks every step (`ctrl+Enter`), on stopping the conversation, on
   `ctrl+b shift+a`, on `:mcp revoke` and when the conversation is deleted, and **must never**
-  cover another conversation. Form submissions that M28 makes ask, payment steps, `vimma_show`
-  and the downloads that always ask **must** ask under it (M19, M28, M33).
+  cover another conversation. Form submissions that M28 makes ask, `vimma_show` and the
+  downloads that always ask **must** ask under it (M19, M28); a payment step is refused and its
+  tab handed to the user, as for every agent (M111, M112).
   [`test_ctrl_enter_asks_every_step_and_ends_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_grant_ends_with_its_task_and_enter_grants_again`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_checkpoint_and_show_ask_under_the_conversation_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
@@ -179,8 +180,8 @@ deletes it.
   more is asked with the timeout), so half the places always free in time for MCP clients, a
   page's downloads and full control; questions with a deadline **must** be asked before them
   (V2). Its yes runs the step only after the checks when it runs (decision 19), however long it
-  waited, and a payment step later in a `vimma_keys` call stops if the page is no longer the
-  one it was asked on. The time an agent CLI's checkpoint waits **must not** count toward its
+  waited. (Since changed: a payment step is no longer asked but refused (M111), so a later one
+  in a `vimma_keys` call stops the call at once.) The time an agent CLI's checkpoint waits **must not** count toward its
   `max_minutes` (V3): its clock stands only while every call it has in flight waits on such a
   checkpoint, a download's question holding none, and starts again at its next command or line
   of output. `agent-ping`, vimma-ctl's keep-alive
@@ -196,7 +197,7 @@ deletes it.
   [`at most 8 wait without a time limit in all; more ask with the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`test_stop_withdraws_a_conversations_download_question`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
   [`test_a_question_left_at_the_tasks_end_gets_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
-  [`test_a_page_that_moves_on_during_a_later_payment_question_stops`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+  [`test_a_later_key_step_that_pays_stops_the_call`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_a_tickets_keep_alive_is_not_a_step`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`test_a_ticket_counts_its_calls_in_flight`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`the clock stands while every call in flight waits on a checkpoint`](../../packages/vimma-core/test/agent-budget.test.ts),

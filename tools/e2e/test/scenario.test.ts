@@ -432,18 +432,18 @@ describe("screenshots taken a fixed time after a step (#981)", () => {
       { notice: false, agent: { ran: false } },
     ],
     ["m0-mcp-stdio", "m0-mcp-stdio-grant", { notice: false, agent: { waiting: 0, ran: false } }],
-    // Right after `y`: its notice and the dot, both still shown.
-    [
-      "m0-mcp-checkpoints",
-      "m0-mcp-checkpoints-hosted-allowed",
-      { notice: true, agent: { ran: true } },
-    ],
+    // A payment step refused (security.md M111): the hand-off notice and, under it, the armed
+    // hand-off line, with no question waiting.
+    ...["m0-mcp-checkpoints-pay-handoff", "m0-mcp-checkpoints-hosted-handoff"].map(
+      (shot): [string, string, Record<string, unknown>] => [
+        "m0-mcp-checkpoints",
+        shot,
+        { notice: true, agent: { waiting: 0, armed: true } },
+      ],
+    ),
     // A question on the agent line: it opens once no key came for 1.5 s and shows its keys hint
     // once armed (security.dialog_enable_delay); the bar says `◇ agent 1?` meanwhile.
     ...[
-      ["m0-mcp-checkpoints", "m0-mcp-checkpoints-pay-question"],
-      ["m0-mcp-checkpoints", "m0-mcp-checkpoints-card-question"],
-      ["m0-mcp-checkpoints", "m0-mcp-checkpoints-hosted-question"],
       ["m0-mcp-drive", "m0-mcp-drive-keys-question"],
       ["m0-mcp-forms", "m0-mcp-forms-fill-question"],
       ["m0-mcp-forms", "m0-mcp-forms-submit-question"],
