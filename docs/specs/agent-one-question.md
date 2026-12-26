@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: draft · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: accepted · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,
@@ -170,7 +170,7 @@ model assumes, so it can ask less, not more.
     address of numbers. A redirect of the agent's own page load to such a host is stopped, as
     today. A host the user's first yes showed, or that `[mcp] sites` lists, does not ask.
 
-13. Running one of the user's bookmarklets asks every time, as today (Open question 3), and
+13. Running one of the user's bookmarklets asks every time, as today (decision 19), and
     each new full-control connection asks while agents are on (M22), as today.
 
 ### The mode that asks at each send
@@ -206,7 +206,7 @@ model assumes, so it can ask less, not more.
     connection closed and no reconnect claimed its grant within the two minutes of M5), and when
     a conversation of Vimma's own agent is deleted, Vimma closes the tabs that session opened. A
     task of a conversation that ends closes the tabs that task opened, except the one its agent
-    used last, which `gt` goes to (Open question 6). These tabs are kept:
+    used last, which `gt` goes to (decision 17). These tabs are kept:
     - a tab handed to the user that the user has not yet visited (behaviours 5 to 8);
     - a tab selected in a window that shows the agent workspace at that moment, since the user
       is looking at it;
@@ -247,14 +247,14 @@ the step is never run for an agent and the tab is handed over.
 | 9   | An address, a fill or a service description on a public site the task has not used | M95      | What the agent read leaving in an address it wrote                             | Removed                                      | The agent reads only the agent workspace, and a link carries data out as well as an address does (decision 8).               |
 | 10  | A plan (`vimma_plan`)                                                              | M109     | An agent adding task sites unseen                                              | Folded                                       | As the first call it is the start question; later it has no site question to remove.                                         |
 | 11  | Showing the user a page                                                            | M19      | The user's view changing while they read or type                               | Replaced by a hand-off line                  | The view still changes only on the user's key, but the agent no longer waits and nothing times out (decision 10).            |
-| 12  | Running a bookmarklet                                                              | M63      | The user's own code run on a page the agent chose                              | Kept                                         | It is off by default, rare, and the one tool that runs code (Open question 3).                                               |
+| 12  | Running a bookmarklet                                                              | M63      | The user's own code run on a page the agent chose                              | Kept                                         | It is off by default, rare, and the one tool that runs code (decision 19).                                                   |
 | 13  | A download a page started after the agent's step                                   | M11      | A file arriving that nobody chose                                              | Removed                                      | A button that downloads is the common case and the file is quarantined like the agent's own (decision 11).                   |
 | 14  | A download no agent step started                                                   | M11      | A drive-by download                                                            | Kept                                         | Nobody asked for the file, and it is rare.                                                                                   |
 | 15  | A dangerous file (`!`), before or after it is in                                   | M13      | A program or script on the user's disk                                         | Kept                                         | It can harm outside the browser, and it is rare.                                                                             |
 | 16  | Keeping a file ClamAV failed on or could not look inside                           | M13      | An unscanned file kept as if scanned                                           | Removed, the notice says `not fully scanned` | Without ClamAV nothing is scanned and nothing asks; the file is quarantined either way (decision 12).                        |
 | 17  | Keeping a file scanned with outdated definitions                                   | M13      | A stale scan reported as clean                                                 | Removed, the notice says so                  | As row 16.                                                                                                                   |
 | 18  | The first read with the user's token                                               | M70, M71 | A grant given for browsing reaching the user's account                         | Folded                                       | The start question names the services, at the moment the user decides (decision 2).                                          |
-| 19  | A write through a token service                                                    | M72      | A change in the user's account                                                 | Removed, except row 21                       | The user set `write = true` for that service; Open question 2.                                                               |
+| 19  | A write through a token service                                                    | M72      | A change in the user's account                                                 | Removed, except row 21                       | The user set `write = true` for that service; decision 7.                                                                    |
 | 20  | A write through a recorded service                                                 | M89      | A change with the agent workspace's sign-in                                    | Removed, except row 21                       | It is the request the site's own form would send, which runs under the grant (decision 7).                                   |
 | 21  | A write that deletes, cancels, transfers, publishes, invites or sends              | M72, M86 | A change that cannot be undone                                                 | Kept                                         | Rare, and the one write whose harm outlasts the task (decision 7).                                                           |
 | 22  | A batch of writes                                                                  | M85      | Up to 20 changes at once                                                       | Removed, unless a write of it is of row 21   | As rows 19 to 21.                                                                                                            |
@@ -407,8 +407,10 @@ user's own action, not an agent's.
    runs under the grant, because a refusal, unlike a question, cannot be answered, and the
    measurement (Research) found both of its payment questions on buttons that paid nothing: a
    `Place Order` that only opens the order form and a test form's `Submit order`. The total keeps
-   the case that card fields miss, a shop with a saved card that pays from one button. Open
-   question 4 asks whether the total is the right second signal. Rejected: card fields only,
+   the case that card fields miss, a shop with a saved card that pays from one button. A
+   `Place Order` on a cart that states a total is therefore handed over one step early, which
+   costs the user one key, while a refusal at every pay word would end tasks that only lead on.
+   Rejected: card fields only,
    because a saved card pays with no card field on the page. Rejected: the words alone, as
    today, because each false match would end a task at a button that leads on.
 
@@ -440,8 +442,14 @@ user's own action, not an agent's.
    publishing, inviting or sending: the list M86 already uses to withhold `m`. A write that
    reads as paying is refused as a payment is. The pace (one a second) and the daily caps stay,
    and `write = false` in a service's file still refuses every write. In the mode `"sends"`
-   every write asks as today, with `m` and its standing allowance. Rejected: asking for every write of a token
-   service, pending Open question 2.
+   every write asks as today, with `m` and its standing allowance. A write through a token
+   service (the user's own API token, M72) runs under the grant on the same terms when the
+   service's file says `write = true`, because the user both entered the token and turned writes
+   on for that service, Vimma never sets `write = true` for a token service by itself, the start
+   question names the service (decision 2), and an irreversible write still asks. Rejected:
+   asking for every write of a token service, because the user already chose twice to let
+   agents write there, and a question on each write is the habit-forming question this spec
+   removes.
 
 8. **A new public site does not ask in the default mode; the user's own hosts do.** An address
    the agent wrote, a fill and a service description on a public site outside the task run
@@ -464,7 +472,10 @@ user's own action, not an agent's.
    a change holds from the next question.
    Payments are refused in both modes. Rejected: a third mode that never asks, not even at the
    start, because the start question is what makes an agent's access the choice of the person using Vimma.
-   Open question 1 asks whether the second mode earns its place.
+   Rejected: no key, with the questions deleted, because nothing would be left to fall back on
+   for those accounts, and the careful mode costs little since it is today's code. Rejected:
+   `"sends"` as the default, because the one question at the start is the point of this spec
+   and a default that keeps every question would leave most users with them.
 
 10. **A hand-off is a line that does not block.** `vimma_show`, a refused payment and a refused
     secret send use one mechanism (behaviour 7): a mark on the tab, a notice, a line the user
@@ -520,7 +531,11 @@ user's own action, not an agent's.
     refuses an open past `[mcp] max_tabs`, because instructions alone do not hold an agent that
     loops or ignores them, and the 15 new tabs a minute of M3 still allow hundreds in an hour.
     The refusal names the open tabs and both ways on, so the agent can continue without the
-    user. The default of 6 leaves room to compare several pages (Open question 5). Rejected:
+    user. The default is 6 and the range 1 to 30, because 6 leaves room to compare several pages
+    while a looping agent is stopped early, and a user who compares more raises it. Rejected: a
+    default of 3, because a comparison of four shops would need the user to edit `config.toml`
+    first. Rejected: no cap, only the count in each result, because the count is an instruction
+    and instructions alone do not hold such an agent. Rejected:
     closing the oldest tab to make room, because the agent may still need it and Vimma cannot
     tell. Rejected: a question to the user at the cap, because this spec removes questions.
 
@@ -530,13 +545,26 @@ user's own action, not an agent's.
     the workspace's last tab are kept, so that a checkout left to pay is still there, nothing
     disappears under the user's eyes, and the next task finds an idle tab. An MCP session ends
     only once its two-minute reconnect window has passed, so that a suspended laptop does not
-    lose a task's tabs.
+    lose a task's tabs. A task of a conversation of Vimma's own agent closes, when it ends, the
+    tabs that task opened, except the one its agent used last, tabs handed to the user and the
+    tab the user is looking at, and the next task of the conversation goes on in the kept tab,
+    because a long conversation would otherwise pile tabs up to the cap, and the last page is the
+    one a follow-up task most often needs. Rejected: closing nothing until the conversation is
+    deleted, as before, because the tabs of finished tasks are the unnecessary tabs this section
+    removes.
 
 18. **Only a session's own tabs are closed, by the agent or by Vimma.** `vimma_close_tab` and
     the close at a session's end act on the tabs that session opened and on no other, because
     the agent workspace is also where the user opens pages for agents and signs in for them,
     and today any MCP agent can close those. Reading and acting in such a tab stays allowed,
     since the user put it there for agents to use.
+
+19. **A bookmarklet keeps asking.** Running one of the user's bookmarklets asks every time, in
+    both modes, because a bookmarklet is the user's own code, may hold personal details (a form
+    filler) that a page could steer the agent to run on a site of the page's choosing, and is off
+    by default, so the question reaches only users who turned it on. Rejected: treating
+    `[bookmarks] bookmarklets = "agent"` as a standing yes, because turning the tool on says
+    which bookmarklets an agent may see, not on which page each may run.
 
 ## Security and privacy
 
@@ -580,8 +608,8 @@ data and sign-ins.
 **What is not covered,** and was not before: a checkout Vimma does not recognise (no card field
 shown and a button worded otherwise) runs under the grant; a page's delete button is not
 recognised as a delete; a total is the page's own claim. New with this spec: a pay-worded button
-on a page that shows no card field and states no total runs (decision 4), which Open question 4
-weighs.
+on a page that shows no card field and states no total runs (decision 4), because a refusal at
+every pay word would end tasks at buttons that lead on.
 
 **Tabs.** Reusing the idle tab, the cap and the closes give an agent nothing it lacks today,
 and take away its closing of the user's tabs. The idle tab is chosen by Vimma, in the agent
@@ -729,68 +757,10 @@ Each is one pull request with its tests, docs and security rules, reviewed by a 
    token services in it, and in the mode `"start"`: forms, typed sends, new public sites, plans and the
    first token read without a question. The default becomes `"start"` here, with the guide's
    rewrite, the instructions and the e2e scenario.
-8. **Writes through a service** (decision 7), once Open question 2 is answered.
+8. **Writes through a service** (decision 7), token services included.
 
 The last of these sets this spec to `implemented`.
 
 ## Open questions
 
-1. **Does a second mode earn its place?**
-   - (a) `[mcp] ask = "start"` by default, and `"sends"` keeps today's questions for forms,
-     typed sends, new sites and token reads (decision 9). It costs a second path to test and to
-     document, and keeps a tested safeguard for users who sign in to mail or work accounts in
-     the agent workspace.
-   - (b) No key: the questions are deleted, with `a always here`, `m` and the site lists for
-     public sites. Less code and one behaviour to explain; nothing to fall back on.
-   - (c) The key exists with `"sends"` as the default, and `"start"` is opted into. It changes
-     nothing for a user who does not edit `config.toml`.
-
-   Recommendation: (a). The default is the one question; the careful mode costs little because
-   it is today's code.
-
-2. **Does a write with the user's token run under the grant?**
-   - (a) Yes, as a recorded service's does: any write that does not read as irreversible runs
-     when the service's file says `write = true`, which Vimma never sets for a token service by
-     itself. The start question names the service.
-   - (b) No: every write through a token service keeps asking, because it changes the user's
-     real account, outside the agent container, and may be public (an issue, a comment).
-
-   Recommendation: (a), because the user both entered the token and turned writes on for that
-   service, and irreversible writes still ask.
-
-3. **Does a bookmarklet keep asking?**
-   - (a) Yes, every time, as today. It is off by default, so the question reaches only users
-     who turned it on, and a bookmarklet may hold personal details (a form filler) that a page
-     could steer the agent to run on a site of the page's choosing.
-   - (b) No: `[bookmarks] bookmarklets = "agent"` is the user's standing yes, and it runs under
-     the grant, refused on a page that shows card or password fields.
-
-   Recommendation: (a).
-
-4. **What makes a step a payment step, now that it is refused?**
-   - (a) Card fields shown on the page, or a pay phrase on the pressed control together with a
-     total the page states (decision 4). A button such as `Place Order` on a cart that states a
-     total is handed over one step early; a pay-worded button on a page with no total runs.
-   - (b) Card fields only. No false match on words; a shop with a saved card, which pays from
-     one button, is not caught.
-   - (c) The words alone, as today. Every `Buy`, `Order` and `Place order` button is refused,
-     also where it only leads on, as the measurement found twice in seven tasks.
-
-   Recommendation: (a).
-
-5. **How many tabs may a session hold?**
-   - (a) 6 by default, set with `[mcp] max_tabs` from 1 to 30. Room to compare several pages;
-     a looping agent is stopped early.
-   - (b) 3 by default. Tighter; a comparison of four shops needs the user to raise it.
-   - (c) No cap, only the notice of the count in each result.
-
-   Recommendation: (a).
-
-6. **What does a task of Vimma's own agent close when it ends?**
-   - (a) The tabs that task opened, except the one its agent used last, tabs handed to the user
-     and the tab the user is looking at. The next task of the conversation goes on in the kept
-     tab.
-   - (b) Nothing until the conversation is deleted, as today: every page stays for a follow-up
-     task, and tabs pile up over a long conversation, up to the cap.
-
-   Recommendation: (a).
+None. The questions this spec raised are answered in decisions 4, 7, 9, 16, 17 and 19.
