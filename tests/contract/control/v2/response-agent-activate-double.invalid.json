@@ -1,0 +1,17 @@
+{
+  "description": "once is true when present, never false or a count (agent-browser-parity P17)",
+  "kind": "response",
+  "command": "agent-activate",
+  "message": {
+    "type": "response",
+    "id": 12,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/sheet",
+      "title": "Sheet · Example",
+      "loading": false,
+      "navigated": false,
+      "once": 1
+    }
+  }
+}

@@ -330,6 +330,12 @@ export const AGENT_TOOL_LIST: ReadonlyArray<{
           description:
             "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false.",
         },
+        count: {
+          type: "integer",
+          enum: [1, 2],
+          description:
+            "2 for a double-click: two clicks, then a dblclick event, asked as one click is. Refused on a button that submits a form, may pay or may send what you typed, and on a link to another page. Default 1.",
+        },
       },
       additionalProperties: false,
       required: ["tab", "label"],

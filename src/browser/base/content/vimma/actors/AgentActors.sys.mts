@@ -126,7 +126,8 @@ export const AgentActors = {
    * holds the reply.
    * @param asked  `until`: ms since the epoch; the child clicks nothing later; `typed`: the
    *   generation of the document's typed fields the question showed
-   *   (docs/specs/agent-typed-sends.md Y4)
+   *   (docs/specs/agent-typed-sends.md Y4); `double`: two presses and a dblclick
+   *   (agent-browser-parity P17)
    */
   async agentActivate(
     target: HintTarget,
@@ -135,11 +136,13 @@ export const AgentActors = {
       href,
       until,
       typed,
+      double = false,
     }: {
       submit: { method: string; action: string } | null;
       href: string | null;
       until: number;
       typed?: number;
+      double?: boolean;
     },
   ): Promise<"ok" | "gone" | "hidden" | "changed"> {
     if (submit) await afterCancelledSubmissions(target, until);
@@ -154,6 +157,7 @@ export const AgentActors = {
         href,
         until,
         ...(typed === undefined ? {} : { typed }),
+        ...(double ? { count: 2 } : {}),
       });
       return reply === "ok" || reply === "hidden" || reply === "changed" ? reply : "gone";
     } catch {
@@ -529,7 +533,7 @@ export const AgentActors = {
    * whose page is hidden before it runs, and says so as the page is hidden, ahead of the next
    * document over the same IPC channel (issue #1028).
    */
-  async agentClickOutcome(target: HintTarget): Promise<"clicked" | "skipped" | "pending"> {
+  async agentClickOutcome(target: HintTarget): Promise<"clicked" | "once" | "skipped" | "pending"> {
     const gone = () => (saidSkipped(target) ? "skipped" : "clicked");
     if (target.bc.currentWindowGlobal !== target.wg) return gone();
     try {
@@ -538,7 +542,8 @@ export const AgentActors = {
         gen: target.gen,
         id: target.id,
       });
-      return reply === "skipped" || reply === "pending" ? reply : "clicked";
+      // `once`: a double-click whose second press did not run (agent-browser-parity P17).
+      return reply === "skipped" || reply === "pending" || reply === "once" ? reply : "clicked";
     } catch {
       // The frame went away mid-question: its skip, if it said one, arrived before this.
       return gone();

@@ -591,12 +591,16 @@ function checkAgentKeysArgs(args: Obj, errors: string[]) {
 }
 
 function checkAgentActivateArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read"], errors, "args.");
+  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read", "count"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
   checkReadFlag(args, errors);
   if (!isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+  }
+  // agent-browser-parity P17: a double-click, and no other number of clicks.
+  if ("count" in args && args.count !== 1 && args.count !== 2) {
+    errors.push("count must be 1 or 2: pass 2 for a double-click, or leave it out");
   }
 }
 
@@ -1137,7 +1141,7 @@ export type AgentArgs = {
   "agent-keys": TabArgs & { keys?: string; label?: string };
   "agent-show": TabArgs;
   "agent-elements": TabArgs & { query?: string; kinds?: string[]; hrefs?: boolean; full?: boolean };
-  "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean };
+  "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean; count?: 2 };
   "agent-fill": TabArgs &
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
   "agent-screenshot": TabArgs & {
@@ -1409,8 +1413,9 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-activate") {
+    const count = args.count === 2 ? { count: 2 as const } : {};
     return typeof args.label === "string"
-      ? { command, args: { tab, label: args.label, ...list, ...read } }
+      ? { command, args: { tab, label: args.label, ...list, ...read, ...count } }
       : null;
   }
   if (command === "agent-press") {
@@ -2457,7 +2462,13 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkKeysResult(result, errors);
   } else if (command === "agent-elements") {
     checkElementsResult(result, errors);
-  } else if (command === "agent-activate" || command === "agent-press") {
+  } else if (command === "agent-activate") {
+    // agent-browser-parity P17: a double-click whose second press did not run.
+    checkActivateResult(result, errors, [...STEP_READ_FIELDS, "once"]);
+    if ("once" in result && result.once !== true) {
+      errors.push("result.once must be true when present");
+    }
+  } else if (command === "agent-press") {
     // agent-browser-parity P16: a key's result is a click's.
     checkActivateResult(result, errors, STEP_READ_FIELDS);
   } else if (command === "agent-fill") {

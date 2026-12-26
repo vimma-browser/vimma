@@ -454,16 +454,26 @@ fn list_into(args: &mut BTreeMap<String, Value>, elements: bool, filters: &ListF
 }
 
 /// A click's command (mcp-forms F8) and a key's (agent-browser-parity P16): the tab, the label
-/// and a key's key, then the list and the read after it.
+/// and a key's key, then the list and the read after it, and a double-click's count (P17).
 fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
-    let (command, tab, label, key, elements, filters, read) = match call {
+    let (command, tab, label, key, elements, filters, read, double) = match call {
         ToolCall::Activate {
             tab,
             label,
             elements,
             filters,
             read,
-        } => ("agent-activate", tab, label, None, elements, filters, read),
+            double,
+        } => (
+            "agent-activate",
+            tab,
+            label,
+            None,
+            elements,
+            filters,
+            read,
+            *double,
+        ),
         ToolCall::Press {
             tab,
             label,
@@ -479,6 +489,7 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
             elements,
             filters,
             read,
+            false,
         ),
         _ => unreachable!("element_step_command is called for a click or a key only"),
     };
@@ -491,6 +502,10 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
     }
     list_into(&mut args, *elements, filters);
     flag_into(&mut args, "read", *read);
+    // agent-browser-parity P17: a double-click is sent as count 2, a single click without one.
+    if double {
+        args.insert("count".into(), Value::Number(2.0));
+    }
     (command, Value::Object(args))
 }
 
@@ -622,6 +637,7 @@ mod tests {
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
+                    double: false,
                 },
                 "vimma_activate",
                 "agent-activate",
@@ -816,6 +832,7 @@ mod tests {
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
+                    double: false,
                 },
             ),
         ] {
