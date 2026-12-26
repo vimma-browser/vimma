@@ -627,6 +627,8 @@ export const VimmaActors = {
       probe = false,
       query: listQuery,
       kinds,
+      keep,
+      held,
     }: {
       agent?: boolean;
       elements?: boolean;
@@ -638,6 +640,16 @@ export const VimmaActors = {
       /** An agent's list: its query, which reaches the whole page, and its kinds (P14). */
       query?: string;
       kinds?: readonly string[];
+      /**
+       * An agent's list: the generation of the collection its current labels name, which each
+       * frame keeps beside the new one (agent-browser-parity P14, since changed).
+       */
+      keep?: number;
+      /**
+       * An agent's list: set to whether its top frame answered this collection, and whether
+       * every frame that answered still holds the collection of `keep` (P14, since changed).
+       */
+      held?: { answered: boolean; kept: boolean };
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
@@ -754,6 +766,7 @@ export const VimmaActors = {
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
           ...(agent && elements && probe ? { probe: true } : {}),
+          ...(agent && elements && !probe && keep !== undefined ? { keep } : {}),
           ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),
           ...(filter ? { filterTexts: true } : {}),
         });
@@ -778,6 +791,10 @@ export const VimmaActors = {
       }
       // A reply came from the actor of `wg`'s document, so there is one.
       if (!reply || !wg || !live()) return;
+      if (held) {
+        if (depth === 0) held.answered = true;
+        if (!reply.kept) held.kept = false;
+      }
       ms += reply.ms;
       if (offscreen && reply.offscreen) {
         offscreen.above += reply.offscreen.above;

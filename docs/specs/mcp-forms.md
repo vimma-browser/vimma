@@ -336,7 +336,9 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
    field details; `vimma_keys`' `f<label>` keeps following only link targets, as loads
    (mcp-drive D12), from either list, so that a label of a button never becomes a load. A label
    from a `vimma_elements` list that names no link is refused with
-   `label "sg" is a button, not a link: f follows links only`.
+   `label "sg" is a button, not a link: f follows links only`. (Since changed: a list whose
+   `query` or `kinds` match nothing replaces nothing, and the session stays as it was;
+   [agent-browser-parity](agent-browser-parity.md) P14.)
 4. **The child keeps the agent's elements apart.** `VimmaChild` stores the agent's collection per
    frame under its own generation, beside and never in place of the user's `#hints`
    (`actors/VimmaChild.sys.mjs:161`), so an agent's `vimma_elements` never voids the user's hint

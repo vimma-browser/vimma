@@ -1063,8 +1063,22 @@ fn list_items(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>,
         .ok_or("Vimma's result has an off-screen count that is not one")?;
         items.push(text_item(&said));
     }
+    if let Some(kept) = result.get("kept") {
+        // agent-browser-parity P14, since changed: said last, since it is what the agent acts on.
+        if kept != &Value::Bool(true) || !none {
+            return Err(
+                "Vimma's result keeps the earlier labels with a list that is not empty".into(),
+            );
+        }
+        items.push(text_item(KEPT_NOTE));
+    }
     Ok(items)
 }
+
+/// The last line of a filtered list that matched nothing while the agent had a list of the page
+/// (agent-browser-parity P14, since changed): its labels still work, so it need not list again.
+const KEPT_NOTE: &str = "(your labels from the list before this one still stand: a list that \
+                         matches nothing replaces none of them)";
 
 /// The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
 /// #2580): how many are below and above, and how to reach them, so that an agent can tell a long
@@ -1539,6 +1553,9 @@ fn step_list(
     let unlisted = result.get("unlisted");
     if !has_list && result.get("repeated").is_some() {
         return Err("Vimma's result has repeated labels without an element list".into());
+    }
+    if !has_list && result.get("kept").is_some() {
+        return Err("Vimma's result keeps the earlier labels without an element list".into());
     }
     if !asked {
         if has_list || unlisted.is_some() {
@@ -4603,6 +4620,74 @@ mod tests {
             "No element in tab 9 of Vimma's agent workspace matches your query and kinds, on \
              screen or off it: list again with other words or without a query and kinds."
         );
+    }
+
+    // agent-browser-parity P14, since changed: filters that match nothing leave the agent's
+    // earlier labels of the page as they were, and the result's last line says so. The same
+    // words as vimma-core's agent-results (test/agent-page-query.test.ts).
+    #[test]
+    fn a_list_that_matches_nothing_says_the_earlier_labels_still_stand() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let mut call =
+            |arguments: &str| match handle(&mut p, &call_line(3, "vimma_elements", arguments)) {
+                Action::Call(c) => c,
+                _ => panic!("{arguments}: not a call"),
+            };
+        let query = call(r#"{"tab":"9","query":"nothing"}"#);
+        let kinds = call(r#"{"tab":"9","kinds":["field"]}"#);
+        let plain = call(r#"{"tab":"9"}"#);
+        let result = |list: &str, rest: &str| {
+            parse(&format!(
+                r#"{{"url":"https://a/","title":"A","elements":{},"dropped":0{rest}}}"#,
+                Value::String(list.into())
+            ))
+            .unwrap()
+        };
+        let empty = "<untrusted-web-content>\n\n</untrusted-web-content>";
+        let note = "(your labels from the list before this one still stand: a list that matches \
+                    nothing replaces none of them)";
+        for c in [&query, &kinds] {
+            let said = texts(&tool_result(c, Ok(&result(empty, r#","kept":true"#))));
+            assert_eq!(said.last().unwrap(), note, "{said:?}");
+        }
+        // Without it, nothing is said of labels: there was no list of the page to keep.
+        let unkept = texts(&tool_result(&query, Ok(&result(empty, ""))));
+        assert!(!unkept.join("\n").contains("still stand"), "{unkept:?}");
+        // Kept with a list that gave elements, unfiltered, or not true, is not Vimma's.
+        let list = "<untrusted-web-content>\n{\"label\":\"a\"}\n</untrusted-web-content>";
+        // A step's kept labels come only with its list.
+        let mut step = Protocol::new();
+        reply(&mut step, INIT);
+        let Action::Call(activate) = handle(
+            &mut step,
+            &call_line(
+                3,
+                "vimma_activate",
+                r#"{"tab":"9","label":"a","elements":true,"query":"nothing"}"#,
+            ),
+        ) else {
+            panic!("not a call")
+        };
+        let unlisted = parse(
+            r#"{"url":"https://a/","title":"A","loading":false,"navigated":false,
+            "unlisted":"loading","kept":true}"#,
+        )
+        .unwrap();
+        let r = tool_result(&activate, Ok(&unlisted));
+        assert_eq!(at(&r, &["result", "isError"]), &Value::Bool(true), "{r}");
+        for (c, l, rest) in [
+            (&query, list, r#","kept":true"#),
+            (&plain, empty, r#","kept":true"#),
+            (&query, empty, r#","kept":false"#),
+        ] {
+            let r = tool_result(c, Ok(&result(l, rest)));
+            assert_eq!(
+                at(&r, &["result", "isError"]),
+                &Value::Bool(true),
+                "{rest}: {r}"
+            );
+        }
     }
 
     // Issue #1328 (agent-speed S4): a filtered list whose matches were all left out as

@@ -1,0 +1,17 @@
+{
+  "description": "Earlier labels said to be kept beside a list that gave elements: the result would contradict itself",
+  "kind": "response",
+  "command": "agent-elements",
+  "message": {
+    "type": "response",
+    "id": 11,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/shop",
+      "title": "Shop · Example",
+      "elements": "<untrusted-web-content>\n{\"label\":\"a\",\"kind\":\"button\",\"text\":\"Checkout\",\"offscreen\":true}\n</untrusted-web-content>",
+      "dropped": 0,
+      "kept": true
+    }
+  }
+}
