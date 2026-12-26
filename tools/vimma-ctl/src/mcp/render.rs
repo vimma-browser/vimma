@@ -908,6 +908,12 @@ fn stop_text(stopped: &str) -> String {
                      or a link to another site that the user did not allow); the steps after it \
                      did not run."
             .into(),
+        // agent-one-question behaviour 5: a step that pays is refused and the tab handed over.
+        "payment" => "a step was a payment step, and Vimma never lets an agent pay; the steps \
+                      after it did not run. The tab is left open for the user, who has been told: \
+                      tell the user the items and the total, and do not look for another way to \
+                      pay."
+            .into(),
         other => format!("{other}."),
     }
 }
@@ -4350,6 +4356,18 @@ mod tests {
         assert!(
             s.contains("a link to another site that the user did not allow"),
             "{s}"
+        );
+    }
+
+    // agent-one-question behaviour 5: a later step that pays is refused, and the agent is told
+    // what to do instead.
+    #[test]
+    fn a_payment_stop_says_vimma_never_pays_and_what_to_do() {
+        assert_eq!(
+            stop_text("payment"),
+            "a step was a payment step, and Vimma never lets an agent pay; the steps after it did \
+             not run. The tab is left open for the user, who has been told: tell the user the \
+             items and the total, and do not look for another way to pay."
         );
     }
 

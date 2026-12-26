@@ -287,8 +287,7 @@ the [user guide](guide.md); planned work is on the
 - A grant covers every agent tool until it ends (by default, when the agent quits), but for
   showing you a page, running a bookmarklet, a dangerous download, one ClamAV could not fully scan
   or scanned with outdated definitions (without ClamAV nothing is scanned, and that alone does not
-  ask) or one a page started by itself, and the checkpoints: paying, and sending a
-  form with text or personal details (free text, a name, an email address, a phone number, an
+  ask) or one a page started by itself, and the checkpoint of sending a form with text or personal details (free text, a name, an email address, a phone number, an
   address, a birth date, a username or organisation, a password, a payment card or one-time-code
   field, or a file), or one whose fields Vimma cannot read whole. A click that sends a form of only
   the page's own values (hidden fields, numbers, dates, checkboxes, choices from its lists, none of
@@ -299,18 +298,24 @@ the [user guide](guide.md); planned work is on the
   decimals, such as a quantity, but also a three-digit code). Text a page's script copies into
   hidden fields before the click is not seen either. `a always here` on a form's question lets the
   same button on the same site send up to 50 more times without asking until the grant ends,
-  whatever text or personal details its later forms send (a payment, a password, card, one-time-code
-  or file field, a form with more than 64 fields besides hidden ones, a value too long for Vimma to
+  whatever text or personal details its later forms send (a password, card, one-time-code or file
+  field, a form with more than 64 fields besides hidden ones, a value too long for Vimma to
   read whole (over 1024
   characters), or a form whose fields Vimma could not read still asks).
-  Paying is recognised by a payment card field the page shows, in any frame, or by the pressed
-  button's or followed link's words (a fixed list in six languages). A checkout that shows neither,
-  such as a one-button checkout whose button is an icon with no name or says `Continue`, runs
-  unasked under a grant, and so does a load of a payment provider's or bank's site from such a
-  button, up to that site's own card fields or pay button
+  A payment step is refused for every agent and its tab handed to you; no answer or grant lets
+  an agent pay. Paying is recognised by a payment card field the page shows, in any frame, or by
+  the pressed button's or followed link's words (a fixed list in six languages) on a page that
+  states a total with an amount in a currency. A checkout that shows neither, such as a one-button
+  checkout whose button is an icon with no name or says `Continue`, or whose page states no total
+  in a currency, runs unasked under a grant, and so does a load of a payment provider's or bank's
+  site from such a button, up to that site's own card fields or pay button
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
-  without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
-  question quotes is what the page states.
+  without a form, and whose words do not say it pays, is an ordinary click. The total the hand-off
+  notice quotes is what the page states, and a total drawn as an image, or split across elements,
+  is not seen. The hand-off holds the agents' acting calls in that tab only until you have been
+  there, a page has loaded and you have left it; after that, an agent may act in it again. A
+  page that opens a link in a named window from an agent's click elsewhere loads into a tab the
+  hand-off does not know of.
 - [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 and Swagger 2.0
   descriptions in JSON only, never YAML. File uploads, binary replies and streams are not
   supported, and GraphQL only for a [recorded site](guide.md#recording-a-sites-api).

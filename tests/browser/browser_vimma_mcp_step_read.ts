@@ -264,22 +264,22 @@ addTidyTask(async function test_fill_with_read_reads_the_page_after_the_fill() {
   Assert.ok(!inside(r.result.read).includes("oat drink"), "with no value the agent typed");
 });
 
-// mcp-checkpoints C1: a click that may pay asks every time, also under a grant; its read comes
-// only after that answer, never while the question waits, and a no reads nothing.
+// mcp-consequence K1: a click that sends typed text asks every time, also under a grant; its read
+// comes only after that answer, never while the question waits, and a no reads nothing.
 addTidyTask(async function test_a_read_never_outruns_a_checkpoint() {
   await mcp(true);
-  const tab = await openAgentTab(SHOP);
+  const tab = await openAgentTab(CLICK);
   const c = await agentClient();
   const by = await labels(c, tab);
   const reads = rows("vimma_read_page").length;
   let id = c.request("agent-activate", {
     tab: idOf(tab),
-    label: by["Vahvista tilaus"],
+    label: by.Search,
     read: true,
   });
   let q = await question();
-  Assert.equal(q.tool, "vimma_activate", "the click that may pay asks under the grant");
-  Assert.ok(q.what.pay, "as a payment");
+  Assert.equal(q.tool, "vimma_activate", "the click that sends typed text asks under the grant");
+  Assert.ok(q.what.submit, "as a form");
   // Another call of the connection runs to its end meanwhile: a read could have run ahead.
   Assert.ok((await c.call("agent-tabs", {})).ok, "the connection goes on while the click waits");
   Assert.equal(rows("vimma_read_page").length, reads, "nothing is read while it waits");
@@ -289,7 +289,7 @@ addTidyTask(async function test_a_read_never_outruns_a_checkpoint() {
   Assert.equal(no.error?.reason, "user", "a no denies the click");
   Assert.equal(rows("vimma_read_page").length, reads, "and nothing is read");
 
-  id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"], read: true });
+  id = c.request("agent-activate", { tab: idOf(tab), label: by.Search, read: true });
   q = await question();
   AgentGate.answer(q.id, { kind: "once" });
   const yes = await checked(c, id, "agent-activate");

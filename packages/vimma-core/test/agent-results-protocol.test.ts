@@ -270,6 +270,12 @@ describe("vimma_keys", () => {
       "Stopped: Vimma refused a load (too many loads from this agent in the last minute, or a " +
         "link to another site that the user did not allow); the steps after it did not run.",
     );
+    // docs/specs/agent-one-question.md behaviour 5: a later step that pays is refused.
+    expect(stopped("payment")).toBe(
+      "Stopped: a step was a payment step, and Vimma never lets an agent pay; the steps after it " +
+        "did not run. The tab is left open for the user, who has been told: tell the user the " +
+        "items and the total, and do not look for another way to pay.",
+    );
     expect(stopped("the tab was busy")).toBe("Stopped: the tab was busy.");
     expect(said({ stopped: 5 }).at(-1)).toBe("The page is scrolled 50% of the way down.");
   });

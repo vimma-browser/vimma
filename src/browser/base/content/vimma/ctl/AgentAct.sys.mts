@@ -42,7 +42,13 @@ import {
   labelAgentElements,
   labelRefusal,
 } from "../core/agent-act.mjs";
-import { isPayStep, pageText, statedTotal } from "../core/agent-checkpoint.mjs";
+import {
+  hasPayPhrase,
+  isPayStep,
+  mayPay,
+  pageText,
+  statedTotal,
+} from "../core/agent-checkpoint.mjs";
 import { AGENT_WAITS } from "../core/agent-wait.mjs";
 import { ACTIVATE_CHANGES } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
@@ -422,10 +428,11 @@ export const AgentAct = {
   },
 
   /**
-   * Whether a step may pay (docs/specs/mcp-checkpoints.md C5, C6; security.md M33), and what its
-   * question shows when it may (C7): the tab's page shows a payment card field in any frame, or
-   * the control the step presses has a pay phrase in its text, accessible name, title or value.
-   * Nothing on the page changes.
+   * Whether a step pays (docs/specs/mcp-checkpoints.md C5, C6, narrowed by
+   * docs/specs/agent-one-question.md decision 4; security.md M111), and what its refusal and
+   * hand-off show (C7): the tab's page shows a payment card field in any frame, or the control
+   * the step presses has a pay phrase in its text, accessible name, title or value while the page
+   * states a total before it. Nothing on the page changes.
    * @param step `target`: the element of the agent's `vimma_elements` it presses (`form`:
    *   through its form's default button); `text`: what the control says, as the parent knows it
    *   (a link of `f`'s list); `keys`: a key step's keys, shown when there is no text; `frame`:
@@ -464,9 +471,17 @@ export const AgentAct = {
     ]);
     // A control whose words did not come back is judged by what the parent knows of it.
     const texts = [text, ...(info?.texts ?? [])];
-    if (!isPayStep({ cards, texts })) return null;
+    // A control in a payment provider's frame states no total of its own: the shop's page does
+    // (agent-one-question decision 4). A read that did not come back fails closed (M111).
+    let pageTotal: string | undefined;
+    if (!cards && !info?.total && target && info && texts.some(hasPayPhrase)) {
+      pageTotal =
+        (await bounded(AgentActors.agentPageTotal(browser), null, COLLECT_TIMEOUT_MS)) ?? undefined;
+    }
+    const found = info?.total ?? pageTotal;
+    if (!isPayStep({ cards, texts, total: found, unread: !info })) return null;
     const shownText = pageText(texts.find((t) => pageText(t)) ?? "");
-    const total = statedTotal(info?.total);
+    const total = statedTotal(found);
     const tabHost = uriHost(browser.currentURI);
     // A control in a frame of another site, such as a payment provider's hosted frame, pays that
     // site: the question names it, then the tab's (mcp-checkpoints Behaviour 3).
@@ -478,6 +493,18 @@ export const AgentAct = {
       ...(total ? { total: wf(total) } : {}),
       ...(!shownText && keys ? { keys } : {}),
     };
+  },
+
+  /**
+   * Whether a double-click's element may pay by the wider test (security.md M110): a card field
+   * on the page, or pay words on the element whether or not the page states a total.
+   */
+  async mayPay(browser: MozTabBrowser, target: HintTarget, text: string): Promise<boolean> {
+    const [cards, info] = await Promise.all([
+      AgentActors.agentCards(browser, COLLECT_TIMEOUT_MS),
+      bounded(AgentActors.agentPayInfo(target, "click"), null, COLLECT_TIMEOUT_MS),
+    ]);
+    return mayPay({ cards, texts: [text, ...(info?.texts ?? [])] });
   },
 
   /**

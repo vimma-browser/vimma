@@ -8,7 +8,7 @@
    - form autofill's heuristics recognise; a search form; a link; a script-only button; and a
    - frame of another site with a button; a srcdoc frame with a button, which has no host; and a
    - masked PIN field, which pages draw as dots without type=password. Everything fits the test
-   - window's viewport. -->
+   - window's viewport. With ?nocards the card form is removed. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -72,6 +72,9 @@
     <iframe id="frame" title="Widget"></iframe>
     <iframe id="inline" title="Inline" srcdoc="<button>Inline</button>"></iframe>
     <script>
+      // ?nocards: the page without its card form, for tests that click, which a page that shows
+      // card fields never lets an agent do (agent-one-question decision 4).
+      if (location.search.includes("nocards")) document.getElementById("pay").remove();
       // A "show password" toggle: the field was a password field and now shows its text.
       const shown = document.getElementById("shown");
       shown.value = "old-secret-value";

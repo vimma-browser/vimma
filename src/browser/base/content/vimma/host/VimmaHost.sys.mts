@@ -62,6 +62,7 @@ import { privateStatus, privateTabCount } from "./private-ops.mjs";
 import { restartAsking, restartOrSay, tabsKeptBy } from "./restart.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { AgentTabMarks } from "./agent-marks.mjs";
+import { AgentHandoff } from "./agent-handoff.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
 import { logCells, logMatches } from "../core/agent-prompt.mjs";
 import { PromptKeys } from "./prompt-keys.mjs";
@@ -1166,6 +1167,13 @@ export const VimmaHost = {
         agents: () =>
           new Set(
             AgentTabMarks.tabs().flatMap((t) =>
+              t.ownerDocument === win.document ? [tabIdOf(t)] : [],
+            ),
+          ),
+        // docs/specs/agent-one-question.md behaviour 7: the tabs handed to the user.
+        handed: () =>
+          new Set(
+            AgentHandoff.waiting().flatMap((t) =>
               t.ownerDocument === win.document ? [tabIdOf(t)] : [],
             ),
           ),

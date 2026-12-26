@@ -30,6 +30,34 @@ function prefixed(key: string, mods: object = {}) {
   EventUtils.synthesizeKey(key, mods);
 }
 
+/**
+ * The focus key that leads from the focused pane towards `to`'s pane, read from where the two
+ * pages are drawn.
+ */
+function keyTowards(to: MozTabbrowserTab) {
+  const a = gBrowser.selectedBrowser.getBoundingClientRect();
+  const b = to.linkedBrowser.getBoundingClientRect();
+  if (b.right <= a.left) return "h";
+  if (b.left >= a.right) return "l";
+  return b.bottom <= a.top ? "k" : "j";
+}
+
+/**
+ * Moves the focus to `to`'s pane with the focus keys, one pane at a time. Each move ends when the
+ * page of the pane it reached has the focus: a key sent while Firefox still switches to that
+ * tab is lost, and the switch takes 300 to 400 ms on the macOS runner (#2630).
+ */
+async function focusPaneOf(to: MozTabbrowserTab) {
+  for (let i = 0; i < 4 && gBrowser.selectedTab !== to; i++) {
+    const from = gBrowser.selectedTab;
+    const key = keyTowards(to);
+    prefixed(key);
+    await waitUntil(() => gBrowser.selectedTab !== from, `ctrl+b ${key} moved the focus`);
+    await focusContent(gBrowser.selectedBrowser);
+  }
+  Assert.equal(gBrowser.selectedTab, to, "the focus keys reached the pane");
+}
+
 const finished = (n: number) => Services.prefs.getStringPref(DONE, "").split(",").includes(`${n}`);
 
 /** How many panes the window shows: 1 without a split. */
@@ -96,8 +124,10 @@ async function lessonSeven(order: Order) {
   Assert.equal(line(doc, "tutor-pane-stray"), "", "the new pane's tab is no tab of the reader's");
   prefixed("h");
   await waitUntil(() => gBrowser.selectedTab === tab, "ctrl+b h: back to the tutorial");
+  await focusContent(tab.linkedBrowser);
   prefixed("l");
   await waitUntil(() => gBrowser.selectedTab === first, "ctrl+b l: the new pane again");
+  await focusContent(first.linkedBrowser);
   prefixed("v");
   await waitUntil(() => paneCount() === 3, "ctrl+b v: a third pane");
   await waitUntil(() => seven().includes("7.three"), "three panes: ticked");
@@ -105,11 +135,7 @@ async function lessonSeven(order: Order) {
   const practice = gBrowser.tabs.filter((t) => !own.includes(t));
   Assert.equal(practice.length, 2, "two practice tabs");
 
-  for (let i = 0; i < 3 && gBrowser.selectedTab !== tab; i++) {
-    prefixed("h");
-    await TestUtils.waitForTick();
-  }
-  await waitUntil(() => gBrowser.selectedTab === tab, "back in the tutorial's pane");
+  await focusPaneOf(tab);
   prefixed("z");
   await waitUntil(() => seven().includes("7.zoom"), "ctrl+b z zoomed it: ticked");
   prefixed("z");
@@ -142,12 +168,11 @@ async function closePractice(tab: MozTabbrowserTab, doc: Document, practice: Moz
   const seven = () => ticked(doc).filter((t) => t.startsWith("7."));
   const closes: string[] = [];
   for (let i = 0; i < 6 && paneCount() > 1; i++) {
-    // To a pane that is not the tutorial's, by whichever focus key leads to one.
-    for (const key of ["l", "j", "h", "k"]) {
-      if (gBrowser.selectedTab !== tab) break;
-      prefixed(key);
-      await TestUtils.waitForTick();
-    }
+    // To a pane that is not the tutorial's.
+    const panes = PaneViews.get(window)?.panes;
+    const other = panes && leaves(panes).find((l) => l.tab !== tab.linkedPanel);
+    const target = gBrowser.tabs.find((t) => t.linkedPanel === other?.tab);
+    if (target) await focusPaneOf(target);
     const to = gBrowser.selectedTab;
     Assert.notEqual(to, tab, "in another pane than the tutorial's");
     const count = paneCount();
@@ -216,13 +241,7 @@ add_task(async function a_pane_showing_the_readers_tab_is_closed_with_ctrl_b_x()
     await waitUntil(() => paneCount() === 3, "ctrl+b enter: a third pane");
     const practice = gBrowser.tabs.filter((t) => !own.includes(t));
     await waitUntil(() => ticked(doc).includes("7.three"), "three panes: ticked");
-    for (let i = 0; i < 3 && gBrowser.selectedTab !== tab; i++) {
-      prefixed("h");
-      await TestUtils.waitForTick();
-      if (gBrowser.selectedTab !== tab) prefixed("k");
-      await TestUtils.waitForTick();
-    }
-    await waitUntil(() => gBrowser.selectedTab === tab, "back in the tutorial's pane");
+    await focusPaneOf(tab);
     for (const [key, step] of [
       ["z", "zoom"],
       ["z", "unzoom"],

@@ -308,15 +308,14 @@ addTidyTask(async function page_keys_never_reach_secret_fields() {
   Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
   Assert.deepEqual(await seen(tab), [], "the page saw no key");
 
-  // A page that may pay: a key there asks every time, under the grant too (M33).
-  const id = c.request("agent-press", { tab: idOf(tab), label: by.Close, key: "Escape" });
-  const q = await question();
+  // A page that pays: a key there is refused as a payment step, under the grant too (M111).
+  const r = await press(c, tab, by.Close, "Escape");
+  Assert.equal(r.error?.code, "failed", "refused");
   Assert.ok(
-    (q.what as { pay?: unknown }).pay,
-    `the key asks as a payment: ${JSON.stringify(q.what)}`,
+    r.error?.message.startsWith(`label "${by.Close}" on example.com is a payment step`),
+    `as a payment: ${r.error?.message}`,
   );
-  AgentGate.answer(q.id, { kind: "deny" });
-  Assert.equal((await c.response(id)).error?.code, "denied", "a no presses nothing");
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
   Assert.deepEqual(await seen(tab), [], "the page saw no key");
 });
 

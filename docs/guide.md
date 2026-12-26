@@ -136,10 +136,11 @@ What works today. Each line links to the section that explains it.
   them, follow their links, list and click their buttons, fill their fields (never a password or
   card number), take a screenshot, read a page's errors and show you a page.
 - **You stay in charge** ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)): an
-  agent asks you first, and one answer lets it work through its task until it quits. Paying or
-  sending a form with text or personal details still asks, showing what is sent or the total the
-  page states. The exceptions are a form button you allow for the grant, a button whose script
-  sends data without a form, and a checkout Vimma does not recognise as one.
+  agent asks you first, and one answer lets it work through its task until it quits. Sending a
+  form with text or personal details still asks, showing what is sent; the exceptions are a form
+  button you allow for the grant and a button whose script sends data without a form. An agent
+  never pays: at a payment step it stops and leaves the tab to you, unless Vimma does not
+  recognise the checkout as one.
 - **[APIs for agents](#apis-for-agents):** an agent calls a service's API instead of working
   through its pages, with only the fields it needs. Add a service with `:api add` and the
   address of its OpenAPI description (JSON, OpenAPI 3.0 or 3.1, or Swagger 2.0), write its file in
@@ -895,7 +896,7 @@ What the steps do:
 - **Updates.** Says what the check sends (the update channel and the platform); "never check"
   stops every request to `updates.vimma.dev`.
 - **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
-  that sending a form, paying and showing a page always ask you; `enter` on "on" is your consent,
+  that sending a form and showing a page always ask you and that an agent never pays; `enter` on "on" is your consent,
   as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
   whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
   [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
@@ -2967,9 +2968,10 @@ steps and tokens, `◇ built-in 14/100 · 212k tok`, even with the window closed
 
 ##### Questions and checkpoints in the window
 
-Under the task's grant, steps run without asking. Paying, sending a form with text or personal
-details ([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page, saving a
-file and the downloads that always ask still ask, and so does the first address the agent writes
+Under the task's grant, steps run without asking. Sending a form with text or personal details
+([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page, saving a file and
+the downloads that always ask still ask, a payment step is refused and left to you
+([A payment is yours](#a-payment-is-yours)), and so does the first address the agent writes
 on a site the task has not used ([What a grant covers](#what-a-grant-covers)): name the shop or
 site in your message (`do my weekly shop at shop.example`) and it asks nothing for it. While the
 window is open on the conversation,
@@ -2982,7 +2984,7 @@ the question shows in a bordered slot above the input; otherwise it waits on the
   file's text. The input is read-only and the window's other keys, `s` included, do nothing, so
   nothing you type and nothing the model writes answers it. `ctrl+b` keys still work.
 - **A checkpoint waits for you.** A conversation's checkpoint has no time limit: you can leave a
-  task at the payment step, come back hours later, and answer it then. Its transcript line
+  task at a form's question, come back hours later, and answer it then. Its transcript line
   reads `waiting for you`. A question with a time limit, such as an MCP agent's, is shown first
   on the question line, so a waiting checkpoint never makes another agent's question run out
   unseen. For an agent CLI, the time a checkpoint waits does not count toward `max_minutes`.
@@ -3173,9 +3175,9 @@ Up to `[agent] max_running` (3) tasks run at once, one per conversation. A task 
   is not open on that conversation with focus, the browser window shows a notice such as
   `built-in · Weekly groceries: done · 31 steps`,
   `built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
-  `built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
-  window is not the one you are using, a desktop notification says `Vimma's agent: task done`
-  (or `task stopped`, `task failed`, or what it asks, such as `asks to pay` or
+  `built-in · Weekly groceries asks to send a form to shop.example`; `:messages` keeps it. When
+  Vimma's window is not the one you are using, a desktop notification says
+  `Vimma's agent: task done` (or `task stopped`, `task failed`, or what it asks, such as
   `asks to send a form`), with no title, site or address, since it can show on a lock screen or
   a shared screen. `[mcp] notify = false` turns the desktop notification off, as it does for MCP
   agents' questions.
@@ -3192,7 +3194,7 @@ replies that may quote web pages, so that a page read last week does not speak a
 this week.
 
 - **The task's record.** Under each summary, one line for each checkpoint you answered, such as
-  `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
+  `send a form on example.org: no`, `download from files.example: yes`
   or `save a .csv file: yes`, and one for each [API](#apis-for-agents) write the agent sent with
   your yes, with the service's answer: `POST api.github.com/repos/o/r/issues/12/labels → 200`
   (`→ no reply` when none came). The writes a [standing allowance](#apis-for-agents) (`m`)
@@ -3422,30 +3424,30 @@ so they are not set up by endpoint: see
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
 and output, connects to Vimma as an agent (never with full control), and offers twenty-two tools:
 
-| Tool                | What the agent can do                                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.                          |
-| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                                          |
-| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.                |
-| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                  |
-| `vimma_close_tab`   | Close one of its tabs.                                                                                               |
-| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.             |
-| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                 |
-| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.              |
-| `vimma_activate`    | Click or double-click a button, link or checkbox from that list; paying and forms with text or personal details ask. |
-| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                  |
-| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.                         |
-| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.                           |
-| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                 |
-| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                               |
-| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                  |
-| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                     |
-| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                   |
-| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                          |
-| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                |
-| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                               |
-| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                       |
-| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                |
+| Tool                | What the agent can do                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.                                  |
+| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                                                  |
+| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.                        |
+| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                          |
+| `vimma_close_tab`   | Close one of its tabs.                                                                                                       |
+| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.                     |
+| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                         |
+| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.                      |
+| `vimma_activate`    | Click or double-click a button, link or checkbox from that list; forms with text or personal details ask, paying is refused. |
+| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                          |
+| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.                                 |
+| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.                                   |
+| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                         |
+| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                                       |
+| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                          |
+| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                             |
+| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                           |
+| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                                  |
+| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                        |
+| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                                       |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                               |
+| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                        |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -3665,12 +3667,13 @@ A `config.toml` shared between machines on different versions keeps working on e
   characters in all, and never writes them to disk. `C` (`:agent clear`), choosing another model,
   closing the tab, deleting the conversation and restarting Vimma drop them.
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
-  `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
-  with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
-  from Vimma's own record. Its questions in the status bar name the CLI and the conversation
-  (`▲ claude-code ("Weekly groceries") wants to pay: …`), so you know which program asks, and
-  so do the notices after your answer (`stopped a payment on shop.example by claude-code
-("Weekly groceries")`); in the conversation's own window the question names the CLI alone,
+  `Enter` grants the conversation for that task, so steps run without asking; sending a form
+  with text or personal details and `vimma_show` still ask, and a payment step is refused and left
+  to you. Each step is a line in the transcript, from Vimma's own record. Its questions in the
+  status bar name the CLI and the conversation
+  (`▲ claude-code ("Weekly groceries") wants to send a form: …`), so you know which program asks,
+  and so do the notices after your answer (`stopped a form to shop.example by
+claude-code ("Weekly groceries")`); in the conversation's own window the question names the CLI alone,
   and `:mcp log` rows say `claude-code · Weekly groceries`. A model provider's conversation is
   named `built-in` in the same places.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
@@ -3897,9 +3900,10 @@ and notifies you).
   allow only the `vimma` server's tools; Vimma's own question remains the check on each step.
 - **Answer the first question with `a`.** Later steps then run under the grant without asking,
   until the run ends ([What a grant covers](#what-a-grant-covers)). Each run starts its own
-  `vimma-ctl mcp`, so its grant ends with it and the next run asks again. Paying, sending a form
-  with text or personal details, showing you a page, running a bookmarklet and the downloads that
-  always ask still ask, except as [What a grant covers](#what-a-grant-covers) says.
+  `vimma-ctl mcp`, so its grant ends with it and the next run asks again. Sending a form with
+  text or personal details, showing you a page, running a bookmarklet and the downloads that
+  always ask still ask, except as [What a grant covers](#what-a-grant-covers) says, and a payment
+  step is refused.
 - **A denial or no answer.** The tool call comes back as an error, `The user denied this request
 in Vimma.` or `No answer in Vimma within 50 s; treated as denied.`, and the agent says so in
   its answer. The run itself does not fail (Claude Code and Copilot CLI exit with status 0), so
@@ -4107,18 +4111,19 @@ with the rest of your computer.
   open, press keys, click, fill, take screenshots and download, and send by a click a form of hidden
   fields, numbers, dates, checkboxes and list choices that are not personal details, including ones
   it filled in. What still asks is listed in [What a grant covers](#what-a-grant-covers):
-  paying; sending a form with text or personal details; showing you a page; running a
+  sending a form with text or personal details; showing you a page; running a
   bookmarklet; a dangerous download, one ClamAV could not fully scan or one a page started by
   itself; a change through an API; and saving a file, among others. A grant
   given for a read therefore also means "let it fetch any address", and an address can carry what
   the agent has read elsewhere. `a always here` on a form's question lets that button on that site
   send up to 50 later forms without asking until the grant ends, whatever text or personal details
-  they carry; a payment, a password, card, one-time-code or file field, a form with more than 64
+  they carry; a password, card, one-time-code or file field, a form with more than 64
   fields besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a
   form
   whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
-  card field on screen and a button worded otherwise, such as `Continue` or an icon) runs under the
-  grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
+  card field on screen, and a button worded otherwise, such as `Continue` or an icon, or no total
+  stated) runs under the grant like any other click, where a recognised one is refused
+  ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
   A button whose script sends data without a form asks as a form does once the agent has typed
   text or personal details into the page.
   Every call under a grant shows a notice and a row in
@@ -4174,8 +4179,8 @@ text with link addresses.
   overview of the page the step leaves the tab on to its result, so the agent sees where an open
   or a click took it without a second call. The read is asked, or runs under your grant, as
   `vimma_read_page` is: without a grant you are asked about the step, then about the read, which
-  names the page it reads. A no to the read leaves the step done. A click that may pay or sends a
-  form asks first as always, and nothing is read before you answer.
+  names the page it reads. A no to the read leaves the step done. A click that sends a
+  form asks first as always, and nothing is read before you answer; one that pays is refused.
 
 #### Moving around a page
 
@@ -4370,9 +4375,10 @@ again`), so that it lists the page again instead of guessing.
   with them and before it ends the task, except one it leaves for you to see or finish, such as a
   checkout to pay, which it names. You have one place to watch and fewer tabs to clean up, and a
   site gets one page at a time from the agent.
-- **A click that may pay asks every time** too: on a page that shows a payment card field, or
-  on a button that says it pays (`Pay now`, `Place order`, `Vahvista tilaus` and the like),
-  even when the button sends no form.
+- **A click that pays is refused**, with no question: on a page that shows a payment card field,
+  or on a button that says it pays (`Pay now`, `Place order`, `Vahvista tilaus` and the like) on a
+  page that states a total, even when the button sends no form. The tab is handed to you
+  ([A payment is yours](#a-payment-is-yours)).
 - **A form the page sends by itself after an agent's click is stopped**: the agent is told
   `the page tried to submit a form to example.com; Vimma stopped it`, and asks you properly by
   clicking the form's submit button. Your own submissions in an agent tab, and those of a page
@@ -4392,7 +4398,7 @@ again`), so that it lists the page again instead of guessing.
   logged as one click, and the question and the notice say so
   (`◇ claude-code wants vimma_activate: 2 "Sheet" example.com/sheet  sg button "Edit cell" (double-click)`).
   A link to another page (or to the same page without a `#` part), a button that submits a form,
-  one that may pay and one that may send what the agent typed are refused for a double-click
+  one that pays and one that may send what the agent typed are refused for a double-click
   before you are asked, because the second click would load, send or pay again where you allowed
   it once; the agent clicks those once. A page that changes or removes the element after the
   first click, or starts showing a payment card field, gets no second click, and the agent is
@@ -4447,7 +4453,7 @@ agent press one of `Enter`, `Escape`, `Tab`, `Space` and the arrows on an elemen
   `vimma_activate`. Text still goes in with `vimma_fill`.
 - **`Enter` that sends a form asks as the form.** `Enter` in a form's field submits it, as yours
   would, and that is asked every time, with what the form sends, as a click on its button is. On
-  a page that may take a payment, every key asks as a payment, and after the agent typed in the
+  a page that takes a payment, a key is refused as a payment step, and after the agent typed in the
   page, `Enter` and `Space` ask before they send what it typed.
 - **Never your secrets.** A key never goes to a password, payment card, one-time-code or file
   field.
@@ -4486,7 +4492,7 @@ pressed. The editor is not left focused, and your selection on the page stays wh
   that question comes also under a grant, with only `y` and `n`, naming where the form goes, the
   fields it fills and what else the form sends:
   `▲ claude-code wants to send a form: 2 "Sign up · Example" → POST example.com/api/signup  after filling 1 field: sd Email = "ada@example.com"  also plan "pro", password •••, + 1 hidden`.
-  When its submit button may pay, it asks as a payment.
+  When its submit button pays, the fill is refused as a payment step before any field is filled.
   It must show every value whole, or the agent is told to fill first and submit apart. If the
   page puts back a value you were shown, the form is not sent. A form the page sends by itself
   during or after a fill is stopped, as after a click.
@@ -4671,9 +4677,9 @@ instead of once per step. Each step is one of the tools above with its own argum
 cannot tell it from a call that came alone:
 
 - **Every step is asked as if it came alone.** A step that needs your answer asks, and the batch
-  waits for it; your yes covers that step only. Paying, sending a form with text or personal
-  details and an address on a site the task has not used ask in a batch exactly as they do
-  outside one, and each step counts against the same per-minute limits and shows in the log as
+  waits for it; your yes covers that step only. Sending a form with text or personal details
+  and an address on a site the task has not used ask in a batch exactly as they do outside one,
+  a payment step is refused there too, and each step counts against the same per-minute limits and shows in the log as
   its own row.
 - **The first step that fails stops it.** A no, a refusal or an error ends the batch at that
   step, and no later step runs. The agent gets every earlier step's result whole, the step that
@@ -5276,10 +5282,6 @@ other labels on other issues of that repository.
 - in a `:mcp log` row and a line of Vimma's chat;
 - in the status bar, which shows the writes left (`▲ github 7 more writes`);
 - in `:mcp`, which lists each allowance;
-- in the question before a payment, which counts them:
-  `… on shop.example · 43 writes ran under m`, or, when the payment is on another site,
-  `… on pay.example · 43 writes ran under m on shop.example`; while that question waits, a write
-  the allowance would cover asks instead;
 - in a conversation's record, as one line with their count and replies:
   `POST shop.example/api/basket/lines: 43 writes under m, all → 200`.
 
@@ -6018,7 +6020,7 @@ recording that runs keeps the caps it started with.
 - **No ordering or paying through a recording.** Requests that read as ordering or paying are
   left out of it, and a change whose address would name an order or payment through one of its
   changing parts is refused. An agent places an order through the site's pages, where
-  [paying asks you](#checkpoints-sending-a-form-and-paying).
+  [a payment is refused and left to you](#a-payment-is-yours).
 - **No other site.** A recorded call goes only to `https` on the recorded site's own hosts and
   follows no redirect.
 - **No local network.** A recorded call is refused when the site's name leads to an address on
@@ -6192,24 +6194,27 @@ One grant covers a task. Answer any request with `a`, and that agent may use eve
 it quits, without asking: read pages, list tabs, open and close tabs, press keys and follow
 links, list a page's buttons and fields, click, fill, take screenshots, read a page's errors,
 download, and find and read through the [APIs you set up](#apis-for-agents). The notice says so:
-`claude-code may use the agent workspace until it quits; paying and sending text or personal details still ask (ctrl+b shift+a ends it)`.
+`claude-code may use the agent workspace until it quits; sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it)`.
 
 Answer `15a` instead to allow it for 15 minutes only; `[mcp] grant_minutes` makes a bare `a` a
 grant of that many minutes. The question's hint leaves that out, so the line stays short; the
 notice says it the moment you answer. Requests that wait when you answer run at once.
 
-These still ask under any grant, and your yes allows that one step without making a grant or
-ending the one in force:
+No grant and no answer lets an agent pay: a payment step is refused, and the tab is left for
+you to finish
+([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)). These still
+ask under any grant, and your yes allows that one step without making a grant or ending the one
+in force:
 
-- **Paying, and sending a form with text or personal details**
-  ([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)): a payment
-  spends your money, and a form that sends a message, a name, an address, a password or a file
-  is where sign-ups and messages happen. A form that sends only the page's own values, such as a
-  basket's product and quantity, runs under the grant like any other click; so does a button whose
-  script sends what the agent typed without a form, judged by the same rule. Two gaps:
-  `a always here` on a form's question lets that button on that site send up to 50 later forms
-  without asking until the grant ends; and a checkout Vimma does not recognise as one runs under the
-  grant ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
+- **Sending a form with text or personal details**
+  ([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)): a form that
+  sends a message, a name, an address, a password or a file is where sign-ups and messages
+  happen. A form that sends only the page's own values, such as a basket's product and quantity,
+  runs under the grant like any other click; so does a button whose script sends what the agent
+  typed without a form, judged by the same rule. Two gaps: `a always here` on a form's question
+  lets that button on that site send up to 50 later forms without asking until the grant ends;
+  and a checkout Vimma does not recognise as one runs under the grant
+  ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
 - **An address on a site the task has not used**: the first time the agent opens an address it
   wrote itself, types into a page, or names a service's description on a site outside its task,
   the question names the site (`· a site this task has not used`), and `y allow this site` lets
@@ -6305,36 +6310,36 @@ Vimma's own agent has no plan: your message names its task and sites, and sendin
 
 #### Checkpoints: sending a form and paying
 
-Under a grant an agent works through its task without asking, except at two checkpoints: before
-it pays and before it sends a form with text or personal details. A checkpoint is one question
-that shows what the step will do, answered with one key, after which the agent goes on under the
-grant it had:
+Under a grant an agent works through its task without asking, except before it sends a form with
+text or personal details. That checkpoint is one question that shows what the step will do,
+answered with one key, after which the agent goes on under the grant it had:
 
 ```
-▲ claude-code wants to pay: "Vahvista tilaus" on shop.example · the page says "Yhteensä 42,90 €"   y pay · n stop
 ▲ claude-code wants to send a form: 2 "Sign up · Example" → POST example.com/api/signup  email "ada@example.com", name "Ada", password •••, + 2 hidden   y send it · n stop
 ```
+
+An agent never pays. A step that would pay is refused before anything is asked, whatever you
+answered before and whatever grant is in force, and the tab is handed to you to finish
+([A payment is yours](#a-payment-is-yours)). The agent is told to tell you the items and the
+total, and not to look for another way to pay.
 
 - **Which forms ask.** Under a grant, a click that sends a form asks when the form sends free
   text (a message, a search typed into a text field), a person's details (a name, an email
   address, a phone number, a street address or postcode, a birth date, a username), a password,
-  payment card or one-time-code field, or a file; when it pays; or when Vimma cannot tell what it
-  sends. A form of hidden fields, numbers, checkboxes and choices from the page's own lists, such
+  payment card or one-time-code field, or a file; or when Vimma cannot tell what it sends. A form of hidden fields, numbers, checkboxes and choices from the page's own lists, such
   as an `Add to basket` button with a quantity, runs under the grant and shows a notice that
   names where it went (`… and sent the form to POST shop.example (grant)`). A fill that sends a
   form always asks, since it sends what the agent typed. Without a grant every form asks.
   A value a page's own component sends (a web component that takes part in the form) is shown as
   its name and `(not read)`, because Vimma does not read what the page keeps in it, and that form
   asks; so does a form whose page script adds to what it sends (`+ what the page adds`).
-- **`a` for a button that keeps asking.** Under a grant, a form question that is not a payment,
-  sends no password, card, one-time-code or file field and that Vimma read whole ends its hint
+- **`a` for a button that keeps asking.** Under a grant, a form question that sends no password, card, one-time-code or file field and that Vimma read whole ends its hint
   with `a always here` (`y send it · a always here · n stop`). `a` sends this form and lets the same
   button (the same text, sending to the same address) on the same site send its form without asking
   until the grant ends, up to 50 times, for example a basket button whose form also sends a
   delivery postcode; the next send after those asks again and offers `a` again. The notice says
   `allowed "Lisää" on shop.example for 50 sends in this grant`, and `:mcp log` marks the row
-  `allowed (checkpoint, for the grant)`. A payment never offers `a`, nor does a form with a value
-  too long for Vimma to read whole (over 1024 characters) or one it did not read.
+  `allowed (checkpoint, for the grant)`. A form with a value too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
 - **A file Vimma's own agent saves** asks the same way, every time, with `y` and `n` only
   ([A file the agent makes](#saving-to-a-file)).
@@ -6346,12 +6351,6 @@ grant it had:
   No count or grant is offered (only `a` on a form, above), and no answer makes, lengthens or
   ends a grant. Three noes
   in a row ignore the agent for a minute, as for any question.
-- **What a payment shows.** The button's text (for a key, such as `H` on a checkout page, the
-  keys), the site in bold, and the total the page states, quoted after "the page says". A button
-  inside a payment provider's frame of another site names that frame's site, which takes the
-  money, then the shop's: `on pay.provider.example (in shop.example)`. The
-  amount is the page's own claim: your bank or card statement is what counts. When the page
-  states no total, none is shown.
 - **What a form shows.** Where it goes, then each field it sends with its value, cut to fit the
   line (`… (3 more)`); a password, payment card or one-time-code field by its name and `•••`,
   never its value; hidden fields (such as anti-forgery tokens) counted, `+ 2 hidden`. A fill
@@ -6359,27 +6358,61 @@ grant it had:
   own fields: a page's script can still add data to the request as it is sent.
 - **What counts as paying.** A click, a fill that sends a form, or a key that loads a page (a
   followed link, `gu`, `gU`, `H`, `L`) when the page shows a payment card field, also inside a
-  payment provider's frame, or when the button or link says it pays: `pay`, `buy`,
+  payment provider's frame, or when the button or link says it pays and the page states a total
+  (a total word such as `Total` or `Yhteensä` with an amount in a currency, `42,90 €`), or its
+  total could not be read in time: `pay`, `buy`,
   `place order`, `confirm order`, `complete purchase` and their Finnish, Swedish, German, French
   and Spanish counterparts (`maksa`, `osta`, `tilaa`, `vahvista tilaus`, `betala`, `köp`,
   `jetzt kaufen`, `zahlungspflichtig bestellen`, `payer`, `commander`, `pagar`, `comprar`, …),
   and the words of a purchase's last step such as `place my order`, `complete checkout`,
   `vahvista ostos`, `slutför beställning`, `bestellung abschicken`, `confirmer le paiement` and
-  `confirmar compra`, as whole words. A button such as `Buy now` that only leads to a checkout
-  asks too; that costs one key. A shop's way to its checkout (`Checkout`, `Siirry kassalle`,
-  `Zur Kasse`) does not ask by its words: the step that pays does. Adding to a basket
-  (`Add to basket`, `Lisää ostoskoriin`) does not ask.
+  `confirmar compra`, as whole words. A `Place order` that only opens the shop's form, on a
+  page with no card field and no total, is not a payment: the agent may open the form, and the
+  form's card fields stop it there. A form whose button says `Submit order` but sends a name and
+  a message asks as a form. A shop's way to its checkout (`Checkout`, `Siirry kassalle`,
+  `Zur Kasse`) is not refused by its words: the step that pays is. Adding to a basket
+  (`Add to basket`, `Lisää ostoskoriin`) runs under the grant.
 - **What is not recognised.** A page that hides its checkout: no card field on screen and a
-  button worded otherwise (`Continue`, an icon with no name). A load of another site is not
-  stopped, so a payment provider's or bank's own page, reached through such a button, stops the
-  agent only at that page's card fields or pay button. Keep grants short on sites where you
-  have a saved card, and read `:mcp log` after a task.
-- **Afterwards.** A yes shows `allowed payment on shop.example` or
-  `allowed sending the form to example.com` as you answer, before the step runs, a no
-  `stopped a payment on shop.example by claude-code`, and `:mcp log` marks the row
-  `allowed (checkpoint)` or `denied (checkpoint)`. When Vimma is not in front, the desktop
-  notification says only `claude-code asks to pay` or `claude-code asks to send a form`, never
-  the site or the amount.
+  button worded otherwise (`Continue`, an icon with no name), or a pay button on a page that
+  states no total in a currency. A load of another site is not stopped, so a payment provider's
+  or bank's own page, reached through such a button, stops the agent only at that page's card
+  fields or pay button. Keep grants short on sites where you have a saved card, and read
+  `:mcp log` after a task.
+- **Afterwards.** A yes to a form shows `allowed sending the form to example.com` as you answer,
+  before the step runs, and `:mcp log` marks the row `allowed (checkpoint)` or
+  `denied (checkpoint)`. When Vimma is not in front, the desktop notification says only
+  `claude-code asks to send a form`, never the site.
+
+#### A payment is yours
+
+When an agent reaches a payment step, Vimma refuses it and hands the tab to you:
+
+```
+▲ claude-code stopped before paying on shop.example: "Vahvista tilaus" · the page says "Yhteensä 42,90 €" · the tab is yours to finish
+▲ claude-code left you a payment: 2 "Kassa · Kauppa" shop.example   y go to the tab · n later
+```
+
+- **The notice** names the agent, the site in the address bar (a payment provider's frame of
+  another site names that frame's site first, `on pay.provider.example (in shop.example)`), the
+  button's text or the keys, and the total the page states. The amount is the page's own claim:
+  your bank or card statement is what counts.
+- **The hand-off line** opens below it when no question waits: `y` goes to the tab, `n`, `Esc`
+  or `Enter` leaves it for later, and it closes by itself after `[mcp] ask_timeout`. It never
+  stops the agent's other work. `ctrl+b shift+a` opens the line of the tab that has waited
+  longest; once none waits, it ends the grants as before.
+- **The tab stays marked.** Its tab-line entry shows `▲` in your theme's warning colour, and the
+  status bar shows `▲ agent 1 for you`, until you select the tab. When Vimma is not in front, the
+  desktop notification says only `claude-code stopped at a payment; the tab waits for you`,
+  never the site or the amount.
+- **The agent keeps its hands off.** Until you have been to the tab, a page has loaded there
+  after your visit and you have left it, the agents' clicks, fills, hovers, keys and loads in
+  that tab, and its close, are refused (`this tab is handed to the user: …`), so no agent can
+  change the basket under you, even while your bank's check loads. They may read the tab and
+  work in others. The lock also ends when the tab closes or no agent holds a grant any more.
+  `ctrl+b shift+a` opens the waiting tab's line; pressed again while the line is open, it ends
+  the grants.
+- **The record.** `:mcp log` marks the step `refused (a payment, handed to you)`, and a later
+  step in that tab `refused (the tab is handed to you)`.
 
 #### Full control while agents are on
 

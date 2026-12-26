@@ -13,6 +13,7 @@
 import { DEFAULT_CONFIG, TABLINE_SETTINGS, TABLINE_WIDTH } from "../core/defaults.mjs";
 import { temporaryMarker } from "../core/tempcontainers.mjs";
 import { AGENT_GLYPH } from "../core/agent.mjs";
+import { CHECKPOINT_GLYPH } from "../core/agent-prompt.mjs";
 import {
   fitTabLine,
   nextTabLineSetting,
@@ -97,6 +98,8 @@ interface TabLineHost {
   labels: () => TabLineLabels | null;
   /** the tabs an agent acts in, by id (docs/specs/agent-browser-parity.md behaviour 13) */
   agents?: () => ReadonlySet<string>;
+  /** the tabs handed to the user, by id (docs/specs/agent-one-question.md behaviour 7) */
+  handed?: () => ReadonlySet<string>;
   /** host state changes; returns unsubscribe */
   subscribe: (fn: () => void) => () => void;
   /** whether the line is drawn changed: the status bar may differ */
@@ -449,12 +452,15 @@ export class TabLine {
     const columns =
       this.column > 0 && this.width > 0 ? Math.floor(this.width / this.column + 0.01) : 200;
     const hold = this.hold;
-    const fit = fitTabLine(tabLineEntries(rows, panel?.panes ?? [], this.host.agents?.()), {
-      width: columns,
-      nameWidth: TabLineConfig.width,
-      labels,
-      hold,
-    });
+    const fit = fitTabLine(
+      tabLineEntries(rows, panel?.panes ?? [], this.host.agents?.(), this.host.handed?.()),
+      {
+        width: columns,
+        nameWidth: TabLineConfig.width,
+        labels,
+        hold,
+      },
+    );
     // Core could not keep the run: the line fits itself again from here on.
     if (hold && (fit.items[0]?.tabId !== hold.first || fit.items.at(-1)?.tabId !== hold.last)) {
       this.hold = null;
@@ -515,6 +521,12 @@ export class TabLine {
         const seen = el("vimma-tabline-agent", AGENT_GLYPH);
         seen.setAttribute("aria-hidden", "true");
         tab.append(doc.createTextNode(" "), seen, el("vimma-tabline-sr", " agent at work"));
+      }
+      // agent-one-question behaviour 7: a tab an agent handed to the user, until it is selected.
+      if (item.handed) {
+        const seen = el("vimma-tabline-handed", CHECKPOINT_GLYPH);
+        seen.setAttribute("aria-hidden", "true");
+        tab.append(doc.createTextNode(" "), seen, el("vimma-tabline-sr", " handed to you"));
       }
       if (item.name) tab.append(doc.createTextNode(" "), el("vimma-tabline-name", item.name));
       if (item.playing) tab.append(doc.createTextNode(" "), ...glyph("♪", "playing sound"));

@@ -50,6 +50,8 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const FILL = `${DIR}file_vimma_agent_fill.html`;
+/** The fill page with its card fields hidden: a page that shows one refuses every send (M111). */
+const FILL_NOCARDS = `${FILL}?nocards`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const CLICK = `${DIR}file_vimma_agent_click.html`;
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
@@ -401,7 +403,7 @@ addTidyTask(async function test_fill_reports_a_value_the_page_put_back() {
 
 addTidyTask(async function test_fill_submit_asks_under_a_grant() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FILL_NOCARDS);
   const c = await agentClient("claude-code");
   const by = await labels(c, tab);
   let r = await fill(c, tab, [{ label: by.Name, value: "Ada" }], {
@@ -440,8 +442,8 @@ addTidyTask(async function test_fill_submit_asks_under_a_grant() {
     ":mcp log names the destination",
   );
   // A submit button's label: asked again, under the grant.
-  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, FILL);
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, FILL);
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, FILL_NOCARDS);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, FILL_NOCARDS);
   const again = await labels(c, tab);
   r = await fill(c, tab, [{ label: again.Query, value: "dogs" }], {
     submit: again.Search,
@@ -454,8 +456,8 @@ addTidyTask(async function test_fill_submit_asks_under_a_grant() {
   );
   Assert.equal(r.result?.url, `${PAGE}?q=dogs`, "sent through its button");
   // A label that is no submit button is refused before anything is asked.
-  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, FILL);
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, FILL);
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, FILL_NOCARDS);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, FILL_NOCARDS);
   const third = await labels(c, tab);
   r = await c.call("agent-fill", {
     tab: idOf(tab),
@@ -586,7 +588,7 @@ addTidyTask(async function test_page_script_submit_after_a_fill_is_cancelled() {
 
 addTidyTask(async function test_a_page_submit_during_a_fill_is_not_the_asked_one() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FILL_NOCARDS);
   const c = await agentClient();
   const by = await labels(c, tab);
   // The first field's change submits the form before the second is filled: that submission is
@@ -616,7 +618,7 @@ addTidyTask(async function test_a_page_submit_during_a_fill_is_not_the_asked_one
 // busy parent can hold it: it must still be stopped as the page's, and the asked one sent.
 addTidyTask(async function test_a_page_submit_that_reaches_the_network_late_is_not_the_asked_one() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FILL_NOCARDS);
   const c = await agentClient();
   const by = await labels(c, tab);
   let early: nsIHttpChannel | null = null;
@@ -687,7 +689,7 @@ addTidyTask(async function test_a_page_submit_that_reaches_the_network_late_is_n
 // sent, and the asked one must still reach the network.
 addTidyTask(async function test_a_page_submit_still_ending_does_not_hold_back_the_asked_one() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FILL_NOCARDS);
   const c = await agentClient();
   const by = await labels(c, tab);
   let early: nsIHttpChannel | null = null;
@@ -745,7 +747,7 @@ addTidyTask(async function test_a_page_submit_still_ending_does_not_hold_back_th
 // stopped as the page's, and the asked one is sent.
 addTidyTask(async function test_a_page_submit_opened_before_the_asked_one_cannot_take_its_place() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FILL_NOCARDS);
   const c = await agentClient();
   const by = await labels(c, tab);
   const submit = AgentActors.agentSubmit;
@@ -795,7 +797,7 @@ addTidyTask(async function test_a_page_submit_opened_before_the_asked_one_cannot
 // page: Firefox opens such a request late (security.md M28), and it is still not the asked one.
 addTidyTask(async function test_a_submit_of_a_frame_in_another_process_cannot_take_its_place() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FILL_NOCARDS);
   const c = await agentClient();
   const by = await labels(c, tab);
   const other = PAGE.replace("https://example.com", "https://example.org");
@@ -856,7 +858,7 @@ addTidyTask(async function test_a_submit_of_a_frame_in_another_process_cannot_ta
 
 addTidyTask(async function test_selects_ranges_and_a_submit_button_of_another_form() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FILL_NOCARDS);
   const c = await agentClient();
   const by = await labels(c, tab);
   let r = await fill(c, tab, [{ label: by.Tags, value: "Beta" }]);

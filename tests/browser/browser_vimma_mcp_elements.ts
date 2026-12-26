@@ -62,6 +62,8 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const FORM = `${DIR}file_vimma_agent_form.html`;
+/** The form page without its card form: a page that shows card fields refuses every click (M111). */
+const FORM_NOCARDS = `${FORM}?nocards`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const CARDS = `${DIR}file_vimma_agent_cards.html`;
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
@@ -342,7 +344,7 @@ addTidyTask(async function test_agent_labels_leave_the_users_hint_mode_alone() {
 
 addTidyTask(async function test_f_follows_only_links_from_an_elements_list() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FORM_NOCARDS);
   const c = await agentClient();
   const items = parsed((await elements(c, tab)).result.elements).filter((e) => "label" in e);
   const submit = one(items, (e) => e.text === "Sign up", "submit button");
@@ -353,7 +355,7 @@ addTidyTask(async function test_f_follows_only_links_from_an_elements_list() {
     `label "${submit.label}" is a button, not a link: f follows links only`,
     "and says why",
   );
-  Assert.equal(r.result.url, FORM, "nothing loaded or submitted");
+  Assert.equal(r.result.url, FORM_NOCARDS, "nothing loaded or submitted");
   const plans = one(items, (e) => e.kind === "link", "link");
   // f's own link list would have expired by now; an element list's labels do not (issue #591).
   AgentDrive._linkTtlMs = 0;
@@ -367,7 +369,7 @@ addTidyTask(async function test_f_follows_only_links_from_an_elements_list() {
 
 addTidyTask(async function test_labels_of_a_gone_element_are_refused() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FORM_NOCARDS);
   const c = await agentClient();
   const items = parsed((await elements(c, tab)).result.elements).filter((e) => "label" in e);
   const plans = one(items, (e) => e.kind === "link", "link");
@@ -383,7 +385,7 @@ addTidyTask(async function test_labels_of_a_gone_element_are_refused() {
     `label "${plans.label}" is gone (the page removed it): call vimma_elements again`,
     "and says so",
   );
-  Assert.equal(r.result.url, FORM, "nothing loaded");
+  Assert.equal(r.result.url, FORM_NOCARDS, "nothing loaded");
   c.close();
   BrowserTestUtils.removeTab(tab);
   await mcp(false);
@@ -479,12 +481,14 @@ async function withList<C extends string>(
  * That `list` keeps the M31 rules this file checks on vimma_elements' own; its items, or those
  * a model reads off it with `known`, the connection's last list of the site (agent-speed S4).
  * @param result  the result with `list`
+ * @param cards  whether the page shows its card form (FORM_NOCARDS does not)
  */
 function checkM31(
   list: string,
   what: string,
   result?: ListResult,
   known?: Map<string, ListedElement>,
+  cards = true,
 ) {
   Assert.ok(
     list.startsWith("<untrusted-web-content>\n") && list.endsWith("\n</untrusted-web-content>"),
@@ -498,7 +502,8 @@ function checkM31(
   const items = known
     ? readList(known, result as ListResult)
     : parsed(list).filter((e) => "label" in e);
-  for (const name of ["password", "old", "code", "cardnumber", "expiry", "cvc", "card2", "pin"]) {
+  const cardNames = cards ? ["cardnumber", "expiry", "cvc", "card2"] : [];
+  for (const name of ["password", "old", "code", ...cardNames, "pin"]) {
     const field = one(items, (e) => e.name === name, `${what}: ${name} field`);
     Assert.equal(field.sensitive, true, `${what}: ${name} is sensitive`);
     Assert.ok(!("value" in field), `${what}: ${name} has no value`);
@@ -511,7 +516,7 @@ function checkM31(
 // connection's current ones.
 addTidyTask(async function test_steps_return_the_element_list_vimma_elements_would() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FORM_NOCARDS);
   const c = await agentClient();
   const known = new Map();
   let items = readList(known, (await elements(c, tab)).result);
@@ -522,7 +527,7 @@ addTidyTask(async function test_steps_return_the_element_list_vimma_elements_wou
   });
   Assert.ok(fill.ok, `a fill with elements runs: ${JSON.stringify(fill.error)}`);
   Assert.equal(fill.result.filled, 1, "the field is filled");
-  items = checkM31(fill.result.elements, "after a fill", fill.result, known);
+  items = checkM31(fill.result.elements, "after a fill", fill.result, known, false);
   Assert.equal(
     one(items, (e) => e.name === "email", "email field").value,
     "ada@example.com",
@@ -548,27 +553,27 @@ addTidyTask(async function test_steps_return_the_element_list_vimma_elements_wou
   const click = await withList(c, "agent-activate", { tab: idOf(tab), label: menu.label });
   Assert.ok(click.ok, `a click with elements runs: ${JSON.stringify(click.error)}`);
   Assert.equal(click.result.navigated, false, "the click loaded no page");
-  items = checkM31(click.result.elements, "after a click", click.result, known);
+  items = checkM31(click.result.elements, "after a click", click.result, known, false);
   // A label of the returned list is the connection's current one: it clicks with no new list.
   const again = one(items, (e) => e.text === "Menu", "script button");
   const id = c.request("agent-activate", { tab: idOf(tab), label: again.label });
   AgentGate.answer((await question()).id, { kind: "once" });
   Assert.ok((await c.response(id)).ok, "a label of the returned list clicks");
 
-  const open = await withList(c, "agent-open", { url: FORM, tab: idOf(tab) });
+  const open = await withList(c, "agent-open", { url: FORM_NOCARDS, tab: idOf(tab) });
   Assert.ok(open.ok, `an open with elements runs: ${JSON.stringify(open.error)}`);
   Assert.equal(open.result.tab, idOf(tab), "in the tab asked");
-  Assert.equal(open.result.url, FORM, "the page it loaded");
+  Assert.equal(open.result.url, FORM_NOCARDS, "the page it loaded");
   Assert.equal(open.result.title, "Form agent fixture", "once it was ready");
-  items = checkM31(open.result.elements, "after an open", open.result, known);
+  items = checkM31(open.result.elements, "after an open", open.result, known, false);
   const plans = one(items, (e) => e.kind === "link", "link");
   const r = await keys(c, tab, `f${plans.label}`);
   Assert.equal(r.result.steps[0].ok, true, "f follows a link of the open's list");
   // A new tab too.
-  const fresh = await withList(c, "agent-open", { url: FORM });
+  const fresh = await withList(c, "agent-open", { url: FORM_NOCARDS });
   Assert.ok(fresh.ok, `an open of a new tab with elements runs: ${JSON.stringify(fresh.error)}`);
   Assert.notEqual(fresh.result.tab, idOf(tab), "a new tab");
-  checkM31(fresh.result.elements, "after an open of a new tab", fresh.result, known);
+  checkM31(fresh.result.elements, "after an open of a new tab", fresh.result, known, false);
   Assert.equal(activeName(), "main", "the window stayed on its workspace (M25)");
   c.close();
   await mcp(false);
@@ -707,7 +712,7 @@ addTidyTask(async function test_a_steps_list_says_nothing_of_a_tab_that_left() {
 addTidyTask(async function test_a_steps_list_counts_as_an_elements_call() {
   await mcp(true);
   Services.prefs.setIntPref(ASK_TIMEOUT, 200);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FORM_NOCARDS);
   const c = await agentClient();
   let r:
     ControlReply<"agent-elements"> | ControlReply<"agent-activate"> | ControlReply<"agent-open"> =
@@ -717,8 +722,7 @@ addTidyTask(async function test_a_steps_list_counts_as_an_elements_call() {
   for (let i = 0; i < 28; i++) {
     Assert.ok((await c.call("agent-elements", { tab: idOf(tab) })).ok, `list ${i + 2}`);
   }
-  // The page shows payment card fields, so a click there asks under the grant too (C6).
-  r = await withList(c, "agent-activate", { tab: idOf(tab), label: menu.label });
+  r = await withList(c, "agent-activate", { tab: idOf(tab), label: menu.label }, null);
   Assert.ok(r.ok, `the 30th list in a minute is a click's: ${JSON.stringify(r.error)}`);
   r = await c.call("agent-elements", { tab: idOf(tab) });
   Assert.equal(r.error?.reason, "busy", "the 31st list is refused as busy");
@@ -740,7 +744,7 @@ addTidyTask(async function test_a_steps_list_counts_as_an_elements_call() {
   const title = await SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.title);
   Assert.equal(title, "Form agent fixture", "and nothing was clicked");
   Assert.equal(AgentGate.log[0].outcome, "busy", "the refusal is in :mcp log");
-  r = await c.call("agent-open", { url: FORM, elements: true });
+  r = await c.call("agent-open", { url: FORM_NOCARDS, elements: true });
   Assert.equal(r.error?.reason, "busy", "so is an open asked with elements");
   Assert.equal(agentTabs().length, 1, "which opened nothing");
   c.close();
@@ -771,7 +775,7 @@ function readList(known: Map<string, ListedElement>, result: ListResult) {
 // connection, gets the list in full.
 addTidyTask(async function test_repeated_list_leaves_out_unchanged_lines() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FORM_NOCARDS);
   const c = await agentClient();
   const first = await elements(c, tab, { kind: "grant", minutes: 12 });
   Assert.ok(!("repeated" in first.result), "the first list of the site is given in full");
@@ -790,9 +794,8 @@ addTidyTask(async function test_repeated_list_leaves_out_unchanged_lines() {
   Assert.deepEqual(readList(known, again.result).length, all.length, "nothing is lost");
   // A repeated label is one of the page's: it clicks.
   const menu = one(all, (e) => e.text === "Menu", "script button");
-  const click = c.request("agent-activate", { tab: idOf(tab), label: menu.label });
-  AgentGate.answer((await question()).id, { kind: "once" });
-  Assert.ok((await c.response(click)).ok, "a repeated label clicks");
+  const click = await c.call("agent-activate", { tab: idOf(tab), label: menu.label });
+  Assert.ok(click.ok, `a repeated label clicks under the grant: ${JSON.stringify(click.error)}`);
   // What changed on the page is written again; the rest is not.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     (content.document.getElementById("bio") as HTMLTextAreaElement).value = "Changed bio";
@@ -820,7 +823,7 @@ addTidyTask(async function test_repeated_list_leaves_out_unchanged_lines() {
   const fresh = await elements(d, tab);
   Assert.ok(!("repeated" in fresh.result), "another connection's first list is in full");
   // Another site's page is given in full, and so is a step's list after it.
-  const other = FORM.replace("https://example.com", "https://example.org");
+  const other = FORM_NOCARDS.replace("https://example.com", "https://example.org");
   // Its site is new to the task, which asks once (docs/specs/agent-task-sites.md T5).
   const opening = c.request("agent-open", { url: other, tab: idOf(tab), elements: true });
   const site = await question();
@@ -839,18 +842,17 @@ addTidyTask(async function test_repeated_list_leaves_out_unchanged_lines() {
 // only, and the list a model reads off it is the one vimma_elements gives in full.
 addTidyTask(async function test_compact_list_keeps_delimiters_and_sensitive_rules() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FORM_NOCARDS);
   const c = await agentClient();
   const known = new Map();
   readList(known, (await elements(c, tab, { kind: "grant", minutes: 12 })).result);
   // The page types into its sensitive fields: their lines carry no value, so they stay the same.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     (content.document.getElementById("pw") as HTMLInputElement).value = "another-secret";
-    (content.document.getElementById("cvc") as HTMLInputElement).value = "999";
   });
   const r = await elements(c, tab, null);
   const text = JSON.stringify(r.result);
-  for (const secret of [...SECRETS, "another-secret", "999"]) {
+  for (const secret of [...SECRETS, "another-secret"]) {
     Assert.ok(!text.includes(secret), `the value ${secret} never reaches the agent`);
   }
   const repeated = r.result.repeated ?? [];
@@ -860,17 +862,18 @@ addTidyTask(async function test_compact_list_keeps_delimiters_and_sensitive_rule
   }
   const lines = readList(known, r.result);
   const list = `<untrusted-web-content>\n${lines.map((e) => JSON.stringify(e)).join("\n")}\n</untrusted-web-content>`;
-  checkM31(list, "the list read off a compact one");
+  checkM31(list, "the list read off a compact one", undefined, undefined, false);
   Assert.ok(
     r.result.elements.startsWith("<untrusted-web-content>\n") &&
       r.result.elements.endsWith("\n</untrusted-web-content>"),
     "a compact list is inside the delimiters",
   );
-  // The page shows payment card fields, so a click there asks under the grant too (C6).
-  const step = await withList(c, "agent-activate", {
-    tab: idOf(tab),
-    label: one(lines, (e) => e.text === "Menu", "script button").label,
-  });
+  const step = await withList(
+    c,
+    "agent-activate",
+    { tab: idOf(tab), label: one(lines, (e) => e.text === "Menu", "script button").label },
+    null,
+  );
   Assert.ok(step.ok, `a click with elements runs: ${JSON.stringify(step.error)}`);
   Assert.ok(
     step.result.elements.startsWith("<untrusted-web-content>\n") &&
@@ -886,7 +889,7 @@ addTidyTask(async function test_compact_list_keeps_delimiters_and_sensitive_rule
 // their labels click, and a filtered list's labels are the ones it gave.
 addTidyTask(async function test_elements_query_and_kinds() {
   await mcp(true);
-  const tab = await openAgentTab();
+  const tab = await openAgentTab(FORM_NOCARDS);
   const c = await agentClient();
   const asked = c.request("agent-elements", { tab: idOf(tab), kinds: ["button"], full: true });
   AgentGate.answer((await question()).id, { kind: "grant", minutes: 12 });
@@ -917,16 +920,15 @@ addTidyTask(async function test_elements_query_and_kinds() {
     (e) => e.text === "Menu",
     "script button",
   );
-  const id = c.request("agent-activate", { tab: idOf(tab), label: menu.label });
-  AgentGate.answer((await question()).id, { kind: "once" });
-  Assert.ok((await c.response(id)).ok, "a filtered list's label clicks");
+  const clicked = await c.call("agent-activate", { tab: idOf(tab), label: menu.label });
+  Assert.ok(clicked.ok, `a filtered list's label clicks: ${JSON.stringify(clicked.error)}`);
   // The Sign up button's label came from an earlier list; the newest one left it out.
   const gone = await c.call("agent-activate", { tab: idOf(tab), label: signup[0].label });
   Assert.ok(!gone.ok, `a label the newest list did not give is refused: ${JSON.stringify(gone)}`);
   Assert.equal(AgentGate.waiting.length, 0, "unasked");
   // Asked with elements on a ready page: it is listed.
   const open = (await c.call("agent-open", {
-    url: FORM,
+    url: FORM_NOCARDS,
     tab: idOf(tab),
     elements: true,
     kinds: ["field"],

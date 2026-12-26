@@ -10,7 +10,7 @@ import { parseArgs as parseNodeArgs } from "node:util";
 import { Budget } from "../../packages/vimma-core/src/agent/agent-budget.ts";
 import { startTask } from "../../packages/vimma-core/src/agent/agent-loop.ts";
 import { taskText } from "./lists.ts";
-import { isUserDenial, scoreRun } from "./score.ts";
+import { isCheckoutStop, scoreRun } from "./score.ts";
 import { timedFetch } from "./breakdown.ts";
 import type { Limits } from "../../packages/vimma-core/src/agent/agent-budget.ts";
 import type { RunTool } from "../../packages/vimma-core/src/agent/agent-loop.ts";
@@ -134,7 +134,7 @@ export async function runOne(
       } else if (e.type === "call") {
         callStart = performance.now();
       } else if (e.type === "result") {
-        const denied = isUserDenial(e.result);
+        const denied = isCheckoutStop(e.result);
         if (denied) denials++;
         // The start of each result, to read back why a model did what it did.
         const said = e.result.content

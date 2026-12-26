@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_mcp_handoff.ts (docs/specs/agent-one-question.md decision 4): a
+   - test order form of text fields, sent with a "Submit order" button to a page that echoes it,
+   - with no card field and no total. Its words are pay words, but it is a form that sends text,
+   - which asks as a form (mcp-consequence K2), never as a payment. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Order form · Test</title>
+  </head>
+  <body>
+    <h1>Pizza order</h1>
+    <form method="get" action="file_vimma_agent_page.html">
+      <label>Customer name <input name="custname" /></label>
+      <label>Comments <textarea name="comments"></textarea></label>
+      <button type="submit">Submit order</button>
+    </form>
+  </body>
+</html>

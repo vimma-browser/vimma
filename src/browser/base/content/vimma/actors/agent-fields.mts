@@ -1835,8 +1835,8 @@ function pressedBy(el: Element, by: "click" | "form"): Element | null {
 }
 
 /**
- * What a payment's question needs of the control a step presses (C6, C7): its text, accessible
- * name, title and value, and the text of the total before it.
+ * What a payment step needs of the control a step presses (C6, C7): its text, accessible name,
+ * title and value, and the text of the total before it, or else the document's last one.
  * @returns null: the element is gone
  */
 export function payInfoOf(
@@ -1860,7 +1860,11 @@ export function payInfoOf(
       if (t && !texts.includes(t)) texts.push(t);
     }
   }
-  const total = totalBefore(el.ownerDocument as Document, control ?? el);
+  // The total before the control is the one to quote; a page that states its total after the
+  // button (an order summary below a one-click button) still states one (agent-one-question
+  // decision 4), so the document's last total stands in.
+  const doc = el.ownerDocument as Document;
+  const total = totalBefore(doc, control ?? el) ?? totalBefore(doc, null);
   return { texts: texts.slice(0, 4), ...(total ? { total } : {}) };
 }
 

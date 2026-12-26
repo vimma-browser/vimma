@@ -189,7 +189,7 @@ export const DENY_REASONS = Object.freeze([
  */
 export const MAX_RETRY_AFTER = 60_000;
 /** Why `agent-keys` stopped before its last step (mcp-drive D13, D15, D18). */
-export const KEYS_STOPS = Object.freeze(["changed", "in-use", "timeout", "denied"]);
+export const KEYS_STOPS = Object.freeze(["changed", "in-use", "timeout", "denied", "payment"]);
 /** `agent-keys`'s keys, in code points (mcp-drive D15). */
 export const MAX_AGENT_KEYS = 512;
 export const ERROR_CODES = Object.freeze([

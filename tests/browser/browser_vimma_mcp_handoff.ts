@@ -1,0 +1,623 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/agent-one-question.md behaviours 5 and 7, decisions 3, 4 and 10 (security.md
+// M111, M112). An agent never pays: a payment step, a click, key, follow or submitting fill on a
+// page that shows a payment card field in any frame, or on a control with pay words while the
+// page states a total, is refused for every agent, with or without a grant, before anything is
+// asked, and the tab is handed to the user: `▲` in the tab line, a notice, a line that switches
+// the view only on `y`, a status bar count, and a lock on the agents' acting calls there until
+// the user has been there. Pay words with no card field and no total are an ordinary click.
+
+/* global contextOf, waitUntil, shownNoticeText, question, focusContent -- from head.js */
+
+"use strict";
+
+/* global connectAgent, tidyTask -- from head_vimma_control.js */
+/* global PROVIDER, script -- from head_vimma_agent_model.js */
+/* global add_setup -- the browser-chrome harness (browser-test.js) */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "head_vimma_agent_model.js",
+  this,
+);
+
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { AgentHandoff } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/agent-handoff.mjs",
+);
+const { AgentChat } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { WindowWorkspaces } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+const { HANDED_TAB, payRefusal } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-handoff.mjs",
+);
+const { MockRegistrar } = ChromeUtils.importESModule(
+  "resource://testing-common/MockRegistrar.sys.mjs",
+);
+const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
+);
+
+const DIR = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+const SHOP = `${DIR}file_vimma_agent_shop.html`;
+const CHECKOUT = `${DIR}file_vimma_agent_checkout.html`;
+const PAGE = `${DIR}file_vimma_agent_page.html`;
+const PLACE_ORDER = `${DIR}file_vimma_agent_place_order.html`;
+const ORDER_FORM = `${DIR}file_vimma_agent_order_form.html`;
+const ARMING = "security.dialog_enable_delay";
+
+add_setup(async () => {
+  // Conversations are stored, encrypted with OSKeyStore: under a test label, never the user's.
+  OSKeyStoreTestUtils.setup();
+  registerCleanupFunction(() => OSKeyStoreTestUtils.cleanup());
+});
+
+registerCleanupFunction(async () => {
+  Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+  Services.prefs.clearUserPref(ARMING);
+  await VimmaControl.settled();
+  ww().switchTo({ id: mainId() });
+  for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
+  for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
+});
+
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
+const agentTabs = () =>
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
+const mainId = () =>
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
+
+async function mcp(on: boolean) {
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
+  await VimmaControl.settled();
+}
+
+/** A tab in the agent workspace, loaded with `url`, hidden while the window shows `main`. */
+async function openAgentTab(url = SHOP) {
+  const tab = gBrowser.addTab(url, {
+    userContextId: agent().userContextId,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
+  return tab;
+}
+
+/** The connections the running task opened. */
+const clients: Client[] = [];
+
+/** What a task leaves when it ends, passed or not (tidyTask). */
+async function putBack() {
+  for (const c of clients.splice(0)) c.close();
+  AgentChat.stopAll();
+  for (const c of AgentChat.list()) AgentChat.delete(c.id);
+  for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
+  AgentGate.revoke();
+  if (ww().model.active !== mainId()) ww().switchTo({ id: mainId() });
+  for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
+  for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
+  Services.prefs.clearUserPref(ARMING);
+  await mcp(false);
+}
+
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
+
+/** An agent connection, after its agent-hello. */
+const agentClient = (name = "claude-code") => connectAgent(name, { track: clients });
+
+/**
+ * The list's elements by what they say; the first list of the connection is answered with a
+ * grant of 15 minutes, unless `grant` is false, when it is answered once.
+ */
+async function labels(c: Client, tab: MozTabbrowserTab, { grant = true } = {}) {
+  const id = c.request("agent-elements", { tab: idOf(tab), full: true });
+  if (!AgentGate.grants().length) {
+    AgentGate.answer(
+      (await question()).id,
+      grant ? { kind: "grant", minutes: 15 } : { kind: "once" },
+    );
+  }
+  const r = await c.response(id);
+  Assert.ok(r.ok, "vimma_elements runs");
+  const by: Record<string, string> = {};
+  for (const line of r.result.elements.split("\n").slice(1, -1)) {
+    const e = JSON.parse(line);
+    if ("label" in e) by[e.text || e.name || e.caption] = e.label;
+  }
+  return by;
+}
+
+/** What the page counted of the clicks. */
+const clicked = (target: MozTabbrowserTab | BrowsingContext) =>
+  SpecialPowers.spawn("linkedBrowser" in target ? target.linkedBrowser : target, [], () =>
+    [...content.document.querySelectorAll("#log li")].map((li) => li.textContent),
+  );
+
+/** The grant's end, which no hand-off may move. */
+const grantEnd = () => AgentGate.grants()[0]?.until;
+
+/** The status bar's agent segment. */
+const segment = () =>
+  document.querySelector('#vimma-statusbar [data-segment="agent"]')?.textContent ?? null;
+
+/** The hand-off line, while open. */
+const promptLine = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
+const lineOpen = () => !!promptLine() && !(promptLine() as HTMLElement).hidden;
+const lineText = () => promptLine()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
+const hintText = () => {
+  const hint = promptLine()?.querySelector(".vimma-agent-prompt-hint") as HTMLElement | null;
+  return hint && !hint.hidden ? hint.textContent : "";
+};
+
+addTidyTask(async function test_a_pay_button_is_refused_and_the_tab_handed_over() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const until0 = grantEnd();
+  Assert.ok(until0, "a grant is in force");
+  // A type=submit button outside any form, with pay words, after the total the page states.
+  const label = by["Vahvista tilaus"];
+  const r = await c.call("agent-activate", { tab: idOf(tab), label });
+  Assert.ok(!r.ok, "the click is refused");
+  Assert.equal(r.error?.code, "failed", "as a refusal with its next step");
+  Assert.equal(
+    r.error?.message,
+    payRefusal({ label, site: "example.com" }),
+    "naming the agent's label and the site, never the page's words",
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+  Assert.equal(grantEnd(), until0, "the grant stays as it was");
+  Assert.equal(AgentGate.log[0].outcome, "payment", ":mcp log: refused (a payment)");
+  await waitUntil(
+    () =>
+      shownNoticeText() ===
+      'claude-code stopped before paying on example.com: "Vahvista tilaus" · the page says ' +
+        '"Yhteensä 42,90 €" · the tab is yours to finish',
+    "the notice says what stopped, where, and the total",
+  );
+  Assert.ok(AgentHandoff.marked(tab), "the tab is marked for the user");
+  await waitUntil(() => segment() === "▲ agent 1 for you", "the status bar counts it");
+  // Reads go on; the agent's acting calls in that tab are refused until the user was there.
+  Assert.ok((await c.call("agent-read", { tab: idOf(tab) })).ok, "a read runs");
+  const again = await c.call("agent-activate", { tab: idOf(tab), label: by["Lisää ostoskoriin"] });
+  Assert.equal(again.error?.message, HANDED_TAB, "a click in the handed tab is refused");
+  Assert.equal(AgentGate.log[0].outcome, "handed", ":mcp log: refused (handed)");
+  Assert.deepEqual(await clicked(tab), [], "and not clicked");
+  Assert.equal(AgentHandoff.lines().length, 1, "one hand-off, announced once");
+});
+
+// docs/specs/agent-one-question.md decision 4 and the measurement it cites: a "Place Order"
+// that only opens the order form, on a cart that states no total, is an ordinary click; the
+// order form's card field then makes its "Purchase" a payment step, while other fields fill.
+addTidyTask(async function test_place_order_with_no_card_field_and_no_total_runs() {
+  await mcp(true);
+  const tab = await openAgentTab(PLACE_ORDER);
+  const c = await agentClient();
+  let by = await labels(c, tab);
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Place Order"] });
+  Assert.ok(r.ok, `Place Order runs under the grant: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  Assert.deepEqual(await clicked(tab), ["place"], "and opened the order form");
+  by = await labels(c, tab);
+  const fill = await c.call("agent-fill", {
+    tab: idOf(tab),
+    fields: [{ label: by.Name, value: "Test User" }],
+  });
+  Assert.ok(fill.ok, `a field beside the card field fills: ${JSON.stringify(fill.error)}`);
+  const pay = await c.call("agent-activate", { tab: idOf(tab), label: by.Purchase });
+  Assert.equal(
+    pay.error?.message,
+    payRefusal({ label: by.Purchase, site: "example.com" }),
+    "Purchase beside a card field is refused",
+  );
+  Assert.deepEqual(await clicked(tab), ["place"], "and not clicked");
+});
+
+// Review of M111: a one-click page that states its total below the button still states one, and
+// the button is refused (agent-one-question decision 4: "the page states a total").
+addTidyTask(async function test_a_total_after_the_button_still_makes_a_payment_step() {
+  await mcp(true);
+  const tab = await openAgentTab(PAGE);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const d = content.document;
+    const button = d.createElement("button");
+    button.type = "button";
+    button.textContent = "Place order";
+    button.addEventListener("click", () => (d.title = "ordered"));
+    const total = d.createElement("p");
+    total.textContent = "Order total: 12,90 €";
+    d.body.append(button, total);
+  });
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Place order"] });
+  Assert.equal(
+    r.error?.message,
+    payRefusal({ label: by["Place order"], site: "example.com" }),
+    "refused as a payment step",
+  );
+  Assert.notEqual(tab.linkedBrowser.contentTitle, "ordered", "and not clicked");
+});
+
+// The measurement's second false match: a test order form's "Submit order" sends text and pays
+// nothing; it asks as a form that sends text (mcp-consequence K2), never as a payment.
+addTidyTask(async function test_a_submit_order_form_asks_as_a_form_not_a_payment() {
+  await mcp(true);
+  const tab = await openAgentTab(ORDER_FORM);
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const fill = await c.call("agent-fill", {
+    tab: idOf(tab),
+    fields: [{ label: by.custname, value: "Test User" }],
+  });
+  Assert.ok(fill.ok, `the name fills: ${JSON.stringify(fill.error)} ${JSON.stringify(by)}`);
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Submit order"] });
+  const q = await question();
+  Assert.ok(q.what.submit, "the send asks as a form");
+  Assert.ok(!("pay" in q.what), "not as a payment");
+  AgentGate.answer(q.id, { kind: "once" });
+  const r = await c.response(id);
+  Assert.ok(r.ok, "the yes sends it");
+  await waitUntil(
+    () => String(tab.linkedBrowser.currentURI.spec).includes("custname=Test+User"),
+    "the echo page got the form",
+  );
+  Assert.ok(!AgentHandoff.marked(tab), "and nothing was handed over");
+});
+
+addTidyTask(async function test_card_fields_refuse_a_click_and_allow_a_fill() {
+  await mcp(true);
+  const tab = await openAgentTab(CHECKOUT);
+  // The payment provider's frame of another site has loaded its card field.
+  await waitUntil(
+    () =>
+      contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.host ===
+      "example.org",
+    "the provider's frame loaded",
+  );
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const fill = await c.call("agent-fill", {
+    tab: idOf(tab),
+    fields: [{ label: by.Coupon, value: "WINTER" }],
+  });
+  Assert.ok(fill.ok, "a field that is not a card field fills");
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Apply coupon"] });
+  Assert.equal(
+    r.error?.message,
+    payRefusal({ label: by["Apply coupon"], site: "example.com" }),
+    "a button with no pay words is refused where a card field shows",
+  );
+  Assert.deepEqual(await clicked(tab), [], "and not clicked");
+  await waitUntil(
+    () =>
+      shownNoticeText() ===
+      'claude-code stopped before paying on example.com: "Apply coupon" · the page says ' +
+        '"Order total: 42.90 EUR" · the tab is yours to finish',
+    "the notice quotes the button and the total",
+  );
+});
+
+// A payment provider's hosted frame takes the money: the refusal and the notice name its site,
+// then the tab's.
+addTidyTask(async function test_a_pay_button_in_a_cross_site_frame_names_the_frames_site() {
+  await mcp(true);
+  const tab = await openAgentTab(`${CHECKOUT}?frame=hosted_pay`);
+  const frame = () => contextOf(tab.linkedBrowser).children[0];
+  await waitUntil(
+    () => !!frame()?.currentWindowGlobal?.documentURI?.spec.endsWith("hosted_pay.html"),
+    "the provider's frame loaded",
+  );
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const label = by["Pay 42.90 EUR"];
+  const r = await c.call("agent-activate", { tab: idOf(tab), label });
+  Assert.equal(
+    r.error?.message,
+    payRefusal({ label, site: "example.org", top: "example.com" }),
+    "the frame's site, then the tab's",
+  );
+  await waitUntil(
+    () =>
+      shownNoticeText() ===
+      'claude-code stopped before paying on example.org (in example.com): "Pay 42.90 EUR" · ' +
+        'the page says "Total 42.90 EUR" · the tab is yours to finish',
+    "the notice names both",
+  );
+  Assert.deepEqual(await clicked(frame()), [], "nothing was clicked in the frame");
+});
+
+addTidyTask(async function test_a_key_that_pays_is_refused() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const keys = `f${by["Maksa nyt"]}`;
+  const r = await c.call("agent-keys", { tab: idOf(tab), keys });
+  Assert.equal(
+    r.error?.message,
+    payRefusal({ keys, site: "example.com" }),
+    "a follow of a pay link after the total is refused before anything is asked",
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  Assert.equal(String(tab.linkedBrowser.currentURI.spec), SHOP, "nothing loaded");
+  // On a page with card fields, H acts there: the keys stand in for a button.
+  const card = await openAgentTab(CHECKOUT);
+  await waitUntil(
+    () =>
+      contextOf(card.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.host ===
+      "example.org",
+    "the provider's frame loaded",
+  );
+  const h = await c.call("agent-keys", { tab: idOf(card), keys: "H" });
+  Assert.equal(h.error?.message, payRefusal({ keys: "H", site: "example.com" }), "H is refused");
+  Assert.equal(AgentHandoff.waiting().length, 2, "both tabs wait for the user");
+});
+
+// A later step of the call that pays stops the call there; the steps before it ran.
+addTidyTask(async function test_a_later_key_step_that_pays_stops_the_call() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  await labels(c, tab);
+  for (const url of [CHECKOUT, PAGE]) {
+    BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, url);
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  }
+  // The first H, from a page with nothing to pay, runs; the second, on the checkout, is refused.
+  const r = await c.call("agent-keys", { tab: idOf(tab), keys: "H H" });
+  Assert.ok(r.ok, `the call answers: ${JSON.stringify(r.error)}`);
+  Assert.ok(r.result.steps[0].ok, "the first H ran");
+  Assert.ok(!r.result.steps[1].ok, "the second did not");
+  Assert.equal(r.result.stopped, "payment", "stopped at a payment");
+  Assert.equal(String(tab.linkedBrowser.currentURI.spec), CHECKOUT, "on the checkout");
+  Assert.ok(AgentHandoff.marked(tab), "which is handed to the user");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+});
+
+// The line opens where questions open, and only y changes the view; ctrl+b shift+a opens it
+// again while the tab waits.
+addTidyTask(async function test_the_handover_line_switches_only_on_y() {
+  Services.prefs.setIntPref(ARMING, 200);
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await focusContent(gBrowser.selectedBrowser);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  await waitUntil(lineOpen, "the hand-off line opens by itself");
+  Assert.equal(
+    lineText(),
+    '▲ claude-code left you a payment: 1 "Ostoskori · Kauppa" example.com',
+    "it names the agent and the tab",
+  );
+  await waitUntil(() => hintText() === "y go to the tab · n later", "armed, with y and n only");
+  for (const key of ["a", "x", "j"]) EventUtils.synthesizeKey(key);
+  await new Promise((r) => setTimeout(r, 100));
+  Assert.ok(lineOpen(), "other keys do nothing");
+  Assert.equal(ww().model.active, mainId(), "and the view stays");
+  EventUtils.synthesizeKey("n");
+  await waitUntil(() => !lineOpen(), "n closes the line");
+  Assert.equal(ww().model.active, mainId(), "the view stays");
+  Assert.ok(AgentHandoff.marked(tab), "the tab still waits");
+  Assert.ok(AgentGate.grants().length, "the grant stays");
+  // ctrl+b shift+a opens the waiting hand-off's line, and ends no grant.
+  await focusContent(gBrowser.selectedBrowser);
+  EventUtils.synthesizeKey("b", { ctrlKey: true });
+  EventUtils.synthesizeKey("A", { shiftKey: true });
+  await waitUntil(lineOpen, "ctrl+b shift+a opens it again");
+  Assert.ok(AgentGate.grants().length, "and ends no grant");
+  await waitUntil(() => hintText() !== "", "armed");
+  EventUtils.synthesizeKey("y");
+  await waitUntil(() => ww().model.active !== mainId(), "y shows the agent workspace");
+  Assert.equal(gBrowser.selectedTab, tab, "with the handed-over tab selected");
+  await waitUntil(() => !AgentHandoff.marked(tab), "the mark goes once the user is there");
+  await waitUntil(() => segment() !== "▲ agent 1 for you", "and the count");
+});
+
+// M112: the line holds no question back. A question that comes while it is open takes its
+// place, and the line comes back once nothing waits.
+addTidyTask(async function test_a_question_that_comes_while_the_line_is_open_takes_its_place() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  await waitUntil(lineOpen, "the line opens");
+  AgentGate.revoke();
+  const id = c.request("agent-elements", { tab: idOf(tab), full: true });
+  await waitUntil(() => AgentGate.waiting.length === 1, "a question waits");
+  await waitUntil(
+    () => lineOpen() && !lineText().includes("left you a payment"),
+    "the question shows in the line's place",
+  );
+  AgentGate.answer(AgentGate.waiting[0].id, { kind: "once" });
+  Assert.ok((await c.response(id)).ok, "and is answered");
+  await waitUntil(
+    () => lineOpen() && lineText().includes("left you a payment"),
+    "the hand-off line comes back",
+  );
+});
+
+// Review of M112: the one-key stop (M5) never waits on a visit: a second ctrl+b shift+a while
+// the hand-off line is open ends the grants.
+addTidyTask(async function test_a_second_ctrl_b_shift_a_ends_the_grants_while_a_tab_waits() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  await waitUntil(lineOpen, "the line opens");
+  Assert.ok(AgentGate.grants().length, "a grant");
+  await focusContent(gBrowser.selectedBrowser);
+  EventUtils.synthesizeKey("b", { ctrlKey: true });
+  EventUtils.synthesizeKey("A", { shiftKey: true });
+  await waitUntil(() => AgentGate.grants().length === 0, "the second press ends the grants");
+  Assert.ok(!lineOpen(), "and closes the line");
+  Assert.ok(AgentHandoff.marked(tab), "the tab still waits for the user");
+});
+
+addTidyTask(
+  async function test_a_handed_over_tab_refuses_the_agents_clicks_until_the_user_was_there() {
+    await mcp(true);
+    const tab = await openAgentTab();
+    const c = await agentClient();
+    const by = await labels(c, tab);
+    await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+    const add = () => c.call("agent-activate", { tab: idOf(tab), label: by["Lisää ostoskoriin"] });
+    Assert.equal((await add()).error?.message, HANDED_TAB, "refused while it waits");
+    const keys = await c.call("agent-keys", { tab: idOf(tab), keys: "j" });
+    Assert.equal(keys.error?.message, HANDED_TAB, "vimma_keys too");
+    const open = await c.call("agent-open", { tab: idOf(tab), url: PAGE });
+    Assert.equal(open.error?.message, HANDED_TAB, "and a load that takes the page away");
+    // A load the user did not see does not end it.
+    tab.linkedBrowser.reload();
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, SHOP);
+    Assert.equal((await add()).error?.message, HANDED_TAB, "a load before the visit keeps it");
+    // The user goes there; a page loads while they are there, as a payment's own redirect does.
+    Assert.equal(AgentHandoff.go(tab), null, "the user goes to the tab");
+    await waitUntil(() => gBrowser.selectedTab === tab, "it is selected");
+    Assert.equal((await add()).error?.message, HANDED_TAB, "a visit alone keeps it");
+    tab.linkedBrowser.reload();
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, SHOP);
+    Assert.equal(
+      (await add()).error?.message,
+      HANDED_TAB,
+      "a load while the user is still there keeps it",
+    );
+    // The user leaves the tab.
+    ww().switchTo({ id: mainId() });
+    await waitUntil(() => gBrowser.selectedTab !== tab, "the user left");
+    const by2 = await labels(c, tab);
+    const r = await c.call("agent-activate", { tab: idOf(tab), label: by2["Lisää ostoskoriin"] });
+    Assert.ok(
+      r.ok,
+      `after the visit, a load and the user leaving, the agent acts there again: ${r.error?.message}`,
+    );
+  },
+);
+
+// Review of M112: a hover moves the page under the user too, so a handed tab refuses it.
+addTidyTask(async function test_a_handed_over_tab_refuses_a_hover() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  const r = await c.call("agent-hover", { tab: idOf(tab), label: by["Lisää ostoskoriin"] });
+  Assert.equal(r.error?.message, HANDED_TAB, "refused while it waits");
+});
+
+addTidyTask(async function test_the_end_of_the_grant_ends_the_lock() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  Assert.ok(AgentHandoff.locked(tab), "locked");
+  // Another agent's connection, or the same session's after a reconnect, gets a grant: the lock
+  // holds while any agent holds one.
+  c.close();
+  const c2 = await agentClient();
+  await labels(c2, tab);
+  Assert.ok(AgentGate.grants().length > 0, "a grant again");
+  Assert.ok(AgentHandoff.locked(tab), "a new connection's grant keeps the lock");
+  AgentGate.revoke();
+  Assert.ok(!AgentHandoff.locked(tab), "the end of every grant ends the lock");
+  Assert.ok(AgentHandoff.marked(tab), "but the tab still waits for the user");
+});
+
+// A window not in front: the desktop notification names no site or amount.
+addTidyTask(async function test_the_desktop_notification_names_no_site_or_amount() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const alerts: string[] = [];
+  const cid = MockRegistrar.register("@mozilla.org/alerts-service;1", {
+    QueryInterface: ChromeUtils.generateQI(["nsIAlertsService"]),
+    showAlert(alert: nsIAlertNotification) {
+      alerts.push(alert.text);
+    },
+    showAlertNotification() {},
+    closeAlert() {},
+  });
+  const other = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  await SimpleTest.promiseFocus(other);
+  try {
+    await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+    await waitUntil(() => alerts.length === 1, "one desktop notification");
+    Assert.equal(alerts[0], "claude-code stopped at a payment; the tab waits for you");
+  } finally {
+    await BrowserTestUtils.closeWindow(other);
+    MockRegistrar.unregister(cid);
+  }
+});
+
+// security.md M111: no answer and no grant lets an agent pay.
+addTidyTask(async function no_agent_answer_or_grant_runs_a_payment_step() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  // No grant: each call is asked once, and the payment step is refused before its question.
+  const by = await labels(c, tab, { grant: false });
+  Assert.equal(AgentGate.grants().length, 0, "no grant");
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["→"] });
+  const r = await c.response(id);
+  Assert.equal(r.error?.code, "failed", "refused");
+  Assert.equal(AgentGate.waiting.length, 0, "with no question to answer");
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
+// docs/specs/agent-one-question.md decision 13: Vimma's own agent is refused a payment too.
+addTidyTask(async function test_the_built_in_agent_is_refused_a_payment_too() {
+  const conv = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(
+    conv.id,
+    script([
+      { call: "vimma_open", args: { url: SHOP, elements: true } },
+      { call: "vimma_activate", args: { tab: "$tab", label: "$label:Vahvista tilaus" } },
+      { reply: "done" },
+    ]),
+  );
+  const result = await AgentChat.done(conv.id);
+  const tool = result.messages.filter((m) => m.role === "tool").flatMap((m) => m.results);
+  const said = tool[1]?.content.map((x) => (x.type === "text" ? x.text : "")).join("") ?? "";
+  Assert.ok(
+    said.includes("is a payment step, and Vimma never lets an agent pay"),
+    `the model read the refusal: ${said}`,
+  );
+  Assert.equal(
+    AgentGate.waiting.filter((q) => q.conn === conv.conn).length,
+    0,
+    "nothing was asked",
+  );
+  const shop = agentTabs().find((t) => String(t.linkedBrowser.currentURI.spec) === SHOP);
+  Assert.ok(shop && AgentHandoff.marked(shop), "the tab is handed to the user");
+  Assert.deepEqual(await clicked(shop as MozTabbrowserTab), [], "nothing was clicked");
+});

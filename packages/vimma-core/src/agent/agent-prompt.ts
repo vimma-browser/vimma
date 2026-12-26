@@ -352,7 +352,7 @@ export const isPage = (q: Asked) => q.tool === DOWNLOAD_TOOL && q.label?.client 
  * a form that sends text or personal details (docs/specs/mcp-consequence.md Behaviour 5). The
  * question's hint leaves it out, so that a usual question fits one line.
  */
-export const STILL_ASKS = "paying and sending text or personal details still ask";
+export const STILL_ASKS = "sending text or personal details still asks, and an agent never pays";
 
 /**
  * A checkpoint's glyph in place of the agent glyph (docs/specs/mcp-checkpoints.md C3): used
@@ -2575,6 +2575,9 @@ const OUTCOMES = Object.freeze({
   added: "added to apis/",
   tried: "tried, not kept",
   failed: "failed",
+  // docs/specs/agent-one-question.md behaviours 5 and 7.
+  payment: "refused (a payment, handed to you)",
+  handed: "refused (the tab is handed to you)",
 });
 
 const OUTCOME_TEXT: Readonly<Record<string, string>> = OUTCOMES;
