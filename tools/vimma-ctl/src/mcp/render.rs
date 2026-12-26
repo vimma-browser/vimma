@@ -818,13 +818,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         }
         ToolCall::Keys { tab, .. } => ok(keys_text(tab, result)?),
         ToolCall::Elements { tab, .. } => ok(elements_text(tab, tool.filtered(), result)?),
-        ToolCall::Activate { tab, label, .. } => ok(activate_text(
-            tab,
-            label,
-            tool.step_asked(),
-            tool.filtered(),
-            result,
-        )?),
+        ToolCall::Activate { .. } => ok(activate_text(tool, result)?),
         ToolCall::Press { .. } => ok(press_text(tool, result)?),
         ToolCall::Fill { tab, fields, .. } => ok(fill_text(
             tab,
@@ -2136,17 +2130,28 @@ fn wrapped_text(v: Option<&Value>) -> Option<&str> {
 /// `vimma_activate`'s result (mcp-forms F11, F16; security.md M28): the page after the click
 /// under the untrusted header, what changed, a dialog the page opened with its text as Vimma
 /// wrapped it, and a form submission Vimma stopped.
-fn activate_text(
-    tab: &str,
-    label: &str,
-    asked: (bool, bool),
-    filtered: Filter,
-    result: &Value,
-) -> Result<Vec<Value>, String> {
-    let lines = vec![format!(
-        "Clicked {label} in tab {tab} of Vimma's agent workspace, in the background."
-    )];
-    after_step(tab, asked, filtered, result, lines)
+fn activate_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
+    let ToolCall::Activate {
+        tab, label, double, ..
+    } = tool
+    else {
+        return Err("not a click".into());
+    };
+    let double = *double;
+    let at = format!("in tab {tab} of Vimma's agent workspace");
+    // agent-browser-parity P17: a double-click whose second press did not run says so, since
+    // the page saw one click and no dblclick.
+    let line = match result.get("once") {
+        None if double => format!("Double-clicked {label} {at}, in the background."),
+        None => format!("Clicked {label} {at}, in the background."),
+        Some(Value::Bool(true)) if double => format!(
+            "Clicked {label} {at} once, in the background: the second click and the dblclick \
+             did not run, because the element or the page changed after the first click. Call \
+             vimma_elements to see the page now."
+        ),
+        Some(_) => return Err("Vimma's result has a bad once".into()),
+    };
+    after_step(tab, tool.step_asked(), tool.filtered(), result, vec![line])
 }
 
 /// `vimma_press`'s result (agent-browser-parity P16): the page after the key, as after a click.
@@ -3774,6 +3779,7 @@ mod tests {
             elements: false,
             filters: ListFilters::default(),
             read: false,
+            double: false,
         });
         let result = |extra: &str| {
             parse(&format!(
@@ -3839,6 +3845,50 @@ mod tests {
             Ok(&parse(r#"{"url":"https://a/","title":"A","loading":false}"#).unwrap()),
         );
         assert!(tool_error_text(&r).contains("protocol"), "{r}");
+    }
+
+    // agent-browser-parity P17: a double-click says so; one the page let only the first click
+    // of run says that the second click and the dblclick did not run; `once` on a single click,
+    // or with any other value, is a protocol error.
+    #[test]
+    fn a_double_click_says_so_and_when_only_one_click_ran() {
+        let call = |double: bool| {
+            legacy_call(ToolCall::Activate {
+                tab: "12".into(),
+                label: "sd".into(),
+                elements: false,
+                filters: ListFilters::default(),
+                read: false,
+                double,
+            })
+        };
+        let result = |extra: &str| {
+            parse(&format!(
+                r#"{{"url":"https://example.com/sheet","title":"Sheet","loading":false,
+                "navigated":false{extra}}}"#
+            ))
+            .unwrap()
+        };
+        let body = texts(&tool_result(&call(true), Ok(&result("")))).join("\n");
+        assert!(
+            body.contains(
+                "Double-clicked sd in tab 12 of Vimma's agent workspace, in the background."
+            ),
+            "{body}"
+        );
+        let body = texts(&tool_result(&call(true), Ok(&result(r#","once":true"#)))).join("\n");
+        assert!(
+            body.contains(
+                "Clicked sd in tab 12 of Vimma's agent workspace once, in the background: the \
+                 second click and the dblclick did not run, because the element or the page \
+                 changed after the first click. Call vimma_elements to see the page now."
+            ),
+            "{body}"
+        );
+        for (double, bad) in [(true, r#","once":false"#), (false, r#","once":true"#)] {
+            let r = tool_result(&call(double), Ok(&result(bad)));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
     }
 
     fn hover_call(label: Option<&str>, elements: bool) -> Call {
@@ -4013,6 +4063,7 @@ mod tests {
             elements: false,
             filters: ListFilters::default(),
             read: false,
+            double: false,
         });
         let result = |changed: &str| {
             parse(&format!(

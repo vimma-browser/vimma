@@ -713,7 +713,9 @@ export const AgentAct = {
    * (up to 20 s), a dialog it opened, or the user starting to use the tab; when none came, what
    * changed in place (`changed`).
    * @param asked `submit`: the submission the question named; `hover`: hover the element
-   *   instead (docs/specs/hover.md decision 9); `still`: whether it may still run
+   *   instead (docs/specs/hover.md decision 9); `still`: whether it may still run; `double`: a
+   *   double-click (agent-browser-parity P17), whose result says `once` when the page let only
+   *   its first press run
    */
   activate(
     browser: MozTabBrowser,
@@ -727,6 +729,7 @@ export const AgentAct = {
       press?: PressKey;
       still?: () => boolean;
       typed?: number;
+      double?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -737,6 +740,7 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        once?: true;
       }
   > {
     const last = running.get(browser) ?? Promise.resolve();
@@ -767,6 +771,7 @@ export const AgentAct = {
       press,
       still = () => true,
       typed,
+      double = false,
     }: {
       label: string;
       submit: { method: string; action: string } | null;
@@ -776,6 +781,7 @@ export const AgentAct = {
       press?: PressKey;
       still?: () => boolean;
       typed?: number;
+      double?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -786,6 +792,7 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        once?: true;
       }
   > {
     const before = { ...pageOf(browser), title: titleOf(browser) };
@@ -812,7 +819,7 @@ export const AgentAct = {
           ? AgentActors.agentHover(target, { until })
           : press
             ? AgentActors.agentPress(target, { key: press, submit, until, typed })
-            : AgentActors.agentActivate(target, { submit, href, until, typed }),
+            : AgentActors.agentActivate(target, { submit, href, until, typed, double }),
         "gone",
         COLLECT_TIMEOUT_MS,
       );
@@ -845,7 +852,12 @@ export const AgentAct = {
       const changed = stopped ? null : await this.changesAfter(browser, before, dialogs, target);
       // A submission the page tried by itself during that wait was stopped too: it is said.
       blocked.push(...AgentActors.agentSettle(browser));
-      const after = afterStep(browser, before, dialogs.dialog, blocked, stopped);
+      const after = {
+        ...afterStep(browser, before, dialogs.dialog, blocked, stopped),
+        // agent-browser-parity P17: the second press of a double-click did not run; a frame's
+        // `once` for a single click is not believed.
+        ...(double && outcome === "once" ? { once: true as const } : {}),
+      };
       return after.navigated || after.loading || !changed ? after : { ...after, changed };
     } finally {
       // On every path: no allowance outlives its call.

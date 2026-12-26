@@ -1,0 +1,14 @@
+{
+  "description": "count is 1 or 2: a double-click, never a triple-click or more (agent-browser-parity P17)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 12,
+    "command": "agent-activate",
+    "args": {
+      "tab": "12",
+      "label": "sd",
+      "count": 3
+    }
+  }
+}

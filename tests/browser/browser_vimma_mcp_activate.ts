@@ -596,6 +596,7 @@ add_task(async function the_agent_page_helper_acts_on_the_document_it_is_given()
         beforeSubmitCheck: () => null,
         hover: () => false,
         releaseHover: () => false,
+        dblclick: () => false,
         key: () => null,
       });
       agent.listed = { gen: 4, els: [new WeakRef(button), new WeakRef(field)] };

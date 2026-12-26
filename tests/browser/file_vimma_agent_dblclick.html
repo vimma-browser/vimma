@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_double.ts: a cell that opens its editor on a
+   - double-click, a button that removes itself on its first click, a link to another page, a
+   - link within this page, a link to this same page, a button that says pay, one that says pay
+   - after its first click, one that adds a payment card field on its first click, a button
+   - beside a text field the agent fills, and a form's submit button. The page records each
+   - mousedown, mouseup, click and dblclick it sees, with the event's detail, and how the cell's
+   - dblclick came (trusted, with user activation). Everything fits the test window. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Double-click agent fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      p {
+        margin: 2px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      <button id="cell" type="button">Edit cell</button>
+      <span id="editor" hidden>editing</span>
+      <button id="once" type="button">Goes away</button>
+      <a id="away" href="file_vimma_agent_page.html">Other page</a>
+      <a id="here" href="#here">Same page</a>
+      <button id="pay" type="button">Pay now</button>
+      <a id="reload" href="file_vimma_agent_dblclick.html">Reload page</a>
+      <button id="turns" type="button">Continue</button>
+      <button id="cards" type="button">Add card</button>
+      <button id="draft" type="button">Save draft</button>
+    </p>
+    <p><input id="memo" aria-label="Memo" /></p>
+    <form id="form" action="file_vimma_agent_page.html" method="get">
+      <input id="note" name="note" aria-label="Note" value="hello" />
+      <button id="send" type="submit">Send note</button>
+    </form>
+    <script>
+      window.seen = [];
+      for (const type of ["mousedown", "mouseup", "click", "dblclick"]) {
+        document.addEventListener(type, (e) => {
+          const id = e.target.closest("[id]")?.id;
+          if (id) window.seen.push(`${type} ${id} ${e.detail}`);
+        });
+      }
+      document.getElementById("cell").addEventListener("dblclick", (e) => {
+        document.getElementById("editor").hidden = false;
+        window.dblclick = { trusted: e.isTrusted, active: navigator.userActivation.isActive };
+      });
+      const turns = document.getElementById("turns");
+      turns.addEventListener("click", () => (turns.textContent = "Pay 40 €"));
+      const cards = document.getElementById("cards");
+      cards.addEventListener("click", () => {
+        if (document.getElementById("card")) return;
+        const card = document.createElement("input");
+        card.id = "card";
+        card.autocomplete = "cc-number";
+        card.setAttribute("aria-label", "Card number");
+        cards.after(card);
+      });
+      const once = document.getElementById("once");
+      once.addEventListener("click", () => once.remove());
+    </script>
+  </body>
+</html>

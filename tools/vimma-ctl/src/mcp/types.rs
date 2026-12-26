@@ -107,13 +107,15 @@ pub enum ToolCall {
         filters: ListFilters,
         full: bool,
     },
-    /// mcp-forms F8: a click on one element of the tab, by its label from `Elements`.
+    /// mcp-forms F8: a click on one element of the tab, by its label from `Elements`; two
+    /// clicks and a dblclick when `double` (agent-browser-parity P17).
     Activate {
         tab: String,
         label: String,
         elements: bool,
         filters: ListFilters,
         read: bool,
+        double: bool,
     },
     /// mcp-forms F12: fields of the tab set by their labels from `Elements`, then perhaps the
     /// form submitted (F15).

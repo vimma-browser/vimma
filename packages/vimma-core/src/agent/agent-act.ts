@@ -489,10 +489,47 @@ export function actRefusal(
 }
 
 /**
- * What a click is, for `:mcp log` and its question (F28): the label, the kind and the text, and
- * for a submit its method, destination and number of fields.
+ * Why a double-click on an element is refused, before anything is asked
+ * (agent-browser-parity P17; security.md M110), or null when it is asked as a click is. Its
+ * second click would repeat what the first did: pay again (`pay`), send the form again
+ * (`submit`), send what the agent typed again from a page's script (`typed`, agent-typed-sends
+ * Y2), or load the page again (`leaves`: a link to another document), and one yes must not
+ * stand for two of those.
  */
-export function actDetail(label: string, t: ActTarget): string {
+export function doubleRefusal(
+  label: string,
+  {
+    submit,
+    pay,
+    leaves,
+    typed,
+  }: { submit: boolean; pay: boolean; leaves: boolean; typed: boolean },
+): string | null {
+  const next = "call vimma_activate without count";
+  if (pay) return `label "${label}" may pay, which a double-click would do twice: ${next}`;
+  if (submit) {
+    return `label "${label}" submits a form, which a double-click would send twice: ${next}`;
+  }
+  if (typed) {
+    return `label "${label}" may send what was typed into the page, which a double-click would send twice: ${next}`;
+  }
+  if (leaves) {
+    return `label "${label}" is a link to another page, which a double-click would load twice: ${next}`;
+  }
+  return null;
+}
+
+/**
+ * What a click is, for `:mcp log` and its question (F28): the label, the kind and the text, and
+ * for a submit its method, destination and number of fields; `count` 2 names a double-click
+ * (agent-browser-parity P17).
+ */
+export function actDetail(label: string, t: ActTarget, count: 1 | 2 = 1): string {
+  const detail = clickDetail(label, t);
+  return count === 2 ? `${detail} · double-click` : detail;
+}
+
+function clickDetail(label: string, t: ActTarget): string {
   const text = cutTo(
     shown(String(t.text ?? ""))
       .replace(/\s+/g, " ")

@@ -3422,30 +3422,30 @@ so they are not set up by endpoint: see
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
 and output, connects to Vimma as an agent (never with full control), and offers twenty-two tools:
 
-| Tool                | What the agent can do                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.              |
-| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                              |
-| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.    |
-| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                      |
-| `vimma_close_tab`   | Close one of its tabs.                                                                                   |
-| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys. |
-| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.     |
-| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.  |
-| `vimma_activate`    | Click a button, link or checkbox from that list; paying and forms with text or personal details ask.     |
-| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                      |
-| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.             |
-| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.               |
-| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.     |
-| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                   |
-| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.      |
-| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                         |
-| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.       |
-| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
-| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
-| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
-| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.           |
-| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.    |
+| Tool                | What the agent can do                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.                          |
+| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                                          |
+| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.                |
+| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                  |
+| `vimma_close_tab`   | Close one of its tabs.                                                                                               |
+| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.             |
+| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                 |
+| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.              |
+| `vimma_activate`    | Click or double-click a button, link or checkbox from that list; paying and forms with text or personal details ask. |
+| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                  |
+| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.                         |
+| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.                           |
+| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                 |
+| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                               |
+| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                  |
+| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                     |
+| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                   |
+| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                          |
+| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                |
+| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                               |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                       |
+| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -4015,7 +4015,7 @@ same checkpoints ask. It can also run Claude Code for you
 
 Vimma's agent tools are for tasks an agent does for you in your own browser: shopping, filling in
 forms, bookings, looking things up. For testing your own site, CI, headless or parallel runs,
-scripting a page, intercepting network requests or uploading files, use Playwright or a similar
+scripting a page, intercepting network requests, dragging or uploading files, use Playwright or a similar
 tool against a throwaway browser profile, never your daily one: a profile driven that way gives
 the agent every login and cookie in it, with no question before it sends or pays.
 
@@ -4380,6 +4380,17 @@ again`), so that it lists the page again instead of guessing.
   once you allow it, those values do not ask again. A search box (`type=search`) and a small
   quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
   as soon as it changes is not covered.
+- **A double-click is one step.** With `count: 2` the agent double-clicks the element, for
+  pages that open an editor or a row on a double-click: the element gets two clicks, then a
+  `dblclick` event, each as untrusted as a single click's. It is asked, granted, counted and
+  logged as one click, and the question and the notice say so
+  (`◇ claude-code wants vimma_activate: 2 "Sheet" example.com/sheet  sg button "Edit cell" (double-click)`).
+  A link to another page (or to the same page without a `#` part), a button that submits a form,
+  one that may pay and one that may send what the agent typed are refused for a double-click
+  before you are asked, because the second click would load, send or pay again where you allowed
+  it once; the agent clicks those once. A page that changes or removes the element after the
+  first click, or starts showing a payment card field, gets no second click, and the agent is
+  told that only the first ran.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
   tab for you; the agent only learns its text, as untrusted content.
 - **A grant covers clicks** (not submissions or payments): each shows
