@@ -106,7 +106,11 @@ const GUARD_KEYS = ["name", "id", "if", "env", "run"];
 const GUARD_ENV: Record<string, string> = {
   BASE: "${{ github.event.pull_request.base.sha }}",
   HEAD: "${{ github.event.pull_request.head.sha }}",
-  PR_LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}",
+  EVENT_LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}",
+  PR: "${{ github.event.pull_request.number }}",
+  // Read-only (the workflow holds contents: read and pull-requests: read), and unset before the
+  // guard's node runs.
+  GH_TOKEN: "${{ github.token }}",
 };
 const JOB_KEYS = [
   "name",
@@ -135,9 +139,12 @@ fi
 const KEY_GUARD = `guard="$RUNNER_TEMP/key-guard.mjs"
 git cat-file -e "$BASE^{commit}" || exit 2
 git show "$BASE:tools/ci/key-guard.mjs" > "$guard"
+live="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels?per_page=100" --jq '[.[].name]')" || exit 2
+unset GH_TOKEN
 git fetch --no-tags origin "$HEAD"
 git cat-file -e "$HEAD^{commit}" || exit 2
-node "$guard" --base "$BASE" --head "$HEAD"
+PR_LABELS="$EVENT_LABELS" node "$guard" --base "$BASE" --head "$HEAD"
+PR_LABELS="$live" node "$guard" --base "$BASE" --head "$HEAD"
 `;
 const GUARD_RUNS = [DOCS_ONLY_GUARD, KEY_GUARD];
 

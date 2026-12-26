@@ -8,9 +8,10 @@
 # copy of this file, so a pull request could rewrite the step to pass. Under pull_request_target
 # this file and the script come from the base branch, which a pull request cannot change before
 # it merges. This is the one workflow on pull_request_target (upstream-workflow.test.ts), and it
-# is fenced so that nothing from the head runs: a contents: read token that is not kept in the
-# checkout, no secret, the base checked out (no `ref:`), and the head fetched by its hash and read
-# by the script as git objects; nothing checks it out, installs from it or runs it.
+# is fenced so that nothing from the head runs: a read-only token (contents and pull requests)
+# that is not kept in the checkout and is unset before the guard runs, no secret, the base checked
+# out (no `ref:`), and the head fetched by its hash and read by the script as git objects; nothing
+# checks it out, installs from it or runs it.
 #
 # labeled and unlabeled re-run the check when the label is added or removed. edited re-runs it
 # when the pull request's base branch changes: a pull request first opened against another branch
@@ -30,10 +31,16 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
-concurrency:
-  group: key-guard-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group. Opening a pull request with labels fires opened and labeled within a
+# second; a group kept whichever run reached it last, which was not always the newest-created,
+# and cancelled the rest, and the ruleset then left the required check unreported until someone
+# re-ran the cancelled run. Every run is left to finish, so a run started by `labeled` can finish
+# after the run of a later `unlabeled`; the step therefore passes a key change only when both the
+# labels of its own event and the labels the pull request has when the step runs carry the
+# approval. A newer event without the label fails whatever the API returns, and an older event's
+# run fails once the label is gone.
 
 jobs:
   key-guard:
@@ -49,20 +56,26 @@ jobs:
           persist-credentials: false
 
       # Event values reach the script through env, never through `${{ }}` in the script text. The
-      # guard is read from the base commit, like every guard from the base (docs/security B18);
-      # under pull_request_target the checkout is the base too. The head commit is fetched by its
-      # hash into the object store only: the repository is public, so no token is needed, and a
-      # head force-pushed away since the event fails this run while the newer event's run judges
-      # the new head.
+      # token is read-only and only reads the labels; it is unset before git fetches the head and
+      # before the guard's node runs. The guard is read from the base commit, like every guard from
+      # the base (docs/security B18); under pull_request_target the checkout is the base too. The
+      # head commit is fetched by its hash into the object store only: the repository is public, so
+      # no token is needed, and a head force-pushed away since the event fails this run while the
+      # newer event's run judges the new head.
       - name: Key unchanged, or changed with the key-rotation-approved label
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           guard="$RUNNER_TEMP/key-guard.mjs"
           git cat-file -e "$BASE^{commit}" || exit 2
           git show "$BASE:tools/ci/key-guard.mjs" > "$guard"
+          live="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels?per_page=100" --jq '[.[].name]')" || exit 2
+          unset GH_TOKEN
           git fetch --no-tags origin "$HEAD"
           git cat-file -e "$HEAD^{commit}" || exit 2
-          node "$guard" --base "$BASE" --head "$HEAD"
+          PR_LABELS="$EVENT_LABELS" node "$guard" --base "$BASE" --head "$HEAD"
+          PR_LABELS="$live" node "$guard" --base "$BASE" --head "$HEAD"

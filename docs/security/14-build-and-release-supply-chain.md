@@ -84,8 +84,12 @@ of the same commit read it too, so a tree without it could not be released anywa
   included, so a pull request opened against another branch, whose own workflows judged it there, is
   judged again by `main`'s guard once it targets `main`; the earlier check stays on the head beside
   it (see same-named checks below). The job is fenced so that nothing from the head runs: a
-  `contents: read` token that is not kept in the checkout, no secret, the base checked out, and the
-  head commit fetched by its hash and read as git objects, never checked out, installed from or run.
+  read-only token (contents and pull requests) that is not kept in the checkout and is unset before
+  the head is fetched and the guard runs, no secret, the base checked out, and the head commit
+  fetched by its hash and read as git objects, never checked out, installed from or run. Every run
+  finishes (no concurrency group cancels one), so a run passes only when both its own event and
+  the pull request, read with that token when the step runs, carry the label: a run started before
+  the label was removed fails too, and a failed read of the labels fails the check.
   It is the only workflow on `pull_request_target`. It is skipped only on a merged pull request:
   release-please relabels a merged release pull request after its branch is deleted. A skipped job
   reports success, which is safe only once merged, because the head is already in `main`. A label
@@ -136,7 +140,11 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`judges a head it only fetched, from a checkout of the base`](../../tools/ci/test/key-guard.test.mjs),
   [`no workflow but the key guard runs on pull_request_target`](../../tools/test/upstream-workflow.test.ts),
   [`skips the whole job once the pull request is merged, and still runs on a closed unmerged one`](../../tools/ci/test/key-guard.test.mjs),
-  [`still judges when started through a symlinked path`](../../tools/ci/test/key-guard.test.mjs)
+  [`still judges when started through a symlinked path`](../../tools/ci/test/key-guard.test.mjs),
+  [`lets every run finish: no concurrency group cancels one`](../../tools/ci/test/key-guard.test.mjs),
+  [`fails a run whose event carried the label after the label was removed`](../../tools/ci/test/key-guard.test.mjs),
+  [`fails a run whose event lacked the label, even when the pull request has it now`](../../tools/ci/test/key-guard.test.mjs),
+  [`keeps the token from the guard: it is unset before node runs`](../../tools/ci/test/key-guard.test.mjs)
 - B2. A nightly or release build **never** builds from an `engine/` it did not extract in the
   same job from the tarball it verified, and **never** restores a tree, an objdir or a compiler
   cache from the Actions cache; a release **must** build in a fresh objdir with an empty
@@ -939,7 +947,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   directory, so a pull request could run its own code before the guard and change what the guard
   answers. The guard step's `run:` text is pinned exactly, so a command appended after it fails
   the test; it has no `shell:` or `working-directory:`, and its environment holds only the event
-  values it reads, each pinned (`BASE` is the base commit, `HEAD`, `PR_LABELS`): `NODE_OPTIONS` or
+  values it reads, each pinned (`BASE` is the base commit, `HEAD`, the event's labels, the pull
+  request's number, and key-guard.yml's read-only token, which the step unsets before its node
+  runs): `NODE_OPTIONS` or
   `BASH_ENV` would make its own node or bash load a file from the checkout. The job's keys come
   from a short allow-list (no `container:`, `services:`, `defaults:`, `env:` or
   `continue-on-error:`), and so do its workflow's (no `defaults:` or `env:`), since each changes
