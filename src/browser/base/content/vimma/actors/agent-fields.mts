@@ -1252,6 +1252,133 @@ export function fillField(el: Element, value: string | boolean): boolean {
   return false;
 }
 
+// ---------------------------------------------------------------------------------------------
+// `vimma_press` (docs/specs/agent-browser-parity.md P16; security.md M108).
+
+/**
+ * The input types Firefox submits the form of on Enter (HTMLInputElement::PostHandleEvent,
+ * Firefox 162): the single-line text controls, the date and time inputs, a checkbox and a radio.
+ */
+const ENTER_SUBMITS = new Set([
+  "text",
+  "email",
+  "search",
+  "tel",
+  "url",
+  "number",
+  "password",
+  "date",
+  "time",
+  "month",
+  "week",
+  "datetime-local",
+  "checkbox",
+  "radio",
+]);
+
+/** nsIFormControl::IsSingleLineTextControl(false): a form with more than one and no button
+ * submits nothing on Enter (HTMLFormElement::ImplicitSubmissionIsDisabled). */
+const SINGLE_LINE = new Set([
+  "text",
+  "email",
+  "search",
+  "tel",
+  "url",
+  "number",
+  "month",
+  "week",
+  "password",
+]);
+
+/**
+ * The submission Enter in `el` makes when the page does not prevent it, as Firefox makes it
+ * (HTMLInputElement::MaybeSubmitForm): its form's default button's, or, when the form has none
+ * and `el`'s is its only single-line text control, the form's own; null for anything else.
+ */
+export function enterSubmitOf(el: Element) {
+  if (!isHTML(el, "input") || !ENTER_SUBMITS.has(el.type)) return null;
+  const form = formOf(el);
+  const submit = form ? defaultSubmitOf(form) : null;
+  if (!form || !submit) return null;
+  if (!submit.submitter) {
+    let lines = 0;
+    for (const e of form.elements) if (isHTML(e, "input") && SINGLE_LINE.has(e.type)) lines++;
+    if (lines !== 1) return null;
+  }
+  return { ...submit, form };
+}
+
+/** The root of the rich text editor `el` is in or is, else null. */
+function editorRootOf(el: Element): HTMLElement | null {
+  if (!isHTMLElement(el) || !el.isContentEditable) return null;
+  let root: HTMLElement = el;
+  for (;;) {
+    const parent = root.flattenedTreeParentNode;
+    if (!parent || !isHTMLElement(parent as Element) || !(parent as HTMLElement).isContentEditable)
+      return root;
+    root = parent as HTMLElement;
+  }
+}
+
+/**
+ * The secret a key to `el` would reach (F6; P15): the element's own as a fill reads it, that of
+ * the control of the `<label>` it is in, or that of the rich text editor it is part of, whose
+ * root's name says whether it is a secret; null when none is.
+ */
+function pressSecretOf(el: Element): "password" | "code" | "card" | null {
+  for (const reached of [el, labelledControl(el), editorRootOf(el)]) {
+    if (!reached) continue;
+    const secret =
+      secretOf(reached) ??
+      (isHTML(reached, "input") && reached.type === "password" ? "password" : null) ??
+      (isEditingHost(reached) ? editorSecretOfElement(reached) : null);
+    if (secret) return secret;
+  }
+  return null;
+}
+
+/**
+ * The address of the link `el` is in, as an Enter keypress at it reaches one: the nearest link
+ * on its flattened tree path, through shadow roots, since the key's events are composed and
+ * Firefox follows the first link they pass (Element::PostHandleEventForLinks); null for none.
+ */
+function pressLinkOf(el: Element): string | null {
+  for (let node: Node | null = el; node; node = node.flattenedTreeParentNode) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const e = node as Element;
+    if (e.localName !== "a" && e.localName !== "area") continue;
+    if (!e.hasAttribute("href") && !e.hasAttributeNS(XLINK, "href")) continue;
+    return linkHrefOf(e) ?? "";
+  }
+  return null;
+}
+
+/** What pressTargetOf answers; the parent checks it again (core parsePressTarget). */
+export type PressTargetRaw = ActTargetRaw & { secret?: "password" | "code" | "card" };
+
+/**
+ * The element now, as an agent's key to it would find it (P16), for core's
+ * `parsePressTarget`: a click's account of it (actTargetOf) without the form a click would
+ * submit, with the link an Enter at it would follow; the secret it reaches; and for Enter, the
+ * submission Enter in it makes (enterSubmitOf).
+ */
+export function pressTargetOf(el: Element | null | undefined, key: unknown): PressTargetRaw {
+  const out: PressTargetRaw = actTargetOf(el);
+  if (!el || !out.alive) return out;
+  delete out.submit;
+  // Kept for the parent's refusal of Enter in a link (core pressRefusal).
+  const href = pressLinkOf(el);
+  if (href === null) delete out.href;
+  else out.href = cap(href, ACTION);
+  const secret = pressSecretOf(el);
+  if (secret) out.secret = secret;
+  const submit = key === "Enter" ? enterSubmitOf(el) : null;
+  if (submit) {
+    out.submit = { method: submit.method, action: submit.action, fields: submit.fields };
+  }
+  return out;
+}
+
 /**
  * What names a rich text editor (agent-browser-parity P15): its accessible label, title or
  * placeholder, the first a page gives. Never its text, which is what the user wrote.

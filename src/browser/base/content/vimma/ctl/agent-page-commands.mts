@@ -6,7 +6,7 @@
 // close tabs of the agent workspace, run Vimma's own page keys in one (docs/specs/mcp-drive.md,
 // `agent-keys`), show one to the user (`agent-show`), run a bookmarklet, list one's buttons,
 // fields and links with labels (docs/specs/mcp-forms.md, `agent-elements`), click one by its
-// label (`agent-activate`), hover one (`agent-hover`), fill fields by their labels
+// label (`agent-activate`), send one a key (`agent-press`), hover one (`agent-hover`), fill fields by their labels
 // (`agent-fill`), take a screenshot of one (`agent-screenshot`) and read its script errors and
 // failed requests (`agent-console`). agent-commands.mts runs them (runAgentCommand) and lends them
 // its question (`ask`, lendPageCommands); after the yes the tab and URL must still be the ones
@@ -35,6 +35,7 @@ import {
   ListedSites,
   actDetail,
   fillDetail,
+  pressDetail,
   filterAgentElements,
   labelRefusal,
 } from "../core/agent-act.mjs";
@@ -624,6 +625,35 @@ async function stepRead(
  * issue #579): a lazy tab (restored, or unloaded under memory pressure) gets its browser and
  * loads `url` in the background first (spec B2). Never selected, never shown.
  */
+/** What a click or a key did, once it ran (AgentAct.activate). */
+type StepRan = Exclude<Awaited<ReturnType<typeof AgentAct.activate>>, { refused: string }>;
+
+/**
+ * What a click (mcp-forms F11) and a key (agent-browser-parity P16) answer once they ran: the
+ * page the tab is on, its list and overview when the call asked for them, whether a page
+ * loaded, a dialog it opened, a submission Vimma stopped, why the wait stopped early and what
+ * changed in place. One function for both, so that they answer the same shape.
+ */
+function stepAnswer(
+  tab: Tab,
+  list: Awaited<ReturnType<typeof stepList>> | null,
+  page: Awaited<ReturnType<typeof stepRead>> | null,
+  result: StepRan,
+) {
+  return {
+    url: pageUrl(tabUrl(tab)),
+    title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+    ...list,
+    ...page,
+    loading: result.loading,
+    navigated: result.navigated,
+    ...(result.dialog ? { dialog: result.dialog } : {}),
+    ...(result.blocked ? { blocked: result.blocked } : {}),
+    ...(result.stopped ? { stopped: result.stopped } : {}),
+    ...(result.changed ? { changed: result.changed } : {}),
+  };
+}
+
 async function loadedPage(win: Win, tab: Tab, url: string, userContextId: number) {
   const browser = tab.linkedBrowser;
   if (!tab.linkedPanel) win.gBrowser.insertBrowser(tab);
@@ -1893,18 +1923,232 @@ const COMMANDS = {
           readBy,
         )
       : null;
-    return {
-      url: pageUrl(tabUrl(tab)),
-      title: pageTitle(tab, ELEMENTS_TITLE_MAX),
-      ...list,
-      ...page,
-      loading: result.loading,
-      navigated: result.navigated,
-      ...(result.dialog ? { dialog: result.dialog } : {}),
-      ...(result.blocked ? { blocked: result.blocked } : {}),
-      ...(result.stopped ? { stopped: result.stopped } : {}),
-      ...(result.changed ? { changed: result.changed } : {}),
+    return stepAnswer(tab, list, page, result);
+  },
+
+  /**
+   * One key of a fixed set to one element of an agent tab, by its label from the connection's
+   * last `vimma_elements` there (docs/specs/agent-browser-parity.md P16; security.md M108):
+   * refused before the question for a secret, file, hidden or disabled element; asked, granted,
+   * rate-limited with clicks and logged as a click is; asked every time as a form's submission
+   * when Enter in a field submits its form, as a payment on a page that may pay, and, for Enter
+   * and Space, as a script's send when the agent typed in the document (mcp-checkpoints C1, C6;
+   * agent-typed-sends Y1-Y3). Run in the background through `Vimma:AgentElement`, so the page
+   * sees untrusted key events and types nothing. A tab the user is using is `in-use` (F27).
+   */
+  async "agent-press"(
+    conn: ConnId,
+    state: AgentConn,
+    {
+      tab: id,
+      label,
+      key,
+      elements = false,
+      query,
+      kinds,
+      hrefs,
+      read = false,
+    }: AgentArgs["agent-press"],
+    rid: number | undefined,
+  ) {
+    const tool = "vimma_press";
+    // The call's end for a read after the step (lean-page-reading Design 13).
+    const readBy = Date.now() + STEP_READ_MS;
+    const agent = agentWorkspace(conn);
+    const asked = findAgentTab(agent, id, conn);
+    const browser = asked.tab.linkedBrowser;
+    const base = {
+      ...describeTab(asked.tab),
+      index: asked.index,
+      label,
+      key,
+      detail: `${key} on ${label}`,
+      ...(elements ? { elements: true } : {}),
     };
+    /** A refusal outside the gate goes into `:mcp log` too (M23, M32). */
+    const refuse = (outcome: LogOutcome, error: unknown, what: GateWhat = base) => {
+      AgentGate.note(conn, tool, what, outcome);
+      return error;
+    };
+    // Counted with clicks when asked, before anything else is learnt, so a refused call cannot
+    // loop (F26).
+    if (!actCalls.take(conn, Date.now())) {
+      throw refuse("busy", rateDenied(actCalls, conn, ACT_CALLS));
+    }
+    if (elements) takeListSlot(conn, tool, base);
+    if (inUse(browser)) throw refuse("in-use", denied("in-use"));
+    const found = AgentDrive.element(conn, browser, label);
+    if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
+    let checked;
+    try {
+      checked = await AgentAct.pressable(browser, found.target, label, key);
+    } catch (e) {
+      // Fixed text: an error's message could carry the page's words past the untrusted header.
+      console.error("vimma agent-press:", e);
+      checked = { refused: "Vimma could not check this element: call vimma_elements again" };
+    }
+    if ("refused" in checked) {
+      throw refuse("failed", new AgentError("failed", checked.refused));
+    }
+    // A key may load a page, which takes the load rate (F11).
+    if (!loads.can(conn, Date.now())) {
+      throw refuse("busy", rateDenied(loads, conn, "loads"));
+    }
+    const element = checked.element;
+    let submit: { method: string; action: string; host: string; fields: number } | undefined;
+    if (element.submit) {
+      let host = "";
+      try {
+        host = Services.io.newURI(element.submit.action).host;
+      } catch {
+        // no host to show in bold
+      }
+      submit = { ...element.submit, action: wf(element.submit.action), host: wf(host) };
+    }
+    // mcp-checkpoints C6: any key on a page that may pay asks as a payment, since the page's
+    // script decides what a key does there; Behaviour 4: what Enter's submission sends.
+    const by = submit ? "form" : "click";
+    const pay = await AgentAct.payment(browser, { target: found.target, by, text: element.text });
+    let elsewhere: ReturnType<typeof AgentAct.typedElsewhere> | null = null;
+    const others = () => (elsewhere ??= AgentAct.typedElsewhere(browser, found.target));
+    const sent = submit
+      ? withOtherFrames(await AgentAct.sent(found.target, "form"), await others())
+      : null;
+    /** What an allowance of `a` names: the key and the element, never a click on it. */
+    const allowText = `${key} ${element.text ?? ""}`;
+    // mcp-consequence K1-K5, as for a click on the form's button.
+    let covered: true | string | undefined;
+    let here: { site: string; key: string } | null = null;
+    if (submit && element.submit && !pay) {
+      const step = { pay: false, sent };
+      const site = siteOfTab(asked.tab);
+      const allowKey = mayAllowHere(step)
+        ? allowanceKey({
+            site,
+            method: element.submit.method,
+            action: element.submit.action,
+            text: allowText,
+          })
+        : null;
+      if (allowKey) here = { site: wf(site), key: allowKey };
+      covered = isConsequential(step) ? (allowKey ?? undefined) : true;
+    }
+    // agent-typed-sends Y1-Y3: Enter and Space are the keys a page's script sends from, as from
+    // a button; after the agent typed in the document they ask as such a send does.
+    let typed:
+      (import("../core/agent-checkpoint.mjs").SentFields & { text: string; site: string }) | null =
+      null;
+    let typedGen = undefined as number | undefined;
+    if (!submit && !pay && (key === "Enter" || key === "Space")) {
+      const own = await AgentAct.typed(found.target);
+      typedGen = own?.gen;
+      const left = withOtherFrames(own, await others());
+      const step = { pay: false, sent: left };
+      if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
+        const site = siteOfTab(asked.tab);
+        const allowKey = mayAllowHere(step)
+          ? allowanceKey({ site, method: "script", action: tabUrl(asked.tab), text: allowText })
+          : null;
+        if (allowKey) here = { site: wf(site), key: allowKey };
+        covered = allowKey ?? undefined;
+        typed = {
+          ...(left
+            ? { fields: left.fields, hidden: left.hidden, more: left.more }
+            : { fields: [], hidden: 0, more: 0, unread: true as true }),
+          text: wf(element.text ?? ""),
+          site: wf(site),
+        };
+      }
+    }
+    const grantedNow = granted(conn);
+    const what = {
+      ...base,
+      kind: element.kind,
+      text: wf(element.text ?? ""),
+      detail: wf(pressDetail(label, key, element)),
+      ...(submit ? { submit } : {}),
+      ...(sent ? { sent: unmarked(sent) } : {}),
+      ...(pay ? { pay } : {}),
+      ...(pay ? await pageFacts(conn, asked.tab) : {}),
+      ...(typed ? { typed } : {}),
+      ...(here && grantedNow ? { here } : {}),
+    };
+    // F15, mcp-checkpoints C1: a submission, a payment or a send of typed text asks every time,
+    // also under a grant, but for a form the grant covers (above).
+    await ask(conn, "agent-press", what, state, rid, {
+      always: !!submit || !!pay || !!typed,
+      covered,
+    });
+    let found2;
+    try {
+      found2 = stillAsAsked(agent, id, what.url, conn);
+    } catch (e) {
+      throw refuse("changed", e, what);
+    }
+    const { win, tab } = found2;
+    if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
+    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+      AgentAct.activate(tab.linkedBrowser, found.target, {
+        label,
+        press: key,
+        ...(typedGen !== undefined ? { typed: typedGen } : {}),
+        // The child submits only to the method and destination asked, and lets only that through.
+        submit: element.submit
+          ? {
+              method: element.submit.method,
+              action: element.submit.action,
+              ...(covered === true ? { check: "harmless" } : {}),
+              ...(typeof covered === "string" ? { check: "allowed" } : {}),
+            }
+          : null,
+        href: null,
+        inUse: () => inUse(tab.linkedBrowser),
+      }),
+    );
+    if ("refused" in result) {
+      if (result.blocked) {
+        const stopped = { ...what, detail: `${what.detail} · stopped a form to ${result.blocked}` };
+        AgentGate.note(conn, tool, stopped, "stopped", "unasked submission");
+      }
+      throw refuse("failed", new AgentError("failed", result.refused), what);
+    }
+    if (result.navigated) {
+      // The page the labels named is gone, and the load was this connection's.
+      AgentDrive.drop(conn, tab.linkedBrowser);
+      loads.take(conn, Date.now());
+    }
+    const now = WorkspaceStore.agent;
+    if (!now || now.id !== agent.id || win.closed || !isAgentTab(win, tab, agent, conn)) {
+      AgentGate.note(conn, tool, what, "stopped", "changed");
+      throw new AgentError("failed", "the tab left the agent workspace after the key");
+    }
+    if (result.blocked) {
+      const stopped = { ...what, detail: `${what.detail} · stopped a form to ${result.blocked}` };
+      AgentGate.note(conn, tool, stopped, "stopped", "unasked submission");
+    }
+    if (result.stopped) AgentGate.note(conn, tool, what, "stopped", result.stopped);
+    const list = elements
+      ? await stepList(conn, tool, what, agent, win, tab, async () => notLoading(tab), {
+          query,
+          kinds,
+          hrefs,
+        })
+      : null;
+    const page = read
+      ? await stepRead(
+          conn,
+          state,
+          rid,
+          tool,
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          readBy,
+        )
+      : null;
+    return stepAnswer(tab, list, page, result);
   },
 
   /**

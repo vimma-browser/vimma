@@ -94,6 +94,8 @@ describe("the tools", () => {
       "agent-wait": "vimma_wait",
       // docs/specs/agent-browser-parity.md P22: an inspect is asked as a read.
       "agent-inspect": "vimma_inspect",
+      // docs/specs/agent-browser-parity.md P16: a key is asked as a click.
+      "agent-press": "vimma_press",
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
       "agent-api-propose": "vimma_api_propose",

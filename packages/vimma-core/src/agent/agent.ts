@@ -219,6 +219,7 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-hover": "vimma_hover",
   "agent-wait": "vimma_wait",
   "agent-inspect": "vimma_inspect",
+  "agent-press": "vimma_press",
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
   "agent-api-propose": "vimma_api_propose",
@@ -295,8 +296,8 @@ export const ELEMENTS_RATE = Object.freeze({ max: 30, ms: 60_000 });
 
 /**
  * `agent-activate` requests per connection in any window of `ms` (mcp-forms F26, security.md
- * M32), counted when asked, and shared with `agent-fill` and `agent-hover` (docs/specs/hover.md
- * decision 9, M67): a grant runs clicks unasked and must
+ * M32), counted when asked, and shared with `agent-fill`, `agent-hover` (docs/specs/hover.md
+ * decision 9, M67) and `agent-press` (agent-browser-parity P16, M108): a grant runs clicks unasked and must
  * not flood a page, and a refused call must not loop.
  */
 export const ACT_RATE = Object.freeze({ max: 30, ms: 60_000 });

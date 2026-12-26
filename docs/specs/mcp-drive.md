@@ -288,6 +288,12 @@ site` and loads nothing; same site by construction still holds.)
    included, so an agent can never answer its own question. Nothing in the table opens a window
    or a tab.
 
+   (Since changed: [agent-browser-parity](agent-browser-parity.md) P16 adds `vimma_press`, a
+   tool of its own that sends one key of a fixed set, `Enter`, `Escape`, `Tab`, `Space` or an
+   arrow, to one labelled element as the page's own untrusted key events, so that widgets that
+   react only to keys work. `vimma_keys` and this whitelist are unchanged: its keys still never
+   reach the page.)
+
 10. **A fixed keymap, not the user's.** The agent keymap ignores `[keys]` and `[modal.normal]`:
     a user's remap could bind `j` to `tab.close`, and the tool's description must mean the same
     in every install. The whitelist is checked on the action ids the dispatcher returns, so even

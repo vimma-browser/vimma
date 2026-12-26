@@ -437,6 +437,7 @@ export class VimmaChild extends JSWindowActorChild {
     beforeSubmitCheck: () => this.#beforeSubmitCheck(),
     hover: (el) => this.#agentHover(el),
     releaseHover: () => this.#agentHoverRelease(),
+    key: (el, type, fields) => this.#agentKey(el, type, fields),
   });
   /**
    * This document's hover, the user's or an agent's (one at a time, docs/specs/hover.md decision
@@ -1771,6 +1772,43 @@ export class VimmaChild extends JSWindowActorChild {
     this.#hoverByAgent = true;
     if (wasLink) this.#leaveLink();
     return true;
+  }
+
+  /**
+   * One event of an agent's key (`vimma_press`, docs/specs/agent-browser-parity.md P16;
+   * security.md M108), built with the page's own KeyboardEvent and dispatched as the page's
+   * script would (page-events.mts), so the page sees it untrusted: Firefox runs none of its
+   * default actions (EditorBase and HTMLInputElement act only on a trusted key, so no text is
+   * typed, no caret or focus moves and no form is submitted), the page's listeners do not run
+   * as "handling user input", and it never reaches the browser window's keys, which are in
+   * another process. No modifier is set.
+   * @returns whether the page prevented its default; null when it was not sent
+   */
+  #agentKey(
+    el: Element,
+    type: "keydown" | "keypress" | "keyup",
+    {
+      key,
+      code,
+      keyCode,
+      charCode,
+    }: { key: string; code: string; keyCode: number; charCode: number },
+  ): boolean | null {
+    const win = this.contentWindow;
+    if (!win || !this.#onPage(el)) return null;
+    const event = new win.KeyboardEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      key,
+      code,
+      keyCode,
+      charCode,
+      which: keyCode || charCode,
+    });
+    dispatchAsPage(el, [event]);
+    return event.defaultPrevented;
   }
 
   /** An agent's release: only an agent's hover, never the user's. */

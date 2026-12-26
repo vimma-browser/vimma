@@ -86,6 +86,8 @@ export type What = {
   url?: unknown;
   host?: unknown;
   keys?: unknown;
+  /** The key a `vimma_press` sends (agent-browser-parity P16). */
+  key?: unknown;
   followed?: unknown;
   label?: unknown;
   kind?: unknown;
@@ -363,6 +365,8 @@ const API_RECORD = "vimma_api_record";
 
 /** The tool that runs one of the user's bookmarklets (docs/specs/bookmarklets.md B12). */
 export const BOOKMARKLET_TOOL = "vimma_bookmarklet";
+/** The tool that sends one key to a labelled element (agent-browser-parity P16). */
+export const PRESS_TOOL = "vimma_press";
 
 /**
  * Whether the question is one yes or no, with no count or grant and `x` a plain no: a page's
@@ -1068,6 +1072,22 @@ function elementParts(w: What): Part[] {
   ];
 }
 
+/**
+ * The key a `vimma_press` sends (agent-browser-parity P16), as its question and checkpoint show
+ * it in bold; nothing for another tool.
+ * @param lead  what comes before it
+ * @param after  what comes after it
+ */
+function keyParts(q: Asked, lead: string, after = ""): Part[] {
+  const key = q.tool === PRESS_TOOL ? clean(q.what?.key) : "";
+  if (!key) return [];
+  return [
+    { text: `${lead}key ` },
+    { text: key, strong: true },
+    ...(after ? [{ text: after }] : []),
+  ];
+}
+
 /** A fill's question cuts each value, each field's name and the whole list at these columns. */
 const FILL_VALUE_COLUMNS = 40;
 const FILL_NAME_COLUMNS = 24;
@@ -1625,6 +1645,7 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
     { text: ": " },
   ];
   if (typed) {
+    parts.push(...keyParts(q, "", " in "));
     parts.push({ text: '"' }, { text: cutTitle(pageText(typed.text)), isolate: "auto" });
     parts.push({ text: '" on ' }, { text: clean(typed.site), strong: true, isolate: "ltr" });
     parts.push(...sentParts(typed, "  "));
@@ -1635,6 +1656,7 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
     const keys = clean(pay.keys);
     if (keys) parts.push({ text: "keys " }, { text: keys, isolate: "ltr" });
     else {
+      parts.push(...keyParts(q, "", " in "));
       parts.push({ text: '"' }, { text: cutTitle(pageText(pay.text)), isolate: "auto" });
       parts.push({ text: '"' });
     }
@@ -1665,6 +1687,8 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
   } else {
     const place = Number.isInteger(w.index) ? `${w.index} ` : "";
     parts.push({ text: `${place}"` }, { text: cutTitle(w.title), isolate: "auto" }, { text: '"' });
+    // agent-browser-parity P16: Enter in a field sends its form.
+    parts.push(...keyParts(q, "  "));
   }
   const sent = w.sent && typeof w.sent === "object" ? w.sent : null;
   if (w.submit) {
@@ -1835,8 +1859,8 @@ export function questionLine(
       hint = "y run it · n deny";
     } else if (q.tool === "vimma_fill") {
       parts = [...head, ...tabParts(w), ...fillParts(w, "  ")];
-    } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover") {
-      parts = [...head, ...tabParts(w), ...elementParts(w)];
+    } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover" || q.tool === PRESS_TOOL) {
+      parts = [...head, ...tabParts(w), ...elementParts(w), ...keyParts(q, "  ")];
     } else if (q.tool === "vimma_api_call") {
       // agent-apis behaviour 15: the service, the method and the whole address as sent; with
       // the user's token (behaviour 16), the line says so in place of the tool's name; an entry
@@ -2186,41 +2210,43 @@ export function stepText(q: { tool: string; what: What }): string {
                     ? `clicked ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"${sentTo(w)}`
                     : q.tool === "vimma_hover"
                       ? `hovered ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"`
-                      : q.tool === "vimma_fill"
-                        ? `filled ${fieldCount(w.fields)} in "${cutTitle(w.title)}"`
-                        : q.tool === "vimma_screenshot"
-                          ? `took a screenshot of "${cutTitle(w.title)}"`
-                          : q.tool === "vimma_console"
-                            ? `read the errors of "${cutTitle(w.title)}"`
-                            : q.tool === "vimma_wait"
-                              ? `waited on "${cutTitle(w.title)}"`
-                              : q.tool === "vimma_inspect"
-                                ? `inspected element ${clean(w.label)} of "${cutTitle(w.title)}"`
-                                : q.tool === "vimma_api_call"
-                                  ? `called the ${clean(w.service)} API at ${clean(w.host)}`
-                                  : q.tool === API_PROPOSE
-                                    ? w.proposal === true
-                                      ? w.widen === true
-                                        ? `proposed to widen the API "${clean(w.name)}"`
-                                        : `proposed the API "${clean(w.name)}"`
-                                      : `read the description of the API "${clean(w.name)}"`
-                                    : q.tool === API_RECORD
-                                      ? w.record === true
-                                        ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
-                                        : w.stop === true
-                                          ? `stopped the recording ${JSON.stringify(clean(w.name))}`
-                                          : "asked about a recording"
-                                      : q.tool === SAVE_TOOL
-                                        ? `saved "${cutTitle(w.name)}"`
-                                        : q.tool === "vimma_api_find"
-                                          ? w.service === undefined
-                                            ? "listed the APIs"
-                                            : `searched the ${clean(w.service)} API`
-                                          : q.tool === DOWNLOAD_TOOL
-                                            ? `downloads "${cutTitle(w.name)}"`
-                                            : q.tool === BOOKMARKLET_TOOL
-                                              ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                              : `used ${q.tool}`;
+                      : q.tool === PRESS_TOOL
+                        ? `pressed ${clean(w.key)} on ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"${sentTo(w)}`
+                        : q.tool === "vimma_fill"
+                          ? `filled ${fieldCount(w.fields)} in "${cutTitle(w.title)}"`
+                          : q.tool === "vimma_screenshot"
+                            ? `took a screenshot of "${cutTitle(w.title)}"`
+                            : q.tool === "vimma_console"
+                              ? `read the errors of "${cutTitle(w.title)}"`
+                              : q.tool === "vimma_wait"
+                                ? `waited on "${cutTitle(w.title)}"`
+                                : q.tool === "vimma_inspect"
+                                  ? `inspected element ${clean(w.label)} of "${cutTitle(w.title)}"`
+                                  : q.tool === "vimma_api_call"
+                                    ? `called the ${clean(w.service)} API at ${clean(w.host)}`
+                                    : q.tool === API_PROPOSE
+                                      ? w.proposal === true
+                                        ? w.widen === true
+                                          ? `proposed to widen the API "${clean(w.name)}"`
+                                          : `proposed the API "${clean(w.name)}"`
+                                        : `read the description of the API "${clean(w.name)}"`
+                                      : q.tool === API_RECORD
+                                        ? w.record === true
+                                          ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
+                                          : w.stop === true
+                                            ? `stopped the recording ${JSON.stringify(clean(w.name))}`
+                                            : "asked about a recording"
+                                        : q.tool === SAVE_TOOL
+                                          ? `saved "${cutTitle(w.name)}"`
+                                          : q.tool === "vimma_api_find"
+                                            ? w.service === undefined
+                                              ? "listed the APIs"
+                                              : `searched the ${clean(w.service)} API`
+                                            : q.tool === DOWNLOAD_TOOL
+                                              ? `downloads "${cutTitle(w.name)}"`
+                                              : q.tool === BOOKMARKLET_TOOL
+                                                ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                                : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -2392,6 +2418,7 @@ const ASKS = Object.freeze({
   vimma_elements: "list a page's buttons and fields",
   vimma_activate: "click on a page",
   vimma_hover: "hover over an element of a page",
+  [PRESS_TOOL]: "press a key on a page",
   vimma_fill: "fill in a form",
   vimma_screenshot: "take a screenshot of a page",
   vimma_console: "read a page's errors and failed requests",

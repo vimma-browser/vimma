@@ -157,6 +157,16 @@ pub enum ToolCall {
         tab: String,
         label: String,
     },
+    /// agent-browser-parity P16: one key of a fixed set sent to the element a label of
+    /// `Elements` names, the page after it as after a click.
+    Press {
+        tab: String,
+        label: String,
+        key: String,
+        elements: bool,
+        filters: ListFilters,
+        read: bool,
+    },
     /// docs/specs/hover.md decision 9: one element of the tab hovered by its label from
     /// `Elements`, held until released; or, with no label, the connection's hover there released.
     Hover {

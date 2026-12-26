@@ -1,0 +1,14 @@
+{
+  "description": "Send one key of the fixed set to an element of an agent tab by its label from agent-elements (agent-browser-parity P16)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 12,
+    "command": "agent-press",
+    "args": {
+      "tab": "12",
+      "label": "sd",
+      "key": "Enter"
+    }
+  }
+}
