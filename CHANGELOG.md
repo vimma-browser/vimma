@@ -2,10 +2,14 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.36](https://github.com/vimma-browser/vimma/compare/v0.1.35...v0.1.36) (2026-12-26)
+## [Unreleased]
+
+## [0.1.36](https://github.com/vimma-browser/vimma/compare/v0.1.35...v0.1.36) · Firefox 162.0.2 (2026-12-26)
 
 
 ### Added
+
+- `:tutor` teaches Vimma's keys in fourteen short lessons by having you press them on the page, with the keys as your config.toml binds them: the first eight, about ten minutes, are the first steps, three more teach find, copy and the side panel, and the last three are to read.
 
 * **agent:** :mcp sites lists what each agent may do and ends one allowance with d ([#2596](https://github.com/vimma-browser/vimma/issues/2596)) ([1d16ddf](https://github.com/vimma-browser/vimma/commit/1d16ddfb255a61a70de0cfd1871b0cc504492c91))
 * **agent:** [mcp] sites in config.toml lists sites that skip the new-site question ([#2607](https://github.com/vimma-browser/vimma/issues/2607)) ([95843a7](https://github.com/vimma-browser/vimma/commit/95843a7d34ca9b231223a7d42250615e5be113f2))
@@ -60,13 +64,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
-* firefox 162.0.2 ([#2552](https://github.com/vimma-browser/vimma/issues/2552)) ([483ac0a](https://github.com/vimma-browser/vimma/commit/483ac0a80f18fc8b64c18fdd8e6944c6b195c045))
-
-## [Unreleased]
-
-### Added
-
-- `:tutor` teaches Vimma's keys in fourteen short lessons by having you press them on the page, with the keys as your config.toml binds them: the first eight, about ten minutes, are the first steps, three more teach find, copy and the side panel, and the last three are to read.
+* Firefox 162.0.2 ([#2552](https://github.com/vimma-browser/vimma/issues/2552)) ([483ac0a](https://github.com/vimma-browser/vimma/commit/483ac0a80f18fc8b64c18fdd8e6944c6b195c045))
 
 ## [0.1.35](https://github.com/vimma-browser/vimma/compare/v0.1.34...v0.1.35) · Firefox 162.0.1 (2026-12-20)
 
