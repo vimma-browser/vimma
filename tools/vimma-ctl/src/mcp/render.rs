@@ -838,6 +838,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
             tab, text, query, ..
         } => ok(wait_text(tab, text.is_some(), query.is_some(), result)?),
         ToolCall::Inspect { tab, label } => ok(inspect_text(tab, label, result)?),
+        ToolCall::Plan { .. } => ok(vec![text_item(&plan_text(result)?)]),
         ToolCall::Bookmarklet { tab, name } => {
             if result.get("ran") != Some(&Value::Bool(true)) {
                 return Err("Vimma's result does not say ran".into());
@@ -863,6 +864,40 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         }
     };
     Ok(Value::Object(out))
+}
+
+/// agent-browser-parity P23: the plan's sites as the user allowed them (each a registrable
+/// domain, which is what the yes covers), whether a grant is in force, and what still asks.
+fn plan_text(result: &Value) -> Result<String, String> {
+    let sites = match result.get("sites") {
+        Some(Value::Array(sites)) if !sites.is_empty() => sites
+            .iter()
+            .map(|s| match s {
+                Value::String(s) => Ok(s.as_str()),
+                _ => Err("Vimma's plan result has a site that is not a string".to_string()),
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err("Vimma's plan result has no sites".into()),
+    };
+    let are = if sites.len() == 1 {
+        "is this task's site"
+    } else {
+        "are this task's sites"
+    };
+    let sites = sites.join(", ");
+    let grant = match result.get("granted") {
+        Some(Value::Bool(true)) => {
+            "You have a grant: carry on with the task without checking in before each call."
+        }
+        Some(Value::Bool(false)) => "The user gave no grant, so each call still asks them.",
+        _ => return Err("Vimma's plan result does not say whether a grant is in force".into()),
+    };
+    Ok(format!(
+        "The user allowed your plan: {sites} {are} until you quit, so an \
+         address you write there is not asked about as a new site. {grant} An address you write on another site \
+         still asks once. Paying, sending a form with text or personal details, showing a page \
+         and some downloads still ask every time."
+    ))
 }
 
 /// Why a `vimma_keys` call stopped before its last step (mcp-drive D13, D15).
@@ -2805,6 +2840,54 @@ mod tests {
             Ok(&parse(r#"{"shown":false}"#).unwrap()),
         );
         assert!(tool_error_text(&r).contains("protocol"));
+    }
+
+    // agent-browser-parity P23: the model learns the sites as allowed, whether it has a grant,
+    // and that a site outside the plan and every checkpoint still ask; a result that does not
+    // say both is a protocol error.
+    #[test]
+    fn a_plan_says_its_sites_and_what_still_asks() {
+        let plan = ToolCall::Plan {
+            task: "Buy oat drink".into(),
+            sites: vec!["www.shop.example".into()],
+        };
+        let r = tool_result(
+            &legacy_call(plan.clone()),
+            Ok(&parse(r#"{"sites":["shop.example","pay.example"],"granted":true}"#).unwrap()),
+        );
+        assert_eq!(
+            texts(&r).join(""),
+            "The user allowed your plan: shop.example, pay.example are this task's sites until \
+             you quit, so an address you write there is not asked about as a new site. You have \
+             a grant: carry \
+             on with the task without checking in before each call. An address you write on \
+             another site still asks once. Paying, sending a form with text or personal details, \
+             showing a page and some downloads still ask every time."
+        );
+        let r = tool_result(
+            &legacy_call(plan.clone()),
+            Ok(&parse(r#"{"sites":["shop.example"],"granted":false}"#).unwrap()),
+        );
+        assert!(
+            texts(&r)
+                .join("")
+                .contains("The user gave no grant, so each call still asks them."),
+            "{r}"
+        );
+        assert!(
+            texts(&r)
+                .join("")
+                .starts_with("The user allowed your plan: shop.example is this task's site until"),
+            "{r}"
+        );
+        for bad in [
+            r#"{"sites":[],"granted":true}"#,
+            r#"{"sites":["shop.example"]}"#,
+            r#"{"sites":[1],"granted":true}"#,
+        ] {
+            let r = tool_result(&legacy_call(plan.clone()), Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
     }
 
     // bookmarklets B16: the model learns only that it ran, and how to see what it did; a result

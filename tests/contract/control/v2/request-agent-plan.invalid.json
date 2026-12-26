@@ -1,0 +1,14 @@
+{
+  "description": "A plan never asks for a grant or an allowance of its own (agent-browser-parity P23)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 17,
+    "command": "agent-plan",
+    "args": {
+      "task": "Buy oat drink and pay for it",
+      "sites": ["shop.example"],
+      "pay": true
+    }
+  }
+}

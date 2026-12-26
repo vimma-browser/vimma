@@ -28,6 +28,7 @@ interface FirefoxServices {
   eTLD: {
     getBaseDomain(uri: unknown, additionalParts?: number): string;
     getBaseDomainFromHost(host: string, additionalParts?: number): string;
+    getKnownPublicSuffixFromHost(host: string): string;
   };
   focus: nsIFocusManager;
   // engine/caps/nsIScriptSecurityManager.idl

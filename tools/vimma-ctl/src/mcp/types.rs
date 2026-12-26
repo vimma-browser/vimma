@@ -167,6 +167,12 @@ pub enum ToolCall {
         filters: ListFilters,
         read: bool,
     },
+    /// agent-browser-parity P23: a task in one line and the sites it will use, asked of the user
+    /// in one question.
+    Plan {
+        task: String,
+        sites: Vec<String>,
+    },
     /// docs/specs/hover.md decision 9: one element of the tab hovered by its label from
     /// `Elements`, held until released; or, with no label, the connection's hover there released.
     Hover {

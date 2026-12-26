@@ -48,13 +48,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * loads no agent has connected, so there are none.
  */
 type TaskSitesApi = {
-  of(conn: ConnId): { answered: string[]; named: string[]; config: string[] };
+  of(conn: ConnId): { answered: string[]; planned: string[]; named: string[]; config: string[] };
   everyTask(conn: ConnId, site: string): boolean;
   inConfig(site: string): boolean;
   end(conn: ConnId, site: string): boolean;
 };
 let taskSites: TaskSitesApi = {
-  of: () => ({ answered: [], named: [], config: [] }),
+  of: () => ({ answered: [], planned: [], named: [], config: [] }),
   everyTask: () => false,
   inConfig: () => false,
   end: () => false,

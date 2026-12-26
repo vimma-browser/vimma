@@ -3420,10 +3420,11 @@ so they are not set up by endpoint: see
 #### Connecting an agent's tool
 
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
-and output, connects to Vimma as an agent (never with full control), and offers twenty tools:
+and output, connects to Vimma as an agent (never with full control), and offers twenty-two tools:
 
 | Tool                | What the agent can do                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.              |
 | `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                              |
 | `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.    |
 | `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                      |
@@ -6191,10 +6192,10 @@ ending the one in force:
   the agent use that site until the grant ends; `n` refuses it. An address is the agent's own
   text, so it could carry what the agent has read; a link the page offers carries none, and the
   agent follows links without asking. A task starts with the sites you named in your message or
-  gave it a tab of, the addresses you answered yes to, the sites of your
-  [APIs](#apis-for-agents), your default search engine and the
-  [sites you list in `config.toml`](#sites-every-task-starts-with), so a shop you name asks
-  nothing more. A redirect of the agent's own page load to another site is stopped; the agent may
+  gave it a tab of, the addresses you answered yes to, the sites of a
+  [plan](#an-agents-plan) you allowed, the sites of your [APIs](#apis-for-agents), your default
+  search engine and the [sites you list in `config.toml`](#sites-every-task-starts-with), so a
+  shop you name asks nothing more. A redirect of the agent's own page load to another site is stopped; the agent may
   open that address, which asks.
 - **Showing you a page** ([Showing you a page](#showing-you-a-page)): it changes what you see.
   The question also says when the page is on a site the task has not used and when it asks for
@@ -6244,6 +6245,39 @@ sites = ["k-ruoka.fi", "library.example"]
 - **`:mcp sites` shows them** under each agent as `config` rows; `d` on one ends the site's other
   sources (a yes, a name in a message) and says to remove the site from the file, after which
   writing there asks again.
+
+##### An agent's plan
+
+An agent that knows the sites its task will write on can say so first, with `vimma_plan`, and
+you answer once for all of them instead of once for each site as it reaches it:
+
+```
+◇ claude-code wants k-ruoka.fi, paytrail.com as its task's sites · its task, in its own words: "Buy oat drink and pay for it"   y add these sites · a add them, grant until it quits · n deny · x mute
+```
+
+- **Vimma's words first, the agent's last.** The line names each site in bold, as the site your
+  yes allows (`www.k-ruoka.fi` shows as `k-ruoka.fi`, which covers the whole site), and then
+  the task in quotes, as the agent wrote it: it is the agent's claim, not something Vimma
+  checked.
+- **`y` adds the sites, `a` adds them and makes the grant** that `a` makes on any first
+  question (`15a` for 15 minutes); under a grant already in force, `a` keeps it as it is, and
+  the hint offers only `y`. The sites stay the task's until the agent quits. `n` refuses the plan; `x` ignores the agent.
+- **It asks every time**, under a grant too, so an agent cannot add a site without you seeing
+  it. At most 6 plans a minute.
+- **It removes the site question for those sites, and nothing else.** Without a grant every
+  request still asks. Under one, paying, sending a form with text or personal details, showing
+  you a page and the downloads that ask still ask on a site of the plan, and a site the plan
+  does not name asks once, as before.
+- **Public sites only.** A plan that names `localhost`, a name such as `printer.local` or
+  `router.lan`, a name under no public domain, an address of numbers or a shared suffix such as
+  `co.uk` is refused, so that a yes by habit never lets an agent write to a device on your own
+  network; list such a site in [`config.toml`](#sites-every-task-starts-with) if you want it
+  there.
+- **`:mcp sites` shows them** under the agent, `in its plan, until the agent quits`; `d` on one
+  ends it, and writing there asks again.
+
+Vimma's own agent has no plan: your message names its task and sites, and sending it with
+`Enter` is its grant.
 
 #### Checkpoints: sending a form and paying
 
