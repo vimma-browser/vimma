@@ -584,10 +584,19 @@ describe("TypeScript core modules", () => {
     "",
   ].join("\n");
 
-  /** Why `out` is not `source` with some characters blanked, or null. */
+  /**
+   * Why `out` is not `source` with some characters blanked, or null. A `;` may stand over the
+   * first letter of a line's first word when that word opens a declaration and the rest of the
+   * line is blank: the one amaro 2 writes (stripTypes checks where).
+   */
   const notBlanked = (source: string, out: string) => {
     if (out.length !== source.length) return `length ${source.length} -> ${out.length}`;
+    const declaration = (i: number) =>
+      /(^|\n)[ \t]*$/.test(source.slice(0, i)) &&
+      /^(export|import|type|interface|function)\b/.test(source.slice(i)) &&
+      /^;[ ]*(\n|$)/.test(out.slice(i));
     for (let i = 0; i < source.length; i++) {
+      if (out[i] === ";" && declaration(i)) continue;
       if (out[i] !== source[i] && !(out[i] === " " && source[i] !== "\n")) {
         return `offset ${i}: ${JSON.stringify(source[i])} -> ${JSON.stringify(out[i])}`;
       }
@@ -610,15 +619,15 @@ describe("TypeScript core modules", () => {
   it("stripTypes refuses syntax that is not erasable, naming the file and line", () => {
     for (const [source, line, what] of [
       ["const a = 1;\nexport enum E {\n  A,\n}\n", 2, /enum/],
-      ["export class C {\n  constructor(private x: number) {}\n}\n", 2, /parameter property/],
+      ["export class C {\n  constructor(private x: number) {}\n}\n", 2, /parameter properties/],
       ["export const z = 1;\nnamespace N {\n  export const a = 1;\n}\n", 2, /namespace/],
     ] as const) {
       expect(() => stripTypes(source, "keys/keys.ts"), source).toThrow(
         new RegExp(`sync-core: keys/keys\\.ts:${line}:\\d+: .*${what.source}`),
       );
     }
-    // A namespace that holds only types erases to nothing.
-    expect(stripTypes("namespace N {\n  export type T = 1;\n}\n", "keys/keys.ts").trim()).toBe("");
+    // A namespace that holds only types erases to nothing but amaro 2's `;`.
+    expect(stripTypes("namespace N {\n  export type T = 1;\n}\n", "keys/keys.ts").trim()).toBe(";");
   });
 
   it("refuses an erasure that does more than blank characters", () => {
@@ -662,6 +671,130 @@ describe("TypeScript core modules", () => {
     ).toThrow(/not only blank/);
   });
 
+  // amaro 2 writes a `;` over the first character of an erased declaration that opens the module
+  // or follows a `}`, so the code around it keeps its statements apart (ADR-027, decision 4).
+  const DECLARATIONS = [
+    "/* Licence. */",
+    "",
+    "// What the module is for.",
+    'import type { A } from "./a.ts";',
+    "",
+    "export function run(a: A): void {",
+    "  if (a) {",
+    "  }",
+    "}",
+    "",
+    "/**",
+    " * A run's state.",
+    " */",
+    "export type State = { a: A };",
+    "type Local = number;",
+    "interface Shape {",
+    "  type: string;",
+    "}",
+    "export function pick(a: number): number;",
+    "export function pick(a: unknown): unknown {",
+    "  return a;",
+    "}",
+    "",
+    "// A trailing type.",
+    "export interface Tail {",
+    "  n: Local;",
+    "}",
+    "class Broken extends Error {}",
+    "type Fault = Broken;",
+    "export const shape: Shape | undefined = undefined;",
+    "",
+  ].join("\n");
+
+  it("accepts the semicolon amaro writes over a declaration that opens the module or follows a brace", () => {
+    const out = stripTypes(DECLARATIONS, "keys/k.ts");
+    // The declarations that open the module or follow a `}` (through comments, and through the
+    // `;` of the declaration before) start with `;`, and the rest is the source with blanks.
+    const semicolons = out
+      .split("\n")
+      .map((line, i) => (line.startsWith(";") ? i + 1 : 0))
+      .filter((n) => n > 0);
+    expect(semicolons).toEqual([4, 14, 15, 16, 19, 25, 29]);
+    expect(notBlanked(DECLARATIONS, out.replace(/^;/gm, " "))).toBeNull();
+    expect(out).toMatch(/^export function run\(a {3}\) {6} \{$/m);
+    expect(() => espree.parse(out, { ecmaVersion: "latest", sourceType: "module" })).not.toThrow();
+    // A mochitest is a script: after its `"use strict";` the `;` ends no directive.
+    const script = '/* Licence. */\n\n"use strict";\n\ntype Step = string;\nlet step;\n';
+    expect(stripTypes(script, "head.ts")).toBe(
+      '/* Licence. */\n\n"use strict";\n\n;                  \nlet step;\n',
+    );
+  });
+
+  it("refuses a semicolon where amaro writes none, and any other character in its place", () => {
+    // The layout amaro writes it in, which passes; each case below differs from it in one way.
+    const good = (t: string) => t.replace("type T = 1;", ";          ");
+    expect(stripTypes("{\n}\ntype T = 1;\n", "keys/k.ts", good)).toBe("{\n}\n;          \n");
+    for (const [name, source, faulty] of [
+      ["after a line ending in `)`", "f()\ntype T = 1;\n", "f()\n;          \n"],
+      ["after a statement's `;`", "f();\ntype T = 1;\n", "f();\n;          \n"],
+      ["after a `{`", "if (a) {\n  type T = 1;\n}\n", "if (a) {\n  ;          \n}\n"],
+      [
+        "after a comment that ends a line of code",
+        "f() // }\ntype T = 1;\n",
+        "f() // }\n;          \n",
+      ],
+      [
+        "after a block comment beside code",
+        "f() /* } */\ntype T = 1;\n",
+        "f() /* } */\n;          \n",
+      ],
+      ["after a `}` in a template", "`${a}\ntype T = 1;\n`;\n", "`${a}\n;          \n`;\n"],
+      ["after a `}` in a string", 'f("a}\\\ntype T = 1;\n");\n', 'f("a}\\\n;          \n");\n'],
+      [
+        "after a directive that is not first",
+        'f();\n"use strict";\ntype T = 1;\n',
+        'f();\n"use strict";\n;          \n',
+      ],
+      ["over a declaration's second letter", "{\n}\ntype T = 1;\n", "{\n}\n ;         \n"],
+      ["over the indentation", "{\n}\n  type T = 1;\n", "{\n}\n;            \n"],
+      ["over a word that opens no declaration", "{\n}\nfoo();\n", "{\n}\n;     \n"],
+      ["over `export` inside a word", "{\n}\nexported();\n", "{\n}\n;          \n"],
+      ["over a `}`", "{\n}\n", "{\n;\n"],
+      ["with code after it on its line", "{\n}\ntype T = 1; f();\n", "{\n}\n;           f();\n"],
+      [
+        "with a comment after it on its line",
+        "{\n}\ntype T = 1; // T\n",
+        "{\n}\n;           // T\n",
+      ],
+      ["after code on its line", "{\n} type T = 1;\n", "{\n} ;          \n"],
+      ["twice over one declaration", "{\n}\ntype T = 1;\n", "{\n}\n;;         \n"],
+      [
+        "over a member of an erased interface",
+        "{\n}\ninterface I {\n  type: 1;\n}\n",
+        "{\n}\n;            \n  ;       \n \n",
+      ],
+      [
+        "after a `;` that is not the declaration before",
+        "{\n}\n;\ntype T = 1;\n",
+        "{\n}\n;\n;          \n",
+      ],
+      ["a `,` in its place", "{\n}\ntype T = 1;\n", "{\n}\n,          \n"],
+      ["a `(` in its place", "{\n}\ntype T = 1;\n", "{\n}\n(          \n"],
+    ] as const) {
+      expect(faulty, name).toHaveLength(source.length);
+      expect(() => stripTypes(source, "keys/k.ts", () => faulty), name).toThrow(
+        /sync-core: keys\/k\.ts:\d+:\d+: .*not only blank/,
+      );
+    }
+    // amaro 2 also writes a `;` after a line that does not end in `;` or `}` and at the top of a
+    // function body; those layouts are refused, with a way out.
+    for (const [source, line] of [
+      ["const a = 1\ntype T = number\n[a].join();\n", 2],
+      ["export function f(): number {\n  type T = number;\n  return 1;\n}\n", 2],
+      ["export function f() {\n}\ntype T = number; // T\n", 3],
+    ] as const) {
+      expect(() => stripTypes(source, "keys/k.ts"), source).toThrow(
+        new RegExp(`sync-core: keys/k\\.ts:${line}:\\d+: .*not only blank.*own line`),
+      );
+    }
+  });
+
   it("points .ts imports at the flat .mjs, in .ts and .mjs modules alike", () => {
     const src = tree({
       "keys/x.ts": "export const x: number = 1;\nexport type X = number;\n",
@@ -684,8 +817,9 @@ describe("TypeScript core modules", () => {
     });
     const core = flatCore(src);
     expect(core.get("z.mjs")?.split("\n")).toEqual([
-      // The type-only import is erased whole: no import of x.mjs is left for it.
-      " ".repeat('import type { X } from "../keys/x.ts";'.length),
+      // The type-only import is erased whole: no import of x.mjs is left for it, only the `;`
+      // amaro 2 writes over the first letter of a declaration that opens the module.
+      ";".padEnd('import type { X } from "../keys/x.ts";'.length),
       'import { x } from "./x.mjs";',
       'import { y } from "./y.mjs";',
       "export const z    = x + y;",
@@ -787,13 +921,19 @@ describe("TypeScript core modules", () => {
 
   it("gives the program Node runs: amaro and node:module erase a module alike", async () => {
     // Firefox loads sync-core's erasure (amaro); tools and Vitest load core through Node's and
-    // Vite's. Erasable syntax has one meaning, so the programs must be equal.
+    // Vite's. Erasable syntax has one meaning, so the programs must be equal, but for the empty
+    // statements amaro 2 writes where a declaration was (Node 22's amaro, 1.x, writes none).
     const { stripTypeScriptTypes } = await import("node:module");
     const ast = (code: string) =>
       JSON.parse(
         JSON.stringify(
           espree.parse(code, { ecmaVersion: "latest", sourceType: "module" }),
-          (k, v) => (k === "start" || k === "end" || k === "loc" || k === "range" ? undefined : v),
+          (k, v: unknown) =>
+            k === "start" || k === "end" || k === "loc" || k === "range"
+              ? undefined
+              : Array.isArray(v)
+                ? v.filter((n: { type?: unknown }) => n?.type !== "EmptyStatement")
+                : v,
         ),
       );
     expect(ast(stripTypes(TYPED, "keys/keys.ts"))).toEqual(

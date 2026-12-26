@@ -89,7 +89,8 @@ describe("sync-browser", () => {
     const erased = readFileSync(join(vimma, "erased/host/tab-ops.mjs"), "utf8");
     expect(erased.length).toBe(TYPED.length);
     expect(erased.split("\n").map((l) => l.trimEnd())).toEqual([
-      "",
+      // The type-only import opens the module: amaro 2 writes a `;` over its first letter.
+      ";",
       'import { open } from "../core/open.mjs";',
       "export const name         = open                     ;",
       "export function size(t     )         {",
@@ -193,8 +194,14 @@ describe("sync-browser", () => {
       const text = readFileSync(join(vimma, source), "utf8");
       const copy = readFileSync(join(vimma, copies[i]!), "utf8");
       expect(copy.length, source).toBe(text.length);
+      // A `;` may stand over a declaration's first letter on a line otherwise blank: the one
+      // amaro 2 writes (stripTypes checks where).
+      const declaration = (j: number) =>
+        /(^|\n)[ \t]*$/.test(text.slice(0, j)) &&
+        /^(export|import|type|interface|function)\b/.test(text.slice(j)) &&
+        /^;[ ]*(\n|$)/.test(copy.slice(j));
       expect(
-        copy.split("").every((c, j) => c === text[j] || c === " "),
+        copy.split("").every((c, j) => c === text[j] || c === " " || (c === ";" && declaration(j))),
         source,
       ).toBe(true);
       expect(jar, source).toContain(`(${copies[i]})`);

@@ -112,6 +112,9 @@ decision 11.
    removes that file's erased copy, so that a failed step cannot leave the previous text
    loadable. For browser modules the invariant is stronger than for core, since nothing is
    rewritten afterwards: the file Firefox loads is the reviewed file with spaces over its types.
+   (Since changed: with amaro 2, the check also accepts the `;` amaro writes over the first
+   character of a declaration it erases on a line of its own after a `}` or at the top of the
+   module, and nothing else; ADR-027, decision 4.)
 6. **No source map.** Blanking keeps every line and column, so
    `chrome://browser/content/vimma/host/tab-ops.mjs:120:7` in a stack trace, a mochitest failure
    or the Browser Console is line 120, column 7 of `host/tab-ops.mts`.

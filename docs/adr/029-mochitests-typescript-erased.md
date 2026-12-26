@@ -117,7 +117,9 @@ the macOS content sandbox reads a test file from `engine/`.)
    file lost its link, and the harness then found no test there until `npm run import`.)
 4. **One erase function, the blanks-only check, and a parse as a script.** The step calls
    `stripTypes`, so the erased text has the source's length and line breaks and differs by
-   spaces only. It then parses the result as a script, because a leftover `import` or `export`
+   spaces only. (Since changed: and by the `;` amaro 2 writes over a declaration it erases on a
+   line of its own after a `}`, after the script's `"use strict";` or at the top of the file;
+   ADR-027, decision 4.) It then parses the result as a script, because a leftover `import` or `export`
    would load as a syntax error in every test that needs the file; the step reports it first,
    with the line.
 5. **No source map.** A failure at `browser_vimma_x.js:120` in a log or a stack trace is line
