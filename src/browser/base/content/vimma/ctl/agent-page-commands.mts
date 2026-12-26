@@ -1835,7 +1835,7 @@ const COMMANDS = {
         };
       }
     }
-    // P17, security.md M109: a double-click whose second click would pay, send a form or what
+    // P17, security.md M110: a double-click whose second click would pay, send a form or what
     // was typed, or load a page again is refused before the question, so that one yes never
     // stands for two of them. A link stays on its page only when it names a fragment of its own
     // document: one without a fragment loads that document again.

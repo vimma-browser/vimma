@@ -16,7 +16,8 @@
 // 12), and after the yes the tab and URL must still be the ones asked about, or nothing happens
 // (decision 19, agent-tabs.mts's stillAsAsked, called by each page command).
 
-import { AGENT_TOOLS, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
+import { AGENT_TOOLS, CallRate, PLAN_RATE, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
+import { PLAN_TOOL, planSiteHost, planTaskProblem } from "../core/agent-plan.mjs";
 import { siteServices } from "../core/api-agent.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
@@ -53,12 +54,15 @@ import { raisePriority } from "./agent-waits.mjs";
 import {
   forgetUserSites,
   isAnsweredSite,
+  isPlannedSite,
   noteAnsweredSite,
+  notePlannedSites,
+  siteOfHost,
   siteOfUrl,
   startsWith,
 } from "./agent-sites.mjs";
-import { siteKey } from "../core/task-sites.mjs";
-import type { CallRate, ConnId } from "../core/agent.mjs";
+import { quotedEntry, siteKey } from "../core/task-sites.mjs";
+import type { ConnId } from "../core/agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
 import type { AgentArgs, AgentCommand } from "../core/control.mjs";
 import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
@@ -232,7 +236,13 @@ const granted = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn
  * every task of it starts with, or one its grant in force holds.
  */
 const isTaskSite = (conn: ConnId, site: string) =>
-  startsWith(conn, site) || isAnsweredSite(conn, site) || AgentGate.hasTaskSite(conn, site);
+  startsWith(conn, site) ||
+  isAnsweredSite(conn, site) ||
+  isPlannedSite(conn, site) ||
+  AgentGate.hasTaskSite(conn, site);
+
+/** Each connection's `agent-plan`: at most PLAN_RATE a minute, counted when asked (P23). */
+const planCalls = new CallRate(PLAN_RATE);
 
 /**
  * The user answered a question of `conn` yes (agent-task-sites T3): the site of the address the
@@ -344,6 +354,57 @@ const COMMANDS = {
     cancel();
     return { cancelled: true };
   },
+  /**
+   * A task and the sites it will use, asked in one question (docs/specs/agent-browser-parity.md
+   * P23, security.md M109): every time, under a grant too; `y` or `a` answers as the first
+   * call's question does, and the sites join the task's for as long as the connection lasts, so
+   * that writing there raises no site question (M95). Nothing else: every checkpoint, the show
+   * question and the downloads that ask still ask. Each site is shown as its registrable domain,
+   * which is what the yes allows. Vimma's own agent has no plan: the user's messages name its
+   * task and sites (agent-task-sites T2), and its `Enter` is its grant.
+   */
+  async "agent-plan"(
+    conn: ConnId,
+    state: AgentConn,
+    { task, sites }: AgentArgs["agent-plan"],
+    rid: number | undefined,
+  ) {
+    if (isBuiltinConn(conn)) throw new AgentError("unknown-command", "unknown command agent-plan");
+    const problem = planTaskProblem(task);
+    if (problem) throw new AgentError("invalid-args", problem);
+    const shown: string[] = [];
+    for (const entry of sites) {
+      const found = planSiteHost(entry);
+      if ("problem" in found) throw new AgentError("invalid-args", found.problem);
+      const problem = planSuffixProblem(entry, found.host);
+      if (problem) throw new AgentError("invalid-args", problem);
+      const site = siteOfHost(found.host);
+      if (!site) {
+        throw new AgentError(
+          "invalid-args",
+          `${quotedEntry(entry)} in sites is not a host name: write it as the browser shows it, such as shop.example`,
+        );
+      }
+      if (!shown.includes(site)) shown.push(site);
+    }
+    const what = {
+      plan: true,
+      task,
+      sites: shown,
+      title: task,
+      detail: shown.join(", "),
+      granted: granted(conn),
+    };
+    if (!planCalls.take(conn, Date.now())) {
+      AgentGate.note(conn, PLAN_TOOL, what, "busy");
+      throw rateDenied(planCalls, conn, "vimma_plan calls");
+    }
+    // The gate asks a plan under any grant and lets its `a` make the grant (core AgentQueue).
+    // `a` makes a grant only when none is in force as the plan is asked, as its hint says.
+    await ask(conn, "agent-plan", what, state, rid, { always: true, grants: !what.granted });
+    notePlannedSites(conn, shown);
+    return { sites: shown, granted: granted(conn) };
+  },
   ...pageCommands(),
 };
 
@@ -364,6 +425,7 @@ export function forgetAgentConnection(conn: ConnId) {
   loads.forget(conn);
   keyCalls.forget(conn);
   showCalls.forget(conn);
+  planCalls.forget(conn);
   elementCalls.forget(conn);
   listedSites.forget(conn);
   actCalls.forget(conn);
@@ -574,6 +636,32 @@ function loginHold(conn: ConnId, command: string, id: unknown): (result: unknown
       }
     }
   };
+}
+
+/**
+ * Why a plan's host is no site of its own, or null: a name under no known public domain is a
+ * local network's (a router's `fritzbox`, a company's own suffix), and a public suffix itself
+ * (`co.uk`, `github.io`) is shared by many unrelated sites, so a yes to it would read as one to
+ * all of them (agent-browser-parity P23, security.md M109).
+ */
+function planSuffixProblem(entry: string, host: string): string | null {
+  const quoted = quotedEntry(entry);
+  let known: string;
+  try {
+    known = Services.eTLD.getKnownPublicSuffixFromHost(host);
+  } catch {
+    // An unreadable host has no known suffix.
+    known = "";
+  }
+  if (!known) {
+    return `${quoted} in sites is not under a public domain: a plan names public sites; open it with vimma_open, which asks the user`;
+  }
+  try {
+    Services.eTLD.getBaseDomainFromHost(host);
+  } catch {
+    return `${quoted} in sites is a public suffix, shared by many sites: name the site under it, such as shop.example.co.uk`;
+  }
+  return null;
 }
 
 /**

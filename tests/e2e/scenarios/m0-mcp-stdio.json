@@ -39,6 +39,7 @@
         "expect": {
           "result": {
             "tools": [
+              { "name": "vimma_plan", "annotations": { "openWorldHint": false } },
               { "name": "vimma_tabs", "annotations": { "readOnlyHint": true } },
               { "name": "vimma_read_page", "annotations": { "openWorldHint": true } },
               { "name": "vimma_open", "annotations": { "readOnlyHint": false } },

@@ -22,6 +22,7 @@ import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
+import { PLAN_TOOL } from "./agent-plan.ts";
 import type { ConnId, LogEntry } from "./agent.ts";
 
 /** No key for this long before the question may open by itself (decision 14). */
@@ -161,6 +162,12 @@ export type What = {
   offTask?: unknown;
   secrets?: { password?: unknown; card?: unknown } | null;
   typed?: (SentWhat & { text?: unknown; site?: unknown }) | null;
+  /** A plan's task and sites (agent-browser-parity P23). */
+  plan?: unknown;
+  task?: unknown;
+  sites?: unknown;
+  /** Whether the connection had a grant when the plan was asked. */
+  granted?: unknown;
 };
 /**
  * `conn`: the gate connection that asks, which tells a conversation of Vimma's own agent from an
@@ -1821,6 +1828,30 @@ export function questionLine(
     }
   } else if (isCheckpoint(q)) {
     ({ parts, hint } = checkpointLine(q, who, slot));
+  } else if (q.tool === PLAN_TOOL) {
+    // agent-browser-parity P23: Vimma's sentence and every site, in bold, before the agent's own
+    // words, so that a task cannot push what a yes allows out of sight; the task is the agent's
+    // claim, quoted and isolated.
+    const sites = planSites(w);
+    parts = [{ text: `${AGENT_GLYPH} ` }, ...who, { text: " wants " }];
+    sites.forEach((site, i) => {
+      parts.push(...(i ? [{ text: ", " }] : []), { text: site, strong: true, isolate: "ltr" });
+    });
+    parts.push(
+      { text: " as its task's sites · its task, in its own words: \"" },
+      // A straight quote in the task would close Vimma's quotes and let it speak as Vimma.
+      { text: clean(w.task).replaceAll('"', "”"), isolate: "auto" },
+      { text: '"' },
+    );
+    // Under a grant, `a` keeps the grant in force as it is, so the hint offers none.
+    hint =
+      w.granted === true
+        ? "y add these sites · n deny · x mute"
+        : `y add these sites · ${
+            grantMinutes
+              ? `${grantMinutes}a add them, grant ${grantMinutes} min`
+              : "a add them, grant until it quits"
+          } · n deny · x mute`;
   } else {
     const head: Part[] = [{ text: `${AGENT_GLYPH} ` }, ...who, { text: ` wants ${q.tool}: ` }];
     if (q.tool === "vimma_open") {
@@ -2073,6 +2104,37 @@ export function siteAddedNotice(q: Asked): string {
   return `${AGENT_GLYPH} ${askerText(q)}: ${site} is one of this task's sites until the grant ends`;
 }
 
+/** A plan's sites as its question shows them: each cleaned, in the order the host gave. */
+function planSites(w: What): string[] {
+  return Array.isArray(w.sites) ? w.sites.map((s) => clean(s)).filter(Boolean) : [];
+}
+
+/**
+ * The notice after `y` or `a` on a plan (agent-browser-parity P23): its sites are the task's
+ * until the agent quits, and what still asks; `length`: the grant `a` made, which the notice
+ * names as a grant's notice does, or null when the answer made none.
+ */
+export function planNotice(
+  q: Asked,
+  length: { minutes: number; capped: boolean } | null,
+  released: number = 0,
+): string {
+  const sites = planSites(q.what ?? {}).join(", ");
+  if (!length) {
+    return `${AGENT_GLYPH} ${askerText(q)}: ${sites} are this task's sites until it quits; ${STILL_ASKS}`;
+  }
+  const also = released
+    ? ` · it also ran ${released} waiting call${released === 1 ? "" : "s"} (:mcp log)`
+    : "";
+  const { minutes, capped } = length;
+  const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+  return (
+    `${askerText(q)} may use the agent workspace ` +
+    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}, ` +
+    `with ${sites} as its task's sites; ${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+  );
+}
+
 /**
  * The notice after a grant (decision 20, mcp-grants G3): its scope, how long, whether the cap
  * cut it, what still asks and the key that ends it, and how many waiting calls it let run,
@@ -2228,31 +2290,33 @@ export function stepText(q: { tool: string; what: What }): string {
                                 ? `waited on "${cutTitle(w.title)}"`
                                 : q.tool === "vimma_inspect"
                                   ? `inspected element ${clean(w.label)} of "${cutTitle(w.title)}"`
-                                  : q.tool === "vimma_api_call"
-                                    ? `called the ${clean(w.service)} API at ${clean(w.host)}`
-                                    : q.tool === API_PROPOSE
-                                      ? w.proposal === true
-                                        ? w.widen === true
-                                          ? `proposed to widen the API "${clean(w.name)}"`
-                                          : `proposed the API "${clean(w.name)}"`
-                                        : `read the description of the API "${clean(w.name)}"`
-                                      : q.tool === API_RECORD
-                                        ? w.record === true
-                                          ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
-                                          : w.stop === true
-                                            ? `stopped the recording ${JSON.stringify(clean(w.name))}`
-                                            : "asked about a recording"
-                                        : q.tool === SAVE_TOOL
-                                          ? `saved "${cutTitle(w.name)}"`
-                                          : q.tool === "vimma_api_find"
-                                            ? w.service === undefined
-                                              ? "listed the APIs"
-                                              : `searched the ${clean(w.service)} API`
-                                            : q.tool === DOWNLOAD_TOOL
-                                              ? `downloads "${cutTitle(w.name)}"`
-                                              : q.tool === BOOKMARKLET_TOOL
-                                                ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                                : `used ${q.tool}`;
+                                  : q.tool === PLAN_TOOL
+                                    ? `planned its task on ${planSites(w).join(", ")}`
+                                    : q.tool === "vimma_api_call"
+                                      ? `called the ${clean(w.service)} API at ${clean(w.host)}`
+                                      : q.tool === API_PROPOSE
+                                        ? w.proposal === true
+                                          ? w.widen === true
+                                            ? `proposed to widen the API "${clean(w.name)}"`
+                                            : `proposed the API "${clean(w.name)}"`
+                                          : `read the description of the API "${clean(w.name)}"`
+                                        : q.tool === API_RECORD
+                                          ? w.record === true
+                                            ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
+                                            : w.stop === true
+                                              ? `stopped the recording ${JSON.stringify(clean(w.name))}`
+                                              : "asked about a recording"
+                                          : q.tool === SAVE_TOOL
+                                            ? `saved "${cutTitle(w.name)}"`
+                                            : q.tool === "vimma_api_find"
+                                              ? w.service === undefined
+                                                ? "listed the APIs"
+                                                : `searched the ${clean(w.service)} API`
+                                              : q.tool === DOWNLOAD_TOOL
+                                                ? `downloads "${cutTitle(w.name)}"`
+                                                : q.tool === BOOKMARKLET_TOOL
+                                                  ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                                  : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -2430,6 +2494,7 @@ const ASKS = Object.freeze({
   vimma_console: "read a page's errors and failed requests",
   vimma_wait: "wait for something on a page",
   vimma_inspect: "read an element of a page",
+  [PLAN_TOOL]: "plan a task's sites",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
   // A proposal's own question has its own words (askedText); this one reads its description first

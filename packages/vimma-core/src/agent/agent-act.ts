@@ -490,7 +490,7 @@ export function actRefusal(
 
 /**
  * Why a double-click on an element is refused, before anything is asked
- * (agent-browser-parity P17; security.md M109), or null when it is asked as a click is. Its
+ * (agent-browser-parity P17; security.md M110), or null when it is asked as a click is. Its
  * second click would repeat what the first did: pay again (`pay`), send the form again
  * (`submit`), send what the agent typed again from a page's script (`typed`, agent-typed-sends
  * Y2), or load the page again (`leaves`: a link to another document), and one yes must not

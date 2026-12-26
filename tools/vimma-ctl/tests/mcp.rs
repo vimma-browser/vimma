@@ -1728,6 +1728,11 @@ fn a_batch_that_cannot_run_never_reaches_vimma() {
             one(r#"{"tool":"vimma_api_record","args":{"action":"stop"}}"#),
             "step 2: vimma_api_record cannot run inside a batch: call it alone",
         ),
+        // agent-browser-parity P23: a plan asks the user every time, so it is called alone.
+        (
+            one(r#"{"tool":"vimma_plan","args":{"task":"x","sites":["a.example"]}}"#),
+            "step 2: vimma_plan cannot run inside a batch: call it alone",
+        ),
         (
             one(r#"{"tool":"vimma_send_keys"}"#),
             "step 2: there is no tool vimma_send_keys",

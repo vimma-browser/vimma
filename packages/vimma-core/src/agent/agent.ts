@@ -12,6 +12,7 @@
 import { nfkc } from "../text/strings.ts";
 import { CLI_IDS } from "./agent-cli.ts";
 import { isSiteKey } from "./task-sites.ts";
+import { PLAN_TOOL } from "./agent-plan.ts";
 
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
@@ -219,6 +220,7 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-hover": "vimma_hover",
   "agent-wait": "vimma_wait",
   "agent-inspect": "vimma_inspect",
+  "agent-plan": PLAN_TOOL,
   "agent-press": "vimma_press",
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
@@ -324,6 +326,12 @@ export const WAIT_RATE = Object.freeze({ max: 30, ms: 60_000 });
  * counted when asked: its own rate, as a read's, so that inspects never take a list's place.
  */
 export const INSPECT_RATE = Object.freeze({ max: 30, ms: 60_000 });
+/**
+ * `agent-plan` requests per connection in any window of `ms` (agent-browser-parity P23, security.md
+ * M109), counted when asked, as a show's: a plan asks every time, so a refused one must not be
+ * put to the user again in a loop.
+ */
+export const PLAN_RATE = Object.freeze({ max: 6, ms: 60_000 });
 
 /**
  * `[mcp] api_per_minute`'s default and bounds' window: the reads a minute of a service the user
@@ -943,7 +951,10 @@ export class AgentQueue {
       grants = false,
     }: { always?: boolean; covered?: true | string; grants?: boolean } = {},
   ): Admission {
-    const always = asked || ALWAYS_ASK.includes(tool);
+    // agent-browser-parity P23: a plan asks every time, under a grant too, and no cover lets it
+    // run unasked, whatever the caller passed; its `a` grants as the first call's question's does.
+    const plan = tool === PLAN_TOOL;
+    const always = asked || plan || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
     // Only `x` mutes for good (decision 13): the agent is told which mute it met, since waiting
@@ -952,7 +963,7 @@ export class AgentQueue {
       return { kind: "deny", reason: c.mutedUntil === Infinity ? "ignored" : "muted" };
     }
     if (c.grant && c.grant <= now) setGrant(c, 0);
-    const cover = ALWAYS_ASK.includes(tool) ? undefined : covered;
+    const cover = ALWAYS_ASK.includes(tool) || plan ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
       if (always && typeof cover === "string") countSends(c, cover);
       return { kind: "run", grant: { conn, until: c.grant } };
@@ -962,7 +973,9 @@ export class AgentQueue {
       return { kind: "deny", reason: "busy" };
     }
     const id = this.nextId++;
-    const grantable = grants && always && typeof cover === "string";
+    // A plan's `a` grants only when the caller asks it to: the browser does so when no grant is
+    // in force, as the question's hint offers `a` only then (agent-browser-parity P23).
+    const grantable = grants && (plan || (always && typeof cover === "string"));
     // agent-chat-v2 V1: a checkpoint (a question the conversation's grant does not cover) asked
     // by a conversation of the chat waits until the user answers. A harmless form (`covered`
     // true) and a token service's read (`grantable`) run under the grant, so asked without one
@@ -1075,8 +1088,8 @@ export class AgentQueue {
     if (
       answer.kind === "grant" &&
       request.grants &&
-      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`)
-      typeof request.covered === "string"
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`) or for a plan asked with `grants`
+      (typeof request.covered === "string" || request.tool === PLAN_TOOL)
     ) {
       // agent-apis behaviour 16: `a` on a token service's read covers that service until the
       // grant ends, making the grant when there is none; a grant already in force keeps its end.
@@ -1085,14 +1098,16 @@ export class AgentQueue {
       const made = !c.grant;
       const until = made ? now + Math.max(1, answer.minutes) * 60_000 : c.grant;
       if (made) setGrant(c, until);
-      const key = request.covered;
-      (c.allowed ??= new Set()).add(key);
+      // A plan (agent-browser-parity P23) adds no allowance: its sites are the host's to note.
+      const key = typeof request.covered === "string" ? request.covered : undefined;
+      if (key !== undefined) (c.allowed ??= new Set()).add(key);
       // The same connection's waiting calls this grant now covers run: page tools when the grant
       // is new, and the same service's reads.
       const released = this.queue.filter(
         (r) =>
           r.conn === request.conn &&
-          ((made && (!r.always || r.covered === true)) || (r.always && r.covered === key)),
+          ((made && (!r.always || r.covered === true)) ||
+            (key !== undefined && r.always && r.covered === key)),
       );
       for (const r of released) this.#drop(r.id);
       return {

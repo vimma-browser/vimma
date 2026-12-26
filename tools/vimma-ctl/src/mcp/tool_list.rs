@@ -5,8 +5,8 @@
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
 use super::args::{
-    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_SINCE, MAX_WAIT_S,
-    PRESS_KEYS, exact_f64,
+    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_PLAN_SITES,
+    MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
 };
 use super::batch::{BATCH_TOOLS, limits_text};
 use super::{MAX_BATCH_STEPS, MAX_URL, object, text};
@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 #[must_use]
 pub fn tools() -> Value {
     Value::Array(vec![
+        plan_tool(),
         tabs_tool(),
         read_tool(),
         open_tool(),
@@ -1142,6 +1143,69 @@ fn press_tool() -> Value {
     )
 }
 
+/// docs/specs/agent-browser-parity.md P23: one question for a task and its sites. It changes
+/// what later calls ask, never a page, so not destructive and closed-world; each call asks again.
+fn plan_tool() -> Value {
+    let max_sites = f64::from(u8::try_from(MAX_PLAN_SITES).unwrap_or(u8::MAX));
+    let max_task = f64::from(u8::try_from(MAX_PLAN_TASK).unwrap_or(u8::MAX));
+    tool(
+        "vimma_plan",
+        "Vimma: ask once for a task's sites",
+        "Before a task that writes on sites you can name up front (opens addresses there, fills \
+         fields), tell the user the task in one line and the sites it will use, in one question. \
+         Vimma asks the user every time, also under a grant, and shows each site as its \
+         registrable domain (www.shop.example is shop.example). If they allow it with y, the \
+         sites are this task's until you quit, so an address you write there asks nothing more \
+         once you have a grant; with a, they also give the grant the first call's question gives. \
+         Name only sites the task needs: a site outside the plan still asks once, and a link the \
+         page offers needs no plan. Paying and sending a form with text or personal details still \
+         ask every time, as do showing a page and some downloads. Local addresses (localhost, a \
+         router's address) are refused: open them with vimma_open.",
+        schema(
+            object([
+                (
+                    "task",
+                    object([
+                        ("type", text("string")),
+                        ("minLength", Value::Number(1.0)),
+                        ("maxLength", Value::Number(max_task)),
+                        (
+                            "description",
+                            text(
+                                "The task in one line, as the user would say it, such as \
+                                 \"Buy oat drink at shop.example and pay for it\".",
+                            ),
+                        ),
+                    ]),
+                ),
+                (
+                    "sites",
+                    object([
+                        ("type", text("array")),
+                        ("minItems", Value::Number(1.0)),
+                        ("maxItems", Value::Number(max_sites)),
+                        ("items", object([("type", text("string"))])),
+                        (
+                            "description",
+                            text(
+                                "Host names the task will write on, such as \"shop.example\": \
+                                 no https://, path or port.",
+                            ),
+                        ),
+                    ]),
+                ),
+            ]),
+            &["task", "sites"],
+        ),
+        hints([
+            ("readOnlyHint", false),
+            ("destructiveHint", false),
+            ("idempotentHint", false),
+            ("openWorldHint", false),
+        ]),
+    )
+}
+
 /// docs/specs/agent-browser-parity.md behaviour 12, P10: steps that are ordinary calls, each
 /// asked, limited and logged as if it came alone, and the tools a batch refuses named.
 fn batch_tool() -> Value {
@@ -1158,7 +1222,7 @@ fn batch_tool() -> Value {
              names the step that stopped it and lists the steps not run. A step that leaves out \
              tab works in the tab the step before it named or opened, and labels from a \
              vimma_elements step serve later steps while the page stays. Use it for steps that \
-             need only the one before to succeed, not its text: {}. vimma_show, \
+             need only the one before to succeed, not its text: {}. vimma_plan, vimma_show, \
              vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
             limits_text()
         ),
@@ -1483,6 +1547,7 @@ mod tests {
             // nothing of its own: each step asks as its tool does (agent-browser-parity P10).
             if ![
                 "vimma_batch",
+                "vimma_plan",
                 "vimma_show",
                 "vimma_open",
                 "vimma_bookmarklet",
@@ -1792,6 +1857,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                "vimma_plan",
                 "vimma_tabs",
                 "vimma_read_page",
                 "vimma_open",
@@ -1902,6 +1968,51 @@ mod tests {
         ] {
             assert!(text.contains(says), "{says}: {text}");
         }
+    }
+
+    /// docs/specs/agent-browser-parity.md P23: a plan takes a task and its sites, nothing else;
+    /// its description says that it asks every time, what a yes adds, and that paying and
+    /// sending a form with text or personal details still ask.
+    #[test]
+    fn plan_asks_every_time_and_leaves_the_checkpoints() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let plan = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_plan".into())))
+            .expect("vimma_plan");
+        let schema = plan.get("inputSchema").expect("schema");
+        let Some(Value::Object(props)) = schema.get("properties") else {
+            panic!("{schema}")
+        };
+        assert_eq!(props.keys().collect::<Vec<_>>(), ["sites", "task"]);
+        assert_eq!(
+            schema.get("required"),
+            Some(&Value::Array(vec![
+                Value::String("task".into()),
+                Value::String("sites".into())
+            ]))
+        );
+        let sites = props.get("sites").expect("sites");
+        assert_eq!(sites.get("minItems"), Some(&Value::Number(1.0)));
+        assert_eq!(sites.get("maxItems"), Some(&Value::Number(10.0)));
+        let task = props.get("task").expect("task");
+        assert_eq!(task.get("maxLength"), Some(&Value::Number(120.0)));
+        let Some(Value::String(text)) = plan.get("description") else {
+            panic!("{plan}")
+        };
+        for says in [
+            "Vimma asks the user every time",
+            "a site outside the plan still asks once",
+            "Paying and sending a form with text or personal details still ask",
+        ] {
+            assert!(text.contains(says), "{says}: {text}");
+        }
+        let hints = plan.get("annotations").expect("annotations");
+        assert_eq!(hints.get("readOnlyHint"), Some(&Value::Bool(false)));
+        assert_eq!(hints.get("destructiveHint"), Some(&Value::Bool(false)));
+        assert_eq!(hints.get("openWorldHint"), Some(&Value::Bool(false)));
     }
 
     /// docs/specs/agent-browser-parity.md P22: an inspect only reads, so it is read-only and

@@ -229,6 +229,19 @@ fn keys_command(tab: &str, keys: &str, label: Option<&str>) -> Value {
     Value::Object(args)
 }
 
+/// A wait's command, or a plan's (agent-browser-parity P23): the task and the sites as the agent
+/// wrote them, which the browser reads and asks about.
+fn wait_or_plan_command(call: &ToolCall) -> (&'static str, Value) {
+    if let ToolCall::Plan { task, sites } = call {
+        let sites = Value::Array(sites.iter().map(|s| text(s)).collect());
+        return (
+            "agent-plan",
+            object([("task", text(task)), ("sites", sites)]),
+        );
+    }
+    wait_command(call)
+}
+
 impl ToolCall {
     /// The MCP tool's name.
     #[must_use]
@@ -247,6 +260,7 @@ impl ToolCall {
             ToolCall::Console { .. } => "vimma_console",
             ToolCall::Wait { .. } => "vimma_wait",
             ToolCall::Inspect { .. } => "vimma_inspect",
+            ToolCall::Plan { .. } => "vimma_plan",
             ToolCall::Press { .. } => "vimma_press",
             ToolCall::Bookmarklet { .. } => "vimma_bookmarklet",
             ToolCall::Hover { .. } => "vimma_hover",
@@ -278,6 +292,7 @@ impl ToolCall {
             | ToolCall::ApiRecord(RecordAction::Start { tab, .. }) => Some(tab),
             ToolCall::Open { tab, .. } => tab.as_deref(),
             ToolCall::Tabs
+            | ToolCall::Plan { .. }
             | ToolCall::ApiFind { .. }
             | ToolCall::ApiCall { .. }
             | ToolCall::ApiBatch { .. }
@@ -386,7 +401,7 @@ impl ToolCall {
                 since,
                 filters,
             } => console_command(tab, *since, filters),
-            ToolCall::Wait { .. } => wait_command(self),
+            ToolCall::Wait { .. } | ToolCall::Plan { .. } => wait_or_plan_command(self),
             ToolCall::Inspect { tab, label } => (
                 "agent-inspect",
                 object([("tab", text(tab)), ("label", text(label))]),
@@ -1193,6 +1208,8 @@ mod tests {
             ("agent-wait", "vimma_wait"),
             // docs/specs/agent-browser-parity.md P22.
             ("agent-inspect", "vimma_inspect"),
+            // docs/specs/agent-browser-parity.md P23.
+            ("agent-plan", "vimma_plan"),
             // docs/specs/agent-browser-parity.md P16.
             ("agent-press", "vimma_press"),
             // docs/specs/agent-apis.md behaviours 10, 11 and 22.

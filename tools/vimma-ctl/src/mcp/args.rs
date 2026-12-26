@@ -550,6 +550,49 @@ pub(super) fn press_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     })
 }
 
+/// The longest task of a plan, in characters (vimma-core's `MAX_PLAN_TASK`).
+pub(super) const MAX_PLAN_TASK: usize = 120;
+/// The most sites a plan names (vimma-core's `MAX_PLAN_SITES`).
+pub(super) const MAX_PLAN_SITES: usize = 10;
+/// The longest host name of a plan's sites, in characters (vimma-core's `MAX_PLAN_HOST`).
+const MAX_PLAN_HOST: usize = 253;
+
+/// agent-browser-parity P23: a task in one line and 1 to 10 host names; nothing that asks for a
+/// grant or an allowance. The browser reads each host and asks every time.
+pub(super) fn plan_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["task", "sites"])?;
+    let task = match arguments.get("task") {
+        Some(Value::String(t))
+            if !t.trim().is_empty()
+                && t.chars().count() <= MAX_PLAN_TASK
+                && !t.chars().any(|c| c == '\t' || keys_control(c)) =>
+        {
+            t.clone()
+        }
+        _ => {
+            return Err(format!(
+                "task must be one line of 1 to {MAX_PLAN_TASK} characters"
+            ));
+        }
+    };
+    let sites = match arguments.get("sites") {
+        Some(Value::Array(items)) if (1..=MAX_PLAN_SITES).contains(&items.len()) => items
+            .iter()
+            .map(|h| match h {
+                Value::String(h) if !h.is_empty() && h.chars().count() <= MAX_PLAN_HOST => {
+                    Some(h.clone())
+                }
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>(),
+        _ => None,
+    }
+    .ok_or(format!(
+        "sites must be a list of 1 to {MAX_PLAN_SITES} host names, such as \"shop.example\""
+    ))?;
+    Ok(ToolCall::Plan { task, sites })
+}
+
 /// The longest bookmark title `vimma_bookmarklet` takes, in characters (vimma-core's
 /// `MAX_BOOKMARKLET_NAME`).
 pub(super) const MAX_BOOKMARKLET_NAME: usize = 1024;
@@ -2194,6 +2237,81 @@ mod tests {
             ),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_inspect", arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity P23: a plan takes a task in one line and 1 to 10 host names, and
+    // nothing that would ask for a grant or an allowance of its own; the browser reads each host.
+    #[test]
+    fn plan_takes_a_task_and_its_sites() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(
+                5,
+                "vimma_plan",
+                r#"{"task":"Buy oat drink","sites":["shop.example","pay.example"]}"#,
+            ),
+        ) else {
+            panic!("not a call");
+        };
+        assert_eq!(call.tool.name(), "vimma_plan");
+        assert_eq!(call.tool.tab(), None);
+        assert_eq!(call.tool.command().0, "agent-plan");
+        assert_eq!(
+            call.tool.command().1.to_string(),
+            r#"{"sites":["shop.example","pay.example"],"task":"Buy oat drink"}"#
+        );
+        let long = "x".repeat(121);
+        let eleven = ["\"a.example\""; 11].join(",");
+        for (arguments, says) in [
+            (
+                r#"{"sites":["shop.example"]}"#.to_string(),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                r#"{"task":"","sites":["shop.example"]}"#.to_string(),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                format!(r#"{{"task":"{long}","sites":["shop.example"]}}"#),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                r#"{"task":"buy\noat","sites":["shop.example"]}"#.to_string(),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                r#"{"task":"buy"}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":[]}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                format!(r#"{{"task":"buy","sites":[{eleven}]}}"#),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":[7]}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":"shop.example"}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":["shop.example"],"grant":true}"#.to_string(),
+                "unknown argument \"grant\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_plan", &arguments)) else {
                 panic!("{arguments}: reached Vimma");
             };
             let t = tool_error_text(&r);
