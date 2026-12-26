@@ -133,7 +133,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (argv.some((a) => a.startsWith("--shard"))) {
     try {
       const times = JSON.parse(read("./mochitest-times.json")) as Record<string, number>;
+      const shardFlag = argv.find((a) => a.startsWith("--shard")) ?? "";
       argv = applyShard(argv, read("../tests/browser/browser.toml"), times);
+      // DIAGNOSTIC (draft only): macOS shard 3's failing order, and two small control shards.
+      const keep = argv.filter((a) => a.startsWith("-"));
+      const diag: Record<string, string[]> = {
+        "--shard=3/3": read("./diag-shard3.txt").split("\n").filter(Boolean),
+        "--shard=2/3": ["agent_apis_local", "agent_picker_race", "api_record_seen", "tutor_lessons_zdiag"].map((f) => `browser_vimma_${f}.js`),
+        "--shard=1/3": ["browser_vimma_tutor_zdiag_alone.js"],
+      };
+      const list = diag[shardFlag];
+      if (list) argv = [...keep, ...list.map((f) => `tests/browser/${f}`)];
     } catch (e) {
       console.error(`npm run mochitest: ${(e as Error).message}`);
       process.exit(2);
