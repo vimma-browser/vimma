@@ -106,10 +106,18 @@ const GUARD_KEYS = ["name", "id", "if", "env", "run"];
 const GUARD_ENV: Record<string, string> = {
   BASE: "${{ github.event.pull_request.base.sha }}",
   HEAD: "${{ github.event.pull_request.head.sha }}",
+};
+// key-guard.yml runs on pull_request_target, where github.sha is the base branch's tip: the commit
+// checked out, the one its workflow came from, and the one a merge would combine the head with.
+// The event's base.sha can be older than that tip, and judged against an older base a head that
+// merges main and reverts a rotation made since would show no key change.
+const KEY_GUARD_ENV: Record<string, string> = {
+  BASE: "${{ github.sha }}",
+  HEAD: "${{ github.event.pull_request.head.sha }}",
   EVENT_LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}",
   PR: "${{ github.event.pull_request.number }}",
   // Read-only (the workflow holds contents: read and pull-requests: read), and unset before the
-  // guard's node runs.
+  // head is fetched and the guard's node runs.
   GH_TOKEN: "${{ github.token }}",
 };
 const JOB_KEYS = [
@@ -173,8 +181,9 @@ function guardFaults(workflow: object, job: Job): string[] {
   const g = steps[guard] as Record<string, unknown>;
   for (const k of extra(g, GUARD_KEYS)) faults.push(`guard ${k}`);
   if (!GUARD_RUNS.includes(String(g.run))) faults.push("guard run: not the pinned text");
+  const pinned = g.run === KEY_GUARD ? KEY_GUARD_ENV : GUARD_ENV;
   for (const [k, v] of Object.entries((g.env as Record<string, unknown> | undefined) ?? {}))
-    if (GUARD_ENV[k] !== v) faults.push(`guard env ${k}`);
+    if (pinned[k] !== v) faults.push(`guard env ${k}`);
   return faults;
 }
 
@@ -487,6 +496,16 @@ describe("the Node a workflow job runs its tools on", () => {
     [
       "BASE taken from the head",
       { steps: [CHECKOUT, { ...GUARD, env: { ...GUARD.env, BASE: GUARD_ENV.HEAD } }] },
+      "guard env BASE",
+    ],
+    [
+      "the key guard judged against the event's base.sha, not the base branch's tip",
+      {
+        steps: [
+          CHECKOUT,
+          { name: "guard", env: { ...KEY_GUARD_ENV, BASE: GUARD_ENV.BASE }, run: KEY_GUARD },
+        ],
+      },
       "guard env BASE",
     ],
     [

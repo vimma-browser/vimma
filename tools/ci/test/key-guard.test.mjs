@@ -330,6 +330,22 @@ describe("the command line", () => {
     expect(run(r, JSON.stringify([APPROVAL_LABEL])).status).toBe(0);
   });
 
+  it("judges against the base branch as it is now: a stale base hides a reverted rotation", () => {
+    // A pull request opened before a rotation merges main, then reverts the key. Against the
+    // event's older base.sha the head looks unchanged; a merge would still revert main's key.
+    const r = repo(() => {});
+    git(r.dir, "checkout", "-q", "main");
+    writeFileSync(join(r.dir, KEY_PATH), "rotated\n");
+    const tip = commit(r.dir, "rotation");
+    git(r.dir, "checkout", "-q", "pr");
+    git(r.dir, "merge", "-q", "--no-edit", "main");
+    writeFileSync(join(r.dir, KEY_PATH), KEY);
+    const head = commit(r.dir, "revert the rotation");
+    const reverted = { ...r, head };
+    expect(run(reverted, "[]", r.base).status).toBe(0);
+    expect(run(reverted, "[]", tip).status).toBe(1);
+  });
+
   it("sees a change that a later commit of the branch does not undo", () => {
     const r = repo((dir) => {
       writeFileSync(join(dir, KEY_PATH), "other\n");
@@ -530,7 +546,10 @@ describe("workflow wiring", () => {
     expect(text).toContain("EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}");
     expect(text).toContain("PR: ${{ github.event.pull_request.number }}");
     expect(text).toContain("GH_TOKEN: ${{ github.token }}");
-    expect(text).toContain("BASE: ${{ github.event.pull_request.base.sha }}");
+    // The base branch's tip under pull_request_target, not the event's base.sha, which can be
+    // older (see "judges against the base branch as it is now" above).
+    expect(text).toContain("BASE: ${{ github.sha }}");
+    expect(text).not.toContain("pull_request.base.sha");
     expect(text).toContain("HEAD: ${{ github.event.pull_request.head.sha }}");
     const runs = text.split(/^ {8}run: /m).slice(1);
     expect(runs.length).toBeGreaterThan(0);
@@ -576,6 +595,18 @@ describe("workflow wiring", () => {
     expect([...run.matchAll(/\bnode "\$guard" --base "\$BASE" --head "\$HEAD"$/gm)]).toHaveLength(
       2,
     );
+  });
+
+  it("ends with the guard step: one checkout, then the one run step", () => {
+    // The fence in runner-node.test.ts holds the steps before the guard; nothing may come after it
+    // either, where a step could run the head it fetched.
+    const steps = text.split(/^ {6}- /m).slice(1);
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toMatch(/^uses: actions\/checkout@/);
+    expect(steps[1]).toMatch(
+      /^name: Key unchanged, or changed with the key-rotation-approved label\n/,
+    );
+    expect([...text.matchAll(/^ {8}run: /gm)]).toHaveLength(1);
   });
 
   it("is the only workflow with a job of that name", () => {

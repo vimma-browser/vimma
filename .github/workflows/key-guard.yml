@@ -17,10 +17,13 @@
 # when the pull request's base branch changes: a pull request first opened against another branch
 # runs that branch's workflows, and its later move to main would otherwise leave their verdict on
 # the head. Which of two same-named checks the ruleset reads is not documented (docs/security B1).
+# Under pull_request_target a fork's run needs no approval, so anyone can start runs by editing a
+# pull request; each takes seconds and one API call. Never skip the job on some of these events:
+# a skipped job reports success under the required name.
 # The job is skipped only on a merged pull request:
 # release-please relabels a merged release pull request (`autorelease: pending` to
 # `autorelease: tagged`) after its head branch is deleted (#357). A skipped job reports success,
-# which is safe only once merged, because the head is already in main. A closed, unmerged pull
+# which is safe only once merged, because the head's content is already in main. A closed, unmerged pull
 # request still runs on a label change, so its head commit cannot gain a passing check that a
 # later pull request with the same head would inherit.
 name: key-guard
@@ -58,13 +61,16 @@ jobs:
       # Event values reach the script through env, never through `${{ }}` in the script text. The
       # token is read-only and only reads the labels; it is unset before git fetches the head and
       # before the guard's node runs. The guard is read from the base commit, like every guard from
-      # the base (docs/security B18); under pull_request_target the checkout is the base too. The
-      # head commit is fetched by its hash into the object store only: the repository is public, so
-      # no token is needed, and a head force-pushed away since the event fails this run while the
-      # newer event's run judges the new head.
+      # the base (docs/security B18). BASE is github.sha, the base branch's tip: the commit checked
+      # out, the one this file came from, and the one a merge combines the head with. The event's
+      # base.sha can be older, and judged against an older base a head that merges main and then
+      # reverts a rotation made since would show no change. The head commit is fetched by its hash
+      # into the object store only: the repository is public, so no token is needed. A head
+      # force-pushed since the event is still judged and keeps its own check; the newer event's run
+      # judges the new head.
       - name: Key unchanged, or changed with the key-rotation-approved label
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           PR: ${{ github.event.pull_request.number }}

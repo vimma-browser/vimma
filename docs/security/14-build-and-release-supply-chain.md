@@ -89,10 +89,16 @@ of the same commit read it too, so a tree without it could not be released anywa
   fetched by its hash and read as git objects, never checked out, installed from or run. Every run
   finishes (no concurrency group cancels one), so a run passes only when both its own event and
   the pull request, read with that token when the step runs, carry the label: a run started before
-  the label was removed fails too, and a failed read of the labels fails the check.
+  the label was removed fails too, and a failed read of the labels fails the check. The base it
+  judges against is the base branch's tip when the run starts (`github.sha`, the commit checked
+  out), not the event's `base.sha`, which can be older: against an older base, a head that merges
+  `main` and then reverts a rotation made since would show no change, while its merge would revert
+  the key. A fork's run needs no approval on `pull_request_target`, so anyone can start runs by
+  editing a pull request; each takes seconds and one API call, and the job is never skipped on
+  such events, since a skipped job reports success.
   It is the only workflow on `pull_request_target`. It is skipped only on a merged pull request:
   release-please relabels a merged release pull request after its branch is deleted. A skipped job
-  reports success, which is safe only once merged, because the head is already in `main`. A label
+  reports success, which is safe only once merged, because the head's content is already in `main`. A label
   change on a closed, unmerged pull request still runs the check, so its head commit cannot gain a
   passing check that a later pull request with the same head would inherit.
   A pull request that changes the guard itself (`.github/workflows/key-guard.yml`,
@@ -144,7 +150,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`lets every run finish: no concurrency group cancels one`](../../tools/ci/test/key-guard.test.mjs),
   [`fails a run whose event carried the label after the label was removed`](../../tools/ci/test/key-guard.test.mjs),
   [`fails a run whose event lacked the label, even when the pull request has it now`](../../tools/ci/test/key-guard.test.mjs),
-  [`keeps the token from the guard: it is unset before node runs`](../../tools/ci/test/key-guard.test.mjs)
+  [`keeps the token from the guard: it is unset before node runs`](../../tools/ci/test/key-guard.test.mjs),
+  [`judges against the base branch as it is now: a stale base hides a reverted rotation`](../../tools/ci/test/key-guard.test.mjs),
+  [`ends with the guard step: one checkout, then the one run step`](../../tools/ci/test/key-guard.test.mjs)
 - B2. A nightly or release build **never** builds from an `engine/` it did not extract in the
   same job from the tarball it verified, and **never** restores a tree, an objdir or a compiler
   cache from the Actions cache; a release **must** build in a fresh objdir with an empty
@@ -947,7 +955,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   directory, so a pull request could run its own code before the guard and change what the guard
   answers. The guard step's `run:` text is pinned exactly, so a command appended after it fails
   the test; it has no `shell:` or `working-directory:`, and its environment holds only the event
-  values it reads, each pinned (`BASE` is the base commit, `HEAD`, the event's labels, the pull
+  values it reads, each pinned (`BASE` is the base commit, in key-guard.yml the base branch's tip
+  `github.sha`, `HEAD`, the event's labels, the pull
   request's number, and key-guard.yml's read-only token, which the step unsets before its node
   runs): `NODE_OPTIONS` or
   `BASH_ENV` would make its own node or bash load a file from the checkout. The job's keys come
