@@ -42,6 +42,9 @@ by a form, opens a second site by an address the agent wrote, downloads a PDF fr
 saves a comparison as a CSV file and reaches the checkout asks six times: the first call, the
 second site, the search form's text, the download the page started, the save, and the payment.
 Only the first and the last of these tell the user something the task's own wording did not.
+Measured on seven everyday tasks, Vimma asked 18 questions where Claude in Chrome asked none
+(Research): four of them for the four sites of one research task, four for searching, sorting
+and filtering one site, and two "wants to pay" questions on buttons that paid nothing.
 
 Three properties of the questions make this worse than the count suggests:
 
@@ -87,7 +90,8 @@ model assumes, so it can ask less, not more.
 3. Under a grant, these run without a question: reading, listing, waiting, inspecting,
    screenshots and console reads; opening an address on any public site; following links;
    clicking; filling fields; sending a form, also one with text or personal details; a click
-   whose script sends what the agent typed; `vimma_plan`; starting a recording
+   whose script sends what the agent typed; a form the page's own script submits as the result
+   of the agent's step, such as a select that sorts a list when it changes; `vimma_plan`; starting a recording
    (`vimma_api_record`); a read through a service, with or without a token; a download the
    agent's own step started; a file the agent saves (`vimma_save`, `save_as` of an API reply
    or of a screenshot). Each shows a notice and a row in `:mcp log`, as a granted call does
@@ -113,7 +117,7 @@ model assumes, so it can ask less, not more.
    Vimma refuses the send and hands the tab over, and the user presses the button. A sign-up
    that sets a password is therefore finished by the user, never by the agent.
 
-7. **A handover** is how Vimma gives a step to the user. It does all of these, and blocks no
+7. **A hand-off** is how Vimma gives a step to the user. It does all of these, and blocks no
    agent call while it waits:
    - The tab's entry in the tab line carries `▲` until the user selects the tab.
    - A notice says what stopped and why, for example
@@ -125,17 +129,17 @@ model assumes, so it can ask less, not more.
      `vimma_show` does today, and `ctrl+^` goes back. `n`, `Esc`, `Enter` or no answer within
      `[mcp] ask_timeout` closes the line and changes nothing else.
    - While a handed-over tab is unvisited, the status bar says `▲ agent 1 for you`, and
-     `ctrl+b shift+a` opens the oldest waiting handover line, as it opens a waiting question.
+     `ctrl+b shift+a` opens the oldest waiting hand-off line, as it opens a waiting question.
    - When Vimma is not in front, the desktop notification says
      `claude-code stopped at a payment; the tab waits for you`, with no site or amount.
-   - From the handover until the user has selected the tab and a page has loaded in it
+   - From the hand-off until the user has selected the tab and a page has loaded in it
      afterwards, the tab is closed, or the grant ends, the agent's clicks, fills, key presses
      and `vimma_keys` in that tab are refused with
      `this tab is handed to the user; work in another tab or wait`. Reads are not refused.
-   - One handover is announced for a tab at a time: a second refused step there repeats the
+   - One hand-off is announced for a tab at a time: a second refused step there repeats the
      tool result and announces nothing.
 
-8. **Showing a page is a handover.** Under a grant, `vimma_show` returns at once with
+8. **Showing a page is a hand-off.** Under a grant, `vimma_show` returns at once with
    `the user has been told; the tab is marked for them`, the tab is marked and the line says
    `◇ claude-code has a page for you: 2 "Pricing · Example" example.com/pricing   y go to the tab · n later`.
    The user's view changes only on their `y`. The tab is not locked against the agent, since
@@ -149,7 +153,9 @@ model assumes, so it can ask less, not more.
 10. A download that no step of the agent started, in a tab of the agent workspace, asks with
     `y` and `n` as "a page in the agent workspace", as today. A download counts as started by
     the agent's step when it begins in the tab the step acted in, within 10 s of a granted
-    `vimma_open`, click, key press, fill that submits or followed link.
+    `vimma_open`, click, key press, fill that submits or followed link. The result of that step
+    tells the agent what became of the file: its name, the folder and the scan's outcome, or the
+    reason it was refused.
 
 11. A change through a service that reads as deleting or as another step that cannot be undone
     asks every time (decision 7). Any other write runs under the grant, at the pace and under
@@ -192,7 +198,7 @@ the step is never run for an agent and the tab is handed over.
 | 8   | `a always here` on rows 3 and 7                                                    | M28, M97 | Repeating a send 50 times unseen                                               | Removed                                      | It is an answer to questions that no longer ask.                                                                             |
 | 9   | An address, a fill or a service description on a public site the task has not used | M95      | What the agent read leaving in an address it wrote                             | Removed                                      | The agent reads only the agent workspace, and a link carries data out as well as an address does (decision 8).               |
 | 10  | A plan (`vimma_plan`)                                                              | M109     | An agent adding task sites unseen                                              | Folded                                       | As the first call it is the start question; later it has no site question to remove.                                         |
-| 11  | Showing the user a page                                                            | M19      | The user's view changing while they read or type                               | Replaced by a handover line                  | The view still changes only on the user's key, but the agent no longer waits and nothing times out (decision 10).            |
+| 11  | Showing the user a page                                                            | M19      | The user's view changing while they read or type                               | Replaced by a hand-off line                  | The view still changes only on the user's key, but the agent no longer waits and nothing times out (decision 10).            |
 | 12  | Running a bookmarklet                                                              | M63      | The user's own code run on a page the agent chose                              | Kept                                         | It is off by default, rare, and the one tool that runs code (Open question 3).                                               |
 | 13  | A download a page started after the agent's step                                   | M11      | A file arriving that nobody chose                                              | Removed                                      | A button that downloads is the common case and the file is quarantined like the agent's own (decision 11).                   |
 | 14  | A download no agent step started                                                   | M11      | A drive-by download                                                            | Kept                                         | Nobody asked for the file, and it is rare.                                                                                   |
@@ -221,7 +227,7 @@ other nine concern a tool that is off by default, a file or a download nobody ch
 that cannot be undone or that outlasts the task, and the user's own machine and network. In an ordinary task (browse,
 search, fill and send forms, open new sites, download a document, save a file) one question is
 asked, the first. The six-question task of the Problem section asks once and ends with a
-handover at the checkout.
+hand-off at the checkout.
 
 Not in the inventory, and unchanged: the questions that the user's own commands raise (`:mcp on`,
 `:control on`, giving a tab with `P`, `d` in a list, reopening a conversation after a restart) and
@@ -251,7 +257,7 @@ user's own action, not an agent's.
 
   | Documented for Chrome                     | Vimma under this spec                                                                          | Why                                                                                                               |
   | ----------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-  | Never purchases or financial transactions | Refusal and handover (behaviour 5)                                                             | The same line, enforced by a rule instead of the model.                                                           |
+  | Never purchases or financial transactions | Refusal and hand-off (behaviour 5)                                                             | The same line, enforced by a rule instead of the model.                                                           |
   | Never card or identity-document data      | `vimma_fill` never sets a card field (M27); a form holding one is handed over (behaviour 6)    | Card fields are recognised; an identity document is a file field, which an agent cannot set.                      |
   | Never creates accounts                    | A sign-up with a password is finished by the user (behaviour 6); one without runs as a form    | Vimma cannot tell a sign-up without a password from another form, and in the agent container it exposes no login. |
   | Always asks for sensitive information     | Never sets a password, card or one-time-code field (M27)                                       | A refusal needs no answer.                                                                                        |
@@ -261,12 +267,33 @@ user's own action, not an agent's.
   | Always asks for granting authorisations   | A consent page with only a button runs; one that takes a password is handed over (behaviour 6) | Not recognised by a rule; in the agent container an authorisation grants only what was signed in to there.        |
   | Per-site allow, in the mode that asks     | `[mcp] ask = "sends"` keeps the site question (behaviour 14)                                   | Decision 9.                                                                                                       |
 
-- **A measurement of questions.** Eight read-only tasks were run on both in December 2026 with
-  the same model and prompt (Vimma at `main` 3a260f48 in a throwaway profile; the extension at
-  1.0.123). Vimma asked one question in each task, the grant, and nothing else under it; no
-  question was observed on Chrome's side. The tasks sent no form, downloaded nothing and reached
-  no checkout, so they did not reach the questions of rows 2 to 27. The counts in this spec for
-  such tasks are derived from the rules, not measured.
+- **Two measurements of questions.** Both ran the same model and prompt against Vimma (a lane
+  build in a throwaway profile, a script answering the questions as a user would) and against
+  the extension at 1.0.123, in December 2026, each task once.
+  - Eight read-only tasks, Vimma at `main` 3a260f48: Vimma asked one question in each, the
+    grant, and nothing else under it. No question was observed on Chrome's side.
+  - Seven everyday tasks, Vimma at `main` ed2369db: research across four sites, a demo shop up
+    to its order form, a test form with invented data, a site search with a sort and a filter,
+    a PDF, a file served as an attachment, and showing a page. Vimma asked 18 questions and
+    Chrome none. Vimma's 18 were 7 first calls (row 1), 4 new sites in the one research task
+    (row 9), 4 sends of a `GET` search form, two by Enter and two after a select and a checkbox
+    (rows 3 and 4), 2 payment questions (row 2) and 1 show (row 11). The download of the
+    attachment ran under the grant without a question.
+  - Both payment questions were on buttons that paid nothing: a shop's `Place Order`, which only
+    opens the order form, and a test form's `Submit order`. Answered no, as a user answers
+    "pay", the first left the agent at the cart and the second left the form unsent.
+  - The select and the checkbox submit their form from the page's own script, which Vimma
+    stopped four times without a question, with the result
+    `The page tried to submit a form to pypi.org; Vimma stopped it`, at a cost of about ten
+    further calls.
+  - When the first call was `vimma_plan`, the first question named the task's site and then
+    `its task, in its own words: "Add the ASUS Full HD monitor to the cart at demoblaze.com and open checkout (no purchase)"`,
+    which told the user more than the line that names a tool and an address.
+  - The agent was not told what became of a download: `vimma_open` answered only that the
+    address was opened, whether the file was saved or refused.
+  - On Chrome's side the downloads went to the user's own downloads folder, and nothing in a
+    tool result showed a guard at the checkout: the agent stopped because its prompt said so.
+  - Under this spec the seven tasks ask seven questions, one each.
 - **Vimma's own rules.** The inventory was made from M1 to M110 of
   [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md), M35 to M80 of
   [12-agents-mcp-built-in-agent.md](../security/12-agents-mcp-built-in-agent.md) and "What a grant
@@ -282,7 +309,8 @@ user's own action, not an agent's.
    the decision covers. The keys stay `a`, `y`, `n` and `x`, so that no default key changes and
    a user who knows the question line answers as before. The task's wording comes from
    `vimma_plan` when that is the first call, quoted as the agent's claim, since Vimma cannot
-   check it; `vimma-ctl mcp`'s instructions tell an agent to call it first. Rejected: a dialog
+   check it; `vimma-ctl mcp`'s instructions tell an agent to call it first, because in the
+   measurement that wording told the user the most. Rejected: a dialog
    or a panel for the start question, because the line already has the anti-clickjacking rules
    of M4 and a second surface would need them again. Rejected: making every `y` a grant,
    because answering one call at a time is how a user watches an agent they do not trust yet.
@@ -298,21 +326,22 @@ user's own action, not an agent's.
 3. **A payment is refused, not asked.** No answer lets an agent pay, in either mode and for
    every agent, Vimma's own included, because a question that can be answered yes is answered
    yes by habit, the cost of that mistake is money, and the user can press one button
-   themselves. The checks that find a payment step are those of M33 (a payment card field shown
-   in any frame, or a pay phrase on the pressed control), so a page that shows card fields lets
-   an agent read and fill other fields but not click. The agent keeps its grant and its other
+   themselves. The checks that find a payment step are those of M33, narrowed by decision 4, so a page that
+   shows card fields lets an agent read and fill other fields but not click. The agent keeps its grant and its other
    tabs, so a task that ends in a payment ends with the basket ready and the user at the last
    step. Rejected: a config key that turns the payment question back on, because the refusal is
    the one hard line that makes the rest of this spec safe to allow.
 
-4. **A pay-worded link that only loads a page runs.** A link whose text has a pay phrase and
-   whose activation is a plain load of an http or https address (no form, no script) is followed
-   under the grant, so that `Buy tickets` in a site's menu does not end a task, because a
-   refusal, unlike a question, cannot be answered and a false positive would stop the agent at
-   navigation. A button, a form's submit or a key press with a pay phrase, and any click on a
-   page that shows card fields, is refused. Open question 4 asks whether this narrowing is
-   acceptable. Rejected: dropping the phrases and keeping only card fields, because a shop with
-   a saved card pays from a button with no card field on the page.
+4. **Pay words alone are not a payment step.** A step is a payment step when the page shows a
+   payment card field in any frame, or when the pressed control has a pay phrase and the page
+   states a total (the amount M33's question quotes today). A pay phrase on a page with neither
+   runs under the grant, because a refusal, unlike a question, cannot be answered, and the
+   measurement (Research) found both of its payment questions on buttons that paid nothing: a
+   `Place Order` that only opens the order form and a test form's `Submit order`. The total keeps
+   the case that card fields miss, a shop with a saved card that pays from one button. Open
+   question 4 asks whether the total is the right second signal. Rejected: card fields only,
+   because a saved card pays with no card field on the page. Rejected: the words alone, as
+   today, because each false match would end a task at a button that leads on.
 
 5. **Forms and typed sends run under the grant.** A form with text or personal details, a fill
    that submits and a script's send of typed text run without a question in the default mode,
@@ -322,7 +351,10 @@ user's own action, not an agent's.
    another person through a site signed in to there is allowed on the same terms, because the
    user signed in to that site in the agent workspace so that agents could use it. Rejected:
    asking once per site for the first send, because it brings back a question on most tasks and
-   a habit of answering it.
+   a habit of answering it. A form that the page's own script submits right after the agent's
+   step, which the submission guard of M28 stops today, runs on the same terms, because the
+   guard exists so that a send cannot pass the form question, and in the measurement it stopped
+   a site's own sorting and filtering four times.
 
 6. **A form that holds a secret is handed over.** A send whose form holds a non-empty password,
    card or one-time-code field, or a file, is refused and handed over, because only the user
@@ -362,10 +394,10 @@ user's own action, not an agent's.
    only, as `[mcp] sites` is (M107), so no agent, page or agent-role command can change it, and
    a change holds from the next question.
    Payments are refused in both modes. Rejected: a third mode that never asks, not even at the
-   start, because the start question is what makes an agent's access the user's decision.
+   start, because the start question is what makes an agent's access the choice of the person using Vimma.
    Open question 1 asks whether the second mode earns its place.
 
-10. **A handover is a line that does not block.** `vimma_show`, a refused payment and a refused
+10. **A hand-off is a line that does not block.** `vimma_show`, a refused payment and a refused
     secret send use one mechanism (behaviour 7): a mark on the tab, a notice, a line the user
     may answer and a status bar count, because all three say "this tab is for you now" and the
     agent has nothing to wait for. The line opens under the rules of M4, and the view changes
@@ -378,7 +410,9 @@ user's own action, not an agent's.
     agent's step acted in, within 10 s of that step, runs under the grant as the agent's
     `vimma_download`, because pressing a download button is how most files are fetched, and the
     file gets the same quarantine, size cap, https rule and scan as one the agent opened by
-    address. A dangerous file still asks with `!`. The window is 10 s so that a server which
+    address. The step's result names the saved file or the reason for a refusal, because in the
+    measurement an agent whose download was saved, and one whose download was refused, were told
+    the same thing and could not report either. A dangerous file still asks with `!`. The window is 10 s so that a server which
     prepares a file has time to answer, while a download that a page starts on a timer of its
     own, or in a tab no step acted in, stays a page's own and asks.
 
@@ -391,10 +425,10 @@ user's own action, not an agent's.
     M75 (5 saves a minute, 50 a connection) stay. A file ClamAV flags is still deleted.
 
 13. **The built-in agent follows the same rules.** A task sent with `Enter` is its grant, as
-    today (M37), and the refusals, handovers and removals above hold for a conversation and for
+    today (M37), and the refusals, hand-offs and removals above hold for a conversation and for
     an agent CLI's ticket connection, because a second set of rules for one of the agents would
     be a way around the first. Its remaining questions wait without the ask timeout, as M74
-    says; a handover line never blocks its task.
+    says; a hand-off line never blocks its task.
 
 14. **No feature flag.** Deliveries 1 to 5 each change one behaviour that is complete by
     itself, and delivery 6 adds the config key and its default together, so `main` stays
@@ -442,8 +476,9 @@ data and sign-ins.
 
 **What is not covered,** and was not before: a checkout Vimma does not recognise (no card field
 shown and a button worded otherwise) runs under the grant; a page's delete button is not
-recognised as a delete; a total is the page's own claim. New with this spec: a pay-worded link
-that pays by a plain load is followed (decision 4), which Open question 4 weighs.
+recognised as a delete; a total is the page's own claim. New with this spec: a pay-worded button
+on a page that shows no card field and states no total runs (decision 4), which Open question 4
+weighs.
 
 **Rule changes** in `docs/security/12-agents-mcp.md`, each made by the delivery that changes the
 behaviour. New rules take the next free numbers at that time; they are lettered here so that
@@ -454,7 +489,7 @@ parallel work cannot collide with them.
 | M1                   | The list of what always asks becomes M13, M63, M73, the irreversible writes of M72 and M89, and a page's own download of M11. The first question's second line is required text.        |
 | M11                  | A download within 10 s of a granted step in the same tab is that agent's; any other still asks as a page's.                                                                             |
 | M13                  | The questions for a failed, partial or outdated scan become notices; the `!` questions stay.                                                                                            |
-| M19                  | Under a grant `agent-show` asks nothing and never changes the view: it raises a handover (new rule B). Without a grant it asks as M1 says.                                              |
+| M19                  | Under a grant `agent-show` asks nothing and never changes the view: it raises a hand-off (new rule B). Without a grant it asks as M1 says.                                              |
 | M28, M97             | In the mode `"start"` a consequential submission and a typed send run under a grant, but for a secret (new rule C). In `"sends"` they stand as written. The payment clause moves to A.  |
 | M33                  | Replaced by new rule A: the same detection, a refusal in place of the question.                                                                                                         |
 | M37, M74             | A conversation's grant covers what an MCP agent's does; the checkpoints that wait untimed are those that remain.                                                                        |
@@ -463,9 +498,9 @@ parallel work cannot collide with them.
 | M75, M106            | A save asks nothing under a grant; names, types, sizes, rates and the folder are unchanged.                                                                                             |
 | M94                  | A recording's start asks nothing under a grant; its counts, the `n` that holds for a site and its end are unchanged.                                                                    |
 | M95, M96, M107, M109 | In the mode `"start"` the site question and the redirect guard apply to the user's own hosts only, and a plan under a grant asks nothing. In `"sends"` they stand as written.           |
-| New A                | A payment step **must** be refused for every agent, in every mode, before anything is asked, and **must** raise a handover; no answer, grant, allowance or config key allows it.        |
-| New B                | A handover **must** be drawn by Vimma outside the page, open its line only under M4, change the view only on the user's `y`, block no agent call, and lock the tab as behaviour 7 says. |
-| New C                | A send whose form holds a non-empty password, card or one-time-code field, or a file, **must** be refused for every agent and raise a handover.                                         |
+| New A                | A payment step **must** be refused for every agent, in every mode, before anything is asked, and **must** raise a hand-off; no answer, grant, allowance or config key allows it.        |
+| New B                | A hand-off **must** be drawn by Vimma outside the page, open its line only under M4, change the view only on the user's `y`, block no agent call, and lock the tab as behaviour 7 says. |
+| New C                | A send whose form holds a non-empty password, card or one-time-code field, or a file, **must** be refused for every agent and raise a hand-off.                                         |
 | New D                | `[mcp] ask` **must** be read only from `config.toml`, take only `"start"` or `"sends"`, fall back to `"sends"` on any other value, and never be set by an agent, a page or a command.   |
 
 The change is security-sensitive throughout: each delivery updates `docs/security/` and is
@@ -478,17 +513,17 @@ Written first and seen to fail. Vitest in `packages/vimma-core/test/`:
 - `agent-prompt.test.ts`: `the first question states what a grant allows and what an agent never does`;
   `the start question quotes a plan's task as the agent's claim`;
   `the start question names the token services, three at most`;
-  `a handover line offers y and n only and names the tab`.
+  `a hand-off line offers y and n only and names the tab`.
 - `agent-gate.test.ts`: `a payment step is refused with and without a grant, and no answer allows it`;
   `property: no sequence of answers runs a payment step`;
-  `a handover blocks no call and makes, lengthens or ends no grant`;
+  `a hand-off blocks no call and makes, lengthens or ends no grant`;
   `in the mode start a form with text runs under a grant`;
   `in the mode sends a form with text asks as before`;
   `a save and a recording's start run under a grant`;
   `a read with a token named at the start asks nothing more`;
   `a token added during a grant asks once`.
-- `agent-checkpoint.test.ts`: `a pay-worded link that only loads a page is not a payment step`;
-  `a pay-worded button and any click on a card page are`;
+- `agent-checkpoint.test.ts`: `a pay phrase on a page with no card field and no total is not a payment step`;
+  `a pay phrase with a stated total, and any click on a card page, are`;
   `a form holding a non-empty password, card, one-time-code or file field is a secret send`;
   `an empty password field is not`.
 - `api-allowance.test.ts`: `a write that reads as irreversible asks under a grant; another runs`;
@@ -497,7 +532,7 @@ Written first and seen to fail. Vitest in `packages/vimma-core/test/`:
 
 Mochitests in `tests/browser/`:
 
-- `browser_vimma_mcp_handover.ts` (new): `test_a_pay_button_is_refused_and_the_tab_handed_over`;
+- `browser_vimma_mcp_handoff.ts` (new): `test_a_pay_button_is_refused_and_the_tab_handed_over`;
   `test_card_fields_refuse_a_click_and_allow_a_fill`;
   `test_the_handover_line_switches_only_on_y`;
   `test_a_handed_over_tab_refuses_the_agents_clicks_until_the_user_was_there`;
@@ -506,13 +541,16 @@ Mochitests in `tests/browser/`:
   `test_the_built_in_agent_is_refused_a_payment_too`.
 - `browser_vimma_mcp_checkpoint.ts`: `test_a_form_with_text_runs_under_a_grant_in_the_mode_start`;
   `test_a_form_with_text_asks_in_the_mode_sends`;
-  `test_a_typed_send_runs_under_a_grant_in_the_mode_start`.
+  `test_a_typed_send_runs_under_a_grant_in_the_mode_start`;
+  `test_a_select_that_submits_its_form_runs_under_a_grant_in_the_mode_start`;
+  `test_place_order_with_no_card_field_and_no_total_runs`.
 - `browser_vimma_mcp_agent_grants.ts`: `test_the_first_question_says_what_the_grant_allows`;
   `test_a_new_public_site_asks_nothing_in_the_mode_start`;
   `test_a_local_host_asks_once_in_the_mode_start`;
   `test_a_redirect_to_a_local_host_is_stopped_in_the_mode_start`;
   `test_a_redirect_to_another_site_is_stopped_in_the_mode_sends`.
 - `browser_vimma_mcp_downloads.ts`: `test_a_download_after_the_agents_click_is_the_agents`;
+  `test_the_steps_result_says_where_the_file_was_saved_or_why_it_was_refused`;
   `test_a_download_no_step_started_still_asks`;
   `test_a_failed_scan_keeps_the_file_and_says_so`;
   `test_a_dangerous_file_still_asks_with_a_bang`.
@@ -522,20 +560,20 @@ Mochitests in `tests/browser/`:
 
 E2e in `tests/e2e/`: `agent-one-question`, a scenario on fixture pages that grants at the first
 question, searches by a form, opens a second site, downloads from a button, saves a file and
-presses a pay button, and asserts one question, one handover line and the `▲` tab mark, with
-screenshots of the start question and the handover line in the Omarchy theme and a stock theme.
+presses a pay button, and asserts one question, one hand-off line and the `▲` tab mark, with
+screenshots of the start question and the hand-off line in the Omarchy theme and a stock theme.
 
 ## Docs and changelog
 
 - `docs/guide.md`: "What a grant covers" and "Checkpoints: sending a form and paying" are
-  rewritten around the start question, the handover and `[mcp] ask`; "Answering an agent",
+  rewritten around the start question, the hand-off and `[mcp] ask`; "Answering an agent",
   "Showing you a page", "What asks", "Saving to a file", "Downloads from the agent workspace",
   "An agent's plan", "Sites every task starts with" and "What Vimma protects, and what it does
   not" follow; "Features at a glance" says that an agent asks once and never pays.
 - `docs/config.md` and `defaults.toml` (generated): `[mcp] ask`.
 - `docs/security/12-agents-mcp.md` and the built-in agent's page: the rule changes above.
 - The MCP instructions (`tools/vimma-ctl/src/mcp/instructions.rs`) and the built-in agent's
-  system text (`npm run gen-agent-tools`): what asks, and what to do at a handover.
+  system text (`npm run gen-agent-tools`): what asks, and what to do at a hand-off.
 - "Since changed" notes in the implemented specs named under the status line.
 - Changelog lines, from the commits: `feat(agent): an agent asks once when its task starts`;
   `feat(agent): an agent never pays, and leaves a payment step to the user`.
@@ -544,11 +582,11 @@ screenshots of the start question and the handover line in the Omarchy theme and
 
 Each is one pull request with its tests, docs and security rules, reviewed by a fresh session.
 
-1. **The payment refusal and the handover.** New rules A and B; the tab mark, the line, the
+1. **The payment refusal and the hand-off.** New rules A and B; the tab mark, the line, the
    status bar count and the lock. Both modes. It comes first, so that no later delivery removes
    a question while a payment can still be answered yes.
 2. **Secret sends are handed over.** New rule C.
-3. **`vimma_show` as a handover** under a grant (M19).
+3. **`vimma_show` as a hand-off** under a grant (M19).
 4. **Saves, scan results and recordings without a question** (M13, M75, M94, M106).
 5. **Downloads after the agent's step** (M11).
 6. **`[mcp] ask` and the start question.** The key, the first question's second line and the
@@ -593,12 +631,13 @@ The last of these sets this spec to `implemented`.
 
    Recommendation: (a).
 
-4. **Is a pay-worded link that only loads a page followed?**
-   - (a) Yes (decision 4): only buttons, form submissions, key presses and clicks on a page
-     with card fields are refused. A menu link such as `Buy tickets` or `Tilaa uutiskirje` does
-     not stop a task; a shop that pays through a plain link is not caught.
-   - (b) No: every control with a pay phrase is refused, as today's question covers every one.
-     Safer against one-click links; the agent stops at more navigation links, and the user
-     follows them by hand.
+4. **What makes a step a payment step, now that it is refused?**
+   - (a) Card fields shown on the page, or a pay phrase on the pressed control together with a
+     total the page states (decision 4). A button such as `Place Order` on a cart that states a
+     total is handed over one step early; a pay-worded button on a page with no total runs.
+   - (b) Card fields only. No false match on words; a shop with a saved card, which pays from
+     one button, is not caught.
+   - (c) The words alone, as today. Every `Buy`, `Order` and `Place order` button is refused,
+     also where it only leads on, as the measurement found twice in seven tasks.
 
    Recommendation: (a).
