@@ -122,10 +122,33 @@ export const ACTIVATE_STOPS = Object.freeze(["in-use"]);
 /** The page dialogs `agent-activate` reports (mcp-forms F11). */
 export const DIALOG_TYPES = Object.freeze(["alert", "confirm", "prompt"]);
 /**
- * What the clicked element's frame may say changed in place (#510): the clicked element, the
- * other listed elements, the page's text, a dialog of the page.
+ * A widget's state that the step's frame may say changed in place (#2618): an item selected or
+ * made current, checked, expanded or collapsed, pressed, a value, and the focus or the active
+ * item, on the element the step went to, its widget or the focused element.
  */
-export const FRAME_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+export const STATE_CHANGES = Object.freeze([
+  "selected",
+  "checked",
+  "expanded",
+  "pressed",
+  "value",
+  "focus",
+]);
+/** The state changes whose newly selected, checked or pressed elements `on` names (#2618). */
+export const TURNED_ON = Object.freeze(["selected", "checked", "pressed"]);
+/** At most this many labels in `on` (#2618). */
+export const MAX_TURNED_ON = 5;
+/**
+ * What the clicked element's frame may say changed in place (#510): the clicked element, the
+ * other listed elements, the page's text, a dialog of the page, then a widget's state (#2618).
+ */
+export const FRAME_CHANGES = Object.freeze([
+  "element",
+  "elements",
+  "text",
+  "dialog",
+  ...STATE_CHANGES,
+]);
 /**
  * What a click that loaded no page changed in place: FRAME_CHANGES, then the tab's title and its
  * address, which only the parent compares (#1791). Words only, never the page's text.
@@ -1893,6 +1916,8 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
       "blocked",
       "stopped",
       "changed",
+      "on",
+      "focused",
       "elements",
       "dropped",
       "repeated",
@@ -1946,6 +1971,28 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
     )
   ) {
     errors.push(`result.changed must be a list of distinct ${ACTIVATE_CHANGES.join(", ")}`);
+  }
+  // #2618: Vimma's labels of the listed elements a state change turned on or focused, only with
+  // the word that says so.
+  const said = (words: readonly string[]) =>
+    Array.isArray(result.changed) && result.changed.some((c) => words.includes(c as string));
+  if (
+    "on" in result &&
+    !(
+      said(TURNED_ON) &&
+      Array.isArray(result.on) &&
+      result.on.length >= 1 &&
+      result.on.length <= MAX_TURNED_ON &&
+      new Set(result.on).size === result.on.length &&
+      result.on.every(isAgentLabel)
+    )
+  ) {
+    errors.push(
+      `result.on must be 1 to ${MAX_TURNED_ON} distinct labels of a selected, checked or pressed change`,
+    );
+  }
+  if ("focused" in result && !(said(["focus"]) && isAgentLabel(result.focused))) {
+    errors.push("result.focused must be a label of a focus change");
   }
 }
 

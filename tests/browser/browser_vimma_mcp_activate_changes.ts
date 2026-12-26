@@ -137,7 +137,12 @@ addTidyTask(async function test_activate_says_what_changed_in_place() {
     "a button that counts itself and updates the total",
   );
   Assert.deepEqual(await changedBy("Lock"), ["elements"], "a button that disables another");
-  Assert.deepEqual(await changedBy("Delivery"), ["dialog"], "a button that opens a dialog");
+  // #2618: a modal dialog takes the focus as it opens (HTMLDialogElement.showModal).
+  Assert.deepEqual(
+    await changedBy("Delivery"),
+    ["dialog", "focus"],
+    "a button that opens a dialog, which takes the focus",
+  );
   Assert.deepEqual(await changedBy("Later"), ["text"], "a total updated a moment later");
   Assert.deepEqual(await changedBy("Nothing"), [], "a style sheet is no text the page shows");
 });
@@ -201,12 +206,34 @@ addTidyTask(async function test_a_frame_cannot_name_the_title_or_the_address() {
   const target = { bc, wg, gen: 1, id: 0 } as unknown as HintTarget;
   const stub = sinon.stub(actor, "sendQuery");
   try {
+    const none = { on: [], focused: null };
     for (const word of ["title", "url"]) {
-      stub.resolves(["text", word]);
+      stub.resolves({ changed: ["text", word], ...none });
       Assert.equal(await AgentActors.agentChanges(target), null, `a frame naming ${word}`);
     }
-    stub.resolves(["dialog", "text"]);
-    Assert.deepEqual(await AgentActors.agentChanges(target), ["text", "dialog"], "its own words");
+    stub.resolves({ changed: ["dialog", "text"], ...none });
+    Assert.deepEqual(
+      await AgentActors.agentChanges(target),
+      { changed: ["text", "dialog"], ...none },
+      "its own words",
+    );
+    // #2618: indexes into its list, and only with the words that name them.
+    for (const bad of [
+      { changed: ["selected"], on: ["s"], focused: null },
+      { changed: ["selected"], on: [0, 1, 2, 3, 4, 5], focused: null },
+      { changed: ["focus"], on: [], focused: "s" },
+      { changed: ["focus"], on: [], focused: -1 },
+      ["text"],
+    ]) {
+      stub.resolves(bad);
+      Assert.equal(await AgentActors.agentChanges(target), null, JSON.stringify(bad));
+    }
+    stub.resolves({ changed: ["expanded", "focus"], on: [2], focused: 3 });
+    Assert.deepEqual(
+      await AgentActors.agentChanges(target),
+      { changed: ["expanded", "focus"], on: [], focused: 3 },
+      "no element named as turned on without a word that says so",
+    );
   } finally {
     stub.restore();
   }

@@ -506,6 +506,13 @@ support-files = [
 ["browser_vimma_mcp_activate_changes.js"]
 support-files = ["file_vimma_agent_basket.html", "head_vimma_control.js"]
 
+["browser_vimma_mcp_widget_state.js"]
+support-files = [
+  "file_vimma_agent_widget_state.html",
+  "file_vimma_agent_widget_state_secret.html",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_click_race.js"]
 support-files = [
   "file_vimma_agent_click_race.html",

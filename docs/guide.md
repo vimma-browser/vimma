@@ -4322,12 +4322,16 @@ focused. The agent gets the page after the click, whether a new page loaded, and
 page opened. When no page loaded, it is told which parts of the page changed in place (the clicked
 element, other listed elements, the page's text, a dialog drawn by the page, the tab's title, the
 page's address), or that nothing did, so that a button that updates a basket in place is not pressed
-twice. The answer comes as soon as the page has settled: a quarter of a second after its last change
-and once the requests the click started have answered, a little over a second when nothing changed,
-at most 2 seconds. A click that loads a page answers once that page's content is in, without waiting
-for its images; the result says it is still loading. It gets no page text this way: it calls
-`vimma_elements` to see what changed. Only the frame of the clicked element is compared, so a button
-inside an embedded frame that updates the page around it reads as no change.
+twice. A widget whose state alone changed counts too: an option selected, a box checked, a menu
+expanded, a toggle pressed, a slider's value, or the focus moved. The agent is told which, and the
+label of the listed element now selected or focused, so that a list box moved with the arrow keys is
+not checked option by option. The answer comes as soon as the page has settled: a quarter of a
+second after its last change and once the requests the click started have answered, a little over a
+second when nothing changed, at most 2 seconds. A click that loads a page answers once that page's
+content is in, without waiting for its images; the result says it is still loading. It gets no page
+text this way: it calls `vimma_elements` to see what changed. Only the frame of the clicked element
+is compared, so a button inside an embedded frame that updates the page around it reads as no
+change.
 
 - **A plain click, no user activation.** The page gets a plain click, never a mouse press from
   the system, and unlike your own `f` hints it does not count as your gesture. It therefore
