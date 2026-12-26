@@ -36,10 +36,13 @@ export function shardTests(
     load[least] = (load[least] ?? 0) + cost(f);
     owner.set(f, least + 1);
   }
-  // DIAGNOSTIC (draft only): the tutor files whose order is under test.
-  for (const f of ["lessons", "lessons_zdiag", "panels", "panels_zdiag"])
-    owner.set(`browser_vimma_tutor_${f}.js`, 3);
-  owner.set("browser_vimma_tutor_zdiag_alone.js", 1);
+  // DIAGNOSTIC (draft only): which earlier file breaks lesson 7 on macOS.
+  for (const f of files) owner.set(f, 0);
+  owner.set("browser_vimma_tutor_panels_zdiag.js", 2);
+  for (const f of ["logo_theme", "restart", "security_invariants", "context_menu_keys", "tutor_zdiag_alone"])
+    owner.set(`browser_vimma_${f}.js`, 3);
+  for (const f of ["agent_apis_local", "agent_picker_race", "api_record_seen", "tutor_lessons_zdiag"])
+    owner.set(`browser_vimma_${f}.js`, 1);
   return files.filter((f) => owner.get(f) === shard);
 }
 
