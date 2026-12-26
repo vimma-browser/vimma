@@ -41,9 +41,9 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   overview first, then the part it needs), opens them, scrolls, searches and follows links with
   Vimma's own keys, clicks buttons and fills forms by hint label (never a password or payment
   card field), sees a page as a screenshot, reads its errors, and shows you a page when it wants
-  you to look. Paying and sending a form with text or personal details are checkpoints, asked
-  under any grant: the question shows what the form sends, or the button, the site and the total
-  the page states. A form button you answer with `a always here` sends up to 50 more times
+  you to look. Sending a form with text or personal details is a checkpoint, asked under any
+  grant, and the question shows what the form sends. An agent never pays: at a payment step it
+  stops and the tab is left for you, with the site and the total the page states. A form button you answer with `a always here` sends up to 50 more times
   without asking, until the grant ends.
 - **An agent of its own:** `ctrl+b i` opens a chat window where you write a task and watch every
   step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one by API key, or the

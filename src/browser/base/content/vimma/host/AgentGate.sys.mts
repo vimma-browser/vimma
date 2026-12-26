@@ -511,6 +511,14 @@ export const AgentGate = {
   },
 
   /**
+   * How long a question waits for its answer (`[mcp] ask_timeout`), which a hand-off line waits
+   * too (docs/specs/agent-one-question.md behaviour 7).
+   */
+  askTimeoutMs(): number {
+    return askTimeoutMs();
+  },
+
+  /**
    * Whether `conn` is an agent connection after its hello, still open.
    */
   isConnected(conn: ConnId | null | undefined) {

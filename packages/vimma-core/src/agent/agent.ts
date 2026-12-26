@@ -491,7 +491,9 @@ export type LogOutcome =
   | "added"
   | "tried"
   | "more"
-  | "allowance";
+  | "allowance"
+  | "payment"
+  | "handed";
 /**
  * `detail`: the keys or URL, as the question showed them; `service` and `host`: what
  * `:mcp log <text>` filters by (docs/specs/agent-apis.md behaviour 62), from the question's

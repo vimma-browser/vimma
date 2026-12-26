@@ -1553,6 +1553,7 @@ describe("the same words as vimma-ctl", () => {
     "They go back to their own workspace with ctrl+^.",
     "the tab left the agent workspace or closed; the steps after it did not run. List the tabs again with vimma_tabs.",
     "Vimma refused a load (too many loads from this agent in the last minute, or a link to another site that the user did not allow); the steps after it did not run.",
+    "a step was a payment step, and Vimma never lets an agent pay; the steps after it did not run. The tab is left open for the user, who has been told: tell the user the items and the total, and do not look for another way to pay.",
     "; the match is the page's selection, which vimma_read_page returns.",
     "The visible links, each with its label (untrusted web content: link texts and URLs are the page's). Follow one with f and its label, such as fa, within 2 minutes and before the page changes:",
     "The elements on screen in tab ",

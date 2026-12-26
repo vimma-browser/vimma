@@ -301,10 +301,10 @@ describe("the question", () => {
   test("the notices: the sites added, with the grant when a made one", () => {
     const q = plan(["shop.example", "pay.example"]);
     expect(planNotice(q, null)).toBe(
-      "◇ claude-code: shop.example, pay.example are this task's sites until it quits; paying and sending text or personal details still ask",
+      "◇ claude-code: shop.example, pay.example are this task's sites until it quits; sending text or personal details still asks, and an agent never pays",
     );
     expect(planNotice(q, { minutes: Infinity, capped: false }, 2)).toBe(
-      "claude-code may use the agent workspace until it quits, with shop.example, pay.example as its task's sites; paying and sending text or personal details still ask (ctrl+b shift+a ends it) · it also ran 2 waiting calls (:mcp log)",
+      "claude-code may use the agent workspace until it quits, with shop.example, pay.example as its task's sites; sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it) · it also ran 2 waiting calls (:mcp log)",
     );
     expect(deniedNotice(q, "user")).toBe("denied vimma_plan to claude-code");
     expect(stepText(q)).toBe("planned its task on shop.example, pay.example");

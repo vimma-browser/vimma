@@ -1,0 +1,18 @@
+{
+  "description": "stopped must be one of the stops Vimma knows: a payment is \"payment\", never \"paid\"",
+  "kind": "response",
+  "command": "agent-keys",
+  "message": {
+    "type": "response",
+    "id": 3,
+    "ok": true,
+    "result": {
+      "url": "https://shop.example/basket",
+      "title": "Basket · Shop",
+      "loading": false,
+      "scroll": { "y": 0 },
+      "steps": [{ "keys": "fb", "action": "hint.follow", "ok": false }],
+      "stopped": "paid"
+    }
+  }
+}

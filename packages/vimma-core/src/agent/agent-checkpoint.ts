@@ -197,16 +197,31 @@ export function hasPayPhrase(text: unknown): boolean {
 }
 
 /**
- * Whether a step may pay (C5, C6): the tab's page holds a payment card field in any frame, or the
- * control the step acts on has a pay phrase in any of its words.
+ * Whether a step pays (C5, C6, narrowed by docs/specs/agent-one-question.md decision 4): the
+ * tab's page holds a payment card field in any frame, or the control the step acts on has a pay
+ * phrase in any of its words and the page states a total before it (C7). A payment step is
+ * refused, not asked, so pay words alone, which also name buttons that only lead on to a form,
+ * are not one; the total keeps a saved card that pays from one button.
+ * @param total  the text of the total the child found before the control, or the page's
  */
 export function isPayStep({
   cards,
   texts,
+  total,
 }: {
   cards: boolean;
   texts: readonly unknown[];
+  total?: unknown;
 }): boolean {
+  return cards || (texts.some(hasPayPhrase) && isStatedTotal(total));
+}
+
+/**
+ * Whether a step may pay, the wider test a double-click is refused by (security.md M110): a card
+ * field on the page, or pay words on the control, with or without a total. A second click is
+ * cheap to refuse, and a pay button whose total Vimma did not find would still pay twice.
+ */
+export function mayPay({ cards, texts }: { cards: boolean; texts: readonly unknown[] }): boolean {
   return cards || texts.some(hasPayPhrase);
 }
 

@@ -187,7 +187,7 @@ function changed() {
       c.transcript.notice(
         granted
           ? "granted: this conversation may use the agent workspace until this task ends; " +
-              "paying and sending text or personal details still ask"
+              "sending text or personal details still asks, and it never pays"
           : "grant ended: each step asks until you send with Enter",
       );
     }

@@ -84,6 +84,8 @@ import {
 import { downloadSavedNotice } from "../core/agent-downloads.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentHandoff } from "../host/agent-handoff.mjs";
+import { HANDED_TAB, payRefusal } from "../core/agent-handoff.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
 import type { ShotCrop } from "./AgentShot.sys.mjs";
@@ -105,16 +107,7 @@ import {
   tabUrl,
   used as usedTab,
 } from "./agent-tabs.mjs";
-import {
-  cut,
-  fieldOf,
-  firstActing,
-  jsonBytes,
-  linkOf,
-  payStep,
-  unmarked,
-  wf,
-} from "./agent-steps.mjs";
+import { cut, fieldOf, firstActing, jsonBytes, payStep, unmarked, wf } from "./agent-steps.mjs";
 import {
   LOAD_TIMEOUT_MS,
   answered,
@@ -256,6 +249,41 @@ const DEFAULT_MAX_READ = 200000;
  * grant, each at most `[mcp] open_per_minute` and `load_per_minute` a minute (vimma-mcp decision
  * 46): read at every call, so a changed config.toml holds from the next call.
  */
+/** A payment step as AgentAct.payment found it. */
+type PayFound = NonNullable<Awaited<ReturnType<typeof AgentAct.payment>>>;
+
+/**
+ * A payment step (docs/specs/agent-one-question.md behaviour 5, security.md M111): refused for
+ * every agent, with or without a grant, before anything is asked, and its tab handed to the user
+ * (behaviour 7). The refusal names the agent's own label or keys, never the page's words.
+ * @returns the error to throw
+ */
+function refusePayment(
+  conn: ConnId,
+  tool: string,
+  what: GateWhat,
+  { tab, index }: { tab: MozTabbrowserTab; index?: number },
+  pay: PayFound,
+  step: { label: string } | { keys: string },
+) {
+  AgentHandoff.hand(conn, tab, pay, index);
+  AgentGate.note(conn, tool, { ...what, pay }, "payment");
+  return new AgentError(
+    "failed",
+    payRefusal({ ...step, site: pay.site, ...(pay.top ? { top: pay.top } : {}) }),
+  );
+}
+
+/**
+ * A call that acts in a tab handed to the user is refused until the user has been there
+ * (agent-one-question behaviour 7, security.md M112): reads are not.
+ */
+function refuseHanded(conn: ConnId, tool: string, what: GateWhat, tab: MozTabbrowserTab) {
+  if (!AgentHandoff.locked(tab)) return;
+  AgentGate.note(conn, tool, what, "handed");
+  throw new AgentError("failed", HANDED_TAB);
+}
+
 export const opens = new OpenRate(() => McpHost.config?.openPerMinute ?? OPEN_RATE.max);
 export const loads = new LoadRate(() => McpHost.config?.loadPerMinute ?? LOAD_RATE.max);
 /** Each connection's `agent-keys`: at most KEYS_RATE a minute, counted when asked (D15). */
@@ -922,6 +950,8 @@ const COMMANDS = {
       throw rateDenied(rate, conn, calls);
     }
     if (elements) takeListSlot(conn, "vimma_open", what);
+    // agent-one-question behaviour 7: a load would take the page from under the user.
+    if (into) refuseHanded(conn, "vimma_open", what, into.tab);
     const site = siteOfUrl(uri.spec);
     await askAddress(conn, "agent-open", what, state, rid, site);
     if (!rate.take(conn, Date.now())) {
@@ -1117,23 +1147,16 @@ const COMMANDS = {
       throw refuse("busy", rateDenied(keyCalls, conn, "vimma_keys calls"));
     }
     if (inUse(asked.tab.linkedBrowser)) throw refuse("in-use");
-    // mcp-checkpoints C6: a key that acts (a follow, gu, gU, H, L) on a page where it may pay
-    // asks as a payment. The first such step, on the page as it is now, is asked in the call's
-    // own question, so one step never asks twice; later ones ask when they come (`askPay`).
+    refuseHanded(conn, "vimma_keys", what, asked.tab);
+    // agent-one-question behaviour 5: a key that acts (a follow, gu, gU, H, L) on a page where it
+    // pays is refused before anything is asked, and the tab is handed to the user. The first
+    // such step is judged on the page as it is now; later ones when they come (`askPay`).
     const first = firstActing(steps);
     const firstPay = first ? await payStep(asked.tab.linkedBrowser, conn, first.step) : null;
-    // The link the question named: a list made while it waits may give its label to another.
-    const firstLink =
-      first?.step.action === "hint.follow"
-        ? linkOf(asked.tab.linkedBrowser, conn, first.step)
-        : null;
-    const pageAsked = docOf(asked.tab.linkedBrowser);
-    // A key step shows the call's keys, not only its own, so the yes covers nothing unseen.
     if (firstPay) {
-      Object.assign(what, { pay: firstPay.keys ? { ...firstPay, keys: what.keys } : firstPay });
-      Object.assign(what, await pageFacts(conn, asked.tab));
+      throw refusePayment(conn, "vimma_keys", what, asked, firstPay, { keys: what.keys });
     }
-    const outcome = await ask(conn, "agent-keys", what, state, rid, { always: !!firstPay });
+    const outcome = await ask(conn, "agent-keys", what, state, rid);
     let found;
     try {
       found = stillAsAsked(agent, id, what.url, conn);
@@ -1189,30 +1212,15 @@ const COMMANDS = {
             );
           }
         },
-        // mcp-checkpoints C1, C6: a step that may pay asks under any grant, y or n only.
-        askPay: async (step, index, found, until) => {
-          const browser = tab.linkedBrowser;
-          const already =
-            firstPay &&
-            first?.index === index &&
-            docOf(browser) === pageAsked &&
-            (step.action !== "hint.follow" || found?.target === firstLink?.target);
-          if (already) return null;
-          const pay = await payStep(browser, conn, step, found);
+        // agent-one-question behaviour 5: a later step that pays is refused and the tab handed
+        // to the user; the steps after it do not run.
+        askPay: async (step, _index, found) => {
+          const pay = await payStep(tab.linkedBrowser, conn, step, found);
           if (!pay) return null;
-          const at = {
-            ...describeTab(tab),
-            index: what.index,
+          refusePayment(conn, "vimma_keys", what, { tab, index: what.index }, pay, {
             keys: step.keys,
-            pay,
-            ...(await pageFacts(conn, tab)),
-          };
-          try {
-            await ask(conn, "agent-keys", at, state, rid, { until, always: true });
-            return null;
-          } catch (e) {
-            return (e as AgentError).reason ?? "user";
-          }
+          });
+          return "payment";
         },
         canLoad: () => loads.can(conn, Date.now()),
         stillAgent: () =>
@@ -1819,6 +1827,7 @@ const COMMANDS = {
     }
     if (elements) takeListSlot(conn, "vimma_activate", base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
+    refuseHanded(conn, "vimma_activate", base, asked.tab);
     const found = AgentDrive.element(conn, browser, label);
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
@@ -1847,8 +1856,10 @@ const COMMANDS = {
       }
       submit = { ...element.submit, action: wf(element.submit.action), host: wf(host) };
     }
-    // mcp-checkpoints C6: a click that may pay; Behaviour 4: what a submission sends.
+    // agent-one-question behaviour 5: a click that pays is refused, and the tab handed to the
+    // user, before anything is asked.
     const pay = await AgentAct.payment(browser, { target: found.target, text: element.text });
+    if (pay) throw refusePayment(conn, "vimma_activate", base, asked, pay, { label });
     // Y5: a button, or a link that leads to no other document (`javascript:`, or this page with
     // another fragment), as a page's script sends from; not an option, tab or other clickable.
     const scriptLink =
@@ -1930,7 +1941,7 @@ const COMMANDS = {
         !(href.includes("#") && href.replace(/#.*$/s, "") === own.replace(/#.*$/s, ""));
       const no = doubleRefusal(label, {
         submit: !!element.submit,
-        pay: !!pay,
+        pay: !!pay || (await AgentAct.mayPay(browser, found.target, element.text ?? "")),
         leaves,
         typed: !!typed,
       });
@@ -2089,6 +2100,7 @@ const COMMANDS = {
     }
     if (elements) takeListSlot(conn, tool, base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
+    refuseHanded(conn, tool, base, asked.tab);
     const found = AgentDrive.element(conn, browser, label);
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
@@ -2117,10 +2129,12 @@ const COMMANDS = {
       }
       submit = { ...element.submit, action: wf(element.submit.action), host: wf(host) };
     }
-    // mcp-checkpoints C6: any key on a page that may pay asks as a payment, since the page's
-    // script decides what a key does there; Behaviour 4: what Enter's submission sends.
+    // agent-one-question behaviour 5: any key on a page that pays is refused, since the page's
+    // script decides what a key does there; mcp-checkpoints Behaviour 4: what Enter's submission
+    // sends.
     const by = submit ? "form" : "click";
     const pay = await AgentAct.payment(browser, { target: found.target, by, text: element.text });
+    if (pay) throw refusePayment(conn, tool, base, asked, pay, { label });
     let elsewhere: ReturnType<typeof AgentAct.typedElsewhere> | null = null;
     const others = () => (elsewhere ??= AgentAct.typedElsewhere(browser, found.target));
     const sent = submit
@@ -2464,6 +2478,7 @@ const COMMANDS = {
     }
     if (elements) takeListSlot(conn, "vimma_fill", base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
+    refuseHanded(conn, "vimma_fill", base, asked.tab);
     const steps: {
       label: string;
       target: HintTarget;
@@ -2579,11 +2594,16 @@ const COMMANDS = {
       name: wf(s.name),
       value: typeof s.value === "string" ? wf(s.value) : s.value,
     }));
-    // mcp-checkpoints C6: a fill that submits through a control that may pay; Behaviour 4: what
+    // agent-one-question behaviour 5: a fill that submits through a control that pays is refused
+    // before any field is set, and the tab handed to the user; mcp-checkpoints Behaviour 4: what
     // else the form sends besides the fields this call fills.
     const pay = submitting
       ? await AgentAct.payment(browser, { target: submitting.target, by: submitting.by })
       : null;
+    if (pay) {
+      const label = typeof submitArg === "string" ? submitArg : (fields[0]?.label ?? "");
+      throw refusePayment(conn, "vimma_fill", base, asked, pay, { label });
+    }
     const sent = submitting
       ? withOtherFrames(
           await AgentAct.sent(
@@ -2744,6 +2764,8 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
+    // agent-one-question behaviour 7: the tab is the user's to finish.
+    refuseHanded(conn, "vimma_close_tab", what, asked.tab);
     await ask(conn, "agent-close", what, state, rid);
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
     win.gBrowser.removeTab(tab, { closeWindowWithLastTab: false, skipPermitUnload: true });

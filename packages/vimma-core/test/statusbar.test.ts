@@ -1819,6 +1819,28 @@ describe("truncateUrl and the agent and hover segments: exact edges", () => {
     expect(waiting).toMatchObject({ text: "◇ agent 1?", fg: "--vimma-text-cyan" });
     expect(waiting).not.toHaveProperty("label");
   });
+
+  // docs/specs/agent-one-question.md behaviour 7: tabs handed to the user are counted until
+  // visited, in the warning colour, after a question waiting and before anything else.
+  test("tabs handed to the user: ▲ agent 1 for you, in the warning colour", () => {
+    const agent = (more: object) =>
+      statusSegments({
+        mode: "normal",
+        agent: { waiting: 0, minutes: 9, ran: true, ...more },
+      }).find((s) => s.id === "agent");
+    expect(agent({ handoffs: "▲ agent 1 for you" })).toMatchObject({
+      text: "▲ agent 1 for you",
+      fg: "--vimma-text-yellow",
+      dot: false,
+    });
+    expect(
+      agent({ handoffs: "▲ agent 2 for you", allowance: "▲ github 7 more writes" })?.text,
+    ).toBe("▲ agent 2 for you");
+    expect(agent({ handoffs: "▲ agent 1 for you", waiting: 1 })).toMatchObject({
+      text: "◇ agent 1?",
+    });
+    expect(agent({ handoffs: null })?.text).toBe("◇ agent ·");
+  });
 });
 
 describe("fitStatus: segments at their limits", () => {

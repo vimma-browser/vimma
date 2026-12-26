@@ -131,6 +131,8 @@ export type StatusInput = {
     ran: boolean;
     builtin?: string | null;
     allowance?: string | null;
+    /** tabs handed to the user and not yet visited (docs/specs/agent-one-question.md behaviour 7) */
+    handoffs?: string | null;
   } | null;
   /**
    * the agent that acts in the selected tab, or did in the last 3 s (agent-marks.ts actingName,
@@ -766,12 +768,15 @@ export function statusSegments(input: StatusInput): Segment[] {
     // The built-in agent's running tasks say their own progress (builtin-agent Behaviour 35).
     // agent-apis behaviour 42: writes that run without a question are said while they may, before
     // a task's progress, so that the user who stopped reading questions still sees them.
-    const allowance = !agent.waiting && agent.allowance ? agent.allowance : null;
-    const ran = agent.ran && !agent.waiting && !agent.builtin && !allowance;
+    // agent-one-question behaviour 7: a tab handed to the user waits for them, after a question.
+    const handoffs = !agent.waiting && agent.handoffs ? agent.handoffs : null;
+    const allowance = !agent.waiting && !handoffs && agent.allowance ? agent.allowance : null;
+    const warn = handoffs ?? allowance;
+    const ran = agent.ran && !agent.waiting && !agent.builtin && !warn;
     const text = agent.waiting
       ? `${word} ${agent.waiting}?`
-      : allowance
-        ? allowance
+      : warn
+        ? warn
         : agent.builtin
           ? agent.builtin
           : ran
@@ -786,7 +791,7 @@ export function statusSegments(input: StatusInput): Segment[] {
         // The warning colour of a write's question, whose `▲` it repeats (mcp-checkpoints C3).
         fg: ran
           ? "--vimma-mode-normal-fg"
-          : allowance
+          : warn
             ? "--vimma-text-yellow"
             : "--vimma-text-cyan",
         ...(allowance ? { label: `agent writes allowed: ${allowance.replace(/^▲ /, "")}` } : {}),

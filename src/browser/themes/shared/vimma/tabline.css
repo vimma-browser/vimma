@@ -85,6 +85,12 @@
   color: var(--vimma-text-cyan);
 }
 
+/* A tab an agent handed to the user (docs/specs/agent-one-question.md behaviour 7): the warning
+   colour of the status bar's count, whose glyph it repeats. */
+.vimma-tabline-handed {
+  color: var(--vimma-text-yellow);
+}
+
 .vimma-tabline-more {
   flex: none;
   color: var(--vimma-fg-dim);

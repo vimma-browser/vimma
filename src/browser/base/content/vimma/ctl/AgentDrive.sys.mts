@@ -66,7 +66,7 @@ type KeysResult = {
   loading: boolean;
   scroll: { y: number };
   steps: StepResult[];
-  stopped?: "changed" | "in-use" | "timeout" | "denied";
+  stopped?: "changed" | "in-use" | "timeout" | "denied" | "payment";
   find?: FindResult;
   links?: string;
   dropped?: number;
@@ -98,11 +98,10 @@ type DriveContext = {
   /** a follow loaded `url`: into `:mcp log`, and a grant's notice names its host (D14, M23) */
   followed: (url: string, keys: string) => void;
   /**
-   * a step that acts (a follow, `gu`, `gU`, `H`, `L`) on a page where it may pay asks as a
-   * payment, under any grant (docs/specs/mcp-checkpoints.md C1, C6), withdrawn at `until` when
-   * there is one (a conversation's waits until answered, docs/specs/agent-chat-v2.md V1); null
-   * when it may run (no payment, or the user's yes), else the denial's reason. `found`: a
-   * follow's link and whether it is from a `vimma_elements` list
+   * a step that acts (a follow, `gu`, `gU`, `H`, `L`) on a page where it pays is refused and its
+   * tab handed to the user (docs/specs/agent-one-question.md behaviour 5): null when it may run,
+   * else `payment`, or another reason a checker of the step gives. `found`: a follow's link and
+   * whether it is from a `vimma_elements` list
    */
   askPay: (
     step: AgentStep,
@@ -149,6 +148,8 @@ const NOT_PAID = {
   ignored: "the user muted this agent in Vimma until it reconnects; nothing was loaded",
   busy: "too many agent requests wait in Vimma; nothing was loaded",
   cancelled: "the payment question was withdrawn; nothing was loaded",
+  // docs/specs/agent-one-question.md behaviour 5: refused, and the tab handed to the user.
+  payment: "a payment step: Vimma never lets an agent pay; nothing was loaded",
 } as Record<string, string>;
 
 /**
@@ -501,7 +502,12 @@ export const AgentDrive = {
       } else {
         const note = NOT_PAID[refused] ?? `Vimma did not load (${refused})`;
         Object.assign(result, { ok: false, note });
-        stopped = refused === "cancelled" && Date.now() >= deadline ? "timeout" : "denied";
+        stopped =
+          refused === "payment"
+            ? "payment"
+            : refused === "cancelled" && Date.now() >= deadline
+              ? "timeout"
+              : "denied";
       }
       done.push(result);
       return true;

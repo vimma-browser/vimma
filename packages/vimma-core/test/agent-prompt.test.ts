@@ -288,8 +288,8 @@ describe("the keys (decisions 13 and 20)", () => {
 describe("notices and notifications (decisions 15, 16 and 23)", () => {
   test("a grant names the waiting calls it let run, which the user did not see asked", () => {
     expect(grantNotice(read, { minutes: 15, capped: false }, 2)).toBe(
-      "example-agent may use the agent workspace for 15 min; paying and sending text or personal " +
-        "details still ask (ctrl+b shift+a ends it) · it also ran 2 waiting calls (:mcp log)",
+      "example-agent may use the agent workspace for 15 min; sending text or personal details " +
+        "still asks, and an agent never pays (ctrl+b shift+a ends it) · it also ran 2 waiting calls (:mcp log)",
     );
     expect(grantNotice(read, { minutes: 15, capped: false }, 1)).toMatch(
       / · it also ran 1 waiting call \(:mcp log\)$/,
@@ -298,19 +298,19 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
 
   test("a grant names its scope, its length, the cap, and the key that ends it", () => {
     expect(grantNotice(read, { minutes: 15, capped: false })).toBe(
-      "example-agent may use the agent workspace for 15 min; paying and sending text or personal " +
-        "details still ask (ctrl+b shift+a ends it)",
+      "example-agent may use the agent workspace for 15 min; sending text or personal details " +
+        "still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
     expect(grantNotice(read, { minutes: 480, capped: true })).toBe(
       "example-agent may use the agent workspace for 480 min, the most [mcp] grant_max_minutes " +
-        "allows; paying and sending text or personal details still ask (ctrl+b shift+a ends it)",
+        "allows; sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
   });
 
   test("a grant for the whole connection says it lasts until the agent quits", () => {
     expect(grantNotice(read, { minutes: Infinity, capped: false })).toBe(
-      "example-agent may use the agent workspace until it quits; paying and sending text or " +
-        "personal details still ask (ctrl+b shift+a ends it)",
+      "example-agent may use the agent workspace until it quits; sending text or " +
+        "personal details still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
   });
 
@@ -490,7 +490,7 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     );
     expect(grantNotice(withToken, { minutes: Infinity, capped: false })).toBe(
       "claude-code may use the agent workspace until it quits and read github with your token; " +
-        "paying and sending text or personal details still ask (ctrl+b shift+a ends it)",
+        "sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
     const find = {
       tool: "vimma_api_find",

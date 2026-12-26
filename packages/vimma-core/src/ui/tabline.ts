@@ -11,6 +11,7 @@ import { textWidth } from "../text/textwidth.ts";
 import { truncate } from "./statusbar.ts";
 import { temporaryMarker } from "../workspaces/tempcontainers.ts";
 import { AGENT_GLYPH } from "../agent/agent.ts";
+import { CHECKPOINT_GLYPH } from "../agent/agent-prompt.ts";
 
 import type { Chord } from "../keys/keys.ts";
 import type { Mode } from "../keys/modes.ts";
@@ -22,7 +23,9 @@ import type { TabLineSetting } from "../config/defaults.ts";
  * (docs/specs/tab-sleep.md, behaviour 14). `temporary`: its temporary container's number, drawn
  * `tmp1` before the name (docs/specs/temporary-containers.md decision 16); only on such a tab.
  * `agent`: an agent acts in the tab, or did in the last 3 s, drawn `◇` before the name
- * (docs/specs/agent-browser-parity.md behaviour 13); only on such a tab.
+ * (docs/specs/agent-browser-parity.md behaviour 13); only on such a tab. `handed`: an agent
+ * handed the tab to the user, who has not selected it since, drawn `▲` in place of `◇`
+ * (docs/specs/agent-one-question.md behaviour 7).
  */
 export type TabLineEntry = {
   readonly tabId: string;
@@ -34,6 +37,7 @@ export type TabLineEntry = {
   readonly asleep: boolean;
   readonly temporary?: number;
   readonly agent?: true;
+  readonly handed?: true;
 };
 /**
  * One drawn entry: `name` cut to fit ("" for none); while gb's labels show, `label` the whole
@@ -82,6 +86,7 @@ type FixedParts = {
   rest?: string;
   temporary?: number;
   agent?: true;
+  handed?: true;
 };
 /** The side panel's rows, as far as the line reads them. */
 type PanelRows = readonly {
@@ -121,12 +126,14 @@ export function nextTabLineSetting(drawn: boolean): TabLineSetting {
 /**
  * The line's entries from the side panel's rows (core sidepanel.ts openPanel), so the numbers,
  * names and tabs are the panel's (decision 7). `panes` is the shown split's tabs; `agents`, the
- * tabs an agent acts in (agent-browser-parity behaviour 13).
+ * tabs an agent acts in (agent-browser-parity behaviour 13); `handed`, the tabs handed to the
+ * user (agent-one-question behaviour 7), whose mark replaces the agent's.
  */
 export function tabLineEntries(
   rows: PanelRows,
   panes: readonly string[],
   agents: ReadonlySet<string> = new Set(),
+  handed: ReadonlySet<string> = new Set(),
 ): TabLineEntry[] {
   const inPane = new Set(panes);
   return rows.map((r) =>
@@ -139,7 +146,11 @@ export function tabLineEntries(
       pane: inPane.has(r.tabId),
       asleep: !!r.asleep,
       ...(r.temporary ? { temporary: r.temporary } : {}),
-      ...(agents.has(r.tabId) ? { agent: true as const } : {}),
+      ...(handed.has(r.tabId)
+        ? { handed: true as const }
+        : agents.has(r.tabId)
+          ? { agent: true as const }
+          : {}),
     }),
   );
 }
@@ -175,6 +186,7 @@ function fixedWidth(item: FixedParts) {
     (item.pane ? 1 : 0) +
     (item.temporary ? temporaryMarker(item.temporary).length + 1 : 0) +
     (item.agent ? columns(AGENT_GLYPH) + 1 : 0) +
+    (item.handed ? columns(CHECKPOINT_GLYPH) + 1 : 0) +
     (item.playing ? 2 : 0)
   );
 }
