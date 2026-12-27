@@ -72,7 +72,7 @@ export interface HintTarget {
    * an agent's `vimma_elements` only: the element's form; `key` tells forms of different frames
    * apart
    */
-  form?: { key: string; method: string; action: string };
+  form?: { key: string; method: string; action: string; fixed?: true };
   /**
    * an agent's `vimma_elements` asked with a `query` only: a match wholly above or below its
    * frame's viewport (docs/specs/agent-browser-parity.md P14); `rect` is its box, not clipped

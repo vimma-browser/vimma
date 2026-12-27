@@ -671,4 +671,26 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--provider", "magic"])).toThrow(/provider/);
     expect(() => parseArgs(["--provider", "openai"])).toThrow(/--model/);
   });
+
+  // docs/specs/agent-site-notes.md, delivery 1's measurement: a run whose first call opens the
+  // shop answers that call's new-site question y, as the task's text naming the shop would.
+  it("presses `first` for the first call it answers, then its key", async () => {
+    let now = 0;
+    const pressed: string[] = [];
+    const a = answerer({
+      sendKeys: async (k) => void pressed.push(k),
+      first: "y",
+      clock: () => now,
+    });
+    let finish: (v: any) => void = () => {};
+    const run = a.wrap(() => new Promise((r) => (finish = r)));
+    const call = run("vimma_open", {}, { signal: new AbortController().signal });
+    now = 1600;
+    await a.tick();
+    now = 2700;
+    await a.tick();
+    finish(text("ok"));
+    await call;
+    expect(pressed).toEqual(["y", "n"]);
+  });
 });

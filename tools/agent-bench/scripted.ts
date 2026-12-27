@@ -145,6 +145,10 @@ export function findLabel(text: string, match: ButtonMatch, messages: any[] = []
   return null;
 }
 
+/** A site note's search address in a result (docs/specs/agent-site-notes.md behaviour 12). */
+const NOTED_SEARCH =
+  /- Its search results open by address, with the search words in place of \{words\}:\n<untrusted-web-content>\n(\S+)\n<\/untrusted-web-content>/;
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
@@ -163,7 +167,12 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * load replaces its page. `path: "product"` is the earlier floor, kept as first measured for
  * comparison: each product's page by its URL in a new tab, `vimma_elements`, then its basket
  * button; a load into a tab returns before the page it replaces is gone, so a list right after
- * it could be the earlier product's page.
+ * it could be the earlier product's page. `path: "explore"` is the search path for a shopper
+ * that does not know the shop's search address (docs/specs/agent-site-notes.md, delivery 1's
+ * measurement): it opens the front page with its overview (`read`), as an agent that first reads
+ * where it is, then lists its elements to find the search form's address and field name, which
+ * the overview does not give, unless the open's result carries Vimma's note of the site's search
+ * address, which it then uses; every search after that is the search path's.
  */
 export function shopper({
   base,
@@ -173,7 +182,7 @@ export function shopper({
 }: {
   base: string;
   list: ShoppingList;
-  path?: "search" | "product" | "parallel";
+  path?: "search" | "product" | "parallel" | "explore";
   catalog?: Catalog;
 }): Script {
   const search = path !== "product";
@@ -205,7 +214,9 @@ export function shopper({
     { url: `${base}checkout`, button: /place order/i, name: '"Place order"', times: 1 },
   ];
   let at = 0;
-  let sub: "open" | "opened" | "listed" | "clicking" = "open";
+  let sub: "open" | "opened" | "listed" | "clicking" | "front" | "read" = "open";
+  /** Whether the search address is known: only the explore path starts without it. */
+  let learnt = path !== "explore";
   let tab = "";
   /** The search paths' one tab, opened by the first search. */
   let home = "";
@@ -232,6 +243,29 @@ export function shopper({
       };
     }
     const result = lastToolText(messages);
+    if (!learnt) {
+      if (sub === "open") {
+        sub = "front";
+        return call("vimma_open", { url: base, read: true });
+      }
+      if (sub === "front") {
+        const m = /^Opened .* in tab (\d+)\b/m.exec(result);
+        if (!m) return { text: `I could not open ${base}.` };
+        home = m[1] ?? "";
+        const noted = NOTED_SEARCH.exec(result);
+        if (!noted) {
+          sub = "read";
+          return call("vimma_elements", { tab: home });
+        }
+        if (noted[1] !== `${base}search?q={words}`) {
+          return { text: `Vimma's note names another search address: ${noted[1]}` };
+        }
+      } else if (sub === "read" && !result.includes(`"method":"get","action":"${base}search"`)) {
+        return { text: "The front page lists no search form." };
+      }
+      learnt = true;
+      sub = "open";
+    }
     if (sub === "open") {
       sub = "opened";
       return { calls: [open(page)] };

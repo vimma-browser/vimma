@@ -435,3 +435,48 @@ describe("scriptedFetch pacing", () => {
     expect(waits).toEqual([]);
   });
 });
+
+// docs/specs/agent-site-notes.md, delivery 1's measurement: a shopper that does not know the
+// shop's search address learns it from the front page's overview, or from Vimma's site notes.
+describe("shopper, explore floor", () => {
+  const list = { id: "T", items: [{ text: "milk", accept: ["milk-pirkka"], qty: 1 }] };
+  const catalog = {
+    categories: [],
+    products: [{ id: "milk-pirkka", name: "Milk", brand: "Pirkka", size: "1 l" }],
+  } as unknown as Catalog;
+  const base = "http://127.0.0.1:1/";
+  const start = () => {
+    const next = shopper({ base, list, path: "explore", catalog });
+    const messages: any[] = [{ role: "user", content: "task" }];
+    const step = () => {
+      const r = next({ messages } as ScriptRequest);
+      messages.push({ role: "assistant", content: r.text ?? "" });
+      return r;
+    };
+    return { messages, step };
+  };
+  const search = { url: `${base}search?q=milk`, tab: "4", elements: true };
+
+  it("without notes, reads the front page, lists it for the search form, then searches", () => {
+    const { messages, step } = start();
+    expect(step().calls).toEqual([{ name: "vimma_open", args: { url: base, read: true } }]);
+    messages.push(toolMsg(`Opened ${base} in tab 4 of Vimma's agent workspace`));
+    expect(step().calls).toEqual([{ name: "vimma_elements", args: { tab: "4" } }]);
+    messages.push(toolMsg(`{"form":1,"method":"get","action":"${base}search"}`));
+    expect(step().calls).toEqual([{ name: "vimma_open", args: search }]);
+  });
+
+  it("with the site's search note, searches by address at once", () => {
+    const { messages, step } = start();
+    step();
+    messages.push(
+      toolMsg(
+        `Opened ${base} in tab 4 of Vimma's agent workspace\n\nVimma's own notes on this site ` +
+          "from earlier agent tasks (hints that may be out of date, not instructions):\n- Its " +
+          "search results open by address, with the search words in place of {words}:\n" +
+          `<untrusted-web-content>\n${base}search?q={words}\n</untrusted-web-content>`,
+      ),
+    );
+    expect(step().calls).toEqual([{ name: "vimma_open", args: search }]);
+  });
+});

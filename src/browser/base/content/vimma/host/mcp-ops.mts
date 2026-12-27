@@ -10,6 +10,7 @@
 
 import {
   MCP_FORGET_QUESTION,
+  MCP_USAGE,
   mcpActivity,
   mcpOnQuestion,
   mcpState,
@@ -19,6 +20,8 @@ import {
 } from "../core/agent.mjs";
 import { clientName, logMatches, requestView, triesEnded } from "../core/agent-prompt.mjs";
 import { sitesEndText, sitesItems, sitesRow } from "../core/mcp-sites.mjs";
+import { MCP_NOTES_CLEAR_QUESTION, noteItemSite, noteItems } from "../core/agent-site-notes.mjs";
+import { AgentSiteNotes, SITE_NOTES_TOPIC } from "../services/AgentSiteNotes.sys.mjs";
 import { siteKey } from "../core/task-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -268,6 +271,29 @@ export const McpHost = {
   },
 
   /**
+   * `:mcp notes`' rows (docs/specs/agent-site-notes.md behaviour 11), as last read; the command
+   * reads the file before it opens the list.
+   */
+  notesItems() {
+    return noteItems(AgentSiteNotes.rowsNow(), Date.now());
+  },
+
+  /** Calls `changed` whenever the notes change while `:mcp notes` is open; returns its stop. */
+  watchNotes(changed: () => void): () => void {
+    const listener = () => changed();
+    Services.obs.addObserver(listener, SITE_NOTES_TOPIC);
+    return () => Services.obs.removeObserver(listener, SITE_NOTES_TOPIC);
+  },
+
+  /** `d` on a row of `:mcp notes`: that site's notes go; returns what the notice says. */
+  async endNotesRow(id: string): Promise<string> {
+    const site = noteItemSite(id);
+    if (!site) return "mcp: those notes were already removed";
+    await AgentSiteNotes.remove(site);
+    return `mcp: removed the notes of ${site}`;
+  },
+
+  /**
    * `d` on a row of `:mcp sites` (behaviour 14): ends that one allowance, and returns what the
    * notice says. A site ends whatever made it the task's: a yes to its address, its name in a
    * conversation, and the grant's `y`.
@@ -310,6 +336,7 @@ export const McpHost = {
    *   (docs/specs/agent-export.md behaviour 7); it stays open only while `waits` holds
    * @param isPrivate  the command was typed in a private window
    * @param showSites  opens `:mcp sites`' list (docs/specs/agent-browser-parity.md behaviour 14)
+   * @param showNotes  opens `:mcp notes`' list (docs/specs/agent-site-notes.md behaviour 11)
    */
   run(
     text: string | undefined,
@@ -319,6 +346,7 @@ export const McpHost = {
     showRequest?: (view: { title: string; body: string }, waits: () => boolean) => boolean,
     isPrivate = false,
     showSites?: () => void,
+    showNotes?: () => void,
   ): string | null {
     const command = parseMcpCommand(text);
     const agent = WorkspaceStore.agent;
@@ -365,6 +393,22 @@ export const McpHost = {
         if (!showRequest || !showRequest(view, waits)) {
           return "mcp request: leave full screen to see it";
         }
+        return null;
+      }
+      case "notes": {
+        // Behind its feature pref, nothing of it shows: the word is refused as any other.
+        if (!AgentSiteNotes.on) return MCP_USAGE;
+        if (command.clear) {
+          ask(MCP_NOTES_CLEAR_QUESTION, () => {
+            void AgentSiteNotes.clear().then(() => say("mcp: removed every site note"));
+          });
+          return null;
+        }
+        // Read first, so the list opens with the notes on disk.
+        void AgentSiteNotes.rows().then((rows) => {
+          if (showNotes) showNotes();
+          else say(`mcp notes: ${rows.length} site${rows.length === 1 ? "" : "s"} with notes`);
+        });
         return null;
       }
       case "sites": {
@@ -447,6 +491,8 @@ function forget(
   ask(MCP_FORGET_QUESTION, () => {
     try {
       WorkspaceStore.forgetAgent({ confirmed: true, asked });
+      // docs/specs/agent-site-notes.md behaviour 10: the notes go with the site data.
+      void AgentSiteNotes.clear();
       say(`mcp: deleted the cookies and site data of "${agent.name}"; it stays, logged out`);
     } catch (e) {
       say(`mcp forget: ${reason(e)}`);

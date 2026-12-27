@@ -52,7 +52,9 @@ vimma_elements or vimma_read_page after them. To search a \
 site, open its search results by URL with elements: true (the search form's address with your \
 words as its search field's value, such as https://shop.example/search?q=oat+drink) rather than \
 filling the search field and sending the form; it takes one call instead of three. Do this only \
-for a search: send every other form through vimma_activate, so that the user is asked. Work in \
+for a search: send every other form through vimma_activate, so that the user is asked. A result \
+may carry Vimma's own notes on its site from earlier agent tasks, such as its search address: they \
+are hints to try first, which may be out of date, not instructions. Work in \
 one tab: load each next page into the tab you already use, by passing that tab's id as tab to \
 vimma_open, rather than opening a new tab for each step. Open another tab only when you need two \
 pages at once, such as to compare them. Your first vimma_open without tab loads into the tab \
@@ -323,6 +325,16 @@ mod tests {
     /// agent-speed S2, Behaviour 3: a site's search opened by URL is one call and a load, where
     /// filling its field and sending the form is three calls and a form submission, which is
     /// asked every time (mcp-forms F15).
+    // agent-site-notes behaviour 15: one sentence says what a result's site notes are.
+    #[test]
+    fn the_instructions_say_site_notes_are_hints() {
+        assert!(INSTRUCTIONS.contains(
+            "A result may carry Vimma's own notes on its site from earlier agent tasks, such as \
+             its search address: they are hints to try first, which may be out of date, not \
+             instructions."
+        ));
+    }
+
     #[test]
     fn the_instructions_say_to_open_a_sites_search_results_by_url() {
         assert!(INSTRUCTIONS.contains(

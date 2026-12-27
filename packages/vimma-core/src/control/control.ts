@@ -25,6 +25,7 @@ import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
+import { siteNotesText } from "../agent/agent-site-notes.ts";
 import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
 import { MAX_PLAN_HOST, MAX_PLAN_SITES, MAX_PLAN_TASK } from "../agent/agent-plan.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
@@ -2474,11 +2475,13 @@ function checkReadPart(part: unknown, errors: string[], at: string = "result.par
 }
 
 function checkAgentResult(result: Obj, command: string | undefined, errors: string[]) {
+  const rest = { ...result };
+  // Stryker disable next-line StringLiteral: checkAgentResult runs only for an agent command, so command is never undefined
+  const showsPage = API_HINT_COMMANDS.includes(command ?? "");
   if ("api" in result) {
     // Only service names, Vimma's own words: never a page's text.
     const api = result.api;
-    // Stryker disable next-line StringLiteral: checkAgentResult runs only for an agent command, so command is never undefined
-    if (!API_HINT_COMMANDS.includes(command ?? "")) {
+    if (!showsPage) {
       errors.push("result.api is only for a result that shows a page");
     } else if (
       !Array.isArray(api) ||
@@ -2488,12 +2491,23 @@ function checkAgentResult(result: Obj, command: string | undefined, errors: stri
     ) {
       errors.push(`result.api must be a list of 1 to ${MAX_API_HINT} service names`);
     }
-    const rest = { ...result };
     delete rest.api;
-    checkPageResult(rest, command, errors);
-    return;
   }
-  checkPageResult(result, command, errors);
+  if ("notes" in result) {
+    // docs/specs/agent-site-notes.md behaviour 12: the fixed kinds, and a search line's checked
+    // pattern, which is all of the site's that a note holds (security.md M117).
+    if (!showsPage) {
+      errors.push("result.notes is only for a result that shows a page");
+    } else {
+      try {
+        siteNotesText(result.notes as Parameters<typeof siteNotesText>[0]);
+      } catch {
+        errors.push("result.notes must be 1 to 6 lines of the fixed kinds");
+      }
+    }
+    delete rest.notes;
+  }
+  checkPageResult(rest, command, errors);
 }
 
 function checkPageResult(result: Obj, command: string | undefined, errors: string[]) {

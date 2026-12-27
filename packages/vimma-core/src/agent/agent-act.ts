@@ -721,6 +721,19 @@ function secretOf(name: unknown): string | undefined {
   return String(name).startsWith("cc-") ? "card" : "password";
 }
 
+/**
+ * The secret a field holds, which a fill never sets (F6; security.md M27): its child's word,
+ * else its autocomplete name, its type, or a rich text editor's name; undefined for none.
+ */
+export function fillSecret(t: FillTarget): string | undefined {
+  return (
+    t.secret ??
+    secretOf(t.autocomplete) ??
+    (t.type === "password" ? "password" : undefined) ??
+    (t.field === "editable" ? editorSecretOf(t.caption) : undefined)
+  );
+}
+
 /** @param s  an agent's value, shown in a refusal on one line */
 const shownValue = (s: unknown) => cutTo(String(s).replace(/\s+/g, " "), AGENT_ELEMENTS.text);
 
@@ -732,11 +745,7 @@ const shownValue = (s: unknown) => cutTo(String(s).replace(/\s+/g, " "), AGENT_E
 export function fillRefusal(label: string, t: FillTarget, value: string | boolean): string | null {
   if (!t.alive) return labelRefusal(label, "gone");
   if (t.hidden) return labelRefusal(label, "hidden");
-  const secret =
-    t.secret ??
-    secretOf(t.autocomplete) ??
-    (t.type === "password" ? "password" : undefined) ??
-    (t.field === "editable" ? editorSecretOf(t.caption) : undefined);
+  const secret = fillSecret(t);
   if (secret) {
     const why = Object.hasOwn(SECRETS, secret) ? SECRETS[secret] : "sensitive";
     return `field "${label}" is a ${why} field; Vimma never fills it: ask the user to type it`;

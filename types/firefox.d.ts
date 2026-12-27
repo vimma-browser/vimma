@@ -75,6 +75,13 @@ interface FirefoxServices {
   // engine/toolkit/components/cleardata/nsIClearDataService.idl
   clearData: {
     deleteDataFromOriginAttributesPattern(pattern: { userContextId?: number }): void;
+    deleteDataFromSite(
+      schemelessSite: string,
+      pattern: { userContextId?: number },
+      isUserRequest: boolean,
+      flags: number,
+      callback: () => void,
+    ): void;
   };
   // engine/toolkit/components/enterprisepolicies/nsIEnterprisePolicies.idl
   policies: { isAllowed(feature: string): boolean };

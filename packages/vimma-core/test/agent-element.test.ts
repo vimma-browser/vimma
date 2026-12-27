@@ -96,6 +96,15 @@ describe("parseAgentForms", () => {
     ]);
   });
 
+  // docs/specs/agent-site-notes.md decision 28: only `true` says the action attribute is absolute.
+  test("fixed is kept only as true; any other value refuses the reply", () => {
+    const form = { method: "get", action: "https://a.example/s" };
+    expect(parseAgentForms([{ ...form, fixed: true }])).toEqual([{ ...form, fixed: true }]);
+    expect(parseAgentForms([form])).toEqual([form]);
+    expect(parseAgentForms([{ ...form, fixed: false }])).toBeNull();
+    expect(parseAgentForms([{ ...form, fixed: "yes" }])).toBeNull();
+  });
+
   test("a reply that throws when read gets null, not undefined", () => {
     const form = Object.defineProperty({ action: "" }, "method", {
       enumerable: true,

@@ -226,3 +226,12 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.ts),
   [`parseLoginFieldReply`](../../packages/vimma-core/test/logins.test.ts),
   [`reads saved logins only for its own keys, never a site's`](../../tools/security/test/chrome-source.test.ts).
+- P15. Agent site notes ([agent-site-notes](../specs/agent-site-notes.md) behaviours 9 to 11;
+  12-agents-mcp.md M117 to M121) **must** stay in `<profile>/vimma-site-notes.json`, mode 0600,
+  never synced and never sent anywhere but to an agent with a result about a page of the note's
+  own site. The file names sites, the kinds of line and times, and a site's search address with
+  its parameter's name, never a page's words, a search's words or a task. `:mcp notes` lists and
+  removes them; `:mcp forget`, `:mcp notes clear` and clearing all history remove every note,
+  and clearing a site's history that site's.
+  [`mcp_notes_clear_and_mcp_forget_remove_every_note`](../../tests/browser/browser_vimma_agent_site_notes.ts),
+  [`clearing_history_for_a_site_removes_its_notes`](../../tests/browser/browser_vimma_agent_site_notes.ts)
