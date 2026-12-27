@@ -19,19 +19,23 @@ mod args;
 mod batch;
 mod command;
 mod instructions;
+mod instructions_core;
 mod render;
 mod server;
 #[cfg(test)]
 mod test_support;
 mod tool_list;
+mod tool_list_core;
 mod types;
 
 pub use args::{MAX_FILL_FIELDS, MAX_FILL_VALUE};
 pub use batch::{Batch, Stop, step_failure};
 pub use instructions::INSTRUCTIONS;
+pub use instructions_core::{CORE_API_INSTRUCTIONS, CORE_INSTRUCTIONS};
 pub use render::{failure_text, tool_result, with_note};
 pub use server::{Protocol, clean_label, parse_error, too_long};
 pub use tool_list::tools;
+pub use tool_list_core::{ToolProfile, core_tools, in_core};
 pub use types::{
     Action, Call, ClientLabel, ConsoleFilters, Era, Failure, FillField, FillSubmit, FillValue,
     Format, ListFilters, ReadPart, RecordAction, ToolCall,
