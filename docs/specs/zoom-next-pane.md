@@ -1,6 +1,6 @@
 # Spec: zoom-next-pane
 
-Status: draft · Area: core (`packages/vimma-core/src/panes/panes.ts`, `keys/actions.ts`,
+Status: accepted · Area: core (`packages/vimma-core/src/panes/panes.ts`, `keys/actions.ts`,
 `config/defaults.ts`, `ui/statusbar.ts`), host (`split/PaneView.mts`, `host/pane-ops.mts`,
 `host/runners.mts`) · Upstream patches: none · ADR: none
 
@@ -40,7 +40,7 @@ bottom ([pane-order](pane-order.md)).
    between.
 3. `zoom_previous` does the same toward the previous pane in reading order.
 4. After the last pane `zoom_next` goes to the first, and `zoom_previous` from the first goes to
-   the last (open question 4).
+   the last.
 5. A count repeats the move: `2` before the key moves the zoom two panes on. On an unzoomed
    split the count is ignored, and the focused pane zooms.
 6. The pane that receives the zoom gets the effects of a pane focus move: its page has keyboard
@@ -51,7 +51,7 @@ bottom ([pane-order](pane-order.md)).
 8. `zoom` (`ctrl+b z`, `ctrl+w o`) on a split zoomed this way unzooms, and the focused pane is
    the one that was zoomed last.
 9. The focus keys (`ctrl+b h j k l`, `ctrl+w h j k l`), `next_pane`, `previous_pane` and
-   selecting another pane's tab end the zoom, as they do today (open questions 1 and 2).
+   selecting another pane's tab end the zoom, as they do today.
 10. With one pane, on a tab outside a split, and while a split is hidden behind a lone tab, both
     actions do nothing, as `zoom` does.
 11. While a pane is zoomed the status bar's pane segment ends in `zoomed`: `pane 2/3 zoomed`, or
@@ -59,7 +59,7 @@ bottom ([pane-order](pane-order.md)).
     `zoom` too. Unzoomed, the segment reads as today.
 12. A zoom moved this way survives a restart like any zoom: the split comes back zoomed on the
     pane that was zoomed last.
-13. `zoom_next` has the default key `ctrl+b shift+z`; `zoom_previous` has none (open question 3).
+13. `zoom_next` has the default key `ctrl+b shift+z`; `zoom_previous` has none.
     Both are bound in `config.toml` under `[keys]`, as every action is:
     `zoom_previous = ["prefix+alt+z"]`.
 
@@ -113,7 +113,11 @@ an attribute and a docshell flag that zoom sets today from one panel to another.
    `pane.zoom_previous`, in the pane group of `actions.ts`, described as "Zoom the next pane,
    keeping the zoom" and "Zoom the previous pane, keeping the zoom". The existing focus actions
    keep their behaviour, because users rely on a focus key to leave a zoom and no key they have
-   learned changes meaning. Open question 1 weighs this against an option on the existing moves.
+   learned changes meaning. Rejected: a config key (`[panes] keep_zoom`) that makes `next_pane`
+   and `previous_pane` keep a zoom, because `next_pane` has no default key, so the feature would
+   stay invisible until the config is edited, and with the key on a user would need `ctrl+b z` to
+   leave a zoom where a focus key used to do it. Rejected as well: offering both, because the
+   actions alone cover every use the config key would.
 2. **One key enters the zoom and steps it.** On an unzoomed split `zoom_next` zooms the focused
    pane rather than the next one, so that a single key serves the whole walk: the first press
    zooms what the user is looking at, each further press shows the next pane. Rejected: zooming
@@ -154,6 +158,22 @@ an attribute and a docshell flag that zoom sets today from one panel to another.
    ([m4-split-panes](m4-split-panes.md), sub-spec 4), because a tab selection can come from
    Firefox or an extension and has to show the tab it names; whether it should keep a zoom is a
    separate decision.
+10. **The focus keys still end a zoom.** `ctrl+b h j k l` and `ctrl+w h j k l` unzoom as they do
+    today and as tmux's `select-pane -L` does without `-Z`, because a direction needs the layout
+    on screen: a zoomed user cannot see which pane lies in which direction, and a direction with
+    no neighbour would do nothing without saying why. Reading order needs no layout, so the zoom
+    moves only through `zoom_next` and `zoom_previous`. Rejected: a config key that makes them
+    keep the zoom, for the reasons in decision 1.
+11. **`ctrl+b shift+z` for `zoom_next`, no default key for `zoom_previous`.** The chord is free,
+    sits on the zoom key, and with wrapping (decision 12) one key reaches every pane. Rejected:
+    `ctrl+b alt+z` for `zoom_previous`, because a second prefix slot for a move that wrapping
+    already covers buys little; a user binds it in `config.toml`. Rejected: no default key for
+    either, as `next_pane` has none, because the feature would then be invisible until bound.
+12. **The zoom wraps.** After the last pane `zoom_next` goes to the first and `zoom_previous`
+    from the first to the last, as `next_pane` does, so that one key walks the split round and
+    round. Rejected: stopping at the last pane, because the key then does nothing at the end and
+    going back needs a key `zoom_previous` does not have by default. Rejected: unzooming after the
+    last pane, because the key's effect would then depend on where the walk started.
 
 ## Security and privacy
 
@@ -221,37 +241,3 @@ zoomed on the same pane (12).
 One pull request, because the core function, the two actions, the host runner and the status
 bar marker are small and are tested together. It is a keymap change, so it lands on its own with
 the regenerated bindings docs and a screenshot of the `ctrl+b ?` overlay.
-
-## Open questions
-
-1. **Separate actions, or an option on the existing pane moves?**
-   - (a) `zoom_next` and `zoom_previous` as new actions; every existing key behaves as today.
-     The feature is visible in the help overlay and bound like any other action. It adds two
-     action names.
-   - (b) A config key, `[panes] keep_zoom = true`, that makes `next_pane`, `previous_pane` (and
-     perhaps the focus keys, question 2) keep a zoom. No new action, but `next_pane` has no
-     default key, the feature is invisible until the config is edited, and with the key on a
-     user needs `ctrl+b z` to leave a zoom where a focus key used to do it.
-   - (c) Both.
-   - Recommendation: (a). It changes nothing for current users, and a default key can carry it.
-2. **Do `ctrl+b h j k l` keep the zoom?**
-   - (a) No: they end the zoom, as today and as tmux's `select-pane -L` does without `-Z`.
-   - (b) Yes, always. A zoomed user cannot see which pane lies in which direction, so the move
-     is blind, and a direction with no neighbour does nothing without saying why.
-   - (c) Only with a config key (`[panes] keep_zoom`, as in question 1 (b)).
-   - Recommendation: (a). Directions need the layout on screen; reading order does not.
-3. **Which default key?**
-   - (a) `ctrl+b shift+z` for `zoom_next`, none for `zoom_previous`. It is free, sits on the
-     zoom key, and wrapping reaches every pane with one key.
-   - (b) `ctrl+b shift+z` for `zoom_next` and `ctrl+b alt+z` for `zoom_previous`.
-   - (c) No default key for either, as `next_pane` and `previous_pane` have none.
-   - Recommendation: (a). A second default key for a move that wrapping already covers uses a
-     prefix slot for little.
-4. **Does the zoom wrap after the last pane?**
-   - (a) Wrap: last to first and first to last, as `next_pane` does. One key walks the split
-     round and round.
-   - (b) Stop at the last pane. The key then does nothing at the end, and going back needs
-     `zoom_previous`, which would need a default key.
-   - (c) Unzoom after the last pane, so a full round ends on the layout. The key's effect then
-     depends on where the walk started.
-   - Recommendation: (a).
