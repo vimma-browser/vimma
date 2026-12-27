@@ -457,7 +457,7 @@ addTidyTask(async function test_a_scripts_send_to_a_local_host_is_stopped_in_the
     const doc = content.document;
     doc.body.insertAdjacentHTML(
       "beforeend",
-      `<form id="lan" method="post" action="http://127.0.0.1:9/admin"></form>
+      `<form id="lan" method="post" action="http://127.0.0.1:8888/admin"></form>
        <button type="button" id="go">Jatka</button>`,
     );
     doc.getElementById("go")?.addEventListener("click", () => {
@@ -496,13 +496,24 @@ addTidyTask(async function test_a_typed_send_a_frame_did_not_report_asks_in_the_
     doc.body.append(frame);
     await loaded;
   });
+  // A message box in the other site's frame, which the agent writes in: its frame is then asked
+  // what it holds before each script's send of the tab (agent-browser-parity P15).
+  await SpecialPowers.spawn(tab.linkedBrowser.browsingContext!.children[0], [], () => {
+    content.document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div contenteditable="true" role="textbox" aria-label="Viesti kehyksessä"></div>`,
+    );
+  });
   const c = await agentClient();
   const by = await grantedLabels(c, tab);
   const filled = await c.call("agent-fill", {
     tab: idOf(tab),
-    fields: [{ label: by.Kenelle, value: "Matti Meikäläinen" }],
+    fields: [
+      { label: by.Kenelle, value: "Matti Meikäläinen" },
+      { label: by["Viesti kehyksessä"], value: "Hei" },
+    ],
   });
-  Assert.ok(filled.ok, "the fill runs under the grant");
+  Assert.ok(filled.ok, `the fill runs under the grant: ${JSON.stringify(filled.error)}`);
   // The other site's frame, in a process of its own, stays busy past the 5 s the read waits.
   const frameBc = tab.linkedBrowser.browsingContext!.children[0];
   let busyUntil = 0;
