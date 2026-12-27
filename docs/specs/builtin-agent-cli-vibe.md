@@ -80,7 +80,7 @@ namespace that has only loopback), with one-tool MCP servers and the task on std
 used a Mistral account or a real key, so what depends on one (Mistral's hosted connectors, the
 model catalog, the keyring login) was read but not run.
 
-- **Install, licence, login.** `curl -LsSf https://mistral.ai/vibe/install.sh | bash`, or
+- **Install, licence, login.** Mistral's install script (its `README.md`), or
   `uv tool install --python 3.14 mistral-vibe`; `vibe` is a small Python launcher that starts
   a bundled program. Apache-2.0. `vibe --setup` signs in with a Mistral account in the
   browser or with a device code, or takes an API key; credentials are kept in the system
@@ -177,6 +177,7 @@ cancelled.`, although its entry's `tool_timeout_sec` was 2,000,000. `vibe config
 - **Stopping.** `SIGTERM` during a tool call: Vibe printed `Stopped: terminated`, wrote its
   report with `outcome` `terminated`, and exited after about 7 s. Killed outright, it takes
   its helper process with it (`docs/programmatic-mode.md`, not run).
+  <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
 
 ## Design
 
@@ -311,3 +312,4 @@ maintainer's run with a real login.
      untrusted reach the model only as far as the note repeats them.
    - (c) Do not offer it while this is the only path.
    - Recommendation: (a).
+   <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
