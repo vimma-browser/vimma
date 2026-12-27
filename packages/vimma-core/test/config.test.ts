@@ -467,7 +467,7 @@ describe("mergeWithDefaults", () => {
         default: null,
         localOnly: false,
         maxRunning: 3,
-        maxSteps: 100,
+        maxSteps: null,
         maxTokens: 2_000_000,
         maxCost: 2,
         keepDays: null,

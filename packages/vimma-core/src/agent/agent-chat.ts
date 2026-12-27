@@ -74,7 +74,8 @@ export type TaskEnd = {
 /** `cli` and after: an agent CLI's task (agent-budget.ts). */
 export type BudgetStatus = {
   steps: number;
-  maxSteps: number;
+  /** Null: no step limit. */
+  maxSteps: number | null;
   tokens: number;
   estimated: boolean;
   cost: number | null;
@@ -620,7 +621,7 @@ export function chatHeader({
       [
         "works in: agent workspace",
         ...approval,
-        ...(budget ? [`${budget.steps}/${budget.maxSteps} steps`] : []),
+        ...(budget ? [stepsText(budget, " steps")] : []),
         `its own tools: ${ownToolsText(cli ? cli.tools : null)}`,
       ].join(" · "),
     ];
@@ -633,9 +634,17 @@ export function chatHeader({
   const second = [
     "works in: agent workspace",
     ...approval,
-    ...(budget ? [`${budget.steps}/${budget.maxSteps} steps`] : []),
+    ...(budget ? [stepsText(budget, " steps")] : []),
   ].join(" · ");
   return [localOnly ? `${first} · local only` : first, second];
+}
+
+/**
+ * A task's steps against its limit, `14/60` (then `suffix`), or with no limit `14 steps`.
+ */
+export function stepsText(b: { steps: number; maxSteps: number | null }, suffix = ""): string {
+  if (b.maxSteps === null) return `${b.steps} ${b.steps === 1 ? "step" : "steps"}`;
+  return `${b.steps}/${b.maxSteps}${suffix}`;
 }
 
 function tokens(n: number) {
@@ -657,16 +666,15 @@ export function builtinStatus(running: BudgetStatus[]) {
   if (b.cli) {
     // docs/specs/builtin-agent-cli.md Behaviour 15, C13: the CLI's own estimate, named as such;
     // with no report, steps and time.
-    if (!b.tokensReported)
-      return `${AGENT_GLYPH} built-in ${b.steps}/${b.maxSteps} · ${b.minutes} min`;
+    if (!b.tokensReported) return `${AGENT_GLYPH} built-in ${stepsText(b)} · ${b.minutes} min`;
     const estimate =
       typeof b.reportedCost === "number"
         ? ` · ≈ $${b.reportedCost.toFixed(2)} (${chatText(b.cli)})`
         : "";
-    return `${AGENT_GLYPH} built-in ${b.steps}/${b.maxSteps} · ${tokens(b.tokens)} tok${estimate}`;
+    return `${AGENT_GLYPH} built-in ${stepsText(b)} · ${tokens(b.tokens)} tok${estimate}`;
   }
   const cost = b.cost === null ? "" : ` · ${b.cost.toFixed(2)}`;
-  return `${AGENT_GLYPH} built-in ${b.steps}/${b.maxSteps} · ${b.estimated ? "~" : ""}${tokens(
+  return `${AGENT_GLYPH} built-in ${stepsText(b)} · ${b.estimated ? "~" : ""}${tokens(
     b.tokens,
   )} tok${cost}`;
 }

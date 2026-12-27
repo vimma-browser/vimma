@@ -266,7 +266,8 @@ export type AgentConfig = {
   default: string | null;
   localOnly: boolean;
   maxRunning: number;
-  maxSteps: number;
+  /** Null: no step limit. */
+  maxSteps: number | null;
   maxTokens: number;
   maxCost: number;
   keepDays: number | null;
@@ -544,7 +545,7 @@ const RECORDED_CAP_KEYS = Object.freeze({
  */
 export const AGENT_DEFAULTS = Object.freeze({
   maxRunning: 3,
-  maxSteps: 100,
+  maxSteps: null,
   maxTokens: 2_000_000,
   maxCost: 2,
 });
@@ -1460,7 +1461,7 @@ function validateAgent(
       if (typeof v !== "boolean") typeError(path, v, "a boolean");
     } else if (key === "default") text(path, v, MAX_PROVIDER_NAME);
     else if (key === "max_running") integer(path, v, 1, 10);
-    else if (key === "max_steps") integer(path, v, 1, 1000);
+    else if (key === "max_steps") integer(path, v, 1, 100_000);
     else if (key === "max_tokens") integer(path, v, 1000, 100_000_000);
     else if (key === "keep_days") integer(path, v, 1, 3650, " (days)");
     else if (key === "keep_results") integer(path, v, 0, 1000);

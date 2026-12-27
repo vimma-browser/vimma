@@ -408,7 +408,9 @@ claude-code` and `showing the tab of claude-code`. `:mcp log` and the desktop no
     (`stopped: 60 steps, the limit of [agent] max_steps`) and `continue` gives the task the
     same budget again. (Since changed: `continue` did not renew the budget until agent-chat-v2
     Behaviour 13; it now does only as the next message after a budget stop, and the counts go
-    on, `114/200 steps`. Issue #1701.)
+    on, `114/200 steps`. Issue #1701. Since changed again: `max_steps` is unset by default, and
+    a task then has no step limit and shows its steps alone, `14 steps`, in the header, the
+    status bar and the conversation list; tokens and cost still stop it. Issue #2672.)
 35. **The status bar shows progress.** While one task runs, the agent segment reads
     `◇ built-in 14/60 · 212k tok` (steps, tokens), with `· 0.41` for cost when prices are set;
     while several run, `◇ 2 agents`. With the window closed, the segment is the only sign of a
@@ -616,8 +618,13 @@ agent to a part of the profile, or publishes which steps always ask.
     ([agent-bench.md](../agent-bench.md)) show a scripted agent on the shortest path needing
     51 steps and 490,000 tokens for ten items, so delivery PR 3 sets 100 steps and 2,000,000
     tokens, because 60 and 1,000,000 leave a model no room for the detours every measured model
-    took. Two more stops come from the same results: a task ends when the same call (the same
-    tool and arguments) has its arguments refused, is denied, or ends on Firefox's error page
+    took. (Since changed: `max_steps` has no default, so a task has no step limit unless the
+    user sets one, from 1 to 100,000, because a step count guards nothing the agent gate does
+    not, `max_tokens`, `max_cost` and `max_minutes` already bound what a task spends, and a task
+    in a site's editor, which takes several steps for each change, reached 100 steps before it
+    got far; a reply that reports no input at all is estimated, so that `max_tokens` still
+    bounds a task on a server that counts none. Issue #2672.) Two more stops come from the same
+    results: a task ends when the same call (the same tool and arguments) has its arguments refused, is denied, or ends on Firefox's error page
     three times in a row (a page still loading or a rate clears by itself, so waiting and asking
     again is no repeat), because a model that repeats a refused call does not learn from the
     refusal (one sent the same refused call 18 times; a local model opened the same failing

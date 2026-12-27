@@ -11,8 +11,32 @@ import type { Limits } from "../src/agent/agent-budget.ts";
 
 describe("Budget", () => {
   test("the defaults are those of [agent]", () => {
-    expect(DEFAULT_LIMITS).toEqual({ maxSteps: 100, maxTokens: 2_000_000, maxCost: 2 });
+    expect(DEFAULT_LIMITS).toEqual({ maxSteps: null, maxTokens: 2_000_000, maxCost: 2 });
     expect(new Budget().limits).toEqual(DEFAULT_LIMITS);
+  });
+
+  // Issue #2672: a step count bounds neither what a task does (the gate does) nor what it
+  // spends (max_tokens, max_cost, max_minutes do), so with no max_steps set it never stops one.
+  test("with no max_steps a task never stops on steps", () => {
+    const b = new Budget();
+    for (let i = 0; i < 100_000; i++) b.step();
+    expect(b.exceeded()).toBe(null);
+    expect(b.canStep()).toBe(true);
+    expect(b.status()).toMatchObject({ steps: 100_000, maxSteps: null });
+    b.renew();
+    expect(b.status()).toMatchObject({ steps: 100_000, maxSteps: null });
+  });
+
+  test("with no max_steps the other limits still stop a task", () => {
+    const b = new Budget(
+      { maxSteps: null, maxTokens: 1000, maxCost: 1 },
+      { priceIn: 1, priceOut: 1 },
+    );
+    b.step();
+    b.addUsage({ input: 900, output: 100, estimated: false });
+    expect(b.exceeded()).toEqual({ limit: "tokens", used: 1000, max: 1000 });
+    const cli = new Budget({ maxSteps: null }, {}, { cli: "codex", maxMinutes: 1, start: 0 });
+    expect(cli.exceeded(60_000)).toEqual({ limit: "minutes", used: 1, max: 1 });
   });
 
   test("a task stops at max_steps", () => {
@@ -164,7 +188,7 @@ describe("Budget", () => {
     b.addUsage({ input: 1, output: 1, estimated: true });
     expect(b.status()).toEqual({
       steps: 0,
-      maxSteps: 100,
+      maxSteps: null,
       tokens: 4,
       estimated: true,
       cost: null,

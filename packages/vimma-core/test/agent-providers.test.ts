@@ -590,13 +590,22 @@ describe("edge shapes", () => {
     },
   );
 
-  test("a count of 0 is a count, and an output count of null is a missing one, so 0", () => {
-    const none = { input: 0, output: 0, estimated: false };
-    expect(localUsage('{"prompt_tokens":0,"completion_tokens":0}').usage).toEqual(none);
-    expect(anthropicUsage('{"input_tokens":0,"output_tokens":0}').usage).toEqual({
-      ...none,
-      cacheRead: 0,
-    });
+  // Issue #2672: with no step limit by default, a server that reports no input would leave a
+  // task with no prices bounded by nothing; every request has input, so 0 in all is estimated.
+  test("an input count of 0, with no cache reads, is estimated", () => {
+    const fromLocal = localUsage('{"prompt_tokens":0,"completion_tokens":0}').usage;
+    expect(fromLocal.input).toBe(estimatedInput);
+    expect(fromLocal.estimated).toBe(true);
+    const fromAnthropic = anthropicUsage('{"input_tokens":0,"output_tokens":0}').usage;
+    expect(fromAnthropic.input).toBe(estimatedInput);
+    expect(fromAnthropic.estimated).toBe(true);
+    const cached = anthropicUsage(
+      '{"input_tokens":0,"cache_read_input_tokens":500,"output_tokens":0}',
+    ).usage;
+    expect(cached).toEqual({ input: 500, output: 0, cacheRead: 500, estimated: false });
+  });
+
+  test("an output count of 0 is a count, and one of null is a missing one, so 0", () => {
     expect(localUsage('{"prompt_tokens":4,"completion_tokens":null}').usage).toEqual({
       input: 4,
       output: 0,

@@ -170,7 +170,9 @@ Each item names what happens today, with the file that does it.
     (any case, surrounding white space ignored), sent as the next message after a task that
     stopped at a budget, continues that task: the counts go on from where they stood and each
     limit is given once more (`114/200 steps`), through `Budget.renew()`. After any other
-    outcome, and for an agent CLI, `continue` is an ordinary message.
+    outcome, and for an agent CLI, `continue` is an ordinary message. (Since changed:
+    `max_steps` is unset by default, so a task has no step limit and its counts read `114 steps`;
+    `continue` gives the other limits once more. Issue #2672.)
 14. **`r` brings the last task back.** In normal mode, `r` puts the text of the conversation's
     last task into the input and focuses it; `Enter` or `ctrl+Enter` then sends it. It is
     refused while a task runs (`a task is running; s stops it`) and replaces nothing the user

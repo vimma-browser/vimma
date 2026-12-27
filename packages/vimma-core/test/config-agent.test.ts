@@ -39,7 +39,7 @@ describe("[agent]", () => {
       default: null,
       localOnly: false,
       maxRunning: 3,
-      maxSteps: 100,
+      maxSteps: null,
       maxTokens: 2_000_000,
       maxCost: 2,
       keepDays: null,
@@ -160,7 +160,9 @@ describe("[agent]", () => {
     expect(at("max_running = 0")).toBe("must be an integer between 1 and 10");
     expect(at("max_running = 11")).toBe("must be an integer between 1 and 10");
     expect(at("keep_days = 0")).toBe("must be an integer between 1 and 3650 (days)");
-    expect(at("max_steps = 0")).toBe("must be an integer between 1 and 1000");
+    expect(at("max_steps = 0")).toBe("must be an integer between 1 and 100000");
+    expect(at("max_steps = 100001")).toBe("must be an integer between 1 and 100000");
+    expect(ok(cfg("[agent]", "max_steps = 1")).agent.maxSteps).toBe(1);
     expect(ok(cfg("[agent]", "keep_results = 0")).agent.keepResults).toBe(0);
     expect(at("keep_results = -1")).toBe("must be an integer between 0 and 1000");
     expect(at("keep_results = 1001")).toBe("must be an integer between 0 and 1000");

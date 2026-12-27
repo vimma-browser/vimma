@@ -1529,7 +1529,7 @@ describe("[updates] check (config.toml) and the pref", () => {
     // unknown provider cli, the case #741 met, is now only a warning: #742.)
     // A newer build's key with no near miss is only a warning now (#1474); a value only a
     // newer build accepts is still an error.
-    const newer = "schema = 2\n[agent]\nmax_steps = 100000\n";
+    const newer = "schema = 2\n[agent]\nmax_steps = 1000000\n";
     expect(parseConfig(newer).errors).toHaveLength(1);
     expect(rawUpdatesCheck(newer)).toBe("missing");
     expect(rawUpdatesCheck("schema = 2\n[updates]\n")).toBe("missing");
