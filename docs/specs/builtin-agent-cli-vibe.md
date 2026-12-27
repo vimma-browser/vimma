@@ -1,6 +1,6 @@
 # Spec: builtin-agent-cli-vibe
 
-Status: draft · Area: `packages/vimma-core/src/agent/agent-cli.ts` (a `CLIS` entry: arguments,
+Status: accepted · Area: `packages/vimma-core/src/agent/agent-cli.ts` (a `CLIS` entry: arguments,
 the run folder's configuration, the stream reader); `src/browser/base/content/vimma/agent/`
 (`AgentCli.sys.mts`: the run's report file); `tests/browser/` (a scripted `vibe`);
 `docs/guide.md`, `docs/limits.md`, `docs/security/12-agents-mcp-built-in-agent.md` · Upstream
@@ -18,10 +18,9 @@ The chat window's agent CLIs gain Mistral Vibe: a user who has `vibe` set up, wi
 account, an API key or a model of their own, writes a task in the window and Vibe does it in
 the agent workspace, as Claude Code, Codex and Gemini CLI do. Vibe 3.2.9 can be given Vimma's
 tools from the run's folder alone, keeps no session when asked, and reports each tool call and
-its token use. It differs from the other CLIs in three ways that need a decision before it is
-built: it ends a tool call after 60 seconds, it has no option that leaves the user's other MCP
-servers out of a run, and its model reaches MCP tools only through a search tool and a code
-tool.
+its token use. It differs from the other CLIs in three ways, each settled in Design: it ends a
+tool call after 60 seconds (D6), it has no option that leaves the user's other MCP servers out
+of a run (D7), and its model reaches MCP tools only through a search tool and a code tool (D8).
 
 ## Problem
 
@@ -38,9 +37,6 @@ tool.
 
 ## Behaviour
 
-Each item holds once the open questions are answered; the numbers in brackets name the question
-an item depends on.
-
 1. **Setup offers `vibe`.** Setup's `agent CLI` list (builtin-agent-cli Behaviour 1) lists
    `vibe` when `PATH` holds it, titled `Mistral Vibe`, with `vibe --version` as its version
    call; setup's line shows the version, as for the other CLIs.
@@ -53,9 +49,10 @@ an item depends on.
 3. **Vibe reaches the browser only through the conversation's gate connection.** Its steps in
    the browser are the gate's, under the conversation's grant, checkpoints and step budget
    (C1). A tool of another MCP server that ran ends the run with
-   `vibe called an MCP server that is not Vimma's: <name>` [question 2].
+   `vibe called an MCP server that is not Vimma's: <name>` (D7).
 4. **A question in the window is answered within Vibe's limit, or the step fails cleanly**
-   [question 1].
+   (D6): a question still open after 50 s ends as not answered, the step does not run, and
+   the transcript says so.
 5. **A message sent while a task runs waits for a run of its own**, as for Codex and Gemini
    CLI (builtin-agent-cli Behaviour 10), because Vibe reads its task once.
 6. **Tokens and the cost are known when the task ends.** `max_tokens` counts them then, with
@@ -220,6 +217,36 @@ cancelled.`, although its entry's `tool_timeout_sec` was 2,000,000. `vibe config
 5. **`local_only` still refuses Vibe** (D5), because Vimma cannot see which provider a run
    uses or what Vibe's telemetry sends (C11); a model of the user's own is reached through
    the window's own provider kinds instead.
+6. **Under Vibe, Vimma ends a question to the user at 50 s, as not answered** (D6), because
+   Vibe cancels a call to an MCP server at 60 s with no setting for it (Research), and a step
+   that ran after Vibe gave up would leave a result no one reads and a model that may repeat
+   it. The step does not run, the transcript says so, and the model reads Vimma's own refusal;
+   a slow answer is asked again. The limit is the provider's, passed to the question with the
+   conversation, so the other CLIs keep their questions open as long as the user takes. A step
+   that itself takes close to a minute can still be cut off by Vibe; questions are rare once a
+   task's start is the one time Vimma asks ([agent-one-question](agent-one-question.md)).
+   Rejected: no limit, because a step could run twice; not offering Vibe, because the limit
+   is Vibe's and a 50-second question covers the common case.
+7. **Vimma turns the user's other MCP servers off by name, and the stream check stays** (D7),
+   because Vibe has no option that leaves them out and a folder entry with the same name and
+   `disabled = true` removes a server from the run (Research). Before the run, Vimma reads
+   `config.toml` and `config.d/*.toml` under `VIBE_HOME` (default `~/.vibe`) with its own TOML
+   reader, only reads them and never writes them, and the run folder's configuration has one
+   such entry for each name other than `vimma_chat`. A file that cannot be read or parsed
+   adds no names, and the run goes on. A call to any other server that the stream shows ends
+   the run, as for Codex, because a server that a plugin or an administrator's file adds is
+   not in those files. Rejected: the stream check alone, because a tool the user allowed
+   unasked would run once outside the gate; a `VIBE_HOME` of the run's own, because the
+   user's login, models and settings would be gone.
+8. **Vibe is offered, and the run folder carries Vimma's instructions** (D8), because each of
+   its calls is its own line in the stream, so C8 holds, and the tools are listed before the
+   model's first step. The server's MCP instructions do not reach Vibe's model (Research), so
+   the run folder gets an `AGENTS.md` with the text of Vimma's MCP instructions and a line
+   naming the `mcp_vimma_chat` group, which Vibe puts in its system text for a trusted folder;
+   the task's note tells the model to find Vimma's tools with its search. It costs a turn or
+   two of searching in each task. Rejected: the task's note alone, because the rules about
+   untrusted page text would reach the model only as far as the note repeats them.
+   <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
 
 ## Security and privacy
 
@@ -229,7 +256,7 @@ cancelled.`, although its entry's `tool_timeout_sec` was 2,000,000. `vibe config
   process that holds it reaches only what the conversation reaches (C3).
 - Vibe's own tools stay as the user's configuration allows (C7). In a headless run that is
   narrower than in a terminal: what would ask is refused.
-- What is new is the three differences in Open questions: another server's tools, a question
+- What is new is the three differences D6 to D8 settle: another server's tools, a question
   that outlives Vibe's limit, and Vimma's instructions reaching the model. Each becomes a rule
   of `docs/security/12-agents-mcp-built-in-agent.md` with the implementation, which gets a
   fresh security review before it merges.
@@ -252,64 +279,21 @@ vimma_chat as not connected fails the task`; the `CLIS` entry check covers `vibe
   `fake_vimma_agent_vibe.py` that prints recorded lines and writes a report):
   `test_vibe_task_runs_through_the_gate`, `test_vibe_tokens_come_from_its_report`,
   `test_vibe_run_folder_config_is_private_and_removed`,
-  `test_vibe_other_server_call_ends_the_run`, and one test for each answer below.
+  `test_vibe_other_server_call_ends_the_run`, `test_vibe_question_ends_unanswered_at_50s`
+  (D6), `test_vibe_user_servers_are_turned_off` (D7) and
+  `test_vibe_run_folder_has_vimma_instructions` (D8).
 - Manual, by the maintainer: one task with a real Vibe login, since no test may use a key.
 
 ## Docs and changelog
 
 `docs/guide.md` ("Using an agent CLI in the chat window"): Vibe in the list, its install and login, what
-differs from the others. `docs/limits.md`: the answers to questions 1 and 2. `docs/config.md`
+differs from the others. `docs/limits.md`: the 50-second question limit (D6) and the servers
+that are turned off by name (D7). `docs/config.md`
 through `npm run gen-docs`. Changelog line: `feat(agent): mistral vibe runs as an agent cli`.
 
 ## Delivery
 
-One pull request, `feat(agent): mistral vibe runs as an agent cli`, once the questions are
-answered: the `CLIS` entry, the reader and the report in the runner, the scripted `vibe`, the
-tests above, the guide, `docs/limits.md` and the security rules. It stops at ready for the
-maintainer's run with a real login.
-
-## Open questions
-
-1. **What happens to a question that Vibe would cut off after 60 seconds?** A checkpoint
-   waits inside a call until the user answers (V1), and Vibe cancels the call at 60 s
-   (Research). The model is then told the call timed out, and may make it again.
-   - (a) Vimma ends the question itself at 50 s in a Vibe conversation, as not answered: the
-     step does not run, the transcript says so, and the model reads Vimma's own refusal.
-     Nothing can run after Vibe gave up. Costs: a user who answers slowly is asked again, and
-     a step that itself takes close to a minute (a long `vimma_keys`) can still be cut off by
-     Vibe.
-   - (b) Vimma does nothing special: the question stays, and an answer after 60 s runs a step
-     whose result Vibe no longer reads. The model may repeat a step that then ran twice.
-   - (c) Vibe is not offered until it has a setting for the limit or offers MCP tools to the
-     model directly. No risk and no feature; the limit is reported to Mistral either way.
-   - Recommendation: (a), since questions become rare once a task's start is the one time
-     Vimma asks ([agent-one-question](agent-one-question.md)).
-2. **How are the user's other MCP servers kept out of a run?** Another server (a second
-   browser driver) would act outside the agent workspace and the gate (C7). Vibe has no
-   option for it and no command that lists the servers (Research).
-   - (a) Vimma reads the server names from `config.toml` and `config.d/*.toml` under
-     `VIBE_HOME` (default `~/.vibe`) with its own TOML reader, and the run folder's
-     configuration turns each off by name; a call to any other server that the stream shows
-     ends the run, as for Codex. Costs: Vimma reads a CLI's files, and a server that a plugin
-     or an administrator's file adds is caught only by its first call.
-   - (b) Only the stream check: the servers start, their tools are refused unless the user's
-     settings allow them unasked, and the first call that ran ends the run. Simplest; one
-     step outside the gate can happen for a user who allowed such a tool.
-   - (c) Each run gets a `VIBE_HOME` of its own in the run folder, so nothing of the user's
-     loads. Strongest, and the user's login, models and settings are gone too: a key must be
-     in the environment.
-   - (d) Vibe is not offered until it has such an option.
-   - Recommendation: (a).
-3. **Is it acceptable that Vibe's model reaches Vimma's tools only through its search and code
-   tools, and how does it get Vimma's instructions?** The same trait is part of why another
-   CLI is still not offered (C12's note). Vibe differs in that each call is its own line in
-   the stream, so C8 holds, and the tools were listed before the model's first step.
-   - (a) Offer it. The run folder gets an `AGENTS.md` with the text of Vimma's MCP
-     instructions and one line naming the `mcp_vimma_chat` group, which Vibe puts in its
-     system text; the task's note tells the model to find Vimma's tools with its search.
-     Costs: a turn or two of searching in each task.
-   - (b) Offer it with the task's note only. Less text, and the rules about page text being
-     untrusted reach the model only as far as the note repeats them.
-   - (c) Do not offer it while this is the only path.
-   - Recommendation: (a).
-   <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+One pull request, `feat(agent): mistral vibe runs as an agent cli`: the `CLIS` entry, the
+reader and the report in the runner, the scripted `vibe`, the tests above, the guide,
+`docs/limits.md` and the security rules. It stops at ready for the maintainer's run with a real
+login.
