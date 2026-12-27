@@ -385,6 +385,8 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "<CR>" = "pane.resize_exit"
 "q" = "pane.resize_exit"
 
+# Each mode keeps a key that leaves it, and normal mode one for the : line and one for
+# the key list: removing the last is an error until another key has that action.
 [unbind]
 normal = []    # default bindings removed in normal mode; one such line per mode
 

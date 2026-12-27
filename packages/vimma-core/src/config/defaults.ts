@@ -918,7 +918,14 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     { name: "modal", lines: keymap.modal },
     {
       name: "unbind",
+      // docs/specs/unbind-all.md behaviours 4 and 6: no file can leave a mode without a way out.
       lines: [
+        ...annotate([
+          say(
+            "Each mode keeps a key that leaves it, and normal mode one for the : line and one for",
+          ),
+          say("the key list: removing the last is an error until another key has that action."),
+        ]),
         "[unbind]",
         ...annotate([
           set("normal", [], "default bindings removed in normal mode; one such line per mode"),

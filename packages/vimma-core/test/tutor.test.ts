@@ -494,9 +494,10 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   });
 
   test("an action of another mode with no key is named, not given a command", () => {
-    const own = compileKeymap({ unbind: { insert: ["<Esc>"] } });
-    expect(fillTutorText(lesson(3), "{keys:normal_mode}", own)).toBe(
-      "<code>normal_mode</code> (no key)",
+    // Not a way out, which a config cannot leave without a key (unbind-all behaviour 6).
+    const own = compileKeymap({ unbind: { visual: ["y"] } });
+    expect(fillTutorText(lesson(10), "{keys:yank_selection}", own)).toBe(
+      "<code>yank_selection</code> (no key)",
     );
   });
 
@@ -515,7 +516,10 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   });
 
   test("the rules every reader needs stay under a remap: the count and esc", () => {
-    const own = compileKeymap({ unbind: { normal: ["j"], insert: ["<Esc>"] } });
+    const own = compileKeymap({
+      unbind: { normal: ["j"], insert: ["<Esc>"] },
+      modal: { insert: { "<C-c>": "mode.normal" } },
+    });
     expect(lessonText(lesson(1), own).notes.join("\n")).toMatch(/A count/);
     expect(lessonText(lesson(3), own).notes.join("\n")).toMatch(/When keys do nothing/);
   });

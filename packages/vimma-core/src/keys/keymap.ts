@@ -57,6 +57,35 @@ const TARGETS: readonly KeymapTarget[] = Object.freeze([...MODES, "pdf"]);
  */
 const TEXT_FIELD_MODES: readonly KeymapTarget[] = Object.freeze(["insert", "command", "help"]);
 
+/**
+ * The ways out (docs/specs/unbind-all.md behaviour 4): in each mode, the action that leaves it,
+ * and in normal mode and the PDF viewer the actions that open `:` and the key list, from which
+ * every other key can be found and config.toml reopened. Each needs at least one key, or a config
+ * could leave the user in a mode no key leaves.
+ */
+const WAYS_OUT: readonly (readonly [KeymapTarget, string, string])[] = Object.freeze([
+  ...(
+    [
+      ["insert", "mode.normal"],
+      ["visual", "mode.normal"],
+      ["element", "mode.normal"],
+      ["command", "command.cancel"],
+      ["hint", "hint.cancel"],
+      ["help", "help.close"],
+      ["panel", "panel.close"],
+      ["index", "index.close"],
+      ["resize", "pane.resize_exit"],
+    ] as const
+  ).map(([m, id]) => [m, id, `leaves ${m} mode`] as const),
+  ...(["normal", "pdf"] as const).flatMap((m) => {
+    const where = m === "pdf" ? "in the PDF viewer" : "in normal mode";
+    return [
+      [m, "command.open", `opens the command line ${where}`] as const,
+      [m, "help.show", `opens the key list ${where}`] as const,
+    ];
+  }),
+]);
+
 export interface TrieNode {
   /** keyed by formatKey(chord) */
   children: Map<string, TrieNode>;
@@ -345,6 +374,12 @@ export function compileKeymap(
   };
 
   const entries: Entry[] = [];
+  /** the modes each entry was bound in before any later table took one, for the way-out check */
+  const boundIn = new Map<Entry, ReadonlySet<KeymapTarget>>();
+  /** the line of each [modal.<mode>] binding the user wrote */
+  const modalPath = new Map<Entry, string>();
+  /** each [modal.<mode>] binding a user line replaced on its sequence, with that line */
+  const replaced: [Entry, string][] = [];
   /** each [keys] binding the user wrote, with placeOf's place of its file */
   const places = new Map<Entry, number>();
 
@@ -388,6 +423,7 @@ export function compileKeymap(
         user: userKeyNames.has(name),
         path,
       });
+      boundIn.set(entries.at(-1)!, new Set(modes));
       if (placeOf && userKeyNames.has(name)) places.set(entries.at(-1)!, placeOf(["keys", name]));
     });
   }
@@ -449,10 +485,11 @@ export function compileKeymap(
         if (isUser) {
           overridden.add(action.name);
           if (prev) overridden.add(prev.action.name);
+          if (prev && prev.action !== action) replaced.push([prev, path]);
         } else if (prev && prev.action !== action) {
           throw new KeymapError(`"${text}" is already bound to ${prev.action.name}`, path);
         }
-        bySeq.set(seq, {
+        const entry: Entry = {
           text,
           action,
           seq,
@@ -462,7 +499,10 @@ export function compileKeymap(
           // Normal mode's bindings are the pdf context's too, under [modal.pdf].
           modes: new Set(mode === "normal" ? ["normal", "pdf"] : [mode]),
           user: isUser,
-        });
+        };
+        boundIn.set(entry, new Set(entry.modes));
+        if (isUser) modalPath.set(entry, path);
+        bySeq.set(seq, entry);
       }
     }
     for (const e of bySeq.values()) {
@@ -675,6 +715,87 @@ export function compileKeymap(
     }
     perMode[mode] = [...seen.values()];
     tries[mode] = buildTrie(perMode[mode]!, mac);
+  }
+
+  for (const [mode, id, does] of WAYS_OUT) {
+    if (perMode[mode]!.some((e) => e.action.id === id)) continue;
+    throw wayOutLost(mode, id, does);
+  }
+
+  /**
+   * The error for a way out left with no key in `mode` (docs/specs/unbind-all.md behaviour 6),
+   * at the line that took its last key: an [unbind] entry, a binding of the same key to another
+   * action, a [keys] binding that took it, a [firefox] enable entry or the action's own [keys]
+   * list. When several keys went, the line of the last one the defaults list is named.
+   */
+  function wayOutLost(mode: KeymapTarget, id: string, does: string) {
+    const action = resolveOrThrow(id, "");
+    const table = action.name in defKeys ? "[keys]" : `[modal.${mode}]`;
+    // Normal mode's [unbind] list takes a key from its pdf context too.
+    const unbindModes = mode === "pdf" ? ["pdf", "normal"] : [mode];
+    const fix = `bind ${action.name} to another key in ${table} first`;
+    let found: { message: string; path: string } | undefined;
+    const had = entries.filter((e) => e.action === action && boundIn.get(e)?.has(mode));
+    for (const [prev] of replaced) {
+      if (prev.action === action && boundIn.get(prev)?.has(mode)) had.push(prev);
+    }
+    for (const e of had) {
+      const at = (path: string) =>
+        (found = { message: `${e.text} is the only key that ${does}; ${fix}`, path });
+      const over = replaced.find(([prev]) => prev === e);
+      if (over) {
+        at(over[1]);
+        continue;
+      }
+      const unbound = unbindModes.flatMap((m) => {
+        const list = user.unbind?.[m];
+        if (!Array.isArray(list)) return [];
+        const i = list.findIndex(
+          (text) => typeof text === "string" && concretise(parseBinding(text)).seq === e.seq,
+        );
+        return i < 0 ? [] : [formatPath(["unbind", m, i])];
+      });
+      if (unbound[0]) {
+        at(unbound[0]);
+        continue;
+      }
+      const shadow = entries.find(
+        (o) => o !== e && o.user && o.seq === e.seq && boundIn.get(o)?.has(mode),
+      );
+      const took = taken.find(([, d]) => d === e)?.[0];
+      const by = took ?? shadow;
+      if (by) {
+        at(by.path ?? modalPath.get(by)!);
+        continue;
+      }
+      // The file's own key, which a default of the mode's table runs instead.
+      const hidden = entries.find((o) => o !== e && o.seq === e.seq && o.modes.has(mode));
+      if (e.user && e.path && hidden) {
+        const where = `[modal.${mode === "pdf" && hidden.modes.has("normal") ? "normal" : mode}]`;
+        found = {
+          message: `${e.text} is ${hidden.action.name} in ${where}, so no key ${does}; ${fix}`,
+          path: e.path,
+        };
+        continue;
+      }
+      const enable = asList(user.firefox?.enable ?? [], "firefox.enable").findIndex(
+        (text) => formatKey(parseKey(text)) === formatKey(e.chords[0]!),
+      );
+      if (enable >= 0) at(formatPath(["firefox", "enable", enable]));
+    }
+    const written = writtenAs.get(action.name);
+    if (!found && written) {
+      const key = asList(defKeys[action.name] ?? [], "")[0] ?? action.name;
+      found = {
+        message: `${key} is the only key that ${does}; ${fix}`,
+        path: formatPath(["keys", written]),
+      };
+    }
+    const { message, path } = found ?? {
+      message: `no key ${does}; ${fix}`,
+      path: formatPath(["unbind", mode]),
+    };
+    return new KeymapError(message, path);
   }
 
   // [sites."<host>"] unbind (docs/specs/site-unbind.md): each table's first keys, which the
