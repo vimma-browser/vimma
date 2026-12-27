@@ -265,7 +265,7 @@ addTidyTask(async function test_enter_grants_and_the_transcript_shows_each_step(
   send(script([openStep(PAGE), { hold: true, reply: "Opened it." }]));
   await waitUntil(() => held.size === 1, "the model is thinking");
   await waitUntil(
-    () => /◇ built-in 1\/100 · /.test(statusText("agent")),
+    () => /◇ built-in 1 step · /.test(statusText("agent")),
     "the status bar shows it",
   );
   Assert.ok(

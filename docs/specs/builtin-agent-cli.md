@@ -201,7 +201,10 @@ select:…`), cut at 60 characters. `Enter` on the line shows the whole input as
 14. **Steps are counted by the gate.** `[agent] max_steps` counts the conversation's calls that
     reach the gate, whatever the CLI reports; at the limit the gate refuses the connection's
     next call and the task stops as in Behaviour 11 (C10). The CLI's own tool steps
-    (Behaviour 9) do not count, since they never reach the gate.
+    (Behaviour 9) do not count, since they never reach the gate. (Since changed: only when the
+    user sets `max_steps`; by default a task has no step limit, and `max_minutes` and
+    `max_tokens` bound it, because the gate, not a step count, guards what it does. Issue
+    #2672.)
 15. **Tokens are the CLI's report; cost is shown, not enforced.** When the CLI reports tokens
     (Claude Code's `result.usage`, Codex's `turn.completed.usage`), they count toward
     `max_tokens` and show in the status bar as for any provider. When it reports a cost (Claude

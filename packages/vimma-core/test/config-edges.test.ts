@@ -123,7 +123,7 @@ describe("values at their limits", () => {
         cfg(
           "[agent]",
           "max_running = 10",
-          "max_steps = 1000",
+          "max_steps = 100000",
           "max_tokens = 100_000_000",
           "keep_days = 3650",
           "keep_results = 1000",

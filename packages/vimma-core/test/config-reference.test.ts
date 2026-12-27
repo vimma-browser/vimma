@@ -190,7 +190,9 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
   test("[agent]'s example lines are its defaults", () => {
     const agent = settings().slice(settings().indexOf("# [agent]"));
     expect(agent).toMatch(new RegExp(`^# max_running = ${AGENT_DEFAULTS.maxRunning} `, "m"));
-    expect(agent).toMatch(new RegExp(`^# max_steps = ${AGENT_DEFAULTS.maxSteps} `, "m"));
+    // max_steps has no default (issue #2672): its example is a value, and says what unset means.
+    expect(AGENT_DEFAULTS.maxSteps).toBe(null);
+    expect(agent).toMatch(/^# max_steps = \d+ +# .*\(unset: no limit; 1–100000\)$/m);
     expect(agent).toMatch(new RegExp(`^# max_tokens = ${AGENT_DEFAULTS.maxTokens} `, "m"));
     expect(agent).toMatch(new RegExp(`^# max_cost = ${AGENT_DEFAULTS.maxCost} `, "m"));
   });

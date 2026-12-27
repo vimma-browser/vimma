@@ -20,7 +20,8 @@
 
 import { DOWNLOAD_TOOL } from "./agent-downloads.ts";
 
-export type Limits = { maxSteps: number; maxTokens: number; maxCost: number };
+/** `maxSteps` null: no step limit (issue #2672). */
+export type Limits = { maxSteps: number | null; maxTokens: number; maxCost: number };
 /** Per million tokens. */
 export type Prices = { priceIn?: number; priceOut?: number };
 export type Exceeded = {
@@ -33,9 +34,15 @@ type RunClock = { start: number; waited: number; waitingSince: number | null };
 
 /**
  * `[agent]`'s defaults (docs/agent-bench.md): a scripted agent on the shortest path needs 51
- * steps and 490,000 tokens for a ten-item list, and every measured model took detours.
+ * steps and 490,000 tokens for a ten-item list, and every measured model took detours. No step
+ * limit (issue #2672): a step count guards nothing the gate does not, and a task in a site's
+ * editor needs several steps for each change, while tokens, cost and minutes bound what it spends.
  */
-export const DEFAULT_LIMITS = Object.freeze({ maxSteps: 100, maxTokens: 2_000_000, maxCost: 2 });
+export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
+  maxSteps: null,
+  maxTokens: 2_000_000,
+  maxCost: 2,
+});
 
 const MINUTE_MS = 60_000;
 /** What a cache read counts toward `max_tokens` and costs, against a token of new input. */
@@ -205,8 +212,9 @@ export class Budget {
    */
   exceeded(now: number = Date.now()): Exceeded | null {
     const steps = this.steps - this.base.steps;
-    if (!(steps < this.limits.maxSteps))
-      return { limit: "steps", used: steps, max: this.limits.maxSteps };
+    const maxSteps = this.limits.maxSteps;
+    if (maxSteps !== null && !(steps < maxSteps))
+      return { limit: "steps", used: steps, max: maxSteps };
     const tokens = this.counted - this.base.tokens;
     if (!(tokens < this.limits.maxTokens))
       return { limit: "tokens", used: tokens, max: this.limits.maxTokens };
@@ -232,13 +240,13 @@ export class Budget {
 
   /**
    * For the status bar: `◇ built-in 14/60 · 212k tok`, `~` when estimated; an agent CLI's also
-   * its name, its reported cost and its minutes.
+   * its name, its reported cost and its minutes. `maxSteps` null: no step limit.
    */
   status(now: number = Date.now()) {
     return {
       steps: this.steps,
       // The counts go on after a continue, each limit given once more (agent-chat-v2 B13).
-      maxSteps: this.base.steps + this.limits.maxSteps,
+      maxSteps: this.limits.maxSteps === null ? null : this.base.steps + this.limits.maxSteps,
       tokens: this.tokens,
       estimated: this.estimated,
       cost: this.cost(),

@@ -1015,6 +1015,33 @@ describe("what leaves the machine: edges", () => {
   });
 });
 
+describe("with no step limit", () => {
+  const open = { steps: 14, maxSteps: null, tokens: 212_000, estimated: false, cost: null };
+  test("the header shows the steps alone", () => {
+    const local = {
+      name: "local",
+      kind: "openai",
+      endpoint: "http://127.0.0.1:11434/v1",
+      model: "q",
+    };
+    expect(chatHeader({ provider: local, granted: true, budget: open })[1]).toBe(
+      "works in: agent workspace · granted · 14 steps",
+    );
+    const claude = { name: "claude", kind: "cli", cli: "claude-code", endpoint: "", model: "" };
+    expect(chatHeader({ provider: claude, granted: true, budget: open })[1]).toBe(
+      "works in: agent workspace · granted · 14 steps · its own tools: as its configuration allows",
+    );
+  });
+
+  test("the status bar shows the steps alone", () => {
+    expect(builtinStatus([open])).toBe("◇ built-in 14 steps · 212k tok");
+    expect(builtinStatus([{ ...open, steps: 1 }])).toBe("◇ built-in 1 step · 212k tok");
+    expect(builtinStatus([{ ...open, cli: "codex", tokensReported: false, minutes: 3 }])).toBe(
+      "◇ built-in 14 steps · 3 min",
+    );
+  });
+});
+
 describe("the status bar's counts", () => {
   const s = (o: any) => ({ steps: 1, maxSteps: 60, tokens: 0, estimated: false, cost: null, ...o });
   test("a thousand tokens are 1k, a million 1M", () => {

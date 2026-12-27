@@ -268,13 +268,15 @@ deletes it.
   [`the key's value never appears in the error`](../../packages/vimma-core/test/config-agent.test.ts),
   [`a provider error is cut and never contains the key`](../../packages/vimma-core/test/agent-providers.test.ts)
 - M41. At most `[agent] max_running` conversations (default 3) **must** run a task at once. A
-  task **must** stop at its budget (`max_steps`, `max_tokens`, `max_cost`), which nothing the
+  task **must** stop at its budget (`max_tokens`, `max_cost`, and `max_steps` when the user
+  sets it; it has no default, issue #2672), which nothing the
   model writes raises (cache reads count a tenth, never more than the input reported with
   them), and after the same call has its arguments refused or is denied three times in a row;
   `ctrl+b shift+a` with no question waiting **must** stop every running task.
   [`test_max_running`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_ctrl_b_shift_a_stops_every_task`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`a task stops at max_steps`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`with no max_steps the other limits still stop a task`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`an input count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`an output count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`a usage count of %s adds nothing`](../../packages/vimma-core/test/agent-budget.test.ts),
@@ -956,8 +958,9 @@ own process, not a process group.
   [`test_header_and_start_line_name_codexs_configuration`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
   [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.ts)
 - M59. A CLI task's steps **must** be counted where they reach the gate, and the next one
-  refused at `max_steps`, so a CLI cannot under-report them; `max_minutes` (default 30),
-  less the time its checkpoints wait for the user (M74), **must** stop it; tokens the CLI
+  refused at `max_steps` when the user sets it, so a CLI cannot under-report them;
+  `max_minutes` (default 30), less the time its checkpoints wait for the user (M74), **must**
+  stop it; tokens the CLI
   reports (cached input included, as for a hosted provider: cache reads a tenth, everything
   else in full) count toward `max_tokens` at each model call, so
   that limit **must** stop a turn still running, not only end it. `max_cost` is not

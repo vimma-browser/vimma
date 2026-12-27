@@ -532,7 +532,6 @@ addTidyTask(async function test_the_list_shows_each_running_conversations_progre
     ],
     "neither runs yet: each row shows its last use",
   );
-  const max = AGENT_DEFAULTS.maxSteps;
   await AgentChat.send(priced.id, script([openStep(PAGE), { hold: true, reply: "done" }]));
   await AgentChat.send(
     asking.id,
@@ -545,13 +544,12 @@ addTidyTask(async function test_the_list_shows_each_running_conversations_progre
   // Both titles start alike past where the list cuts them: a row is found by its conversation.
   const rowOf = (id: number) => rowText()[chat.rows.findIndex((r) => r.id === id)] ?? "";
   await waitUntil(
-    () => /^● .* · scripted · scripted · 1\/\d+ · ≈ \$\d+\.\d\d$/.test(rowOf(priced.id)),
-    "the priced conversation's row shows its step and its cost",
+    () => /^● .* · scripted · scripted · 1 step · ≈ \$\d+\.\d\d$/.test(rowOf(priced.id)),
+    "the priced conversation's row shows its step, with no step limit set, and its cost",
   );
-  Assert.ok(rowOf(priced.id).includes(` · 1/${max} · `), "against the step limit");
   await question();
   await waitUntil(
-    () => rowOf(asking.id).endsWith(` · 2/${max} · asks`),
+    () => rowOf(asking.id).endsWith(" · 2 steps · asks"),
     "the asking conversation's row shows its steps and asks, with no cost without prices",
   );
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "deny" });

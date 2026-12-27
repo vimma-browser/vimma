@@ -1678,7 +1678,7 @@ with `F11` keeps it. From the left:
 - `◇ agent` while an AI agent is connected ([agent workspace](#agent-workspace)):
   `◇ agent 2?` when 2 of its requests wait for your answer, `◇ agent granted` while it may act
   without asking (`◇ agent 14m` for a grant of minutes with 14 left), and `◇ agent ·` for a
-  moment after a request ran; `◇ built-in 14/100 · 212k tok` while a task of
+  moment after a request ran; `◇ built-in 14 steps · 212k tok` while a task of
   [Vimma's own agent](#vimmas-own-agent) runs (steps and tokens), `◇ 2 agents` while several do;
 - `⇡ 0.3.1 available` (dim) when a newer Vimma is out, or `⇡ 0.3.1 security: :update` in the
   error colour for a security release; `⇡ 0.3.1 on restart` (`⇡ 0.3.1 security: :restart`) once
@@ -2988,7 +2988,8 @@ error; `:mcp revoke`, deleting the conversation and restarting Vimma end it too 
 `:mcp revoke`, the task's later steps ask). The next task you send with `Enter` grants again,
 so `◇ agent granted` shows only while an agent works with your permission. A message sent while
 a task runs reaches the model at its next turn. While a task runs, the status bar shows its
-steps and tokens, `◇ built-in 14/100 · 212k tok`, even with the window closed.
+steps and tokens, `◇ built-in 14 steps · 212k tok` (`14/500` with `max_steps = 500`), even with
+the window closed.
 
 ##### Questions and checkpoints in the window
 
@@ -3179,8 +3180,11 @@ it.
 ##### Several tasks, limits and going on
 
 Up to `[agent] max_running` (3) tasks run at once, one per conversation. A task stops at
-`max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
-`price_in` and `price_out` set, `max_cost`, and the transcript names the limit. A provider that
+`max_tokens` (2,000,000) tokens or, for a provider with `price_in` and `price_out` set,
+`max_cost`, and the transcript names the limit. A task has no step limit unless you set
+`max_steps` (1 to 100,000 tool calls), so a long task, such as one in a site's editor that takes
+several steps for each change, goes on while it stays within its tokens and cost; the agent
+gate still decides each step. A provider that
 caches the prompt reads it again on each model call at a tenth of the input price, so a cache read
 counts a tenth of a token toward `max_tokens` and costs a tenth of `price_in`; new input, cache
 writes and output count in full. This applies where the provider reports its cache reads: the
@@ -3192,9 +3196,9 @@ the limit gives the weighted count, which is lower.
 
 - **Seeing how each is doing.** The conversation list (`c`) shows each conversation's title,
   provider, model and when you last used it. A running one has a `●` before its title, and its
-  row shows its steps against the limit, its cost when known (or the cost an agent CLI reports),
-  and `asks` while a question of it waits:
-  `● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`. The rows change as the tasks
+  row shows its steps (against `max_steps` when you set one, as `14/100`), its cost when known
+  (or the cost an agent CLI reports), and `asks` while a question of it waits:
+  `● Weekly groceries · claude · opus · 14 steps · ≈ $0.41 · asks`. The rows change as the tasks
   go on, so you can keep the list open and see which conversation needs you.
 - **What to do next.** The line under a task's last line says it:
   `send "continue" to go on from here` after a limit, `r brings the task back to the input`
@@ -3202,7 +3206,8 @@ the limit gives the weighted count, which is lower.
   `Esc m to change the model or its key` when the provider refused the key, and
   `Esc m to change the model` when it does not know the model. `continue` as your next message
   after a limit goes on with the same task and gives each limit once more, with the counts going
-  on from where they stood (`114/200 steps`); anywhere else it is an ordinary message.
+  on from where they stood (`114/200 steps` with `max_steps = 100`); anywhere else it is an
+  ordinary message.
 - **A busy or unreachable provider.** A rate limit (HTTP 429) does not end the task: the agent
   waits and sends the same request again, for as long as the provider's `Retry-After` asks, or
   else 5, 20 and 60 seconds (`waiting 20 s (rate limit)`). A provider it cannot reach is tried
@@ -3212,7 +3217,7 @@ the limit gives the weighted count, which is lower.
 - **Knowing when a task ends or asks.** When a task ends or stops at a checkpoint and the window
   is not open on that conversation with focus, the browser window shows a notice such as
   `built-in · Weekly groceries: done · 31 steps`,
-  `built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
+  `built-in · Weekly groceries: stopped: cost 2.00, the limit of [agent] max_cost` or
   `built-in · Weekly groceries asks to send a form to shop.example`; `:messages` keeps it. When
   Vimma's window is not the one you are using, a desktop notification says
   `Vimma's agent: task done` (or `task stopped`, `task failed`, or what it asks, such as
@@ -3761,10 +3766,10 @@ refusal, unless the CLI's settings allow that tool.
   to the model's provider. A page that steers the model can make it use any tool you allowed, so
   allow them only as you would in a terminal.
 
-**Budgets and cost.** `[agent] max_steps` counts the steps that reach the browser and
-`max_tokens` the tokens the CLI reports, its cache reads a tenth as for a hosted provider (Claude
-Code reads its cached prompt again on every model call); `max_minutes` stops a task that runs too
-long, leaving out the time a checkpoint waits for your answer. The cost
+**Budgets and cost.** `[agent] max_steps`, when you set it, counts the steps that reach the
+browser and `max_tokens` the tokens the CLI reports, its cache reads a tenth as for a hosted
+provider (Claude Code reads its cached prompt again on every model call); `max_minutes` stops a
+task that runs too long, leaving out the time a checkpoint waits for your answer. The cost
 runs on your own login or plan. A cost the CLI reports is its own estimate, at list prices even on
 a plan, so it is not a bill: the status bar shows it while the task runs (`≈ $0.41 (claude-code)`),
 and the task's last line keeps it once the task ends (`done · ≈ $0.41 (claude-code estimate)`).
@@ -3819,7 +3824,8 @@ again` (with your version manager's program and your CLI's name): Vimma 0.1.13 s
   example when it is not logged in (see its entry under Supported CLIs); the line under it then
   gives the CLI's own way to log in, such as `run claude /login`.
 - `stopped by you`, `stopped: 30 minutes, the limit of max_minutes` or
-  `stopped: 100 steps, the limit of [agent] max_steps`: Vimma ended the CLI, for that reason.
+  `stopped: 500 steps, the limit of [agent] max_steps` (when you set it): Vimma ended the CLI,
+  for that reason.
   Vimma names every stop it makes, so a line such as
   `stopped: claude-code exited (143): ended by a signal Vimma did not send` means another program
   (or the system, short of memory) ended the CLI.
