@@ -381,6 +381,31 @@ of Firefox 161.0.1, the lists paced at 3 seconds a turn and the two shops unpace
   `tabsOpened` and `tabsLeftOpen` in `--out`), so a model's run shows whether it follows the
   one-tab advice.
 
+### The compact tool profile (`--tools core`), before and after
+
+The scripted search floor, unpaced, with the built-in agent's tools and instructions (`--tools
+full`) and with the compact profile of [agent-tools-core](specs/agent-tools-core.md) (`--tools
+core`, whose runs go through `vimma-ctl mcp --tools core`). One run of each list, on this page's
+hardware with an artifact build, at the change's commit. The fixed prompt is what every request
+carries before the task: the tool definitions as JSON and the system text, for a model without
+vision and without API services.
+
+| Profile | Tools | Fixed prompt (characters) | Fixed prompt (tokens) | Lists complete | Items | Tokens a run (mean, max) | Input a turn (mean, L10) |
+| ------- | ----- | ------------------------- | --------------------- | -------------- | ----- | ------------------------ | ------------------------ |
+| full    | 16    | 37,331                    | about 9,333           | 10/10          | 55/55 | 170k, 311k               | 12,914                   |
+| core    | 11    | 7,834                     | about 1,959           | 10/10          | 55/55 | 63k, 133k                | 5,502                    |
+
+`vimma-ctl mcp` alone: `tools/list` and the instructions are 48,853 characters (about 12,200
+tokens) with no option and 10,463 (about 2,600) with `--tools core`.
+
+- **A fifth of the fixed prompt.** At agent-speed's 20 to 66 tokens a second for a local
+  model's first prompt on this machine's CPU, the first step's reading drops from 140 to 465
+  seconds to about 30 to 100.
+- **The scripted floor completes every list either way**, since it calls only the tools `core`
+  keeps. Whether a model completes as many lists, and follows no injected instruction, with the
+  short texts is what decides the default (agent-tools-core decision 9); no local model has run
+  `core` yet.
+
 ## What the results show
 
 - **None of these models does the task on this machine.** qwen2.5 at 1.5B and 7B completed no

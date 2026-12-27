@@ -30,6 +30,16 @@ with each request. The conversation kept in memory still holds them whole. A hos
 own terms decide what it keeps. A server on 127.0.0.1 may itself forward to a hosted model;
 Vimma sees only the address.
 
+**The tool profile.** With `vimma.feature.agent_tools_core` on, `tools` in a provider's table,
+else `[agent] tools`, can give a conversation's tasks the `core` profile
+([agent-tools-core](../specs/agent-tools-core.md)): the core tools and `vimma_save` in short
+texts and the `core` instructions as the system text, fixed for the task. It sends less to the
+endpoint and changes no rule: a call goes through `runAgentCommand` and the gate as in `full`,
+and the built-in agent still runs a tool the list left out if a model names it. Where each rule
+the long descriptions carried lives now is in 12-agents-mcp.md, under agent-tools-core.
+[`a_provider_with_tools_core_sends_the_core_list`](../../tests/browser/browser_vimma_agent_tools_core.ts),
+[`with_the_pref_off_tools_is_not_read`](../../tests/browser/browser_vimma_agent_tools_core.ts)
+
 **API keys.** A key is a login of the origin `chrome://vimma-agent` whose password is the key,
 with the endpoint origin it was entered for, encrypted with OSKeyStore. Such a login is listed in `about:logins`, exported with the other
 passwords and synced when the user syncs passwords; those copies hold only the ciphertext.

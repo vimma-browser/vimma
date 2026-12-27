@@ -140,12 +140,10 @@ describe("agent tools: core", () => {
     for (const t of agentTools({ vision: false, profile: "core" })) {
       if (t.name === "vimma_save") continue;
       const long = full.find((f) => f.name === t.name)!;
+      const bare = (schema: unknown) => ({ ...(schema as object), description: undefined });
       for (const [arg, s] of Object.entries(t.inputSchema.properties ?? {})) {
-        const { description: _a, ...short } = s as Record<string, unknown>;
-        const { description: _b, ...whole } = long.inputSchema.properties![arg] as Record<
-          string,
-          unknown
-        >;
+        const short = bare(s);
+        const whole = bare(long.inputSchema.properties![arg]);
         expect(short, `${t.name}.${arg}`).toEqual(whole);
       }
     }

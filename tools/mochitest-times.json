@@ -301,5 +301,6 @@
   "browser_vimma_workspace_routes_windows.js": 7,
   "browser_vimma_workspace_routing.js": 8,
   "browser_vimma_workspace_store.js": 1,
-  "browser_vimma_workspace_switching.js": 5
+  "browser_vimma_workspace_switching.js": 5,
+  "browser_vimma_agent_tools_core.js": 2
 }

@@ -34,8 +34,8 @@
  * when anything but a checkout asked or a result said that questions were waiting. Alone it runs
  * only that scenario; with --lists, after the lists. Its scripted floor ignores --floor.
  * --tools is `[agent] tools` (docs/specs/agent-tools-core.md): core offers the model the tools
- * most tasks use in short texts with the core instructions, full (the default) every tool; the
- * results name the profile and the fixed prompt's size.
+ * most tasks use in short texts with the core instructions, through `vimma-ctl mcp --tools core`,
+ * full (the default) every tool; the results name the profile and the fixed prompt's size.
  * --provider openai talks to an OpenAI-compatible server (default http://127.0.0.1:11434/v1,
  * Ollama); --num-ctx makes an Ollama model with that context length first. --provider anthropic
  * reads its key from the environment variable --key-env names. Every run is one `vimma-ctl mcp`
@@ -252,7 +252,7 @@ async function main() {
 
     for (const c of cases) {
       for (let n = 1; n <= o.runs; n++) {
-        const mcp = new McpClient({ bin: ctlBin, profile: session.profile });
+        const mcp = new McpClient({ bin: ctlBin, profile: session.profile, tools: o.tools });
         /** The agent workspace's tabs; a refused or unanswered vimma_tabs throws. */
         const tabs = async () => {
           const r = await mcp.callTool("vimma_tabs", {});
