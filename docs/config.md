@@ -302,7 +302,7 @@ Vimma's own agent (ctrl+b i). A model you pick in its window is added here, neve
 | `local_only`   | `false`   | true refuses every model that is not on this machine                                  |
 | `max_running`  | `3`       | how many tasks run at once (1–10)                                                     |
 | `max_steps`    | `100`     | a task stops after this many tool calls (1–1000)                                      |
-| `max_tokens`   | `2000000` | a task stops after this many tokens (1000–100000000)                                  |
+| `max_tokens`   | `2000000` | tokens before a task stops; cache reads 1/10 (1000–100000000)                         |
 | `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000)                      |
 | `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
 | `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
