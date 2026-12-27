@@ -1235,7 +1235,13 @@ const inputTokens = (u: Record<string, unknown> | undefined) => {
   const parts = [u?.input_tokens, u?.cache_creation_input_tokens, u?.cache_read_input_tokens]
     .map(count)
     .filter((n) => n !== null);
-  return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
+  // Valid counts can sum past the largest number, to Infinity, which the budget drops (M41).
+  return parts.length
+    ? Math.min(
+        parts.reduce((a, b) => a + b, 0),
+        Number.MAX_VALUE,
+      )
+    : null;
 };
 /** The part of a usage block's input read from the prompt cache. */
 const cacheReadTokens = (u: Record<string, unknown> | undefined) =>

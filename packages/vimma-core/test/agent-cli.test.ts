@@ -680,6 +680,24 @@ describe("claude-code's stream (C7, C8)", () => {
     });
   });
 
+  test("input counts whose sum is past the largest number still reach max_tokens", () => {
+    // Summed to Infinity, the call's input would be dropped by the budget (M41).
+    const call = JSON.stringify({
+      type: "assistant",
+      message: {
+        id: "c1",
+        content: [],
+        usage: { input_tokens: 1e308, cache_creation_input_tokens: 1e308, output_tokens: 1 },
+      },
+    });
+    expect(events(`${call}\n`).out[0]).toEqual({
+      type: "usage",
+      input: Number.MAX_VALUE,
+      output: 1,
+      cacheRead: 0,
+    });
+  });
+
   test("tools of another mcp server are the cli's own, listed and marked, not hidden", () => {
     // Only Vimma's tools are steps from the gate (C7): a server that is not Vimma's, however
     // it got loaded, must show in the header and as own-tool lines (M57, M58).

@@ -3182,7 +3182,8 @@ writes and output count in full. This applies where the provider reports its cac
 Messages API (`kind = "anthropic"`) and the agent CLIs do; an OpenAI-compatible server's input
 counts in full. A long task of many short calls therefore runs on where it would otherwise stop,
 while one that keeps sending new text still stops. The status bar and the transcript show every
-token, so their count can pass `max_tokens` without the task stopping.
+token, so their count can pass `max_tokens` without the task stopping, and the line that names
+the limit gives the weighted count, which is lower.
 
 - **Seeing how each is doing.** The conversation list (`c`) shows each conversation's title,
   provider, model and when you last used it. A running one has a `●` before its title, and its
