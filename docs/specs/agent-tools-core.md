@@ -110,12 +110,12 @@ may do.
 - **Sizes** (commit `27950b54`). Measured by serialising each definition as compact JSON:
   `vimma_open` 2,033 characters, `vimma_read_page` 2,103, `vimma_elements` 2,347,
   `vimma_activate` 3,043, `vimma_fill` 3,271, `vimma_keys` 2,477, `vimma_wait` 1,247,
-  `vimma_tabs` 608, `vimma_close_tab` 601, `vimma_show` 819. The descriptions alone are 352 to
-  1,688 characters a tool in the fixture.
+  `vimma_tabs` 608, `vimma_close_tab` 601, `vimma_show` 819. Those ten tools' descriptions alone are 352 to
+  1,688 characters each in the fixture.
 - **What the descriptions spend their length on.** Each acting tool's description states when
   the user is asked, what is refused and why, and what the result holds. `vimma_activate`'s 1,688
-  characters hold one sentence on what the tool does and eight on questions, refusals and the
-  click's mechanics.
+  characters hold one sentence on what the tool does and the rest on questions, refusals, the
+  click's mechanics and the result.
 - **Refusals carry their own next step.** Since agent-browser-parity behaviours 1 to 6
   (implemented; `src/browser/base/content/vimma/ctl/agent-errors.mts`,
   `tools/vimma-ctl/src/mcp/render.rs`), every refusal names its cause and what to do next in one
