@@ -23,7 +23,7 @@ import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
 import { PLAN_TOOL } from "./agent-plan.ts";
-import type { ConnId, LogEntry } from "./agent.ts";
+import type { AskMode, ConnId, LogEntry } from "./agent.ts";
 
 /** No key for this long before the question may open by itself (decision 14). */
 export const QUIET_MS = 1500;
@@ -173,7 +173,20 @@ export type What = {
  * `conn`: the gate connection that asks, which tells a conversation of Vimma's own agent from an
  * MCP client.
  */
-export type Asked = { tool: string; label: Label; what: What; conn?: unknown };
+export type Asked = {
+  tool: string;
+  label: Label;
+  what: What;
+  conn?: unknown;
+  /**
+   * The start question (docs/specs/agent-one-question.md behaviours 1 and 2): set by the gate,
+   * never from an agent's data, on a session's first question; the mode in force as it was asked
+   * and the token services whose reads its `a` covers.
+   */
+  start?: StartWhat;
+};
+/** What the start question's second line says (startNote). */
+export type StartWhat = { mode: AskMode; tokens: readonly string[] };
 /**
  * `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  * for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
@@ -1796,7 +1809,7 @@ export function questionLine(
     agentWorkspace = AGENT_WORKSPACE,
     slot = false,
   }: { grantMinutes: number; agentWorkspace?: string; slot?: boolean },
-): { parts: Part[]; hint: string; label: string } {
+): { parts: Part[]; hint: string; label: string; note?: string } {
   const who = askerParts(q, slot);
   let parts: Part[];
   // mcp-grants G3: a grant covers every tool of the connection; its notice says what still asks.
@@ -1988,7 +2001,56 @@ export function questionLine(
       hint = NEW_SITE_HINT;
     }
   }
-  return { parts, hint, label: parts.map((p) => p.text).join("") };
+  const label = parts.map((p) => p.text).join("");
+  // agent-one-question behaviour 1: the start question's second line, Vimma's own text, which
+  // the line gives a screen reader as the question's description.
+  if (!q.start) return { parts, hint, label };
+  return { parts, hint, label, note: startNote(q.start, grantMinutes) };
+}
+
+/** At most this many token services are named in the start question (behaviour 2). */
+const START_TOKENS = 3;
+
+/**
+ * The start question's second line (docs/specs/agent-one-question.md behaviours 1 and 2,
+ * decision 1): what a grant then lets the agent do without asking, what it never does, and the
+ * token services whose reads the grant covers, three at most. In the mode `sends` it says what
+ * still asks. Downloads and saves are not in it while they still ask (deliveries 5 and 6).
+ * @param grantMinutes  `[mcp] grant_minutes`: 0, a bare `a` lasts until the agent quits
+ */
+export function startNote(start: StartWhat, grantMinutes: number): string {
+  const until = grantMinutes ? `for ${grantMinutes} min` : "until it quits";
+  const never =
+    "It never pays and never types a password or card number: it stops and leaves those to you.";
+  const may =
+    start.mode === "start"
+      ? `It may then browse, click, fill and send forms and open new sites without asking, ${until}.`
+      : `It may then browse, click and fill without asking, ${until}; a form with text or ` +
+        "personal details and each new site still ask.";
+  const names = start.tokens.map((t) => clean(t)).filter(Boolean);
+  const more = names.length > START_TOKENS ? ` + ${names.length - START_TOKENS} more` : "";
+  const tokens = names.length
+    ? ` It may read with your tokens: ${names.slice(0, START_TOKENS).join(", ")}${more}`
+    : "";
+  return `${may} ${never}${tokens}`;
+}
+
+/**
+ * Whether a notice is left out in `mode` (docs/specs/agent-one-question.md decision 20): in the
+ * mode `start` a call that ran under a grant (`ran`) and a routine notice, such as a file saved,
+ * show nothing, since a user who hands over a task wants to hear only when the agent needs them or ends;
+ * `:mcp log`, the tab marks and the status bar keep every step visible on request. A question,
+ * its answer, a hand-off, a refusal and a task's end are never routine.
+ */
+export function quietInMode(
+  event: { kind: string; routine?: boolean; tool?: string; what?: What },
+  mode: AskMode,
+): boolean {
+  if (mode !== "start") return false;
+  // An API call Vimma refused ran nothing: its notice says what stopped it (recorded-apis
+  // behaviour 24), so it is a refusal, not a step.
+  if (event.kind === "ran") return !refusedCall({ tool: event.tool ?? "", what: event.what });
+  return event.kind === "notice" && event.routine === true;
 }
 
 /**
@@ -2128,9 +2190,16 @@ export function planNotice(
     : "";
   const { minutes, capped } = length;
   const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+  const how = `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}`;
+  // agent-one-question behaviour 1: after `a` on the start question, its second line again.
+  if (q.start) {
+    return (
+      `${askerText(q)} may use the agent workspace ${how}, with ${sites} as its task's sites ` +
+      `(ctrl+b shift+a ends it)${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+    );
+  }
   return (
-    `${askerText(q)} may use the agent workspace ` +
-    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}, ` +
+    `${askerText(q)} may use the agent workspace ${how}, ` +
     `with ${sites} as its task's sites; ${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
   );
 }
@@ -2166,9 +2235,16 @@ export function grantNotice(
   }
   const { minutes, capped } = length;
   const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+  const how = `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}`;
+  // agent-one-question behaviour 1: after `a` on the start question, its second line again.
+  if (q.start) {
+    return (
+      `${askerText(q)} may use the agent workspace ${how}${token ? ` and ${token}` : ""} ` +
+      `(ctrl+b shift+a ends it)${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+    );
+  }
   return (
-    `${askerText(q)} may use the agent workspace ` +
-    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}` +
+    `${askerText(q)} may use the agent workspace ${how}` +
     `${token ? ` and ${token}` : ""}; ` +
     `${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
   );

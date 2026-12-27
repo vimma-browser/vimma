@@ -18,7 +18,11 @@ question and no timer, until that task ends, however it ends (B18). A checkpoint
 for the user's answer with no timeout (M74). Between tasks a
 conversation holds no grant, so the status bar's `◇ agent granted` means an agent is working. Nothing but Vimma's chrome calls it: the
 control socket has no command that sends a task, and page key events never reach chrome. The
-steps that cannot be taken back still ask under it.
+steps that cannot be taken back still ask under it. `[mcp] ask` applies to this grant as to an
+MCP agent's ([12-agents-mcp](12-agents-mcp.md) M117): in the default mode `"start"` a form with
+text or personal details and a new public site run under it, and its steps show no notice; the
+user's own hosts, a script's button beside an entered secret, and the refusals ask or refuse as
+before. The task's message is its start, so no start question is drawn.
 
 **The model's endpoint.** Requests carry the system text, the tool definitions, the user's
 messages and the tool results (page text, element lists, console entries, screenshots for a

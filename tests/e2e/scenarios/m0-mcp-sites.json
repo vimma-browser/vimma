@@ -1,7 +1,8 @@
 {
   "name": "m0-mcp-sites",
-  "description": "docs/specs/agent-browser-parity.md, delivery 7 (behaviour 14): the real vimma-ctl mcp over stdio opens a delivery check in the agent workspace, answered a (a grant), sends its form after a always here, and opens a page on another site after y. :mcp sites then lists the agent under its name: its grant, the task's sites (the one answered, and the one y added to the grant) and the allowed button with its sends left (m0-mcp-sites-list). d on the second site's row ends it, with a notice, and the rest stays (m0-mcp-sites-ended). In the stock theme.",
+  "description": "docs/specs/agent-browser-parity.md, delivery 7 (behaviour 14): the real vimma-ctl mcp over stdio opens a delivery check in the agent workspace, answered a (a grant), sends its form after a always here, and opens a page on another site after y. :mcp sites then lists the agent under its name: its grant, the task's sites (the one answered, and the one y added to the grant) and the allowed button with its sends left (m0-mcp-sites-list). d on the second site's row ends it, with a notice, and the rest stays (m0-mcp-sites-ended). In the stock theme. With config.toml's `[mcp] ask = \"sends\"`, whose questions it shows.",
   "timeoutSeconds": 120,
+  "config": "tests/e2e/fixtures/ask-sends-config",
   "steps": [
     {
       "wait-for-state": {

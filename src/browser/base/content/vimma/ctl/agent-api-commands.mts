@@ -1792,6 +1792,9 @@ async function saveReply(
   }
   AgentGate.notify(
     downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+    // agent-one-question decision 20: a file saved and scanned is routine; a scan that
+    // failed or was partial is said.
+    { routine: written.scan === "clean" || written.scan === "none" },
   );
   AgentGate.note(
     conn,
@@ -3010,6 +3013,9 @@ const COMMANDS = {
     }
     AgentGate.notify(
       downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+      // agent-one-question decision 20: a file saved and scanned is routine; a scan that
+      // failed or was partial is said.
+      { routine: written.scan === "clean" || written.scan === "none" },
     );
     return {
       saved: written.saved,

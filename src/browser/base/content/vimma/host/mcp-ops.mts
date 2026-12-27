@@ -27,7 +27,7 @@ import { ControlHost } from "./control-ops.mjs";
 import type { AgentConfig, McpConfig } from "../core/config.mjs";
 import type { LogFilter } from "../core/agent-prompt.mjs";
 import type { AllowanceItem } from "../core/mcp-sites.mjs";
-import type { ConnId } from "../core/agent.mjs";
+import type { AskMode, ConnId } from "../core/agent.mjs";
 
 /** `:mcp on|off` (decision 3); `[mcp] enabled` in config.toml wins over it (decision 26). */
 export const MCP_ENABLED_PREF = "vimma.mcp.enabled";
@@ -69,6 +69,12 @@ export const TASK_SITES_TOPIC = "vimma-task-sites-changed";
 
 /** config.toml's `[mcp]`, once read; until then the defaults apply. */
 let config: McpConfig | null = null;
+/** McpHost._askForTests. */
+let askForTests: AskMode | null = null;
+
+/** Automation only (Cu.isInAutomation, read as restart.mts does): a release reads config.toml. */
+const inAutomation = () =>
+  (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
 /** config.toml's `[agent]` (docs/specs/builtin-agent.md), once read. */
 let agentConfig: AgentConfig | null = null;
 /**
@@ -99,6 +105,26 @@ export const McpHost = {
   /** `[mcp]` in force, or null before config.toml was read. */
   get config() {
     return config;
+  },
+
+  /**
+   * `[mcp] ask` in force (docs/specs/agent-one-question.md decision 9, new rule D): read only from
+   * config.toml, never set by an agent, a page or a command (M118). `sends` while `[mcp]` is
+   * unknown, before the first read and after a read with errors, so that a mistake elsewhere in
+   * the file never widens what a grant covers.
+   */
+  get askMode(): AskMode {
+    if (inAutomation() && askForTests !== null) return askForTests;
+    return config?.ask === "start" ? "start" : "sends";
+  },
+
+  /**
+   * For tests only (Cu.isInAutomation): the mode in force whatever config.toml says, or null for
+   * the file's. The shared head sets `sends`, which the tests of the questions it keeps were
+   * written for; a test of the mode `start` sets it for its own run.
+   */
+  set _askForTests(mode: AskMode | null) {
+    askForTests = mode;
   },
 
   /**
@@ -416,7 +442,12 @@ export const McpHost = {
           if (config?.enabled !== true) Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
           // Always: a pref that was already true (set under the hold) tells no observer.
           Services.obs.notifyObservers(null, MCP_CHANGED_TOPIC);
-          say(`mcp on: agents may ask to use "${agent.name}"; each request asks you first`);
+          // agent-one-question behaviour 1: in the mode `start` an agent asks once a task.
+          const asks =
+            McpHost.askMode === "start"
+              ? "an agent asks you once, when its task starts"
+              : "each request asks you first";
+          say(`mcp on: agents may ask to use "${agent.name}"; ${asks}`);
         });
         return null;
       }

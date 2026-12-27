@@ -39,7 +39,7 @@ const { AgentHandoff } = ChromeUtils.importESModule(
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
-const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+const { MCP_ENABLED_PREF, McpHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 const { WorkspaceStore } = ChromeUtils.importESModule(
@@ -114,6 +114,8 @@ const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask). */
 async function putBack() {
+  // head.js's mode for the next task (agent-one-question decision 9).
+  McpHost._askForTests = "sends";
   for (const c of clients.splice(0)) c.close();
   AgentChat.stopAll();
   for (const c of AgentChat.list()) AgentChat.delete(c.id);
@@ -913,6 +915,40 @@ addTidyTask(async function test_a_password_after_many_fields_is_handed_over() {
 // page's script signs in; under a grant it asks every time, showing the password by name only,
 // and offers no `a`.
 addTidyTask(async function test_a_script_button_beside_a_typed_password_asks_every_time() {
+  await mcp(true);
+  const tab = await openAgentTab(SECRET_FORM);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const d = content.document;
+    const button = d.createElement("button");
+    button.type = "button";
+    button.textContent = "Sign in";
+    button.addEventListener("click", () => {
+      const li = d.createElement("li");
+      li.textContent = "script";
+      d.getElementById("log")?.append(li);
+    });
+    d.getElementById("signin")?.append(button);
+  });
+  await enter(tab, { pw: "hunter2-typed" });
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  Assert.ok(AgentGate.grants().length, "a grant is in force");
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Sign in"] });
+  const q = await question();
+  Assert.deepEqual(
+    q.what.typed?.fields,
+    [{ name: "password", secret: true, filled: true }],
+    "the question names the password, never its value",
+  );
+  Assert.ok(!q.what.here, "and offers no a always here");
+  Assert.ok(!JSON.stringify(q.what).includes("hunter2"), "the value is read nowhere");
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.ok(!(await c.response(id)).ok, "denied");
+  Assert.deepEqual(await clicked(tab), [], "and not clicked");
+});
+addTidyTask(async function test_a_script_button_beside_a_typed_password_asks_in_the_mode_start() {
+  // agent-one-question behaviour 3 leaves this question in the mode `start` too (M116).
+  McpHost._askForTests = "start";
   await mcp(true);
   const tab = await openAgentTab(SECRET_FORM);
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {

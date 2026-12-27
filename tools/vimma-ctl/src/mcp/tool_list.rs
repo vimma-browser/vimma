@@ -541,8 +541,8 @@ fn activate_tool() -> Value {
          Fields, selects and file fields are not clicked (fill fields with vimma_fill), nor are \
          disabled elements or links to another site (follow those with vimma_keys). A button \
          that submits a form with text or personal details (a message, a name, an address, a \
-         password, a file) is asked also under a grant, unless the user allowed that button for \
-         the grant, naming where the form is sent and what it sends; a form that sends only the page's own values, such as a \
+         password, a file) is asked, also under a grant when the user chose to be asked at each \
+         send and has not allowed that button for the grant, naming where the form is sent and what it sends; a form that sends only the page's own values, such as a \
          basket's product and quantity, is asked only until the user allows this session; a \
          form the page tries to submit by itself after the click is stopped. A click that \
          pays (the page shows a payment card field, or the button says pay, buy, place order or \
@@ -662,8 +662,8 @@ fn fill_tool() -> Value {
          and file fields, and editors named as one, are never filled: ask the user to type \
          those themselves. Hidden, disabled and read-only fields are not filled either. With \
          submit, the form is sent \
-         after the fields, and the user is asked every time, also under a grant, naming where \
-         it is sent and what it sends; a submission that pays is refused, and its tab is left for \
+         after the fields, and the user is asked, also under a grant when they chose to be \
+         asked at each send, naming where it is sent and what it sends; a submission that pays is refused, and its tab is left for \
          the user to finish, with no field filled; a form the page tries to submit by itself \
          after the fill is stopped. \
          Returns how many fields were filled, the page after it, and a dialog the page opened, \
@@ -1162,13 +1162,13 @@ fn plan_tool() -> Value {
         "Vimma: ask once for a task's sites",
         "Before a task that writes on sites you can name up front (opens addresses there, fills \
          fields), tell the user the task in one line and the sites it will use, in one question. \
-         Vimma asks the user every time, also under a grant, and shows each site as its \
-         registrable domain (www.shop.example is shop.example). If they allow it with y, the \
+         Without a grant Vimma asks the user, and also under one when they chose to be asked at \
+         each send; it shows each site as its registrable domain (www.shop.example is shop.example). If they allow it with y, the \
          sites are this task's until you quit, so an address you write there asks nothing more \
          once you have a grant; with a, they also give the grant the first call's question gives. \
-         Name only sites the task needs: a site outside the plan still asks once, and a link the \
-         page offers needs no plan. Sending a form with text or personal details still asks every \
-         time, as do some downloads, and Vimma never lets an agent pay. Local addresses \
+         Name only sites the task needs: a site outside the plan may ask once, and a link the \
+         page offers needs no plan. Sending a form with text or personal details may still ask, \
+         as do some downloads, and Vimma never lets an agent pay. Local addresses \
          (localhost, a router's address) are refused: open them with vimma_open.",
         schema(
             object([
@@ -2027,9 +2027,29 @@ mod tests {
         }
     }
 
+    /// docs/specs/agent-one-question.md decision 9: no description promises a question under a
+    /// grant that the mode `start` leaves out.
+    #[test]
+    fn no_description_says_a_send_asks_under_every_grant() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        for t in &list {
+            let Some(Value::String(text)) = t.get("description") else {
+                continue;
+            };
+            for never in [
+                "asked every time, also under a grant",
+                "is asked also under a grant",
+            ] {
+                assert!(!text.contains(never), "{never}: {text}");
+            }
+        }
+    }
+
     /// docs/specs/agent-browser-parity.md P23: a plan takes a task and its sites, nothing else;
-    /// its description says that it asks every time, what a yes adds, that sending a form with
-    /// text or personal details still asks, and that Vimma never lets an agent pay
+    /// its description says when it asks, what a yes adds, that sending a form with text or
+    /// personal details may still ask, and that Vimma never lets an agent pay
     /// (agent-one-question behaviour 5).
     #[test]
     fn plan_asks_every_time_and_leaves_the_checkpoints() {
@@ -2060,10 +2080,12 @@ mod tests {
         let Some(Value::String(text)) = plan.get("description") else {
             panic!("{plan}")
         };
+        // agent-one-question decision 9: under a grant in the mode `start` a plan, a form and a
+        // new site ask nothing, so the text says what holds in both modes.
         for says in [
-            "Vimma asks the user every time",
-            "a site outside the plan still asks once",
-            "Sending a form with text or personal details still asks every time",
+            "Without a grant Vimma asks the user",
+            "a site outside the plan may ask once",
+            "Sending a form with text or personal details may still ask",
             "Vimma never lets an agent pay",
         ] {
             assert!(text.contains(says), "{says}: {text}");

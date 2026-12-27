@@ -2519,3 +2519,67 @@ describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
     }
   });
 });
+
+// docs/specs/agent-one-question.md behaviours 2 and 14, decisions 2 and 9 (delivery 7).
+describe("the start question (agent-one-question delivery 7)", () => {
+  const CALL = "vimma_api_call";
+  const PLAN = "vimma_plan";
+  const gh = { always: true, covered: "api:gh", grants: true } as const;
+  const other = { always: true, covered: "api:other", grants: true } as const;
+
+  test("a read with a token named at the start asks nothing more", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    // The first question names gh; its `a` covers gh's reads with the grant.
+    const first = waiting(q.ask(1, READ, 0, { startKeys: ["api:gh"] }));
+    q.answer(first.id, { kind: "grant", minutes: 10 }, 0);
+    expect(q.ask(1, CALL, 1000, gh).kind).toBe("run");
+    // A service the question did not name asks as before.
+    expect(q.ask(1, CALL, 1000, other).kind).toBe("wait");
+  });
+
+  test("a y on the start question covers no token service", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, READ, 0, { startKeys: ["api:gh"] })).id, { kind: "once" }, 0);
+    q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    expect(q.ask(1, CALL, 1000, gh).kind).toBe("wait");
+  });
+
+  test("a token added during a grant asks once", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, READ, 0, { startKeys: [] })).id, { kind: "grant", minutes: 10 }, 0);
+    // A start key passed under a grant in force names nothing: the user was not shown it.
+    const read = q.ask(1, CALL, 1000, { ...gh, startKeys: ["api:gh"] });
+    expect(read.kind).toBe("wait");
+    q.answer(waiting(read).id, { kind: "grant", minutes: 10 }, 1000);
+    expect(q.ask(1, CALL, 2000, gh).kind).toBe("run");
+  });
+
+  test("a waiting read of a service the start question named runs once a grants", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const first = waiting(q.ask(1, READ, 0, { startKeys: ["api:gh"] }));
+    const read = waiting(q.ask(1, CALL, 0, gh));
+    const r = q.answer(first.id, { kind: "grant", minutes: 10 }, 0);
+    expect(r.resolved).toEqual([
+      { id: first.id, allow: true },
+      { id: read.id, allow: true },
+    ]);
+  });
+
+  test("a plan under a grant asks nothing in the mode start, and asks in the mode sends", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    // Without a grant a plan is the start question in either mode.
+    expect(q.ask(1, PLAN, 0, { mode: "start" }).kind).toBe("wait");
+    q.connect(2);
+    q.answer(waiting(q.ask(2, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    expect(q.ask(2, PLAN, 1000, { mode: "start" }).kind).toBe("run");
+    // The browser asks a plan with `always`, and the gate decides all the same.
+    expect(q.ask(2, PLAN, 1000, { mode: "start", always: true, grants: false }).kind).toBe("run");
+    expect(q.ask(2, PLAN, 1000, { mode: "sends" }).kind).toBe("wait");
+    expect(q.ask(2, PLAN, 1000).kind).toBe("wait");
+  });
+});

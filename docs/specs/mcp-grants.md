@@ -7,6 +7,8 @@ stays in the browser, and this spec changes only what one answer allows). No new
 
 Issue: [#507](https://github.com/vimma-browser/vimma/issues/507)
 
+Since changed: in the default mode `[mcp] ask = "start"` a call under a grant shows no notice, its `:mcp log` row and the tab mark staying, and the grant's notice states what a yes allows in Vimma's own words ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Builds on [vimma-mcp](vimma-mcp.md) (the agent workspace, the question line, grants and limits),
 [mcp-drive](mcp-drive.md) and [mcp-forms](mcp-forms.md) (the tools a grant now covers together).
 Decisions of those specs are written "vimma-mcp 21", "mcp-drive D4" and "mcp-forms F15"; this

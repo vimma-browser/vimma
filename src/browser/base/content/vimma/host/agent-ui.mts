@@ -31,6 +31,7 @@ import {
   offersReads,
   promptKey,
   questionLine,
+  quietInMode,
   RAN_MS,
   ranNotice,
   opensRequestList,
@@ -421,6 +422,14 @@ function desktopAlert(name: string, text: string) {
 }
 
 /**
+ * `q` with the start question's words for the notice after its `a`
+ * (docs/specs/agent-one-question.md behaviour 1): a grant made on a later question says them too,
+ * with the mode in force and no service, since only the start question named any.
+ */
+const withStart = (q: Question): Question =>
+  q.start ? q : { ...q, start: { mode: McpHost.askMode, tokens: [] } };
+
+/**
  * The notices for what the gate did (decisions 16, 20, 23), in the window that asks.
  */
 function onGate(event: GateEvent | undefined) {
@@ -432,7 +441,10 @@ function onGate(event: GateEvent | undefined) {
   // the line is written (docs/specs/recorded-apis.md behaviour 42), not at the key press.
   // A recording's start says it runs once it has started (recorded-apis behaviour 48), since
   // the checks after the yes may still refuse it.
+  // docs/specs/agent-one-question.md decision 20: in the mode `start` a call under a grant and a
+  // routine notice show nothing; `:mcp log`, the tab marks and the status bar keep them.
   const quiet =
+    (event !== undefined && quietInMode(event, McpHost.askMode)) ||
     (event?.kind === "ran" && isBuiltinConn(event.conn)) ||
     ((event?.kind === "answered" || event?.kind === "timeout") && isSignInAsk(event.question)) ||
     (event?.kind === "answered" && event.answer === "once" && isRecordAsk(event.question));
@@ -443,7 +455,7 @@ function onGate(event: GateEvent | undefined) {
       event.question.tool === PLAN_TOOL
     ) {
       // agent-browser-parity P23: the plan's sites are the task's, with the grant `a` made.
-      w.notice(planNotice(event.question, event.length, event.released ?? 0));
+      w.notice(planNotice(withStart(event.question), event.length, event.released ?? 0));
     } else if (
       event.kind === "answered" &&
       event.answer === "grant" &&
@@ -451,7 +463,7 @@ function onGate(event: GateEvent | undefined) {
     ) {
       // A token service's `a` under a grant in force covers the service only: no length
       // (docs/specs/agent-apis.md behaviour 16).
-      w.notice(grantNotice(event.question, event.length, event.released ?? 0));
+      w.notice(grantNotice(withStart(event.question), event.length, event.released ?? 0));
     } else if (
       event.kind === "answered" &&
       event.answer === "once" &&
