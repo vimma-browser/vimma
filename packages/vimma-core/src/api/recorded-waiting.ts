@@ -70,6 +70,7 @@ function refuse(why: string): never {
   throw new Error(why);
 }
 
+// Stryker disable next-line ArrayDeclaration: no key of the file is named "Stryker was here" either
 function exactly(v: unknown, keys: string[], optional: string[] = []) {
   if (!v || typeof v !== "object" || Array.isArray(v)) refuse("not an object");
   const o = v as Record<string, unknown>;

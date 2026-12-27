@@ -659,6 +659,15 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
     );
   });
 
+  test("only the full stop that ends why a write's reply cannot be shown is dropped", () => {
+    // The fields' message names an example path, whose dot stays.
+    expect(agentError(() => callResult(write, reply({ status: 201 }), { fields: ["a..b"] }))).toBe(
+      "the service answered 201, so the change was made, but Vimma cannot show its reply " +
+        "(Each field must be names joined by dots, at most 10 deep, such as user.login): check " +
+        "the change on the service's pages, and do not send it again",
+    );
+  });
+
   test("the token is withheld beside a derived value's, wherever the reply holds it", () => {
     const TOKEN = "tok-8f2a9c1e5d7b3a6f";
     const text = JSON.stringify({ csrf: "derived-77aa11bb", echo: `x ${TOKEN} y`, note: "hello" });
