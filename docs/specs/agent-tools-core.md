@@ -1,6 +1,6 @@
 # Spec: agent-tools-core
 
-Status: draft · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
+Status: accepted · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
 `src/mcp/server.rs`, `src/cli.rs`; `tests/fixtures/mcp/`); `tools/gen-agent-tools.ts`;
 `packages/vimma-core/src/agent/` (`agent-tools.ts`, `agent-tools-data.ts`, `agent-providers.ts`,
 `agent-loop.ts`); `packages/vimma-core/src/config/defaults.ts`;
@@ -57,10 +57,11 @@ may do.
 
 ## Behaviour
 
-1. `[agent] tools` in config.toml takes `"core"` or `"full"`. Unset, a provider whose endpoint is
-   on this machine (`isLocalEndpoint`, `packages/vimma-core/src/agent/agent-providers.ts`) gets
-   `core` and every other provider gets `full`. `full` is today's tool list and instructions,
-   unchanged.
+1. `[agent] tools` in config.toml takes `"core"` or `"full"`, and so does `tools` in a
+   `[[agent.providers]]` table, which wins for that provider. Unset in both, a provider whose
+   endpoint is on this machine (`isLocalEndpoint`,
+   `packages/vimma-core/src/agent/agent-providers.ts`) gets `core` and every other provider gets
+   `full`. `full` is today's tool list and instructions, unchanged.
 2. With `core`, the built-in agent offers a model these tools and no others at a task's start:
    `vimma_open`, `vimma_read_page`, `vimma_elements`, `vimma_activate`, `vimma_fill`,
    `vimma_keys`, `vimma_wait`, `vimma_tabs`, `vimma_close_tab` and `vimma_show`. `vimma_save`,
@@ -195,6 +196,33 @@ may do.
 11. **Behind a flag until measured.** The built-in agent's `[agent] tools` is read only with
     `vimma.feature.agent_tools_core` on until delivery 3, because the texts and the default land
     in separate pull requests and `main` must stay releasable.
+12. **Local providers get `core` by default, once the bench passes decision 9's bar**, because they are the users who pay most for the fixed prompt, in minutes before the first
+    step and in context, while hosted runs keep the texts every bench result so far was measured
+    with. Rejected: an opt-in `core`, because most local users would never find the key; `core`
+    for every provider, because it changes the hosted baseline without a hosted measurement.
+13. **`core` holds the ten tools of behaviour 2**, because they are the tools a
+    shopping, search or reading task uses, and `vimma_tabs` and `vimma_show` cost little beside
+    what they give: an agent that lost its context can list its tabs, and an agent can show the
+    user a page. `vimma_press` stays out and is added by behaviour 6, because only pages with
+    key-driven widgets need it.
+14. **Rare tools reach a `core` task through Vimma's own conditions, once each**,
+    because a task that meets a hover-only menu should get `vimma_hover` without the user
+    changing a setting, and a model asking for tools spends a turn and a definition on it
+    (decision 8).
+15. **A tool may be added in the middle of a task, once, and then stays**, because
+    hover and press are needed only when a page turns out to need them, and one full read of the
+    conversation for each added tool costs less than a task that fails for want of it.
+16. **`core` lists fewer arguments, and every argument is still accepted**, because
+    the arguments few tasks use (`hrefs`, `full`, `count`, `format`, `links`, `max_chars`) are a
+    large part of each definition, and a model that sends one still gets it checked and run
+    (behaviour 5). The exact list of arguments left out is fixed by delivery 2's measurement
+    against behaviour 3's sizes.
+17. **The profile is set in `[agent] tools` and in each `[[agent.providers]]` table, which wins**
+    (behaviour 1), because the reason for `core` is a property of the model: a user
+    with a fast local model on a GPU and a slow one on the CPU sets each.
+18. **`vimma-ctl mcp --tools core` keeps a fixed list for the server's life**, as
+    decision 10 states, because many MCP clients read the list once and a server that changes it
+    would depend on each client honouring the notification.
 
 ## Security and privacy
 
@@ -263,51 +291,3 @@ offered`; `an argument core does not list is still checked and run`.
 | 4   | Rare tools added when they can apply (behaviours 6 and 7)                                                   | `core` works without it, with fewer tools       |
 
 Delivery 3 or 4, whichever is last, sets this spec to `implemented`.
-
-## Open questions
-
-1. **Which providers get `core` by default?**
-   - (a) Providers on this machine, once the bench passes decision 9's bar. Reaches the users who
-     pay most for the prompt and leaves hosted runs as measured.
-   - (b) No provider: `core` is opt-in. Nothing changes unasked, and most local users never find
-     the key.
-   - (c) Every provider. One set of texts to maintain in practice, but the hosted baseline
-     changes without a hosted measurement, which costs money to make.
-   - Recommendation: (a).
-2. **Which tools are in `core`?**
-   - (a) The ten of behaviour 2.
-   - (b) Eight: without `vimma_tabs` and `vimma_show`. About 1,400 characters less in today's
-     wording, but an agent cannot list its tabs after a restart of its context, nor show the user
-     a page.
-   - (c) Eleven: with `vimma_press`, since key-driven widgets are common on modern sites.
-   - Recommendation: (a), with `vimma_press` added by behaviour 6.
-3. **How do rare tools reach a `core` task?**
-   - (a) Vimma adds them on its own conditions, once each (behaviour 6).
-   - (b) Never: the user sets `tools = "full"` for a task that needs them. Simplest, and a task
-     that meets a hover-only menu fails without saying why.
-   - (c) A small tool that the model calls to ask for a named group. The model decides, at the
-     cost of a turn and a definition.
-   - Recommendation: (a).
-4. **May a tool be added in the middle of a task, at the cost of one full read?**
-   - (a) Yes, once for each tool, and it stays (decision 8).
-   - (b) Only at a task's start, from conditions known then (the config, the task's first
-     address). No extra read, and hover and press never arrive when a page turns out to need
-     them.
-   - Recommendation: (a).
-5. **Does `core` list fewer arguments, or only shorter descriptions?**
-   - (a) Fewer listed, all accepted (behaviour 5): `hrefs`, `full`, `count`, `format`, `links`
-     and `max_chars` are left out of the definitions. Smallest prompt.
-   - (b) Every argument listed with a short description. A model can use everything, and the ten
-     definitions may not fit 6,000 characters.
-   - Recommendation: (a), with the list of arguments fixed by delivery 2's measurement.
-6. **Is the profile set for all providers or for each?**
-   - (a) `[agent] tools` only, with the unset default by endpoint.
-   - (b) Also `tools` in a `[[agent.providers]]` table, which wins. A user with a fast local GPU
-     model and a slow one sets each.
-   - Recommendation: (b), because the reason for `core` is a property of the model, not of the
-     user.
-7. **Does `vimma-ctl mcp --tools core` keep a fixed list?**
-   - (a) Fixed for the server's life (decision 10).
-   - (b) The server declares `listChanged` and adds tools as the built-in agent does. Parity
-     between the two agents, and it depends on each MCP client honouring the notification.
-   - Recommendation: (a).
