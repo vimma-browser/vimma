@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity-2
 
-Status: draft · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+Status: accepted · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
 `src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,
@@ -60,9 +60,7 @@ that named elements no scrolling reaches (#2620).
 
 ## Behaviour
 
-What an agent, and the user reading its questions, can observe once the deliveries are in. The
-arguments, fields and kinds named here are the recommended ones; an open question that changes a
-name changes it here with its answer.
+What an agent, and the user reading its questions, can observe once the deliveries are in.
 
 ### Widgets in the element list
 
@@ -122,6 +120,10 @@ name changes it here with its answer.
     carries today (M98): the page's address and title, which condition held or that the time ran
     out, and the time waited; for `changes`, also which of the fields named in behaviour 10
     changed, by name, never their contents. Running out of time stays a result, not an error.
+    `vimma_wait` also takes `read: true` and `elements: true`, as `vimma_activate` does: when a
+    condition held, the result carries the page's overview or its new element list as well,
+    made, asked and granted as `vimma_read_page` and `vimma_elements` are. A wait without them
+    **must** return no page text, and a wait that ran out of time **must** return neither.
 
 ### Images of a region
 
@@ -235,13 +237,22 @@ name changes it here with its answer.
    because `text` is what the page says the element is, and a file name such as `IMG_0412.jpg`
    says nothing; kept apart, an agent can weigh it. It is only the last path segment, without
    query and fragment and at most 64 characters, because an image's address may carry a signed
-   token in its query, and a list's lines must stay short. Rejected: the image's whole address,
-   because `hrefs: true` exists for addresses and an image's address is no link.
+   token in its query, and a list's lines must stay short. Only an element that shows no text
+   of its own carries it, because the measured miss was a query for the file name of an
+   image-only link, and an element with text is found by that text. Rejected: the image's whole
+   address, because `hrefs: true` exists for addresses and an image's address is no link.
+   Rejected: `image` on every link and button that holds an image, because it adds a field to
+   most lines of a shop's product grid. Rejected: no file name at all, because `alt`, `title`
+   and accessible labels gave the measured link no name an agent could query.
 8. **A wait's new conditions are arguments of `vimma_wait`, checked by the same looks.**
    `text_gone`, `query_gone` and `changes` use the wait's existing loop, its 250 ms period, its
    30 s limit, its one wait per connection and its rate (M98), because they are the same read
-   asked the other way round. Rejected: a new tool, because it would need its own question,
-   grant line and rate for the same reach.
+   asked the other way round. Each is an argument of its own, and a call may combine them with
+   each other and with `text` and `query` (behaviour 11), so that one call can wait for "the
+   busy indicator goes or the error appears". Rejected: a new tool, because it would need its
+   own question, grant line and rate for the same reach. Rejected: one argument `until` with
+   `appears` or `gone` applied to `text` and `query`, because it is shorter but a call could
+   then not wait for one thing to go and another to appear.
 9. **`changes` compares what the list shows, and says only which field changed.** The element's
    line is built by the list's own code at each look and compared in the parent, and the result
    names the changed fields (`text`, `selected`, and so on) without their contents, because a
@@ -258,7 +269,12 @@ name changes it here with its answer.
     table, which would flood the default list, and an agent asks for regions only when its task
     needs an image of one. The label is an ordinary label of the list, so `vimma_screenshot`,
     `vimma_inspect` and `vimma_keys` take it with no new argument, and it is never a coordinate
-    (P3).
+    (P3); a label is what every other tool takes, and the region's box is known before the image
+    is asked for. Rejected: a section number of `vimma_read_page`'s outline as an argument of
+    `vimma_screenshot`, because a section runs from its heading to the next, is usually taller
+    than the screen, and cannot name a figure inside it. Rejected: the container of a listed
+    element a number of levels up, because the page's markup would decide what the agent gets,
+    and the agent could not know it before the image.
 12. **A region's label acts on nothing.** The action tools refuse it (behaviour 14), because the
     gate's question for a click names a control and the checkpoints read a control's form and
     text; a region has neither, and a click in the middle of a table is a click on whatever
@@ -266,8 +282,12 @@ name changes it here with its answer.
 13. **A region's image shows only what is on screen.** The crop is clipped to the viewport,
     because the refusal that protects a typed password or card number looks at the fields on
     screen ([mcp-forms](mcp-forms.md) F21), and an image that reached past the screen would show
-    fields that check never saw. Rejected: stitching a tall region from several captures,
-    because each capture is a state of the page at another moment.
+    fields that check never saw. The result says in one line that the image is a part
+    (behaviour 15), so that the agent still gets an image in one call and knows to scroll for
+    the rest. Rejected: stitching a tall region from several captures, because each capture is a
+    state of the page at another moment. Rejected: refusing a tall region and telling the agent
+    to scroll, because the call would then return no image, although the part on screen can be
+    drawn under the same check.
 14. **A region's text is its caption, capped.** The list gives a region's caption, heading or
     header cell, at most 200 characters, and never its body, because the body of a table is
     page text that `vimma_read_page` already returns in bounded parts, and a region line that
@@ -279,6 +299,30 @@ name changes it here with its answer.
     for a minimised or covered window until a test shows it.
 16. **No feature flag.** Each delivery is complete and useful alone, so `main` stays releasable
     without one ([agent-browser-parity](agent-browser-parity.md) P13).
+17. **Entries and widgets have kinds of their own, each with a role.** The kinds `option`, `tab`,
+    `menuitem`, `slider` and `widget` of behaviour 4 replace `click` for these elements, and
+    `role` holds the element's role from Vimma's fixed list, because the kind is the first thing
+    an agent reads on a line, and the `kinds` filter is what keeps a list small:
+    `kinds: ["option"]` lists a list box's options in one call. The cost is accepted: the `kinds`
+    enum grows by five, and a call that asked for `click` to get options gets fewer lines.
+    Rejected: keeping the kinds and adding only `role`, because options could then not be
+    filtered and would still read as `click`. Rejected: one kind `widget` for entries and
+    widgets alike, because a filter could then not tell a list box from its options.
+18. **A widget that takes keys is in every list.** The widgets of behaviour 1 are listed without
+    a `kinds` value that asks for them, because an agent does not know that it needs the widget
+    until it sees it, and pages hold few of them, so the cost is one line for each widget on
+    screen. Rejected: listing them only with `kinds` holding `widget`, as hover-only elements
+    are, because the measured fault was an agent that had no label to send its keys to.
+19. **A wait can return the page's overview or element list.** `vimma_wait` takes `read: true`
+    and `elements: true` with the meaning and the rules they have on `vimma_activate`
+    (behaviour 11, M98), because "wait, then read" is otherwise two calls for every wait, and
+    the two arguments already exist on the action tools with their questions, grants and caps.
+    The read is made by the handlers of `vimma_read_page` and `vimma_elements` after the wait
+    ended, so that the wait's own looks still keep and return no page text. It is built with
+    delivery 4, because the arguments change the wait's result shape, which that delivery
+    defines. Rejected: a wait that only names the condition, because every caller would follow
+    it with a read. Rejected: returning the changed element's new line, because it makes the
+    wait a second, differently bounded list.
 
 ## Security and privacy
 
@@ -313,7 +357,11 @@ read under a grant.
   - _A timing channel._ `changes` on a field could tell an agent when the user types. Decision
     9 compares no value and refuses a sensitive field, and a wait already ends when the user
     presses the login key on the tab (M93).
-  - _No page text in the result._ Field names only, from Vimma's fixed list.
+  - _No page text in the wait's own result._ Field names only, from Vimma's fixed list.
+  - _A read with the wait._ `read: true` and `elements: true` add the overview or the element
+    list that `vimma_read_page` or `vimma_elements` would give in the next call, made by the
+    same handlers under the same question, grant, caps and delimiters (decision 19). They give
+    an agent nothing that a second call would not.
 - **Region images (behaviours 12 to 15).**
   - _A crop is a screenshot._ Every refusal of a whole screenshot applies (a password or card
     value on screen, a frame Vimma cannot check, an extension's frame), since the secret may be
@@ -343,11 +391,13 @@ Written first and seen to fail, by layer.
   file name rule (`only the last path segment, no query, no fragment, 64 characters`,
   `no file name for a data: or blob: address`); the wait's verdicts
   (`a text absent from the start ends a gone wait as absent`,
-  `changes names fields, never contents`, `the first condition that holds ends the wait`);
+  `changes names fields, never contents`, `the first condition that holds ends the wait`,
+  `a wait that ran out of time carries no read`);
   `every action tool refuses a region's label in the one refusal form`.
 - `tools/vimma-ctl` (`cargo test`): the fixture `tools-list.json` for each new argument and
   `kinds` value; the renderer writes the new fields inside the untrusted-content delimiters and
-  refuses a result with a state of another shape; `wait_result_holds_no_page_text`.
+  refuses a result with a state of another shape; `wait_result_holds_no_page_text` (a wait
+  without `read` and `elements`); `wait_read_is_inside_the_delimiters`.
 - mochitest (`tests/browser/browser_vimma_agent_parity2_*.ts`), on fixture pages:
   `listbox_is_listed_with_its_caption` and `listbox_stays_listed_after_each_key` (behaviours 1
   and 2, on a list box that rewrites its active option on every arrow key);
@@ -358,7 +408,9 @@ Written first and seen to fail, by layer.
   (behaviours 6 and 7); `image_only_pay_button_is_asked_as_a_payment` (decision 6);
   `wait_ends_when_text_goes`, `wait_ends_when_no_element_matches`,
   `wait_ends_when_a_labelled_element_changes` and `wait_changes_refuses_a_sensitive_field`
-  (behaviours 8 to 11); `regions_are_listed_only_on_request`, `screenshot_of_a_region_is_cropped`,
+  (behaviours 8 to 11); `wait_with_read_returns_the_overview`,
+  `wait_with_elements_returns_the_new_list` and `wait_read_is_asked_as_a_read` (behaviour 11,
+  decision 19); `regions_are_listed_only_on_request`, `screenshot_of_a_region_is_cropped`,
   `region_crop_is_refused_beside_a_password`, `tall_region_is_clipped_and_says_so` and
   `activate_refuses_a_region` (behaviours 12 to 15).
 - e2e (`tests/e2e`): one scenario that works the list box fixture through `vimma-ctl mcp` with
@@ -370,8 +422,8 @@ Written first and seen to fail, by layer.
 
 - `docs/guide.md`, under "Agent workspace": "Listing a page's buttons and fields" (widgets, the
   state fields, the new kinds, image names, regions on request), "Waiting for a page" (the three
-  conditions), "Seeing a page" (a region's image, and its clipping), "Pressing a key on a page"
-  (the widget as the key's target), and the paragraph of behaviour 16.
+  conditions, `read` and `elements`), "Seeing a page" (a region's image, and its clipping),
+  "Pressing a key on a page" (the widget as the key's target), and the paragraph of behaviour 16.
 - `docs/security/12-agents-mcp.md`: the rules named under Security and privacy.
 - `docs/limits.md`: the region's size floor, the caption and file name caps.
 - `INSTRUCTIONS` in `tools/vimma-ctl/src/mcp/instructions.rs` and the tool descriptions, then
@@ -383,78 +435,19 @@ Written first and seen to fail, by layer.
 Small pull requests, each mergeable and tested alone. "Security-sensitive" says whether the
 delivery changes what an agent reads and so needs rules in `docs/security/` and a review by a
 fresh session. Deliveries 1 and 2 change the same files and run one after the other; the others
-can be built in any order once their question is answered.
+can be built in any order.
 
-| #   | Delivery                                                                     | Gain                                        | Effort | Security-sensitive           | Waits for         |
-| --- | ---------------------------------------------------------------------------- | ------------------------------------------- | ------ | ---------------------------- | ----------------- |
-| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                      | A key-only widget keeps its label           | Medium | Yes: more of the page listed | Questions 1 and 2 |
-| 2   | State fields and kinds (behaviours 3 to 5)                                   | A widget's result is read from one list     | Medium | Yes: more read from a page   | Question 1        |
-| 3   | Image names and `image` (behaviours 6 and 7)                                 | Image-only links and buttons found by query | Small  | Yes: names the checks read   | Question 3        |
-| 4   | `text_gone`, `query_gone` and `changes` on `vimma_wait` (behaviours 8 to 11) | No guessing the next text                   | Medium | Yes: a read                  | Questions 4 and 5 |
-| 5   | Regions and their images (behaviours 12 to 15)                               | An image of a figure or a table             | Medium | Yes: a new way to an image   | Questions 6 and 7 |
-| 6   | The guide's paragraph (behaviour 16), a docs-only pull request               | A reader knows the tab need not be shown    | Small  | No                           | Question 8        |
+| #   | Delivery                                                                                         | Gain                                                        | Effort | Security-sensitive           |
+| --- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ------ | ---------------------------- |
+| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                          | A key-only widget keeps its label                           | Medium | Yes: more of the page listed |
+| 2   | State fields and kinds (behaviours 3 to 5)                                                       | A widget's result is read from one list                     | Medium | Yes: more read from a page   |
+| 3   | Image names and `image` (behaviours 6 and 7)                                                     | Image-only links and buttons found by query                 | Small  | Yes: names the checks read   |
+| 4   | `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11) | No guessing the next text, and no call to read after a wait | Medium | Yes: a read                  |
+| 5   | Regions and their images (behaviours 12 to 15)                                                   | An image of a figure or a table                             | Medium | Yes: a new way to an image   |
+| 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                   | A reader knows the tab need not be shown                    | Small  | No                           |
 
 The last delivery sets this spec to `implemented`.
 
 ## Open questions
 
-1. **How are entries and widgets told apart in the list?**
-   - (a) New kinds `option`, `tab`, `menuitem`, `slider` and `widget`, each with a `role` field
-     (behaviour 4). `kinds: ["option"]` then lists a list box's options in one call, and `click`
-     stops meaning "anything else". Cost: the `kinds` enum grows by five, and an agent that
-     asked for `click` to get options gets fewer lines.
-   - (b) Kinds stay as they are; a `role` field is added. Nothing an agent relies on changes,
-     but options cannot be filtered and still read as `click`.
-   - (c) One new kind `widget` for everything, with `role`.
-   - Recommendation: (a), because the kind is the first thing an agent reads on a line and the
-     filter is what keeps a list small.
-2. **Is a widget that takes keys listed in every list, or only when asked?**
-   - (a) In every list (behaviour 1): one more line per widget on screen.
-   - (b) Only with `kinds` holding `widget`, as hover-only elements are.
-   - Recommendation: (a), because an agent does not know that it needs the widget until it sees
-     it, and pages hold few of them.
-3. **Does the list give an image's file name?**
-   - (a) Yes, as `image`, for an element that shows no text of its own (behaviour 7).
-   - (b) Yes, for every link and button that holds an image.
-   - (c) No: `alt`, `title` and accessible labels only.
-   - Recommendation: (a), because the measured miss was a query for a file name, and (b) adds a
-     field to most lines of a shop's product grid.
-4. **What shape do the new wait conditions take?**
-   - (a) Three arguments, `text_gone`, `query_gone` and `changes`, any of which may be combined
-     with the others and with `text` and `query` (behaviours 8 to 11).
-   - (b) One argument `until` with `appears` (the default) or `gone`, applied to `text` and
-     `query`, plus `changes`. Shorter, but a call cannot wait for "the spinner goes or the error
-     appears".
-   - Recommendation: (a).
-5. **What does a wait return when its condition holds?**
-   - (a) As today: which condition held, never page text (behaviour 11). The agent reads the
-     page with a call of its own.
-   - (b) `vimma_wait` takes `read: true` and `elements: true`, as `vimma_activate` does, and
-     the overview or the list comes in the same result, asked and granted as that read is.
-   - (c) The changed element's new line.
-   - Recommendation: (b), built with delivery 4 and changing behaviour 11 accordingly, because
-     "wait, then read" is two calls for every wait and the two arguments already exist on the
-     action tools with their rules; (c) is rejected, because it makes the wait a second,
-     differently bounded list.
-6. **How does an agent name a region?**
-   - (a) A kind `region` in `vimma_elements`, listed on request, with an ordinary label
-     (behaviours 12 to 14).
-   - (b) A section number of `vimma_read_page`'s outline as `vimma_screenshot`'s `section`. No
-     list call, but a section runs from its heading to the next and is usually taller than the
-     screen, and a figure inside a section cannot be named.
-   - (c) `around`: the container of a listed element, a number of levels up. The page's markup
-     decides what the agent gets, and the agent cannot know it before the image.
-   - Recommendation: (a), because a label is what every other tool takes, and the region's box
-     is known before the image is asked for.
-7. **What is drawn for a region larger than the viewport?**
-   - (a) The part on screen, with a line saying so (behaviour 15, decision 13).
-   - (b) The whole region, stitched from several captures.
-   - (c) A refusal that tells the agent to scroll.
-   - Recommendation: (a), because the on-screen secret check stays exact and the agent still
-     gets an image in one call.
-8. **Does the guide's paragraph name Claude in Chrome?**
-   - (a) No: it states what Vimma's tools do out of view, with the tests behind each claim
-     (decision 15).
-   - (b) Yes, as one comparison line with the date and versions of the measurement.
-   - Recommendation: (a), because one run in a setup that probably disadvantaged the other
-     product is not a basis for a published comparison.
+None.
