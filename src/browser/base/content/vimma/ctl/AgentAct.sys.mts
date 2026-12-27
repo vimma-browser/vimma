@@ -496,6 +496,16 @@ export const AgentAct = {
   },
 
   /**
+   * Where a step's control is, as a refusal and a hand-off name it (agent-one-question behaviours
+   * 5 and 6): the host of its frame, and the tab's when that frame is of another site.
+   */
+  stepSite(browser: MozTabBrowser, target: HintTarget): { site: string; top?: string } {
+    const tabHost = uriHost(browser.currentURI);
+    const frameHost = otherSiteHost(target.wg, browser.currentURI);
+    return { site: wf(frameHost || tabHost), ...(frameHost ? { top: wf(tabHost) } : {}) };
+  },
+
+  /**
    * Whether a double-click's element may pay by the wider test (security.md M110): a card field
    * on the page, or pay words on the element whether or not the page states a total.
    */

@@ -84,6 +84,9 @@ button that does not submit a form cannot pay unasked when either signal is ther
    page's text. When the submission is also a payment step, the payment wording wins and the
    fields follow. A fill that submits shows the fields it fills, as today, then `also` and what
    else the form sends, so that no field is shown twice with two values.
+   (Since changed: a sensitive field that holds a value, or a file field that holds a file, makes
+   the send refused and handed to the user rather than asked, so the question shows such a field
+   only while it is empty; [agent-one-question](agent-one-question.md) behaviour 6.)
    (Since changed: what is sent is read from the entry list the submission builds, so an entry
    none of the form's HTML fields accounts for, such as a form-associated custom element's, is
    listed by its name and `(not read)`, its value never read, because the page's script holds

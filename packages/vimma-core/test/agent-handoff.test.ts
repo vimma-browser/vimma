@@ -17,6 +17,7 @@ import {
   handoffNotice,
   handoffStatus,
   payRefusal,
+  secretRefusal,
 } from "../src/agent/agent-handoff.ts";
 import { NEXT_STEPS, nextStep } from "../src/agent/agent-results.ts";
 import { logCells } from "../src/agent/agent-prompt.ts";
@@ -50,6 +51,71 @@ describe("the refusal the agent gets (behaviour 5)", () => {
       const verb = text.slice(text.lastIndexOf(": ") + 2).split(" ")[0];
       expect(NEXT_STEPS).toContain(verb);
     }
+  });
+});
+
+// Behaviour 6, decision 6 (security.md M116): a send whose form holds a password, card number,
+// one-time code or file the user entered is refused and handed over like a payment.
+describe("the refusal of a secret send (behaviour 6)", () => {
+  test("names the step by its label or keys and the site, and what only the user may send", () => {
+    expect(secretRefusal({ label: "d", site: "example.com", kind: "secret" })).toBe(
+      'label "d" on example.com sends a form that holds a password, card number or one-time ' +
+        "code, which only the user can have entered, and Vimma never lets an agent send one; " +
+        "the tab is left open for the user, who has been told: tell the user what is left to " +
+        "send there, and go on with other work or end the task",
+    );
+    expect(
+      secretRefusal({ label: "f", site: "files.example", top: "shop.example", kind: "file" }),
+    ).toMatch(
+      /^label "f" on files\.example \(in shop\.example\) sends a form that holds a file, which only the user can have chosen, and Vimma never lets an agent send one;/,
+    );
+    expect(secretRefusal({ label: 'a"\u202Eb', site: "x.example", kind: "secret" })).toMatch(
+      /^label "a" b" on x\.example sends/,
+    );
+  });
+
+  test("ends in a next step of Vimma's own, as every refusal does", () => {
+    for (const kind of ["secret", "file"] as const) {
+      const text = secretRefusal({ label: "d", site: "example.com", kind });
+      expect(nextStep(text, "unused")).toBe(text);
+      const verb = text.slice(text.lastIndexOf(": ") + 2).split(" ")[0];
+      expect(NEXT_STEPS).toContain(verb);
+    }
+  });
+
+  test("the notice, the line and the desktop notification say a form waits, not a payment", () => {
+    const form = {
+      who: "claude-code",
+      index: 3,
+      title: "Sign in · Example",
+      host: "example.com",
+      site: "example.com",
+      text: "Log in",
+      kind: "secret" as const,
+    };
+    expect(handoffNotice(form)).toBe(
+      'claude-code stopped before sending a password, card number or one-time code on example.com: "Log in" · the tab is yours to finish',
+    );
+    expect(handoffNotice({ ...form, kind: "file" })).toBe(
+      'claude-code stopped before sending a file on example.com: "Log in" · the tab is yours to finish',
+    );
+    const line = handoffLine(form);
+    expect(line.label).toBe(
+      '▲ claude-code left you a form to send: 3 "Sign in · Example" example.com',
+    );
+    expect(line.hint).toBe(HANDOFF_HINT);
+    expect(line.parts.filter((p) => p.warn).map((p) => p.text)).toEqual([
+      "▲ ",
+      " left you a form to send",
+    ]);
+    expect(handoffAlert("claude-code", "secret")).toBe(
+      "claude-code stopped at a form to send; the tab waits for you",
+    );
+    expect(handoffAlert("claude-code", "file")).toBe(
+      "claude-code stopped at a form to send; the tab waits for you",
+    );
+    // A payment's texts are unchanged when no kind is given.
+    expect(handoffAlert("claude-code", "payment")).toBe(handoffAlert("claude-code"));
   });
 });
 
@@ -258,8 +324,8 @@ describe("the hand-offs (behaviour 7, decision 10)", () => {
 });
 
 describe(":mcp log (mcp-drive D14)", () => {
-  test("a refused payment and a call refused in a handed tab say so", () => {
-    const row = (outcome: "payment" | "handed") =>
+  test("a refused payment or secret send, and a call refused in a handed tab, say so", () => {
+    const row = (outcome: "payment" | "handed" | "secret") =>
       logCells({
         at: 0,
         client: "claude-code",
@@ -270,6 +336,7 @@ describe(":mcp log (mcp-drive D14)", () => {
       }).outcome;
     expect(row("payment")).toBe("refused (a payment, handed to you)");
     expect(row("handed")).toBe("refused (the tab is handed to you)");
+    expect(row("secret")).toBe("refused (a form only you can send, handed to you)");
   });
 
   // docs/specs/agent-one-question.md behaviours 16 and 18.

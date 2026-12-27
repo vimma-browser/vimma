@@ -43,7 +43,8 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   card field), sees a page as a screenshot, reads its errors, and shows you a page when it wants
   you to look. Sending a form with text or personal details is a checkpoint, asked under any
   grant, and the question shows what the form sends. An agent never pays: at a payment step it
-  stops and the tab is left for you, with the site and the total the page states. A form button you answer with `a always here` sends up to 50 more times
+  stops and the tab is left for you, with the site and the total the page states; so it does at
+  a form that holds your password, card number, one-time code or file. A form button you answer with `a always here` sends up to 50 more times
   without asking, until the grant ends.
 - **An agent of its own:** `ctrl+b i` opens a chat window where you write a task and watch every
   step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one by API key, or the

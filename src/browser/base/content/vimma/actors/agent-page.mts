@@ -24,7 +24,12 @@ import {
   scriptErrorSource,
 } from "../core/agent-act.mjs";
 import { redactCut, redactUrl } from "../core/agent-redact.mjs";
-import { isConsequential, mayAllowHere, parseSentFields } from "../core/agent-checkpoint.mjs";
+import {
+  isConsequential,
+  mayAllowHere,
+  parseSentFields,
+  secretSend,
+} from "../core/agent-checkpoint.mjs";
 import { quietVerdict, textOnPage } from "../core/agent-wait.mjs";
 import {
   MAX_STORAGE_ENTRIES,
@@ -39,6 +44,7 @@ import {
   passwordFieldShown,
   typedEditorsOf,
   typedEntriesOf,
+  typedWithSecrets,
   typedValueOf,
   defaultSubmitOf,
   enterSubmitOf,
@@ -532,7 +538,12 @@ export class AgentPage {
       case "typed":
         // docs/specs/agent-typed-sends.md Y1: what the agent's fills left in this document, and
         // their generation, which the click the question allows names (Y4).
-        return { ...typedEntriesOf([...this.#typed], this.#typedSent), gen: this.#typedGen };
+        // agent-one-question behaviour 6: and the secrets its own form holds, which the page's
+        // script may send with it.
+        return {
+          ...typedWithSecrets(el, typedEntriesOf([...this.#typed], this.#typedSent)),
+          gen: this.#typedGen,
+        };
       case "sent": {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
         const skip: Set<Element> = new Set();
@@ -675,7 +686,9 @@ export class AgentPage {
         !form ||
         !again ||
         again.method !== named.method ||
-        again.action !== named.action
+        again.action !== named.action ||
+        // agent-one-question behaviour 6 (M116): nor a secret entered since the parent's check.
+        secretSend(parseSentFields(sentFieldsOf(el, "form", new Set(), this.#typedEditors())))
       ) {
         return "skipped";
       }
@@ -993,11 +1006,14 @@ export class AgentPage {
     ) {
       return false;
     }
-    if (now.submit && named?.check) {
-      const sent = sentFieldsOf(el, "form", new Set(), this.#typedEditors());
-      const step = { pay: false, sent: parseSentFields(sent) };
-      if (named.check === "harmless" && isConsequential(step)) return false;
-      if (named.check === "allowed" && !mayAllowHere(step)) return false;
+    if (now.submit) {
+      const sent = parseSentFields(sentFieldsOf(el, "form", new Set(), this.#typedEditors()));
+      // agent-one-question behaviour 6 (M116): a secret the user or the page entered since the
+      // parent's check is never sent by an agent's key either.
+      if (secretSend(sent)) return false;
+      const step = { pay: false, sent };
+      if (named?.check === "harmless" && isConsequential(step)) return false;
+      if (named?.check === "allowed" && !mayAllowHere(step)) return false;
     }
     return true;
   }
@@ -1323,11 +1339,14 @@ export class AgentPage {
     // mcp-consequence K1, K5: a form a grant runs unasked was judged by what it sent before the
     // click; another call (a fill) may have changed it since, so it is judged again here, just
     // before it is pressed, and skipped when it no longer passes.
-    if (now.submit && named?.check) {
-      const sent = sentFieldsOf(el, "click", new Set(), this.#typedEditors());
-      const step = { pay: false, sent: parseSentFields(sent) };
-      if (named.check === "harmless" && isConsequential(step)) return false;
-      if (named.check === "allowed" && !mayAllowHere(step)) return false;
+    if (now.submit) {
+      const sent = parseSentFields(sentFieldsOf(el, "click", new Set(), this.#typedEditors()));
+      // agent-one-question behaviour 6 (M116): a password, card number, one-time code or file
+      // the user or the page entered since the parent's check is never sent by an agent's click.
+      if (secretSend(sent)) return false;
+      const step = { pay: false, sent };
+      if (named?.check === "harmless" && isConsequential(step)) return false;
+      if (named?.check === "allowed" && !mayAllowHere(step)) return false;
     }
     return (now.href ?? null) === (asked.href ?? null);
   }

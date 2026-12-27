@@ -247,7 +247,9 @@ read in time and in full number, `a` for that button on that site for 50 sends u
 ends) that shows
 what the step sends and leaves the grant as it was (M28). A payment step is not asked: it is refused
 for every agent, with or without a grant, and its tab is handed to the user
-([agent-one-question](../specs/agent-one-question.md) behaviours 5 and 7; M111, M112). The question's hint names
+([agent-one-question](../specs/agent-one-question.md) behaviours 5 and 7; M111, M112), and so is
+a send whose form holds a password, card number, one-time code or file the user entered
+(behaviour 6; M116). The question's hint names
 only the keys (`a until it quits`, or `10a 10 min`), so that the question fits one line; the guide's
 key table says that `a` covers every tool, and the grant's notice, shown the moment it is made, says
 so and names what still asks and the key that ends it.
@@ -324,7 +326,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
   that always ask (M11, M13, M19, M28, M75, M106, M109), and never a payment step, which is refused
-  (M111); another connection's grant **never** covers it. A
+  (M111), nor a send of a form that holds a secret the user entered, which is refused too (M116);
+  another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -1407,7 +1410,8 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [#1079](https://github.com/vimma-browser/vimma/issues/1079)); an owner the child cannot follow
   to a form refuses the click) **must** ask every time without a grant, and under a grant when
   it is consequential ([mcp-consequence](../specs/mcp-consequence.md) K2, K3): a payment step
-  (M33); a form that sends a password, payment card, one-time-code or file field, an identity
+  (M33); a form that sends a password, payment card, one-time-code or file field (one that holds
+  a value or a file is refused before this, M116), an identity
   field (an autocomplete name of a person's name, contact, address, birth date, username or
   organisation, one form autofill's address heuristics infer, or `type=email` or `tel`; a
   failure of the heuristics marks every field), or free text (a textarea or a text-like input other than `type=search`
@@ -4703,7 +4707,7 @@ you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does
   [`test_place_order_with_no_card_field_and_no_total_runs`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_built_in_agent_is_refused_a_payment_too`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`no_agent_answer_or_grant_runs_a_payment_step`](../../tests/browser/browser_vimma_mcp_handoff.ts)
-- M112. A hand-off ([agent-one-question](../specs/agent-one-question.md) behaviour 7, decision 10) **must** be drawn by Vimma outside the page: `▲` on the tab's entry in the tab line until
+- M112. A hand-off ([agent-one-question](../specs/agent-one-question.md) behaviour 7, decision 10), raised by a refused payment step (M111) or a refused send of a secret (M116, whose texts name a form to send in place of a payment), **must** be drawn by Vimma outside the page: `▲` on the tab's entry in the tab line until
   the user selects the tab, a notice in the window that asks naming the agent, the step's site,
   the button's words or the keys and the total the page states, a line where questions open,
   `▲ claude-code left you a payment: 2 "Kassa · Shop" shop.example` with `y go to the tab · n
@@ -4820,6 +4824,57 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_the_last_tab_is_blanked_not_closed`](../../tests/browser/browser_vimma_mcp_tabs.ts),
   [`test_the_users_tabs_survive_a_sessions_end`](../../tests/browser/browser_vimma_mcp_tabs.ts),
   [`test_ending_a_grant_closes_nothing`](../../tests/browser/browser_vimma_mcp_tabs.ts)
+- M116. A send whose form holds a value only the user can have entered
+  ([agent-one-question](../specs/agent-one-question.md) behaviour 6, decision 6) **must** be
+  refused for every agent, MCP agents, the built-in agent's conversations and an agent CLI's
+  ticket alike, with or without a grant, before anything is asked, and **must** raise a
+  hand-off (M112); no answer, grant, allowance or config key allows it, because an agent's fill
+  never sets such a field (M27), so the value is the user's, and the user is then at the page
+  already. Such a send is a `vimma_activate` click on a form's submit control, a `vimma_press`
+  Enter that submits a field's form, or a `vimma_fill` that submits, whose form, as M28 reads it,
+  sends a password, payment card or one-time-code field (M27's sensitive fields) that holds a
+  value, or a file field that holds a file. The child says only whether such a field holds
+  something (`filled`), **never** its value or the file; a reply that marks any other field so is
+  refused as malformed. The click, key or fill **must not** happen: a fill that would submit sets
+  no field. The child **must** judge the form again just before it presses the button, sends
+  Enter's submission or submits after a fill, and skip the step when such a field has since come
+  to hold a value (the user typed it while the question waited, or the page or the password
+  manager filled it), so that a yes given to the form without it never sends it. The result
+  **must** name the step by the agent's own label and the host, never by the page's words (M7),
+  say what the form holds (a password, card number or one-time code, or a file) and that the
+  tab is left open for the user, and end with its next step. The notice says
+  `claude-code stopped before sending a password, card number or one-time code on example.com: "Log in" · the tab is yours to finish`,
+  the line `▲ claude-code left you a form to send: 2 "Sign in · Example" example.com`, and the
+  desktop notification `claude-code stopped at a form to send; the tab waits for you`, with no
+  site; the `:mcp log` row is `refused (a form only you can send, handed to you)`, and the
+  agent's grant stays as it was. The lock, the mark, the count and `ctrl+b shift+a` are M112's.
+  Every field the form sends is judged, those past the 64 the question lists included (`holds`).
+  A click on a button that sends no form, and `Enter` or Space on an element that does not
+  submit, whose form (its form owner, else the form it is in) holds such a value, **must** ask
+  every time, also under a grant, as a send of typed text does (M97), the question naming each
+  such field by its name and `•••`, never its value, and offering no `a`, because a page's script
+  may send them, as a sign-in that posts its fields itself does; it is asked rather than refused
+  because a button such as a password field's "show" toggle sends nothing.
+  [`test_a_password_after_many_fields_is_handed_over`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_script_button_beside_a_typed_password_asks_every_time`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`a filled secret past the listed fields is a secret send`](../../packages/vimma-core/test/agent-checkpoint.test.ts).
+  Not covered: an entry of a form that no HTML field accounts for (a form-associated custom
+  element's, or one a page's `formdata` handler adds) is not judged to hold a secret, though the
+  form's own HTML fields still are, because Vimma does not read such entries and the agent could
+  not have typed a secret into them; such a form asks as M28 says. When the page does not say
+  in time what the form sends, nothing is refused before the question, and the child's check
+  just before the press skips the step after a yes. A page's sign-in widget whose fields are in
+  no form is not recognised.
+  [`a form holding a non-empty password, card, one-time-code or file field is a secret send`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`an empty password field is not`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`a form whose fields Vimma could not read is not a secret send`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`the child's filled mark is checked like the rest`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`names the step by its label or keys and the site, and what only the user may send`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the notice, the line and the desktop notification say a form waits, not a payment`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`test_a_form_with_a_typed_password_is_handed_over`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_chosen_file_is_handed_over_without_a_grant_too`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_an_empty_password_field_asks_as_before`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_password_entered_after_the_question_is_not_sent`](../../tests/browser/browser_vimma_mcp_handoff.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

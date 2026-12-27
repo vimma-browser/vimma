@@ -85,7 +85,7 @@ import { downloadSavedNotice } from "../core/agent-downloads.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentHandoff } from "../host/agent-handoff.mjs";
-import { HANDED_TAB, payRefusal } from "../core/agent-handoff.mjs";
+import { HANDED_TAB, payRefusal, secretRefusal } from "../core/agent-handoff.mjs";
 import { MAX_TABS, NOT_YOUR_TAB, tabCapRefusal } from "../core/agent-owners.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
@@ -133,6 +133,7 @@ import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
 import {
   allowanceKey,
   isConsequential,
+  secretSend,
   mayAllowHere,
   withOtherFrames,
 } from "../core/agent-checkpoint.mjs";
@@ -277,6 +278,27 @@ function refusePayment(
     "failed",
     payRefusal({ ...step, site: pay.site, ...(pay.top ? { top: pay.top } : {}) }),
   );
+}
+
+/**
+ * A send whose form holds a password, card number, one-time code or file only the user can have
+ * entered (docs/specs/agent-one-question.md behaviour 6, decision 6; security.md M116): refused
+ * for every agent, with or without a grant, before anything is asked, and its tab handed to the
+ * user (behaviour 7), as a payment step is. Named by the agent's own label, never the page's words.
+ * @returns the error to throw
+ */
+function refuseSecret(
+  conn: ConnId,
+  tool: string,
+  what: GateWhat,
+  { tab, index }: { tab: MozTabbrowserTab; index?: number },
+  { target, text, kind }: { target: HintTarget; text: string; kind: "secret" | "file" },
+  label: string,
+) {
+  const where = AgentAct.stepSite(tab.linkedBrowser, target);
+  AgentHandoff.hand(conn, tab, { ...where, text: wf(text), kind }, index);
+  AgentGate.note(conn, tool, what, "secret");
+  return new AgentError("failed", secretRefusal({ label, ...where, kind }));
 }
 
 /**
@@ -1959,6 +1981,12 @@ const COMMANDS = {
     const sent = submit
       ? withOtherFrames(await AgentAct.sent(found.target, "click"), await others())
       : null;
+    // agent-one-question behaviour 6: a form that holds a secret the user entered is theirs to send.
+    const secret = secretSend(sent);
+    if (secret) {
+      const step = { target: found.target, text: element.text ?? "", kind: secret };
+      throw refuseSecret(conn, "vimma_activate", base, asked, step, label);
+    }
     // mcp-consequence K1-K5: under a grant a form that pays nothing and sends no text, personal
     // details, secret or file runs unasked; `a` on the question of one that may be allowed makes
     // its button on this site run so for the rest of the grant.
@@ -2229,6 +2257,12 @@ const COMMANDS = {
     const sent = submit
       ? withOtherFrames(await AgentAct.sent(found.target, "form"), await others())
       : null;
+    // agent-one-question behaviour 6: Enter never sends a secret the user entered either.
+    const secret = secretSend(sent);
+    if (secret) {
+      const step = { target: found.target, text: element.text ?? "", kind: secret };
+      throw refuseSecret(conn, tool, base, asked, step, label);
+    }
     /** What an allowance of `a` names: the key and the element, never a click on it. */
     const allowText = `${key} ${element.text ?? ""}`;
     // mcp-consequence K1-K5, as for a click on the form's button.
@@ -2715,6 +2749,14 @@ const COMMANDS = {
           await AgentAct.typedElsewhere(browser, submitting.target),
         )
       : null;
+    // agent-one-question behaviour 6: a fill that would submit a form holding a secret the user
+    // entered sets no field; the form is the user's to send.
+    const secret = submitting ? secretSend(sent) : null;
+    if (submitting && secret) {
+      const label = typeof submitArg === "string" ? submitArg : (fields[0]?.label ?? "");
+      const step = { target: submitting.target, text: "", kind: secret };
+      throw refuseSecret(conn, "vimma_fill", base, asked, step, label);
+    }
     const what = {
       ...base,
       fields: shownFields,

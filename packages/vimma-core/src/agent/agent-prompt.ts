@@ -2577,6 +2577,7 @@ const OUTCOMES = Object.freeze({
   failed: "failed",
   // docs/specs/agent-one-question.md behaviours 5 and 7.
   payment: "refused (a payment, handed to you)",
+  secret: "refused (a form only you can send, handed to you)",
   handed: "refused (the tab is handed to you)",
   // docs/specs/agent-one-question.md behaviours 16 and 18.
   "not-yours": "refused (not a tab the agent opened)",
