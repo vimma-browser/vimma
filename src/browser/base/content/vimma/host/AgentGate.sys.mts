@@ -294,6 +294,19 @@ function expireAfter(id: number, ms: number) {
   }, ms);
 }
 
+/**
+ * The longest a question of a conversation may wait while its task runs, by connection, for a
+ * provider whose calls end before the user may answer (builtin-agent-cli-vibe D6): its questions,
+ * checkpoints included, end unanswered at this, as at the ask timeout.
+ */
+const questionLimits: Map<ConnId, number> = new Map();
+
+/** How long a question of `conn` may wait: `ms` (null: no limit), within its task's limit. */
+function limitFor(conn: ConnId, ms: number | null) {
+  const cap = questionLimits.get(conn);
+  return cap === undefined ? ms : Math.min(ms ?? cap, cap);
+}
+
 function askTimeoutMs() {
   const override = Services.prefs.getIntPref(ASK_TIMEOUT_PREF, 0);
   if (override > 0) return override;
@@ -478,7 +491,7 @@ export const AgentGate = {
       return Promise.resolve({ allow: false, reason: admission.reason });
     }
     const { id } = admission;
-    const timeout = admission.untimed ? null : askTimeoutMs();
+    const timeout = limitFor(conn, admission.untimed ? null : askTimeoutMs());
     return new Promise((resolve) => {
       const timer = timeout === null ? null : expireAfter(id, timeout);
       pending.set(id, {
@@ -728,9 +741,13 @@ export const AgentGate = {
    * A built-in conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it
    * runs, its checkpoints wait without a time limit; at its end those still waiting (a
    * download's) get the ask timeout from now. Only AgentChat calls it, for its own connections.
+   * @param questionMs  while the task runs, the longest any of its questions waits, for a
+   *   provider whose calls end sooner (builtin-agent-cli-vibe D6); none by default
    */
-  task(conn: ConnId, running: boolean) {
+  task(conn: ConnId, running: boolean, { questionMs }: { questionMs?: number | null } = {}) {
     if (!isBuiltinConn(conn)) return;
+    if (running && questionMs) questionLimits.set(conn, questionMs);
+    else questionLimits.delete(conn);
     // recorded-apis decision 50: a conversation's pay question counts its own task's writes.
     if (running) coveredWrites.delete(countKey(conn));
     const timed = queue.task(conn, running);
@@ -740,6 +757,8 @@ export const AgentGate = {
     for (const id of timed) {
       const p = pending.get(id);
       if (!p) continue;
+      // A question its task's limit timed has that timer still.
+      lazy.clearTimeout(p.timer);
       p.timer = expireAfter(id, timeout);
       p.deadline = now + timeout;
     }

@@ -160,7 +160,8 @@ What works today. Each line links to the section that explains it.
 - **[Vimma's own agent](#vimmas-own-agent):** `ctrl+b i` opens a chat window where you write a
   task and watch every step. It runs a local model (Ollama, LM Studio, llama.cpp), a hosted one
   by API key, or the
-  [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window) you already have,
+  [Claude Code, Codex, Gemini CLI or Mistral Vibe](#using-an-agent-cli-in-the-chat-window) you
+  already have,
   on its own login.
   - It works in the agent workspace through the same tools and checkpoints. A checkpoint waits
     for your answer however long you take, and a notice says when a task ends or asks.
@@ -2910,7 +2911,8 @@ add instructions or stop it, all from the keyboard. It needs no separate program
 `:mcp on`. It uses the same tools and the same questions as an MCP agent, so whatever model
 drives it, it works only in the agent workspace and stops at the same checkpoints. It runs a
 model on your own computer, a hosted one by API key, or an agent CLI you already use
-(Claude Code, Codex or Gemini CLI) on that CLI's own login, with no API key: see the quick start in
+(Claude Code, Codex, Gemini CLI or Mistral Vibe) on that CLI's own login, with no API key: see the
+quick start in
 [Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window).
 
 **Opening it.** `ctrl+b i` (or `:agent`) opens the window where the side panel opens, in any
@@ -2935,7 +2937,8 @@ you choose applies to the open conversation; choosing sends none of your text or
   line for the model and its prices, then for the API key in a masked field in the window
   ([Hosted APIs by key](#choosing-a-model-for-the-agent-chat)). The OpenAI-compatible row asks
   for the endpoint first, an `https://` address;
-- `add: agent CLI (Claude Code, Codex, Gemini CLI)`, and once one is set up, its models
+- `add: agent CLI (Claude Code, Codex, Gemini CLI, Mistral Vibe)`, and once one is set up, its
+  models
   ([Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window)).
 
 `Enter` uses the selected model, and `D` uses it and makes it `[agent] default` in
@@ -3451,7 +3454,8 @@ nothing. `Enter` uses the selected model, and new conversations use it too until
 uses it and writes it to `config.toml` as `[agent] default`, which new conversations use after a
 restart.
 
-**Claude Code, Codex and Gemini CLI** run as programs on your computer rather than as models Vimma calls,
+**Claude Code, Codex, Gemini CLI and Mistral Vibe** run as programs on your computer rather than as
+models Vimma calls,
 so they are not set up by endpoint: see
 [Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window).
 
@@ -3586,7 +3590,8 @@ to each, are under [Supported CLIs](#supported-clis); everything else here holds
 
 1. Install the CLI and log in to it once in a terminal, as its own documentation says (for
    Claude Code, [its setup page](https://docs.anthropic.com/en/docs/claude-code/setup); then run
-   `claude` and `/login`; for Codex, `codex login`; for Gemini CLI, `gemini` and its sign-in). Vimma runs the same program with the same login.
+   `claude` and `/login`; for Codex, `codex login`; for Gemini CLI, `gemini` and its sign-in; for
+   Mistral Vibe, `vibe --setup`). Vimma runs the same program with the same login.
 2. Press `ctrl+b i` (or type `:agent`): the chat window opens beside the page.
 3. Press `Esc`, then `m`, for the model picker, move to `add: agent CLI (…)` with `j` and press
    `Enter`. Vimma looks for each supported CLI's program on your `PATH` (on macOS, the one your
@@ -3604,7 +3609,7 @@ to each, are under [Supported CLIs](#supported-clis); everything else here holds
 6. While it works, the transcript shows the CLI's replies, each step it takes in the browser
    (from Vimma's own record), and a `◆` line for each use of its own tools; the status bar shows
    its steps and tokens. Writing in the input while it works adds an instruction to the running
-   task (Codex and Gemini CLI take it as the next task, once this one is done). `Esc`, then `s`, stops it. The task's last line says how it ended, with the cost the CLI reported:
+   task (Codex, Gemini CLI and Mistral Vibe take it as the next task, once this one is done). `Esc`, then `s`, stops it. The task's last line says how it ended, with the cost the CLI reported:
    `done · ≈ $0.41 (claude-code estimate)`.
 7. To change the model later, press `Esc`, then `m`: the picker lists the CLI's models
    (`claude · opus`, `claude · haiku`, …) and `claude · other model…`. `Enter` switches the open
@@ -3923,6 +3928,55 @@ Vimma's own`; rename it. A call to any server other than Vimma's ends the task.
   `gemini exited (145): [API Error: … API key not valid …]`; run `gemini` in a terminal to sign
   in again.
 
+**Mistral Vibe** (`cli = "vibe"`, from version 3.2.9):
+
+- Program: `vibe` on your `PATH` (Mistral's install script, or
+  `uv tool install mistral-vibe`). Run `vibe --setup` once in a terminal: a Mistral account or a
+  Mistral API key both work, and so does a model on your own computer that your Vibe
+  configuration names as a provider (an `api_base` with `api_style = "openai"`). Vimma runs it
+  with your Vibe configuration, so the same model answers in the chat window; `local_only` still
+  refuses Vibe, as every CLI, since Vimma cannot see where Vibe sends a request.
+- Models: setup leaves the model empty, for Vibe's active model; `other model…` takes any alias of
+  your Vibe configuration (its `--model`).
+- Its own tools follow your Vibe configuration and approval policy. Run without a terminal, a
+  tool that would ask you (a shell command outside its allowlist, a write outside the task's
+  folder) is refused, and shows as refused on its `◆` line
+  (`◆ vibe ran its own tool: file_system.bash "ls /"`). The header says
+  `its own tools: as its configuration allows`.
+- Vibe's model finds Vimma's tools with its tool search and calls them from its code tool, so a
+  task starts with a step or two of searching. Vimma puts its instructions for the model in an
+  `AGENTS.md` in the task's own folder, and the task's first line says where the tools are.
+- Vimma gives it one MCP server, `vimma_chat`, in a `.vibe/config.toml` in the task's own
+  folder, which it trusts for that run only (`--trust`). Vibe has no option that leaves your
+  other MCP servers out, so Vimma reads their names from `config.toml` and `config.d/*.toml` in
+  your Vibe folder (`VIBE_HOME`, else `~/.vibe`) and turns each off by name for the run; it only
+  reads those files and never changes them. A server named `vimma_chat` in them is replaced by
+  Vimma's for the run. Mistral's hosted connectors are off for these runs, and a call to any
+  other server, such as one an administrator's file adds, ends the task.
+- No session is kept (`[session_logging] enabled = false` in the task's folder). Vibe still
+  writes its own log (`~/.vibe/logs/vibe.log`) and a cache of each server's tool descriptions.
+- Your `VIBE_*` variables (but `VIBE_HOME`) do not reach these runs, and Vimma sets its own,
+  which also outrank lines in `~/.vibe/.env`, to keep sessions, connectors and your other
+  servers off. An agent profile, a managed file or an administrator's configuration of Vibe's
+  ranks above them: if Vibe's report shows one of them was on all the same, the task fails with
+  `vibe's own settings (…) turned on …`, and when that was session logging the error says the
+  session may be in Vibe's logs.
+- **A question ends after 50 seconds.** Vibe gives up on a call to Vimma once the program that
+  made it has run 60 seconds, with no setting for it. So that no step runs after Vibe has stopped waiting for it, a question of a
+  Vibe conversation, a checkpoint included, ends unanswered after 50 seconds, as a question ends
+  at `[mcp] ask_timeout`: the step does not run, the transcript says so, and Vibe's model reads
+  that it was not answered. The model may ask again.
+- It writes its tokens and cost to a report when it exits, so they show at the task's end:
+  `done · ≈ $0.02 (vibe estimate)`. Tokens it read from its cache count a tenth toward
+  `max_tokens`. It cannot take a message during a task: a message you send then waits for the
+  next task. A task you stop is ended within 3 seconds, before Vibe writes its report, so it
+  counts no tokens.
+- If `vimma-ctl` does not start, the task ends with `stopped: vibe could not start vimma-ctl`.
+  Check that `vimma-ctl` is next to Vimma (or the pref `vimma.agent.cli.vimmaCtl`).
+- Not set up, or a key its provider refused: `stopped:` with Vibe's own error, such as
+  `vibe exited (1): Invalid API key …`, and the hint `run vibe --setup`.
+  <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+
 #### Running an agent CLI headless
 
 Each of these tools can also take one prompt on its command line, run it without its terminal
@@ -4084,8 +4138,9 @@ on is withdrawn and no later step runs.
 **In Vimma's chat window** a checkpoint waits for your answer with no time limit
 ([Vimma's own agent](#vimmas-own-agent)), so Vimma gives an agent CLI it runs a limit of about 23
 days on each call to Vimma (`timeout` for Claude Code and Gemini CLI, which otherwise give up
-after 30 and 10 minutes; `tool_timeout_sec` for Codex), and the `vimma-ctl mcp` it runs waits as
-long. Codex's model can still end its turn while a call waits: with 0.172.0 one ended after about
+after 30 and 10 minutes; `tool_timeout_sec` for Codex and Mistral Vibe), and the `vimma-ctl mcp` it
+runs waits as long. Mistral Vibe ends any call after 60 seconds whatever its setting, so its
+questions end after 50 seconds (see [Supported CLIs](#supported-clis)). Codex's model can still end its turn while a call waits: with 0.172.0 one ended after about
 9 minutes, and the task ends with it, its checkpoint withdrawn. Send the task again to go on.
 
 #### What Vimma protects, and what it does not

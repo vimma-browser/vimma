@@ -292,7 +292,7 @@ addTidyTask(async function test_setup_lists_only_found_clis_and_stores_the_path(
     Assert.deepEqual(await AgentCli.find(), [], "none found, none listed");
     Assert.equal(
       AgentCli.noneFound(),
-      "no agent CLI found on PATH (looked for claude, codex, gemini); install one and log in to it first",
+      "no agent CLI found on PATH (looked for claude, codex, gemini, vibe); install one and log in to it first",
       "and setup says which names it looked for",
     );
   } finally {
@@ -356,7 +356,7 @@ async function pickFoundCli() {
   await waitUntil(
     () =>
       chatRows().some((r) =>
-        r.textContent.includes("add: agent CLI (Claude Code, Codex, Gemini CLI)"),
+        r.textContent.includes("add: agent CLI (Claude Code, Codex, Gemini CLI, Mistral Vibe)"),
       ),
     "the picker offers an agent CLI",
   );

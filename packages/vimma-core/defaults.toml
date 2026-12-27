@@ -521,10 +521,10 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # vision = false                # true: the model reads images, so the agent gets screenshots
 # price_in = 3                  # the price per million input tokens, for max_cost; with price_out
 # price_out = 15                # the price per million output tokens
-# [[agent.providers]]           # an agent CLI (Claude Code, Codex, Gemini CLI) on its own login
+# [[agent.providers]]           # an agent CLI (named by cli below) on its own login
 # name = "claude"               # the provider's name
 # kind = "cli"                  # an agent CLI: no endpoint, the CLI decides where requests go
-# cli = "claude-code"           # which CLI: "claude-code", "codex" or "gemini"
+# cli = "claude-code"           # which CLI: "claude-code", "codex", "gemini" or "vibe"
 # model = "sonnet"              # the CLI's own model option; unset, its default
 # max_minutes = 30              # the longest one task may run, in minutes (1–1440)
 

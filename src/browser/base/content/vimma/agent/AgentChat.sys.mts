@@ -19,7 +19,13 @@
 
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { isContinue, lastTaskText } from "../core/agent-end.mjs";
-import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
+import {
+  CLIS,
+  cliQuestionMs,
+  DEFAULT_MAX_MINUTES,
+  runStartedDetail,
+  runStartedText,
+} from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
 import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
 import { isCheckpoint } from "../core/agent-prompt.mjs";
@@ -1011,9 +1017,10 @@ export const AgentChat = {
     c.stopped = false;
     c.task = handle;
     c.budget = budget;
-    // Its checkpoints wait without a time limit (agent-chat-v2 V1). Set once the handle exists:
-    // no question can be asked before the task's first await.
-    AgentGate.task(c.conn, true);
+    // Its checkpoints wait without a time limit (agent-chat-v2 V1), but for a CLI whose calls
+    // end sooner (builtin-agent-cli-vibe D6). Set once the handle exists: no question can be
+    // asked before the task's first await.
+    AgentGate.task(c.conn, true, { questionMs: cliQuestionMs(c.provider) });
     // The header shows the new budget at once, a renewed one's limit included (agent-chat-v2 B13).
     changed();
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
