@@ -643,6 +643,26 @@ addTidyTask(async function test_a_show_never_lifts_a_payments_lock() {
   Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
 });
 
+// Review of M19: the line names the page that was shown. Another page the agent loads into the
+// tab before the user's visit ends the hand-off, so `y` never goes to a page the line did not
+// name; the agent shows it again, judged afresh.
+addTidyTask(async function test_a_page_loaded_after_the_show_ends_its_hand_off() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  await labels(c, tab);
+  Assert.ok((await c.call("agent-show", { tab: idOf(tab) })).ok, "the show runs");
+  Assert.ok(AgentHandoff.marked(tab), "the tab is marked");
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
+  Assert.ok((await c.call("agent-open", { tab: idOf(tab), url: PAGE })).ok, "another page loads");
+  await loaded;
+  await waitUntil(() => !AgentHandoff.marked(tab), "the mark goes");
+  Assert.equal(AgentHandoff.what(tab), null, "and so does the hand-off");
+  await waitUntil(() => !lineOpen(), "and its line");
+  Assert.ok((await c.call("agent-show", { tab: idOf(tab) })).ok, "a new show runs");
+  Assert.equal(AgentHandoff.what(tab)?.title, "Agent fixture", "naming the new page");
+});
+
 // Behaviour 8: without a grant a show still asks, and a yes switches the view as before.
 addTidyTask(async function test_show_without_a_grant_still_asks() {
   await mcp(true);

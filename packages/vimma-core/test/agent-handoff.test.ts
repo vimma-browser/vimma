@@ -377,6 +377,18 @@ describe("a page shown under a grant (behaviour 8)", () => {
     expect(long.label).not.toContain("\u202E");
   });
 
+  // Review of M19: a long host is never cut, so the domain it ends in stays on the line; only
+  // the path is.
+  test("the line keeps a long host whole and cuts only the path", () => {
+    const host = "accounts.bank.example.secure-session-verify-0123456789abcdef.attacker.net";
+    const line = handoffLine({ ...page, host, url: `https://${host}/sign-in/${"x".repeat(80)}` });
+    expect(line.label).toContain(`"Pricing · Example" ${host}/`);
+    expect(line.label.endsWith("…")).toBe(true);
+    const short = handoffLine({ ...page, url: `https://example.com/${"p".repeat(80)}` });
+    expect(short.label).toContain('"Pricing · Example" example.com/ppp');
+    expect(short.label.length).toBeLessThan(140);
+  });
+
   test("the notice and the desktop notification say a page waits, the latter with no site", () => {
     expect(handoffNotice(page)).toBe(
       'claude-code has a page for you on example.com: "Pricing · Example" · the tab is marked',
@@ -423,6 +435,28 @@ describe("a page shown under a grant (behaviour 8)", () => {
     h.selected("t1");
     expect(h.hand("t1", shown, 3, true)).toBe(false);
     expect(h.locked("t1", granted)).toBe(true);
+    expect(h.get("t1")?.what).toEqual(what);
+  });
+
+  // Review of M19: the line names the page that was shown; a page loaded in the tab after it,
+  // before the user's visit, ends the hand-off, so `y` never goes to a page the line did not name.
+  test("a page loaded in the tab before the user's visit ends a show's hand-off", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", shown, 1, true);
+    h.loaded("t1");
+    expect(h.get("t1")).toBe(null);
+    expect(h.waiting()).toEqual([]);
+    // A payment's hand-off stays through the same load.
+    h.hand("t2", paid, 2, true);
+    h.loaded("t2");
+    expect(h.marked("t2")).toBe(true);
+  });
+
+  test("a show never takes the place of a payment the user has yet to visit, even unlocked", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", paid, 1, true);
+    expect(h.locked("t1", () => false)).toBe(false);
+    expect(h.hand("t1", shown, 2, true)).toBe(false);
     expect(h.get("t1")?.what).toEqual(what);
   });
 

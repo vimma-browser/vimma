@@ -960,13 +960,18 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   `HANDED_UNDER_GRANT`): the tab carries `▲`, the status bar counts it, and a line opens under
   M4's rules, `◇ claude-code has a page for you: 2 "Pricing · Example" example.com/pricing` with
   `y go to the tab · n later`, whose `y` makes the switch below, so the view changes only on the
-  user's key. The line names the page's host and path, never its query or fragment, and says
+  user's key. The line names the page's host, whole, and its path, cut to fit (never the query or
+  fragment), and says
   ` · a site this task has not used`, ` · asks for a password` or ` · asks for a payment card` in
   the warning colour as the question does (M96), since a shown page may imitate a sign-in. A
   show's hand-off locks nothing, as nothing was refused, and **must never** take the place of a
   hand-off whose lock holds, visited or not, so no show lifts a payment's or a secret's lock; a
-  payment step or secret send in a tab marked for a show replaces it and locks the tab. A show
-  waiting for its question when a grant is made is still asked. Either way it **must** name only
+  payment step or secret send in a tab marked for a show replaces it and locks the tab, while a
+  show never replaces a payment's or a secret's hand-off the user has yet to visit. A page loaded
+  in the tab before the user's visit **must** end a show's hand-off, so that `y` never goes to a
+  page the line did not name; the agent shows the new page again, judged afresh. A show
+  waiting for its question when a grant is made is still asked. Not covered: a `vimma-ctl` older
+  than Vimma reads the `handed` result as a protocol error, though the tab was marked. Either way it **must** name only
   an agent tab (M2), checked before the question and again after the yes or under the grant with
   the URL asked about, and switch only the normal window that holds that tab, only to the agent
   workspace, through the ordinary workspace switch, so `ctrl+^` returns to the workspace and
@@ -982,6 +987,9 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_show_without_a_grant_asks_and_its_answer_grants_nothing`](../../tests/browser/browser_vimma_mcp_show.ts),
   [`test_show_under_a_grant_returns_at_once_and_marks_the_tab`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_a_show_never_lifts_a_payments_lock`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_page_loaded_after_the_show_ends_its_hand_off`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`the line keeps a long host whole and cuts only the path`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`a page loaded in the tab before the user's visit ends a show's hand-off`](../../packages/vimma-core/test/agent-handoff.test.ts),
   [`test_show_without_a_grant_still_asks`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_show_line_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.ts),
   [`test_show_waits_while_the_user_types`](../../tests/browser/browser_vimma_mcp_show.ts),
@@ -4742,7 +4750,8 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   focus, armed before a key answers it), only while no question waits or shows, so that it
   holds no question back, and close on `n`, Esc, Enter or after `[mcp] ask_timeout`, changing
   nothing else. The user's view **must** change only on the user's `y`, through the same switch
-  as a shown page (M19), so `ctrl+^` goes back. With a hand-off unvisited, `ctrl+b shift+a`
+  as a shown page (M19), so `ctrl+^` goes back. With a hand-off unvisited (a shown page's
+  included), `ctrl+b shift+a`
   **must** open the oldest one's line, as it opens a waiting question, and end no grant; pressed
   again while that line is open in the window, it **must** end the grants as M5 says, so the
   one-key stop never waits on a visit. A
@@ -4822,7 +4831,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_an_open_past_max_tabs_is_refused_and_names_the_open_tabs`](../../tests/browser/browser_vimma_mcp_tabs.ts)
 - M115. When a session ends, Vimma **must** close the tabs it opened (M113)
   ([agent-one-question](../specs/agent-one-question.md) behaviour 17, decision 17), but for a
-  tab handed to the user while its hand-off holds (M112: until the user has been there, a page
+  tab handed to the user while its hand-off holds (a shown page's included, M19) (M112: until the user has been there, a page
   has loaded and the user has left it, so that a checkout the user stepped away from stays), a
   tab selected in a window that shows the
   agent workspace, and the last tab of the agent workspace in a window, which is replaced with a

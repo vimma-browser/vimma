@@ -17,6 +17,7 @@ import { AGENT_GLYPH } from "./agent.ts";
 import { CHECKPOINT_GLYPH } from "./agent-prompt.ts";
 import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 import { NEW_SITE, secretWords } from "./task-sites.ts";
+import { textWidth } from "../text/textwidth.ts";
 import { truncate } from "../ui/statusbar.ts";
 import type { Part } from "./agent-prompt.ts";
 import type { ConnId } from "./agent.ts";
@@ -144,25 +145,29 @@ const isPayment = (kind: HandoffKind | undefined) => !kind || kind === "payment"
 /** Whether a hand-off of `kind` locks the tab: all but a shown page, where nothing was refused. */
 export const locks = (kind: HandoffKind | undefined) => kind !== "show";
 
-/** A shown page's address on its line, cut to one line. */
+/** A shown page's address on its line: the path is cut so that the two fit this many columns. */
 const ADDRESS_COLUMNS = 60;
 
 /**
  * A shown page's host and path, as the line names it (behaviour 8): no scheme, query or
  * fragment, which may carry a token and say nothing about which page it is; the host when the
- * address is not http or https.
+ * address is not http or https. The host is always whole and only the path is cut, so that a
+ * long host never hides the domain it ends in (security.md C3).
  */
 function pageAddress(w: HandoffWhat): string {
-  let shown = clean(w.host);
+  let host = clean(w.host);
+  let path = "";
   try {
     const u = new URL(String(w.url));
     if (u.protocol === "https:" || u.protocol === "http:") {
-      shown = `${u.host}${u.pathname === "/" ? "" : u.pathname}`;
+      host = clean(u.host);
+      path = u.pathname === "/" ? "" : clean(u.pathname);
     }
   } catch {
     // no address, or not one: the host alone
   }
-  return truncate(clean(shown), ADDRESS_COLUMNS, "end");
+  const room = ADDRESS_COLUMNS - textWidth(host);
+  return host + (room > 1 ? truncate(path, room, "end") : path ? "/…" : "");
 }
 
 const stepPlace = (w: HandoffWhat) => `${clean(w.site)}${w.top ? ` (in ${clean(w.top)})` : ""}`;
@@ -281,7 +286,9 @@ export class Handoffs<K> {
   hand(key: K, { conn, what }: { conn: ConnId; what: HandoffWhat }, now: number, granted: boolean) {
     const e = this.#by.get(key);
     const lock = locks(what.kind);
-    if (e && !lock && e.lock && !e.freed) return false;
+    // A show never takes the place of a payment or a secret the user has yet to visit, even once
+    // its lock ended, so that the line that names it stays.
+    if (e && !lock && e.lock && (!e.freed || !e.visited)) return false;
     if (e && !e.freed && !e.visited && (e.lock || !lock)) return false;
     this.#by.delete(key);
     this.#by.set(key, {
@@ -321,10 +328,15 @@ export class Handoffs<K> {
     e.line = false;
   }
 
-  /** A top-level page loaded in `key`'s tab. */
+  /**
+   * A top-level page loaded in `key`'s tab. A shown page the user has not visited is no longer
+   * the page its line names, so its hand-off ends: the agent shows the new page again, judged
+   * afresh, if it wants the user there.
+   */
   loaded(key: K) {
     const e = this.#by.get(key);
-    if (e?.visited) e.loadedAfter = true;
+    if (e && !e.lock && !e.visited) this.#by.delete(key);
+    else if (e?.visited) e.loadedAfter = true;
   }
 
   /**

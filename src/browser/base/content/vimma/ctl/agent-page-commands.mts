@@ -1369,11 +1369,14 @@ const COMMANDS = {
     }
     // agent-task-sites T7: whether the page is on a site the task has not used, and asks for a
     // password or a card; the question says so, and so does the hand-off's line.
-    const facts = await pageFacts(conn, asked.tab);
-    Object.assign(what, facts);
+    Object.assign(what, await pageFacts(conn, asked.tab));
     // AgentQueue asks vimma_show unless the connection holds a grant, and its answer never makes
     // one (ALWAYS_ASK, HANDED_UNDER_GRANT); under the grant it runs, as a hand-off.
     const outcome = await ask(conn, "agent-show", what, state, rid);
+    const handed = outcome.allow && !!outcome.grant && !outcome.answered;
+    // Judged again for the line: a grant made while the page was read would have left out the
+    // word about a site the task has not used.
+    const facts = handed ? await pageFacts(conn, asked.tab) : {};
     let found;
     try {
       found = stillAsAsked(agent, id, what.url, conn);
@@ -1381,7 +1384,7 @@ const COMMANDS = {
       AgentGate.note(conn, "vimma_show", what, "changed");
       throw e;
     }
-    if (outcome.allow && outcome.grant && !outcome.answered) {
+    if (handed) {
       AgentHandoff.hand(
         conn,
         found.tab,
