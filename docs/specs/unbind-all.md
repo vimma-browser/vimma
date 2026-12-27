@@ -1,6 +1,6 @@
 # Spec: unbind-all
 
-Status: draft · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
+Status: accepted · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
 `config/defaults.ts`, `ui/help.ts`), `ui/help-overlay.mts`, `tools/gen-docs.ts`, `docs/guide.md` ·
 Upstream patches: none · ADR: none
 
@@ -35,9 +35,6 @@ those lines leaves a user in insert mode with no key that leaves it, and the fil
 fixed is opened with `:config`.
 
 ## Behaviour
-
-Behaviours 1 to 3 are written for the names and shapes Open questions 1 and 4 recommend,
-and behaviours 4 to 6 for the rule question 2 recommends.
 
 1. `[unbind] all = true` removes every default binding in every mode: the defaults of `[keys]`
    (Vimma's own and the Firefox keys Vimma binds, such as `ctrl+t`) and of every
@@ -123,16 +120,13 @@ and behaviours 4 to 6 for the rule question 2 recommends.
   exist: `defaults.toml` with every setting commented out. `:config` never rewrites an existing
   file (`ConfigHost.sys.mts`, `mode: "create"`).
 - Which surfaces name a default key without asking the keymap (behaviour 11) was not audited for
-  this draft; the first sub-PR lists them.
+  the spec; the first delivery lists them.
 - Other tools, from their documentation and not checked against a version: Vim starts without its
   defaults file under `-u NONE`, tmux has `unbind-key -a`, and Vimium has `unmapAll`. All three
   remove everything and leave the way back to the user. Vimma keeps a way out instead, because
   its config is edited from inside the browser it configures.
 
 ## Design
-
-The table, the key's name and its value shapes are Open questions 1 and 4, and decision 3 follows
-the rule question 2 recommends.
 
 1. **Defaults are removed after both layers are built.** The switch deletes modes from entries
    whose `user` flag is false, in the existing `[unbind]` step, so that shadowing, the
@@ -168,6 +162,33 @@ the rule question 2 recommends.
    tables of `docs/config.md` are generated from `DEFAULT_CONFIG` and describe the defaults,
    because they are the reference a user copies from; `config.md`'s `[unbind]` table gains the
    `all` row and the `"all"` value.
+8. **A global switch and a per-mode one.** `[unbind] all = true` clears every mode and
+   `[unbind] <mode> = "all"` one mode, because the per-mode form costs one branch in the same
+   `[unbind]` step, and the common wish "my own normal mode, Vimma's pickers and hints as they
+   are" would otherwise need dozens of lines. Rejected: the global switch alone, because keeping
+   Vimma's panel and hint keys would then mean rebinding them by hand. Rejected: the per-mode form
+   alone, because a clean slate would take ten lines and miss a mode a later release adds.
+9. **At least one key per way out, not a fixed set of kept keys.** Each way out of behaviour 4
+   needs some key in its mode, and its default stays only when the file gives it none (behaviours
+   5 and 6), because "every key is yours" then holds for `Esc`, `:` and `?` too while a lockout
+   stays impossible. Rejected: always keeping the default `Esc`, `:` and `prefix+?` and refusing
+   any line that removes or overrides them, because a user could then never give insert mode's
+   `Esc` to anything else.
+10. **`:config`'s template is unchanged.** It lists `# all = false` under `[unbind]` with a
+    one-line note, like every other setting, because the template already has every binding
+    commented out, which is the state the switch needs; for an existing file the guide points to
+    `packages/vimma-core/defaults.toml` in the repository. Rejected: a `:config defaults` command
+    that opens the current `defaults.toml`, because the guide's pointer serves the same need
+    without a new command. Rejected: rewriting the binding lines of an existing file when the
+    switch turns on, because Vimma edits only its own lines in a user's file.
+11. **The names are `[unbind] all` and `[unbind] <mode> = "all"`.** `"all"` already means "every
+    one" in `[firefox] disable = "all"`, and `[unbind]` is where removing defaults is written
+    today. Rejected: `[keys] defaults = false` with `[modal.<mode>] defaults = false`, because it
+    puts a setting among binding names in tables whose every other key is an action or a
+    sequence, and `defaults` could then never be an action's name. Rejected: `[keys]
+disable_default` with `[modal] disable_default`, because two switches for one intent invite
+    setting only one of them, and `[modal]` holds settings while bindings live in
+    `[modal.<mode>]`.
 
 ## Security and privacy
 
@@ -234,46 +255,3 @@ default key` and `fix(keys): a config can no longer remove the last key out of a
    Omarchy theme and a stock theme.
 
 Neither part needs a feature pref, because each is complete when it merges.
-
-## Open questions
-
-1. **One global switch, or also one per mode?**
-   - (a) Global only, `[unbind] all = true`. Smallest surface; covers the request as written.
-     Someone who wants Vimma's normal-mode keys gone but its panel and hint keys kept must
-     rebind those by hand.
-   - (b) Per mode only, `[unbind] normal = "all"`. Precise, but a clean slate takes ten lines and
-     misses a mode a later release adds.
-   - (c) Both. One more value shape to document and test; each case stays one line.
-   - Recommendation: (c), because the per-mode form costs one branch in the same step, and the
-     common wish "my own normal mode, Vimma's pickers and hints as they are" otherwise needs
-     dozens of lines.
-2. **A fixed set of kept keys, or "at least one key per way out"?**
-   - (a) Fixed: the default keys of behaviour 4 are always bound and can never be removed or
-     overridden. Simplest to explain ("Esc always leaves"), and the guide's keys are true on
-     every machine. A user cannot give insert mode's `Esc` to anything else.
-   - (b) At least one: each way out needs some key in its mode; the default stays only when the
-     file provides none (behaviours 5 and 6 as written).
-   - Recommendation: (b), because it keeps "every key is yours" true for `Esc`, `:` and `?` too
-     and still makes a lockout impossible. If (a) is chosen, behaviours 5 and 6 become "the
-     default keys always stay, and a line that removes or overrides one is an error".
-3. **Should the file `:config` writes help with the switch?** `:config` writes the template only
-   when no `config.toml` exists, with every line commented out, so with the switch on a user
-   uncomments the bindings they want.
-   - (a) Nothing changes: the template lists `# all = false` under `[unbind]` with a one-line
-     note, like every other setting.
-   - (b) A command, such as `:config defaults`, opens the current `defaults.toml` to copy from,
-     because an existing file never gets the template again.
-   - (c) Vimma rewrites the binding lines of an existing file when the switch turns on.
-   - Recommendation: (a), because the template already has every binding commented out, which
-     is the state the switch needs, and for an existing file the guide points to `packages/vimma-core/defaults.toml`
-     in the repository. (c) is rejected in any case: Vimma edits only its own lines in a user's file.
-4. **The exact name and value shape.**
-   - (a) `[unbind] all = true`, and `[unbind] <mode> = "all"` if question 1 keeps the per-mode
-     form. `"all"` already means "every one" in `[firefox] disable = "all"`.
-   - (b) `[keys] defaults = false`, with `[modal.<mode>] defaults = false` per mode. Reads well,
-     but puts a setting among binding names in tables whose every other key is an action or a
-     sequence, and `defaults` could then never be an action's name.
-   - (c) `[keys] disable_default = true` and `[modal] disable_default = true`, as first proposed.
-     Two switches for one intent invite setting only one of them, and `[modal]` holds
-     settings (`leader`, `timeout_ms`) while bindings live in `[modal.<mode>]`.
-   - Recommendation: (a).
