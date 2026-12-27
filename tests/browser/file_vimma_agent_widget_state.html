@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_mcp_widget_state.ts (issue #2618): widgets written after the
+   - WAI-ARIA Authoring Practices patterns whose keys and clicks change only their state, never
+   - the page's text: a list box that moves aria-selected and aria-activedescendant, tabs with a
+   - roving tabindex that move aria-selected and the focus, a disclosure button that toggles
+   - aria-expanded, a toggle button that toggles aria-pressed, a switch that toggles
+   - aria-checked, a slider with no text that steps aria-valuenow, a button that does
+   - nothing, a combobox that opens the list box it controls, and a native checkbox. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Widget state fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      [role="option"][aria-selected="true"],
+      [role="tab"][aria-selected="true"],
+      [aria-pressed="true"],
+      [role="switch"][aria-checked="true"] {
+        background: #cce;
+      }
+      #volume,
+      #wifi {
+        display: inline-block;
+        width: 60px;
+        height: 12px;
+        border: 1px solid #888;
+      }
+    </style>
+  </head>
+  <body>
+    <ul id="fruit" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="apple">
+      <li id="apple" role="option" aria-selected="true">Apple</li>
+      <li id="pear" role="option" aria-selected="false">Pear</li>
+      <li id="plum" role="option" aria-selected="false">Plum</li>
+    </ul>
+    <div role="tablist" aria-label="Views">
+      <button id="day" role="tab" aria-selected="true" tabindex="0">Day</button>
+      <button id="week" role="tab" aria-selected="false" tabindex="-1">Week</button>
+    </div>
+    <button id="more" aria-expanded="false">More</button>
+    <button id="bold" aria-pressed="false">Bold</button>
+    <div id="wifi" role="switch" tabindex="0" aria-label="Wi-Fi" aria-checked="false"></div>
+    <div
+      id="volume"
+      role="slider"
+      tabindex="0"
+      aria-label="Volume"
+      aria-valuemin="0"
+      aria-valuemax="10"
+      aria-valuenow="5"
+    ></div>
+    <button id="nothing">Nothing</button>
+    <input
+      id="colour"
+      role="combobox"
+      aria-label="Colour"
+      aria-expanded="false"
+      aria-controls="colours"
+      aria-activedescendant=""
+    />
+    <ul id="colours" role="listbox" aria-label="Colours" hidden>
+      <li id="red" role="option" aria-selected="false">Red</li>
+      <li id="blue" role="option" aria-selected="false">Blue</li>
+    </ul>
+    <input type="checkbox" id="agree" aria-label="Agree" />
+    <script>
+      const fruit = document.getElementById("fruit");
+      fruit.addEventListener("keydown", (e) => {
+        const options = [...fruit.querySelectorAll("[role=option]")];
+        let i = options.findIndex((o) => o.id === fruit.getAttribute("aria-activedescendant"));
+        if (e.key === "ArrowDown") i = Math.min(i + 1, options.length - 1);
+        else if (e.key === "ArrowUp") i = Math.max(i - 1, 0);
+        else return;
+        e.preventDefault();
+        for (const o of options) o.setAttribute("aria-selected", String(o === options[i]));
+        fruit.setAttribute("aria-activedescendant", options[i].id);
+      });
+      const tabs = [...document.querySelectorAll("[role=tab]")];
+      for (const tab of tabs) {
+        tab.addEventListener("keydown", (e) => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+          for (const t of tabs) {
+            t.setAttribute("aria-selected", String(t === next));
+            t.tabIndex = t === next ? 0 : -1;
+          }
+          next.focus();
+        });
+      }
+      const more = document.getElementById("more");
+      more.addEventListener("click", () => {
+        more.setAttribute("aria-expanded", String(more.getAttribute("aria-expanded") !== "true"));
+      });
+      const bold = document.getElementById("bold");
+      bold.addEventListener("click", () => {
+        bold.setAttribute("aria-pressed", String(bold.getAttribute("aria-pressed") !== "true"));
+      });
+      const wifi = document.getElementById("wifi");
+      wifi.addEventListener("keydown", (e) => {
+        if (e.key !== " ") return;
+        e.preventDefault();
+        wifi.setAttribute("aria-checked", String(wifi.getAttribute("aria-checked") !== "true"));
+      });
+      const volume = document.getElementById("volume");
+      volume.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const v = Number(volume.getAttribute("aria-valuenow")) + step;
+        volume.setAttribute("aria-valuenow", String(v));
+      });
+      // APG combobox: the arrow opens the list box it controls, elsewhere in the page, and
+      // moves its active option.
+      const colour = document.getElementById("colour");
+      colour.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowDown") return;
+        e.preventDefault();
+        const list = document.getElementById("colours");
+        const options = [...list.querySelectorAll("[role=option]")];
+        let i = options.findIndex((o) => o.id === colour.getAttribute("aria-activedescendant"));
+        i = Math.min(i + 1, options.length - 1);
+        list.hidden = false;
+        colour.setAttribute("aria-expanded", "true");
+        for (const o of options) o.setAttribute("aria-selected", String(o === options[i]));
+        colour.setAttribute("aria-activedescendant", options[i].id);
+      });
+    </script>
+  </body>
+</html>

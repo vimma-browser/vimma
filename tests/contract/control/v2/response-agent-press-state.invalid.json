@@ -1,0 +1,18 @@
+{
+  "description": "What a state change turned on is named by Vimma's labels only, never the page's text",
+  "kind": "response",
+  "command": "agent-press",
+  "message": {
+    "type": "response",
+    "id": 12,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/list",
+      "title": "List · Example",
+      "loading": false,
+      "navigated": false,
+      "changed": ["selected"],
+      "on": ["Berkelium"]
+    }
+  }
+}

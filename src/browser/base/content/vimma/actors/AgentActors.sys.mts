@@ -9,7 +9,7 @@
 import { parseActTarget, parseFillTarget, parsePressTarget } from "../core/agent-act.mjs";
 import { parseInspectReply } from "../core/agent-inspect.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
-import { FRAME_CHANGES } from "../core/control.mjs";
+import { FRAME_CHANGES, MAX_TURNED_ON, TURNED_ON } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
 import {
   MAX_STORAGE_ENTRIES,
@@ -603,8 +603,12 @@ export const AgentActors = {
    * in core's fixed words (FRAME_CHANGES), checked like any reply from a content process; null
    * when the frame has another document, did not watch that click, or answered wrongly. The
    * title and the address are the parent's to compare (#1791): a frame naming them is malformed.
+   * `on` and `focused` (#2618) are indexes into the frame's list of the agent's elements: those
+   * a state change turned selected, checked or pressed, and the one the focus moved to.
    */
-  async agentChanges(target: HintTarget): Promise<string[] | null> {
+  async agentChanges(
+    target: HintTarget,
+  ): Promise<{ changed: string[]; on: number[]; focused: number | null } | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return null;
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -612,9 +616,18 @@ export const AgentActors = {
         gen: target.gen,
         id: target.id,
       });
-      if (!Array.isArray(reply) || new Set(reply).size !== reply.length) return null;
-      if (!reply.every((w) => FRAME_CHANGES.includes(w))) return null;
-      return FRAME_CHANGES.filter((w) => reply.includes(w));
+      if (!reply || typeof reply !== "object") return null;
+      const { changed, on, focused } = reply as Record<string, unknown>;
+      if (!Array.isArray(changed) || new Set(changed).size !== changed.length) return null;
+      if (!changed.every((w) => FRAME_CHANGES.includes(w))) return null;
+      const index = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0;
+      if (!Array.isArray(on) || on.length > MAX_TURNED_ON || !on.every(index)) return null;
+      if (focused !== null && !index(focused)) return null;
+      return {
+        changed: FRAME_CHANGES.filter((w) => changed.includes(w)),
+        on: changed.some((w) => TURNED_ON.includes(w)) ? [...new Set(on)] : [],
+        focused: changed.includes("focus") ? focused : null,
+      };
     } catch {
       return null;
     }
