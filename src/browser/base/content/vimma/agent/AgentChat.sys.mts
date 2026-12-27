@@ -980,7 +980,6 @@ export const AgentChat = {
     const profile = Services.prefs.getBoolPref(TOOLS_CORE_PREF, false)
       ? toolsProfileFor(c.provider, config()?.tools)
       : "full";
-    const atStart = recordToolsOf(c.conn);
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -988,9 +987,12 @@ export const AgentChat = {
           provider: c.provider as Provider,
           fetch: parentFetch,
           key,
-          system: agentInstructions(profile, {
-            apis: atStart.apis || atStart.record || offersApis(c),
-          }),
+          // agent-tools-core decision 19: under `core`, the API sentences come with the API
+          // tools, read for each request as the tools are.
+          system: () => {
+            const rec = recordToolsOf(c.conn);
+            return agentInstructions(profile, { apis: rec.apis || rec.record || offersApis(c) });
+          },
           // docs/specs/agent-apis.md decision 11, recorded-apis behaviour 45: the API tools while
           // offersApis says so, or while a recording this conversation asked for runs or its
           // seen list waits; vimma_api_record while a start could pass (recorded-apis behaviour

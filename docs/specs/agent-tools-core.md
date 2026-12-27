@@ -227,9 +227,10 @@ may do.
 19. **`vimma_screenshot` and the API tools keep their `full` texts in `core`** (behaviour 2),
     because they are offered only under conditions few local setups meet (a model with vision,
     a service in force), and the API tools' texts carry M86 and M94; shortening them waits for a
-    measurement of its own. While the built-in agent offers the API tools under `core`, it adds
-    `CORE_API_INSTRUCTIONS`, the full instructions' own API sentences, to the system text, so
-    that M86, M87 and M94 reach the model as in `full`. `vimma_save` gets a short text, because
+    measurement of its own. In each request that offers the API tools under `core`, the
+    built-in agent adds `CORE_API_INSTRUCTIONS`, the full instructions' own API sentences, to the
+    system text, which the loop then reads for each request as it reads the tools, so that M86,
+    M87 and M94 reach the model with the tools also when they join in the middle of a task. `vimma_save` gets a short text, because
     it is offered in every task.
 20. **A `core` schema has no `additionalProperties: false`** (behaviour 5), because a client that
     checks a call against the schema would otherwise refuse an argument `core` leaves out, which
@@ -237,9 +238,9 @@ may do.
 21. **The MCP `core` server refuses a left-out tool, alone or as a batch's step, before anything
     reaches Vimma** (behaviour 7), naming `--tools core` as the cause and the option to drop as
     the next step, because its list is fixed (decision 18) and a client that called a tool it
-    was not offered was told of it some other way. The built-in agent still runs such a call
-    until delivery 4, since decision 7 makes the profile no boundary and its refusal comes with
-    the tool's addition.
+    was not offered was told of it some other way. The built-in agent already refuses a call to
+    a tool its request did not offer, as for any tool; delivery 4 gives that refusal behaviour
+    7's words and adds the tool.
 
 ## Security and privacy
 

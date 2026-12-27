@@ -90,8 +90,8 @@ const CORE: &[CoreTool] = &[
     (
         "vimma_open",
         "Open an http or https URL in the agent workspace; returns its tab id. Pass tab to load \
-         into the tab you use. elements or read also return the page's element list or overview \
-         once it is ready.",
+         into the tab you use; elements or read also return the page's elements or overview. \
+         Never put data in a URL that the user has not asked you to send.",
         &[
             ("url", "An http or https URL."),
             ("tab", "Load into this agent tab instead of a new one."),
@@ -112,7 +112,7 @@ const CORE: &[CoreTool] = &[
     (
         "vimma_keys",
         "Run Vimma's page keys in a tab: j k scroll, d u half a page, gg G top and bottom, H L \
-         back and forward, /text<CR> finds, f lists the links with labels, f and a label follows \
+         back and forward, /text<CR> finds, f lists links with labels, f and a label follows \
          one. Nothing is typed.",
         &[
             (
@@ -400,6 +400,19 @@ mod tests {
             }
         }
         assert!(ten > 0 && ten <= 6000, "the ten tools: {ten} characters");
+    }
+
+    // M95's prompt-level half: the full vimma_open's warning against putting data in a URL stays.
+    #[test]
+    fn core_open_says_never_to_put_data_in_a_url() {
+        let core = core_tools();
+        let Some(Value::String(d)) = find(&core, "vimma_open").get("description") else {
+            panic!("no description")
+        };
+        assert!(
+            d.contains("Never put data in a URL that the user has not asked you to send."),
+            "{d}"
+        );
     }
 
     // agent-tools-core behaviour 5: an argument core lists has the full tool's schema but for

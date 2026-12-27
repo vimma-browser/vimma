@@ -35,7 +35,9 @@ else `[agent] tools`, can give a conversation's tasks the `core` profile
 ([agent-tools-core](../specs/agent-tools-core.md)): the core tools and `vimma_save` in short
 texts and the `core` instructions as the system text, fixed for the task. It sends less to the
 endpoint and changes no rule: a call goes through `runAgentCommand` and the gate as in `full`,
-and the built-in agent still runs a tool the list left out if a model names it. Where each rule
+and a call to a tool the request did not offer is refused before it runs, as for any tool
+(`checkToolCall`). The API sentences join the system text with the API tools, request by
+request. Where each rule
 the long descriptions carried lives now is in 12-agents-mcp.md, under agent-tools-core.
 [`a_provider_with_tools_core_sends_the_core_list`](../../tests/browser/browser_vimma_agent_tools_core.ts),
 [`with_the_pref_off_tools_is_not_read`](../../tests/browser/browser_vimma_agent_tools_core.ts)

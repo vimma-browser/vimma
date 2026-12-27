@@ -393,10 +393,10 @@ vision and without API services.
 | Profile | Tools | Fixed prompt (characters) | Fixed prompt (tokens) | Lists complete | Items | Tokens a run (mean, max) | Input a turn (mean, L10) |
 | ------- | ----- | ------------------------- | --------------------- | -------------- | ----- | ------------------------ | ------------------------ |
 | full    | 16    | 37,331                    | about 9,333           | 10/10          | 55/55 | 170k, 311k               | 12,914                   |
-| core    | 11    | 7,834                     | about 1,959           | 10/10          | 55/55 | 63k, 133k                | 5,502                    |
+| core    | 11    | 7,901                     | about 1,975           | 10/10          | 55/55 | 63k, 134k                | 5,518                    |
 
 `vimma-ctl mcp` alone: `tools/list` and the instructions are 48,853 characters (about 12,200
-tokens) with no option and 10,463 (about 2,600) with `--tools core`.
+tokens) with no option and 10,530 (about 2,630) with `--tools core`.
 
 - **A fifth of the fixed prompt.** At agent-speed's 20 to 66 tokens a second for a local
   model's first prompt on this machine's CPU, the first step's reading drops from 140 to 465

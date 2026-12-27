@@ -89,7 +89,7 @@
     {
       "name": "vimma_open",
       "title": "Vimma: open a URL",
-      "description": "Open an http or https URL in the agent workspace; returns its tab id. Pass tab to load into the tab you use. elements or read also return the page's element list or overview once it is ready.",
+      "description": "Open an http or https URL in the agent workspace; returns its tab id. Pass tab to load into the tab you use; elements or read also return the page's elements or overview. Never put data in a URL that the user has not asked you to send.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -155,7 +155,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Run Vimma's page keys in a tab: j k scroll, d u half a page, gg G top and bottom, H L back and forward, /text<CR> finds, f lists the links with labels, f and a label follows one. Nothing is typed.",
+      "description": "Run Vimma's page keys in a tab: j k scroll, d u half a page, gg G top and bottom, H L back and forward, /text<CR> finds, f lists links with labels, f and a label follows one. Nothing is typed.",
       "inputSchema": {
         "properties": {
           "keys": {
