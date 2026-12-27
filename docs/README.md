@@ -125,6 +125,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [builtin-agent-cli](specs/builtin-agent-cli.md), [agent-speed](specs/agent-speed.md),
   [agent-modules](specs/agent-modules.md), [agent-apis](specs/agent-apis.md),
   [lean-page-reading](specs/lean-page-reading.md), [agent-chat-v2](specs/agent-chat-v2.md),
+  [agent-site-notes](specs/agent-site-notes.md),
   [agent-export](specs/agent-export.md), [recorded-apis](specs/recorded-apis.md),
   [agent-browser-parity](specs/agent-browser-parity.md),
   [agent-browser-parity-2](specs/agent-browser-parity-2.md),
