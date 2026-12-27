@@ -442,7 +442,12 @@ export const McpHost = {
           if (config?.enabled !== true) Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
           // Always: a pref that was already true (set under the hold) tells no observer.
           Services.obs.notifyObservers(null, MCP_CHANGED_TOPIC);
-          say(`mcp on: agents may ask to use "${agent.name}"; each request asks you first`);
+          // agent-one-question behaviour 1: in the mode `start` an agent asks once a task.
+          const asks =
+            McpHost.askMode === "start"
+              ? "an agent asks you once, when its task starts"
+              : "each request asks you first";
+          say(`mcp on: agents may ask to use "${agent.name}"; ${asks}`);
         });
         return null;
       }
