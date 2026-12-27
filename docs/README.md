@@ -128,6 +128,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [agent-site-notes](specs/agent-site-notes.md),
   [agent-export](specs/agent-export.md), [recorded-apis](specs/recorded-apis.md),
   [agent-browser-parity](specs/agent-browser-parity.md),
+  [agent-act-by-match](specs/agent-act-by-match.md),
   [agent-browser-parity-2](specs/agent-browser-parity-2.md),
   [agent-one-question](specs/agent-one-question.md),
   [agent-tools-core](specs/agent-tools-core.md),
