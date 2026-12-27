@@ -3,9 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The hand-off (docs/specs/agent-one-question.md behaviours 5 and 7, decisions 3 and 10;
- * security.md M111, M112), pure: an agent never pays, so a payment step is refused and its tab is
- * handed to the user, who finishes it. Here are the texts the agent, the line, the notice, the
+ * The hand-off (docs/specs/agent-one-question.md behaviours 5 to 7, decisions 3, 6 and 10;
+ * security.md M111, M112, M116), pure: an agent never pays and never sends a secret, so a payment
+ * step, and a send whose form holds a password, card number, one-time code or file the user
+ * entered, is refused and its tab is handed to the user, who finishes it. Here are the texts the agent, the line, the notice, the
  * desktop notification and the status bar give, and the state of each handed-over tab: its mark,
  * its line, and the lock against the agents' acting calls until the user has been there. The
  * host keys a hand-off by its tab and gives the times; nothing here reads a clock.
@@ -66,10 +67,52 @@ export function payRefusal({
 }
 
 /**
+ * What a hand-off leaves to the user: a payment (behaviour 5), or a form that holds a password,
+ * card number or one-time code (`secret`) or a file (`file`) the user entered (behaviour 6).
+ */
+export type HandoffKind = "payment" | "secret" | "file";
+
+/** What a refused secret send holds, as the agent and the notice name it. */
+const HOLDS: Record<Exclude<HandoffKind, "payment">, string> = {
+  secret: "a password, card number or one-time code",
+  file: "a file",
+};
+
+/**
+ * The refusal of a send whose form holds a value only the user can have entered (behaviour 6,
+ * decision 6; security.md M116), named as a payment's is: by the agent's own label or keys and
+ * the host, never the page's words.
+ */
+export function secretRefusal({
+  label,
+  keys,
+  site,
+  top,
+  kind,
+}: {
+  label?: string;
+  keys?: string;
+  site: string;
+  top?: string;
+  kind: "secret" | "file";
+}): string {
+  const step = label !== undefined ? `label "${clean(label)}"` : `the keys "${clean(keys)}"`;
+  const where = `${clean(site)}${top ? ` (in ${clean(top)})` : ""}`;
+  const who = kind === "file" ? "chosen" : "entered";
+  return (
+    `${step} on ${where} sends a form that holds ${HOLDS[kind]}, which only the user can have ` +
+    `${who}, and Vimma never lets an agent send one; the tab is left open for the user, who has ` +
+    "been told: tell the user what is left to send there, and go on with other work or end the task"
+  );
+}
+
+/**
  * A handed-over step as the user is shown it: the agent as the tab mark names it, the tab's place
- * in the agent workspace, title and host, and the step's site, button or keys and stated total.
+ * in the agent workspace, title and host, and the step's site, button or keys and stated total;
+ * `kind`: what it leaves to the user, a payment when not given.
  */
 export type HandoffWhat = {
+  kind?: HandoffKind;
   who: string;
   index?: number;
   title: string;
@@ -81,15 +124,19 @@ export type HandoffWhat = {
   total?: string;
 };
 
+const isPayment = (kind: HandoffKind | undefined) => !kind || kind === "payment";
+
 const stepPlace = (w: HandoffWhat) => `${clean(w.site)}${w.top ? ` (in ${clean(w.top)})` : ""}`;
 
 /** The notice of a hand-off (behaviour 7). */
 export function handoffNotice(w: HandoffWhat): string {
   const text = cut(w.text);
-  const step = text ? `"${text}"` : `keys ${cut(w.keys)}`;
+  const keys = cut(w.keys);
+  const step = text ? `: "${text}"` : keys ? `: keys ${keys}` : "";
   const total = cut(w.total);
+  const doing = w.kind && w.kind !== "payment" ? `sending ${HOLDS[w.kind]}` : "paying";
   return (
-    `${cut(w.who)} stopped before paying on ${stepPlace(w)}: ${step}` +
+    `${cut(w.who)} stopped before ${doing} on ${stepPlace(w)}${step}` +
     `${total ? ` · the page says "${total}"` : ""} · the tab is yours to finish`
   );
 }
@@ -100,7 +147,7 @@ export function handoffLine(w: HandoffWhat): { parts: Part[]; hint: string; labe
   const parts: Part[] = [
     { text: `${CHECKPOINT_GLYPH} `, warn: true },
     { text: cut(w.who) || "an agent", isolate: "auto" },
-    { text: " left you a payment", warn: true },
+    { text: isPayment(w.kind) ? " left you a payment" : " left you a form to send", warn: true },
     { text: `: ${place}"` },
     { text: cut(w.title), isolate: "auto" },
     { text: '" ' },
@@ -110,8 +157,9 @@ export function handoffLine(w: HandoffWhat): { parts: Part[]; hint: string; labe
 }
 
 /** The desktop notification of a hand-off: no site, amount or URL (behaviour 7). */
-export const handoffAlert = (who: string) =>
-  `${cut(who) || "an agent"} stopped at a payment; the tab waits for you`;
+export const handoffAlert = (who: string, kind?: HandoffKind) =>
+  `${cut(who) || "an agent"} stopped at ${isPayment(kind) ? "a payment" : "a form to send"}; ` +
+  "the tab waits for you";
 
 /**
  * A key on the hand-off line: `y` goes to the tab, `n`, Esc and Enter leave it for later, and any

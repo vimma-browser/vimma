@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: accepted (delivery 1, the payment refusal and the hand-off, and delivery 2, the tabs, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, and delivery 3, the secret sends, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,

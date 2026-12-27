@@ -125,6 +125,9 @@ two-shop scenario.
    page's choice in any language, the same weakness as the pay words.
    (Since changed: the same rule judges what an agent typed into a page before a click on a
    button that sends no form; [agent-typed-sends](agent-typed-sends.md) Y1.)
+   (Since changed: a form whose password, card or one-time-code field holds a value, or whose
+   file field holds a file, no longer asks: it is refused for every agent and its tab handed to
+   the user; [agent-one-question](agent-one-question.md) behaviour 6.)
 3. **A doubt asks (K3).** When the child does not say in time what the form sends, says
    something malformed, the form sends more fields than the question can list, or a value is
    longer than the child reads of it, the submission asks, because a missed question can send a message or an order while a wrong one

@@ -269,7 +269,9 @@ export function parsePayInfo(raw: unknown): { texts: string[]; total?: string } 
  * One field a submission sends: its value, or `secret` (a password, card or one-time-code field,
  * whose value is never read), or `file`, or `opaque` (an entry none of the form's HTML fields
  * accounts for, such as a form-associated custom element's, whose value is never read; with
- * `file` when it is a file); `text`: a field someone types into (a textarea, a text-like input),
+ * `file` when it is a file); `filled`: a secret field holds a value, or a file field a file
+ * (docs/specs/agent-one-question.md behaviour 6), said without the value or the file;
+ * `text`: a field someone types into (a textarea, a text-like input),
  * `identity`: a name, contact, address or birth-date field (docs/specs/mcp-consequence.md K2);
  * `cut`: its value was longer than the child sends, so what it holds past the cut is not known
  * (K3).
@@ -280,6 +282,7 @@ export type SentField = {
   secret?: true;
   file?: true;
   opaque?: true;
+  filled?: true;
   text?: true;
   identity?: true;
   cut?: true;
@@ -306,11 +309,16 @@ export function parseSentFields(raw: unknown): SentFields | null {
   const fields: SentField[] = [];
   for (const f of v.fields) {
     if (!isRecord(f)) return null;
-    const { name, value, secret, file, opaque, text, identity, cut } = f as Record<string, unknown>;
+    const { name, value, secret, file, opaque, filled, text, identity, cut } = f as Record<
+      string,
+      unknown
+    >;
     if (!isText(name, CHECKPOINT_CAPS.name)) return null;
-    for (const mark of [secret, file, opaque, text, identity, cut]) {
+    for (const mark of [secret, file, opaque, filled, text, identity, cut]) {
       if (mark !== undefined && mark !== true) return null;
     }
+    // Only a secret or a file field of the form's own says whether it holds something.
+    if (filled && (opaque || !(secret || file))) return null;
     if (
       value !== undefined &&
       (secret || file || opaque || !isText(value, CHECKPOINT_CAPS.value))
@@ -322,6 +330,7 @@ export function parseSentFields(raw: unknown): SentFields | null {
     else if (file) out.file = true;
     else if (!opaque) out.value = typeof value === "string" ? value : "";
     if (opaque) out.opaque = true;
+    if (filled) out.filled = true;
     if (text) out.text = true;
     if (identity) out.identity = true;
     if (cut) out.cut = true;
@@ -333,6 +342,20 @@ export function parseSentFields(raw: unknown): SentFields | null {
     more: v.more,
     ...(v.unread ? { unread: true } : {}),
   };
+}
+
+/**
+ * Whether a submission sends a value only the user can have entered (docs/specs/agent-one-question.md
+ * behaviour 6, decision 6; security.md M116): a password, card or one-time-code field that holds
+ * a value (`secret`), else a file field that holds a file (`file`); null when it sends neither.
+ * An agent's fill never sets such a field (M27), so the send is refused and handed to the user. A
+ * form Vimma could not read (`sent` null, an entry it could not read) is not one, because a
+ * refusal on every such form would stop tasks, and the agent could not have typed a secret there.
+ */
+export function secretSend(sent: SentFields | null): "secret" | "file" | null {
+  const filled = sent?.fields.filter((f) => f.filled && !f.opaque) ?? [];
+  if (filled.some((f) => f.secret)) return "secret";
+  return filled.some((f) => f.file) ? "file" : null;
 }
 
 /**

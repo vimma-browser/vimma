@@ -140,7 +140,8 @@ What works today. Each line links to the section that explains it.
   form with text or personal details still asks, showing what is sent; the exceptions are a form
   button you allow for the grant and a button whose script sends data without a form. An agent
   never pays: at a payment step it stops and leaves the tab to you, unless Vimma does not
-  recognise the checkout as one.
+  recognise the checkout as one. Nor does it send a form that holds a password, card number,
+  one-time code or file you entered: that tab is left to you too.
 - **[APIs for agents](#apis-for-agents):** an agent calls a service's API instead of working
   through its pages, with only the fields it needs. Add a service with `:api add` and the
   address of its OpenAPI description (JSON, OpenAPI 3.0 or 3.1, or Swagger 2.0), write its file in
@@ -6347,6 +6348,15 @@ answered before and whatever grant is in force, and the tab is handed to you to 
 ([A payment is yours](#a-payment-is-yours)). The agent is told to tell you the items and the
 total, and not to look for another way to pay.
 
+An agent never sends a password, card number, one-time code or file that you entered either. A
+click, an `Enter` or a fill that would send a form whose password, payment card or one-time-code
+field holds a value, or whose file field holds a file, is refused before anything is asked, with
+or without a grant, and the tab is handed to you the same way
+([A payment is yours](#a-payment-is-yours)): you press the button. An agent cannot type such a
+value, so it is yours, typed by you or filled by your password manager, and a sign-up that sets a
+password is finished by you. The same form with those fields empty asks as below. A password
+you type while the form's question waits is not sent by your yes either: the click is skipped.
+
 - **Which forms ask.** Under a grant, a click that sends a form asks when the form sends free
   text (a message, a search typed into a text field), a person's details (a name, an email
   address, a phone number, a street address or postcode, a birth date, a username), a password,
@@ -6437,6 +6447,11 @@ When an agent reaches a payment step, Vimma refuses it and hands the tab to you:
   the grants.
 - **The record.** `:mcp log` marks the step `refused (a payment, handed to you)`, and a later
   step in that tab `refused (the tab is handed to you)`.
+- **A form that holds your password** is handed to you in the same way, with its own words:
+  `▲ claude-code stopped before sending a password, card number or one-time code on example.com: "Log in" · the tab is yours to finish`,
+  the line `▲ claude-code left you a form to send: 3 "Sign in · Example" example.com`, the desktop
+  notification `claude-code stopped at a form to send; the tab waits for you`, and the `:mcp log`
+  row `refused (a form only you can send, handed to you)`. A file you chose says `a file`.
 
 #### Full control while agents are on
 

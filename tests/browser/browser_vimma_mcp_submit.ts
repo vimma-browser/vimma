@@ -444,6 +444,11 @@ addTidyTask(async function test_a_page_submitting_with_no_agent_step_is_untouche
 addTidyTask(async function test_submit_question_lists_the_fields_it_sends() {
   await mcp(true);
   const tab = await openAgentTab(SIGNUP);
+  // A password field that holds a value makes the send the user's (agent-one-question behaviour
+  // 6, M116: browser_vimma_mcp_handoff.ts); an empty one is still listed by its name only.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    (content.document.querySelector("[name=password]") as HTMLInputElement).value = "";
+  });
   const c = await agentClient("claude-code");
   const by = await labels(c, tab);
   let id: ControlRequestId<"agent-activate" | "agent-fill"> = c.request("agent-activate", {
@@ -467,7 +472,6 @@ addTidyTask(async function test_submit_question_lists_the_fields_it_sends() {
     },
     "each field it sends, the password without its value, the hidden ones counted",
   );
-  Assert.ok(!JSON.stringify(q.what).includes("hunter2"), "a password's value is never read");
   const line = questionLine(q, { grantMinutes: 10 }).label;
   Assert.ok(
     line.startsWith("▲ claude-code wants to send a form: ") && line.includes(" → POST "),

@@ -2,13 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-one-question.md behaviours 5 and 7, decisions 3, 4 and 10 (security.md
-// M111, M112). An agent never pays: a payment step, a click, key, follow or submitting fill on a
+// Spec: docs/specs/agent-one-question.md behaviours 5 to 7, decisions 3, 4, 6 and 10 (security.md
+// M111, M112, M116). An agent never pays: a payment step, a click, key, follow or submitting fill on a
 // page that shows a payment card field in any frame, or on a control with pay words while the
 // page states a total, is refused for every agent, with or without a grant, before anything is
 // asked, and the tab is handed to the user: `▲` in the tab line, a notice, a line that switches
 // the view only on `y`, a status bar count, and a lock on the agents' acting calls there until
-// the user has been there. Pay words with no card field and no total are an ordinary click.
+// the user has been there. Pay words with no card field and no total are an ordinary click. A
+// send whose form holds a password, card number, one-time code or file the user entered is
+// refused and handed over the same way.
 
 /* global contextOf, waitUntil, shownNoticeText, question, focusContent -- from head.js */
 
@@ -45,7 +47,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
-const { HANDED_TAB, payRefusal } = ChromeUtils.importESModule(
+const { HANDED_TAB, payRefusal, secretRefusal } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-handoff.mjs",
 );
 const { MockRegistrar } = ChromeUtils.importESModule(
@@ -64,6 +66,7 @@ const CHECKOUT = `${DIR}file_vimma_agent_checkout.html`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const PLACE_ORDER = `${DIR}file_vimma_agent_place_order.html`;
 const ORDER_FORM = `${DIR}file_vimma_agent_order_form.html`;
+const SECRET_FORM = `${DIR}file_vimma_agent_secret_form.html`;
 const ARMING = "security.dialog_enable_delay";
 
 add_setup(async () => {
@@ -620,4 +623,159 @@ addTidyTask(async function test_the_built_in_agent_is_refused_a_payment_too() {
   const shop = agentTabs().find((t) => String(t.linkedBrowser.currentURI.spec) === SHOP);
   Assert.ok(shop && AgentHandoff.marked(shop), "the tab is handed to the user");
   Assert.deepEqual(await clicked(shop as MozTabbrowserTab), [], "nothing was clicked");
+});
+
+/** Set the sign-in form's password, and a chosen file, as the user would. */
+const enter = (tab: MozTabbrowserTab, { pw = "", file = false } = {}) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [pw, file], (value: string, withFile: boolean) => {
+    const d = content.document;
+    (d.getElementById("pw") as HTMLInputElement).value = value;
+    if (withFile) {
+      const dt = new content.DataTransfer();
+      dt.items.add(new content.File(["photo"], "me.png", { type: "image/png" }));
+      (d.getElementById("photo") as HTMLInputElement).files = dt.files;
+    }
+  });
+
+/** The sign-in form's email, as the page holds it. */
+const emailValue = (tab: MozTabbrowserTab) =>
+  SpecialPowers.spawn(
+    tab.linkedBrowser,
+    [],
+    () => (content.document.getElementById("email") as HTMLInputElement).value,
+  );
+
+// docs/specs/agent-one-question.md behaviour 6, decision 6 (security.md M116): a click, an Enter
+// or a fill that would send a form holding a password the user typed is refused for every agent,
+// under a grant too, before anything is asked, and the tab is handed to the user.
+addTidyTask(async function test_a_form_with_a_typed_password_is_handed_over() {
+  await mcp(true);
+  const tab = await openAgentTab(SECRET_FORM);
+  await enter(tab, { pw: "hunter2-typed" });
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await focusContent(gBrowser.selectedBrowser);
+  const until0 = grantEnd();
+  Assert.ok(until0, "a grant is in force");
+  const label = by["Log in"];
+  const r = await c.call("agent-activate", { tab: idOf(tab), label });
+  Assert.equal(
+    r.error?.message,
+    secretRefusal({ label, site: "example.com", kind: "secret" }),
+    "the click is refused, naming the agent's label and the site",
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.deepEqual(await clicked(tab), [], "nothing was sent");
+  Assert.equal(grantEnd(), until0, "the grant stays as it was");
+  Assert.equal(AgentGate.log[0].outcome, "secret", ":mcp log: refused (a form only you can send)");
+  await waitUntil(
+    () =>
+      shownNoticeText() ===
+      "claude-code stopped before sending a password, card number or one-time code on " +
+        'example.com: "Log in" · the tab is yours to finish',
+    "the notice says what stopped and where",
+  );
+  Assert.ok(AgentHandoff.marked(tab), "the tab is marked for the user");
+  await waitUntil(() => segment() === "▲ agent 1 for you", "the status bar counts it");
+  await waitUntil(
+    () => lineText() === '▲ claude-code left you a form to send: 1 "Sign in · Example" example.com',
+    "the line says a form waits for the user",
+  );
+  await waitUntil(() => hintText() === "y go to the tab · n later", "and offers y and n only");
+  const told = JSON.stringify([r, AgentGate.log, AgentHandoff.what(tab)]);
+  Assert.ok(!told.includes("hunter2"), "the password's value is read nowhere");
+  const again = await c.call("agent-activate", { tab: idOf(tab), label });
+  Assert.equal(again.error?.message, HANDED_TAB, "a second try in the handed tab is refused");
+
+  // Enter in a field of such a form, and a fill that would submit it, are refused the same way.
+  const tab2 = await openAgentTab(SECRET_FORM);
+  await enter(tab2, { pw: "hunter2-typed" });
+  const by2 = await labels(c, tab2);
+  const press = await c.call("agent-press", { tab: idOf(tab2), label: by2.email, key: "Enter" });
+  Assert.equal(
+    press.error?.message,
+    secretRefusal({ label: by2.email, site: "example.com", kind: "secret" }),
+    "Enter that would send it is refused",
+  );
+  Assert.deepEqual(await clicked(tab2), [], "nothing was sent");
+  const tab3 = await openAgentTab(SECRET_FORM);
+  await enter(tab3, { pw: "hunter2-typed" });
+  const by3 = await labels(c, tab3);
+  const fill = await c.call("agent-fill", {
+    tab: idOf(tab3),
+    fields: [{ label: by3.email, value: "ada@example.com" }],
+    submit: true,
+  });
+  Assert.equal(
+    fill.error?.message,
+    secretRefusal({ label: by3.email, site: "example.com", kind: "secret" }),
+    "a fill that would send it is refused",
+  );
+  Assert.equal(await emailValue(tab3), "", "and sets no field");
+  Assert.deepEqual(await clicked(tab3), [], "nothing was sent");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked at all");
+});
+
+// Behaviour 6: a file picked in the page's file field is for the user to send, and no answer
+// lets an agent send it.
+addTidyTask(async function test_a_chosen_file_is_handed_over_without_a_grant_too() {
+  await mcp(true);
+  const tab = await openAgentTab(SECRET_FORM);
+  await enter(tab, { file: true });
+  const c = await agentClient();
+  const by = await labels(c, tab, { grant: false });
+  Assert.equal(AgentGate.grants().length, 0, "no grant");
+  const label = by["Log in"];
+  const r = await c.call("agent-activate", { tab: idOf(tab), label });
+  Assert.equal(
+    r.error?.message,
+    secretRefusal({ label, site: "example.com", kind: "file" }),
+    "the click is refused before it is asked",
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.deepEqual(await clicked(tab), [], "nothing was sent");
+  await waitUntil(
+    () =>
+      shownNoticeText() ===
+      'claude-code stopped before sending a file on example.com: "Log in" · the tab is yours to finish',
+    "the notice names a file",
+  );
+  Assert.ok(AgentHandoff.marked(tab), "the tab is marked for the user");
+});
+
+// Decision 6: an empty password field is no secret to hand over; the form asks as it did.
+addTidyTask(async function test_an_empty_password_field_asks_as_before() {
+  await mcp(true);
+  const tab = await openAgentTab(SECRET_FORM);
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Log in"] });
+  const q = await question();
+  Assert.deepEqual(
+    q.what.sent?.fields,
+    [
+      { name: "email", value: "" },
+      { name: "password", secret: true },
+      { name: "photo", file: true },
+    ],
+    "the question lists the form, with no secret in it",
+  );
+  Assert.ok(!AgentHandoff.marked(tab), "and nothing is handed over");
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.ok(!(await c.response(id)).ok, "denied");
+});
+
+// Review of M116: a password entered while the question waited is never sent by the yes.
+addTidyTask(async function test_a_password_entered_after_the_question_is_not_sent() {
+  await mcp(true);
+  const tab = await openAgentTab(SECRET_FORM);
+  const c = await agentClient();
+  const by = await labels(c, tab, { grant: false });
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Log in"] });
+  const q = await question();
+  await enter(tab, { pw: "hunter2-late" });
+  AgentGate.answer(q.id, { kind: "once" });
+  const r = await c.response(id);
+  Assert.ok(!r.ok, `the click does not run: ${JSON.stringify(r.error)}`);
+  Assert.deepEqual(await clicked(tab), [], "nothing was sent");
 });

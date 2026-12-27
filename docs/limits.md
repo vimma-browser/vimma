@@ -323,6 +323,11 @@ the [user guide](guide.md); planned work is on the
   there, a page has loaded and you have left it; after that, an agent may act in it again. A
   page that opens a link in a named window from an agent's click elsewhere loads into a tab the
   hand-off does not know of.
+  A form whose password, card or one-time-code field holds a value, or whose file field holds a
+  file, is handed to you in the same way when an agent tries to send it. A form whose fields
+  Vimma could not read (a page's own form component, or a page that adds to what its form sends)
+  is not judged to hold one and asks as a form, and a sign-in that a page's script sends without
+  a form is not recognised.
 - [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 and Swagger 2.0
   descriptions in JSON only, never YAML. File uploads, binary replies and streams are not
   supported, and GraphQL only for a [recorded site](guide.md#recording-a-sites-api).

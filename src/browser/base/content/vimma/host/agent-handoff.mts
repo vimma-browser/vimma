@@ -2,8 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The hand-off (docs/specs/agent-one-question.md behaviours 5 and 7, decision 10; security.md
-// M111, M112): a payment step an agent tried is refused and its tab handed to the user. This
+// The hand-off (docs/specs/agent-one-question.md behaviours 5 to 7, decision 10; security.md
+// M111, M112, M116): a payment step, or a send of a secret the user entered, that an agent tried
+// is refused and its tab handed to the user. This
 // keeps core's Handoffs for the tabs of every window: the tab line's `▲`, the status bar's count,
 // the line agent-ui opens, and the lock ctl/ checks before an agent acts in a tab. A hand-off
 // changes no grant and blocks no call: the agent's call has been refused already.
@@ -13,7 +14,7 @@ import { actingName } from "../core/agent-prompt.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 
-import type { HandoffWhat } from "../core/agent-handoff.mjs";
+import type { HandoffKind, HandoffWhat } from "../core/agent-handoff.mjs";
 import type { ConnId } from "../core/agent.mjs";
 
 type Tab = MozTabbrowserTab;
@@ -98,16 +99,25 @@ function watch(tab: Tab) {
 
 export const AgentHandoff = {
   /**
-   * A payment step of `conn` in `tab` was refused: the tab is handed to the user. A tab already
-   * handed over announces nothing again (behaviour 7).
+   * A payment step of `conn` in `tab`, or a send of a secret the user entered (behaviour 6), was
+   * refused: the tab is handed to the user. A tab already handed over announces nothing again
+   * (behaviour 7).
    * @param pay  what core's payment check found: the control's words or the keys, its frame's
-   *   site, the tab's when that frame is of another site, and the total the page states
+   *   site, the tab's when that frame is of another site, and the total the page states; `kind`:
+   *   what the user is left, a payment when not given
    * @param index  the tab's place in the agent workspace, as the call's question would show it
    */
   hand(
     conn: ConnId,
     tab: Tab,
-    pay: { text?: string; site: string; top?: string; total?: string; keys?: string },
+    pay: {
+      text?: string;
+      site: string;
+      top?: string;
+      total?: string;
+      keys?: string;
+      kind?: HandoffKind;
+    },
     index?: number,
   ) {
     if (tab.closing) return;
@@ -119,6 +129,7 @@ export const AgentHandoff = {
       // no host: about: and data: pages
     }
     const what: HandoffWhat = {
+      ...(pay.kind && pay.kind !== "payment" ? { kind: pay.kind } : {}),
       who: actingName(label ?? { client: "" }, conn),
       ...(Number.isInteger(index) ? { index } : {}),
       title: String(tab.label ?? ""),

@@ -519,7 +519,10 @@ function onHandoff(event: HandoffEvent) {
         } catch (e) {
           console.error("vimma agent: getAttention", e);
         }
-        desktopAlert(`vimma-agent-handoff-${++alerts}`, handoffAlert(event.what.who));
+        desktopAlert(
+          `vimma-agent-handoff-${++alerts}`,
+          handoffAlert(event.what.who, event.what.kind),
+        );
       }
     }
   }

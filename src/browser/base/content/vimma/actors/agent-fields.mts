@@ -1778,7 +1778,7 @@ export function sentFieldsOf(
    * @param c  the field, for its marks
    */
   const add = (
-    f: { name: string; value?: string; secret?: true; file?: true; opaque?: true },
+    f: { name: string; value?: string; secret?: true; file?: true; opaque?: true; filled?: true },
     c?: SentControl | null,
     typed = false,
   ) => {
@@ -1810,11 +1810,12 @@ export function sentFieldsOf(
     } else if (box && !input?.checked) {
       // an unchecked box sends nothing
     } else if (secretOf(c)) {
-      add({ name, secret: true });
+      // agent-one-question behaviour 6: whether it holds a value, never the value.
+      add({ name, secret: true, ...(holdsValue(c) ? { filled: true as const } : {}) });
     } else if (box) {
       add({ name, value: c.value }, c);
     } else if (c.type === "file") {
-      add({ name, file: true });
+      add({ name, file: true, ...(input?.files?.length ? { filled: true as const } : {}) });
     } else if (isHTML(c, "select")) {
       for (const o of c.selectedOptions) add({ name, value: o.value }, c);
     } else {
@@ -1848,12 +1849,22 @@ export function sentFieldsOf(
   };
 }
 
+/**
+ * Whether a sensitive field holds a value the form would send (agent-one-question behaviour 6):
+ * a select by a chosen option's value, any other field by its own.
+ */
+function holdsValue(c: SentControl) {
+  if (isHTML(c, "select")) return [...c.selectedOptions].some((o) => o.value !== "");
+  return c.value !== "";
+}
+
 export type SentEntry = {
   name: string;
   value?: string;
   secret?: true;
   file?: true;
   opaque?: true;
+  filled?: true;
   text?: true;
   identity?: true;
   cut?: true;

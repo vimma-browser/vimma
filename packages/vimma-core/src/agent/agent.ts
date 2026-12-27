@@ -501,6 +501,7 @@ export type LogOutcome =
   | "more"
   | "allowance"
   | "payment"
+  | "secret"
   | "handed"
   | "not-yours"
   | "tab-cap";

@@ -546,6 +546,7 @@ support-files = [
   "file_vimma_agent_order_form.html",
   "file_vimma_agent_page.html",
   "file_vimma_agent_place_order.html",
+  "file_vimma_agent_secret_form.html",
   "file_vimma_agent_shop.html",
   "file_vimma_agent_shot_card.html",
   "head_vimma_agent_model.js",
