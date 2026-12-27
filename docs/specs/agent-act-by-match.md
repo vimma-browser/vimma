@@ -1,6 +1,6 @@
 # Spec: agent-act-by-match
 
-Status: draft · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`,
+Status: accepted · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`,
 `src/mcp/batch.rs`, `src/mcp/render.rs`, `src/mcp/instructions.rs`;
 `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/` (`agent-act.ts`,
 `agent-element.ts`, `agent-results.ts`, `agent-loop.ts`, `agent-tools-data.ts`);
@@ -152,13 +152,19 @@ costs tens of seconds.
 2. **Exactly one, or nothing happens.** A step with several matches is refused, because any rule
    that picks among them (the first, the nearest, the best) lets the page choose the target by
    how it orders or words its elements. The cost is accepted: a listing of twenty "Add to
-   basket" buttons cannot be worked by match, and the agent lists it as today.
+   basket" buttons cannot be worked by match, and the agent lists it as today. Rejected: an
+   element whose whole text equals the query wins over partial matches, because it works for
+   "Search" beside "Search settings" and gives the page one more way to steer, a second element
+   whose text is exactly the words. Rejected: the first in reading order wins, because the page
+   then chooses the target.
 3. **The parent counts, on the checked copies.** The parent makes the count from the copies that
    `parseAgentElement` checked and that `agentElementMatches` compared, so that a frame's own
    claim that it has one match is never what a step acts on (M31, M62).
 4. **`kind` is required.** A query such as "search" matches a field and a button on most pages,
    so that a match without a kind would fail on the commonest case; and the kind tells the
-   reader of `:mcp log` what the agent meant to act on.
+   reader of `:mcp log` what the agent meant to act on. Rejected: an optional kind that searches
+   every kind when left out, because the shorter call is paid for with more ambiguous matches,
+   each of which is a refused step and a turn.
 5. **A match is a list of one and then the step.** The call is counted, bound and logged as a
    filtered list followed by the labelled step (behaviours 8, 10 and 11), because both parts
    exist, tested, and the rules of each then hold without a second wording. Rejected: resolving
@@ -173,13 +179,23 @@ costs tens of seconds.
 8. **Candidates are a list, under the list's rules.** The matches of a refused step are given as
    an ordinary element list, only to a connection that may list the page (behaviour 6), because
    they are page content, and a refusal must not return more than the caller could have read.
+   The count comes with at most 10 lines, because the agent can then act on the right label in
+   its next turn without a list call between, and 10 lines bound what a refusal adds to the
+   context. Rejected: the count alone, because the agent must then call `vimma_elements` itself,
+   which is one more turn after every ambiguous match.
 9. **No waiting inside a match.** A match looks once. A page still drawing is waited for with a
    `vimma_wait` step before it, because a match that waits must also decide what to do when a
    second match appears while it waits, and the wait tool already states its time and outcome.
+   Rejected: waiting up to 5 s for at least one match and then counting, because it saves a step
+   on pages that draw late and adds up to 5 s to every wrong guess.
 10. **A refused match stops the rest of the turn's actions.** In a batch that is M102's rule. In
     Vimma's own agent the loop gets the same rule for calls with `match` (behaviour 14), because
     a turn written as "fill, then press Search" would otherwise press the button on a field that
-    was never filled.
+    was never filled. Only the calls that act are stopped, because a read changes nothing and its
+    result helps the model correct itself. Rejected: stopping after any refused call of the turn,
+    with or without `match`, because it changes today's behaviour for turns that hold independent
+    steps. Rejected: no stop rule, because the model would then correct itself only after the
+    wrong steps ran.
 11. **`return: "last"` drops results, never steps.** Every step runs, is asked and is logged as
     with `"all"`; only what `vimma-ctl` puts in the reply differs, so that the option cannot hide
     a step from the user. The lines that replace the earlier results are `vimma-ctl`'s own words,
@@ -187,6 +203,16 @@ costs tens of seconds.
 12. **Behind a flag until the last delivery.** `match` is refused as an unknown argument unless
     `vimma.feature.agent_match` is on, because the argument, the batch and the instructions land
     in separate pull requests and `main` must stay releasable.
+13. **The four tools that act take `match`.** `vimma_activate`, `vimma_fill`, `vimma_press` and
+    `vimma_hover` take it, because they are the steps a chain is made of, and a chain is what a
+    label cannot cross. Rejected: also `vimma_inspect`, `vimma_screenshot` and `vimma_keys`,
+    which take a label too, because one rule for every label would add definitions text, read by
+    the model on every request, to tools that rarely sit in a chain.
+14. **`return` defaults to `"all"`.** A batch without `return` gives today's result and an agent
+    asks for `"last"`, because an agent that relies on an earlier step's text then loses nothing
+    without asking. The default is looked at again when the bench shows what models do with each
+    value. Rejected: `"last"` by default, because it is smaller and changes what every existing
+    batch returns.
 
 ## Security and privacy
 
@@ -270,42 +296,5 @@ not its reads` (the loop).
 
 Delivery 4 sets this spec to `implemented`. Delivery 1 is useful alone and needs no flag.
 
-## Open questions
-
-1. **What happens when several elements match?**
-   - (a) The step is refused (decision 2).
-   - (b) An element whose whole text equals the query wins over partial matches; several such
-     are refused. Works for "Search" beside "Search settings", and gives the page one more way to
-     steer: a second element whose text is exactly the words.
-   - (c) The first in reading order wins. Fewest refusals, and the page chooses the target.
-   - Recommendation: (a).
-2. **Is `kind` required?**
-   - (a) Required (decision 4).
-   - (b) Optional: without it, every kind is searched. Shorter calls, more ambiguous matches.
-   - Recommendation: (a).
-3. **Does a match wait for its element?**
-   - (a) No: it looks once, and a `vimma_wait` step comes before it where needed (decision 9).
-   - (b) It waits up to 5 s for at least one match, then counts. Saves a step on pages that draw
-     late, adds up to 5 s to every wrong guess, and must define what a late second match means.
-   - Recommendation: (a).
-4. **What does an ambiguous match return?**
-   - (a) The count, and up to 10 candidate lines for a connection that may list the page
-     (behaviour 6).
-   - (b) The count only; the agent calls `vimma_elements` itself. Smaller result, one more turn.
-   - Recommendation: (a).
-5. **Which tools take `match`?**
-   - (a) The four that act: `vimma_activate`, `vimma_fill`, `vimma_press`, `vimma_hover`.
-   - (b) Also the reads that take a label: `vimma_inspect`, `vimma_screenshot` and `vimma_keys`.
-     One rule for every label, and more definitions text for tools that rarely sit in a chain.
-   - Recommendation: (a).
-6. **What is `vimma_batch`'s default `return`?**
-   - (a) `"all"`, today's result; an agent asks for `"last"`.
-   - (b) `"last"`. Smaller by default, and an agent that relied on an earlier step's text must
-     now ask for it.
-   - Recommendation: (a) until the bench shows what models do with each.
-7. **Does Vimma's own agent stop a turn's later actions after a refused match?**
-   - (a) Yes, actions only (behaviour 14).
-   - (b) Yes, after any refused call of the turn, with or without `match`. Simpler to state, and
-     it changes today's behaviour for turns that hold independent steps.
-   - (c) No. The model sees each result and corrects itself, after the wrong steps ran.
-   - Recommendation: (a).
+Delivery 1 starts after #2654 (one question at task start) and #2667 (the compact tool profile)
+merge, because both change the same tool files.
