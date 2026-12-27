@@ -9,5 +9,9 @@
 function handleRequest(request, response) {
   const dir = request.path.replace(/[^/]*$/, "");
   response.setStatusLine(request.httpVersion, 302, "Found");
-  response.setHeader("Location", `http://127.0.0.1:8888${dir}file_vimma_agent_untitled.html`, false);
+  response.setHeader(
+    "Location",
+    `http://127.0.0.1:8888${dir}file_vimma_agent_untitled.html`,
+    false,
+  );
 }

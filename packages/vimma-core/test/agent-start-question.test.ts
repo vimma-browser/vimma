@@ -37,9 +37,7 @@ describe("the start question's second line", () => {
   });
 
   test("a grant of minutes says how long", () => {
-    expect(startNote({ mode: "start", tokens: [] }, 15)).toContain(
-      "without asking, for 15 min.",
-    );
+    expect(startNote({ mode: "start", tokens: [] }, 15)).toContain("without asking, for 15 min.");
   });
 
   test("in the mode sends it says what still asks", () => {
@@ -94,9 +92,7 @@ describe("the start question's second line", () => {
       what: { plan: true, task: "t", sites: ["shop.example"] },
       start: q.start,
     };
-    expect(planNotice(plan, { minutes: Infinity, capped: false })).toContain(
-      startNote(q.start, 0),
-    );
+    expect(planNotice(plan, { minutes: Infinity, capped: false })).toContain(startNote(q.start, 0));
   });
 });
 

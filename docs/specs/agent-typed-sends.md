@@ -8,6 +8,8 @@ pref or feature flag.
 
 Issue: [#2042](https://github.com/vimma-browser/vimma/issues/2042)
 
+Since changed: in the default mode `[mcp] ask = "start"` a typed send runs under a grant, but for a button or key beside a secret the user entered (M116), which asks every time; `ask = "sends"` keeps this spec as written ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Changes [mcp-forms](mcp-forms.md) F17 and [mcp-consequence](mcp-consequence.md) K2 and K5, which
 are implemented and keep their text with a "Since changed" note. This spec's decisions are "Y1",
 "Y2", and so on. Security rule: [§12](../security/12-agents-mcp.md) M97.

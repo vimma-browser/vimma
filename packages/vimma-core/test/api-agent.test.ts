@@ -1853,7 +1853,9 @@ describe("a token service named at the start", () => {
       auth: "token",
       proposed: false,
     } as const;
-    expect(startCover(service)).toBe(callAsk(service, { read: true }, { proposedHere: false }).covered);
+    expect(startCover(service)).toBe(
+      callAsk(service, { read: true }, { proposedHere: false }).covered,
+    );
     // No token, a recorded service and a proposed entry are not named.
     expect(startCover({ ...service, auth: "none" })).toBeNull();
     expect(startCover({ ...service, source: "recorded" })).toBeNull();

@@ -13,6 +13,7 @@
 /* global waitUntil, shownNoticeText, question -- from head.js */
 
 /* global connectAgent, tidyTask -- from head_vimma_control.js */
+/* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -22,9 +23,7 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { AgentUi } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/host/agent-ui.mjs",
-);
+const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
 const { McpHost, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
@@ -178,7 +177,10 @@ addTidyTask(async function test_a_call_under_a_grant_shows_no_notice_in_the_mode
   const { c, tab } = await grantedAgent();
   const r = await c.call("agent-read", { tab });
   Assert.ok(r.ok, "a read runs under the grant");
-  Assert.ok(!/vimma_read_page|read the page|\(grant/.test(shownNoticeText()), "and shows no notice");
+  Assert.ok(
+    !/vimma_read_page|read the page|\(grant/.test(shownNoticeText()),
+    "and shows no notice",
+  );
   Assert.equal(AgentGate.log[0].outcome, "grant", ":mcp log keeps it");
   // The mode `sends` says each call, as before.
   McpHost._askForTests = "sends";

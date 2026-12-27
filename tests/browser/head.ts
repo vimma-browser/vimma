@@ -23,9 +23,8 @@
 // docs/specs/agent-one-question.md decision 9: the agent tests were written for the questions of
 // `[mcp] ask = "sends"`, which the mode keeps; a test of the default mode `start` sets it for its
 // own run and puts it back.
-ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/host/mcp-ops.mjs",
-).McpHost._askForTests = "sends";
+ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs").McpHost._askForTests =
+  "sends";
 
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized

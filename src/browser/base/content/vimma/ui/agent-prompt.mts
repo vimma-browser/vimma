@@ -96,7 +96,10 @@ export class AgentPrompt {
    * Show a question; keys count only after `armMs`, and the hint appears then.
    * @returns whether it opened (never over a page in DOM full screen)
    */
-  show(line: { parts: Part[]; hint: string; label: string; note?: string }, armMs: number): boolean {
+  show(
+    line: { parts: Part[]; hint: string; label: string; note?: string },
+    armMs: number,
+  ): boolean {
     const doc = this.win.document;
     if (doc.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.el) this.build();
@@ -208,6 +211,8 @@ export class AgentPrompt {
     const note = el("div", "vimma-agent-prompt-note");
     note.style.color = "var(--vimma-fg-dim)";
     note.hidden = true;
+    note.id = `${this.id}-note`;
+    container.setAttribute("aria-describedby", note.id);
     panel.append(row, note);
     container.append(panel);
     const statusBar = doc.getElementById(STATUSBAR_ID);

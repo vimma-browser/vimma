@@ -2002,11 +2002,10 @@ export function questionLine(
     }
   }
   const label = parts.map((p) => p.text).join("");
-  // agent-one-question behaviour 1: the start question's second line, Vimma's own text; the
-  // screen reader hears it with the question.
+  // agent-one-question behaviour 1: the start question's second line, Vimma's own text, which
+  // the line gives a screen reader as the question's description.
   if (!q.start) return { parts, hint, label };
-  const note = startNote(q.start, grantMinutes);
-  return { parts, hint, label: `${label}. ${note}`, note };
+  return { parts, hint, label, note: startNote(q.start, grantMinutes) };
 }
 
 /** At most this many token services are named in the start question (behaviour 2). */

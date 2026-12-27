@@ -1322,11 +1322,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             m.max_tabs,
             "tabs one agent may hold open; an open past it is refused (1–30)",
           ),
-          set(
-            "ask",
-            m.ask,
-            '"start" asks once a task; "sends" also at each form and site',
-          ),
+          set("ask", m.ask, '"start" asks once a task; "sends" also at each form and site'),
           set(
             "api_per_minute",
             m.api_per_minute,

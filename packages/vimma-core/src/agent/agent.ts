@@ -1005,8 +1005,7 @@ export class AgentQueue {
     // A show under the grant runs, as the hand-off the browser makes of it (HANDED_UNDER_GRANT).
     const handed = !asked && !!c.grant && HANDED_UNDER_GRANT.includes(tool);
     // Whether a plan asks is decided here alone, whatever the caller passed (`plan` above).
-    const always =
-      (asked && tool !== PLAN_TOOL) || plan || (ALWAYS_ASK.includes(tool) && !handed);
+    const always = (asked && tool !== PLAN_TOOL) || plan || (ALWAYS_ASK.includes(tool) && !handed);
     const cover = ALWAYS_ASK.includes(tool) || plan ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
       if (always && typeof cover === "string") countSends(c, cover);

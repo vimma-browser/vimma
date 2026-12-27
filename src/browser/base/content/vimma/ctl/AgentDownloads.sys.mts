@@ -353,8 +353,7 @@ function neutralise(download: FirefoxDownload) {
   download.handleInternally = false;
 }
 
-const notice = (text: string, options?: { routine?: boolean }) =>
-  AgentGate.notify(text, options);
+const notice = (text: string, options?: { routine?: boolean }) => AgentGate.notify(text, options);
 
 /** Whether `path` is an empty file, as Firefox's own placeholder test. */
 const isEmpty = (path: string) =>

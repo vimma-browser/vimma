@@ -919,10 +919,12 @@ describe("agents (behaviour 28, decisions 14 and 16)", () => {
     ]);
   });
 
-  test("the step says, in two lines, where agents reach and what always asks", () => {
+  test("the step says, in two lines, where agents reach and when they ask", () => {
     const lines = agents.text.split("\n");
     expect(lines[0]).toBe("Agents reach only the agent workspace.");
-    expect(lines[1]).toBe("Sending a form, paying and showing you a page always ask you first.");
+    expect(lines[1]).toBe(
+      "An agent asks you once when its task starts, and leaves paying and passwords to you.",
+    );
     expect(agents.text).toContain(
       "<code>:mcp off</code> turns agents off until <code>:mcp on</code> or a restart, " +
         "whatever config.toml says and however often it is read again.",

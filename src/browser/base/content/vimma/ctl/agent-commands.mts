@@ -218,8 +218,12 @@ async function ask(
     if (until !== undefined) timer = lazy.setTimeout(cancel, Math.max(0, until - Date.now()));
   };
   try {
-    // agent-one-question behaviour 2: the start question names the token services its `a` covers.
-    const tokens = AgentGate.wouldStart(conn) ? await startTokens(conn) : undefined;
+    // agent-one-question behaviour 2: the start question names the token services its `a`
+    // covers, in the mode `start` only; `sends` keeps each service's first read asking (M70).
+    const tokens =
+      McpHost.askMode === "start" && AgentGate.wouldStart(conn)
+        ? await startTokens(conn)
+        : undefined;
     const outcome = await AgentGate.request(conn, tool as string, what, {
       always,
       ...(covered === undefined ? {} : { covered }),

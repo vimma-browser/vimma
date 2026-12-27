@@ -2053,11 +2053,14 @@ const COMMANDS = {
       null;
     /** The generation of the typed fields the question shows, which the click names (Y4). */
     let typedGen = undefined as number | undefined;
+    /** M116: a script's button beside a secret the user entered asks every time, in any mode. */
+    let typedSecret = false;
     const sends = element.kind === "button" ? !element.href : scriptLink;
     if (!element.submit && !pay && sends) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
+      typedSecret = !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2101,7 +2104,9 @@ const COMMANDS = {
     }
     // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
     const underGrant =
-      (!!submit || !!typed) && sendRunsUnderGrant(conn, element.submit?.action ?? null);
+      (!!submit || !!typed) &&
+      !typedSecret &&
+      sendRunsUnderGrant(conn, element.submit?.action ?? null);
     if (underGrant) covered = true;
     const grantedNow = granted(conn);
     const what = {
@@ -2335,10 +2340,13 @@ const COMMANDS = {
       (import("../core/agent-checkpoint.mjs").SentFields & { text: string; site: string }) | null =
       null;
     let typedGen = undefined as number | undefined;
+    /** M116: a script's key beside a secret the user entered asks every time, in any mode. */
+    let typedSecret = false;
     if (!submit && !pay && (key === "Enter" || key === "Space")) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
+      typedSecret = !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2358,7 +2366,9 @@ const COMMANDS = {
     }
     // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
     const underGrant =
-      (!!submit || !!typed) && sendRunsUnderGrant(conn, element.submit?.action ?? null);
+      (!!submit || !!typed) &&
+      !typedSecret &&
+      sendRunsUnderGrant(conn, element.submit?.action ?? null);
     if (underGrant) covered = true;
     const grantedNow = granted(conn);
     const what = {

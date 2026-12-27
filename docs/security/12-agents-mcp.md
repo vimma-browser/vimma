@@ -329,7 +329,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   that always ask (M11, M13, M28, M63, M75, M106, M109), runs a show only as a hand-off that
   changes no view (M19), and never a payment step, which is refused
   (M111), nor a send of a form that holds a secret the user entered, which is refused too (M116);
-  another connection's grant **never** covers it. A
+  another connection's grant **never** covers it. In the default mode `[mcp] ask = "start"` a
+  grant covers more of what M28, M70, M95, M97 and M109 ask, as M117 says, and the session's
+  first question carries Vimma's second line (M117). A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -1147,7 +1149,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`full control names the agent workspace it reaches beyond`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the desktop notification names the client and the kind of request, never a URL`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the_instructions_advise_against_full_control`](../../tools/vimma-ctl/src/mcp/instructions.rs)
-- M23. Every agent request that is answered, runs under a grant or is denied (by the gate, or
+- M23. (In the default mode `[mcp] ask = "start"`, M117 leaves a call under a grant without a notice.) Every agent request that is answered, runs under a grant or is denied (by the gate, or
   after it: `in-use`, `changed`, the keys and show rates) **must** be in `:mcp log`, as must a `vimma_keys`
   call that stopped early (the last 100, and beside them the last 500 rows of the API tools,
   each kind dropping only its own oldest row; in memory only, cleared by `:mcp off`). Each row's
@@ -1430,7 +1432,7 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`fill_in_a_shown_tab_leaves_the_focus_where_it_was`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
   [`an editor named or marked as a secret is never filled, by the caption the child reports`](../../packages/vimma-core/test/agent-act.test.ts),
   [`a page cannot close the delimiters early in an option`](../../packages/vimma-core/test/agent-refusals.test.ts)
-- M28. A click that submits a form (a submit button or a submit or image input in a form whose
+- M28. (In the default mode `[mcp] ask = "start"`, M117 narrows this rule.) A click that submits a form (a submit button or a submit or image input in a form whose
   method is not `dialog`, the element itself, the button it is in or its label's control, judged
   as the element Gecko clicks: where shadow roots forward the label's control with a reference
   target (`dom.shadowdom.referenceTarget.enabled`, off by default), the element they forward it
@@ -2365,7 +2367,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
   [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
-- M70. `agent-api-find` and a read through `agent-api-call` ([agent-apis](../specs/agent-apis.md)
+- M70. (In the default mode `[mcp] ask = "start"`, M117 narrows this rule.) `agent-api-find` and a read through `agent-api-call` ([agent-apis](../specs/agent-apis.md)
   behaviours 9 to 15, 19 and 20) **must** be asked as every agent command is (M1), naming the
   service and the words, or the service, the method, the whole address and, for a read with a
   body, the body's top-level fields and length, and run under the
@@ -4025,7 +4027,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`a_command_running_when_the_key_comes_gets_the_refusal`](../../tests/browser/browser_vimma_login_guard.ts),
   [`another_page_suspends_the_wait_which_holds_only_its_own_tab`](../../tests/browser/browser_vimma_login_guard.ts),
   [`a_key_that_focuses_no_field_waits_only_a_moment`](../../tests/browser/browser_vimma_login_guard.ts)
-- M95. Under a grant, a call that sends what an agent wrote itself to a site outside its task's
+- M95. (In the default mode `[mcp] ask = "start"`, M117 narrows this rule.) Under a grant, a call that sends what an agent wrote itself to a site outside its task's
   sites ([agent-task-sites](../specs/agent-task-sites.md) T1 to T6) **must** ask, once per
   site (a registrable domain): `agent-open` of an address, into a new tab or an agent tab;
   `agent-fill` without `submit`, once for each site of the fields' frames (by the site of the
@@ -4074,7 +4076,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   does not answer in time adds nothing: the words warn, and both questions ask every time anyway.
   [`the show and pay questions' words about the page (T7)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`test_the_show_line_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.ts)
-- M97. An agent's click (`agent-activate`) on a button that submits no form, or on a link that
+- M97. (In the default mode `[mcp] ask = "start"`, M117 narrows this rule.) An agent's click (`agent-activate`) on a button that submits no form, or on a link that
   leads to no other document (`javascript:`, or the same page with another fragment), that is not
   a payment step **must** ask as a checkpoint, also under a grant
   ([agent-typed-sends](../specs/agent-typed-sends.md) Y1 to Y5), when the element's document holds
@@ -4595,7 +4597,7 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`enter_on_a_link_is_refused: Firefox follows a link on Enter, untrusted or not`](../../packages/vimma-core/test/agent-press.test.ts),
   [`enter_on_a_link_is_refused`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
   [`enter_rechecks_its_form_after_the_pages_key_handlers`](../../tests/browser/browser_vimma_agent_parity_keys.ts)
-- M109. A plan (`agent-plan`, `vimma_plan`, [agent-browser-parity](../specs/agent-browser-parity.md)
+- M109. (In the default mode `[mcp] ask = "start"`, M117 narrows this rule.) A plan (`agent-plan`, `vimma_plan`, [agent-browser-parity](../specs/agent-browser-parity.md)
   P23) states a task in one line and the sites it will use, so that the user answers once for
   them. It **must** ask every time, under any grant, whatever the caller passes: the gate's queue
   treats `vimma_plan` as asking always, and no allowance or cover lets it run unasked. `y`
@@ -4909,6 +4911,78 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_a_chosen_file_is_handed_over_without_a_grant_too`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_an_empty_password_field_asks_as_before`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_a_password_entered_after_the_question_is_not_sent`](../../tests/browser/browser_vimma_mcp_handoff.ts)
+- M117. `[mcp] ask` ([agent-one-question](../specs/agent-one-question.md) behaviours 1 to 4, 12,
+  14 and 20, decisions 1, 2, 5, 8, 9 and 20) chooses when an MCP agent is asked: `"start"`, the
+  default, or `"sends"`, read as M118 says. In the mode `"sends"` M23, M28, M70, M95, M97 and
+  M109 stand as written. In the mode `"start"`:
+  - The first question of an agent session that offers a grant (not a show, a bookmarklet, a
+    checkpoint, a dangerous download or a new site's question) **must** carry a second line of
+    Vimma's own text under the question, set by the gate and never from an agent's data: what a
+    yes lets the agent do without asking, that it never pays nor types a password or card
+    number, and the token services whose reads its `a` covers (at most three names, then
+    `+ N more`), each cleaned to one line of plain text. The notice after `a` **must** repeat it.
+    The line is the question's accessible description.
+  - A token service is named only when its token is stored for the origin of its `base`,
+    checked without decrypting it, and the service is in force for that connection, not
+    recorded and not proposed; `a` on that question **must** add its read cover (M70, agent-apis
+    behaviour 16) with the grant it makes, and only then: `y`, a grant already in force, or a
+    service that gets its token later adds nothing, so its first read asks once as M70 says.
+  - Under a grant, a consequential submission (M28) and a typed send (M97) **must** run without
+    a question, but for a form whose destination is one of the user's own hosts the task has
+    not used, and a script's button or key in a document whose form holds a secret the user
+    entered (M116), which ask as before. A fill that submits **must** first ask for each site of
+    its fields' frames that is one of the user's own hosts the task has not used (M95). The
+    child **must** still judge the form again just before the press and skip it when it holds a
+    secret (M116). Payments (M111) and secret sends (M116) are refused in both modes.
+  - Under a grant, the submission blocker (M28) **must** let a form submission through only
+    during the agent's own click, key or fill that the grant ran, so that a form a page's script
+    submits as the step's result (a select that sorts) is sent; the mark closes when the call
+    ends, and a submission later, or during a hover (M67), is cancelled as before.
+  - M95's site question and the redirect guard **must** apply only to the user's own hosts: an
+    address with no host, an address of numbers or IPv6, a single label, a name under
+    `localhost`, `local`, `lan`, `home.arpa` and the other local suffixes, and a name under no
+    known public suffix. Every other site counts as the task's.
+  - A plan (M109) under a grant **must** run without a question; without a grant it asks, as the
+    start question.
+  - A call under a grant, and a notice that a file was saved and scanned or found no scanner,
+    **must not** show a notice; its `:mcp log` row (M23), the tab mark (M100) and the status
+    bar's grant segment stay. A question and its answer, a hand-off (M112), a file deleted or
+    not fully scanned, and the notice of a session's end (M115) **must** still show.
+    Why this is safe: an agent reads and signs in only in the agent workspace's container (M2,
+    M24), cannot pay (M111), type or send a secret (M27, M116), reaches the user's own hosts only
+    after their yes, and every step stays in `:mcp log`.
+    [`a read with a token named at the start asks nothing more`](../../packages/vimma-core/test/agent-gate.test.ts),
+    [`a token added during a grant asks once`](../../packages/vimma-core/test/agent-gate.test.ts),
+    [`a plan under a grant asks nothing in the mode start, and asks in the mode sends`](../../packages/vimma-core/test/agent-gate.test.ts),
+    [`the first question states what a grant allows and what an agent never does`](../../packages/vimma-core/test/agent-start-question.test.ts),
+    [`the start question names the token services, three at most`](../../packages/vimma-core/test/agent-start-question.test.ts),
+    [`a granted call's notice and a routine notice are left out in the mode start only`](../../packages/vimma-core/test/agent-start-question.test.ts),
+    [`its cover is the one its first read's question asks with`](../../packages/vimma-core/test/api-agent.test.ts),
+    [`localhost, local names, single labels and addresses are the user's own`](../../packages/vimma-core/test/agent-plan.test.ts),
+    [`test_the_first_question_says_what_the_grant_allows`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_new_public_site_asks_nothing_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_new_public_site_asks_in_the_mode_sends`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_local_host_asks_once_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_redirect_to_a_local_host_is_stopped_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_redirect_to_another_site_is_stopped_in_the_mode_sends`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_plan_under_a_grant_asks_nothing_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_call_under_a_grant_shows_no_notice_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
+    [`test_a_form_with_text_runs_under_a_grant_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+    [`test_a_form_with_text_asks_in_the_mode_sends`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+    [`test_a_form_to_a_local_host_asks_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+    [`test_a_typed_send_runs_under_a_grant_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+    [`test_a_select_that_submits_its_form_runs_under_a_grant_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_checkpoint.ts),
+    [`test_a_script_button_beside_a_typed_password_asks_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_handoff.ts).
+    Not covered: a form to a public site that carries what an agent read from another tab, and a
+    sign-up without a password, run under the grant (the spec's Security and privacy section);
+    the start question's line is the agent's tool call or its plan's words, which Vimma cannot
+    check.
+- M118. `[mcp] ask` ([agent-one-question](../specs/agent-one-question.md) decision 9, new rule
+  D) **must** be read only from config.toml, take only `"start"` or `"sends"`, and fall back to
+  `"sends"`, with a warning, on any other value while the rest of the file applies; no agent
+  command, page or control-socket command sets it, and a change holds from the next question.
+  Left out, it is `"start"`.
+  [`[mcp] ask takes start and sends, and anything else is sends with a warning`](../../packages/vimma-core/test/config.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

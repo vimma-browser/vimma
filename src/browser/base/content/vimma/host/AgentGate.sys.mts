@@ -287,7 +287,16 @@ const questionOf = (id: number): Readonly<Question> | null => {
   const p = pending.get(id);
   if (!p) return null;
   const { conn, tool, what, label, asked, deadline, start } = p;
-  return Object.freeze({ id, conn, tool, what, label, asked, deadline, ...(start ? { start } : {}) });
+  return Object.freeze({
+    id,
+    conn,
+    tool,
+    what,
+    label,
+    asked,
+    deadline,
+    ...(start ? { start } : {}),
+  });
 };
 
 /**

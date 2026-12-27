@@ -447,34 +447,36 @@ addTidyTask(async function test_a_typed_send_runs_under_a_grant_in_the_mode_star
   Assert.ok(tab.linkedBrowser.currentURI.spec.includes("to=Matti"), "and it was sent");
 });
 
-addTidyTask(async function test_a_select_that_submits_its_form_runs_under_a_grant_in_the_mode_start() {
-  McpHost._askForTests = "start";
-  await mcp(true);
-  const tab = await openAgentTab(BASKET);
-  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const doc = content.document;
-    doc.body.insertAdjacentHTML(
-      "beforeend",
-      `<form id="sort" method="get" action="file_vimma_agent_page.html">
+addTidyTask(
+  async function test_a_select_that_submits_its_form_runs_under_a_grant_in_the_mode_start() {
+    McpHost._askForTests = "start";
+    await mcp(true);
+    const tab = await openAgentTab(BASKET);
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+      const doc = content.document;
+      doc.body.insertAdjacentHTML(
+        "beforeend",
+        `<form id="sort" method="get" action="file_vimma_agent_page.html">
          <select name="sort" aria-label="Järjestys">
            <option value="name">Nimi</option><option value="price">Hinta</option>
          </select>
        </form>`,
+      );
+      const form = doc.getElementById("sort") as HTMLFormElement;
+      form.querySelector("select")?.addEventListener("change", () => form.submit());
+    });
+    const c = await agentClient();
+    const by = await grantedLabels(c, tab);
+    const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, (url) =>
+      url.includes("sort=price"),
     );
-    const form = doc.getElementById("sort") as HTMLFormElement;
-    form.querySelector("select")?.addEventListener("change", () => form.submit());
-  });
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, (url) =>
-    url.includes("sort=price"),
-  );
-  const r = await c.call("agent-fill", {
-    tab: idOf(tab),
-    fields: [{ label: by["Järjestys"], value: "Hinta" }],
-  });
-  Assert.ok(r.ok, `the select is set under the grant: ${JSON.stringify(r.error)}`);
-  Assert.equal(AgentGate.waiting.length, 0, "unasked");
-  await loaded;
-  Assert.equal(tab.linkedBrowser.currentURI.spec, `${PAGE}?sort=price`, "its form was sent");
-});
+    const r = await c.call("agent-fill", {
+      tab: idOf(tab),
+      fields: [{ label: by["Järjestys"], value: "Hinta" }],
+    });
+    Assert.ok(r.ok, `the select is set under the grant: ${JSON.stringify(r.error)}`);
+    Assert.equal(AgentGate.waiting.length, 0, "unasked");
+    await loaded;
+    Assert.equal(tab.linkedBrowser.currentURI.spec, `${PAGE}?sort=price`, "its form was sent");
+  },
+);

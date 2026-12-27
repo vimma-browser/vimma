@@ -71,6 +71,10 @@ export const TASK_SITES_TOPIC = "vimma-task-sites-changed";
 let config: McpConfig | null = null;
 /** McpHost._askForTests. */
 let askForTests: AskMode | null = null;
+
+/** Automation only (Cu.isInAutomation, read as restart.mts does): a release reads config.toml. */
+const inAutomation = () =>
+  (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
 /** config.toml's `[agent]` (docs/specs/builtin-agent.md), once read. */
 let agentConfig: AgentConfig | null = null;
 /**
@@ -108,7 +112,7 @@ export const McpHost = {
    * config.toml, never set by an agent, a page or a command; `start` before the file is read.
    */
   get askMode(): AskMode {
-    if (Cu.isInAutomation && askForTests !== null) return askForTests;
+    if (inAutomation() && askForTests !== null) return askForTests;
     return config?.ask === "sends" ? "sends" : "start";
   },
 
