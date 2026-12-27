@@ -866,6 +866,13 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     Gemini CLI's system settings come after that file. Research, "Gemini CLI 0.66.0";
     issue #1240.)
 
+    (Since changed: Mistral Vibe 3.2.9 was run against a scripted server and is not offered
+    yet, because three of its traits need a decision first: it ends a call to an MCP server
+    after 60 seconds, it has no option that leaves the user's other MCP servers out and no
+    command that lists them, and its model reaches MCP tools only through its search and code
+    tools. Its headless run, its stream and its token report otherwise fit an entry;
+    [builtin-agent-cli-vibe](builtin-agent-cli-vibe.md); issue #2647.)
+
 13. **A CLI's cost is shown, and `max_cost` does not apply to it** (C13, Behaviour 15). The
     status bar shows a reported cost as `≈ $0.41 (claude-code)` while the task runs, and the
     task's end line keeps it as `done · ≈ $0.41 (claude-code estimate)`, because it is the only
