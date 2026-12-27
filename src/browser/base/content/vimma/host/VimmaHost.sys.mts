@@ -200,7 +200,7 @@ export interface WindowState {
   menus: OpenMenus;
   /** Firefox's own shortcuts off (key-handling-batch) */
   firefoxKeys: FirefoxKeys | null;
-  onTabSelect: () => void;
+  onTabSelect: (e: Event) => void;
   /** the element focus last went to in this window */
   focusNow: Element | null;
   /** the one before it */

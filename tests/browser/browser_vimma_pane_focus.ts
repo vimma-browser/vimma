@@ -189,6 +189,21 @@ add_task(async function selecting_a_zoomed_away_panes_tab_unzooms_and_focuses_it
   await reset();
 });
 
+// Issue #2615: a pane is a tab, so ctrl+b ; is tmux's prefix ; (last-pane) in a split.
+add_task(async function prefix_semicolon_goes_back_to_the_pane_used_before() {
+  const [a, , c] = await threePanes();
+  gBrowser.selectedTab = c;
+  await settle();
+  await assertFocused(c, 3, "sanity: Charlie selected");
+  prefix(";");
+  await settle();
+  await assertFocused(a, 1, "ctrl+b ; from pane 3");
+  prefix(";");
+  await settle();
+  await assertFocused(c, 3, "ctrl+b ; again");
+  await reset();
+});
+
 add_task(async function keyboard_moves_focus_the_page_not_a_url_bar_it_last_had() {
   const [a, b] = await threePanes();
   prefix("l");

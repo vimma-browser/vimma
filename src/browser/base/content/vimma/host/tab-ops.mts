@@ -8,7 +8,7 @@
 
 import { refusedScheme } from "../core/pageurl.mjs";
 import { parseTabMove, TABMOVE_REFUSAL } from "../core/cmdline.mjs";
-import { tabMoveTarget, tabTarget } from "../core/tabs.mjs";
+import { alternateTabIndex, tabMoveTarget, tabTarget } from "../core/tabs.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
 import { xulElementById } from "./browser-ops.mjs";
@@ -154,6 +154,43 @@ export function selectTab(win: BrowserWindow, action: Action): boolean {
   const index = tabTarget(action, current < 0 && absolute ? 0 : current, tabs.length);
   const tab = index === null ? undefined : tabs[index];
   if (tab && tab !== gBrowser.selectedTab) gBrowser.selectedTab = tab;
+  return !!tab;
+}
+
+/**
+ * When each tab was last selected or left, in selection order: Vimma's own count rather than
+ * Firefox's `lastAccessed`, which a tab opened in the background gets too, and whose
+ * milliseconds tie for selections made in one tick.
+ */
+const used = new WeakMap<MozTabbrowserTab, number>();
+let usedCount = 0;
+
+/** The window's TabSelect: the tab left, then the tab selected, are the latest used. */
+export function noteTabSelect(e: Event) {
+  const tab = e.target as MozTabbrowserTab;
+  const previous = (e as CustomEvent<{ previousTab?: MozTabbrowserTab }>).detail?.previousTab;
+  if (previous) used.set(previous, ++usedCount);
+  used.set(tab, ++usedCount);
+}
+
+/**
+ * tab.alternate (ctrl+b ;, issue #2615): the workspace's tab used before this one. A pane of a
+ * split is a tab here as for ctrl+b n, so in a split it goes back to the pane used before, as
+ * tmux's prefix ; does, and to a tab in another split it shows that split.
+ * @returns false when there is no other tab to go to
+ */
+export function selectAlternateTab(win: BrowserWindow): boolean {
+  const gBrowser = gBrowserOf(win);
+  const tabs = selectableTabs(win);
+  const index = alternateTabIndex(
+    tabs.map((tab) => ({
+      selected: tab === gBrowser.selectedTab,
+      used: used.get(tab),
+      seen: tab.lastSeenActive,
+    })),
+  );
+  const tab = index === null ? undefined : tabs[index];
+  if (tab) gBrowser.selectedTab = tab;
   return !!tab;
 }
 

@@ -70,6 +70,7 @@ group("Tabs", [
   ["close_tab", "tab.close", "Close tab"],
   // docs/specs/firefox-keys.md decision 3: Firefox's tab keys, by name.
   ["select_last_tab", "tab.goto_last", "Jump to the last tab in this workspace"],
+  ["alternate_tab", "tab.alternate", "The tab you used before this one; again toggles back"],
   ["move_tab_left", "tab.move_left", "Move the tab left"],
   ["move_tab_right", "tab.move_right", "Move the tab right"],
   // Issue #2356: no default key; with a count, `3<key>` is `:tabmove 3`.

@@ -35,6 +35,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Rename tab                                                         | `rename_tab`      | `ctrl+b shift+t`                                  |
 | Close tab                                                          | `close_tab`       | `ctrl+b shift+x`, `ctrl+f4`, `x`                  |
 | Jump to the last tab in this workspace                             | `select_last_tab` | `alt+9`                                           |
+| The tab you used before this one; again toggles back               | `alternate_tab`   | `ctrl+b ;`                                        |
 | Move the tab left                                                  | `move_tab_left`   | `ctrl+shift+pageup`                               |
 | Move the tab right                                                 | `move_tab_right`  | `ctrl+shift+pagedown`                             |
 | Move the tab to place N (:tabmove N; $, +N, -N; a count: N)        | `move_tab_to`     | —                                                 |

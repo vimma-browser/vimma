@@ -50,9 +50,10 @@ What works today. Each line links to the section that explains it.
 
 **In the window, tmux-style keys after the prefix `ctrl+b`**
 
-- **Tabs** ([keys](#keys)): after the prefix, `c` opens one, and `n`/`p` and `1..9` move
-  between them. [Tab search and tab rename](#tab-search-and-tab-rename) find a tab in any
-  workspace, close it from the list (`ctrl+x`), and give it a name of your own.
+- **Tabs** ([keys](#keys)): after the prefix, `c` opens one, `n`/`p` and `1..9` move
+  between them, and `;` goes back to the tab you used before.
+  [Tab search and tab rename](#tab-search-and-tab-rename) find a tab in any workspace, close
+  it from the list (`ctrl+x`), and give it a name of your own.
   [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
   wherever it is, or opens it.
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, `!` out of the
@@ -2147,6 +2148,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b shift+c`                                                                        | Opens a new window. `ctrl+n` does not ([Firefox's keys are Vimma bindings](#firefoxs-keys-are-vimma-bindings)).                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ctrl+b n` / `ctrl+b p`, `ctrl+tab` / `ctrl+shift+tab`, `ctrl+pagedown` / `ctrl+pageup` | Next / previous tab, wrapping around at the ends. Hidden tabs are skipped. `gt` / `gT` in normal mode; `3gt` goes to tab 3, and `12gt` to tab 12.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `ctrl+b 1..9`, `alt+1..8`, `alt+9`                                                      | Tab 1 to 9, counting visible tabs (pinned tabs first); Firefox's `alt+9` is the last tab. On macOS Firefox's `cmd+1..8` and `cmd+9` instead. With fewer tabs than N, nothing happens. Tab 10 and above: `{N}gt` or `:tab N`. `ctrl+shift+pageup` / `ctrl+shift+pagedown` move the tab left / right among them, and `:tabmove N` makes it tab N.                                                                                                                                                                                                                          |
+| `ctrl+b ;`                                                                              | Back to the tab you used before this one in the workspace, as tmux's last-window; again toggles back. A tab opened in the background and not looked at yet does not count. In a split it goes back to the pane you used before (tmux's `prefix ;`). With no other tab the notice says `no previous tab in this workspace`. To have it on `ctrl+b l` as in tmux, set `alternate_tab = ["prefix+l"]`, which takes that key from `focus_pane_right` ([a default's key](#configtoml)).                                                                                       |
 | `:`                                                                                     | Normal mode: opens the command line at the bottom of the window ([below](#the-command-line)). In a text field `:` is typed.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ctrl+b g`, `ctrl+shift+a`, `b`                                                         | Opens tab search over the page, ready to type (`b` in normal mode; `ctrl+shift+a` is Firefox's tab search key): every tab of every workspace and window, and the recently closed ones ([below](#tab-search-and-tab-rename)).                                                                                                                                                                                                                                                                                                                                             |
 | `ctrl+b f g`                                                                            | Opens [live grep](#live-grep): search the text of the workspace's tabs as you type. `]q` / `[q` in normal mode step through its results afterwards.                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -2199,8 +2201,9 @@ The tab keys walk a split the way you see it. A split's tabs sit next to each ot
 order, in the order of its panes on screen, the order the status bar's `pane n/m` counts: left
 before right and top before bottom, each side of a split before the next. So `gt` / `gT`,
 `ctrl+tab`, `ctrl+b n` / `p`, `alt+1..8` and `ctrl+b 1..9` go through the panes in that order,
-and the tab line and the side panel list them so. A new pane's tab goes right after the pane it
-was split from; a swap or a layout preset moves the tabs with their panes; a tab whose pane
+and the tab line and the side panel list them so. `ctrl+b ;` goes back to the pane you used
+before, as tmux's `prefix ;` does, or to the tab you came from outside the split. A new pane's
+tab goes right after the pane it was split from; a swap or a layout preset moves the tabs with their panes; a tab whose pane
 closes, or whose pane now shows another tab, goes right after the split's tabs, so `gT` from it
 shows the split again. Only the split's own tabs move: every other tab keeps its number.
 `ctrl+shift+pageup` / `ctrl+shift+pagedown` on a pane's tab moves the whole split.
