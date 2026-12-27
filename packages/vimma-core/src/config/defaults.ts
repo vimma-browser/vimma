@@ -1372,7 +1372,10 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         example("local_only = false", "true refuses every model that is not on this machine"),
         example(`max_running = 3`, "how many tasks run at once (1–10)"),
         example(`max_steps = 100`, "a task stops after this many tool calls (1–1000)"),
-        example(`max_tokens = 2000000`, "a task stops after this many tokens (1000–100000000)"),
+        example(
+          `max_tokens = 2000000`,
+          "tokens before a task stops; cache reads 1/10 (1000–100000000)",
+        ),
         example(`max_cost = 2`, "a task stops at this cost, with prices set (above 0, up to 1000)"),
         example(
           "keep_days = 30",

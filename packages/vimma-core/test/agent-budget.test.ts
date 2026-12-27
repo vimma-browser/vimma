@@ -58,6 +58,83 @@ describe("Budget", () => {
     expect(b.canStep()).toBe(false);
   });
 
+  // A provider that caches the prompt reads it again on every call, at a tenth of the input
+  // price: counted in full, a long task of cheap calls stopped at max_tokens after about 70.
+  test("cached prompt reads count a tenth toward max_tokens, shown in full", () => {
+    const b = new Budget();
+    for (let i = 0; i < 70; i++)
+      b.addUsage({ input: 29_000, cacheRead: 28_000, output: 300, estimated: false });
+    expect(b.exceeded()).toBe(null);
+    // 70 × (1,000 new + 2,800 for the reads + 300 output)
+    expect(b.counted).toBe(287_000);
+    expect(b.tokens).toBe(70 * 29_300);
+    expect(b.status().tokens).toBe(70 * 29_300);
+  });
+
+  test("a runaway that writes new input still stops at max_tokens", () => {
+    const b = new Budget();
+    let calls = 0;
+    while (b.canStep() && calls < 1000) {
+      b.addUsage({ input: 50_000, cacheRead: 0, output: 300, estimated: false });
+      calls++;
+    }
+    expect(calls).toBe(40);
+    expect(b.exceeded()).toEqual({ limit: "tokens", used: 40 * 50_300, max: 2_000_000 });
+  });
+
+  test("the reads' tenth rounds up to whole tokens, and the limit's line says so", () => {
+    const b = new Budget({ maxTokens: 100 });
+    b.addUsage({ input: 95, cacheRead: 5, output: 4, estimated: false });
+    expect(b.counted).toBe(90 + 1 + 4);
+    // The tenth is of all the reads so far: 8 reads are still one token.
+    b.addUsage({ input: 3, cacheRead: 3, output: 0, estimated: false });
+    expect(b.counted).toBe(95);
+    expect(b.exceeded()).toBe(null);
+    b.addUsage({ input: 5, output: 0, estimated: false });
+    expect(b.exceeded()).toEqual({ limit: "tokens", used: 100, max: 100 });
+    expect(budgetLimitText(b.exceeded()!)).toBe(
+      "stopped: 100 tokens, the limit of [agent] max_tokens",
+    );
+  });
+
+  test("continue grants the same budget again, counted with the reads' weight", () => {
+    const b = new Budget({ maxTokens: 1000 });
+    b.addUsage({ input: 10_000, cacheRead: 10_000, output: 0, estimated: false });
+    expect(b.exceeded()).toEqual({ limit: "tokens", used: 1000, max: 1000 });
+    b.renew();
+    expect(b.exceeded()).toBe(null);
+    b.addUsage({ input: 9000, cacheRead: 9000, output: 99, estimated: false });
+    expect(b.exceeded()).toBe(null);
+    b.addUsage({ input: 1, output: 0, estimated: false });
+    expect(b.exceeded()).toEqual({ limit: "tokens", used: 1000, max: 1000 });
+  });
+
+  // security.md M41: reads that are not a count would make the sums NaN or lower the count of
+  // the input that came with them.
+  test.each([-1, Number.NaN, Number.POSITIVE_INFINITY, "5"])(
+    "cache reads of %s take nothing off the input",
+    (bad) => {
+      const b = new Budget();
+      b.addUsage({ input: 1000, cacheRead: bad as number, output: 0, estimated: false });
+      expect(b.counted).toBe(1000);
+    },
+  );
+
+  test("cache reads count no more than the input they are part of", () => {
+    const b = new Budget();
+    b.addUsage({ input: 1000, cacheRead: 2000, output: 0, estimated: false });
+    b.addUsage({ input: 500, output: 0, estimated: false });
+    expect(b.counted).toBe(100 + 500);
+  });
+
+  test("cost prices cache reads at a tenth of the input price", () => {
+    const b = new Budget({}, { priceIn: 3, priceOut: 15 });
+    b.addUsage({ input: 1_000_000, cacheRead: 1_000_000, output: 0, estimated: false });
+    expect(b.cost()).toBeCloseTo(0.3, 10);
+    b.addUsage({ input: 1_000_000, cacheRead: 0, output: 1_000_000, estimated: false });
+    expect(b.cost()).toBeCloseTo(0.3 + 3 + 15, 10);
+  });
+
   test("a task stops at max_cost for a provider with prices", () => {
     const b = new Budget({ maxCost: 0.01 }, { priceIn: 3, priceOut: 15 });
     b.addUsage({ input: 1000, output: 200, estimated: false });

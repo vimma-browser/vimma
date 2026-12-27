@@ -1389,6 +1389,16 @@ addTidyTask(async function test_max_tokens_stops_a_turn_before_it_ends() {
   Assert.less(Date.now() - started, 15000, "at the model call, not at the turn's end");
 });
 
+addTidyTask(async function test_cache_reads_count_a_tenth_toward_max_tokens() {
+  if (!(await needCtl())) return;
+  // A CLI reads its cached prompt again on every model call, at a tenth of the input price.
+  McpHost.configureAgent(agentConfig({ maxTokens: 1000, default: "claude", providers: [CLI] }));
+  const c = conversation();
+  const result = await run(c.id, "[[cached 4000]] [[cached 4000]] [[no-usage]]");
+  Assert.equal(result.outcome, "done", `two calls count 802 tokens: ${JSON.stringify(result)}`);
+  Assert.equal(AgentChat.get(c.id).budget?.tokens, 8002, "the status bar shows every token");
+});
+
 addTidyTask(async function test_another_mcp_servers_tools_are_listed_as_its_own() {
   if (!(await needCtl())) return;
   Services.env.set("FAKE_CLI_TOOLS", "Bash,mcp__other__fetch");

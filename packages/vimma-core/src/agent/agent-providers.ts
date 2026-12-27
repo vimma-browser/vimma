@@ -54,8 +54,12 @@ export type InputSchema = {
   additionalProperties?: boolean | InputSchema;
 } & Record<string, unknown>;
 export type ToolDef = { name: string; description: string; inputSchema: InputSchema };
-/** `estimated`: the server reported no usage, so both are characters divided by four (B10). */
-export type Usage = { input: number; output: number; estimated: boolean };
+/**
+ * `estimated`: the server reported no usage, so both are characters divided by four (B10).
+ * `cacheRead`: the part of `input` read from the prompt cache, which the budget counts a tenth
+ * of, for a provider that reports it.
+ */
+export type Usage = { input: number; output: number; estimated: boolean; cacheRead?: number };
 export type Reply = {
   message: Extract<ChatMessage, { role: "assistant" }>;
   usage: Usage;
@@ -394,6 +398,9 @@ function anthropicReply(reply: unknown, requestBody: string): Reply {
     requestBody,
     content,
   );
+  // An estimated input has no reads to tell apart; a read that is not a count is none (M41).
+  if (count(u?.input_tokens) !== null)
+    usage.cacheRead = Math.min(count(u?.cache_read_input_tokens) ?? 0, usage.input);
   return {
     message: { role: "assistant", text, toolCalls, raw: { kind: "anthropic", content } },
     usage,

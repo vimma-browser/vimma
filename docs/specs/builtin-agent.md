@@ -606,7 +606,11 @@ agent to a part of the profile, or publishes which steps always ask.
     none, characters divided by four, shown with `~`. Cost is computed only from `price_in` and
     `price_out` the user enters, because providers do not return a price. Rejected: a price
     table for known models shipped with Vimma, because it goes out of date with every price
-    change and would state a wrong cost as fact. The defaults (60 steps, 1,000,000 tokens)
+    change and would state a wrong cost as fact. (Since changed: a cache read counts a tenth
+    of a token toward `max_tokens` and is priced at a tenth of `price_in`, because providers
+    price it so, and a provider that caches the prompt reads it again on every call: counted in
+    full, a long task of short calls stopped after about seventy of them. The status bar and
+    the transcript still show every token.) The defaults (60 steps, 1,000,000 tokens)
     cover about three times the 20 calls one three-item basket took (Problem), and the bench's
     results replace them before delivery PR 3. The first results
     ([agent-bench.md](../agent-bench.md)) show a scripted agent on the shortest path needing

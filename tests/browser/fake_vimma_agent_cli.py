@@ -17,6 +17,7 @@
 #   [[vimma-failed]] [[no-usage]]             init says vimma did not start; result has no usage
 #   [[orphan]]                                leave a child holding stdout open after exiting
 #   [[usage N]]                               a model call that used N input tokens
+#   [[cached N]]                              a model call that read N tokens from its cache
 # Everything it was given goes to the JSON file FAKE_CLI_REPORT names, rewritten as it runs.
 import json
 import os
@@ -184,6 +185,12 @@ for d in directives:
         out({"type": "assistant", "message": {"id": f"msg{n}", "content": [
             {"type": "text", "text": "thinking it over"}],
             "usage": {"input_tokens": int(rest), "output_tokens": 1}}})
+    elif word == "cached":
+        n += 1
+        out({"type": "assistant", "message": {"id": f"msg{n}", "content": [
+            {"type": "text", "text": "thinking it over"}],
+            "usage": {"input_tokens": 0, "cache_read_input_tokens": int(rest),
+                      "output_tokens": 1}}})
     elif word == "sleep":
         time.sleep(float(rest))
     elif word == "ignore-term":
