@@ -513,6 +513,7 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # max_cost = 2                  # a task stops at this cost, with prices set (above 0, up to 1000)
 # keep_days = 30                # delete conversations unused this long (1–3650 days); unset, kept
 # keep_results = 6              # tool results kept whole (0: all); unset, 20 local, 6 hosted
+# tools = "core"                # "core": the tools most tasks use, in short texts; unset, "full"
 # [[agent.providers]]           # a model behind an API, one table each; never its key
 # name = "local"                # what default and the model picker call it (1–32 characters)
 # kind = "openai"               # "openai" (OpenAI-compatible API) or "anthropic" (Messages API)
@@ -521,6 +522,7 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # vision = false                # true: the model reads images, so the agent gets screenshots
 # price_in = 3                  # the price per million input tokens, for max_cost; with price_out
 # price_out = 15                # the price per million output tokens
+# tools = "full"                # this model's tool texts, which win over [agent] tools
 # [[agent.providers]]           # an agent CLI (Claude Code, Codex, Gemini CLI) on its own login
 # name = "claude"               # the provider's name
 # kind = "cli"                  # an agent CLI: no endpoint, the CLI decides where requests go

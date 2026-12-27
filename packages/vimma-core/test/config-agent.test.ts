@@ -44,6 +44,7 @@ describe("[agent]", () => {
       maxCost: 2,
       keepDays: null,
       keepResults: null,
+      tools: null,
       providers: [],
     });
     expect(AGENT_DEFAULTS.maxRunning).toBe(3);
@@ -75,6 +76,7 @@ describe("[agent]", () => {
       maxCost: 1.5,
       keepDays: 30,
       keepResults: 10,
+      tools: null,
       providers: [
         {
           name: "local",
@@ -343,5 +345,28 @@ describe("[[agent.providers]] of kind cli (docs/specs/builtin-agent-cli.md C4, C
     expect(parseConfig(cfg(...LOCAL, "max_minutes = 5")).warnings[0]?.path).toBe(
       "agent.providers[0].max_minutes",
     );
+  });
+});
+
+// docs/specs/agent-tools-core.md behaviour 1, decision 17: `tools` in `[agent]` and in a
+// `[[agent.providers]]` table takes "core" or "full"; unset, it is null and the provider decides.
+describe("[agent] tools", () => {
+  test("tools parses in [agent] and in a provider's table", () => {
+    const agent = ok(cfg("[agent]", 'tools = "core"', ...LOCAL, 'tools = "full"', ...HOSTED)).agent;
+    expect(agent.tools).toBe("core");
+    expect(agent.providers[0]?.tools).toBe("full");
+    expect(agent.providers[1]).not.toHaveProperty("tools");
+    expect(ok(cfg()).agent.tools).toBeNull();
+  });
+
+  test("tools takes only core or full", () => {
+    const at = (...lines: string[]) => errors(cfg(...lines))[0];
+    expect(at("[agent]", 'tools = "small"')).toEqual({
+      line: 3,
+      path: "agent.tools",
+      message: 'must be "core" or "full"',
+    });
+    expect(at(...LOCAL, "tools = true")?.message).toBe("expected a string, got a boolean");
+    expect(at(...LOCAL, 'tools = "all"')?.path).toBe("agent.providers[0].tools");
   });
 });

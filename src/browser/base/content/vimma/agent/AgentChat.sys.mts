@@ -51,7 +51,7 @@ import {
   unavailableText,
 } from "../core/agent-setup.mjs";
 import { transcriptTabTitle } from "../core/agent-owners.mjs";
-import { AGENT_INSTRUCTIONS, agentTools } from "../core/agent-tools.mjs";
+import { agentInstructions, agentTools, toolsProfileFor } from "../core/agent-tools.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
 import { validateMessage } from "../core/control.mjs";
@@ -582,6 +582,9 @@ const isRunning = (c: Conversation) => (c.task !== null && !c.stopped) || c.star
  * conversation's grant. A task without the grant is offered them for no seen list, so that its
  * tool list tells it nothing of the user's recordings before a yes (RA8). Read for each request.
  */
+/** docs/specs/agent-tools-core.md decision 11: `[agent] tools` is read only with it on. */
+const TOOLS_CORE_PREF = "vimma.feature.agent_tools_core";
+
 function offersApis(c: Conversation) {
   if (ApiHost.servicesFor(c.conn).length > 0) return true;
   const mcp = McpHost.config;
@@ -972,6 +975,12 @@ export const AgentChat = {
             }
           : undefined,
       );
+    // docs/specs/agent-tools-core.md behaviour 1, decision 11: the profile a task's model is
+    // told, fixed for the task so the cached prefix stays; `full` while the pref is off.
+    const profile = Services.prefs.getBoolPref(TOOLS_CORE_PREF, false)
+      ? toolsProfileFor(c.provider, config()?.tools)
+      : "full";
+    const atStart = recordToolsOf(c.conn);
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -979,7 +988,9 @@ export const AgentChat = {
           provider: c.provider as Provider,
           fetch: parentFetch,
           key,
-          system: AGENT_INSTRUCTIONS,
+          system: agentInstructions(profile, {
+            apis: atStart.apis || atStart.record || offersApis(c),
+          }),
           // docs/specs/agent-apis.md decision 11, recorded-apis behaviour 45: the API tools while
           // offersApis says so, or while a recording this conversation asked for runs or its
           // seen list waits; vimma_api_record while a start could pass (recorded-apis behaviour
@@ -991,6 +1002,7 @@ export const AgentChat = {
               vision: c.provider.vision,
               apis: rec.apis || offersApis(c),
               record: rec.record,
+              profile,
             });
           },
           messages: [...c.messages, { role: "user", text }],
