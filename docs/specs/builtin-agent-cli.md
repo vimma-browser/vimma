@@ -800,7 +800,10 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     (C10, Behaviour 14-16). Steps are counted by the gate, so a CLI cannot under-report them.
     Tokens come only from the CLI's report, because the CLI talks to its provider and Vimma
     sees neither the requests nor the prices; where they are reported, `max_tokens` applies,
-    and cost is handled by C13. The `max_minutes` limit exists for CLIs only, because a CLI can spend minutes and money on its
+    and cost is handled by C13. (Since changed: the cache reads a CLI reports count a tenth
+    toward `max_tokens`, as a hosted provider's do (builtin-agent B10): Claude Code reads its
+    cached prompt of tens of thousands of tokens again on every model call.) The `max_minutes`
+    limit exists for CLIs only, because a CLI can spend minutes and money on its
     own tools or its own reasoning without a single step reaching the gate, and wall-clock time
     is the one measure Vimma has of that; 30 minutes is the bench's time limit
     ([agent-speed](agent-speed.md), Summary). (Since changed: the time a checkpoint waits for
@@ -862,6 +865,13 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     allow-list would start and merge into Vimma's entry, its command getting the ticket. Only
     Gemini CLI's system settings come after that file. Research, "Gemini CLI 0.66.0";
     issue #1240.)
+
+    (Since changed: Mistral Vibe 3.2.9 was run against a scripted server and is not offered
+    yet, because three of its traits need a decision first: it ends a call to an MCP server
+    after 60 seconds, it has no option that leaves the user's other MCP servers out and no
+    command that lists them, and its model reaches MCP tools only through its search and code
+    tools. Its headless run, its stream and its token report otherwise fit an entry;
+    [builtin-agent-cli-vibe](builtin-agent-cli-vibe.md); issue #2647.)
 
 13. **A CLI's cost is shown, and `max_cost` does not apply to it** (C13, Behaviour 15). The
     status bar shows a reported cost as `≈ $0.41 (claude-code)` while the task runs, and the

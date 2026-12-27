@@ -151,13 +151,18 @@ describe("Anthropic requests", () => {
         },
       ],
     });
-    // Cache writes and reads are input tokens too.
-    expect(reply.usage).toEqual({ input: 2095 + 4100, output: 503, estimated: false });
+    // Cache writes and reads are input tokens too; the reads are told apart for the budget.
+    expect(reply.usage).toEqual({
+      input: 2095 + 4100,
+      output: 503,
+      cacheRead: 0,
+      estimated: false,
+    });
 
     const end = parseReply(anthropic, fixture("anthropic-end-turn"), "");
     expect(end.message.text).toBe("The basket holds the milk.\nShall I go on?");
     expect(end.message.toolCalls).toEqual([]);
-    expect(end.usage).toEqual({ input: 120 + 6195, output: 14, estimated: false });
+    expect(end.usage).toEqual({ input: 120 + 6195, output: 14, cacheRead: 6195, estimated: false });
   });
 });
 
@@ -497,7 +502,7 @@ describe("edge shapes", () => {
       { id: "t", name: "vimma_tabs", args: null, error: "its arguments are not a JSON object" },
     ]);
     const partial = parseReply(anthropic, { content: [], usage: { input_tokens: 7 } }, "");
-    expect(partial.usage).toEqual({ input: 7, output: 0, estimated: false });
+    expect(partial.usage).toEqual({ input: 7, output: 0, cacheRead: 0, estimated: false });
   });
 
   test("OpenAI-compatible replies with partial usage, no name, empty arguments", () => {
@@ -535,7 +540,12 @@ describe("edge shapes", () => {
   test("cache counts that are not counts count as none", () => {
     for (const bad of ['"5"', "null", "-1", "1e400", "-1e400"]) {
       const usage = `{"input_tokens":7,"cache_creation_input_tokens":${bad},"cache_read_input_tokens":${bad},"output_tokens":3}`;
-      expect(anthropicUsage(usage).usage, bad).toEqual({ input: 7, output: 3, estimated: false });
+      expect(anthropicUsage(usage).usage, bad).toEqual({
+        input: 7,
+        output: 3,
+        cacheRead: 0,
+        estimated: false,
+      });
     }
   });
 
@@ -543,7 +553,12 @@ describe("edge shapes", () => {
     const { usage } = anthropicUsage(
       '{"input_tokens":1e308,"cache_read_input_tokens":1e308,"output_tokens":1}',
     );
-    expect(usage).toEqual({ input: Number.MAX_VALUE, output: 1, estimated: false });
+    expect(usage).toEqual({
+      input: Number.MAX_VALUE,
+      output: 1,
+      cacheRead: 1e308,
+      estimated: false,
+    });
     const b = new Budget({ maxTokens: 1000 });
     b.addUsage(usage);
     expect(b.exceeded()?.limit).toBe("tokens");
@@ -578,7 +593,10 @@ describe("edge shapes", () => {
   test("a count of 0 is a count, and an output count of null is a missing one, so 0", () => {
     const none = { input: 0, output: 0, estimated: false };
     expect(localUsage('{"prompt_tokens":0,"completion_tokens":0}').usage).toEqual(none);
-    expect(anthropicUsage('{"input_tokens":0,"output_tokens":0}').usage).toEqual(none);
+    expect(anthropicUsage('{"input_tokens":0,"output_tokens":0}').usage).toEqual({
+      ...none,
+      cacheRead: 0,
+    });
     expect(localUsage('{"prompt_tokens":4,"completion_tokens":null}').usage).toEqual({
       input: 4,
       output: 0,
@@ -587,6 +605,7 @@ describe("edge shapes", () => {
     expect(anthropicUsage('{"input_tokens":4,"output_tokens":null}').usage).toEqual({
       input: 4,
       output: 0,
+      cacheRead: 0,
       estimated: false,
     });
   });

@@ -1103,7 +1103,12 @@ export const AgentCli = {
           if (e.type === "usage") {
             // At each model call, not only at the turn's end, so max_tokens can stop a turn
             // that keeps calling (M59).
-            o.budget.addUsage({ input: e.input, output: e.output, estimated: false });
+            o.budget.addUsage({
+              input: e.input,
+              output: e.output,
+              cacheRead: e.cacheRead,
+              estimated: false,
+            });
             const over = o.budget.exceeded();
             if (over) {
               overBudget(over);
