@@ -44,6 +44,7 @@ import { goHistory, pageRunners } from "./page-ops.mjs";
 import {
   closePane,
   cyclePanes,
+  cycleZoomPanes,
   focusPane,
   hasPanes,
   layoutRunner,
@@ -410,6 +411,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "pane.next": paneRunner(cyclePanes, emit),
     "pane.previous": paneRunner(cyclePanes, emit),
     "pane.zoom": paneRunner(zoomPane, emit),
+    "pane.zoom_next": paneRunner(cycleZoomPanes, emit),
+    "pane.zoom_previous": paneRunner(cycleZoomPanes, emit),
     "pane.swap_left": paneRunner(swapPane, emit),
     "pane.swap_down": paneRunner(swapPane, emit),
     "pane.swap_up": paneRunner(swapPane, emit),

@@ -63,6 +63,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Swap with pane above                                                              | `swap_pane_up`           | `ctrl+b shift+k`, `ctrl+w K`                             |
 | Swap with pane to the right                                                       | `swap_pane_right`        | `ctrl+b shift+l`, `ctrl+w L`                             |
 | Zoom pane                                                                         | `zoom`                   | `ctrl+b z`, `ctrl+w o`                                   |
+| Zoom the next pane, keeping the zoom                                              | `zoom_next`              | `ctrl+b shift+z`                                         |
+| Zoom the previous pane, keeping the zoom                                          | `zoom_previous`          | —                                                        |
 | Take the pane out of the split (its tab stays open); the last pane closes the tab | `break_pane`             | `ctrl+b !`, `ctrl+b x`                                   |
 | Resize mode                                                                       | `resize_mode`            | `ctrl+b r`                                               |
 | Leave resize mode                                                                 | `resize_exit`            | `esc [resize]`, `enter [resize]`, `q [resize]`           |

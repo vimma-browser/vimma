@@ -413,6 +413,8 @@ const MULTI_PANE = new Set([
   "pane.next",
   "pane.previous",
   "pane.zoom",
+  "pane.zoom_next",
+  "pane.zoom_previous",
   "pane.swap_left",
   "pane.swap_down",
   "pane.swap_up",
@@ -909,6 +911,8 @@ function paneStatus(win: BrowserWindow) {
     count: order.length,
     // A split kept as a hidden view (docs/specs/side-panel-unsplit.md decision 27).
     ...(panes.hidden ? { hidden: true } : {}),
+    // docs/specs/zoom-next-pane.md behaviour 11.
+    ...(panes.zoom !== null ? { zoomed: true } : {}),
     ...splitStatus(win),
   };
 }
@@ -1422,7 +1426,7 @@ export const VimmaHost = {
     mode: Mode;
     pending: string[];
     find?: FindStatus | null;
-    pane?: { index: number; count: number } | null;
+    pane?: { index: number; count: number; zoomed?: boolean } | null;
     configErrors?: readonly ConfigError[];
     configFile?: string;
     alerts?: readonly string[];

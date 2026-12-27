@@ -36,7 +36,8 @@ shard holds the same files on both.
 **How the files are split.** `--shard=N/M` (`tools/mochitest-shards.ts`) takes the test files of
 `tests/browser/browser.toml` and assigns them, longest first, each to the shard with the least
 time so far, using `tools/mochitest-times.json`: each file's median seconds over 24 green macOS
-shard jobs of 3 and 4 December 2026 (a file the job skips counts 0). A file the table does not
+shard jobs of 3 and 4 December 2026, and for the files added since then over 12 green shard jobs
+of 27 December 2026 (a file the job skips counts 0). A file the table does not
 name, such as a new test, counts as the median file, so it lands in a shard without an edit to
 the table. The split depends only on the manifest and the table. mach runs a shard's files in
 the alphabetical order of their paths, not the manifest's order that a run of the whole

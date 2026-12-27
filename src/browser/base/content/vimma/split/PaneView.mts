@@ -20,6 +20,7 @@ import {
   createPanes,
   createRow,
   cyclePane,
+  cycleZoom,
   focus as focusToward,
   focusPane,
   hideView,
@@ -916,6 +917,18 @@ export class PaneView {
     return { ok: true };
   }
 
+  /**
+   * Moves the zoom `step` panes on in reading order, wrapping, and keeps the split zoomed; an
+   * unzoomed split zooms its focused pane (core `cycleZoom`, docs/specs/zoom-next-pane.md). One
+   * state change, so `reconcile()` hides the old pane and shows the new one in one pass.
+   */
+  cycleZoom(step: number): PaneResult {
+    if (!this.#panes) return { ok: false, reason: "only one pane" };
+    const next = cycleZoom(this.#panes, step);
+    if (next !== this.#panes) this.#set(next);
+    return { ok: true };
+  }
+
   /** Zooms the focused pane to the whole content area, or unzooms. */
   zoom(): PaneResult {
     if (!this.#panes) return { ok: false, reason: "only one pane" };
@@ -1356,6 +1369,11 @@ export class PaneView {
     if (hidden) this.#sleep(panes as Panes);
     else {
       this.#apply(plan);
+      // The plan saw the docshells before the selection above. Selecting another member of a
+      // zoomed split wakes every member (tabbrowser's showSplitViewPanels, in the same task), so
+      // a pane the plan found asleep is awake now: a zoom moved to another pane
+      // (docs/specs/zoom-next-pane.md behaviour 7) would leave a third pane running.
+      if (panes?.zoom) this.#sleepAway(panes);
       this.#geometry();
     }
     this.#label();
@@ -1417,6 +1435,11 @@ export class PaneView {
   #keepInactive() {
     const panes = this.#panes;
     if (!panes || this.#reconciling) return;
+    this.#sleepAway(panes);
+  }
+
+  /** Deactivates `panes`' zoomed-away panes, or a hidden view's, that are active. */
+  #sleepAway(panes: Panes) {
     const hidden = isHiddenView(panes);
     for (const leaf of leaves(panes)) {
       if (!hidden && (!panes.zoom || leaf.pane === panes.zoom)) continue;

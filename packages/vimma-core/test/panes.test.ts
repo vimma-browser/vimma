@@ -4,6 +4,7 @@ import {
   createPanes,
   createRow,
   cyclePane,
+  cycleZoom,
   split,
   closePane,
   focus,
@@ -252,6 +253,88 @@ describe("cyclePane", () => {
     const s = threePanes();
     expect(cyclePane(s, 3)).toBe(s);
     expect(cyclePane(s, 0)).toBe(s);
+  });
+});
+
+// docs/specs/zoom-next-pane.md, behaviours 1 to 9, design decisions 3, 6 and 12.
+describe("cycleZoom", () => {
+  test("cycleZoom zooms the focused pane of an unzoomed tree", () => {
+    const s = focusPane(threePanes(), "p2");
+    for (const step of [1, 2, -1]) {
+      const z = cycleZoom(s, step);
+      expect(z.zoom).toBe("p2");
+      expect(z.focus).toBe("p2");
+    }
+  });
+
+  test("cycleZoom moves focus and zoom to the next pane in reading order", () => {
+    const z = cycleZoom(toggleZoom(focusPane(threePanes(), "p1")), 1);
+    expect(z.focus).toBe("p2");
+    expect(z.zoom).toBe("p2");
+    expect(z.mru[0]).toBe("p2");
+  });
+
+  test("cycleZoom with a negative step goes back", () => {
+    const z = cycleZoom(toggleZoom(focusPane(threePanes(), "p2")), -1);
+    expect([z.focus, z.zoom]).toEqual(["p1", "p1"]);
+  });
+
+  test("cycleZoom wraps past the last and the first pane", () => {
+    const last = cycleZoom(toggleZoom(focusPane(threePanes(), "p3")), 1);
+    expect([last.focus, last.zoom]).toEqual(["p1", "p1"]);
+    const first = cycleZoom(toggleZoom(focusPane(threePanes(), "p1")), -1);
+    expect([first.focus, first.zoom]).toEqual(["p3", "p3"]);
+    const far = cycleZoom(toggleZoom(focusPane(threePanes(), "p1")), 5);
+    expect([far.focus, far.zoom]).toEqual(["p3", "p3"]);
+  });
+
+  test("cycleZoom by a multiple of the pane count returns the same state", () => {
+    const z = toggleZoom(threePanes());
+    expect(cycleZoom(z, 3)).toBe(z);
+    expect(cycleZoom(z, -6)).toBe(z);
+    expect(cycleZoom(z, 0)).toBe(z);
+  });
+
+  test("toggleZoom after cycleZoom unzooms with focus on the last zoomed pane", () => {
+    const z = cycleZoom(cycleZoom(toggleZoom(focusPane(threePanes(), "p1")), 1), 1);
+    const u = toggleZoom(z);
+    expect(u.zoom).toBeNull();
+    expect(u.focus).toBe("p3");
+  });
+
+  test("focus, focusPane and cyclePane still end a zoom", () => {
+    const z = cycleZoom(toggleZoom(focusPane(threePanes(), "p1")), 1); // p2 zoomed
+    expect(focus(z, "left").zoom).toBeNull();
+    expect(focusPane(z, "p3").zoom).toBeNull();
+    expect(cyclePane(z, 1).zoom).toBeNull();
+  });
+
+  test("one pane zooms as toggleZoom does", () => {
+    const one = createPanes("t1");
+    expect(cycleZoom(one, 1).zoom).toBe("p1");
+    expect(cycleZoom(cycleZoom(one, 1), 1).zoom).toBe("p1");
+  });
+
+  test("after any sequence of steps on a zoomed tree, zoom === focus and mru[0] === focus", async () => {
+    await fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 5 }),
+        fc.nat({ max: 4 }),
+        fc.array(fc.integer({ min: -7, max: 7 }), { maxLength: 12 }),
+        (extra, start, steps) => {
+          let s = createPanes("t1");
+          for (let i = 0; i < extra; i++) s = split(s, s.focus, "vertical", `t${i + 2}`);
+          const order = leaves(s);
+          s = toggleZoom(focusPane(s, order[start % order.length]!.pane));
+          for (const step of steps) {
+            s = cycleZoom(s, step);
+            expect(s.zoom).toBe(s.focus);
+            expect(s.mru[0]).toBe(s.focus);
+            expect(new Set(s.mru).size).toBe(order.length);
+          }
+        },
+      ),
+    );
   });
 });
 
