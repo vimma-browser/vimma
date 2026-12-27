@@ -1,6 +1,6 @@
 # Spec: agent-site-notes
 
-Status: draft · Area: `packages/vimma-core/src/agent/` (a new `agent-site-notes.ts`; `agent.ts`,
+Status: accepted · Area: `packages/vimma-core/src/agent/` (a new `agent-site-notes.ts`; `agent.ts`,
 `agent-results.ts`, `agent-element.ts`); `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`,
 a new `ctl/AgentSiteNotes.sys.mts`, `ctl/agent-page-commands.mts`, the `:mcp` commands in `ui/`);
 `tools/vimma-ctl` (`src/mcp/render.rs`, `src/mcp/instructions.rs`);
@@ -61,6 +61,10 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
    - **sign-in**: a step here was refused because it needed the user's password or one-time
      code (M27, M116);
    - **hand-off**: a payment step here was refused and the tab handed to the user (M111).
+
+   The first deliveries write only **search**, **sign-in** and **hand-off** (decision 20);
+   **late**, **hover** and **keys** follow once the bench shows they save steps.
+
 2. A value in a line is one of: a count; a date; a tool's name; an element kind from
    `vimma_elements`' list; a host that has a host's shape; an address pattern of the **search**
    kind (behaviour 4). No other value exists, and no value is free text.
@@ -92,7 +96,8 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
    page without the form is removed; any line not confirmed for 90 days is removed; a site's
    notes not used for 180 days are removed. At most 200 sites have notes; a new site replaces the
    one used longest ago.
-9. Notes are kept in the profile, in one file that only Vimma reads, and outlast a restart. They
+9. Notes are kept in the profile, in one JSON file (`vimma-site-notes.json`) that Vimma reads
+   and the user can read, and outlast a restart. They
    are never synced and never sent anywhere but to an agent, as behaviour 12 says.
 10. `:mcp forget` removes every note with the agent workspace's site data. Clearing Firefox's
     history for a site, or for everything, removes the notes of that site, or all of them.
@@ -198,6 +203,38 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
 12. **Behind a flag until measured.** Writing and giving notes need `vimma.feature.agent_site_notes`
     until the bench's result is in, because the store, the commands and the delivery to agents
     land in separate pull requests and `main` must stay releasable.
+13. **The search address is kept, with its two witnesses.** A note may hold the search pattern
+    of behaviour 4, because it is the line that saves the most steps, and the two witnesses,
+    the narrow character set and the delimiters bound what a site can do with it. Rejected: a
+    note that only says the search opens by address, because the agent would then explore for
+    the address anyway and most of the saving is lost.
+14. **One JSON file in the profile.** Notes are kept as plain JSON in the profile (behaviour 9),
+    because the file names sites and kinds only, the user can read it, and `:mcp forget` and
+    clearing history remove it. Rejected: encrypting it with the operating system's key store,
+    because it holds nothing a stored conversation's secrecy is for; keeping it in memory only,
+    because the first task after each restart would explore again.
+15. **6 lines, 400 characters, 200 sites.** The sizes of behaviours 1 and 8, because they leave
+    room for every kind of line on a site while a note stays a few dozen tokens. They are
+    revisited with delivery 1's measurement. Rejected: 3 lines and 200 characters, because the
+    search line alone takes up to about 110.
+16. **A site is a registrable domain.** Notes belong to the registrable domain, as a task's
+    sites do (M95), because a site that serves its pages from several hosts is one site to the
+    user; the search pattern still names its exact host. Rejected: a note for each host, because
+    `www.` and the bare domain would then learn everything twice.
+17. **On by default once measured.** `[mcp] site_notes` defaults to `true` when delivery 4's
+    measurement passes, because the notes stay on the machine, name sites only, and a setting
+    few users find would leave the saving unused. Until then the feature flag keeps them off.
+18. **Shared by every agent.** MCP agents and Vimma's own agent read the same notes
+    (decision 11), because a note is a fact about a site's pages and is made the same way from
+    either's steps. Rejected: notes for each client, because every agent would explore each
+    site once more.
+19. **The user removes notes and does not write them.** Notes are Vimma's alone (behaviour 5),
+    because a note the user types is free text given in Vimma's voice, a second kind of note with
+    rules of its own. A user-written note may become a spec of its own.
+20. **Three kinds first.** The first deliveries write **search**, **sign-in** and **hand-off**,
+    the kinds one step or one refusal makes, because they need no counting across tasks and are
+    the ones a task can rely on at once. **late**, **hover** and **keys** follow once the bench
+    shows they help.
 
 ## Security and privacy
 
@@ -274,46 +311,4 @@ Delivery 4 sets this spec to `implemented`.
 
 ## Open questions
 
-1. **May a note hold the search address pattern?**
-   - (a) Yes, with the two witnesses and the narrow character set (behaviour 4, decision 4). It
-     is the note that saves the most steps, and it is the one value a site chooses.
-   - (b) No: a note says only that the site's search opens by address, and the agent finds the
-     address itself. No value from a page at all, and most of the saving is lost.
-   - Recommendation: (a).
-2. **Where are notes kept?**
-   - (a) One JSON file in the profile, readable by the user.
-   - (b) The same, encrypted with the operating system's key store, as stored conversations are.
-     Hides the list of sites from other programs, and the user reads notes only in Vimma.
-   - (c) In memory, until Vimma quits. Nothing persists, and the first task of each day explores
-     again.
-   - Recommendation: (a), since the file names sites only and `:mcp forget` and clearing history
-     remove it.
-3. **How large may a site's notes be?**
-   - (a) 6 lines and 400 characters, 200 sites.
-   - (b) 3 lines and 200 characters: cheaper for a local model, room for the search line and two
-     others.
-   - Recommendation: (a), revisited with delivery 1's measurement.
-4. **What is a site?**
-   - (a) A registrable domain (`shop.example` for `www.shop.example`), as a task's sites are.
-   - (b) A host. Narrower: a note of `forum.example.org` never reaches `shop.example.org`, and a
-     site that serves from two hosts gets two notes.
-   - Recommendation: (a), with the search pattern naming its exact host.
-5. **Are notes on by default?**
-   - (a) On, once delivery 4's measurement passes.
-   - (b) Off: the user sets `site_notes = true`. Nothing is kept unasked, and few users find it.
-   - Recommendation: (a), because the notes stay on the machine and name sites only.
-6. **Which agents share notes?**
-   - (a) Every agent, MCP and Vimma's own (decision 11).
-   - (b) Each agent client has its own. A wrong note stays with the agent that caused it, and
-     each agent explores every site once more.
-   - Recommendation: (a).
-7. **May the user write a note?**
-   - (a) No: notes are Vimma's, and the user only removes them.
-   - (b) Yes, `:mcp notes add <site> <text>`: free text the user typed, given in Vimma's voice.
-     Useful ("use the mobile site"), and it is a second kind of note with other rules.
-   - Recommendation: (a) for this spec; (b) as a spec of its own if wanted.
-8. **Which kinds of line exist at first?**
-   - (a) The six of behaviour 1.
-   - (b) Only **search**, **sign-in** and **hand-off**, which one step makes, leaving out the
-     three that need counting across tasks.
-   - Recommendation: (b) for delivery 2, and (a) once the bench shows the other three help.
+None: every question is answered in Design (decisions 13 to 20).
