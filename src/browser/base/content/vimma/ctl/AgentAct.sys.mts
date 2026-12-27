@@ -305,6 +305,8 @@ type FillAsked = {
   } | null;
   inUse: () => boolean;
   still: () => boolean;
+  /** Every submission passes while it runs (AgentActors.agentMark). */
+  open?: boolean;
 };
 
 /** The browser's top document and URL now. */
@@ -768,6 +770,7 @@ export const AgentAct = {
       typed?: number;
       double?: boolean;
       labels?: ReadonlyMap<string, HintTarget> | null;
+      open?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -813,6 +816,7 @@ export const AgentAct = {
       typed,
       double = false,
       labels = null,
+      open = false,
     }: {
       label: string;
       submit: { method: string; action: string } | null;
@@ -824,6 +828,7 @@ export const AgentAct = {
       typed?: number;
       double?: boolean;
       labels?: ReadonlyMap<string, HintTarget> | null;
+      open?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -841,7 +846,12 @@ export const AgentAct = {
   > {
     const before = { ...pageOf(browser), title: titleOf(browser) };
     // A hover is marked too, with no submission allowed: one its handlers try is stopped (M67).
-    const marked = await bounded(AgentActors.agentMark(browser, submit), false, COLLECT_TIMEOUT_MS);
+    // A hover's mark never opens: what its handlers send is stopped (M67).
+    const marked = await bounded(
+      AgentActors.agentMark(browser, submit, { open: open && !hover }),
+      false,
+      COLLECT_TIMEOUT_MS,
+    );
     if (!marked) return { refused: "the page did not answer in time: try again" };
     // Checked again just before the step is sent: it may have waited behind another step.
     if (!still())
@@ -1183,11 +1193,16 @@ export const AgentAct = {
   async fillNow(
     browser: MozTabBrowser,
     steps: FillStep[],
-    { submit, inUse, still }: FillAsked,
+    { submit, inUse, still, open = false }: FillAsked,
   ): Promise<FillResult> {
     const before = pageOf(browser);
-    // No submission is allowed while the fields are set: only the last step's (F15, F16).
-    const marked = await bounded(AgentActors.agentMark(browser, null), false, COLLECT_TIMEOUT_MS);
+    // No submission is allowed while the fields are set: only the last step's (F15, F16), but
+    // for a fill a grant covers in the mode `start` (agent-one-question behaviour 3).
+    const marked = await bounded(
+      AgentActors.agentMark(browser, null, { open }),
+      false,
+      COLLECT_TIMEOUT_MS,
+    );
     if (!marked) return { refused: "the page did not answer in time: try again", filled: 0 };
     const dialogs = watchDialogs(browser);
     let filled = 0;

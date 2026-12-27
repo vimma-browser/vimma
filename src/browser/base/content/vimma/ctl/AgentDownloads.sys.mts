@@ -353,7 +353,8 @@ function neutralise(download: FirefoxDownload) {
   download.handleInternally = false;
 }
 
-const notice = (text: string) => AgentGate.notify(text);
+const notice = (text: string, options?: { routine?: boolean }) =>
+  AgentGate.notify(text, options);
 
 /** Whether `path` is an empty file, as Firefox's own placeholder test. */
 const isEmpty = (path: string) =>
@@ -958,12 +959,16 @@ const downloadOverride = (base: DownloadIntegrationBase) => ({
     await IOUtils.setPermissions(download.target.path, 0o600);
     const t = tracked.get(download);
     tracked.delete(download);
+    const scan = t?.scan ?? "none";
     notice(
       downloadSavedNotice({
         name: nameOf(download),
         dir: displayDir(PathUtils.parent(download.target.path) ?? "", home()),
-        scan: t?.scan ?? "none",
+        scan,
       }),
+      // agent-one-question decision 20: a file saved and scanned is routine; a scan that failed
+      // or was partial is said.
+      { routine: scan === "clean" || scan === "none" },
     );
     return undefined;
   },

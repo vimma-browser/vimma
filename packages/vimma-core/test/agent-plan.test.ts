@@ -12,6 +12,7 @@ import {
   MAX_PLAN_SITES,
   MAX_PLAN_TASK,
   PLAN_TOOL,
+  isLocalName,
   planSiteHost,
   planTaskProblem,
 } from "../src/agent/agent-plan.ts";
@@ -381,5 +382,30 @@ describe("the control message", () => {
       "result.sites must be 1 to 10 host names, each a string of 1 to 253 characters",
     );
     expect(res({ sites: ["shop.example"] })).toContain("result.granted must be a boolean");
+  });
+});
+
+// docs/specs/agent-one-question.md behaviour 12, decision 8: in the mode `start` only the user's
+// own hosts ask; a name under no known public suffix is the browser's to tell (agent-sites.mts).
+describe("the user's own hosts", () => {
+  test("localhost, local names, single labels and addresses are the user's own", () => {
+    for (const host of [
+      "localhost",
+      "app.localhost",
+      "printer.local",
+      "router.lan",
+      "nas.home.arpa",
+      "fritzbox",
+      "192.168.1.1",
+      "10.0.0.1",
+      "[::1]",
+      "[fe80::1]",
+      "",
+    ]) {
+      expect(isLocalName(host), host).toBe(true);
+    }
+    for (const host of ["shop.example", "github.com", "k-ruoka.fi", "localhost.example.com"]) {
+      expect(isLocalName(host), host).toBe(false);
+    }
   });
 });

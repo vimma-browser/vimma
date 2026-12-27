@@ -26,7 +26,7 @@ import {
 } from "../core/agent.mjs";
 import { planTabsEnd, tabsEndNotice } from "../core/agent-owners.mjs";
 import { PLAN_TOOL, planSiteHost, planTaskProblem } from "../core/agent-plan.mjs";
-import { siteServices } from "../core/api-agent.mjs";
+import { siteServices, startCover } from "../core/api-agent.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
@@ -73,6 +73,7 @@ import { raisePriority } from "./agent-waits.mjs";
 import {
   forgetUserSites,
   isAnsweredSite,
+  isOwnSite,
   isPlannedSite,
   noteAnsweredSite,
   notePlannedSites,
@@ -217,10 +218,13 @@ async function ask(
     if (until !== undefined) timer = lazy.setTimeout(cancel, Math.max(0, until - Date.now()));
   };
   try {
+    // agent-one-question behaviour 2: the start question names the token services its `a` covers.
+    const tokens = AgentGate.wouldStart(conn) ? await startTokens(conn) : undefined;
     const outcome = await AgentGate.request(conn, tool as string, what, {
       always,
       ...(covered === undefined ? {} : { covered }),
       ...(grants ? { grants } : {}),
+      ...(tokens?.length ? { tokens } : {}),
       onCancel,
     });
     if (!outcome.allow) {
@@ -247,14 +251,39 @@ async function ask(
   }
 }
 
+/**
+ * The token services in force for `conn` whose reads the start question names, with the cover
+ * of each (docs/specs/agent-one-question.md behaviour 2): one with a stored token, checked without
+ * decrypting it, so that no agent makes Vimma ask for the primary password (agent-apis behaviour
+ * 9). A failure names none, so their first reads ask.
+ */
+async function startTokens(conn: ConnId): Promise<{ name: string; key: string }[]> {
+  try {
+    const named: { name: string; key: string }[] = [];
+    for (const { service, tried } of ApiHost.servicesFor(conn)) {
+      const key = tried ? null : startCover(service);
+      if (key && (await ApiHost.mayHaveToken(service.name, conn))) {
+        named.push({ name: service.name, key });
+      }
+    }
+    return named;
+  } catch (e) {
+    console.error("vimma agent: the start question's services", e);
+    return [];
+  }
+}
+
 /** Whether `conn` has a grant in force. */
 const granted = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn);
 
 /**
  * Whether `site` is one of the sites of `conn`'s task (docs/specs/agent-task-sites.md T2-T4): one
- * every task of it starts with, or one its grant in force holds.
+ * every task of it starts with, or one its grant in force holds. In the mode `start` every public
+ * site is (docs/specs/agent-one-question.md behaviour 12, decision 8), so the site question and
+ * the redirect guard are left for the user's own hosts.
  */
 const isTaskSite = (conn: ConnId, site: string) =>
+  (McpHost.askMode === "start" && !!site && !isOwnSite(site)) ||
   startsWith(conn, site) ||
   isAnsweredSite(conn, site) ||
   isPlannedSite(conn, site) ||

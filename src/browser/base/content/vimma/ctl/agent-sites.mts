@@ -11,6 +11,7 @@
 // holds are the gate's (T5): this module never imports the gate.
 
 import { hostsInText } from "../core/task-sites.mjs";
+import { isLocalName } from "../core/agent-plan.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { McpHost, TASK_SITES_TOPIC } from "../host/mcp-ops.mjs";
@@ -32,6 +33,22 @@ export function siteOfHost(host: string) {
     return Services.eTLD.getBaseDomainFromHost(ascii);
   } catch {
     return ascii;
+  }
+}
+
+/**
+ * Whether `site` (siteOfHost's) is one of the user's own hosts, which reach their machine or
+ * network and trust whoever reaches them (docs/specs/agent-one-question.md behaviour 12,
+ * decision 8): `localhost`, a local name, an address, or a name under no known public suffix,
+ * the test a plan's sites pass (M109). "" is no site, so it is not one.
+ */
+export function isOwnSite(site: string) {
+  if (!site) return false;
+  if (isLocalName(site)) return true;
+  try {
+    return !Services.eTLD.getKnownPublicSuffixFromHost(site);
+  } catch {
+    return true;
   }
 }
 

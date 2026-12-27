@@ -439,6 +439,7 @@ describe("mergeWithDefaults", () => {
         openPerMinute: 15,
         loadPerMinute: 60,
         maxTabs: 6,
+        ask: "start",
         apiPerMinute: 120,
         apiPropose: "ask",
         saveMaxChars: 500000,
@@ -733,6 +734,29 @@ describe("[mcp] max_tabs", () => {
         path: "mcp.max_tabs",
         message: "must be an integer between 1 and 30",
       });
+    }
+  });
+});
+
+// docs/specs/agent-one-question.md behaviour 14, decision 9, security.md new rule D.
+describe("[mcp] ask", () => {
+  test("[mcp] ask takes start and sends, and anything else is sends with a warning", () => {
+    expect(parseConfig("").config?.mcp.ask).toBe("start");
+    expect(mergeWithDefaults({}).mcp.ask).toBe("start");
+    expect(formatDefaultsToml()).toMatch(/^ask = "start" +# .*$/m);
+    for (const mode of ["start", "sends"]) {
+      const r = parseConfig(toml("[mcp]", `ask = "${mode}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([]);
+      expect(r.config?.mcp.ask).toBe(mode);
+    }
+    for (const value of ['"never"', '"Start"', '""', "true", "1"]) {
+      const r = parseConfig(toml("[mcp]", `ask = ${value}`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.mcp.ask).toBe("sends");
+      expect(r.warnings.map((w) => [w.line, w.path, w.message])).toEqual([
+        [2, "mcp.ask", 'must be "start" or "sends": Vimma asks at each send until it is'],
+      ]);
     }
   });
 });

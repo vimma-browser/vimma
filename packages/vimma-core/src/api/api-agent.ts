@@ -611,6 +611,22 @@ export function callAsk(
 }
 
 /**
+ * The cover of `service`'s reads with the user's token that the start question names, or null
+ * for a service whose first read asks no such question by its token (docs/specs/agent-one-question.md
+ * behaviour 2, decision 2): one without a token, a recorded one and a proposed entry.
+ */
+export function startCover(
+  service: Pick<ApiService, "name" | "origin" | "auth" | "proposed"> & {
+    source?: string;
+    site?: string | null;
+  },
+): string | null {
+  if (service.auth === "none" || service.proposed) return null;
+  if (service.source === "recorded" || service.site) return null;
+  return callAsk(service, { read: true }, { proposedHere: false }).covered ?? null;
+}
+
+/**
  * The container a recorded service's call is made in (docs/specs/recorded-apis.md behaviours 24
  * and 43, decision 25): an MCP agent's is the agent workspace's own; a conversation's is its own
  * unless the service's file says `shared_sign_in = true`, also when the conversation's own holds

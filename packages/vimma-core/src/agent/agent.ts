@@ -718,7 +718,17 @@ export type AgentRequest = {
   covered?: true | string;
   grants?: true;
   untimed?: true;
+  /**
+   * The covers of the token services the start question named (docs/specs/agent-one-question.md
+   * behaviour 2): the grant its `a` makes covers their reads too.
+   */
+  startKeys?: readonly string[];
 };
+/**
+ * When an agent is asked (`[mcp] ask`, docs/specs/agent-one-question.md decision 9): `start`, once
+ * when its task starts; `sends`, also at each form and each new site.
+ */
+export type AskMode = "start" | "sends";
 /**
  * `task`: a conversation's task runs, so its checkpoints wait without a time limit
  * (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none, Infinity for the
@@ -958,7 +968,9 @@ export class AgentQueue {
    *   for a harmless one, or an allowance key that covers it once `a` made it
    *   (docs/specs/mcp-consequence.md K1, K5); without a grant it asks as `always` says, and an
    *   ALWAYS_ASK tool is never covered. `grants`: with `always` and an allowance key, `a` makes
-   *   the grant when there is none and adds the allowance (agent-apis behaviour 16)
+   *   the grant when there is none and adds the allowance (agent-apis behaviour 16). `mode`:
+   *   `[mcp] ask` in force. `startKeys`: the covers of the token services the question names,
+   *   kept only for a question asked with no grant in force (agent-one-question behaviour 2)
    */
   ask(
     conn: ConnId,
@@ -968,13 +980,22 @@ export class AgentQueue {
       always: asked = false,
       covered,
       grants = false,
-    }: { always?: boolean; covered?: true | string; grants?: boolean } = {},
+      mode = "sends",
+      startKeys,
+    }: {
+      always?: boolean;
+      covered?: true | string;
+      grants?: boolean;
+      mode?: AskMode;
+      startKeys?: readonly string[];
+    } = {},
   ): Admission {
-    // agent-browser-parity P23: a plan asks every time, under a grant too, and no cover lets it
-    // run unasked, whatever the caller passed; its `a` grants as the first call's question's does.
-    const plan = tool === PLAN_TOOL;
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
+    // agent-browser-parity P23: a plan asks every time, under a grant too, and no cover lets it
+    // run unasked, whatever the caller passed; its `a` grants as the first call's question's does.
+    // agent-one-question behaviour 3: in the mode `start` a plan under a grant runs, as any call.
+    const plan = tool === PLAN_TOOL && !(mode === "start" && c.grant > now);
     // Only `x` mutes for good (decision 13): the agent is told which mute it met, since waiting
     // out the minute ends only the other one (issue #1786).
     if (c.mutedUntil > now) {
@@ -983,7 +1004,9 @@ export class AgentQueue {
     if (c.grant && c.grant <= now) setGrant(c, 0);
     // A show under the grant runs, as the hand-off the browser makes of it (HANDED_UNDER_GRANT).
     const handed = !asked && !!c.grant && HANDED_UNDER_GRANT.includes(tool);
-    const always = asked || plan || (ALWAYS_ASK.includes(tool) && !handed);
+    // Whether a plan asks is decided here alone, whatever the caller passed (`plan` above).
+    const always =
+      (asked && tool !== PLAN_TOOL) || plan || (ALWAYS_ASK.includes(tool) && !handed);
     const cover = ALWAYS_ASK.includes(tool) || plan ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
       if (always && typeof cover === "string") countSends(c, cover);
@@ -1012,6 +1035,9 @@ export class AgentQueue {
       cover !== true &&
       !grantable &&
       this.queue.filter((r) => r.untimed).length < QUEUE_LIMITS.untimed;
+    // Behaviour 2: only a question asked with no grant in force names the services, so that
+    // a cover is never added that no question showed.
+    const start = !c.grant && startKeys?.length ? { startKeys: [...startKeys] } : {};
     this.queue.push(
       always
         ? {
@@ -1022,8 +1048,9 @@ export class AgentQueue {
             ...(cover === undefined ? {} : { covered: cover }),
             ...(grantable ? { grants: true } : {}),
             ...(untimed ? { untimed: true } : {}),
+            ...start,
           }
-        : { id, conn, tool },
+        : { id, conn, tool, ...start },
     );
     return untimed ? { kind: "wait", id, untimed: true } : { kind: "wait", id };
   }
@@ -1122,13 +1149,15 @@ export class AgentQueue {
       // A plan (agent-browser-parity P23) adds no allowance: its sites are the host's to note.
       const key = typeof request.covered === "string" ? request.covered : undefined;
       if (key !== undefined) (c.allowed ??= new Set()).add(key);
+      const named = made ? this.#startCovers(c, request) : [];
       // The same connection's waiting calls this grant now covers run: page tools when the grant
       // is new, and the same service's reads.
       const released = this.queue.filter(
         (r) =>
           r.conn === request.conn &&
           ((made && (!r.always || r.covered === true)) ||
-            (key !== undefined && r.always && r.covered === key)),
+            (key !== undefined && r.always && r.covered === key) ||
+            (r.always && typeof r.covered === "string" && named.includes(r.covered))),
       );
       for (const r of released) this.#drop(r.id);
       return {
@@ -1147,10 +1176,16 @@ export class AgentQueue {
       c.denials = 0;
       const until = now + Math.max(1, answer.minutes) * 60_000;
       setGrant(c, until);
+      const named = this.#startCovers(c, request);
       // The same connection's queued calls now run under the grant, but not one that always
-      // asks, unless it is a harmless form (mcp-consequence K1).
+      // asks, unless it is a harmless form (mcp-consequence K1) or the read of a token service
+      // the question named (agent-one-question behaviour 2).
       const covered = this.queue.filter(
-        (r) => r.conn === request.conn && (!r.always || r.covered === true),
+        (r) =>
+          r.conn === request.conn &&
+          (!r.always ||
+            r.covered === true ||
+            (typeof r.covered === "string" && named.includes(r.covered))),
       );
       for (const r of covered) this.#drop(r.id);
       return {
@@ -1178,6 +1213,18 @@ export class AgentQueue {
       };
     }
     return { resolved: [this.#deny(request, c, "user", now)] };
+  }
+
+  /**
+   * The grant `request`'s answer just made covers the token services its question named
+   * (docs/specs/agent-one-question.md behaviour 2, decision 2), until it ends as every
+   * allowance does (setGrant).
+   * @returns those covers
+   */
+  #startCovers(c: ConnState, request: AgentRequest): readonly string[] {
+    const named = request.startKeys ?? [];
+    for (const key of named) (c.allowed ??= new Set()).add(key);
+    return named;
   }
 
   /** No answer in time: denied, and it counts towards the mute like a no. */

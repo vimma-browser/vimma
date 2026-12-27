@@ -32,6 +32,8 @@ export class AgentPrompt {
   declare text: HTMLElement | null;
   declare count: HTMLElement | null;
   declare hint: HTMLElement | null;
+  /** The start question's second line (docs/specs/agent-one-question.md behaviour 1). */
+  declare note: HTMLElement | null;
   declare armed: boolean;
   declare armTimer: number | null;
   /**
@@ -61,6 +63,7 @@ export class AgentPrompt {
     this.text = null;
     this.count = null;
     this.hint = null;
+    this.note = null;
     this.armed = false;
     this.armTimer = null;
     this.atFoot = false;
@@ -93,7 +96,7 @@ export class AgentPrompt {
    * Show a question; keys count only after `armMs`, and the hint appears then.
    * @returns whether it opened (never over a page in DOM full screen)
    */
-  show(line: { parts: Part[]; hint: string; label: string }, armMs: number): boolean {
+  show(line: { parts: Part[]; hint: string; label: string; note?: string }, armMs: number): boolean {
     const doc = this.win.document;
     if (doc.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.el) this.build();
@@ -121,6 +124,9 @@ export class AgentPrompt {
     );
     el.setAttribute("aria-label", line.label);
     (this.hint as HTMLElement).textContent = line.hint;
+    const note = this.note as HTMLElement;
+    note.textContent = line.note ?? "";
+    note.hidden = !line.note;
     this.setCount("");
     el.hidden = false;
     doc.documentElement.setAttribute(this.openAttr, "true");
@@ -165,7 +171,7 @@ export class AgentPrompt {
     this.resizeObserver = null;
     this.win.document.documentElement.style.removeProperty(this.heightVar);
     this.el?.remove();
-    this.el = this.text = this.count = this.hint = null;
+    this.el = this.text = this.count = this.hint = this.note = null;
   }
 
   private disarm() {
@@ -198,7 +204,11 @@ export class AgentPrompt {
     hint.style.color = "var(--vimma-fg-dim)";
     hint.style.marginInlineStart = "2ch";
     row.append(text, count, hint);
-    panel.append(row);
+    // Vimma's own words, under the question, in the dim colour of the hint.
+    const note = el("div", "vimma-agent-prompt-note");
+    note.style.color = "var(--vimma-fg-dim)";
+    note.hidden = true;
+    panel.append(row, note);
     container.append(panel);
     const statusBar = doc.getElementById(STATUSBAR_ID);
     const browser = doc.getElementById("browser");
@@ -223,5 +233,6 @@ export class AgentPrompt {
     this.text = text;
     this.count = count;
     this.hint = hint;
+    this.note = note;
   }
 }

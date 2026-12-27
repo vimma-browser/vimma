@@ -27,7 +27,7 @@ import { ControlHost } from "./control-ops.mjs";
 import type { AgentConfig, McpConfig } from "../core/config.mjs";
 import type { LogFilter } from "../core/agent-prompt.mjs";
 import type { AllowanceItem } from "../core/mcp-sites.mjs";
-import type { ConnId } from "../core/agent.mjs";
+import type { AskMode, ConnId } from "../core/agent.mjs";
 
 /** `:mcp on|off` (decision 3); `[mcp] enabled` in config.toml wins over it (decision 26). */
 export const MCP_ENABLED_PREF = "vimma.mcp.enabled";
@@ -69,6 +69,8 @@ export const TASK_SITES_TOPIC = "vimma-task-sites-changed";
 
 /** config.toml's `[mcp]`, once read; until then the defaults apply. */
 let config: McpConfig | null = null;
+/** McpHost._askForTests. */
+let askForTests: AskMode | null = null;
 /** config.toml's `[agent]` (docs/specs/builtin-agent.md), once read. */
 let agentConfig: AgentConfig | null = null;
 /**
@@ -99,6 +101,24 @@ export const McpHost = {
   /** `[mcp]` in force, or null before config.toml was read. */
   get config() {
     return config;
+  },
+
+  /**
+   * `[mcp] ask` in force (docs/specs/agent-one-question.md decision 9, new rule D): read only from
+   * config.toml, never set by an agent, a page or a command; `start` before the file is read.
+   */
+  get askMode(): AskMode {
+    if (Cu.isInAutomation && askForTests !== null) return askForTests;
+    return config?.ask === "sends" ? "sends" : "start";
+  },
+
+  /**
+   * For tests only (Cu.isInAutomation): the mode in force whatever config.toml says, or null for
+   * the file's. The shared head sets `sends`, which the tests of the questions it keeps were
+   * written for; a test of the mode `start` sets it for its own run.
+   */
+  set _askForTests(mode: AskMode | null) {
+    askForTests = mode;
   },
 
   /**

@@ -298,12 +298,14 @@ export const AgentActors = {
    * M28): from now until the user's own activation or another page, a form submission there is
    * cancelled, but for `allowed`, the one the question named, once, during this call. The
    * user's activation from before the step is consumed in every frame first, so that only their
-   * input after it counts as theirs.
+   * input after it counts as theirs. `open`: every submission passes during this call
+   * (docs/specs/agent-one-question.md behaviour 3; a step a grant covers in the mode `start`).
    * @returns false when the page has no document to mark
    */
   async agentMark(
     browser: MozBrowser,
     allowed: { method: string; action: string } | null,
+    { open = false }: { open?: boolean } = {},
   ): Promise<boolean> {
     const top = browser.browsingContext;
     const doc = top?.currentWindowGlobal?.innerWindowId ?? 0;
@@ -321,7 +323,7 @@ export const AgentActors = {
           .catch(() => {}),
       ),
     );
-    setMark(top, doc, allowed);
+    setMark(top, doc, allowed, open);
     return true;
   },
 
@@ -387,7 +389,9 @@ export const AgentActors = {
    */
   agentWithdraw(browser: MozBrowser): void {
     const mark = markOf(browser);
-    if (mark) mark.allowed = null;
+    if (!mark) return;
+    mark.allowed = null;
+    mark.open = false;
   },
 
   /**
@@ -398,6 +402,7 @@ export const AgentActors = {
     const mark = markOf(browser);
     if (!mark) return [];
     mark.allowed = null;
+    mark.open = false;
     const blocked = mark.blocked;
     mark.blocked = [];
     return blocked;

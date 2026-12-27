@@ -187,6 +187,17 @@
   min-width: 0;
 }
 
+/* The start question's second line (docs/specs/agent-one-question.md behaviour 1): Vimma's own
+   words on what a yes allows, under the question, wrapping between words. */
+.vimma-agent-prompt-note {
+  padding: 0 0.5rem 0.15rem;
+  overflow-wrap: anywhere;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 /* `:api token`'s masked field (ui/api-token-field.mts, docs/specs/agent-apis.md behaviour 5):
    where the token goes above the input, and on an agent's proposed entry a warning. */
 .vimma-api-token-info {

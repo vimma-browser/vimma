@@ -67,6 +67,18 @@ const LOCAL_SUFFIXES = Object.freeze([
 const NUMBERS = /^[0-9.]+$/;
 
 /**
+ * Whether `host` (as a URL's hostname gives it, in ASCII) reaches the user's own machine or
+ * network by its form alone: no host, an address of numbers or an IPv6 address, a single label,
+ * or a name under a local suffix. A name under no known public suffix is one too, which only the
+ * browser's list can tell (docs/specs/agent-one-question.md behaviour 12, decision 8).
+ */
+export function isLocalName(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  if (!h || h.includes(":") || NUMBERS.test(h) || !h.includes(".")) return true;
+  return LOCAL_SUFFIXES.some((s) => h === s || h.endsWith(`.${s}`));
+}
+
+/**
  * An entry of a plan's `sites`: a host name as `[mcp] sites` takes one (configSiteHost), in its
  * ASCII form, or why it is not one, in behaviour 2's form. A local name (no dot, or under a local
  * suffix) or an address of numbers is refused: a plan is the agent's claim, and a yes by habit must not let an agent write

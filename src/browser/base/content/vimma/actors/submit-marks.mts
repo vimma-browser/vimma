@@ -40,7 +40,7 @@ type Ending = { channel: nsIChannel; frame: CanonicalBrowsingContext };
  */
 const submitMarks = new Map<
   number,
-  { doc: number; allowed: Allowed | null; blocked: string[]; ending: Ending[] }
+  { doc: number; allowed: Allowed | null; open: boolean; blocked: string[]; ending: Ending[] }
 >();
 let submitObserver: typeof onRequest | null = null;
 
@@ -132,6 +132,10 @@ function onRequest(subject: unknown): void {
   // A redirect of a submission that was let through (the allowed one, or the user's): its first
   // request was checked here, and the server has already received it.
   if (info.redirectChainIncludingInternalRedirects?.length) return;
+  // docs/specs/agent-one-question.md behaviour 3, decision 5: in the mode `start` under a grant, a
+  // form the page's own script submits during the agent's step runs as the step does, since no
+  // question would have asked about it; the mark closes again when the call ends.
+  if (mark.open) return;
   const uri = channel.URI;
   const allowed = mark.allowed;
   if (
@@ -186,6 +190,7 @@ export function setMark(
   top: CanonicalBrowsingContext,
   doc: number,
   allowed: { method: string; action: string } | null,
+  open: boolean = false,
 ): void {
   // Marks of tabs that closed or moved to another page are dropped here.
   for (const [id, mark] of submitMarks) {
@@ -207,6 +212,7 @@ export function setMark(
   submitMarks.set(top.browserId, {
     doc,
     allowed: allowed && where ? newAllowed(allowed.method, where) : null,
+    open,
     blocked: [],
     // A submission stopped during an earlier call on this page may still be ending.
     ending: submitMarks.get(top.browserId)?.ending.filter(ending) ?? [],
