@@ -293,7 +293,8 @@ export function startTask(opts: {
   provider: Provider;
   fetch: Fetch;
   key: string;
-  system: string;
+  /** Read for each request when a function, as `tools` is (agent-tools-core decision 19). */
+  system: string | (() => string);
   tools: ToolDef[] | (() => ToolDef[]);
   messages: ChatMessage[];
   runTool: RunTool;
@@ -397,7 +398,7 @@ async function run(
       reply = await callModel(provider, {
         fetch: opts.fetch,
         key: opts.key,
-        system: opts.system,
+        system: typeof opts.system === "function" ? opts.system() : opts.system,
         tools: offered,
         messages: pruneResults(messages, keep),
         signal,

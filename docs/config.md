@@ -305,6 +305,7 @@ Vimma's own agent (ctrl+b i). A model you pick in its window is added here, neve
 | `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000)                      |
 | `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
 | `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
+| `tools`        | unset     | "core": the tools most tasks use, in short texts; unset, "full" (example: `"core"`)   |
 
 ### `[[agent.providers]]` for a model behind an API
 
@@ -319,6 +320,7 @@ A model behind an API, one table each; never its key.
 | `vision`    | `false`                       | true: the model reads images, so the agent gets screenshots      |
 | `price_in`  | `3`                           | the price per million input tokens, for max_cost; with price_out |
 | `price_out` | `15`                          | the price per million output tokens                              |
+| `tools`     | `"full"`                      | this model's tool texts, which win over [agent] tools            |
 
 ### `[[agent.providers]]` for an agent CLI
 

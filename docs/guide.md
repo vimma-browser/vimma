@@ -3532,8 +3532,14 @@ and output, connects to Vimma as an agent (never with full control), and offers 
      ([Timeouts in agent tools](#timeouts-in-agent-tools)).
 
    For a profile other than your default one, the command is `vimma-ctl --profile DIR mcp`.
-   `vimma-ctl mcp` takes no other option: it refuses `--timeout` and `--json`, since each call
-   waits for your answer.
+   For a model that runs on your own machine, `vimma-ctl mcp --tools core` lists the tools most
+   tasks use (open, read, list, click, fill, keys, wait, tabs, close, show, plus a plan and a
+   batch) in short texts, about 2,600 tokens with its instructions instead of about 12,000, so a
+   slow model starts its first step minutes sooner and keeps more of a small context for the
+   task. Everything it asks and refuses stays the same; a tool it leaves out (hover, press,
+   console, inspect, a screenshot, bookmarklets, the API tools) is refused with a line that says
+   to start `vimma-ctl mcp` without `--tools core`. `vimma-ctl mcp` takes no other option: it
+   refuses `--timeout` and `--json`, since each call waits for your answer.
 
 4. Ask the agent, for example "open https://example.com in Vimma's agent workspace and tell me
    its heading". The first call waits for your answer on the
@@ -8470,6 +8476,7 @@ is **off by default**.
    vimma-ctl open https://example.com # a new tab; only http, https, file and about URLs
    vimma-ctl reload-theme             # read the Omarchy theme now (the hook's fallback)
    vimma-ctl mcp                      # an MCP server for an agent tool (Connecting an agent's tool)
+   vimma-ctl mcp --tools core         # the same, with the compact tool list for a local model
    ```
 
    It finds your default profile itself, in `~/.config/vimma/vimma/` on Linux and in
