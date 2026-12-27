@@ -10,7 +10,8 @@
 // the view only on `y`, a status bar count, and a lock on the agents' acting calls there until
 // the user has been there. Pay words with no card field and no total are an ordinary click. A
 // send whose form holds a password, card number, one-time code or file the user entered is
-// refused and handed over the same way.
+// refused and handed over the same way. Under a grant, vimma_show is a hand-off that locks
+// nothing (behaviour 8).
 
 /* global contextOf, waitUntil, shownNoticeText, question, focusContent -- from head.js */
 
@@ -580,6 +581,83 @@ addTidyTask(async function test_the_desktop_notification_names_no_site_or_amount
     await BrowserTestUtils.closeWindow(other);
     MockRegistrar.unregister(cid);
   }
+});
+
+// Behaviour 8 (security.md M19): under a grant, vimma_show asks nothing and returns at once; the
+// tab is marked, the status bar counts it, the line offers y and n, and nothing locks the tab.
+// The view changes only on the user's y.
+addTidyTask(async function test_show_under_a_grant_returns_at_once_and_marks_the_tab() {
+  Services.prefs.setIntPref(ARMING, 200);
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const until0 = grantEnd();
+  await focusContent(gBrowser.selectedBrowser);
+  const r = await c.call("agent-show", { tab: idOf(tab) });
+  Assert.ok(r.ok, "the show runs under the grant");
+  Assert.deepEqual(r.result, { handed: true }, "and says the tab is marked, not shown");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.equal(ww().model.active, mainId(), "the view stays");
+  Assert.ok(AgentHandoff.marked(tab), "the tab is marked");
+  Assert.ok(!AgentHandoff.locked(tab), "and not locked: nothing was refused");
+  Assert.equal(grantEnd(), until0, "the grant stays as it was");
+  await waitUntil(() => segment() === "▲ agent 1 for you", "the status bar counts it");
+  await waitUntil(lineOpen, "the line opens by itself");
+  Assert.stringMatches(
+    lineText(),
+    /^◇ claude-code has a page for you: 1 "Ostoskori · Kauppa" example\.com\/\S+$/,
+    "naming the agent, the tab and its address",
+  );
+  // The agent goes on working in the tab: a click there runs.
+  const add = await c.call("agent-activate", { tab: idOf(tab), label: by["Lisää ostoskoriin"] });
+  Assert.ok(add.ok, "a click in the marked tab runs");
+  // A second show announces nothing new.
+  Assert.ok((await c.call("agent-show", { tab: idOf(tab) })).ok, "a second show runs too");
+  Assert.equal(AgentHandoff.waiting().length, 1, "and the tab is counted once");
+  await waitUntil(() => hintText() === "y go to the tab · n later", "armed, with y and n only");
+  for (const key of ["a", "x", "j"]) EventUtils.synthesizeKey(key);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  Assert.equal(ww().model.active, mainId(), "other keys change nothing");
+  EventUtils.synthesizeKey("y");
+  await waitUntil(() => ww().model.active !== mainId(), "y shows the agent workspace");
+  Assert.equal(gBrowser.selectedTab, tab, "with the tab selected");
+  await waitUntil(() => !AgentHandoff.marked(tab), "the mark goes once the user is there");
+});
+
+// Behaviour 8 with behaviour 7: a payment step in a tab marked for a show is still refused, and
+// locks the tab; a show in a handed-over tab never lifts its lock.
+addTidyTask(async function test_a_show_never_lifts_a_payments_lock() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  Assert.ok((await c.call("agent-show", { tab: idOf(tab) })).ok, "the show runs");
+  Assert.ok(!AgentHandoff.locked(tab), "the show locks nothing");
+  const pay = await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  Assert.equal(pay.error?.code, "failed", "the payment step is refused");
+  Assert.ok(AgentHandoff.locked(tab), "and locks the tab");
+  Assert.ok((await c.call("agent-show", { tab: idOf(tab) })).ok, "another show runs");
+  Assert.ok(AgentHandoff.locked(tab), "and the lock holds");
+  Assert.equal(AgentHandoff.what(tab)?.kind, undefined, "the hand-off is the payment's");
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
+// Behaviour 8: without a grant a show still asks, and a yes switches the view as before.
+addTidyTask(async function test_show_without_a_grant_still_asks() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const id = c.request("agent-show", { tab: idOf(tab) });
+  const q = await question();
+  Assert.equal(q.tool, "vimma_show", "the show asks");
+  Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 10 }), null, "a cannot answer it");
+  AgentGate.answer(q.id, { kind: "once" });
+  const r = await c.response(id);
+  Assert.deepEqual(r.result, { shown: true }, "a yes shows the tab");
+  Assert.equal(gBrowser.selectedTab, tab, "selected");
+  Assert.ok(!AgentHandoff.marked(tab), "and nothing is marked");
+  Assert.equal(AgentGate.grants().length, 0, "no grant was made");
 });
 
 // security.md M111: no answer and no grant lets an agent pay.

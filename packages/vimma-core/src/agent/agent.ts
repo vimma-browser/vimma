@@ -236,14 +236,20 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-save": "vimma_save",
 });
 /**
- * Tools that ask every time, under any grant, and whose answer never makes a grant: showing a
- * page changes what the user sees, so no grant may let an agent do it at any moment
+ * Tools whose answer never makes a grant, and that ask every time without one: showing a page
+ * changes what the user sees, so no answer to it may let an agent do it at any moment
  * (docs/specs/mcp-drive.md D4, mcp-grants G2, security.md M19). Running a bookmarklet runs code
- * with the page's rights, past every other tool's checks, so it is asked each time too
- * (docs/specs/bookmarklets.md B14, security.md M63). Requests asked with `always`
+ * with the page's rights, past every other tool's checks, so it is asked each time, under any
+ * grant too (docs/specs/bookmarklets.md B14, security.md M63). Requests asked with `always`
  * (a submission, a dangerous or unscanned download) do the same.
  */
 export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
+/**
+ * The ALWAYS_ASK tools that run unasked under their connection's grant, because the browser makes
+ * them a hand-off there (docs/specs/agent-one-question.md behaviour 8, decision 10; security.md
+ * M19): a show marks the tab and offers the user a line, and only the user's `y` changes the view.
+ */
+export const HANDED_UNDER_GRANT = Object.freeze(["vimma_show"]);
 /**
  * How many later sends `a` on a form covers under a grant (docs/specs/mcp-form-count.md FC1): a
  * count, as `m`'s write allowance has, because a grant can last hours and one answer should not
@@ -967,7 +973,6 @@ export class AgentQueue {
     // agent-browser-parity P23: a plan asks every time, under a grant too, and no cover lets it
     // run unasked, whatever the caller passed; its `a` grants as the first call's question's does.
     const plan = tool === PLAN_TOOL;
-    const always = asked || plan || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
     // Only `x` mutes for good (decision 13): the agent is told which mute it met, since waiting
@@ -976,6 +981,9 @@ export class AgentQueue {
       return { kind: "deny", reason: c.mutedUntil === Infinity ? "ignored" : "muted" };
     }
     if (c.grant && c.grant <= now) setGrant(c, 0);
+    // A show under the grant runs, as the hand-off the browser makes of it (HANDED_UNDER_GRANT).
+    const handed = !asked && !!c.grant && HANDED_UNDER_GRANT.includes(tool);
+    const always = asked || plan || (ALWAYS_ASK.includes(tool) && !handed);
     const cover = ALWAYS_ASK.includes(tool) || plan ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
       if (always && typeof cover === "string") countSends(c, cover);

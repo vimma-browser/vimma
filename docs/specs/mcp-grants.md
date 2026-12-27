@@ -163,7 +163,9 @@ publishes a list of what still asks.
      the user is doing something else, so a show at an arbitrary moment would take their view
      away mid-task and could put a page in front of them that looks like their own navigation
      (mcp-drive D4). Its question is also rare (an agent shows a page when it needs the user), so
-     asking costs little.
+     asking costs little. (Since changed: under a grant a show no longer asks; it marks the tab
+     for the user and changes the view only on their `y`,
+     [agent-one-question](agent-one-question.md) behaviour 8.)
    - _A dangerous download_ can run code on the user's machine when opened, and _an unscanned
      one_ is a file the virus scanner could not vouch for (vimma-mcp 31 d, security.md M13).
    - _A page's own download_ was started by the web, not by the agent the user granted, so no

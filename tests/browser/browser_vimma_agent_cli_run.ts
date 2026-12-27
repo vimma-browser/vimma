@@ -29,6 +29,9 @@ const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, pathPref } = ChromeUtils.imp
 const { endProcess } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/end-process.mjs",
 );
+const { AgentHandoff } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/agent-handoff.mjs",
+);
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -1004,37 +1007,32 @@ addTidyTask(async function test_ticket_never_in_cmdline_prefs_or_log() {
   for (const line of texts(c.id)) Assert.ok(!/[0-9a-f]{64}/.test(line), "not in the transcript");
 });
 
-addTidyTask(async function test_enter_grant_covers_cli_steps_and_checkpoints_ask() {
+// agent-one-question behaviours 8 and 13: under the conversation's grant a show asks nothing
+// and hands the tab to the user, named after the CLI that asks.
+addTidyTask(async function test_enter_grant_covers_cli_steps_and_a_show_is_handed_over() {
   if (!(await needCtl())) return;
   const c = conversation();
   const sent = await AgentChat.send(c.id, `[[open ${PAGE}]] [[tabs]] [[show]]`);
   Assert.ok("started" in sent);
-  // waitForCondition resolves with the question it found.
-  const q = found(
-    await TestUtils.waitForCondition(
-      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_show"),
-      "vimma_show asks under the conversation grant",
-    ),
-  );
-  Assert.equal(
-    q.label.client,
-    `claude-code · ${AgentChat.get(c.id).title}`,
-    "asked as the conversation, named after the CLI that asks (builtin-agent-cli decision 1)",
-  );
-  AgentGate.answer(q.id, { kind: "deny" });
   const result = await AgentChat.done(c.id);
   Assert.equal(result.outcome, "done", `done: ${result.error}`);
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  const [tab] = AgentHandoff.waiting();
+  Assert.ok(tab, "the shown tab is marked for the user");
+  Assert.equal(
+    AgentHandoff.what(tab)?.who,
+    "claude-code",
+    "named as the tab mark names it, after the CLI that asks (builtin-agent-cli decision 1)",
+  );
   const lines = texts(c.id);
   Assert.ok(
     lines.some((l) => /^step: opened example\.com — ran under grant$/.test(l)),
     `the open ran under the grant, from the gate: ${lines.join(" | ")}`,
   );
-  Assert.ok(
-    lines.some((l) => /^step: .* — denied$/.test(l)),
-    `the show asked and was denied: ${lines.join(" | ")}`,
-  );
   const report = await readReport(fake.report);
-  Assert.ok(report.calls.at(-1)?.isError, "the CLI read the no");
+  const last = report.calls.at(-1);
+  Assert.ok(!last?.isError, "the show is no error");
+  Assert.stringContains(last?.text ?? "", "the tab is marked for them", "the CLI read it");
   Assert.equal(agentTabs().length, 1, "its tab is in the agent workspace");
 });
 

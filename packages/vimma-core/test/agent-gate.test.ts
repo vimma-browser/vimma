@@ -160,7 +160,8 @@ describe("queueing (decision 17)", () => {
 // without the ask timeout and never holds up a question that has one.
 describe("questions without a time limit", () => {
   const CONV = "builtin:1";
-  const SHOW = "vimma_show";
+  // A tool that asks under a grant too (ALWAYS_ASK): a marklet runs under one, as a hand-off.
+  const BOOKMARKLET = "vimma_bookmarklet";
   /**
    * A queue with MCP connection 1 and conversation `builtin:1` running a task, granted as Enter
    * grants.
@@ -175,7 +176,7 @@ describe("questions without a time limit", () => {
 
   test("a conversation's checkpoint has no time limit", () => {
     const q = withConversation();
-    expect(waiting(q.ask(CONV, SHOW, 0)).untimed).toBe(true);
+    expect(waiting(q.ask(CONV, BOOKMARKLET, 0)).untimed).toBe(true);
     expect(waiting(q.ask(CONV, "vimma_activate", 0, { always: true })).untimed).toBe(true);
     // A consequential form whose allowance `a` may make is still a checkpoint (K5).
     expect(
@@ -186,7 +187,7 @@ describe("questions without a time limit", () => {
 
   test("an MCP client's questions keep the timeout, checkpoints included", () => {
     const q = withConversation();
-    expect(waiting(q.ask(1, SHOW, 0)).untimed).toBeUndefined();
+    expect(waiting(q.ask(1, BOOKMARKLET, 0)).untimed).toBeUndefined();
     expect(waiting(q.ask(1, "vimma_activate", 0, { always: true })).untimed).toBeUndefined();
     expect(waiting(q.ask(1, READ, 0)).untimed).toBeUndefined();
   });
@@ -206,21 +207,21 @@ describe("questions without a time limit", () => {
       ).untimed,
     ).toBeUndefined();
     // A checkpoint under ctrl+Enter is still a checkpoint.
-    expect(waiting(q.ask(CONV, SHOW, 0)).untimed).toBe(true);
+    expect(waiting(q.ask(CONV, BOOKMARKLET, 0)).untimed).toBe(true);
   });
 
   test("questions with a time limit come first, each kind oldest first", () => {
     const q = withConversation();
     q.connect(2);
-    const show = waiting(q.ask(CONV, SHOW, 0));
+    const marklet = waiting(q.ask(CONV, BOOKMARKLET, 0));
     const read = waiting(q.ask(1, READ, 1));
     const pay = waiting(q.ask(CONV, "vimma_activate", 2, { always: true }));
     const open = waiting(q.ask(2, OPEN, 3));
-    expect(q.waiting.map((r) => r.id)).toEqual([read.id, open.id, show.id, pay.id]);
+    expect(q.waiting.map((r) => r.id)).toEqual([read.id, open.id, marklet.id, pay.id]);
     expect(q.head()?.id).toBe(read.id);
     q.expire(read.id, 50_000);
     q.expire(open.id, 50_000);
-    expect(q.head()?.id).toBe(show.id);
+    expect(q.head()?.id).toBe(marklet.id);
   });
 
   // docs/specs/recorded-apis.md behaviour 41: a sign-in question that ended unanswered is not
@@ -241,18 +242,18 @@ describe("questions without a time limit", () => {
 
   test("only while the conversation's task runs: its end gives the rest the timeout", () => {
     const q = withConversation();
-    const show = waiting(q.ask(CONV, SHOW, 0));
+    const marklet = waiting(q.ask(CONV, BOOKMARKLET, 0));
     const read = waiting(q.ask(1, READ, 1));
-    expect(q.task(CONV, false)).toEqual([show.id]);
+    expect(q.task(CONV, false)).toEqual([marklet.id]);
     // Timed now: asked in the order they came.
-    expect(q.waiting.map((r) => r.id)).toEqual([show.id, read.id]);
+    expect(q.waiting.map((r) => r.id)).toEqual([marklet.id, read.id]);
     expect(q.waiting[0]?.untimed).toBeUndefined();
     // A dangerous download after the task ended asks with the timeout.
     expect(waiting(q.ask(CONV, "vimma_download", 2, { always: true })).untimed).toBeUndefined();
     expect(q.task(CONV, false)).toEqual([]);
     expect(q.task("builtin:9", true)).toEqual([]); // not connected: nothing to mark
     q.task(CONV, true);
-    expect(waiting(q.ask(CONV, SHOW, 3)).untimed).toBe(true);
+    expect(waiting(q.ask(CONV, BOOKMARKLET, 3)).untimed).toBe(true);
   });
 
   test("at most 8 wait without a time limit in all; more ask with the timeout", () => {
@@ -265,15 +266,15 @@ describe("questions without a time limit", () => {
       q.grantConnection(conv);
     }
     for (const conv of [CONV, ...convs.slice(0, 1)]) {
-      for (let i = 0; i < 4; i++) expect(waiting(q.ask(conv, SHOW, 0)).untimed).toBe(true);
+      for (let i = 0; i < 4; i++) expect(waiting(q.ask(conv, BOOKMARKLET, 0)).untimed).toBe(true);
     }
-    expect(waiting(q.ask("builtin:3", SHOW, 0)).untimed).toBeUndefined();
+    expect(waiting(q.ask("builtin:3", BOOKMARKLET, 0)).untimed).toBeUndefined();
   });
 
   test("an untimed checkpoint still counts towards the queue's limits", () => {
     const q = withConversation();
-    for (let i = 0; i < QUEUE_LIMITS.perConnection; i++) waiting(q.ask(CONV, SHOW, 0));
-    expect(q.ask(CONV, SHOW, 0)).toEqual({ kind: "deny", reason: "busy" });
+    for (let i = 0; i < QUEUE_LIMITS.perConnection; i++) waiting(q.ask(CONV, BOOKMARKLET, 0));
+    expect(q.ask(CONV, BOOKMARKLET, 0)).toEqual({ kind: "deny", reason: "busy" });
   });
 });
 
@@ -1533,9 +1534,10 @@ describe("questions that always ask", () => {
   });
 });
 
-// docs/specs/mcp-drive.md D4 (security.md M19): vimma_show asks every time, whatever the caller
-// passes, and its answer never makes a grant.
-describe("vimma_show always asks (mcp-drive D4)", () => {
+// docs/specs/mcp-drive.md D4 (security.md M19): without a grant vimma_show asks, whatever the
+// caller passes, and its answer never makes a grant. Under a grant it runs unasked, as a hand-off
+// the browser raises (docs/specs/agent-one-question.md behaviour 8), which never changes the view.
+describe("vimma_show asks without a grant, and is a hand-off under one", () => {
   const SHOW = "vimma_show";
   test("it waits even when asked without always, and a grant answer allows it once only", () => {
     const q = queue();
@@ -1548,16 +1550,30 @@ describe("vimma_show always asks (mcp-drive D4)", () => {
     expect(q.ask(1, SHOW, MIN).kind).toBe("wait");
   });
 
-  test("a grant of another tool never covers it", () => {
+  test("under a grant it runs without a question, and changes no grant", () => {
     const q = queue();
     q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
-    const b = waiting(q.ask(1, SHOW, 0));
-    expect(b.kind).toBe("wait");
-    // Nor does one made while it waits.
-    const later = queue();
-    const shown = waiting(later.ask(1, SHOW, 0));
-    later.answer(waiting(later.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
-    expect(later.waiting.map((r) => r.id)).toContain(shown.id);
+    const before = q.grants(0);
+    expect(q.ask(1, SHOW, MIN)).toEqual({ kind: "run", grant: { conn: 1, until: 10 * MIN } });
+    expect(q.grants(MIN)).toEqual(before);
+    // Another connection's grant never covers it.
+    expect(q.ask(2, SHOW, MIN).kind).toBe("wait");
+    // Nor does an expired one.
+    expect(q.ask(1, SHOW, 10 * MIN).kind).toBe("wait");
+  });
+
+  test("one already waiting when a grant is made is still asked", () => {
+    const q = queue();
+    const shown = waiting(q.ask(1, SHOW, 0));
+    q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    expect(q.waiting.map((r) => r.id)).toContain(shown.id);
+  });
+
+  test("a muted connection is denied it under a grant too", () => {
+    const q = queue();
+    q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    q.answer(waiting(q.ask(1, READ, 0, { always: true })).id, { kind: "mute" }, 0);
+    expect(q.ask(1, SHOW, MIN).kind).toBe("deny");
   });
 });
 
@@ -1591,7 +1607,9 @@ describe("the conversation grant (builtin-agent B18)", () => {
     q.connect("builtin:1");
     q.grantConnection("builtin:1");
     expect(q.ask("builtin:1", "vimma_activate", 0, { always: true }).kind).toBe("wait");
-    expect(q.ask("builtin:1", "vimma_show", 0).kind).toBe("wait");
+    expect(q.ask("builtin:1", "vimma_bookmarklet", 0).kind).toBe("wait");
+    // A show runs under it as a hand-off (agent-one-question behaviours 8 and 13).
+    expect(q.ask("builtin:1", "vimma_show", 0).kind).toBe("run");
   });
 
   test("the user's send lifts a mute, and a closed connection is not granted", () => {
@@ -1885,7 +1903,7 @@ describe("forms by consequence (mcp-consequence K1, K5)", () => {
     const q = granted();
     const asked = waiting(q.ask(1, ACT, 1000, { always: true, covered: "k" }));
     q.answer(asked.id, { kind: "here", key: "k" }, 1000);
-    expect(q.ask(1, "vimma_show", 2000, { covered: true }).kind).toBe("wait");
+    expect(q.ask(1, "vimma_bookmarklet", 2000, { covered: true }).kind).toBe("wait");
     expect(q.ask(1, ACT, 2000, { always: true }).kind).toBe("wait");
   });
 });

@@ -426,13 +426,15 @@ fn show_tool() -> Value {
     tool(
         "vimma_show",
         "Vimma: show a page to the user",
-        "Show the user a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open: \
-         the window that holds the tab switches to the agent workspace with that tab selected. \
-         Vimma asks the user every time (no grant covers it), and the question waits while they \
-         are typing, so the call waits for their answer and may be denied. Only the agent \
-         workspace can be shown; Vimma never raises or focuses a window, and the user goes back \
-         to their own workspace with ctrl+^. Use it when the user should look at a page, not to \
-         read one: vimma_read_page reads a page without showing it.",
+        "Show the user a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open. \
+         Without a grant, Vimma asks the user every time, and the question waits while they are \
+         typing, so the call waits for their answer and may be denied; on a yes the window that \
+         holds the tab switches to the agent workspace with that tab selected. Under a grant it \
+         asks nothing and returns at once: the tab is marked for the user and they are told, and \
+         the view changes only when they go there. Only the agent workspace can be shown; Vimma \
+         never raises or focuses a window, and the user goes back to their own workspace with \
+         ctrl+^. Use it when the user should look at a page, not to read one: vimma_read_page \
+         reads a page without showing it.",
         schema(object([("tab", tab_property(TAB_FROM))]), &["tab"]),
         hints([
             ("readOnlyHint", false),
@@ -1166,8 +1168,8 @@ fn plan_tool() -> Value {
          once you have a grant; with a, they also give the grant the first call's question gives. \
          Name only sites the task needs: a site outside the plan still asks once, and a link the \
          page offers needs no plan. Sending a form with text or personal details still asks every \
-         time, as do showing a page and some downloads, and Vimma never lets an agent pay. Local addresses (localhost, a \
-         router's address) are refused: open them with vimma_open.",
+         time, as do some downloads, and Vimma never lets an agent pay. Local addresses \
+         (localhost, a router's address) are refused: open them with vimma_open.",
         schema(
             object([
                 (
@@ -1888,6 +1890,31 @@ mod tests {
                 "vimma_batch"
             ]
         );
+    }
+
+    /// agent-one-question behaviour 8: the model learns that under a grant a show only marks the
+    /// tab, and that the user switches.
+    #[test]
+    fn show_says_a_grant_marks_the_tab_and_only_the_user_switches() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let show = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_show".into())))
+            .expect("vimma_show");
+        let Some(Value::String(said)) = show.get("description") else {
+            panic!("no description")
+        };
+        assert!(!said.contains("no grant covers it"), "{said}");
+        for words in [
+            "Without a grant, Vimma asks the user",
+            "Under a grant it asks nothing and returns at once",
+            "the tab is marked for the user",
+            "the view changes only when they go there",
+        ] {
+            assert!(said.contains(words), "{words}: {said}");
+        }
     }
 
     /// docs/specs/agent-browser-parity.md P17: `vimma_activate` takes `count`, 1 or 2, for a

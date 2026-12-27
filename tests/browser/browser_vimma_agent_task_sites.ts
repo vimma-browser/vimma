@@ -27,6 +27,9 @@ Services.scriptloader.loadSubScript(
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
+const { AgentHandoff } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/agent-handoff.mjs",
+);
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -346,34 +349,23 @@ addTidyTask(async function test_text_typed_into_a_page_of_a_new_site_asks_once()
   }
 });
 
-addTidyTask(async function test_the_show_question_names_a_new_site_and_a_password_field() {
+// Under a grant a show is a hand-off (agent-one-question behaviour 8): its line says what the
+// show question said (T7, security.md M96).
+addTidyTask(async function test_the_show_line_names_a_new_site_and_a_password_field() {
   const home = await agentTab(HOME);
   const c = await grantedAgent(home);
   const signIn = await agentTab(SIGN_IN);
   try {
-    const id = c.request("agent-show", { tab: idOf(signIn) });
-    const q = found(
-      await TestUtils.waitForCondition(
-        () => AgentGate.waiting.find((w) => w.tool === "vimma_show"),
-        "the show asks",
-      ),
-    );
-    Assert.equal(q.what.offTask, true, "the page is on a site the task has not used");
-    Assert.deepEqual(q.what.secrets, { password: true, card: false }, "it asks for a password");
-    AgentGate.answer(q.id, { kind: "deny" });
-    await c.response(id);
+    const r = await c.call("agent-show", { tab: idOf(signIn) });
+    Assert.deepEqual(r.result, { handed: true }, "the show runs under the grant");
+    const what = found(AgentHandoff.what(signIn));
+    Assert.equal(what.offTask, true, "the page is on a site the task has not used");
+    Assert.deepEqual(what.secrets, { password: true, card: false }, "it asks for a password");
 
-    const own = c.request("agent-show", { tab: idOf(home) });
-    const plain = found(
-      await TestUtils.waitForCondition(
-        () => AgentGate.waiting.find((w) => w.tool === "vimma_show"),
-        "the show of the task's own page asks too",
-      ),
-    );
-    Assert.equal(plain.what.offTask, undefined, "with no word about its site");
-    Assert.equal(plain.what.secrets, undefined, "nor about fields it does not have");
-    AgentGate.answer(plain.id, { kind: "deny" });
-    await c.response(own);
+    Assert.ok((await c.call("agent-show", { tab: idOf(home) })).ok, "the task's own page too");
+    const plain = found(AgentHandoff.what(home));
+    Assert.equal(plain.offTask, undefined, "with no word about its site");
+    Assert.equal(plain.secrets, undefined, "nor about fields it does not have");
   } finally {
     c.close();
   }

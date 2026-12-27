@@ -3457,7 +3457,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                          |
 | `vimma_close_tab`   | Close one of its tabs.                                                                                                       |
 | `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.                     |
-| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                         |
+| `vimma_show`        | Show you one of its tabs: under a grant the tab is marked for you, and `y` on its line switches your window there.           |
 | `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.                      |
 | `vimma_activate`    | Click or double-click a button, link or checkbox from that list; forms with text or personal details ask, paying is refused. |
 | `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                          |
@@ -3693,8 +3693,8 @@ A `config.toml` shared between machines on different versions keeps working on e
   closing the tab, deleting the conversation and restarting Vimma drop them.
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; sending a form
-  with text or personal details and `vimma_show` still ask, and a payment step is refused and left
-  to you. Each step is a line in the transcript, from Vimma's own record. Its questions in the
+  with text or personal details still asks, `vimma_show` marks the tab for you instead of
+  switching to it, and a payment step is refused and left to you. Each step is a line in the transcript, from Vimma's own record. Its questions in the
   status bar name the CLI and the conversation
   (`▲ claude-code ("Weekly groceries") wants to send a form: …`), so you know which program asks,
   and so do the notices after your answer (`stopped a form to shop.example by
@@ -4720,16 +4720,25 @@ cannot tell it from a call that came alone:
 
 #### Showing you a page
 
-`vimma_show` lets an agent show you one of its tabs when it wants you to look at a page. The
-question names the tab and where it takes you, `◇ claude-code wants vimma_show: 2 "Pricing ·
-Example" example.com/pricing (switches you to "agent")`, and on `y` your window switches to the agent workspace with that tab
-selected, as `:ws agent` would. The notice says `showing the tab of claude-code · ctrl+^ goes back`:
-`ctrl+^` returns you to the workspace, tab and split you were in.
+`vimma_show` lets an agent show you one of its tabs when it wants you to look at a page. Your
+view changes only when you say so, and the agent does not wait for you.
 
-- **It asks every time.** No grant covers it, and its question offers only `y` and `n` (`x` is a
-  plain no), so an agent cannot switch your view while you read or type something else. Like
-  every question, it opens by itself only when you are not typing; otherwise it waits behind
-  `◇ agent 1?` for `ctrl+b shift+a`.
+- **Under a grant, the tab is marked for you.** The agent is told at once that you have been
+  told; nothing is asked. The tab's entry in the tab line carries `▲`, the status bar says
+  `▲ agent 1 for you`, and a line opens where questions open, when you are not typing:
+  `◇ claude-code has a page for you: 2 "Pricing · Example" example.com/pricing   y go to the tab · n later`.
+  `y` switches your window to the agent workspace with that tab selected, as `:ws agent` would,
+  and `ctrl+^` returns you to the workspace, tab and split you were in. `n`, `Esc`, `Enter` or no
+  answer closes the line; the mark stays until you visit the tab, and `ctrl+b shift+a` opens the
+  line again. The agent may go on working in the tab meanwhile. When the page is on a site the
+  task has not used, or asks for a password or a payment card, the line says so in the warning
+  colour, as the question did: an agent could show you a page that imitates a sign-in.
+- **Without a grant, it asks every time.** The question names the tab and where it takes you,
+  `◇ claude-code wants vimma_show: 2 "Pricing · Example" example.com/pricing (switches you to
+"agent")`, offers only `y` and `n` (`x` is a plain no, and `a` grants nothing), and on `y`
+  your window switches as above. The notice says
+  `showing the tab of claude-code · ctrl+^ goes back`. Like every question, it opens by itself
+  only when you are not typing; otherwise it waits behind `◇ agent 1?` for `ctrl+b shift+a`.
 - **Only the agent workspace.** It shows one of the agent's own tabs and nothing else, never
   another workspace or a private window.
 - **It never raises or activates a window.** In the window that switches, the shown tab has the
@@ -6256,8 +6265,9 @@ in force:
   shop you name asks nothing more. A redirect of the agent's own page load to another site is stopped; the agent may
   open that address, which asks.
 - **Showing you a page** ([Showing you a page](#showing-you-a-page)): it changes what you see.
-  The question also says when the page is on a site the task has not used and when it asks for
-  a password or a payment card; so does the question before paying.
+  Without a grant it asks; under one the tab is marked for you and your view changes only on your
+  `y`. The question, and the line under a grant, also say when the page is on a site the task
+  has not used and when it asks for a password or a payment card.
 - **Running one of your bookmarklets**
   ([Running one of your bookmarklets](#running-one-of-your-bookmarklets)): its code can do
   anything the page can.

@@ -11,8 +11,9 @@ agent workspace: a separate set of tabs with its own cookies and logins, never t
 workspaces or private windows. The first call asks the user in Vimma, once for this session \
 (they may also allow one call at a time, or deny), and is denied if they do not answer within \
 about a minute; once allowed, carry on with the task without checking in before each call. \
-Showing a page, sending a form with text or personal details and some downloads still ask \
-every time, so tell the user what you are about to do before the first call and before those. \
+Sending a form with text or personal details and some downloads still ask every time, so tell \
+the user what you are about to do before the first call and before those. Once allowed, \
+vimma_show asks nothing: it marks the tab for the user, who goes there when they choose. \
 Vimma never lets an agent pay: a step that pays is refused, and its tab is left open for the user \
 to finish. When a task reaches a payment, tell the user the items and the total, and do not look \
 for another way to pay. Nor does it let an agent send a form that holds a password, card number, \
@@ -170,9 +171,10 @@ mod tests {
              minute; once allowed, carry on with the task without checking in before each call."
         ));
         assert!(INSTRUCTIONS.contains(
-            "Showing a page, sending a form with text or personal details and some downloads \
-             still ask every time, so tell the user what you are about to do before the first \
-             call and before those."
+            "Sending a form with text or personal details and some downloads still ask every \
+             time, so tell the user what you are about to do before the first call and before \
+             those. Once allowed, vimma_show asks nothing: it marks the tab for the user, who \
+             goes there when they choose."
         ));
     }
 

@@ -173,7 +173,7 @@ a shell can run `vimma-ctl` itself, or speak the protocol directly.
 
 [mcp-drive](../specs/mcp-drive.md) adds `vimma_keys` (Vimma's own page keys in an agent tab: M16, M17,
 M20, M23), following its links by hint label (M18, M21), `vimma_show` (the agent workspace brought
-to the front with one agent tab selected: M19, M20) and full control's wording while MCP is on
+to the front with one agent tab selected, or under a grant the tab marked for the user: M19, M20) and full control's wording while MCP is on
 (M22), all in force. [mcp-forms](../specs/mcp-forms.md) adds `vimma_elements` (an agent tab's buttons,
 fields and links listed with hint labels, sensitive values left out: M25, M31, M32),
 `vimma_activate` (a click on one of them, with no user activation, a form submission asked without a
@@ -237,10 +237,11 @@ loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every 
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
 through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
-them under one question (M85), a show, a
+them under one question (M85), a show without a grant (under one it marks the tab for the user
+and changes no view, M19), a
 file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75) or a screenshot it
 saves with `save_as` (M106), a plan's task and sites (M109), a
-dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
+dangerous or unscanned download and a page's own download still ask under any grant (M11, M13,
 M28, M75, M106, M109). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form a checkpoint:
 one `y` or `n` (and, on a form that sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site for 50 sends until the grant
@@ -325,7 +326,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M75, M106, M109), and never a payment step, which is refused
+  that always ask (M11, M13, M28, M63, M75, M106, M109), runs a show only as a hand-off that
+  changes no view (M19), and never a payment step, which is refused
   (M111), nor a send of a form that holds a secret the user entered, which is refused too (M116);
   another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
@@ -950,27 +952,49 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_links_only_on_web_pages`](../../tests/browser/browser_vimma_mcp_follow.ts),
   [`f at the end lists the links; f<label> follows one`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`a collection for an agent carries each link's text, capped, and only links`](../../packages/vimma-core/test/hints.test.ts)
-- M19. `agent-show` (mcp-drive D2-D7) **must** always ask: no grant covers it, a
-  grant given as its answer is refused and `x` is a plain no, so no grant of `vimma_show` ever
-  exists (core's `ALWAYS_ASK`, whatever the caller passes). It **must** name only an agent tab
-  (M2), checked before the question and again after the yes with the URL asked about, and switch
-  only the normal window that holds that tab, only to the agent workspace, through the ordinary
-  workspace switch, so `ctrl+^` returns to the workspace and split the user was in. It **never**
-  changes a private window and **never** raises or activates a window (in the window that
-  switches, the shown tab has the keyboard as after any tab switch): a tab in a window other than
-  the one in front switches that window, a pane of an agent split included, and the notice says
-  `shown in the other window`. A yes whose window cannot switch is a `failed` row in `:mcp log`.
-  Its question opens by itself only while the user is not typing or in a field (vimma-mcp
-  decision 14), so the switch never lands mid-typing. Showing a page changes what the user sees,
-  so a grant would let an agent switch the view at any moment.
+- M19. `agent-show` (mcp-drive D2-D7) **must** ask without a grant: a grant given as its answer
+  is refused and `x` is a plain no, so no answer to it ever makes a grant (core's `ALWAYS_ASK`).
+  Under the connection's own unexpired grant it **must not** ask and **must not** change any view:
+  it returns `handed` at once and raises a hand-off (M112) of the kind `show`
+  ([agent-one-question](../specs/agent-one-question.md) behaviour 8, decision 10; core's
+  `HANDED_UNDER_GRANT`): the tab carries `▲`, the status bar counts it, and a line opens under
+  M4's rules, `◇ claude-code has a page for you: 2 "Pricing · Example" example.com/pricing` with
+  `y go to the tab · n later`, whose `y` makes the switch below, so the view changes only on the
+  user's key. The line names the page's host and path, never its query or fragment, and says
+  ` · a site this task has not used`, ` · asks for a password` or ` · asks for a payment card` in
+  the warning colour as the question does (M96), since a shown page may imitate a sign-in. A
+  show's hand-off locks nothing, as nothing was refused, and **must never** take the place of a
+  hand-off whose lock holds, visited or not, so no show lifts a payment's or a secret's lock; a
+  payment step or secret send in a tab marked for a show replaces it and locks the tab. A show
+  waiting for its question when a grant is made is still asked. Either way it **must** name only
+  an agent tab (M2), checked before the question and again after the yes or under the grant with
+  the URL asked about, and switch only the normal window that holds that tab, only to the agent
+  workspace, through the ordinary workspace switch, so `ctrl+^` returns to the workspace and
+  split the user was in. It **never** changes a private window and **never** raises or activates
+  a window (in the window that switches, the shown tab has the keyboard as after any tab switch):
+  a tab in a window other than the one in front switches that window, a pane of an agent split
+  included, and the notice says `shown in the other window`. A yes whose window cannot switch is
+  a `failed` row in `:mcp log`. Its question, and the hand-off's line, open by themselves only
+  while the user is not typing or in a field (vimma-mcp decision 14), so the switch never lands
+  mid-typing. Showing a page changes what the user sees, so neither a grant nor an answer may
+  let an agent switch the view at any moment.
   [`test_show_switches_to_the_agent_tab_and_ctrl_caret_returns`](../../tests/browser/browser_vimma_mcp_show.ts),
-  [`test_show_always_asks_even_under_a_grant`](../../tests/browser/browser_vimma_mcp_show.ts),
+  [`test_show_without_a_grant_asks_and_its_answer_grants_nothing`](../../tests/browser/browser_vimma_mcp_show.ts),
+  [`test_show_under_a_grant_returns_at_once_and_marks_the_tab`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_show_never_lifts_a_payments_lock`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_show_without_a_grant_still_asks`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_the_show_line_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.ts),
   [`test_show_waits_while_the_user_types`](../../tests/browser/browser_vimma_mcp_show.ts),
   [`test_show_never_touches_a_private_window`](../../tests/browser/browser_vimma_mcp_show.ts),
   [`test_show_never_focuses_a_window`](../../tests/browser/browser_vimma_mcp_show.ts),
   [`test_show_a_pane_of_an_agent_split_in_a_window_behind`](../../tests/browser/browser_vimma_mcp_show.ts),
   [`test_show_refuses_a_tab_changed_after_the_question`](../../tests/browser/browser_vimma_mcp_show.ts),
   [`it waits even when asked without always, and a grant answer allows it once only`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`under a grant it runs without a question, and changes no grant`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`one already waiting when a grant is made is still asked`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a show never takes the place of a hand-off that locks, visited or not`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`property: a show never ends or weakens a lock`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`the line says the agent has a page, names the tab and its address, and offers y and n`](../../packages/vimma-core/test/agent-handoff.test.ts),
   [`no grant: a, counts and x do not grant or mute`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`agent-show: a tab and no other field`](../../packages/vimma-core/test/control-v2.test.ts)
 - M20. `agent-keys`' limits (mcp-drive D15) **must** deny: keys over 512 characters or with
@@ -4033,14 +4057,15 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`test_a_weekly_shop_the_user_names_asks_nothing_more`](../../tests/browser/browser_vimma_agent_task_sites.ts),
   [`test_a_weekly_shop_the_agent_addresses_itself_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.ts),
   [`test_the_default_search_engines_site_is_every_tasks`](../../tests/browser/browser_vimma_agent_task_sites.ts)
-- M96. The show question (M19) and a payment's question (M33) **must** say, in the warning colour,
+- M96. The show question (M19), the line of a show's hand-off under a grant (M19), and a
+  payment's question (M33) **must** say, in the warning colour,
   ` · a site this task has not used` when the page's site is not the task's under a grant (M95),
   and ` · asks for a password`, ` · asks for a payment card` or both when a frame of the page
   shows such a field, judged by each frame's child (`Vimma:AgentSecretFields`: a shown input of
   type `password` or with a `*-password` autocomplete, and the card fields of M33). A frame that
   does not answer in time adds nothing: the words warn, and both questions ask every time anyway.
   [`the show and pay questions' words about the page (T7)`](../../packages/vimma-core/test/task-sites.test.ts),
-  [`test_the_show_question_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.ts)
+  [`test_the_show_line_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.ts)
 - M97. An agent's click (`agent-activate`) on a button that submits no form, or on a link that
   leads to no other document (`javascript:`, or the same page with another fragment), that is not
   a payment step **must** ask as a checkpoint, also under a grant
@@ -4707,7 +4732,7 @@ you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does
   [`test_place_order_with_no_card_field_and_no_total_runs`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_built_in_agent_is_refused_a_payment_too`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`no_agent_answer_or_grant_runs_a_payment_step`](../../tests/browser/browser_vimma_mcp_handoff.ts)
-- M112. A hand-off ([agent-one-question](../specs/agent-one-question.md) behaviour 7, decision 10), raised by a refused payment step (M111) or a refused send of a secret (M116, whose texts name a form to send in place of a payment), **must** be drawn by Vimma outside the page: `▲` on the tab's entry in the tab line until
+- M112. A hand-off ([agent-one-question](../specs/agent-one-question.md) behaviour 7, decision 10), raised by a refused payment step (M111), a refused send of a secret (M116, whose texts name a form to send in place of a payment) or a show under a grant (M19, whose line names a page for the user and which locks nothing), **must** be drawn by Vimma outside the page: `▲` on the tab's entry in the tab line until
   the user selects the tab, a notice in the window that asks naming the agent, the step's site,
   the button's words or the keys and the total the page states, a line where questions open,
   `▲ claude-code left you a payment: 2 "Kassa · Shop" shop.example` with `y go to the tab · n

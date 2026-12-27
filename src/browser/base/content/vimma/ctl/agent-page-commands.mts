@@ -1347,9 +1347,11 @@ const COMMANDS = {
 
   /**
    * The agent workspace brought to the front with one agent tab selected (mcp-drive D2-D7):
-   * always asked, never under a grant, and applied only to the normal window that holds the
-   * tab, through the ordinary workspace switch, so ctrl+^ returns. No window is raised or
-   * focused.
+   * asked without a grant, and applied only to the normal window that holds the tab, through the
+   * ordinary workspace switch, so ctrl+^ returns. No window is raised or focused. Under the
+   * connection's grant nothing is asked and the view does not change: the tab is handed to the
+   * user, marked and offered on a line whose `y` makes the same switch, and nothing is locked
+   * (docs/specs/agent-one-question.md behaviour 8, security.md M19).
    */
   async "agent-show"(
     conn: ConnId,
@@ -1366,17 +1368,27 @@ const COMMANDS = {
       throw rateDenied(showCalls, conn, "vimma_show calls");
     }
     // agent-task-sites T7: whether the page is on a site the task has not used, and asks for a
-    // password or a card.
-    Object.assign(what, await pageFacts(conn, asked.tab));
-    // AgentQueue asks vimma_show every time whatever is passed (ALWAYS_ASK); always is said here
-    // too, so the gate's own options agree (D4).
-    await ask(conn, "agent-show", what, state, rid, { always: true });
+    // password or a card; the question says so, and so does the hand-off's line.
+    const facts = await pageFacts(conn, asked.tab);
+    Object.assign(what, facts);
+    // AgentQueue asks vimma_show unless the connection holds a grant, and its answer never makes
+    // one (ALWAYS_ASK, HANDED_UNDER_GRANT); under the grant it runs, as a hand-off.
+    const outcome = await ask(conn, "agent-show", what, state, rid);
     let found;
     try {
       found = stillAsAsked(agent, id, what.url, conn);
     } catch (e) {
       AgentGate.note(conn, "vimma_show", what, "changed");
       throw e;
+    }
+    if (outcome.allow && outcome.grant && !outcome.answered) {
+      AgentHandoff.hand(
+        conn,
+        found.tab,
+        { site: siteOfTab(found.tab) ?? "", kind: "show", url: what.url, ...facts },
+        found.index,
+      );
+      return { handed: true };
     }
     const { win, tab } = found;
     // normalWindows() never lists a private window, so this is a normal one (D5).
