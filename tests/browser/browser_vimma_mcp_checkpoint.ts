@@ -21,7 +21,7 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+const { MCP_ENABLED_PREF, McpHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 const { WorkspaceStore } = ChromeUtils.importESModule(
@@ -79,6 +79,8 @@ const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask). */
 async function putBack() {
+  // head.js's mode for the next task (agent-one-question decision 9).
+  McpHost._askForTests = "sends";
   for (const c of clients.splice(0)) c.close();
   if (ww().model.active !== mainId()) ww().switchTo({ id: mainId() });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
@@ -357,4 +359,122 @@ addTidyTask(async function test_a_long_button_value_or_chosen_option_asks() {
     Assert.equal((await c.response(id)).error?.reason, "user", `${button}: a no`);
     Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, `${button}: sends nothing`);
   }
+});
+
+// docs/specs/agent-one-question.md behaviour 3, decision 5 (delivery 7): in the mode `start`, the
+// default, a form with text, a script's send of typed text and a form a page's script submits as
+// the agent's step ends run under the grant; a form to one of the user's own hosts still asks
+// (behaviour 12), and the mode `sends` asks as before (behaviour 14).
+
+addTidyTask(async function test_a_form_with_text_runs_under_a_grant_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const r = await c.response(activate(c, tab, by["Lähetä viesti"]));
+  Assert.ok(r.ok, `a message form runs under the grant: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  Assert.equal(r.result.url, `${PAGE}?message=Hei`, "and it was sent");
+  Assert.equal(AgentGate.log[0].outcome, "grant", ":mcp log: run under the grant");
+});
+
+addTidyTask(async function test_a_form_with_text_asks_in_the_mode_sends() {
+  McpHost._askForTests = "sends";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const id = activate(c, tab, by["Lähetä viesti"]);
+  const q = await question();
+  Assert.ok(q.what.submit, "the message form asks under the grant");
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.equal((await c.response(id)).error?.reason, "user", "a no");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "sends nothing");
+});
+
+addTidyTask(async function test_a_form_to_a_local_host_asks_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.body.insertAdjacentHTML(
+      "beforeend",
+      `<form method="get" action="http://127.0.0.1:9/send">
+         <textarea name="m" aria-label="Laite">x</textarea><button type="submit">Laitteelle</button>
+       </form>`,
+    );
+  });
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const id = activate(c, tab, by.Laitteelle);
+  const q = await question();
+  Assert.ok(q.what.submit, "a form to the user's own host asks under the grant");
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.equal((await c.response(id)).error?.reason, "user", "a no");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "sends nothing");
+});
+
+addTidyTask(async function test_a_typed_send_runs_under_a_grant_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    doc.body.insertAdjacentHTML(
+      "beforeend",
+      `<input id="who" aria-label="Kenelle" /><button type="button" id="js">Lähetä nimi</button>`,
+    );
+    doc.getElementById("js")?.addEventListener("click", () => {
+      const who = (doc.getElementById("who") as HTMLInputElement).value;
+      content.location.href = `file_vimma_agent_page.html?to=${encodeURIComponent(who)}`;
+    });
+  });
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const filled = await c.call("agent-fill", {
+    tab: idOf(tab),
+    fields: [{ label: by.Kenelle, value: "Matti Meikäläinen" }],
+  });
+  Assert.ok(filled.ok, "the fill runs under the grant");
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, (url) =>
+    url.includes("to="),
+  );
+  const r = await c.response(activate(c, tab, by["Lähetä nimi"]));
+  Assert.ok(r.ok, `the script's send of typed text runs: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  await loaded;
+  Assert.ok(tab.linkedBrowser.currentURI.spec.includes("to=Matti"), "and it was sent");
+});
+
+addTidyTask(async function test_a_select_that_submits_its_form_runs_under_a_grant_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    doc.body.insertAdjacentHTML(
+      "beforeend",
+      `<form id="sort" method="get" action="file_vimma_agent_page.html">
+         <select name="sort" aria-label="Järjestys">
+           <option value="name">Nimi</option><option value="price">Hinta</option>
+         </select>
+       </form>`,
+    );
+    const form = doc.getElementById("sort") as HTMLFormElement;
+    form.querySelector("select")?.addEventListener("change", () => form.submit());
+  });
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, (url) =>
+    url.includes("sort=price"),
+  );
+  const r = await c.call("agent-fill", {
+    tab: idOf(tab),
+    fields: [{ label: by["Järjestys"], value: "Hinta" }],
+  });
+  Assert.ok(r.ok, `the select is set under the grant: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  await loaded;
+  Assert.equal(tab.linkedBrowser.currentURI.spec, `${PAGE}?sort=price`, "its form was sent");
 });
