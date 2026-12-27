@@ -205,6 +205,8 @@ const keys = {
   rename_tab: ["prefix+shift+t"],
   close_tab: ["prefix+shift+x", "ctrl+f4"],
   select_last_tab: ["alt+9"],
+  // tmux's prefix ; (last-pane): a pane of a split is a tab, so it covers last-window too.
+  alternate_tab: ["prefix+;"],
   move_tab_left: ["ctrl+shift+pageup"],
   move_tab_right: ["ctrl+shift+pagedown"],
   restore_tab: ["ctrl+shift+t"],

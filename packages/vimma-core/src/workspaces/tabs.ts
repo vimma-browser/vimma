@@ -41,6 +41,34 @@ export function tabTarget(action: Action, current: number, length: number): numb
   }
 }
 
+/** The notice of a ctrl+b ; with no other tab, as ctrl+^ says it for workspaces. */
+export const NO_ALTERNATE_TAB = "no previous tab in this workspace";
+
+/**
+ * Which tab `tab.alternate` (ctrl+b ;) goes back to (issue #2615): the other tab selected most
+ * recently, as tmux's last-window and Vim's alternate buffer. A tab never selected since Vimma
+ * started ranks below every selected one, newest seen first: a link opened in the background has
+ * not been used, though Firefox's `lastAccessed` stamps it when it opens.
+ * @param tabs  the workspace's tabs; `used` orders selections (higher is later), `seen` is
+ *   Firefox's `lastSeenActive`
+ * @returns  the index to select, or null when no other tab is there
+ */
+export function alternateTabIndex(
+  tabs: readonly { selected: boolean; used?: number | undefined; seen: number }[],
+): number | null {
+  if (!tabs.some((t) => t.selected)) return null;
+  type T = (typeof tabs)[number];
+  const later = (a: T, b: T) =>
+    a.used !== undefined || b.used !== undefined
+      ? (a.used ?? -Infinity) > (b.used ?? -Infinity)
+      : a.seen > b.seen;
+  let best: number | null = null;
+  tabs.forEach((t, i) => {
+    if (!t.selected && (best === null || later(t, tabs[best]!))) best = i;
+  });
+  return best;
+}
+
 /**
  * Where `:tabmove` sends the tab (issue #2356): to tab N as `{N}gt` numbers it (0 is the first,
  * as in Vim), N places along (`+N`, `-N`), or last (`$`).

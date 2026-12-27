@@ -81,9 +81,11 @@ import {
   openOrSay,
   renameTab,
   restoreTab,
+  selectAlternateTab,
   selectTab,
   selectableTabs,
 } from "./tab-ops.mjs";
+import { NO_ALTERNATE_TAB } from "../core/tabs.mjs";
 import { setBookmarksToolbar, setToolbar } from "./toolbar-ops.mjs";
 import { checkUpdates } from "./update-ui.mjs";
 import { openTutor } from "./tutor-ops.mjs";
@@ -364,6 +366,10 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "tab.goto": (s: WindowState, a: Action) => selectTab(s.win, a),
     // Firefox's alt+9: the workspace's last visible tab (docs/specs/firefox-keys.md).
     "tab.goto_last": (s: WindowState, a: Action) => selectTab(s.win, a),
+    // tmux's last-window, Vim's alternate buffer (issue #2615).
+    "tab.alternate": (s: WindowState) => {
+      if (!selectAlternateTab(s.win)) s.notice.show(NO_ALTERNATE_TAB, { error: true });
+    },
     // The window's last tab follows `[tabs] close_last` (docs/specs/close-last-tab.md).
     "tab.close": (s: WindowState) => closeTab(s.win, lastTabRule(s)),
     // `:tabmove [N|+N|-N|$]` (issue #2356); the notice says where the tab ended up.

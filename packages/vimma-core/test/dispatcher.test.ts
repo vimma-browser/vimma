@@ -539,6 +539,16 @@ describe("element focus keys (docs/specs/element-focus.md, decision 7)", () => {
   });
 });
 
+// Issue #2615: tmux's prefix ; (last pane) and last-window, Vim's alternate buffer, for tabs.
+describe("ctrl+b ; goes back to the previously used tab", () => {
+  test.each(["normal", "insert", "visual"] as const)("in %s mode", (mode) => {
+    expect(last(feed(make(), mode, "ctrl+b ;"))).toEqual({
+      kind: "action",
+      action: { id: "tab.alternate" },
+    });
+  });
+});
+
 // Workspaces as Vim buffers: ctrl+^ (ctrl+6) for the alternate, ]w / [w to step, and the
 // prefix forms that work in every mode.
 describe("workspace keys like Vim's buffer keys", () => {

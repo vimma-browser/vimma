@@ -91,7 +91,7 @@ import {
   watchClosed,
 } from "./tab-search.mjs";
 import { GrepSession } from "./grep.mjs";
-import { closeTabById, selectableTabs } from "./tab-ops.mjs";
+import { closeTabById, noteTabSelect, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { sleepRows } from "./sleep-ops.mjs";
 import { firefoxIds } from "./browser-ops.mjs";
@@ -202,7 +202,8 @@ export function newWindowState(
     private: isPrivateBrowsing(win),
     // The overlay is modal, but tabs can still change underneath it (a script closes the
     // selected tab): close it and focus the newly selected browser.
-    onTabSelect: () => {
+    onTabSelect: (e) => {
+      noteTabSelect(e);
       host._cancelPending(win, state);
       host._cancelHints(state);
       state.find.onTabSelect();

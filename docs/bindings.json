@@ -290,6 +290,16 @@
           ]
         },
         {
+          "name": "alternate_tab",
+          "description": "The tab you used before this one; again toggles back",
+          "keys": [
+            {
+              "keys": "ctrl+b ;",
+              "chords": ["ctrl+b", ";"]
+            }
+          ]
+        },
+        {
           "name": "move_tab_left",
           "description": "Move the tab left",
           "keys": [
