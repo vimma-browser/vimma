@@ -1617,7 +1617,12 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
   test("an id or words the recording does not hold are the agent's error", () => {
     expect(() =>
       recordedFindResult("shop", index, { operation: "get-nothing" }, { only: null }),
-    ).toThrow(/shop has no operation "get-nothing"/);
+    ).toThrow(
+      new ApiAgentError(
+        'shop has no operation "get-nothing": call vimma_api_find with a query, or use the ' +
+          "site's pages",
+      ),
+    );
     expect(() => recordedFindResult("shop", index, { query: "zebra" }, { only: null })).toThrow(
       /no operation of shop matches those words/,
     );

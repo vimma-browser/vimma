@@ -93,6 +93,13 @@ describe("isPostSearch (behaviour 68)", () => {
     expect(isPostSearch(search({ body: bare }))).toBe(false);
   });
 
+  test("a basket under checkout is no search, even when its last segment names one", () => {
+    // `fastcheckout` holds no paying word, so only the basket rule (behaviour 65) refuses it.
+    const basket = { id: "post-fastcheckout-sidebar-search", path: "/fastcheckout/sidebar/search" };
+    expect(isPostSearch(search(basket))).toBe(false);
+    expect(isPostSearch(search({ ...basket, path: "/fastcheckout/panel/search" }))).toBe(true);
+  });
+
   test("a trailing slash leaves the search word last", () => {
     expect(isPostSearch(search({ path: "/api/product-search/" }))).toBe(true);
   });
@@ -113,6 +120,10 @@ describe("checkPicked: what the picker's keep refuses (behaviour 20)", () => {
 
   test("a name that is not text is refused", () => {
     expect(pick({ name: 5, only: ids(1) })).toEqual({
+      error: "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
+    });
+    // Its text, "true", would be a name.
+    expect(pick({ name: true, only: ids(1) })).toEqual({
       error: "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
     });
   });

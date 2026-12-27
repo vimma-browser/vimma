@@ -298,6 +298,7 @@ function fieldNames(shape: FieldShape | Record<string, FieldShape>): string[] {
 export function isPostSearch(op: RecordedOperation) {
   if (op.kind !== "rest" || op.method !== "POST" || op.read || !op.callable) return false;
   if (op.failed === true || op.created === true) return false;
+  // Stryker disable next-line LogicalOperator: past the line above, relabelRefusal refuses only a basket under checkout
   if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
   // A page that sent a method-override header was not making a POST.
   if (op.headers.some((name) => METHOD_OVERRIDE.test(name))) return false;

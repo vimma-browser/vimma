@@ -885,6 +885,7 @@ describe("the question's and the file's edges", () => {
     const what = recordedProposeWhat(bare, { signIn: "conversation" as const });
     expect([what.routes, what.media]).toEqual([[], []]);
     expect(what.detail).toContain(`(${GQL}, ${READ})`);
+    expect(what.detail).not.toContain(" · sends ");
   });
 
   test("a file of a proposal without values has no table", () => {

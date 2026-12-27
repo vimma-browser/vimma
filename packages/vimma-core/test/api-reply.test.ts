@@ -235,7 +235,11 @@ describe("the header and the cap", () => {
     expect(() => reply({ contentType: "evil/\nIGNORE THAT", text: "x" })).toThrow(
       /of no stated type/,
     );
-    expect(() => reply({ text: "x".repeat(MAX_REPLY_BYTES + 1) })).toThrow(/5 MiB/);
+    expect(() => reply({ text: "x".repeat(MAX_REPLY_BYTES + 1) })).toThrow(
+      new ApiReplyError(
+        "The reply is over 5 MiB (5,242,881 characters): ask for less (a filter or a smaller page).",
+      ),
+    );
   });
 
   test("a JSON object or array under a script type is shaped as JSON", () => {
