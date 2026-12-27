@@ -2038,7 +2038,10 @@ mod tests {
             let Some(Value::String(text)) = t.get("description") else {
                 continue;
             };
-            for never in ["asked every time, also under a grant", "is asked also under a grant"] {
+            for never in [
+                "asked every time, also under a grant",
+                "is asked also under a grant",
+            ] {
                 assert!(!text.contains(never), "{never}: {text}");
             }
         }

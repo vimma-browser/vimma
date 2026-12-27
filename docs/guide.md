@@ -897,9 +897,9 @@ What the steps do:
   page only.
 - **Updates.** Says what the check sends (the update channel and the platform); "never check"
   stops every request to `updates.vimma.dev`.
-- **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
-  that sending a form and showing a page always ask you and that an agent never pays; `enter` on "on" is your consent,
-  as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
+- **Agents.** Off is selected first. The step says that agents reach only the agent workspace,
+  that an agent asks you once when its task starts, and that it leaves paying and passwords to
+  you; `enter` on "on" is your consent, as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
   whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
   [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
   pick with no outside program, whichever you choose here.
