@@ -309,7 +309,13 @@ function onResponse(subject: unknown) {
   if (from) {
     answeredFromHome.add(from);
     if (!watch.taskSite(from)) {
-      stop(channel, watch, id, from, "address");
+      let host: string;
+      try {
+        host = String(channel.URI.asciiHost);
+      } catch {
+        host = from;
+      }
+      stop(channel, watch, id, host, "address");
       return;
     }
   }
