@@ -846,12 +846,7 @@ export const AgentAct = {
   > {
     const before = { ...pageOf(browser), title: titleOf(browser) };
     // A hover is marked too, with no submission allowed: one its handlers try is stopped (M67).
-    // A hover's mark never opens: what its handlers send is stopped (M67).
-    const marked = await bounded(
-      AgentActors.agentMark(browser, submit, { open: open && !hover }),
-      false,
-      COLLECT_TIMEOUT_MS,
-    );
+    const marked = await bounded(AgentActors.agentMark(browser, submit), false, COLLECT_TIMEOUT_MS);
     if (!marked) return { refused: "the page did not answer in time: try again" };
     // Checked again just before the step is sent: it may have waited behind another step.
     if (!still())
@@ -866,6 +861,9 @@ export const AgentAct = {
       };
     const dialogs = watchDialogs(browser);
     try {
+      // M117: opened here, inside the try whose finally settles it, so that it never outlives
+      // the call; a hover's mark never opens: what its handlers send is stopped (M67).
+      if (open && !hover) AgentActors.agentOpen(browser);
       // The child clicks nothing once this call has stopped waiting for its answer.
       const until = Date.now() + COLLECT_TIMEOUT_MS - 1000;
       const reply = await bounded(
@@ -1197,12 +1195,9 @@ export const AgentAct = {
   ): Promise<FillResult> {
     const before = pageOf(browser);
     // No submission is allowed while the fields are set: only the last step's (F15, F16), but
-    // for a fill a grant covers in the mode `start` (agent-one-question behaviour 3).
-    const marked = await bounded(
-      AgentActors.agentMark(browser, null, { open }),
-      false,
-      COLLECT_TIMEOUT_MS,
-    );
+    // for a fill a grant ran unasked in the mode `start` (agent-one-question behaviour 3), whose
+    // mark opens inside the try below.
+    const marked = await bounded(AgentActors.agentMark(browser, null), false, COLLECT_TIMEOUT_MS);
     if (!marked) return { refused: "the page did not answer in time: try again", filled: 0 };
     const dialogs = watchDialogs(browser);
     let filled = 0;
@@ -1231,6 +1226,8 @@ export const AgentAct = {
       };
     };
     try {
+      // M117: settled by the finally below, so it never outlives the call.
+      if (open) AgentActors.agentOpen(browser);
       let stopped: "in-use" | undefined;
       /** the submit the child runs after its reply */
       let sent: HintTarget | null = null;

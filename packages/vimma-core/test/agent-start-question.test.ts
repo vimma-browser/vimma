@@ -102,6 +102,13 @@ describe("routine steps are quiet in the mode start (decision 20)", () => {
     expect(quietInMode({ kind: "notice", routine: true }, "start")).toBe(true);
     expect(quietInMode({ kind: "ran" }, "sends")).toBe(false);
     expect(quietInMode({ kind: "notice", routine: true }, "sends")).toBe(false);
+    // An API call Vimma refused shows its notice: it says what stopped the call.
+    const refused = {
+      kind: "ran",
+      tool: "vimma_api_call",
+      what: { service: "gh", refused: "a write the user has not allowed" },
+    };
+    expect(quietInMode(refused, "start")).toBe(false);
     // Questions, hand-offs, refusals and the task's end are never routine.
     for (const kind of ["answered", "timeout", "allowed", "notice"]) {
       expect(quietInMode({ kind }, "start")).toBe(false);

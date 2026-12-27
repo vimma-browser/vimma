@@ -109,11 +109,13 @@ export const McpHost = {
 
   /**
    * `[mcp] ask` in force (docs/specs/agent-one-question.md decision 9, new rule D): read only from
-   * config.toml, never set by an agent, a page or a command; `start` before the file is read.
+   * config.toml, never set by an agent, a page or a command (M118). `sends` while `[mcp]` is
+   * unknown, before the first read and after a read with errors, so that a mistake elsewhere in
+   * the file never widens what a grant covers.
    */
   get askMode(): AskMode {
     if (inAutomation() && askForTests !== null) return askForTests;
-    return config?.ask === "sends" ? "sends" : "start";
+    return config?.ask === "start" ? "start" : "sends";
   },
 
   /**

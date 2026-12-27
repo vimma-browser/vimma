@@ -2053,14 +2053,17 @@ const COMMANDS = {
       null;
     /** The generation of the typed fields the question shows, which the click names (Y4). */
     let typedGen = undefined as number | undefined;
-    /** M116: a script's button beside a secret the user entered asks every time, in any mode. */
-    let typedSecret = false;
+    /**
+     * Asks in any mode (M117): a script's step beside a secret the user entered (M116), or one
+     * whose fields a frame did not report in time, which a page could stall on purpose.
+     */
+    let typedAsks = false;
     const sends = element.kind === "button" ? !element.href : scriptLink;
     if (!element.submit && !pay && sends) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
-      typedSecret = !!secretSend(left);
+      typedAsks = !left || left.unread === true || !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2105,7 +2108,7 @@ const COMMANDS = {
     // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
     const underGrant =
       (!!submit || !!typed) &&
-      !typedSecret &&
+      !typedAsks &&
       sendRunsUnderGrant(conn, element.submit?.action ?? null);
     if (underGrant) covered = true;
     const grantedNow = granted(conn);
@@ -2159,9 +2162,9 @@ const COMMANDS = {
         // #2618: what a state change turned on is named by this list's labels.
         labels: AgentDrive.current(conn, tab.linkedBrowser)?.byLabel ?? null,
         inUse: () => inUse(tab.linkedBrowser),
-        // agent-one-question behaviour 3: a form the page's script submits as this step's result
-        // runs as the step does, under a grant in the mode `start`.
-        open: McpHost.askMode === "start" && granted(conn),
+        // agent-one-question behaviour 3 (M117): a form the page's script submits as this step's
+        // result runs as the step does, when the grant ran the step unasked in the mode `start`.
+        open: McpHost.askMode === "start" && granted(conn) && (underGrant || !(submit || typed)),
         double,
       }),
     );
@@ -2340,13 +2343,16 @@ const COMMANDS = {
       (import("../core/agent-checkpoint.mjs").SentFields & { text: string; site: string }) | null =
       null;
     let typedGen = undefined as number | undefined;
-    /** M116: a script's key beside a secret the user entered asks every time, in any mode. */
-    let typedSecret = false;
+    /**
+     * Asks in any mode (M117): a script's step beside a secret the user entered (M116), or one
+     * whose fields a frame did not report in time, which a page could stall on purpose.
+     */
+    let typedAsks = false;
     if (!submit && !pay && (key === "Enter" || key === "Space")) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
-      typedSecret = !!secretSend(left);
+      typedAsks = !left || left.unread === true || !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2367,7 +2373,7 @@ const COMMANDS = {
     // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
     const underGrant =
       (!!submit || !!typed) &&
-      !typedSecret &&
+      !typedAsks &&
       sendRunsUnderGrant(conn, element.submit?.action ?? null);
     if (underGrant) covered = true;
     const grantedNow = granted(conn);
@@ -2417,9 +2423,9 @@ const COMMANDS = {
         // #2618: what a state change turned on is named by this list's labels.
         labels: AgentDrive.current(conn, tab.linkedBrowser)?.byLabel ?? null,
         inUse: () => inUse(tab.linkedBrowser),
-        // agent-one-question behaviour 3: a form the page's script submits as this step's result
-        // runs as the step does, under a grant in the mode `start`.
-        open: McpHost.askMode === "start" && granted(conn),
+        // agent-one-question behaviour 3 (M117): a form the page's script submits as this step's
+        // result runs as the step does, when the grant ran the step unasked in the mode `start`.
+        open: McpHost.askMode === "start" && granted(conn) && (underGrant || !(submit || typed)),
       }),
     );
     if ("refused" in result) {
@@ -2887,9 +2893,9 @@ const COMMANDS = {
               }
             : null,
           inUse: () => inUse(tab.linkedBrowser),
-          // agent-one-question behaviour 3: a select that submits its form as it changes runs
-          // under a grant in the mode `start`.
-          open: McpHost.askMode === "start" && granted(conn),
+          // agent-one-question behaviour 3 (M117): a select that submits its form as it changes
+          // runs when the grant ran the fill unasked in the mode `start`.
+          open: McpHost.askMode === "start" && granted(conn) && (underGrant || !submit),
           still: () => {
             try {
               stillAsAsked(agent, id, what.url, conn);

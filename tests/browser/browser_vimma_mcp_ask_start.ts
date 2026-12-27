@@ -187,3 +187,19 @@ addTidyTask(async function test_a_call_under_a_grant_shows_no_notice_in_the_mode
   await c.call("agent-read", { tab });
   await waitUntil(() => /\(grant/.test(shownNoticeText()), "the notice names the grant");
 });
+
+// security.md M118: `[mcp]` unknown, as after a read of config.toml with errors anywhere in it,
+// is the mode `sends`, so that a mistake elsewhere in the file never widens a grant; a file
+// that leaves the key out is `start`.
+add_task(async function test_a_config_with_errors_is_the_mode_sends() {
+  const before = McpHost.config;
+  McpHost._askForTests = null;
+  try {
+    Assert.equal(McpHost.askMode, before?.ask ?? "start", "the file's mode, start by default");
+    McpHost.configure(null);
+    Assert.equal(McpHost.askMode, "sends", "no [mcp] in force: sends");
+  } finally {
+    McpHost.configure(before);
+    McpHost._askForTests = "sends";
+  }
+});

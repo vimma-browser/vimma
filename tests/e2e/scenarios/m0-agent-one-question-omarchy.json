@@ -1,0 +1,194 @@
+{
+  "name": "m0-agent-one-question-omarchy",
+  "description": "docs/specs/agent-one-question.md, delivery 7 (behaviours 1 to 4 and 20): with config.toml's default `[mcp] ask = \"start\"`, the real vimma-ctl mcp over stdio opens a delivery check in the agent workspace. Its question, the only one of the task, carries Vimma's second line under it, saying what a yes allows and what an agent never does (m0-agent-one-question-omarchy-start). a grants it; the agent then sends the delivery check's form, whose postcode is a personal detail, and opens another page, and neither asks nor shows a notice: the status bar keeps only the grant's segment once the tab mark's 3 s are over (m0-agent-one-question-omarchy-quiet). Under the fixture Omarchy theme.",
+  "timeoutSeconds": 120,
+  "prefs": {
+    "vimma.theme.source": "omarchy",
+    "vimma.theme.omarchyPath": "checkout:tests/e2e/fixtures/omarchy-theme"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:long.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "hold": true
+    },
+    {
+      "mcp": {
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "claude-code",
+            "version": "2.1.0"
+          }
+        },
+        "as": "init"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "init",
+        "expect": {
+          "result": {
+            "protocolVersion": "2025-11-25"
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "notifications/initialized"
+      }
+    },
+    {
+      "keys": ": m c p space o n enter"
+    },
+    {
+      "sleep": 0.5
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "fixture:delivery.html",
+            "elements": true
+          }
+        },
+        "as": "open1"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "screenshot": "m0-agent-one-question-omarchy-start"
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "mcp-result": {
+        "of": "open1",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_activate",
+          "arguments": {
+            "tab": "$open1.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace",
+            "label": "$open1.result.content.3.text~\"label\":\"(\\w+)\",\"kind\":\"button\",\"text\":\"Check delivery\""
+          }
+        },
+        "as": "send1"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "send1",
+        "expect": {
+          "result": {}
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "tab": "$open1.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace",
+            "url": "fixture:form.html"
+          }
+        },
+        "as": "open2"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "open2",
+        "expect": {
+          "result": {}
+        }
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 0
+        },
+        "notice": false
+      },
+      "timeoutSeconds": 10
+    },
+    {
+      "sleep": 3.5
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 0,
+          "ran": false
+        },
+        "notice": false
+      }
+    },
+    {
+      "screenshot": "m0-agent-one-question-omarchy-quiet"
+    },
+    {
+      "keys": ": m c p space o f f enter"
+    }
+  ]
+}

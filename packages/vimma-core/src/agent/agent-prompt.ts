@@ -2042,9 +2042,15 @@ export function startNote(start: StartWhat, grantMinutes: number): string {
  * `:mcp log`, the tab marks and the status bar keep every step visible on request. A question,
  * its answer, a hand-off, a refusal and a task's end are never routine.
  */
-export function quietInMode(event: { kind: string; routine?: boolean }, mode: AskMode): boolean {
+export function quietInMode(
+  event: { kind: string; routine?: boolean; tool?: string; what?: What },
+  mode: AskMode,
+): boolean {
   if (mode !== "start") return false;
-  return event.kind === "ran" || (event.kind === "notice" && event.routine === true);
+  // An API call Vimma refused ran nothing: its notice says what stopped it (recorded-apis
+  // behaviour 24), so it is a refusal, not a step.
+  if (event.kind === "ran") return !refusedCall({ tool: event.tool ?? "", what: event.what });
+  return event.kind === "notice" && event.routine === true;
 }
 
 /**
