@@ -127,6 +127,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [lean-page-reading](specs/lean-page-reading.md), [agent-chat-v2](specs/agent-chat-v2.md),
   [agent-export](specs/agent-export.md), [recorded-apis](specs/recorded-apis.md),
   [agent-browser-parity](specs/agent-browser-parity.md),
+  [agent-act-by-match](specs/agent-act-by-match.md),
   [agent-browser-parity-2](specs/agent-browser-parity-2.md),
   [agent-one-question](specs/agent-one-question.md),
   [recorded-api-export](specs/recorded-api-export.md).
