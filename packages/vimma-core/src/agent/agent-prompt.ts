@@ -2038,7 +2038,7 @@ export function startNote(start: StartWhat, grantMinutes: number): string {
 /**
  * Whether a notice is left out in `mode` (docs/specs/agent-one-question.md decision 20): in the
  * mode `start` a call that ran under a grant (`ran`) and a routine notice, such as a file saved,
- * show nothing, since the user asked to be interrupted only when an agent needs them or ends;
+ * show nothing, since a user who hands over a task wants to hear only when the agent needs them or ends;
  * `:mcp log`, the tab marks and the status bar keep every step visible on request. A question,
  * its answer, a hand-off, a refusal and a task's end are never routine.
  */

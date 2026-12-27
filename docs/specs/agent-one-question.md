@@ -595,7 +595,7 @@ user's own action, not an agent's.
     which bookmarklets an agent may see, not on which page each may run.
 
 20. **Routine steps are quiet.** In the mode `"start"` a step under a grant shows no notice
-    (behaviour 20), because the user asked to be interrupted only for input or the end of a
+    (behaviour 20), because a user who hands a task over wants to be interrupted only for input or the end of a
     task; the log and the tab marks keep every step visible on request. A notice per step
     lasted seconds and named the tool, so a user watching a task of thirty steps read none of
     them, while the questions and hand-offs that need an answer drowned among them. The mark on
