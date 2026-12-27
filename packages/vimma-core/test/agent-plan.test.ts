@@ -13,6 +13,7 @@ import {
   MAX_PLAN_TASK,
   PLAN_TOOL,
   isLocalName,
+  isPrivateAddress,
   planSiteHost,
   planTaskProblem,
 } from "../src/agent/agent-plan.ts";
@@ -406,6 +407,48 @@ describe("the user's own hosts", () => {
     }
     for (const host of ["shop.example", "github.com", "k-ruoka.fi", "localhost.example.com"]) {
       expect(isLocalName(host), host).toBe(false);
+    }
+  });
+});
+
+// security.md M117: a name with a public suffix that answers from an address of the user's own
+// machine or network (a router's own name, a wildcard DNS name, a rebinding) counts as one of
+// the user's own hosts; the browser reads the address the response came from.
+describe("an address of the user's own machine or network", () => {
+  test("loopback, private, shared, link-local and unique local addresses are the user's", () => {
+    for (const addr of [
+      "127.0.0.1",
+      "127.9.9.9",
+      "10.0.0.1",
+      "172.16.0.1",
+      "172.31.255.254",
+      "192.168.178.1",
+      "169.254.1.1",
+      "100.64.0.1",
+      "0.0.0.0",
+      "::1",
+      "::",
+      "fe80::1",
+      "fd12:3456::1",
+      "fc00::1",
+      "::ffff:192.168.1.1",
+      "::ffff:7f00:1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(true);
+    }
+  });
+  test("a public address is not", () => {
+    for (const addr of [
+      "93.184.216.34",
+      "172.32.0.1",
+      "100.128.0.1",
+      "8.8.8.8",
+      "2606:4700::1111",
+      "::ffff:8.8.8.8",
+      "",
+      "not an address",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(false);
     }
   });
 });

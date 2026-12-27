@@ -606,6 +606,12 @@ user's own action, not an agent's.
 
 ## Security and privacy
 
+(Since changed, at delivery 7: a site whose page answers an agent's load from an address of the
+user's own machine or network counts as one of the user's own hosts, whatever its name, because
+a router's own name, a wildcard DNS name or a rebinding has a public suffix; the address is read
+from the response, so a page reached through a proxy is judged by its name alone. Security.md
+M117.)
+
 **What this gives up.** In the default mode the user no longer sees, before it happens:
 
 - the text and personal details of a form an agent sends, and where it sends them;

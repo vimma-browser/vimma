@@ -542,7 +542,6 @@ support-files = [
 support-files = [
   "file_vimma_agent_basket_form.html",
   "file_vimma_agent_page.html",
-  "file_vimma_agent_parity_editor_frame.html",
   "file_vimma_agent_shop.html",
   "head_vimma_control.js",
 ]

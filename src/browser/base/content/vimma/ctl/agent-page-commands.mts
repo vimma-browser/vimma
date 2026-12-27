@@ -1059,7 +1059,12 @@ const COMMANDS = {
             AgentGate.note(
               conn,
               "vimma_open",
-              { ...what, detail: `${uri.spec} · stopped a redirect to ${host}` },
+              {
+                ...what,
+                detail: RedirectGuard.stoppedAtHome(browser)
+                  ? `${uri.spec} · stopped: ${host} answered from the user's own network`
+                  : `${uri.spec} · stopped a redirect to ${host}`,
+              },
               "stopped",
               "redirect",
             ),
@@ -1110,6 +1115,14 @@ const COMMANDS = {
           read && !stopped
             ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
             : null;
+        if (stopped && RedirectGuard.stoppedAtHome(browser)) {
+          // M117: its name has a public suffix, its address is the user's own.
+          throw new AgentError(
+            "failed",
+            `Vimma stopped ${wf(stopped)}: it answered from an address of the user's own ` +
+              "machine or network: open that address with vimma_open again to ask the user",
+          );
+        }
         if (stopped) {
           // agent-one-question behaviour 12: in the mode `start` only the user's own hosts are
           // guarded.

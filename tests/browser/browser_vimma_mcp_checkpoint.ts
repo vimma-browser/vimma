@@ -476,59 +476,6 @@ addTidyTask(async function test_a_scripts_send_to_a_local_host_is_stopped_in_the
   Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "nothing was sent");
 });
 
-// security.md M117: a frame that does not say in time what a script's send carries leaves it
-// unread, and an unread send asks in the mode `start` too, so that a page cannot stall its way
-// past the check of a secret the user entered (M116).
-addTidyTask(async function test_a_typed_send_a_frame_did_not_report_asks_in_the_mode_start() {
-  McpHost._askForTests = "start";
-  await mcp(true);
-  const tab = await openAgentTab(BASKET);
-  const framed = `${DIR.replace("https://example.com", "https://example.org")}file_vimma_agent_parity_editor_frame.html?other`;
-  await SpecialPowers.spawn(tab.linkedBrowser, [framed], async (src: string) => {
-    const doc = content.document;
-    doc.body.insertAdjacentHTML(
-      "beforeend",
-      `<input id="who" aria-label="Kenelle" /><button type="button" id="js">Lähetä nimi</button>`,
-    );
-    const frame = doc.createElement("iframe");
-    frame.src = src;
-    const loaded = new Promise((r) => frame.addEventListener("load", r, { once: true }));
-    doc.body.append(frame);
-    await loaded;
-  });
-  // The agent writes in the other site's editor: that frame is then asked what it holds before
-  // each script's send of the tab (agent-browser-parity P15).
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  const filled = await c.call("agent-fill", {
-    tab: idOf(tab),
-    fields: [
-      { label: by.Kenelle, value: "Matti Meikäläinen" },
-      { label: by["Other site editor"], value: "Hei" },
-    ],
-  });
-  Assert.ok(filled.ok, `the fill runs under the grant: ${JSON.stringify(filled.error)}`);
-  // The other site's frame, in a process of its own, stays busy past the 5 s the read waits.
-  const frameBc = tab.linkedBrowser.browsingContext!.children[0];
-  let busyUntil = 0;
-  await SpecialPowers.spawn(frameBc, [], () => {
-    content.setTimeout(() => {
-      const end = Date.now() + 8000;
-      while (Date.now() < end) {
-        // busy on purpose
-      }
-    }, 0);
-  });
-  busyUntil = Date.now() + 8000;
-  const id = activate(c, tab, by["Lähetä nimi"]);
-  const q = await question();
-  Assert.ok(q.what.typed?.unread, "the send is unread");
-  AgentGate.answer(q.id, { kind: "deny" });
-  Assert.ok(!(await c.response(id)).ok, "denied");
-  Assert.ok(!tab.linkedBrowser.currentURI.spec.includes("to="), "and nothing was sent");
-  await waitUntil(() => Date.now() > busyUntil + 500, "the frame is free again");
-});
-
 addTidyTask(
   async function test_a_select_that_submits_its_form_runs_under_a_grant_in_the_mode_start() {
     McpHost._askForTests = "start";

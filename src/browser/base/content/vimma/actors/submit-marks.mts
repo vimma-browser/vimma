@@ -218,14 +218,14 @@ function ownHost(host: string): boolean {
  * step's page's site, and goes to a public site or to the page's own.
  */
 function opensTo(info: nsILoadInfo, to: nsIURI | null, site: string): boolean {
-  let from = "";
+  let from: string;
   try {
     from = siteOf(String(info.triggeringPrincipal?.asciiHost ?? ""));
   } catch {
     return false;
   }
   if (!from || from !== site) return false;
-  let host = "";
+  let host: string;
   try {
     host = String(to?.asciiHost ?? "");
   } catch {
@@ -244,7 +244,7 @@ function opensTo(info: nsILoadInfo, to: nsIURI | null, site: string): boolean {
 export function openMark(top: CanonicalBrowsingContext, doc: number): boolean {
   const mark = submitMarks.get(top.browserId);
   if (!mark || mark.doc !== doc) return false;
-  let host = "";
+  let host: string;
   try {
     host = String(top.currentWindowGlobal?.documentPrincipal?.asciiHost ?? "");
   } catch {

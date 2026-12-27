@@ -6312,8 +6312,9 @@ send a form that holds a password, card number, one-time code or file you entere
 in both modes:
 
 - **Your own hosts**: the first address, form or redirect to `localhost`, an address of
-  numbers, a name such as `printer.local` or `router.lan`, or a name under no public domain
-  asks once, naming the host, so a yes by habit never lets an agent reach a device on your own
+  numbers, a name such as `printer.local` or `router.lan`, a name under no public domain, or a
+  name whose page answers from your own machine or network (a router's `fritz.box`) asks once,
+  naming the host, so a yes by habit never lets an agent reach a device on your own
   network; a redirect there is stopped. List such a host in
   [`config.toml`](#sites-every-task-starts-with) if you want it there.
 - **A button beside a password you typed**: a button whose script could send the form's

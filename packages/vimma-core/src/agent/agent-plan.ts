@@ -78,6 +78,59 @@ export function isLocalName(host: string): boolean {
   return LOCAL_SUFFIXES.some((s) => h === s || h.endsWith(`.${s}`));
 }
 
+/** An IPv4 address as its four numbers, or null. */
+function ipv4(addr: string): number[] | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(addr);
+  if (!m) return null;
+  const n = m.slice(1).map(Number);
+  return n.every((x) => x <= 255) ? n : null;
+}
+
+/** Whether an IPv4 address is of the user's machine or network (RFC 1918, 6598, 3927, 1122). */
+function privateV4([a, b]: number[]): boolean {
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b! >= 64 && b! <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b! >= 16 && b! <= 31) ||
+    (a === 192 && b === 168)
+  );
+}
+
+/**
+ * Whether `addr`, the address a response came from (`nsIHttpChannelInternal.remoteAddress`), is
+ * of the user's own machine or network (docs/specs/agent-one-question.md behaviour 12; security.md
+ * M117): loopback, private, shared, link-local or unspecified IPv4, and loopback, unspecified,
+ * unique local, link-local or IPv4-mapped such IPv6. A name with a public suffix can resolve to
+ * one (a router's own name, a wildcard DNS name, a rebinding), so the name alone cannot tell.
+ */
+export function isPrivateAddress(addr: string): boolean {
+  const a = addr
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/%.*$/, "");
+  const v4 = ipv4(a);
+  if (v4) return privateV4(v4);
+  if (!a.includes(":") || !/^[0-9a-f:.]+$/.test(a)) return false;
+  const mapped = /^::ffff:(.+)$/.exec(a)?.[1];
+  if (mapped) {
+    const dotted = ipv4(mapped);
+    if (dotted) return privateV4(dotted);
+    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(mapped);
+    if (!hex) return false;
+    const hi = parseInt(hex[1]!, 16);
+    const lo = parseInt(hex[2]!, 16);
+    return privateV4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
+  }
+  if (a === "::" || a === "::1") return true;
+  const first = parseInt(a.split(":")[0] || "0", 16);
+  // fc00::/7 unique local, fe80::/10 link-local.
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
+}
+
 /**
  * An entry of a plan's `sites`: a host name as `[mcp] sites` takes one (configSiteHost), in its
  * ASCII form, or why it is not one, in behaviour 2's form. A local name (no dot, or under a local
