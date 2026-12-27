@@ -147,7 +147,7 @@ the rule question 2 recommends.
 3. **The ways out are checked on the finished keymap.** After every step, each row of behaviour
    4 must have an entry in its mode, so that the rule holds however the key was lost: a list, the
    switch, an override of the sequence or an empty `[keys]` list. Under the switch the default
-   entry is kept rather than reported, because the user asked for "all" and cannot be expected to
+   entry is kept rather than reported, because the file says "all" and its author cannot be expected to
    know the exceptions; removed one at a time it is an error, because the line names the key and
    is a mistake unless another key exists.
 4. **Removing a way out one at a time is an error, not a warning.** A config that loads must
