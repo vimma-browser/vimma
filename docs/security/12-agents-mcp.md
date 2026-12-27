@@ -4826,12 +4826,23 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   desktop notification `claude-code stopped at a form to send; the tab waits for you`, with no
   site; the `:mcp log` row is `refused (a form only you can send, handed to you)`, and the
   agent's grant stays as it was. The lock, the mark, the count and `ctrl+b shift+a` are M112's.
-  Not covered: a form whose fields Vimma could not read (an entry no HTML field accounts for, a
-  page that handles `formdata`, fields the page did not say in time) is not judged to hold a
-  secret, because a refusal on every such form would stop tasks and the agent could not have
-  typed a secret into it; it asks as M28 says. A script of the page that sends a password field's
-  value by itself, with no form submission, is a typed send (M97) only where the agent typed, and
-  a page's own sign-in widget that is no form is not recognised.
+  Every field the form sends is judged, those past the 64 the question lists included (`holds`).
+  A click on a button that sends no form, and `Enter` or Space on an element that does not
+  submit, whose form (its form owner, else the form it is in) holds such a value, **must** ask
+  every time, also under a grant, as a send of typed text does (M97), the question naming each
+  such field by its name and `•••`, never its value, and offering no `a`, because a page's script
+  may send them, as a sign-in that posts its fields itself does; it is asked rather than refused
+  because a button such as a password field's "show" toggle sends nothing.
+  [`test_a_password_after_many_fields_is_handed_over`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_script_button_beside_a_typed_password_asks_every_time`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`a filled secret past the listed fields is a secret send`](../../packages/vimma-core/test/agent-checkpoint.test.ts).
+  Not covered: an entry of a form that no HTML field accounts for (a form-associated custom
+  element's, or one a page's `formdata` handler adds) is not judged to hold a secret, though the
+  form's own HTML fields still are, because Vimma does not read such entries and the agent could
+  not have typed a secret into them; such a form asks as M28 says. When the page does not say
+  in time what the form sends, nothing is refused before the question, and the child's check
+  just before the press skips the step after a yes. A page's sign-in widget whose fields are in
+  no form is not recognised.
   [`a form holding a non-empty password, card, one-time-code or file field is a secret send`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`an empty password field is not`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a form whose fields Vimma could not read is not a secret send`](../../packages/vimma-core/test/agent-checkpoint.test.ts),

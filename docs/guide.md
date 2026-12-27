@@ -6356,6 +6356,9 @@ or without a grant, and the tab is handed to you the same way
 value, so it is yours, typed by you or filled by your password manager, and a sign-up that sets a
 password is finished by you. The same form with those fields empty asks as below. A password
 you type while the form's question waits is not sent by your yes either: the click is skipped.
+A button in that form that sends no form itself, such as a sign-in whose script posts the
+fields, asks every time instead, naming the password as `password •••`, since a page's script
+may send it.
 
 - **Which forms ask.** Under a grant, a click that sends a form asks when the form sends free
   text (a message, a search typed into a text field), a person's details (a name, an email

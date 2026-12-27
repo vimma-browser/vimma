@@ -779,3 +779,70 @@ addTidyTask(async function test_a_password_entered_after_the_question_is_not_sen
   Assert.ok(!r.ok, `the click does not run: ${JSON.stringify(r.error)}`);
   Assert.deepEqual(await clicked(tab), [], "nothing was sent");
 });
+
+// Review of M116: a password past the 64 fields a form's list shows is still seen.
+addTidyTask(async function test_a_password_after_many_fields_is_handed_over() {
+  await mcp(true);
+  const tab = await openAgentTab(SECRET_FORM);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const d = content.document;
+    const form = d.getElementById("signin") as HTMLFormElement;
+    for (let i = 0; i < 70; i++) {
+      const input = d.createElement("input");
+      input.type = "text";
+      input.name = `extra${i}`;
+      input.value = "x";
+      input.setAttribute("aria-label", `Extra ${i}`);
+      input.style.cssText = "width:4px;height:4px";
+      form.prepend(input);
+    }
+  });
+  await enter(tab, { pw: "hunter2-late-in-the-form" });
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const label = by["Log in"];
+  const r = await c.call("agent-activate", { tab: idOf(tab), label });
+  Assert.equal(
+    r.error?.message,
+    secretRefusal({ label, site: "example.com", kind: "secret" }),
+    "the click is refused, though the password is past the fields the list holds",
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.deepEqual(await clicked(tab), [], "nothing was sent");
+});
+
+// Review of M116: a button that sends no form, in a form holding the user's password, is how a
+// page's script signs in; under a grant it asks every time, showing the password by name only,
+// and offers no `a`.
+addTidyTask(async function test_a_script_button_beside_a_typed_password_asks_every_time() {
+  await mcp(true);
+  const tab = await openAgentTab(SECRET_FORM);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const d = content.document;
+    const button = d.createElement("button");
+    button.type = "button";
+    button.textContent = "Sign in";
+    button.addEventListener("click", () => {
+      const li = d.createElement("li");
+      li.textContent = "script";
+      d.getElementById("log")?.append(li);
+    });
+    d.getElementById("signin")?.append(button);
+  });
+  await enter(tab, { pw: "hunter2-typed" });
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  Assert.ok(AgentGate.grants().length, "a grant is in force");
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Sign in"] });
+  const q = await question();
+  Assert.deepEqual(
+    q.what.typed?.fields,
+    [{ name: "password", secret: true, filled: true }],
+    "the question names the password, never its value",
+  );
+  Assert.ok(!q.what.here, "and offers no a always here");
+  Assert.ok(!JSON.stringify(q.what).includes("hunter2"), "the value is read nowhere");
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.ok(!(await c.response(id)).ok, "denied");
+  Assert.deepEqual(await clicked(tab), [], "and not clicked");
+});

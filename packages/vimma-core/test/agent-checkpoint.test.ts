@@ -14,6 +14,7 @@ import {
   isStatedTotal,
   pageText,
   secretSend,
+  withOtherFrames,
   parsePayInfo,
   parseSentFields,
   statedTotal,
@@ -367,6 +368,27 @@ describe("a secret send (agent-one-question behaviour 6)", () => {
           { name: "email", value: "a@example.com", identity: true },
           { name: "password", secret: true, filled: true },
         ]),
+      ),
+    ).toBe("secret");
+  });
+
+  // Review of M116: a field past the 64 the child lists is still judged, as `holds`.
+  test("a filled secret past the listed fields is a secret send", () => {
+    const many = Array.from({ length: 64 }, (_, i) => ({ name: `f${i}`, value: "x" }));
+    expect(secretSend(sent(many, { more: 1, holds: "secret" }))).toBe("secret");
+    expect(secretSend(sent(many, { more: 1, holds: "file" }))).toBe("file");
+    expect(secretSend(sent([{ name: "cv", file: true, filled: true }], { holds: "secret" }))).toBe(
+      "secret",
+    );
+    const raw = { fields: many, hidden: 0, more: 1, holds: "secret" };
+    expect(parseSentFields(raw)).toEqual(raw);
+    for (const holds of ["password", true, 1, ""]) {
+      expect(parseSentFields({ fields: [], hidden: 0, more: 0, holds })).toBe(null);
+    }
+    // What the other frames hold counts too.
+    expect(
+      secretSend(
+        withOtherFrames(sent([]), [sent([], { holds: "file" }), sent([], { holds: "secret" })]),
       ),
     ).toBe("secret");
   });

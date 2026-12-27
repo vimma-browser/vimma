@@ -1764,7 +1764,13 @@ export function sentFieldsOf(
   by: "click" | "form",
   skip: Set<Element>,
   editors: Element[] = [],
-): { fields: SentEntry[]; hidden: number; more: number; unread?: true } | null {
+): {
+  fields: SentEntry[];
+  hidden: number;
+  more: number;
+  unread?: true;
+  holds?: "secret" | "file";
+} | null {
   if (!el?.isConnected) return null;
   const form = by === "form" ? formOf(el) : submitOf(el)?.form;
   const submit = form ? (by === "form" ? defaultSubmitOf(form) : submitOf(el)) : null;
@@ -1773,6 +1779,7 @@ export function sentFieldsOf(
   let hidden = 0;
   let more = 0;
   const identity = identityFields(form);
+  let holds: "secret" | "file" | undefined;
   /**
    * One field sent; `f.value` is the whole value, cut here.
    * @param c  the field, for its marks
@@ -1810,12 +1817,17 @@ export function sentFieldsOf(
     } else if (box && !input?.checked) {
       // an unchecked box sends nothing
     } else if (secretOf(c)) {
-      // agent-one-question behaviour 6: whether it holds a value, never the value.
-      add({ name, secret: true, ...(holdsValue(c) ? { filled: true as const } : {}) });
+      // agent-one-question behaviour 6: whether it holds a value, never the value; judged for
+      // every field, past the cap of the list too (`holds`).
+      const filled = holdsValue(c);
+      if (filled) holds = "secret";
+      add({ name, secret: true, ...(filled ? { filled: true as const } : {}) });
     } else if (box) {
       add({ name, value: c.value }, c);
     } else if (c.type === "file") {
-      add({ name, file: true, ...(input?.files?.length ? { filled: true as const } : {}) });
+      const filled = !!input?.files?.length;
+      if (filled) holds ??= "file";
+      add({ name, file: true, ...(filled ? { filled: true as const } : {}) });
     } else if (isHTML(c, "select")) {
       for (const o of c.selectedOptions) add({ name, value: o.value }, c);
     } else {
@@ -1846,6 +1858,7 @@ export function sentFieldsOf(
     hidden,
     more,
     ...(unlisted.unread ? { unread: true as const } : {}),
+    ...(holds ? { holds } : {}),
   };
 }
 
@@ -1942,6 +1955,55 @@ export function typedEntriesOf(
     fields.push(out);
   }
   return { fields, hidden: 0, more };
+}
+
+/**
+ * The password, card, one-time-code and file fields of `el`'s form (its form owner, else the form
+ * it is in) that hold a value or a file, by name only, marked as a submission marks them
+ * (docs/specs/agent-one-question.md behaviour 6; security.md M116): a button that sends no form
+ * may still be a page's script sending them, as a sign-in widget does, so a click on it asks
+ * every time, as a send of typed text does (agent-typed-sends Y1).
+ */
+export function heldSecretsOf(el: Element | null | undefined): SentEntry[] {
+  if (!el?.isConnected) return [];
+  let form: HTMLFormElement | null = null;
+  try {
+    form = formOf(el);
+  } catch {
+    // an owner the child cannot follow: the form it is in, below
+  }
+  form ??= el.closest("form");
+  if (!form) return [];
+  const out: SentEntry[] = [];
+  for (const listed of form.elements) {
+    const c = listedControl(listed);
+    if (!c || c.matches(":disabled") || out.length >= SENT_MAX) continue;
+    if (!isHTML(c, "input") && !isHTML(c, "select") && !isHTML(c, "textarea")) continue;
+    const name = cap(c.name || c.id || c.localName, TEXT);
+    if (secretOf(c) && holdsValue(c)) out.push({ name, secret: true, filled: true });
+    else if (isHTML(c, "input") && c.type === "file" && c.files?.length) {
+      out.push({ name, file: true, filled: true });
+    }
+  }
+  return out;
+}
+
+/**
+ * What a click on `el` that sends no form may send (agent-typed-sends Y1): the secrets its form
+ * holds (heldSecretsOf), then what the agent typed, within the cap of the list.
+ */
+export function typedWithSecrets(
+  el: Element | null | undefined,
+  typed: { fields: SentEntry[]; hidden: 0; more: number },
+): { fields: SentEntry[]; hidden: 0; more: number } {
+  const held = heldSecretsOf(el);
+  if (!held.length) return typed;
+  const all = [...held, ...typed.fields];
+  return {
+    fields: all.slice(0, SENT_MAX),
+    hidden: 0,
+    more: typed.more + Math.max(0, all.length - SENT_MAX),
+  };
 }
 
 /**

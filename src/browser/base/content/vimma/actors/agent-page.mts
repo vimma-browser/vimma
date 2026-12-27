@@ -44,6 +44,7 @@ import {
   passwordFieldShown,
   typedEditorsOf,
   typedEntriesOf,
+  typedWithSecrets,
   typedValueOf,
   defaultSubmitOf,
   enterSubmitOf,
@@ -537,7 +538,12 @@ export class AgentPage {
       case "typed":
         // docs/specs/agent-typed-sends.md Y1: what the agent's fills left in this document, and
         // their generation, which the click the question allows names (Y4).
-        return { ...typedEntriesOf([...this.#typed], this.#typedSent), gen: this.#typedGen };
+        // agent-one-question behaviour 6: and the secrets its own form holds, which the page's
+        // script may send with it.
+        return {
+          ...typedWithSecrets(el, typedEntriesOf([...this.#typed], this.#typedSent)),
+          gen: this.#typedGen,
+        };
       case "sent": {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
         const skip: Set<Element> = new Set();

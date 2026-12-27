@@ -290,9 +290,17 @@ export type SentField = {
 /**
  * `hidden`: hidden fields sent but not listed; `more`: fields past the cap; `unread`: the page's
  * script may add to what is sent as the form's entries are built (a `formdata` listener), or the
- * child could not build them, so what it sends is not known whole (K3).
+ * child could not build them, so what it sends is not known whole (K3); `holds`: of every field
+ * the form sends, listed or past the cap, one holds a secret's value (`secret`) or a file (`file`)
+ * (docs/specs/agent-one-question.md behaviour 6).
  */
-export type SentFields = { fields: SentField[]; hidden: number; more: number; unread?: true };
+export type SentFields = {
+  fields: SentField[];
+  hidden: number;
+  more: number;
+  unread?: true;
+  holds?: "secret" | "file";
+};
 
 const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
@@ -306,6 +314,7 @@ export function parseSentFields(raw: unknown): SentFields | null {
   if (!Array.isArray(v.fields) || v.fields.length > CHECKPOINT_CAPS.fields) return null;
   if (!isCount(v.hidden) || !isCount(v.more)) return null;
   if (v.unread !== undefined && v.unread !== true) return null;
+  if (v.holds !== undefined && v.holds !== "secret" && v.holds !== "file") return null;
   const fields: SentField[] = [];
   for (const f of v.fields) {
     if (!isRecord(f)) return null;
@@ -341,6 +350,7 @@ export function parseSentFields(raw: unknown): SentFields | null {
     hidden: v.hidden,
     more: v.more,
     ...(v.unread ? { unread: true } : {}),
+    ...(v.holds ? { holds: v.holds } : {}),
   };
 }
 
@@ -354,8 +364,8 @@ export function parseSentFields(raw: unknown): SentFields | null {
  */
 export function secretSend(sent: SentFields | null): "secret" | "file" | null {
   const filled = sent?.fields.filter((f) => f.filled && !f.opaque) ?? [];
-  if (filled.some((f) => f.secret)) return "secret";
-  return filled.some((f) => f.file) ? "file" : null;
+  if (sent?.holds === "secret" || filled.some((f) => f.secret)) return "secret";
+  return sent?.holds === "file" || filled.some((f) => f.file) ? "file" : null;
 }
 
 /**
@@ -385,7 +395,15 @@ export function withOtherFrames(
       else more++;
     }
   }
-  return { fields, hidden: own.hidden, more, ...(unread ? { unread: true as const } : {}) };
+  const holds = [own, ...others].map((f) => f?.holds);
+  const held = holds.includes("secret") ? "secret" : holds.includes("file") ? "file" : null;
+  return {
+    fields,
+    hidden: own.hidden,
+    more,
+    ...(unread ? { unread: true as const } : {}),
+    ...(held ? { holds: held } : {}),
+  };
 }
 
 /**
