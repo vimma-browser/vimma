@@ -3175,7 +3175,14 @@ it.
 
 Up to `[agent] max_running` (3) tasks run at once, one per conversation. A task stops at
 `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
-`price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
+`price_in` and `price_out` set, `max_cost`, and the transcript names the limit. A provider that
+caches the prompt reads it again on each model call at a tenth of the input price, so a cache read
+counts a tenth of a token toward `max_tokens` and costs a tenth of `price_in`; new input, cache
+writes and output count in full. This applies where the provider reports its cache reads: the
+Messages API (`kind = "anthropic"`) and the agent CLIs do; an OpenAI-compatible server's input
+counts in full. A long task of many short calls therefore runs on where it would otherwise stop,
+while one that keeps sending new text still stops. The status bar and the transcript show every
+token, so their count can pass `max_tokens` without the task stopping.
 
 - **Seeing how each is doing.** The conversation list (`c`) shows each conversation's title,
   provider, model and when you last used it. A running one has a `●` before its title, and its
@@ -3749,8 +3756,9 @@ refusal, unless the CLI's settings allow that tool.
   allow them only as you would in a terminal.
 
 **Budgets and cost.** `[agent] max_steps` counts the steps that reach the browser and
-`max_tokens` the tokens the CLI reports; `max_minutes` stops a task that runs too long, leaving
-out the time a checkpoint waits for your answer. The cost
+`max_tokens` the tokens the CLI reports, its cache reads a tenth as for a hosted provider (Claude
+Code reads its cached prompt again on every model call); `max_minutes` stops a task that runs too
+long, leaving out the time a checkpoint waits for your answer. The cost
 runs on your own login or plan. A cost the CLI reports is its own estimate, at list prices even on
 a plan, so it is not a bill: the status bar shows it while the task runs (`≈ $0.41 (claude-code)`),
 and the task's last line keeps it once the task ends (`done · ≈ $0.41 (claude-code estimate)`).

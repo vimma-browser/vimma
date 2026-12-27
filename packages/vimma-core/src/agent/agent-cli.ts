@@ -1176,7 +1176,8 @@ export function besideBinary(
  * refused that step; `allow`, where the CLI says what refused it, the settings line that would
  * allow it, or null when there is none to name (#1728); `file`, the file whose kind decides
  * whether `allow` stands (claudeRuleFile). `usage`: one model call's tokens, as soon as it is
- * made, so `max_tokens` can stop a turn before it ends (M59). `rest`: what the turn's `usage`
+ * made, so `max_tokens` can stop a turn before it ends (M59); `cacheRead` is the part of its
+ * input read from the prompt cache, which the budget counts a tenth of. `rest`: what the turn's `usage`
  * (its total) adds to the calls already reported. `queued`: turns the CLI still has to run for
  * lines written during this one. `fail` ends the run. `tools` is null for a CLI that does not
  * report its own (C7).
@@ -1191,7 +1192,7 @@ export type CliEvent =
       allow?: string | null;
       file?: { path: string; create: boolean };
     }
-  | { type: "usage"; input: number; output: number }
+  | ({ type: "usage" } & Tokens)
   | {
       type: "result";
       ok: boolean;
@@ -1202,7 +1203,7 @@ export type CliEvent =
       queued: number;
     }
   | { type: "fail"; error: string };
-type Tokens = { input: number; output: number };
+type Tokens = { input: number; output: number; cacheRead: number };
 
 const CLAUDE = CLIS["claude-code"]!;
 
@@ -1236,6 +1237,11 @@ const inputTokens = (u: Record<string, unknown> | undefined) => {
     .filter((n) => n !== null);
   return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
 };
+/** The part of a usage block's input read from the prompt cache. */
+const cacheReadTokens = (u: Record<string, unknown> | undefined) =>
+  count(u?.cache_read_input_tokens) ?? 0;
+/** Cached input that a CLI counts as part of its input, never more than that input (M41). */
+const cachedPart = (input: number, cached: unknown) => Math.min(input, count(cached) ?? 0);
 
 /**
  * A CLI's stdout read as JSON lines (C8): `push` takes it as it comes, `end` once it closed. A
@@ -1336,7 +1342,7 @@ export class ClaudeStream extends JsonLines {
     super(CLAUDE);
     this.version = null;
     this.calls = new Set();
-    this.turn = { input: 0, output: 0 };
+    this.turn = { input: 0, output: 0, cacheRead: 0 };
     this.uses = new Map();
   }
 
@@ -1414,9 +1420,11 @@ export class ClaudeStream extends JsonLines {
       this.calls.add(id);
       const input = inputTokens(usage) ?? 0;
       const output = count(usage.output_tokens) ?? 0;
+      const cacheRead = cacheReadTokens(usage);
       this.turn.input += input;
       this.turn.output += output;
-      out.push({ type: "usage", input, output });
+      this.turn.cacheRead += cacheRead;
+      out.push({ type: "usage", input, output, cacheRead });
     }
     for (const block of m.message.content) {
       if (!isObject(block)) continue;
@@ -1446,23 +1454,25 @@ export class ClaudeStream extends JsonLines {
     }
     const input = inputTokens(usage);
     const output = count(usage?.output_tokens);
+    const cacheRead = cacheReadTokens(usage);
     const error = m.is_error
       ? plain(typeof m.result === "string" && m.result ? m.result : (m.subtype ?? "error"))
       : null;
     const seen = this.turn;
-    this.turn = { input: 0, output: 0 };
+    this.turn = { input: 0, output: 0, cacheRead: 0 };
     const none = input === null && output === null;
     return [
       {
         type: "result",
         ok: !m.is_error,
         error,
-        usage: none ? null : { input: input ?? 0, output: output ?? 0 },
+        usage: none ? null : { input: input ?? 0, output: output ?? 0, cacheRead },
         rest: none
           ? null
           : {
               input: Math.max(0, (input ?? 0) - seen.input),
               output: Math.max(0, (output ?? 0) - seen.output),
+              cacheRead: Math.max(0, cacheRead - seen.cacheRead),
             },
         cost: count(m.total_cost_usd),
         queued: count(m.queued_turn_count) ?? 0,
@@ -1474,10 +1484,14 @@ export class ClaudeStream extends JsonLines {
 const CODEX = CLIS.codex!;
 
 /** A Codex usage block's tokens: its input counts the cached part already. */
-const codexUsage = (u: Record<string, unknown>) => ({
-  input: count(u.input_tokens) ?? 0,
-  output: count(u.output_tokens) ?? 0,
-});
+const codexUsage = (u: Record<string, unknown>) => {
+  const input = count(u.input_tokens) ?? 0;
+  return {
+    input,
+    output: count(u.output_tokens) ?? 0,
+    cacheRead: cachedPart(input, u.cached_input_tokens),
+  };
+};
 
 /**
  * Codex's `exec --json` output read as the transcript's entries (C8). Its run is one turn:
@@ -1744,8 +1758,15 @@ export class GeminiStream extends JsonLines {
     this.resulted = true;
     const input = count(stats?.input_tokens);
     const output = count(stats?.output_tokens);
+    // Its input counts the cached part already (`input` is the rest).
     const usage =
-      input === null && output === null ? null : { input: input ?? 0, output: output ?? 0 };
+      input === null && output === null
+        ? null
+        : {
+            input: input ?? 0,
+            output: output ?? 0,
+            cacheRead: cachedPart(input ?? 0, stats?.cached),
+          };
     if (m.status === "success") return this.ended(true, null, usage);
     const message = isObject(m.error) ? m.error.message : null;
     const error = plain(typeof message === "string" && message ? message : "the run failed");

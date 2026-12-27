@@ -278,6 +278,8 @@ deletes it.
   [`an input count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`an output count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`a usage count of %s adds nothing`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`cache reads of %s take nothing off the input`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`cache reads count no more than the input they are part of`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`a task ends after the same call is refused three times in a row`](../../packages/vimma-core/test/agent-loop.test.ts),
   [`max_running and keep_days parse within their bounds`](../../packages/vimma-core/test/config-agent.test.ts)
 
@@ -955,16 +957,19 @@ own process, not a process group.
   [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.ts)
 - M59. A CLI task's steps **must** be counted where they reach the gate, and the next one
   refused at `max_steps`, so a CLI cannot under-report them; `max_minutes` (default 30),
-  less the time its checkpoints wait for the user (M74), **must** stop it; tokens the CLI reports (cached input included, as for a hosted provider)
-  count toward `max_tokens` at each model call, so
+  less the time its checkpoints wait for the user (M74), **must** stop it; tokens the CLI
+  reports (cached input included, as for a hosted provider: cache reads a tenth, everything
+  else in full) count toward `max_tokens` at each model call, so
   that limit **must** stop a turn still running, not only end it. `max_cost` is not
   enforced for a CLI, whose reported cost is shown as its own estimate (`≈`), and the first task
   says so. A stream line over 1 MiB, or more than 64 MiB of output, **must** end the run.
   [`test_max_steps_counted_by_the_gate`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_max_minutes_stops_the_task`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_max_tokens_stops_a_turn_before_it_ends`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_cache_reads_count_a_tenth_toward_max_tokens`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`each model call's usage counts as it comes, once, and the result adds only the rest`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`cached input counts as input, as a hosted provider's does`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`a runaway that writes new input still stops at max_tokens`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`cached input counts as input, as a hosted provider's does, its reads apart`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_max_cost_set_is_reported_as_not_applying`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`a cli task stops at max_minutes`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`reported cost is shown and max_cost does not stop a cli task`](../../packages/vimma-core/test/agent-budget.test.ts),

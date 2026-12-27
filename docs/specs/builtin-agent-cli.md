@@ -800,7 +800,10 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     (C10, Behaviour 14-16). Steps are counted by the gate, so a CLI cannot under-report them.
     Tokens come only from the CLI's report, because the CLI talks to its provider and Vimma
     sees neither the requests nor the prices; where they are reported, `max_tokens` applies,
-    and cost is handled by C13. The `max_minutes` limit exists for CLIs only, because a CLI can spend minutes and money on its
+    and cost is handled by C13. (Since changed: the cache reads a CLI reports count a tenth
+    toward `max_tokens`, as a hosted provider's do (builtin-agent B10): Claude Code reads its
+    cached prompt of tens of thousands of tokens again on every model call.) The `max_minutes`
+    limit exists for CLIs only, because a CLI can spend minutes and money on its
     own tools or its own reasoning without a single step reaching the gate, and wall-clock time
     is the one measure Vimma has of that; 30 minutes is the bench's time limit
     ([agent-speed](agent-speed.md), Summary). (Since changed: the time a checkpoint waits for
