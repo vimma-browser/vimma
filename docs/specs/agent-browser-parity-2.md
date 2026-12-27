@@ -150,6 +150,16 @@ What an agent, and the user reading its questions, can observe once the deliveri
 16. `docs/guide.md`, under "Agent workspace", says in one place that an agent's tools work in a
     tab that is not the one shown, lists the tools this holds for, and says what was not checked.
 
+### A lost answer
+
+17. When `vimma-ctl mcp` gets no answer to a call that acts on a page (`vimma_activate`,
+    `vimma_fill`, `vimma_press`, `vimma_hover`, `vimma_keys`, or a `vimma_batch` step that is one
+    of them), because its own wait ended or the connection to Vimma closed after the request was
+    sent, the result **must** say that the step may have run: check before retrying. It names
+    the check, `vimma_elements` or `vimma_read_page` on that tab, and **must not** say that the
+    call was denied or tell the agent to try again. A call that was never sent keeps its wording,
+    which says that nothing ran.
+
 ## Research
 
 - **The measurement.** In December 2026 the agent tools of Vimma's `main` after
@@ -194,6 +204,18 @@ What an agent, and the user reading its questions, can observe once the deliveri
   `role="textbox"` as outside its sensitive-field test (M105).
 - **Hover-only elements are a precedent** for a kind that is listed only on request:
   `kinds` with `hover` ([hover](hover.md) decision 10).
+- **What a lost answer says today.** `vimma-ctl mcp` words a lost answer as "may have been
+  made: do not send any of them again before a read shows that they were not" for
+  `vimma_api_call` alone (`tools/vimma-ctl/src/mcp/render.rs`, `tool_result`, the
+  `Failure::NoAnswer` arm for `ToolCall::ApiCall` and `ToolCall::ApiBatch`). For every other
+  tool, `failure_text_of` in the same file says "Vimma did not answer within N s; treated as
+  denied." when `vimma-ctl`'s wait ends, and "the connection to Vimma closed before it answered
+  (…): try again if Vimma is still running" when the connection closes. Neither separates a
+  click that did not run from one that ran and whose answer was lost, and the second invites a
+  second click. Vimma's own agent calls the commands inside the browser's process
+  ([builtin-agent](builtin-agent.md)), with no socket to lose an answer on; the 5 s limit for a
+  page's process (`answered`, `ctl/agent-waits.mts`) is used by reads only
+  (`ctl/agent-page-commands.mts`). Checked at commit `3f122cdc`.
 - **Not checked.** Whether the agent tools work while Vimma's window is minimised or wholly
   covered by another window: the measurement ran Vimma under Xvfb with its window shown. No
   claim about Firefox's engine is made here; each delivery that depends on one (how a region
@@ -323,6 +345,24 @@ What an agent, and the user reading its questions, can observe once the deliveri
     defines. Rejected: a wait that only names the condition, because every caller would follow
     it with a read. Rejected: returning the changed element's new line, because it makes the
     wait a second, differently bounded list.
+20. **The wait delivery is built first.** Delivery 4 comes before the others (Delivery), because
+    it saves the most calls for the least work: every wait is followed by a read today, so
+    `read` and `elements` on the wait remove one call for each wait in every task, where widget
+    state and regions help only the tasks that meet a widget or a figure. The saving is largest
+    for a model that runs on the user's own machine, where each call is a model turn of tens of
+    seconds ([agent-speed](agent-speed.md), "Local models on this machine") and a guessed wait
+    text that never appears costs a whole timeout. It also changes other files than deliveries 1
+    to 3, so they need not wait for it.
+21. **A lost answer of an acting call says that it may have run.** Behaviour 17 replaces
+    "treated as denied" and "try again" for the tools that act, because an agent that is told a
+    click was denied sends it again, and a click that did run then runs twice: two items in a
+    basket, a toggle switched back. The API tools already say so for a write (Research); the
+    page tools get the same rule. The wording is `vimma-ctl`'s, since only it knows that a
+    request was sent and no answer came; the browser's refusals are unchanged. It is built with
+    delivery 4, which already changes `render.rs` and the wait's result texts. Rejected: sending
+    the call again from `vimma-ctl`, because it cannot know whether the first one ran. Rejected:
+    asking Vimma afterwards whether the step ran, because the answer was lost on the same
+    connection, and `:mcp log` is for the user, not a tool.
 
 ## Security and privacy
 
@@ -376,6 +416,9 @@ read under a grant.
 - **The guide note (behaviour 16).** No surface. It must not promise more than the tests show
   (decision 15), because a reader may rely on it when deciding what to leave an agent to do
   unwatched.
+- **A lost answer (behaviour 17).** No surface: the wording is `vimma-ctl`'s own, holds no page
+  text, and changes what an agent is told only when no answer came. It makes a repeated click
+  less likely, never more.
 
 Every delivery but the last touches what an agent reads from a page, so each gets rules in
 `docs/security/12-agents-mcp.md` (new rules, or a "Since changed" extension of M25, M31, M98 and
@@ -415,6 +458,10 @@ Written first and seen to fail, by layer.
   `activate_refuses_a_region` (behaviours 12 to 15).
 - e2e (`tests/e2e`): one scenario that works the list box fixture through `vimma-ctl mcp` with
   the real gate, from the first list to the selected option, and counts its calls.
+- `tools/vimma-ctl` (`cargo test`), behaviour 17:
+  `a_lost_answer_of_an_acting_call_says_it_may_have_run` (each of the five tools, for a wait
+  that ended and for a closed connection), `a_lost_answer_of_a_read_keeps_its_wording`,
+  `a_call_never_sent_says_nothing_ran` and `a_batch_names_the_step_whose_answer_was_lost`.
 - Behaviour 16: each claim of the guide's paragraph names a test above or an existing one that
   runs the tool in a tab that is not selected; where none exists, the delivery adds it.
 
@@ -434,19 +481,20 @@ Written first and seen to fail, by layer.
 
 Small pull requests, each mergeable and tested alone. "Security-sensitive" says whether the
 delivery changes what an agent reads and so needs rules in `docs/security/` and a review by a
-fresh session. Deliveries 1 and 2 change the same files and run one after the other; the others
-can be built in any order.
+fresh session. Delivery 4 is built first (decision 20); the numbers are kept, since decisions
+and behaviours cite them. Deliveries 1 and 2 change the same files and run one after the other;
+the others can be built in any order after delivery 4.
 
-| #   | Delivery                                                                                         | Gain                                                        | Effort | Security-sensitive           |
-| --- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ------ | ---------------------------- |
-| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                          | A key-only widget keeps its label                           | Medium | Yes: more of the page listed |
-| 2   | State fields and kinds (behaviours 3 to 5)                                                       | A widget's result is read from one list                     | Medium | Yes: more read from a page   |
-| 3   | Image names and `image` (behaviours 6 and 7)                                                     | Image-only links and buttons found by query                 | Small  | Yes: names the checks read   |
-| 4   | `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11) | No guessing the next text, and no call to read after a wait | Medium | Yes: a read                  |
-| 5   | Regions and their images (behaviours 12 to 15)                                                   | An image of a figure or a table                             | Medium | Yes: a new way to an image   |
-| 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                   | A reader knows the tab need not be shown                    | Small  | No                           |
+| #   | Delivery                                                                                                                                                    | Gain                                                                                         | Effort | Security-sensitive           |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ | ---------------------------- |
+| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                                                                                     | A key-only widget keeps its label                                                            | Medium | Yes: more of the page listed |
+| 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                  | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
+| 3   | Image names and `image` (behaviours 6 and 7)                                                                                                                | Image-only links and buttons found by query                                                  | Small  | Yes: names the checks read   |
+| 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
+| 5   | Regions and their images (behaviours 12 to 15)                                                                                                              | An image of a figure or a table                                                              | Medium | Yes: a new way to an image   |
+| 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                              | A reader knows the tab need not be shown                                                     | Small  | No                           |
 
-The last delivery sets this spec to `implemented`.
+The last delivery to merge sets this spec to `implemented`.
 
 ## Open questions
 
