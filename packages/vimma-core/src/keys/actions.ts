@@ -106,6 +106,9 @@ group("Panes", [
   ["swap_pane_up", "pane.swap_up", "Swap with pane above"],
   ["swap_pane_right", "pane.swap_right", "Swap with pane to the right"],
   ["zoom", "pane.zoom", "Zoom pane"],
+  // docs/specs/zoom-next-pane.md design decision 1.
+  ["zoom_next", "pane.zoom_next", "Zoom the next pane, keeping the zoom"],
+  ["zoom_previous", "pane.zoom_previous", "Zoom the previous pane, keeping the zoom"],
   // Issue #2460: named after tmux's break-pane, since the tab stays open. The old name, close_pane,
   // still works in a config and on the command line.
   [

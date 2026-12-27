@@ -117,6 +117,14 @@ describe("the whitelist (D9)", () => {
     }
   });
 
+  // docs/specs/zoom-next-pane.md, Security and privacy.
+  test("pane.zoom_next and pane.zoom_previous are actions, and not agent key actions", () => {
+    for (const id of ["pane.zoom_next", "pane.zoom_previous"]) {
+      expect(ACTIONS.some((a) => a.id === id)).toBe(true);
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+    }
+  });
+
   // docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91.
   test("login.fill, addons.commands and addons.run are not agent actions", () => {
     for (const id of ["login.fill", "addons.commands", "addons.run"]) {

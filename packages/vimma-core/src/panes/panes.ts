@@ -491,6 +491,21 @@ export function toggleZoom(s: Panes): Panes {
   return update(s, { zoom: s.zoom === null ? s.focus : null });
 }
 
+/**
+ * Moves a zoom `step` panes on in reading order, wrapping both ways; an unzoomed tree zooms its
+ * focused pane instead (docs/specs/zoom-next-pane.md design decisions 2, 3 and 12). Focus, zoom
+ * and MRU change in one state, so the zoomed pane stays the focused one and the host never sees
+ * an unzoomed state between two zoomed ones; landing on the zoomed pane changes nothing.
+ */
+export function cycleZoom(s: Panes, step: number): Panes {
+  if (s.zoom === null) return toggleZoom(s);
+  const order = leaves(s);
+  const at = order.findIndex((l) => l.pane === s.focus);
+  const n = order.length;
+  const target = order[(((at + step) % n) + n) % n]!.pane;
+  return target === s.focus ? s : update(focused(s, target), { zoom: target });
+}
+
 /** Indices of a split's other children, nearest to `i` first (the next one before the previous). */
 function nearestFirst(i: number, n: number): number[] {
   const out: number[] = [];

@@ -72,16 +72,18 @@ type PaneStatus = {
   hidden?: boolean;
   split?: number;
   splits?: number;
+  /** A pane of the split is zoomed (docs/specs/zoom-next-pane.md behaviour 11). */
+  zoomed?: boolean;
 };
 
 /**
  * The pane segment: `S2 pane 1/3` while a split shows in a workspace with several, `3 splits
  * hidden` on a lone tab with several (docs/specs/multiple-splits.md decision 14), else as with
- * one split.
+ * one split; `zoomed` at the end while a pane is zoomed (docs/specs/zoom-next-pane.md).
  */
-function paneText({ index, count, hidden, split, splits = 1 }: PaneStatus) {
+function paneText({ index, count, hidden, split, splits = 1, zoomed }: PaneStatus) {
   if (hidden) return splits > 1 ? `${splits} splits hidden` : `split ${count} hidden`;
-  const place = `pane ${index}/${count}`;
+  const place = `pane ${index}/${count}${zoomed ? " zoomed" : ""}`;
   return splits > 1 && split !== undefined ? `${splitLabel(split)} ${place}` : place;
 }
 

@@ -372,6 +372,16 @@ describe("status bar segments", () => {
     expect(seg.priority).toBeGreaterThan(title.priority);
   });
 
+  // docs/specs/zoom-next-pane.md behaviour 11, design decision 7.
+  test("the pane segment ends in zoomed while a pane is zoomed", () => {
+    const pane = (pane: StatusInput["pane"]) => statusSegments({ ...base, pane });
+    expect(texts(pane({ index: 2, count: 3, zoomed: true })).pane).toBe("pane 2/3 zoomed");
+    expect(texts(pane({ index: 2, count: 3, zoomed: true, split: 2, splits: 3 })).pane).toBe(
+      "S2 pane 2/3 zoomed",
+    );
+    expect(texts(pane({ index: 2, count: 3, zoomed: false })).pane).toBe("pane 2/3");
+  });
+
   test("config errors show file:line, and the count when there are more", () => {
     const one = [
       {

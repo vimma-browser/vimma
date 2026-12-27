@@ -1,6 +1,6 @@
 # Spec: zoom-next-pane
 
-Status: accepted · Area: core (`packages/vimma-core/src/panes/panes.ts`, `keys/actions.ts`,
+Status: implemented · Area: core (`packages/vimma-core/src/panes/panes.ts`, `keys/actions.ts`,
 `config/defaults.ts`, `ui/statusbar.ts`), host (`split/PaneView.mts`, `host/pane-ops.mts`,
 `host/runners.mts`) · Upstream patches: none · ADR: none
 
@@ -136,7 +136,10 @@ an attribute and a docshell flag that zoom sets today from one panel to another.
    becomes active, the old one's gains the attribute and becomes inactive. `pane-ops.mts` adds a
    runner that passes the count as the step and then calls `focusPage`, as `cyclePanes` does. No
    new mechanism pauses or resumes a page, so a stepped zoom cannot leave a pane in a state that
-   a plain zoom would not.
+   a plain zoom would not. `reconcile()` puts a zoomed tree's zoomed-away panes back to sleep
+   after it applies the plan, because the plan reads the docshells before the focused pane's
+   tab is selected, and selecting another member of a zoomed split wakes every member
+   (tabbrowser's `showSplitViewPanels`, in the same task).
 5. **Only one pane is ever active.** Stepping activates the pane that receives the zoom and
    deactivates the one that loses it; the other panes stay inactive. Rejected: waking every pane
    during the step so that the next one is already painted, because it costs the CPU and memory
@@ -222,7 +225,7 @@ Mochitest, `tests/browser/browser_vimma_pane_zoom_next.ts`, three panes:
 - `one_pane_and_a_hidden_split_do_nothing` (10).
 - `the_status_bar_says_zoomed` (11).
 
-e2e, `tests/e2e/scenarios/zoom-next-pane.json`: three fixture pages in a split, `ctrl+b shift+z`
+e2e, `tests/e2e/scenarios/issue-2651-zoom-next-pane.json`: three fixture pages in a split, `ctrl+b shift+z`
 four times with `state` assertions (`zoomed: true`, `focus` moving in reading order and
 wrapping), one screenshot of a stepped zoom with the status bar, then a restart that comes back
 zoomed on the same pane (12).

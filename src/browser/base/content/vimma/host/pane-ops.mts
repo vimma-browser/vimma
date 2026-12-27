@@ -243,6 +243,20 @@ export function zoomPane(win: BrowserWindow, action: Action) {
 }
 
 /**
+ * pane.zoom_next / pane.zoom_previous (docs/specs/zoom-next-pane.md): the zoom moves `count` panes
+ * on in reading order, wrapping, and the split stays zoomed; an unzoomed split zooms its focused
+ * pane. The page of the pane that receives the zoom gets keyboard focus, as with `cyclePanes`.
+ */
+export function cycleZoomPanes(win: BrowserWindow, action: Action) {
+  const view = shownPanes(win);
+  if (!view?.panes) return null;
+  const step = (action.id === "pane.zoom_previous" ? -1 : 1) * (action.count ?? 1);
+  const result = view.cycleZoom(step);
+  if (result.ok) focusPage(win);
+  return refusal(action, result);
+}
+
+/**
  * pane.close (the `break_pane` action: `prefix+!`, `prefix+x`, `:q`): closes the focused pane,
  * whose tab stays open; the last pane closes the tab, with tab.close's rules (a pinned tab selects
  * the first unpinned one, the window's last tab follows `lastTab`).

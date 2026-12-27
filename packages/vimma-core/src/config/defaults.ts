@@ -221,6 +221,8 @@ const keys = {
   swap_pane_up: ["prefix+shift+k"],
   swap_pane_right: ["prefix+shift+l"],
   zoom: ["prefix+z"],
+  // docs/specs/zoom-next-pane.md design decision 11: zoom_previous has no default key.
+  zoom_next: ["prefix+shift+z"],
   // tmux's break-pane key, and the x of its kill-pane: the tab stays open with both.
   break_pane: ["prefix+!", "prefix+x"],
   resize_mode: ["prefix+r"],

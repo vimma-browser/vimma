@@ -1,0 +1,261 @@
+{
+  "name": "issue-2651-zoom-next-pane",
+  "description": "docs/specs/zoom-next-pane.md: three fixture pages side by side (a | b | c; each page titles itself with its width, so state's titles check the geometry). From a, ctrl+b shift+z zooms a (a 1280), then moves the zoom to b and to c, the split staying zoomed with the focus moving in reading order; a screenshot shows the zoomed pane with the status bar's 'pane 3/3 zoomed'; the next press wraps to a. Zoomed on b, the session survives ctrl+q and a start on the same profile, zoomed on b; ctrl+b z then brings the layout back with b focused. Prefs: Vimma's own browser.startup.page (resume the session). The status bar shows the fixture server's fixed port (28471). config.toml: tests/e2e/fixtures/new-tab-pane.toml ([panes] new_tab = \"pane\"), so a page opened with vimma-ctl open fills the focused pane.",
+  "issue": 2651,
+  "timeoutSeconds": 120,
+  "prefs": {
+    "browser.startup.page": null,
+    "vimma.config.path": "checkout:tests/e2e/fixtures/new-tab-pane.toml"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:pane.html#a"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b v"
+    },
+    {
+      "open": "fixture:pane.html#b"
+    },
+    {
+      "keys": "ctrl+b v"
+    },
+    {
+      "open": "fixture:pane.html#c"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {
+            "title": "New Tab"
+          },
+          {
+            "title": "a 639"
+          },
+          {
+            "title": "b 318"
+          },
+          {
+            "title": "c 319",
+            "selected": true
+          },
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": false,
+          "root": {
+            "axis": "x",
+            "children": [
+              {
+                "index": 1
+              },
+              {
+                "index": 2
+              },
+              {
+                "index": 3
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b h"
+    },
+    {
+      "keys": "ctrl+b h"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true
+          },
+          {},
+          {},
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": false
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b shift+z"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280",
+            "selected": true
+          },
+          {},
+          {},
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": true
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b shift+z"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "b 1280",
+            "selected": true
+          },
+          {},
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": true
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b shift+z"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {},
+          {
+            "title": "c 1280",
+            "selected": true
+          },
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": true
+        }
+      }
+    },
+    {
+      "screenshot": "zoom-next-pane"
+    },
+    {
+      "keys": "ctrl+b shift+z"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280",
+            "selected": true
+          },
+          {},
+          {},
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": true
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b shift+z"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "b 1280",
+            "selected": true
+          },
+          {},
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": true
+        }
+      }
+    },
+    {
+      "restart": "quit"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "b 1280",
+            "selected": true
+          },
+          {},
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": true
+        },
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "keys": "ctrl+b z"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 639"
+          },
+          {
+            "title": "b 318",
+            "selected": true
+          },
+          {
+            "title": "c 319"
+          },
+          {},
+          {}
+        ],
+        "panes": {
+          "zoomed": false
+        }
+      }
+    }
+  ]
+}

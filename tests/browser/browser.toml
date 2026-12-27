@@ -207,6 +207,8 @@ skip-if = ["artifact"]
 
 ["browser_vimma_pane_focus.js"]
 
+["browser_vimma_pane_zoom_next.js"]
+
 ["browser_vimma_focus_urlbar.js"]
 support-files = [
   "file_vimma_plain.html",
