@@ -160,7 +160,9 @@ async function main() {
   meta.keepResults = keepResultsFor(provider, o.keepResults);
   const tools = agentTools({ vision: provider.vision ?? false });
   const limits = {
-    ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}),
+    // 100 unless --max-steps says otherwise, as every recorded run had (docs/agent-bench.md),
+    // so that runs stay comparable now that [agent] has no step limit by default (#2672).
+    maxSteps: o.maxSteps || 100,
     ...(o.maxTokens ? { maxTokens: o.maxTokens } : {}),
   };
   meta.limits = limits;

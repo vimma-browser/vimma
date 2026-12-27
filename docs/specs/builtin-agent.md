@@ -622,8 +622,9 @@ agent to a part of the profile, or publishes which steps always ask.
     user sets one, from 1 to 100,000, because a step count guards nothing the agent gate does
     not, `max_tokens`, `max_cost` and `max_minutes` already bound what a task spends, and a task
     in a site's editor, which takes several steps for each change, reached 100 steps before it
-    got far. Issue #2672.) Two more stops come from the same results: a task ends when the same call (the same
-    tool and arguments) has its arguments refused, is denied, or ends on Firefox's error page
+    got far; a reply that reports no input at all is estimated, so that `max_tokens` still
+    bounds a task on a server that counts none. Issue #2672.) Two more stops come from the same
+    results: a task ends when the same call (the same tool and arguments) has its arguments refused, is denied, or ends on Firefox's error page
     three times in a row (a page still loading or a rate clears by itself, so waiting and asking
     again is no repeat), because a model that repeats a refused call does not learn from the
     refusal (one sent the same refused call 18 times; a local model opened the same failing

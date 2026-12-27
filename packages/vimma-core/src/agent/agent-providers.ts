@@ -308,9 +308,10 @@ const count = (n: unknown) =>
     : null;
 
 /**
- * A reply's usage, or its estimate where the server gave none (B10): without a valid input count
- * both are estimated, and an output count that is there but not valid is estimated alone. A
- * missing output count is 0, and so is an optional `extra` count (cache reads) that is not valid.
+ * A reply's usage, or its estimate where the server gave none (B10): without a valid input count,
+ * or with input and cache counts that are all 0, both are estimated, and an output count that is
+ * there but not valid is estimated alone. A missing output count is 0, and so is an optional
+ * `extra` count (cache reads) that is not valid.
  * `reply`: what the output estimate counts.
  */
 function usageOf(
@@ -320,18 +321,22 @@ function usageOf(
   requestBody: string,
   reply: unknown,
 ): Usage {
-  const counted = count(input);
+  const reported = count(input);
+  // Valid counts can still sum past the largest number, to Infinity, which the budget drops:
+  // the largest number still reaches every limit.
+  const total =
+    reported === null
+      ? null
+      : Math.min(
+          extra.reduce((n: number, e) => n + (count(e) ?? 0), reported),
+          Number.MAX_VALUE,
+        );
+  // Every request has input, so none at all is no count: taken as one, it would leave a task
+  // with no step limit and no prices bounded by nothing (issue #2672, security.md M41).
+  const counted = total === 0 ? null : reported;
   const out = output === undefined || output === null ? 0 : count(output);
   return {
-    input:
-      counted === null
-        ? estimate(requestBody.length)
-        : // Valid counts can still sum past the largest number, to Infinity, which the budget
-          // drops: the largest number still reaches every limit.
-          Math.min(
-            extra.reduce((n: number, e) => n + (count(e) ?? 0), counted),
-            Number.MAX_VALUE,
-          ),
+    input: counted === null || total === null ? estimate(requestBody.length) : total,
     output: counted === null || out === null ? estimate(JSON.stringify(reply).length) : out,
     estimated: counted === null || out === null,
   };

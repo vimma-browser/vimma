@@ -269,14 +269,16 @@ deletes it.
   [`a provider error is cut and never contains the key`](../../packages/vimma-core/test/agent-providers.test.ts)
 - M41. At most `[agent] max_running` conversations (default 3) **must** run a task at once. A
   task **must** stop at its budget (`max_tokens`, `max_cost`, and `max_steps` when the user
-  sets it; it has no default, issue #2672), which nothing the
-  model writes raises (cache reads count a tenth, never more than the input reported with
-  them), and after the same call has its arguments refused or is denied three times in a row;
+  sets it; it has no default, issue #2672), which nothing the model writes raises (cache reads
+  count a tenth, never more than the input reported with them, and a reply that reports no
+  input at all is estimated, so that `max_tokens` bounds a task on a server that counts none),
+  and after the same call has its arguments refused or is denied three times in a row;
   `ctrl+b shift+a` with no question waiting **must** stop every running task.
   [`test_max_running`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_ctrl_b_shift_a_stops_every_task`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`a task stops at max_steps`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`with no max_steps the other limits still stop a task`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`an input count of 0, with no cache reads, is estimated`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`an input count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`an output count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`a usage count of %s adds nothing`](../../packages/vimma-core/test/agent-budget.test.ts),
