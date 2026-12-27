@@ -483,7 +483,7 @@ addTidyTask(async function test_a_typed_send_a_frame_did_not_report_asks_in_the_
   McpHost._askForTests = "start";
   await mcp(true);
   const tab = await openAgentTab(BASKET);
-  const framed = PAGE.replace("https://example.com", "https://example.org");
+  const framed = `${DIR.replace("https://example.com", "https://example.org")}file_vimma_agent_parity_editor_frame.html?other`;
   await SpecialPowers.spawn(tab.linkedBrowser, [framed], async (src: string) => {
     const doc = content.document;
     doc.body.insertAdjacentHTML(
@@ -496,21 +496,15 @@ addTidyTask(async function test_a_typed_send_a_frame_did_not_report_asks_in_the_
     doc.body.append(frame);
     await loaded;
   });
-  // A message box in the other site's frame, which the agent writes in: its frame is then asked
-  // what it holds before each script's send of the tab (agent-browser-parity P15).
-  await SpecialPowers.spawn(tab.linkedBrowser.browsingContext!.children[0], [], () => {
-    content.document.body.insertAdjacentHTML(
-      "beforeend",
-      `<div contenteditable="true" role="textbox" aria-label="Viesti kehyksessä"></div>`,
-    );
-  });
+  // The agent writes in the other site's editor: that frame is then asked what it holds before
+  // each script's send of the tab (agent-browser-parity P15).
   const c = await agentClient();
   const by = await grantedLabels(c, tab);
   const filled = await c.call("agent-fill", {
     tab: idOf(tab),
     fields: [
       { label: by.Kenelle, value: "Matti Meikäläinen" },
-      { label: by["Viesti kehyksessä"], value: "Hei" },
+      { label: by["Other site editor"], value: "Hei" },
     ],
   });
   Assert.ok(filled.ok, `the fill runs under the grant: ${JSON.stringify(filled.error)}`);
