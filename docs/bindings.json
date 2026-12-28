@@ -2566,6 +2566,11 @@
               "keys": "j",
               "chords": ["j"],
               "mode": "panel"
+            },
+            {
+              "keys": "down",
+              "chords": ["down"],
+              "mode": "panel"
             }
           ]
         },
@@ -2576,6 +2581,11 @@
             {
               "keys": "k",
               "chords": ["k"],
+              "mode": "panel"
+            },
+            {
+              "keys": "up",
+              "chords": ["up"],
               "mode": "panel"
             }
           ]

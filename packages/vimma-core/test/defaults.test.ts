@@ -78,3 +78,22 @@ test("zoom_next is prefix+shift+z and zoom_previous has no default key", () => {
     action: { id: "pane.zoom_next" },
   });
 });
+
+// The arrow keys move in the side and bookmarks panels as j and k do, as in the PDF outline.
+test("the down and up arrows move the panel's selection, beside j and k", () => {
+  expect(DEFAULT_CONFIG.modal?.panel).toMatchObject({
+    j: "panel.down",
+    "<Down>": "panel.down",
+    k: "panel.up",
+    "<Up>": "panel.up",
+  });
+  const d = createDispatcher(compileKeymap());
+  expect(d.dispatch("panel", parseKey("down"))).toEqual({
+    kind: "action",
+    action: { id: "panel.down" },
+  });
+  expect(d.dispatch("panel", parseKey("up"))).toEqual({
+    kind: "action",
+    action: { id: "panel.up" },
+  });
+});

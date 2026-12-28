@@ -6665,7 +6665,7 @@ highlighted and its number coloured; a tab playing sound shows `♪`, one from a
 
 | Key                     | What it does                                                                                                                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `j` / `k`               | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                                                                                                                                    |
+| `j` / `k`, `↓` / `↑`    | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                                                                                                                                    |
 | `gg` / `G`              | Go to the first / last row. `12G` goes to row 12 (the last row when there are fewer).                                                                                                                      |
 | `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                                                                                                                                          |
 | `Enter`                 | Go to the highlighted tab and close the panel. With marks, show the marked tabs together ([below](#showing-tabs-together)); with a split, apply your changes to it ([below](#changing-or-ending-a-split)). |
@@ -7256,7 +7256,7 @@ unless you press `d`.
 
 | Key                     | What it does                                                                              |
 | ----------------------- | ----------------------------------------------------------------------------------------- |
-| `j` / `k`               | Move down / up; `4j` moves four rows.                                                     |
+| `j` / `k`, `↓` / `↑`    | Move down / up; `4j` moves four rows.                                                     |
 | `gg` / `G`              | Go to the first / last row.                                                               |
 | `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                         |
 | `l`                     | Open the folder (again: go into it). On a bookmark: open it in this tab.                  |

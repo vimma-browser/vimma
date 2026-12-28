@@ -251,8 +251,8 @@ Copy mode
   yank_link                 gy, gy [visual], gy [element]                        Copy the URL of the link at the caret, selection or focus
 
 Side panel
-  panel_down                j [panel]                                            Next row (4j: four rows)
-  panel_up                  k [panel]                                            Previous row (3k: three rows)
+  panel_down                j [panel], down [panel]                              Next row (4j: four rows)
+  panel_up                  k [panel], up [panel]                                Previous row (3k: three rows)
   panel_first               gg [panel]                                           First row
   panel_last                G [panel]                                            Last row; with a count, that row (12G)
   panel_half_down           ctrl+d [panel]                                       Down half the rows shown
@@ -612,8 +612,8 @@ Copy mode
   yank_link                 gy, gy [visual], gy [element]                        Copy the URL of the link at the caret, selection or focus
 
 Side panel
-  panel_down                j [panel]                                            Next row (4j: four rows)
-  panel_up                  k [panel]                                            Previous row (3k: three rows)
+  panel_down                j [panel], down [panel]                              Next row (4j: four rows)
+  panel_up                  k [panel], up [panel]                                Previous row (3k: three rows)
   panel_first               gg [panel]                                           First row
   panel_last                G [panel]                                            Last row; with a count, that row (12G)
   panel_half_down           ctrl+d [panel]                                       Down half the rows shown
