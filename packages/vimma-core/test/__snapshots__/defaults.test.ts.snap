@@ -320,7 +320,9 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 
 [modal.panel]
 "j" = "panel.down"
+"<Down>" = "panel.down"
 "k" = "panel.up"
+"<Up>" = "panel.up"
 "gg" = "panel.first"
 "G" = "panel.last"
 "<C-d>" = "panel.half_down"

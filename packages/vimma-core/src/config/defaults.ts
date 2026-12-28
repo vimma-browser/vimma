@@ -571,7 +571,9 @@ const modal = {
   panel: {
     // A digit is a count (docs/specs/side-panel-counts.md decision 1): `4j`, `12G`, `4 Enter`.
     j: "panel.down",
+    "<Down>": "panel.down",
     k: "panel.up",
+    "<Up>": "panel.up",
     gg: "panel.first",
     G: "panel.last",
     "<C-d>": "panel.half_down",
