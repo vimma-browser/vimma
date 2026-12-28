@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, delivery 3, the secret sends, delivery 4, `vimma_show` as a hand-off, and delivery 7, `[mcp] ask` and the start question, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, delivery 3, the secret sends, delivery 4, `vimma_show` as a hand-off, delivery 5, saves, scan results and recordings without a question, and delivery 7, `[mcp] ask` and the start question, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,
@@ -86,7 +86,10 @@ model assumes, so it can ask less, not more.
    own text, shown on the first question of a session and in the notice that follows an `a`.
    It names downloads and saves only once they run under the grant (deliveries 5 and 6); until
    then it says `It may then browse, click, fill and send forms and open new sites without
-asking, until it quits.`, so that it never claims what still asks.
+asking, until it quits.`, so that it never claims what still asks. From delivery 5 it reads
+   `It may then browse, click, fill and send forms, open new sites and save files without
+asking, until it quits.`, and in the mode `"sends"` `It may then browse, click, fill and save
+files without asking`, since saves run under the grant in both modes.
 
 2. When services with a token of the user's are in force for agents, the second line ends with
    `It may read with your tokens: github, linear` (at most three names, then `+ 2 more`), and

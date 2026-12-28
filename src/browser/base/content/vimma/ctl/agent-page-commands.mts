@@ -183,8 +183,9 @@ export function lendPageCommands(lent: PageLent) {
 /**
  * A screenshot saved with `save_as` (agent-browser-parity P19; security.md M106), once the image
  * is made: written as a vimma_save file is (AgentDownloads.writeSave) to the agent download
- * folder, checked now (M12), after a question every time, under any grant, with y and n only,
- * showing the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
+ * folder, checked now (M12), under the connection's grant, and without one after a question
+ * each time with y and n only (agent-one-question row 26; core's COVERED_UNDER_GRANT), showing
+ * the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
  * `:mcp request` has no text to show for it. The agent gets one line with the name used, or a
  * refusal; nothing of the image either way. The save was counted (AgentDownloads.takeSave)
  * before the screenshot was asked.
@@ -232,8 +233,6 @@ async function saveScreenshot(
       { name, data: shot.png, bytes: shot.png.length, type: SCREENSHOT_SAVE_TYPE },
       {
         dir: folder.dir,
-        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
-        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
       },
     );
   } catch (e) {

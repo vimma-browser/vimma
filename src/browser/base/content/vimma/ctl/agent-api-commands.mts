@@ -1358,8 +1358,9 @@ async function startRecording(
   if (!AgentGate.isConnected(conn)) {
     throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
   }
-  // Behaviour 48, decision 30: every time, under any grant; a checkpoint, so its yes makes no
-  // grant, and only `y` or a no answers it.
+  // Behaviour 48, decision 30: a checkpoint, so its yes makes no grant, and only `y` or a no
+  // answers it; the connection's grant covers it (agent-one-question row 23, core's
+  // COVERED_UNDER_GRANT), since a recording gives an agent nothing until a proposal, which asks.
   await askNoting(conn, state, rid, { ...what, record: true }, task, true);
   // M8: the yes is for this tab on this site, as the question named them; behaviour 48: every
   // check is made again.
@@ -1701,10 +1702,12 @@ const widenedReadsOnly = (name: string, id: string) =>
 
 /**
  * A read's reply saved whole with `save_as` (docs/specs/agent-export.md behaviours 14 to 17,
- * decisions 10 and 11; security.md M75), once the reply has arrived: asked every time, under any
- * grant, with y and n only, as a vimma_save is, showing the service, the name Vimma will use, the
- * type, the size and the rows; `:mcp request` shows the file's text whole. The yes writes the
- * file as a vimma_save's (AgentDownloads.writeSave); a no writes nothing and discards the reply.
+ * decisions 10 and 11; security.md M75), once the reply has arrived: run under the connection's
+ * grant, and without one asked each time with y and n only, as a vimma_save is
+ * (agent-one-question row 24; core's COVERED_UNDER_GRANT), showing the service, the name Vimma
+ * will use, the type, the size and the rows; `:mcp request` shows the file's text whole. The
+ * grant or a yes writes the file as a vimma_save's (AgentDownloads.writeSave); a no writes
+ * nothing and discards the reply.
  * Either way the agent gets nothing of the reply's values: after a yes the header and one line,
  * after a no a refusal. The call's `:mcp log` row gains the file's name and size.
  */
@@ -1777,8 +1780,6 @@ async function saveReply(
   try {
     written = await AgentDownloads.writeSave(file, {
       dir: folder.dir,
-      // M13: keeping a file ClamAV could not scan is asked again, under no grant.
-      ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...asked, ...more }, { always: true }),
     });
   } catch (e) {
     if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
@@ -2950,8 +2951,9 @@ const COMMANDS = {
   /**
    * A recording an agent asks for (docs/specs/recorded-apis.md behaviours 46 to 53, security
    * M94 and RA14). A start is counted first (behaviour 49), then refused before anything is asked
-   * when a check fails (behaviour 47), and then asked every time, under any grant, with `y` and
-   * `n` only (behaviour 48); after the `y` its checks are made again, with the tab's site (M8),
+   * when a check fails (behaviour 47), and then run under the connection's grant, or without
+   * one asked each time with `y` and `n` only (behaviour 48, agent-one-question row 23); after
+   * the `y` or the grant its checks are made again, with the tab's site (M8),
    * and only then does the recording start. A stop asks nothing and ends only the recording this
    * caller asked for (behaviour 52).
    */
@@ -2969,11 +2971,12 @@ const COMMANDS = {
    * A file of the agent's content (docs/specs/agent-export.md behaviours 6 to 12; security.md
    * M75): Vimma's own agent's only, refused before anything else for any other connection
    * (runAgentCommand). Over the rates, a name or content the checks refuse, or a folder M12
-   * refuses, is refused before anything is asked. Asked every time, under any grant, the
-   * conversation's included, with y and n only (a checkpoint, decision 6), showing the name
-   * Vimma will use, the type, the size, the rows or lines and the folder; `:mcp request` shows
-   * the text whole from the gate's frozen copy, which is what the yes writes. After the yes the
-   * file is written and checked as M13 checks a download (AgentDownloads.writeSave).
+   * refuses, is refused before anything is asked. Run under the conversation's grant, and without
+   * it asked each time with y and n only (a checkpoint, decision 6; agent-one-question row 25),
+   * showing the name Vimma will use, the type, the size, the rows or lines and the folder;
+   * `:mcp request` shows the text whole from the gate's frozen copy, which is what the yes
+   * writes. Then the file is written and checked as M13 checks a download
+   * (AgentDownloads.writeSave).
    */
   async "agent-save"(
     conn: ConnId,
@@ -2999,8 +3002,6 @@ const COMMANDS = {
     try {
       written = await AgentDownloads.writeSave(file, {
         dir: folder.dir,
-        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
-        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
       });
     } catch (e) {
       if (!(e instanceof AgentDownloads.SaveRefused)) throw e;

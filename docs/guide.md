@@ -152,7 +152,8 @@ What works today. Each line links to the section that explains it.
 - **[Recording a site's API](#recording-a-sites-api):** for a site that publishes no API, such
   as a grocery shop, `:api record shop` records the shapes of the requests its own pages make
   while you use it in the agent workspace, and of their values only the few the site sends
-  every time; an agent can ask to record too, and only your `y` starts it. An agent then
+  every time; an agent can ask to record too, and it starts under the grant you gave that agent,
+  or on your `y`. An agent then
   proposes the few operations a task needs and `k` keeps them, or you pick them yourself with
   `p` in `:api`; a recording not kept waits 7 days. Later tasks call them with the
   sign-in you made on the site: reads under the agent's grant, each change asked, with `m` for
@@ -3097,7 +3098,8 @@ encrypted.
 
 **A file the agent makes.** Ask for "the prices as a CSV" or "these notes as Markdown", and the
 agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`,
-`.md` or `.txt`. Each file asks first, every time, also under your grant, and only `y` saves it:
+`.md` or `.txt`. A task you sent with `Enter` saves it without asking, and the notice names the
+file. A task you sent with `ctrl+Enter`, which has no grant, asks first, and only `y` saves it:
 
 ```text
 ▲ built-in ("Weekly groceries") wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
@@ -3482,7 +3484,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                                  |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                        |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                                       |
-| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                               |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it starts under a grant, and asks without one.    |
 | `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                        |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
@@ -4578,8 +4580,8 @@ removed the element.
 **Saving a screenshot as a file.** When you want an image to attach to a bug report, ask the
 agent to save it: with `save_as`, a file name ending in `.png`, Vimma writes the screenshot to
 the agent download folder instead of handing it to the agent. The screenshot is asked and
-refused as above, and then Vimma asks about the file every time, also under your grant, with
-`y` and `n` only:
+refused as above. Under your grant the file is then written without a question, and the result
+names it; without a grant Vimma asks about the file each time, with `y` and `n` only:
 
 ```text
 ▲ claude-code wants to save a screenshot: example.com → "signup-error.png" image/png (.png) 182 kB, 1280 x 800 pixels, to ~/Downloads/vimma-agent   y save it · n stop
@@ -5219,7 +5221,7 @@ profile, never in the service's file.
 | Find an operation, or read           | Runs under the agent's grant, as a page read does.                        |
 | Read with your token, the first time | Asks, even under a grant; `a` covers the service until the grant ends.    |
 | Change something                     | Asks every time, under any grant, unless you allowed more writes like it. |
-| Save a whole reply to a file         | Asks every time ([below](#saving-a-whole-reply)).                         |
+| Save a whole reply to a file         | Runs under the grant; asks without one ([below](#saving-a-whole-reply)).  |
 | Add or widen a service               | Asks every time ([below](#services-an-agent-proposes)).                   |
 
 **Reads.** Finding operations and reading are in `:mcp log` with the address. The log keeps the
@@ -5393,7 +5395,8 @@ The service's view in `:api` shows which agent is paused, until when and why.
 
 To keep a large reply, such as every open issue in a spreadsheet, an agent calls the operation
 with `save_as`, a `.csv` or `.json` file name. The read runs as any read does. Once the reply has
-arrived, Vimma asks every time, also under your grant, with `y` and `n` only:
+arrived, the file is written under your grant without a question; without a grant Vimma asks
+each time, with `y` and `n` only:
 
 ```text
 ▲ claude-code wants to save an API reply: petstore → "pets.csv" text/csv (.csv) 86 kB, 1,240 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
@@ -5611,8 +5614,9 @@ service already has.
 Tell the agent in words, for example "search the shop for oat drink and record the site's API
 while you do it": an agent connected over MCP, or a conversation of
 [Vimma's own agent](#vimmas-own-agent). The agent opens the site and asks for the recording with
-`vimma_api_record`; Vimma asks you every time, also under a grant. For Vimma's own agent the
-question waits in its conversation for as long as the task runs:
+`vimma_api_record`. Under the grant you gave that agent, or for a task of Vimma's own agent sent
+with `Enter`, it starts without a question, and the notice names the agent and the site. Without
+a grant Vimma asks you each time:
 
 ```text
 ▲ claude-code wants to record shop.example as "shop". The site may not allow automated use and may restrict your account. Vimma keeps how its requests are built, and of their values only fixed ones such as a store's id, which you see first.   y record · n no
@@ -6250,13 +6254,14 @@ line in Vimma's own words:
 
 ```
 ◇ claude-code wants to open https://www.k-ruoka.fi/   y once · a until it quits · n deny · x mute
-It may then browse, click, fill and send forms and open new sites without asking, until it quits. It never pays and never types a password or card number: it stops and leaves those to you. It may read with your tokens: github
+It may then browse, click, fill and send forms, open new sites and save files without asking, until it quits. It never pays and never types a password or card number: it stops and leaves those to you. It may read with your tokens: github
 ```
 
 Answer `a`, and that agent may use every tool until it quits, without asking: read pages, list
 tabs, open and close tabs, press keys and follow links, list a page's buttons and fields,
 click, fill and send forms, open sites it has not used, take screenshots, read a page's errors,
-download, and find and read through the [APIs you set up](#apis-for-agents). The last part of
+download, save files to the agent download folder, start a recording of a site's API, and find
+and read through the [APIs you set up](#apis-for-agents). The last part of
 the line names the services whose token you stored, at most three; `a` lets the agent read
 through them, and a service that gets its token later asks at its first read. The notice after
 `a` repeats the line:
@@ -6326,13 +6331,13 @@ in both modes:
 - **Running one of your bookmarklets**
   ([Running one of your bookmarklets](#running-one-of-your-bookmarklets)): its code can do
   anything the page can.
-- **A dangerous download, one ClamAV could not fully scan or scanned with outdated definitions**,
-  and a download a page started by itself
-  ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)). Without ClamAV
-  nothing is scanned, and that alone does not ask.
+- **A dangerous download**, and a download a page started by itself
+  ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)). A file ClamAV
+  could not fully scan, or scanned with outdated definitions, is kept without a question, and
+  its notice says so, as it is for a user without ClamAV, where nothing is scanned.
 - **Changing something through an API** ([What asks](#what-asks)): every write asks, unless you
-  allowed more writes like it on an earlier question. So do a proposal to add a service and
-  saving a whole reply to a file.
+  allowed more writes like it on an earlier question. So does a proposal to add a service.
+  Saving a whole reply to a file runs under the grant.
 - **Saving a file** ([A file the agent makes](#saving-to-a-file)): each file Vimma's own agent
   saves asks first.
 
@@ -6453,8 +6458,9 @@ may send it.
   `allowed "Lisää" on shop.example for 50 sends in this grant`, and `:mcp log` marks the row
   `allowed (checkpoint, for the grant)`. A form with a value too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
-- **A file Vimma's own agent saves** asks the same way, every time, with `y` and `n` only
-  ([A file the agent makes](#saving-to-a-file)).
+- **A file Vimma's own agent saves** asks the same way, with `y` and `n` only, when its task has
+  no grant ([A file the agent makes](#saving-to-a-file)); a task sent with `Enter` saves it
+  without asking.
 
 - **It stands out.** A checkpoint starts with `▲` instead of `◇`, and its `▲` and verb are in
   your theme's warning colour, so it is not taken for a routine question.
@@ -6616,10 +6622,9 @@ script` (or what it is). `y` and grants do nothing there: only `!` allows that o
 - **ClamAV, if you have it** ([below](#virus-scanning-with-clamav)). Each file is scanned
   before it leaves its `.part` name, and a file ClamAV flags is deleted (`deleted download
 "a.zip": ClamAV found …`). Sometimes ClamAV fails, takes over five minutes, or cannot look
-  inside a file (encrypted, or over its limits). Then the line asks `— ⚠ not scanned: ClamAV
-failed; keep it?`: `y` keeps it unscanned (`!` for a file you allowed with `!` as dangerous);
-  `n`, `Esc`, `Enter` or `x` deletes it, and so does no answer within `ask_timeout` (any other key
-  does nothing). The notice says
+  inside a file (encrypted, or over its limits). Then the file is kept without a question, as it
+  would be with no ClamAV at all, and its notice says it was not scanned, so you can delete it
+  from the downloads list if you do not trust it. The notice says
   `saved "report.pdf" to ~/Downloads/vimma-agent, scanned (ClamAV)`, `not fully scanned (ClamAV)`,
   `scanned with outdated definitions (ClamAV)` or `not scanned`. Vimma has no download reputation service of its own: Firefox's Safe Browsing
   checks downloads only in a build with a Google key.
@@ -6652,9 +6657,8 @@ On Debian and Ubuntu, install `clamav`; the `clamav-freshclam` service keeps the
 current. On Fedora, install `clamav clamav-update` and run `sudo freshclam`.
 
 Vimma checks how old the definitions are. When they are older than
-`[mcp] clamav_max_age_days` (7 days by default), a clean scan is not called clean: the line asks
-`— ⚠ not scanned: ClamAV's definitions are 30 days old (over [mcp] clamav_max_age_days, 7);
-keep it?`, and `y` keeps it with the notice `scanned with outdated definitions (ClamAV)`. If your
+`[mcp] clamav_max_age_days` (7 days by default), a clean scan is not called clean: the file is
+kept with the notice `scanned with outdated definitions (ClamAV)`. If your
 mirror updates slowly, raise the key (up to 90). A file ClamAV flags is deleted however old the
 definitions are.
 

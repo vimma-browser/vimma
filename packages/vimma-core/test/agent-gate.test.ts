@@ -2583,3 +2583,52 @@ describe("the start question (agent-one-question delivery 7)", () => {
     expect(q.ask(2, PLAN, 1000).kind).toBe("wait");
   });
 });
+
+// docs/specs/agent-one-question.md, delivery 5 (rows 23 to 26, decision 12; security.md M75,
+// M94, M106): a file the agent saves and a recording's start run under a grant, in either mode.
+describe("saves and recordings under a grant (agent-one-question delivery 5)", () => {
+  const SAVE = "vimma_save";
+  const RECORD = "vimma_api_record";
+
+  test("a save and a recording's start run under a grant", () => {
+    for (const mode of ["start", "sends"] as const) {
+      const q = new AgentQueue();
+      q.connect(1);
+      q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+      // The browser asks both with `always`, and the gate decides all the same.
+      expect(q.ask(1, SAVE, 1000, { mode, always: true })).toEqual({
+        kind: "run",
+        grant: { conn: 1, until: 10 * MIN },
+      });
+      expect(q.ask(1, RECORD, 1000, { mode, always: true }).kind).toBe("run");
+      expect(q.grants(1000)).toEqual([{ conn: 1, until: 10 * MIN }]);
+    }
+  });
+
+  test("without a grant they ask, and a grant answer allows that one and makes no grant", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    for (const tool of [SAVE, RECORD]) {
+      const asked = waiting(q.ask(1, tool, 0, { mode: "start", always: true }));
+      expect(q.answer(asked.id, { kind: "grant", minutes: 10 }, 0)).toEqual({
+        resolved: [{ id: asked.id, allow: true }],
+      });
+      expect(q.grants(0)).toEqual([]);
+    }
+    // Another connection's grant never covers them.
+    q.connect(2);
+    q.answer(waiting(q.ask(2, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    expect(q.ask(1, SAVE, 1000, { always: true }).kind).toBe("wait");
+  });
+
+  test("a save waiting when a grant is made runs with it", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const first = waiting(q.ask(1, READ, 0));
+    const saved = waiting(q.ask(1, SAVE, 0, { always: true }));
+    expect(q.answer(first.id, { kind: "grant", minutes: 10 }, 0).resolved).toEqual([
+      { id: first.id, allow: true },
+      { id: saved.id, allow: true },
+    ]);
+  });
+});

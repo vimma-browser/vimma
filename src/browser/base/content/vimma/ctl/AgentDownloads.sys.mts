@@ -899,25 +899,16 @@ async function check(download: FirefoxDownload, base: DownloadIntegrationBase) {
     if (verdict.kind === "infected") {
       return block(download, { kind: "infected", signature: verdict.signature });
     }
-    if (verdict.kind === "partial" || verdict.kind === "error") {
-      // What ClamAV could not do is the user's call, default no (security.md M13).
-      const unscanned =
-        verdict.kind === "partial" ? `not fully scanned (${verdict.reason})` : verdict.why;
-      const outcome = await askAgain({ unscanned });
-      if (!outcome.allow) {
-        return block(download, { kind: "danger", text: `${unscanned}; you said no` });
-      }
-      t.scan = verdict.kind;
-    } else if (stale) {
-      // Clean by old definitions is never reported clean (decision 43).
-      const outcome = await askAgain({ unscanned: stale });
-      if (!outcome.allow) {
-        return block(download, { kind: "danger", text: `${stale}; you said no` });
-      }
-      t.scan = "stale";
-    } else {
-      t.scan = verdict.kind;
-    }
+    // What ClamAV could not do is kept without a question, and the notice says so
+    // (docs/specs/agent-one-question.md rows 16 and 17, decision 12; security.md M13): without
+    // ClamAV nothing is scanned and nothing asks, and the file is in the quarantine either way.
+    // Clean by old definitions is never reported clean (decision 43).
+    t.scan =
+      verdict.kind === "partial" || verdict.kind === "error"
+        ? verdict.kind
+        : stale
+          ? "stale"
+          : verdict.kind;
   }
   return before ?? { shouldBlock: false, verdict: "" };
 }
@@ -1098,23 +1089,22 @@ type SaveFile = { name: string; bytes: number; type: string } & (
 const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().slice(1, 9)}.part`;
 
 /**
- * Write a `vimma_save` file, or a saved screenshot (agent-browser-parity P19), after its yes
- * (docs/specs/agent-export.md behaviours 8, 9 and 11;
+ * Write a `vimma_save` file, or a saved screenshot (agent-browser-parity P19), after its yes or
+ * under the grant (docs/specs/agent-export.md behaviours 8, 9 and 11; agent-one-question row 25;
  * security.md M75): into the quarantine folder asked about, as a hidden `.part` made with an
  * exclusive create and chmod 0600, through M13's checks of its bytes and ClamAV as a download's
  * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
  * first free name of `prices.csv`, `prices (1).csv`, … without replacing a file, and listed as
  * a finished agent download. Throws, with the file deleted, on any refusal.
  * @param file as checked
- * @param where `dir`: the folder the question named; `ask`: the question again with `more`,
- *   under no grant
+ * @param where `dir`: the folder the question, or the grant's call, named
  */
 async function writeSave(
   file: SaveFile,
-  { dir, ask }: { dir: string; ask: (more: GateWhat) => Promise<{ allow: boolean }> },
+  { dir }: { dir: string },
 ): Promise<{ saved: string; scan: Tracked["scan"] }> {
   try {
-    return await writeChecked(file, dir, ask);
+    return await writeChecked(file, dir);
   } catch (e) {
     if (e instanceof SaveRefused) throw e;
     // A failure of the disk (full, a name too long for it, permissions): fixed words, since an
@@ -1130,7 +1120,6 @@ async function writeSave(
 async function writeChecked(
   file: SaveFile,
   dir: string,
-  ask: (more: GateWhat) => Promise<{ allow: boolean }>,
 ): Promise<{ saved: string; scan: Tracked["scan"] }> {
   const refuse = (why: string) => {
     throw new SaveRefused(why);
@@ -1153,18 +1142,14 @@ async function writeChecked(
     if (scanned) {
       const { verdict, stale } = scanned;
       if (verdict.kind === "infected") refuse(`ClamAV found ${verdict.signature}`);
-      const unscanned =
-        verdict.kind === "partial"
-          ? `not fully scanned (${verdict.reason})`
-          : verdict.kind === "error"
-            ? verdict.why
-            : stale;
-      if (unscanned) {
-        if (!(await ask({ unscanned })).allow) refuse(`${unscanned}; you said no`);
-        scanState = verdict.kind === "partial" || verdict.kind === "error" ? verdict.kind : "stale";
-      } else {
-        scanState = "clean";
-      }
+      // Kept without a question, as a download is (agent-one-question row 16): the notice says
+      // what ClamAV could not do.
+      scanState =
+        verdict.kind === "partial" || verdict.kind === "error"
+          ? verdict.kind
+          : stale
+            ? "stale"
+            : "clean";
     }
     // The checked bytes under the first free name, again with an exclusive create: a rename
     // would replace a file, a dangling link or a folder that took the name after a check.

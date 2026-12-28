@@ -238,11 +238,13 @@ over its own network without Vimma anyway. A step that may pay, a form submissio
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
 through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
 them under one question (M85), a show without a grant (under one it marks the tab for the user
-and changes no view, M19), a
-file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75) or a screenshot it
-saves with `save_as` (M106), a plan's task and sites (M109), a
-dangerous or unscanned download and a page's own download still ask under any grant (M11, M13,
-M28, M75, M106, M109). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form a checkpoint:
+and changes no view, M19), a plan's task and sites (M109), a
+dangerous download and a page's own download still ask under any grant (M11, M13, M28, M109).
+A file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75), a screenshot it
+saves with `save_as` (M106) and a recording's start (M94) run under the grant, and ask without
+one; a file ClamAV could not fully scan, or scanned with outdated definitions, is kept with a
+notice that says so ([agent-one-question](../specs/agent-one-question.md) rows 16 to 17 and 23
+to 26; M13, M122). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form a checkpoint:
 one `y` or `n` (and, on a form that sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site for 50 sends until the grant
 ends) that shows
@@ -326,12 +328,13 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M28, M63, M75, M106, M109), runs a show only as a hand-off that
+  that always ask (M11, M13, M28, M63, M109), runs a show only as a hand-off that
   changes no view (M19), and never a payment step, which is refused
   (M111), nor a send of a form that holds a secret the user entered, which is refused too (M116);
   another connection's grant **never** covers it. In the default mode `[mcp] ask = "start"` a
   grant covers more of what M28, M70, M95, M97 and M109 ask, as M117 says, and the session's
-  first question carries Vimma's second line (M117). A
+  first question carries Vimma's second line (M117). In either mode a grant covers a save and a
+  recording's start (M75, M94, M106), as M122 says. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -776,12 +779,14 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   With the system's `clamscan` (C2) the `.part` is scanned before it gets its name
   (`--alert-encrypted=yes --alert-exceeds-max=yes`), and deleted when ClamAV flags it; when
   ClamAV fails, takes over five minutes, or could not look inside (encrypted, over its limits),
-  keeping the file unscanned is asked (y/N, no grant), and a no deletes it. A scanner past its
+  the file is kept without a question and its notice **must** show and say so (M122; until
+  [agent-one-question](../specs/agent-one-question.md) delivery 5 keeping it was asked, y/N
+  with no grant). A scanner past its
   time limit, or whose output could not be read, is ended as its answer is given (SIGTERM, then
   SIGKILL 300 ms later if it still runs). The notice says scanned, not fully scanned or not
   scanned. A clean scan by definitions older than `[mcp] clamav_max_age_days` (7 days by
   default), or with no date in `--version`, is **never**
-  reported clean: keeping the file is asked the same way, and a yes says "scanned with outdated
+  reported clean: the file is kept the same way, and the notice says "scanned with outdated
   definitions". `clamdscan` is used only when it passes clamscan's checks, the system's
   clamd.conf passes them too and sets a local socket, no TCP socket and both alerts, and the
   socket is a socket (not a symlink) owned by root or `clamav`, on Linux and macOS alike (C2);
@@ -3894,10 +3899,12 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   behaviour 2) and a `tab` (M2); the socket's validator refuses any other argument, a start
   without both, and a stop with either. Nothing in it sets a site, a host, a cap, an
   operation or a shape: the site is the one Vimma reads from the tab, and the description is
-  Vimma's own (RA8). A start **must** ask every time, under any grant, with `y` and `n` only;
-  it is a checkpoint, so its `y` **never** makes or lengthens a grant; a count, `a`, `m` and
-  `x` do not answer it, and a conversation's waits as M74 says. The checks that refuse a
-  start are made before the question and again after the `y`, with the tab's site (M8). A
+  Vimma's own (RA8). A start **must** run under the caller's grant without a question, in
+  either mode (M122), and without a grant ask each time with `y` and `n` only; it is a
+  checkpoint, so its `y` **never** makes or lengthens a grant; a count, `a`, `m` and `x` do not
+  answer it. The checks that refuse a
+  start are made before the question and again after the `y` or the grant, with the tab's site
+  (M8). A
   caller's starts are counted before the tab, the name or a recording is checked and before
   anything is asked, 3 a minute and 10 in a conversation's task or on an MCP connection,
   the numbers of a proposal (M73), and an `n` holds for that site until that task ends or
@@ -3927,7 +3934,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`it is :api record's two sentences with who asks in front, y and n only`](../../packages/vimma-core/test/record-ask.test.ts),
   [`y and n answer it; a count, a, m and x do not`](../../packages/vimma-core/test/record-ask.test.ts),
   [`the tool asks through the gate as vimma_api_record, and a stop is not always asked`](../../packages/vimma-core/test/record-ask.test.ts),
-  [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`a_recording_starts_under_a_grant`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`without_a_grant_the_start_asks_with_y_and_n_only`](../../tests/browser/browser_vimma_api_record_agent.ts),
   [`the_refusals_come_before_the_question`](../../tests/browser/browser_vimma_api_record_agent.ts),
   [`a_no_holds_for_the_site_and_starts_are_counted`](../../tests/browser/browser_vimma_api_record_agent.ts),
   [`how_an_agents_recording_ends`](../../tests/browser/browser_vimma_api_record_agent.ts),
@@ -4472,16 +4480,17 @@ agent` when nothing visible is left, a built-in conversation by its program with
   lower case, checked by the protocol validator in the browser before anything is asked or
   counted (`vimma-ctl mcp` checks it first, with a table of the format characters), so a path, a separator, a leading dot or dash or a hidden character never
   reaches the folder, which the agent cannot choose. It counts against M75's save rates before
-  anything is asked, whether then answered yes or no, so that a granted agent cannot raise save
-  questions at the screenshot rate. The screenshot itself is asked, granted, counted, drawn and
+  anything is asked or written, whether then answered yes or no, so that a granted agent cannot
+  write files at the screenshot rate. The screenshot itself is asked, granted, counted, drawn and
   refused as any screenshot is (M31, M32, F21): a sensitive value on screen, a frame Vimma cannot
   check or an extension's frame refuses it before the file is asked, and a `label` crop or drawn
-  labels are saved as they would be returned. Once the image is made, the save **must** ask every
-  time, under any grant, as a checkpoint with `y` and `n` only, as M75's: `▲`, the page's host as
+  labels are saved as they would be returned. Once the image is made, the save **must** run
+  under the connection's grant (M122), and without one ask each time as a checkpoint with `y`
+  and `n` only, as M75's: `▲`, the page's host as
   the URL parser gives it, the name Vimma will use, `image/png`, the size in bytes and pixels,
   `element sd` for a label's crop or `with labels` when labels are drawn, and the folder; `:mcp request` has no text to show for it. The image **must** be a PNG of at most
   16 MiB (a larger one is refused before the question, naming `label` as the next step), written
-  after the yes as M75 writes a file: to the quarantine folder of M12 checked again, as a hidden
+  after the yes or under the grant as M75 writes a file: to the quarantine folder of M12 checked again, as a hidden
   `.part` with an exclusive create and mode 0600, through M13's checks of its first bytes and
   ClamAV, then under the first name not in use, never over a file, link or folder, and listed as
   a finished agent download that Vimma never opens. The agent **must** receive only one line
@@ -4495,7 +4504,8 @@ agent` when nothing visible is left, a built-in conversation by its program with
   whatever the page showed (personal details on a signed-in page among it, though never a
   password or card value); the PNG is Vimma's own encoding of the page's pixels, with no chunk
   of the page's, and the user opens it with a program of their choosing.
-  [`save_as_asks_every_time`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_asks_nothing_under_a_grant`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_asks_each_time_without_a_grant`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
   [`save_as_stays_in_the_agent_download_folder`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
   [`save_as_is_refused_as_a_screenshot_is`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
   [`a path, a hidden or dashed name, another type or a control character is refused`](../../packages/vimma-core/test/agent-shot-save.test.ts),
@@ -4999,6 +5009,39 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   read of a file with errors anywhere, it is `"sends"`, so that a mistake never widens a grant.
   [`[mcp] ask takes start and sends, and anything else is sends with a warning`](../../packages/vimma-core/test/config.test.ts),
   [`test_a_config_with_errors_is_the_mode_sends`](../../tests/browser/browser_vimma_mcp_ask_start.ts)
+- M122. A file an agent saves (`vimma_save`, `save_as` of an API reply or of a screenshot; M75,
+  M106) and a recording's start (M94) ([agent-one-question](../specs/agent-one-question.md)
+  rows 16, 17 and 23 to 26, decision 12, delivery 5) **must** run without a question under the
+  caller's grant, in either mode of `[mcp] ask`, and **must** ask, as a checkpoint with `y` and
+  `n` only whose answer makes no grant, when no grant of that connection is in force; another
+  connection's grant never covers them. The gate decides it from the tool's name
+  (`COVERED_UNDER_GRANT` in core), whatever the caller passed. Every check of M75 and M106 still
+  comes first or after, unchanged: the name and type rules, the save rates (5 a minute, 50 a
+  connection, counted before anything is asked or written), the folder (M12), the bytes (M13),
+  ClamAV, the free name and the listing; so do the checks M94 makes before and after a start.
+  A file ClamAV could not fully scan, failed on, ran past its time limit on, or scanned with
+  definitions past `[mcp] clamav_max_age_days` or undated is kept without a question, a download's
+  and a save's alike, and its notice **must** show in either mode and say `not fully scanned`,
+  `not scanned (ClamAV failed)` or `scanned with outdated definitions`; a file ClamAV flags is
+  still deleted, and a dangerous file still asks with `!` (M13). Each such call is a `:mcp log`
+  row as run under the grant (M23). Why this is safe: a grant already covers a download from the
+  web, and a save is less, text of a checked type, or Vimma's own PNG, under a checked name in
+  the same quarantine folder, which Vimma never opens; a recording gives an agent nothing until
+  a proposal, which still asks (M73); a user without ClamAV was asked nothing for the same
+  unscanned file. Not covered: the user does not see a file's text, or a screenshot's image,
+  before it is written under a grant, nor a recording's warning that a site may not allow
+  automated use; the notice, `:mcp log` and the downloads list say what was written, and
+  `:api record stop` or `ctrl+b shift+a` end a recording or the grant.
+  [`a save and a recording's start run under a grant`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`without a grant they ask, and a grant answer allows that one and makes no grant`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a_save_under_the_conversations_grant_asks_nothing`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_save_as_asks_nothing_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`a_read_with_save_as_asks_after_the_reply_without_a_grant`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`save_as_asks_nothing_under_a_grant`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`a_recording_starts_under_a_grant`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`test_clamav_clean_infected_error_and_missing`](../../tests/browser/browser_vimma_mcp_downloads.ts),
+  [`test_clamav_stale_definitions_and_clamd`](../../tests/browser/browser_vimma_mcp_downloads.ts),
+  [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
@@ -5025,18 +5068,20 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   declaration or entity, a processing instruction other than the XML declaration at its start,
   an encoding other than UTF-8, the XHTML, SVG, XSLT or XInclude namespace anywhere, or `&` in a
   namespace's value is refused, a scan of the text in any case, comments and CDATA included,
-  that errs towards refusing. It **must** ask every time, under any grant (the conversation's
-  included), as a checkpoint (M28): `▲`, the name Vimma will use, the type, the size, the rows
-  or lines and the folder, never the text; only `y` saves it (`a` or a count is no answer, `x` a
-  plain no). `:mcp request` (in the chat window, `:`) shows the whole text from the gate's frozen
+  that errs towards refusing. It **must** run under its connection's grant (the conversation's
+  included) without a question, in either mode (M122), and without a grant ask each time as a
+  checkpoint (M28): `▲`, the name Vimma will use, the type, the size, the rows or lines and the
+  folder, never the text; only `y` saves it (`a` or a count is no answer and makes no grant,
+  `x` a plain no). `:mcp request` (in the chat window, `:`) shows the whole text from the gate's frozen
   copy (M62) while that question waits, each format and separator character spelt out as
   `⟨U+202E⟩` so the view cannot read otherwise than the file, and closes when the question no
   longer waits; what is written is that text. While the view is open a notice sits above it, so
-  none covers the end of the text a yes acts on or its keys row. After the yes the text is written to a hidden
+  none covers the end of the text a yes acts on or its keys row. After the yes, or under the
+  grant, the text is written to a hidden
   `.part` in the folder with an exclusive create, chmod 0600 and checked, then through M13 as a
   download's `.part`: dangerous first bytes (`#!`, a program, an archive) refuse it with no key
-  to allow it, ClamAV flags delete it, and a file ClamAV could not scan asks again (y/N, no
-  grant). Only then are the same bytes written, again with an exclusive create, under the first
+  to allow it, ClamAV flags delete it, and a file ClamAV could not scan is kept with a notice
+  that says so (M13, M122). Only then are the same bytes written, again with an exclusive create, under the first
   name not in use, `prices.csv`, `prices (1).csv`, … , so a file, a link or a folder at a name is
   never replaced, followed or appended to; a file that took the name shown while the question
   waited makes it the next free one, which the notice and the result name. It is listed as a
@@ -5065,8 +5110,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   refused after the read's question, so that an agent not yet allowed learns nothing of it, and
   before the read is sent. Only a
   reply of 2xx is saved; any other is returned as it would be without `save_as`, with nothing
-  asked or written. Once the reply has arrived, the save **must** ask every time, under any grant,
-  as a `vimma_save` does, naming the service, and `:mcp request` shows the file's text whole.
+  asked or written. Once the reply has arrived, the save **must** run under the grant, and
+  without one ask, as a `vimma_save` does, naming the service, and `:mcp request` shows the
+  file's text whole.
   The file **must** be made from the reply after the token scrub of M71: the reply after
   `fields`, each of its strings and keys scrubbed in every spelling M71 names once JSON has undone
   its escapes, a string that still spells the token once folded folded and scrubbed again; the
@@ -5122,7 +5168,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   by the same parser, so a malformed earlier link hides a later one. Nor are a `.csv` file's columns, reply keys, which a service may
   have made data or words for the model; they are filtered as the header's are. A JSON number
   beyond 2^53 is written rounded, as JavaScript reads it.
-  [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`the_question_without_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.ts),
   [`a_save_stays_listed_with_the_agent_mark_after_a_restart`](../../tests/browser/browser_vimma_agent_save.ts),
   [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.ts),
   [`a_name_in_use_is_never_replaced`](../../tests/browser/browser_vimma_agent_save.ts),
@@ -5153,7 +5199,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`a save asks under a grant and its yes makes none: a checkpoint with y and n only`](../../packages/vimma-core/test/agent-save-gate.test.ts),
   [`a save's question takes only y and n`](../../packages/vimma-core/test/agent-save-gate.test.ts),
   [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts),
-  [`a_read_with_save_as_asks_after_the_reply_and_writes_the_csv`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`a_read_with_save_as_asks_after_the_reply_without_a_grant`](../../tests/browser/browser_vimma_agent_apis_save.ts),
   [`a_no_writes_nothing_and_returns_no_part_of_the_reply`](../../tests/browser/browser_vimma_agent_apis_save.ts),
   [`a_token_echoed_in_the_reply_is_not_in_the_file`](../../tests/browser/browser_vimma_agent_apis_save.ts),
   [`a_write_with_save_as_is_refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.ts),

@@ -251,6 +251,15 @@ export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
  */
 export const HANDED_UNDER_GRANT = Object.freeze(["vimma_show"]);
 /**
+ * The tools asked with `always` that their connection's grant covers all the same, in either mode
+ * (docs/specs/agent-one-question.md rows 23 to 26, decision 12; security.md M75, M94, M106): a
+ * file the agent saves (`vimma_save`, `save_as` of an API reply or a screenshot), and a
+ * recording's start. A save is text of a checked type under a checked name in the agent download
+ * folder, less than a download, which a grant covers; a recording gives an agent nothing until a
+ * proposal, which asks. Without a grant each still asks as a checkpoint, `y` and `n` only.
+ */
+export const COVERED_UNDER_GRANT = Object.freeze(["vimma_save", "vimma_api_record"]);
+/**
  * How many later sends `a` on a form covers under a grant (docs/specs/mcp-form-count.md FC1): a
  * count, as `m`'s write allowance has, because a grant can last hours and one answer should not
  * stand for every later send of a button whatever each carries.
@@ -1006,7 +1015,10 @@ export class AgentQueue {
     const handed = !asked && !!c.grant && HANDED_UNDER_GRANT.includes(tool);
     // Whether a plan asks is decided here alone, whatever the caller passed (`plan` above).
     const always = (asked && tool !== PLAN_TOOL) || plan || (ALWAYS_ASK.includes(tool) && !handed);
-    const cover = ALWAYS_ASK.includes(tool) || plan ? undefined : covered;
+    const cover =
+      ALWAYS_ASK.includes(tool) || plan
+        ? undefined
+        : (covered ?? (COVERED_UNDER_GRANT.includes(tool) ? true : undefined));
     if (c.grant && (!always || isCovered(c, cover))) {
       if (always && typeof cover === "string") countSends(c, cover);
       return { kind: "run", grant: { conn, until: c.grant } };

@@ -35,8 +35,8 @@ export const SAVE_TOOL_DEF = Object.freeze({
   description:
     "Save one file for the user, when they ask for one: it is written to Vimma's agent " +
     "download folder (vimma-agent in their downloads folder unless they set another), never " +
-    "opened. The user " +
-    "is asked every time, with y or n, and may say no. A name in use gets (1), (2) and so on; " +
+    "opened. A task the user sent with Enter saves it without a question; otherwise the user is " +
+    "asked, with y or n, and may say no. A name in use gets (1), (2) and so on; " +
     "the result names the file written. Vimma writes .csv and .tsv from rows and .json from a " +
     "value itself; a .csv or .tsv cell that starts with =, +, - or @ gets a ' before it, so a " +
     "spreadsheet does not run it as a formula.",

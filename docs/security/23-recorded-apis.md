@@ -648,15 +648,17 @@ to RA8 and RA12 hold as they are written.
   [`a_stop_by_closing_its_tab_asks_too`](../../tests/browser/browser_vimma_api_record_stale.ts),
   [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.ts),
   [`a_kept_service_records_again_only_on_its_site`](../../tests/browser/browser_vimma_api_record_stale.ts).
-- RA14. An agent may ask you to start a recording, and **only** your `y` starts it (spec
-  behaviours 46 to 55, decisions 29 to 36). `vimma_api_record` (`agent-api-record`, M94) with
-  `start` **must** ask every time, under any grant, with `y` and `n` only, in the words of
-  `:api record`'s notice with the agent's name in front; nothing is observed before the `y`,
-  and the `y` makes and lengthens no grant. A start **must** be refused, with no question of
+- RA14. An agent may ask you to start a recording, and only your `y`, or the grant you gave that
+  agent, starts it (spec behaviours 46 to 55, decisions 29 to 36;
+  [agent-one-question](../specs/agent-one-question.md) row 23, M122). `vimma_api_record`
+  (`agent-api-record`, M94) with `start` **must** run under the caller's grant, and without one
+  ask each time with `y` and `n` only, in the words of `:api record`'s notice with the agent's
+  name in front; nothing is observed before the `y` or the grant, and the `y` makes and
+  lengthens no grant. A start **must** be refused, with no question of
   its own, for a tab that is not the caller's (M2), a page that is not `https`, a local
   address, a name that is taken, a recording that already runs, a conversation's start for a
   service whose calls use the agent workspace's sign-in (M87), MCP off and
-  `[mcp] api_propose = "off"`. It is checked again after the `y`, with the site, and records
+  `[mcp] api_propose = "off"`. It is checked again after the `y` or the grant, with the site, and records
   nothing when the tab shows another site by then (M8). Starts are counted, 3 a minute and
   10 in a conversation's task or on an MCP connection, whether asked or refused, and after
   your `n` no start for that site is asked again in that task or on that connection, so that
@@ -686,7 +688,7 @@ to RA8 and RA12 hold as they are written.
   The question with who asks, nothing observed before its `y`, the recording across tabs that
   outlives the first one, a stop that asks nothing and gives the counts, the connection's close
   and the task's end:
-  [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`a_recording_starts_under_a_grant`](../../tests/browser/browser_vimma_api_record_agent.ts),
   [`how_an_agents_recording_ends`](../../tests/browser/browser_vimma_api_record_agent.ts),
   [`a_conversations_recording_ends_with_its_task`](../../tests/browser/browser_vimma_api_record_agent.ts).
   A conversation of the built-in agent with a model asks through the same command: its
@@ -1211,7 +1213,7 @@ to RA8 and RA12 hold as they are written.
     [`the stop's result gives the counts, a reason when it had ended, and the diff`](../../packages/vimma-core/test/record-ask.test.ts),
     [`telemetry_posts_leave_no_shape_and_are_counted`](../../tests/browser/browser_vimma_api_record_payment.ts),
     [`acknowledged_exports_and_tracker_beacons_are_telemetry`](../../tests/browser/browser_vimma_api_record_payment.ts),
-    [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.ts).
+    [`a_recording_starts_under_a_grant`](../../tests/browser/browser_vimma_api_record_agent.ts).
   - Literal segments seen with three values at one place (RA5) become a parameter only when the
     replies have the same top-level names, or, for replies that are lists, the same names that every
     element of every request held, kept by RA5's rules for field names (elements with none in common

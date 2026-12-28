@@ -2015,7 +2015,8 @@ const START_TOKENS = 3;
  * The start question's second line (docs/specs/agent-one-question.md behaviours 1 and 2,
  * decision 1): what a grant then lets the agent do without asking, what it never does, and the
  * token services whose reads the grant covers, three at most. In the mode `sends` it says what
- * still asks. Downloads and saves are not in it while they still ask (deliveries 5 and 6).
+ * still asks. Downloads are not in it while a page's download after the agent's step still asks
+ * (delivery 6).
  * @param grantMinutes  `[mcp] grant_minutes`: 0, a bare `a` lasts until the agent quits
  */
 export function startNote(start: StartWhat, grantMinutes: number): string {
@@ -2024,9 +2025,10 @@ export function startNote(start: StartWhat, grantMinutes: number): string {
     "It never pays and never types a password or card number: it stops and leaves those to you.";
   const may =
     start.mode === "start"
-      ? `It may then browse, click, fill and send forms and open new sites without asking, ${until}.`
-      : `It may then browse, click and fill without asking, ${until}; a form with text or ` +
-        "personal details and each new site still ask.";
+      ? "It may then browse, click, fill and send forms, open new sites and save files without " +
+        `asking, ${until}.`
+      : `It may then browse, click, fill and save files without asking, ${until}; a form with ` +
+        "text or personal details and each new site still ask.";
   const names = start.tokens.map((t) => clean(t)).filter(Boolean);
   const more = names.length > START_TOKENS ? ` + ${names.length - START_TOKENS} more` : "";
   const tokens = names.length

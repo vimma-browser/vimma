@@ -26,8 +26,8 @@ describe("the start question's second line", () => {
       { grantMinutes: 0 },
     );
     expect(line.note).toBe(
-      "It may then browse, click, fill and send forms and open new sites without asking, until " +
-        "it quits. It never pays and never types a password or card number: it stops and leaves " +
+      "It may then browse, click, fill and send forms, open new sites and save files without " +
+        "asking, until it quits. It never pays and never types a password or card number: it stops and leaves " +
         "those to you.",
     );
     // The first line is the call, as before.
@@ -42,8 +42,8 @@ describe("the start question's second line", () => {
 
   test("in the mode sends it says what still asks", () => {
     expect(startNote({ mode: "sends", tokens: [] }, 0)).toBe(
-      "It may then browse, click and fill without asking, until it quits; a form with text or " +
-        "personal details and each new site still ask. It never pays and never types a password " +
+      "It may then browse, click, fill and save files without asking, until it quits; a form " +
+        "with text or personal details and each new site still ask. It never pays and never types a password " +
         "or card number: it stops and leaves those to you.",
     );
   });

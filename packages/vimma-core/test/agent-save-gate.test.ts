@@ -73,7 +73,9 @@ describe("the built-in agent's tool", () => {
     expect(AGENT_TOOL_LIST.map((t) => t.name)).not.toContain("vimma_save");
     expect(agentTools({ vision: false }).map((t) => t.name)).toContain("vimma_save");
     expect(SAVE_TOOL_DEF.inputSchema.required).toEqual(["name", "content"]);
-    expect(SAVE_TOOL_DEF.description).toMatch(/asked every time/);
+    expect(SAVE_TOOL_DEF.description).toMatch(
+      /Enter saves it without a question; otherwise the user is asked/,
+    );
     expect(TOOL_COMMANDS.vimma_save).toBe("agent-save");
     expect(toolCommand("vimma_save", { name: "a.md", content: "x" })).toEqual({
       command: "agent-save",
