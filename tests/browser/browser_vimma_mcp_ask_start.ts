@@ -24,6 +24,9 @@ const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
 const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
+const { parseConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/config.mjs",
+);
 const { McpHost, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
@@ -195,7 +198,10 @@ add_task(async function test_a_config_with_errors_is_the_mode_sends() {
   const before = McpHost.config;
   McpHost._askForTests = null;
   try {
-    Assert.equal(McpHost.askMode, before?.ask ?? "start", "the file's mode, start by default");
+    // The [mcp] of a config.toml without `ask`, set here rather than read from whatever an
+    // earlier test of the run left in force.
+    McpHost.configure(parseConfig("[mcp]\n").config?.mcp ?? null);
+    Assert.equal(McpHost.askMode, "start", "the file's mode, start by default");
     McpHost.configure(null);
     Assert.equal(McpHost.askMode, "sends", "no [mcp] in force: sends");
   } finally {
