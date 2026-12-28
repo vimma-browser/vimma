@@ -277,6 +277,21 @@ const DEFAULT_MAX_READ = 200000;
 type PayFound = NonNullable<Awaited<ReturnType<typeof AgentAct.payment>>>;
 
 /**
+ * A step's action, as AgentShot.acting runs it; a step that `counts` makes the first download in
+ * its tab soon after it the connection's under its grant (docs/specs/agent-one-question.md
+ * behaviour 10; security.md M120).
+ */
+function actingStep<T>(
+  conn: ConnId,
+  browser: MozTabBrowser,
+  counts: boolean,
+  run: () => Promise<T>,
+): Promise<T> {
+  const step = counts ? AgentDownloads.stepped(browser, conn) : null;
+  return AgentShot.acting(browser, run).finally(() => AgentDownloads.stepDone(browser, step));
+}
+
+/**
  * A payment step (docs/specs/agent-one-question.md behaviour 5, security.md M111): refused for
  * every agent, with or without a grant, before anything is asked, and its tab handed to the user
  * (behaviour 7). The refusal names the agent's own label or keys, never the page's words.
@@ -1172,6 +1187,8 @@ const COMMANDS = {
         unlisten();
       }
     };
+    /** The open as a step in its tab (security.md M120), set as its load starts. */
+    let step: object | null = null;
     /** openedIn, and the load watch ended however it ends. */
     const opened = async (
       watch: ReturnType<typeof watchLoads>,
@@ -1185,6 +1202,7 @@ const COMMANDS = {
         return await openedIn(watch, win, tab, before, from, extra);
       } finally {
         watch.end();
+        AgentDownloads.stepDone(tab.linkedBrowser, step);
       }
     };
     if (current) {
@@ -1195,6 +1213,7 @@ const COMMANDS = {
       came = AgentSiteNotes.before(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+      step = AgentDownloads.stepped(tab.linkedBrowser, conn);
       const watch = watchLoads(win, uri);
       try {
         tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
@@ -1218,6 +1237,7 @@ const COMMANDS = {
       AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
       const before = docOf(tab.linkedBrowser);
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+      step = AgentDownloads.stepped(tab.linkedBrowser, conn);
       const watch = watchLoads(win, uri);
       let release: () => void;
       try {
@@ -1274,6 +1294,7 @@ const COMMANDS = {
       // agent-browser-parity behaviour 13: the call acts in the tab it opened.
       AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+      step = AgentDownloads.stepped(tab.linkedBrowser, conn);
       // The page it waits for loads at foreground priority, as on a tab the command names.
       release = raisePriority(tab.linkedBrowser);
     } catch (e) {
@@ -1346,9 +1367,12 @@ const COMMANDS = {
     const countLoad = (url: string) => {
       if (!loads.take(conn, Date.now())) return false;
       AgentDownloads.openedBy(tab.linkedBrowser, conn, url);
+      // A load the keys made (a follow, gu, gU, H, L) is the call's step for its download; a
+      // scroll or a find is not, so that a page cannot answer one with a file (security.md M120).
+      AgentDownloads.stepDone(tab.linkedBrowser, AgentDownloads.stepped(tab.linkedBrowser, conn));
       return true;
     };
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, false, () =>
       AgentDrive.run(tab, steps, {
         conn,
         // D18: a follow to another site is a vimma_open of its URL, asked unless the connection's
@@ -2187,7 +2211,7 @@ const COMMANDS = {
     // Again after the question and the awaits before it: a hand-off may have come meanwhile.
     refuseHanded(conn, "vimma_activate", what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, true, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
         label,
         // agent-typed-sends Y4: the child clicks only while no fill came after the question.
@@ -2450,7 +2474,7 @@ const COMMANDS = {
     // Again after the question and the awaits before it: a hand-off may have come meanwhile.
     refuseHanded(conn, tool, what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, true, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
         label,
         press: key,
@@ -2927,7 +2951,7 @@ const COMMANDS = {
     // Again after the question and the awaits before it: a hand-off may have come meanwhile.
     refuseHanded(conn, "vimma_fill", what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, !!submitting, () =>
       AgentAct.fill(
         tab.linkedBrowser,
         steps.map((s) => ({

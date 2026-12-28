@@ -300,8 +300,9 @@ fn open_tool() -> Value {
          them the whole URL and asks first, so the call may wait for their answer and be denied. \
          Returns the tab's id; read the \
          page with vimma_read_page. With elements or read set to true, the call waits until the \
-         page is ready and also returns its element list or its overview. A URL that serves a file starts a download, which Vimma asks \
-         about separately and saves in its agent download folder without opening it. Never put \
+         page is ready and also returns its element list or its overview. A URL that serves a file starts a download, which Vimma \
+         saves in its agent download folder without opening it (a dangerous file still asks the \
+         user), and the result says where it was saved or why it was refused. Never put \
          data in a URL that the user has not asked you to send.",
         schema(
             object([
@@ -551,7 +552,9 @@ fn activate_tool() -> Value {
          form the page tries to submit by itself after the click is stopped. A click that \
          pays (the page shows a payment card field, or the button says pay, buy, place order or \
          the like and the page states a total) is refused, and its tab is left for the \
-         user to finish: tell the user the items and the total. Returns \
+         user to finish: tell the user the items and the total. A click that downloads a file \
+         saves it in Vimma's agent download folder, never opened, and the result says where it \
+         was saved or why it was refused. Returns \
          the page after the click, whether a new page loaded or else what changed in place \
          (the element, other elements, the text, a dialog of the page), and a dialog the \
          browser shows for the page, which only the user can answer. URLs, titles and dialog \
@@ -1835,6 +1838,29 @@ mod tests {
                 "Load the URL in this agent tab instead of a new one: pass the tab you already \
                 use, rather than opening a new tab for each page."
             )
+        );
+    }
+
+    // agent-one-question behaviour 10 (security.md M120): a file a step downloads is saved
+    // under the grant, and the result says where it went or why it was refused.
+    #[test]
+    fn the_step_tools_say_where_a_download_went() {
+        let open = description_of("vimma_open");
+        assert!(
+            !open.contains("which Vimma asks about separately"),
+            "{open}"
+        );
+        assert!(
+            open.contains("the result says where it was saved or why it was refused"),
+            "{open}"
+        );
+        let click = description_of("vimma_activate");
+        assert!(
+            click.contains(
+                "A click that downloads a file saves it in Vimma's agent download folder, never \
+                 opened, and the result says where it was saved or why it was refused."
+            ),
+            "{click}"
         );
     }
 

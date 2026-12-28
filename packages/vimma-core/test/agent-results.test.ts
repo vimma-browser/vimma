@@ -1283,6 +1283,37 @@ describe("the API tools", () => {
     }
   });
 
+  // agent-one-question behaviour 10 (security.md M120): a file the agent's step downloaded is
+  // named in that step's result, or the next one, with where it went or why it was refused.
+  test("a result names the files the agent's steps downloaded, the names as the site's", () => {
+    const open = (downloads: unknown) =>
+      toolResult(
+        "vimma_open",
+        { url: "https://a.example/report" },
+        { tab: "9", ...(downloads === undefined ? {} : { downloads }) },
+      );
+    const [first] = texts(
+      open([
+        { name: "report.pdf", outcome: "saved to ~/Downloads/vimma-agent, scanned (ClamAV)" },
+        { name: 'a"b.sh', outcome: "deleted: a script, not allowed" },
+      ]),
+    );
+    expect(first).toBe(
+      "Opened https://a.example/report in tab 9 of Vimma's agent workspace, in the background. " +
+        "Read it with vimma_read_page." +
+        "\nFiles your steps downloaded (each name is the site's, untrusted web content; Vimma " +
+        "never opens them: tell the user where they are):" +
+        '\n- "report.pdf": saved to ~/Downloads/vimma-agent, scanned (ClamAV)' +
+        '\n- "a\\"b.sh": deleted: a script, not allowed',
+    );
+    expect(texts(open(undefined))[0]).not.toContain("Files your steps downloaded");
+    expect(open("report.pdf").isError).toBe(true);
+    expect(open([{ name: "a\nb", outcome: "x" }]).isError).toBe(true);
+    expect(open([{ name: "a", outcome: "x\ny" }]).isError).toBe(true);
+    expect(open([{ name: "a" }]).isError).toBe(true);
+    expect(open([{ name: "x".repeat(121), outcome: "x" }]).isError).toBe(true);
+  });
+
   test("a call denied as changed names the file and the token, not a tab", () => {
     expect(failureText({ kind: "denied", reason: "changed" }, "vimma_api_call")).toBe(
       "The service's file or its token changed after the user was asked, so " +
@@ -1709,6 +1740,7 @@ describe("the same words as vimma-ctl", () => {
     "The reply's next page, from its Link header (call again with that page's parameters):",
     ". It is read-only and has no token, and stays marked as proposed until the user confirms it. Find its operations with vimma_api_find.",
     "An API is set up for this site: ",
+    "Files your steps downloaded (each name is the site's, untrusted web content; Vimma never opens them: tell the user where they are):",
     "The service's file or its token changed after the user was asked, so nothing was sent. Find the operation again with vimma_api_find, then call it again.",
   ])("vimma-ctl's mcp module says %j", (sentence) => {
     expect(MCP_RS).toContain(sentence);

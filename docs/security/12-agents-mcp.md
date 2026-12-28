@@ -239,7 +239,9 @@ personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence
 through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
 them under one question (M85), a show without a grant (under one it marks the tab for the user
 and changes no view, M19), a plan's task and sites (M109), a
-dangerous download and a page's own download still ask under any grant (M11, M13, M28, M109).
+dangerous download and a page's own download still ask under any grant (M11, M13, M28, M109);
+a download that starts in the tab of the agent's granted step within 10 s of it is the agent's
+and runs under the grant, and the step's result says what became of it (M120).
 A file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75), a screenshot it
 saves with `save_as` (M106) and a recording's start (M94) run under the grant, and ask without
 one; a file ClamAV could not fully scan, or scanned with outdated definitions, is kept with a
@@ -394,7 +396,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   another connection's grant **never** covers it. In the default mode `[mcp] ask = "start"` a
   grant covers more of what M28, M70, M95, M97 and M109 ask, as M117 says, and the session's
   first question carries Vimma's second line (M117). In either mode a grant covers a save and a
-  recording's start (M75, M94, M106), as M122 says. A
+  recording's start (M75, M94, M106), as M122 says, and a download after the agent's step, as
+  M120 says. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -782,8 +785,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   to the quarantine folder) **must** ask in the question line first (its name, size, type and host,
   **never** the URL). It is the `vimma_download` of an agent connection only when it is the very
   load that connection's `agent-open` started (its URL before redirects, within a minute, once, and
-  never after the tab showed a page); anything else, a page's own download under a grant included,
-  asks as "a page in the agent workspace" (no grant, `x` a plain no). Only `https:` is downloaded,
+  never after the tab showed a page), or when it starts in the tab of that connection's granted
+  step within 10 s of it, once a step (M120); anything else, a page's own download under a grant
+  included, asks as "a page in the agent workspace" (no grant, `x` a plain no). Only `https:` is downloaded,
   nothing over `[mcp] download_max_mb` (refused when the size is known, stopped and deleted once it
   grows past it), and a refused download leaves no file. The user's own Save Page, Save Link As and
   Save Image As are the user's (an agent cannot press them) and ask nothing, and so is a link the
@@ -5069,6 +5073,47 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   read of a file with errors anywhere, it is `"sends"`, so that a mistake never widens a grant.
   [`[mcp] ask takes start and sends, and anything else is sends with a warning`](../../packages/vimma-core/test/config.test.ts),
   [`test_a_config_with_errors_is_the_mode_sends`](../../tests/browser/browser_vimma_mcp_ask_start.ts)
+- M120. A download that starts in a tab of the agent workspace within 10 s of a granted step of
+  an agent connection in that tab (`agent-open`, `agent-activate`, `agent-press`, `agent-keys`
+  when it loads a page (a follow, `gu`, `gU`, `H`, `L`; a scroll or a find is no step), and
+  `agent-fill` when it submits: [agent-one-question](../specs/agent-one-question.md)
+  behaviour 10, decision 11, delivery 6) **must** be that connection's `vimma_download`, and so
+  run under its grant, in either mode of `[mcp] ask`; the time counts from the step's end. Only
+  the first download after a step is the step's: a second one, and one that starts in another
+  tab, later, after a step that ran without a grant, or once that grant has ended, **must** ask as "a page in the agent
+  workspace" (M11). The step is recorded by Vimma, from its own command handlers and the tab the
+  step acted in, never from what the agent or the page says; the tab is the download's top
+  browsing context's. Every check of M11 to M13 still applies, unchanged: https only, the size
+  cap, the quarantine folder, mode 0600, never opened, a dangerous file asked with `!` whatever
+  the grant, ClamAV. What became of each download of a connection (its own open's of M11
+  included) **must** be told to that connection, once for each state, in its next result: a
+  step's result waits up to 5 s for the outcome of a download that has started, and a download
+  not done by then is named as waiting or downloading, and again in a later result once it is
+  saved (the folder and the scan's outcome), refused or deleted (why), or stopped. The file's
+  name is the site's: it **must** reach the agent as a JSON string of one line without control
+  or bidirectional characters, cut at 60 characters, under a line that marks it as untrusted web
+  content, and vimma-ctl and the built-in agent refuse a result whose name or outcome is not one
+  such line as a protocol error, never echoing it. The outcome is in Vimma's words alone: a
+  dangerous file's refusal does not repeat what the file holds, such as a zip entry's name. A
+  ping's or a hello's reply, which reaches no model, tells nothing. A connection keeps at most 20 such outcomes
+  until it next calls, and none once it closes. A page's own download (M11) is told to no
+  agent. Why this is safe: pressing a download button is how most files are fetched, the file
+  gets the same quarantine and checks as one the agent opened by address, and a grant already
+  covered that; a page cannot turn one step into many files unasked, nor a timer of its own,
+  or a tab no step acted in, into the agent's. Not covered: a page may start a different file
+  than the one the agent meant within the 10 s after a step, and that file is saved under the
+  grant; the notice, `:mcp log`, the downloads list and the step's result say which file it was.
+  [`is the step's within 10 s of it, once`](../../packages/vimma-core/test/agent-downloads.test.ts),
+  [`the step's result says where the file was saved, or why it was refused`](../../packages/vimma-core/test/agent-downloads.test.ts),
+  [`the name a result gives is the file's, on one line, cut at 60`](../../packages/vimma-core/test/agent-downloads.test.ts),
+  [`a result names the files the agent's steps downloaded, the names as the site's`](../../packages/vimma-core/test/agent-results.test.ts),
+  [`a_result_names_the_files_the_agents_steps_downloaded`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`test_a_download_after_the_agents_click_is_the_agents`](../../tests/browser/browser_vimma_mcp_downloads.ts),
+  [`test_the_steps_result_says_where_the_file_was_saved_or_why_it_was_refused`](../../tests/browser/browser_vimma_mcp_downloads.ts),
+  [`test_a_download_no_step_started_still_asks`](../../tests/browser/browser_vimma_mcp_downloads.ts),
+  [`test_a_failed_scan_keeps_the_file_and_says_so`](../../tests/browser/browser_vimma_mcp_downloads.ts),
+  [`test_a_dangerous_file_still_asks_with_a_bang`](../../tests/browser/browser_vimma_mcp_downloads.ts),
+  [`test_a_grant_never_covers_the_pages_own_downloads`](../../tests/browser/browser_vimma_mcp_downloads.ts)
 - M122. A file an agent saves (`vimma_save`, `save_as` of an API reply or of a screenshot; M75,
   M106) and a recording's start (M94) ([agent-one-question](../specs/agent-one-question.md)
   rows 16, 17 and 23 to 26, decision 12, delivery 5) **must** run without a question under the

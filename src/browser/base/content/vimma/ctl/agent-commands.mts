@@ -770,7 +770,11 @@ export const AgentTabOwners = {
 };
 
 /** Each command's result, as its handler gives it. */
-export type AgentResults = { [C in AgentCommand]: Awaited<ReturnType<(typeof COMMANDS)[C]>> };
+/** What became of the connection's downloads, which any result may name (withDownloads). */
+type Downloads = { downloads?: { name: string; outcome: string }[] };
+export type AgentResults = {
+  [C in AgentCommand]: Awaited<ReturnType<(typeof COMMANDS)[C]>> & Downloads;
+};
 
 /** The handlers by command, each with its own arguments (core AgentArgs) and result. */
 type Handlers = {
@@ -909,6 +913,7 @@ export async function runAgentCommand(
   const hold = request.command === "agent-hello" ? null : loginHold(conn, request.command, tab);
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
   if (rid !== undefined) (state.running ??= new Set()).add(rid);
+  const began = Date.now();
   try {
     let result;
     try {
@@ -929,7 +934,11 @@ export async function runAgentCommand(
       }
       throw e;
     }
-    return await withSiteNotes(conn, request, withApiHint(conn, request, result));
+    return await withSiteNotes(
+      conn,
+      request,
+      await withDownloads(conn, request.command, began, withApiHint(conn, request, result)),
+    );
   } finally {
     release?.();
     AgentTabMarks.ended(state, rid);
@@ -938,6 +947,38 @@ export async function runAgentCommand(
       state.withdrawn?.delete(rid);
     }
   }
+}
+
+/** The steps whose result waits a moment for the outcome of a download they started. */
+const STEP_COMMANDS: readonly string[] = [
+  "agent-open",
+  "agent-activate",
+  "agent-press",
+  "agent-keys",
+  "agent-fill",
+];
+/** How long a step's result waits for its download's outcome (security.md M120). */
+const STEP_DOWNLOAD_WAIT_MS = 5_000;
+
+/**
+ * docs/specs/agent-one-question.md behaviour 10 (security.md M120): a result names what became
+ * of the connection's downloads since its last result: a step's waits a moment for a download
+ * that started since the step began; a download not done by then is named in a later result too.
+ */
+async function withDownloads<T>(
+  conn: ConnId,
+  command: string,
+  began: number,
+  result: T,
+): Promise<T> {
+  // A ping's or a hello's reply reaches no model (vimma-ctl drops it): it tells nothing.
+  if (command === "agent-ping" || command === "agent-hello") return result;
+  const wait = STEP_COMMANDS.includes(command) ? STEP_DOWNLOAD_WAIT_MS : 0;
+  const downloads = await AgentDownloads.told(conn, wait, began);
+  if (!downloads.length || !result || typeof result !== "object" || Array.isArray(result)) {
+    return result;
+  }
+  return { ...result, downloads };
 }
 
 /**

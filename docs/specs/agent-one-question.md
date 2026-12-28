@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, delivery 3, the secret sends, delivery 4, `vimma_show` as a hand-off, delivery 5, saves, scan results and recordings without a question, and delivery 7, `[mcp] ask` and the start question, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, delivery 3, the secret sends, delivery 4, `vimma_show` as a hand-off, delivery 5, saves, scan results and recordings without a question, delivery 6, downloads after the agent's step, and delivery 7, `[mcp] ask` and the start question, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,
@@ -89,7 +89,11 @@ model assumes, so it can ask less, not more.
 asking, until it quits.`, so that it never claims what still asks. From delivery 5 it reads
    `It may then browse, click, fill and send forms, open new sites and save files without
 asking, until it quits.`, and in the mode `"sends"` `It may then browse, click, fill and save
-files without asking`, since saves run under the grant in both modes.
+files without asking`, since saves run under the grant in both modes. From delivery 6 it reads
+   `It may then browse, click, fill and send forms, open new sites, download and save files
+without asking, until it quits.`, and in the mode `"sends"` `It may then browse, click, fill,
+download and save files without asking`, since a download after the agent's step runs under the
+   grant in both modes.
 
 2. When services with a token of the user's are in force for agents, the second line ends with
    `It may read with your tokens: github, linear` (at most three names, then `+ 2 more`), and
@@ -525,7 +529,11 @@ user's own action, not an agent's.
     measurement an agent whose download was saved, and one whose download was refused, were told
     the same thing and could not report either. A dangerous file still asks with `!`. The window is 10 s so that a server which
     prepares a file has time to answer, while a download that a page starts on a timer of its
-    own, or in a tab no step acted in, stays a page's own and asks.
+    own, or in a tab no step acted in, stays a page's own and asks. (Since changed, at delivery
+    6: only the first download after a step is the step's, so that a page cannot turn one click
+    into many files unasked; the 10 s count from the step's end; and a step's result waits up to
+    5 s for the outcome, while a download not done by then is named again in a later result of
+    the same agent once it is. Security.md M120.)
 
 12. **Saves and scan results are notices.** A file the agent saves, and a file ClamAV could not
     fully scan or scanned with old definitions, are kept without a question and the notice says
