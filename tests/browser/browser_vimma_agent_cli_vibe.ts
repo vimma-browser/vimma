@@ -427,10 +427,17 @@ addTidyTask(async function test_vibe_question_ends_unanswered_at_50s() {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.askTimeoutMs", 120000]] });
   try {
     const c = conversation();
-    const sent = await AgentChat.send(c.id, `[[open ${PAGE}]] [[show]]`);
+    // Under ctrl+Enter's step questions: under Enter's grant a show asks nothing and hands the
+    // tab over (agent-one-question behaviour 8), so it would leave nothing to time.
+    const sent = await AgentChat.send(c.id, `[[open ${PAGE}]] [[show]]`, { ask: true });
     Assert.ok("started" in sent);
+    const open = await TestUtils.waitForCondition(
+      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_open"),
+      "the open asks",
+    );
+    AgentGate.answer(open!.id, { kind: "once" });
     const q = await TestUtils.waitForCondition(
-      () => AgentGate.waiting.find((w) => w.conn === c.conn),
+      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_show"),
       "the checkpoint asks",
     );
     Assert.equal(
