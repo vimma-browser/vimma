@@ -390,7 +390,8 @@ export const PRESS_TOOL = "vimma_press";
 
 /**
  * Whether the question is one yes or no, with no count or grant and `x` a plain no: a page's
- * download, an unscanned file (decision 31), `vimma_show` (mcp-drive D4),
+ * download, an unscanned file (decision 31; asked by no caller since agent-one-question
+ * delivery 5, kept so that such a question could never offer a grant), `vimma_show` (mcp-drive D4),
  * `vimma_bookmarklet` (bookmarklets B14) and an address on a site the task has not used, asked
  * under a grant (docs/specs/agent-task-sites.md T5).
  */
@@ -1529,11 +1530,6 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
       ...who,
       ...saveParts(w),
     ];
-    // M13: ClamAV could not scan the written file; keeping it is asked, default no.
-    if (w.unscanned) {
-      parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
-      return { parts, hint: "y keep it unscanned · n delete" };
-    }
     // A saved screenshot (agent-browser-parity P19) has no text for `:mcp request` to show.
     if (typeof w.whole !== "string") return { parts, hint: "y save it · n stop" };
     // The slot takes every key while its window has focus, so `:` there opens the text itself
@@ -1875,11 +1871,7 @@ export function questionLine(
       }
     } else if (q.tool === DOWNLOAD_TOOL) {
       parts = [...head, ...downloadParts(w)];
-      if (w.unscanned) {
-        // ClamAV could not scan it: keeping it unscanned is asked, default no (security.md M13).
-        parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
-        hint = "y keep it unscanned · n delete";
-      } else if (w.danger) {
+      if (w.danger) {
         parts.push({ text: ` — ⚠ ${clean(w.danger)}` });
         hint = "! allow this one file · n deny";
       } else if (isPage(q)) {

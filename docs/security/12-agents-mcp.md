@@ -5023,8 +5023,10 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   definitions past `[mcp] clamav_max_age_days` or undated is kept without a question, a download's
   and a save's alike, and its notice **must** show in either mode and say `not fully scanned`,
   `not scanned (ClamAV failed)` or `scanned with outdated definitions`; a file ClamAV flags is
-  still deleted, and a dangerous file still asks with `!` (M13). Each such call is a `:mcp log`
-  row as run under the grant (M23). Why this is safe: a grant already covers a download from the
+  still deleted, a dangerous download still asks with `!` (M13), and a save with dangerous
+  content is refused and deleted (M75). Each such call is a `:mcp log`
+  row as run under the grant (M23). Without the grant, a conversation's question for them keeps
+  the ask timeout, as a harmless form's does (M74), since a grant would have covered it. Why this is safe: a grant already covers a download from the
   web, and a save is less, text of a checked type, or Vimma's own PNG, under a checked name in
   the same quarantine folder, which Vimma never opens; a recording gives an agent nothing until
   a proposal, which still asks (M73); a user without ClamAV was asked nothing for the same

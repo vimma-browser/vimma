@@ -1126,7 +1126,7 @@ async function writeChecked(
   };
   const problem = await checkFolder();
   if (problem) refuse(`the agent download folder is not usable: ${problem}`);
-  if (quarantineDir() !== dir) refuse("[mcp] download_dir changed while the question waited");
+  if (quarantineDir() !== dir) refuse("[mcp] download_dir changed before the file was written");
   const bytes = "data" in file ? file.data : new TextEncoder().encode(file.text);
   const part = PathUtils.join(dir, savePart());
   // An exclusive create (O_EXCL): a file already at that name, or a link put there, is never

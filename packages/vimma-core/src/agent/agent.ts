@@ -241,7 +241,7 @@ export const AGENT_TOOLS = Object.freeze({
  * (docs/specs/mcp-drive.md D4, mcp-grants G2, security.md M19). Running a bookmarklet runs code
  * with the page's rights, past every other tool's checks, so it is asked each time, under any
  * grant too (docs/specs/bookmarklets.md B14, security.md M63). Requests asked with `always`
- * (a submission, a dangerous or unscanned download) do the same.
+ * (a submission, a dangerous download) do the same.
  */
 export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
 /**

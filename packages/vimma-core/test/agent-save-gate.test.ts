@@ -138,10 +138,6 @@ describe("the question", () => {
     const slot = questionLine(save, { grantMinutes: 0, slot: true });
     expect(slot.hint).toBe("y save it · n stop · : shows the text");
     expect(text(slot)).toBe(text(questionLine(save, { grantMinutes: 0 })));
-    const unscanned = { ...save, what: { ...save.what, unscanned: "ClamAV failed" } };
-    expect(questionLine(unscanned, { grantMinutes: 0, slot: true }).hint).toBe(
-      "y keep it unscanned · n delete",
-    );
   });
 
   test("a save's question takes only y and n", () => {
@@ -160,13 +156,6 @@ describe("the question", () => {
       kind: "answer",
       answer: { kind: "deny" },
     });
-  });
-
-  test("an unscanned file asks to keep it, as a download's does", () => {
-    const unscanned = { ...save, what: { ...save.what, unscanned: "ClamAV failed" } };
-    const line = questionLine(unscanned, { grantMinutes: 0 });
-    expect(text(line)).toMatch(/— ⚠ not scanned: ClamAV failed; keep it\?$/);
-    expect(line.hint).toBe("y keep it unscanned · n delete");
   });
 
   test("the notices, the transcript's line and the desktop notification; never the text", () => {

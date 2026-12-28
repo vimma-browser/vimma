@@ -687,6 +687,8 @@ export const AgentGate = {
     if (question?.tool === "vimma_save" && answer.kind === "grant") return null;
     // A dangerous download is allowed for that one file only (decision 31 d): no grant.
     const asked = fieldsOf(question?.what);
+    // `unscanned` is asked by no caller since agent-one-question delivery 5 (M122); the check
+    // stays so that such a question could never make a grant.
     if (answer.kind === "grant" && (asked.danger || asked.unscanned)) return null;
     // docs/specs/agent-task-sites.md T5: under a grant, an address on a site the task has not
     // used is one yes or no, and its `y` allows that site for the rest of the grant, as `a`

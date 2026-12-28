@@ -192,6 +192,15 @@ describe("questions without a time limit", () => {
     expect(waiting(q.ask(1, READ, 0)).untimed).toBeUndefined();
   });
 
+  test("a save and a recording's start under ctrl+Enter keep the timeout", () => {
+    // The grant covers both (agent-one-question delivery 5), so without it they are steps'
+    // questions, as a harmless form is.
+    const q = withConversation();
+    q.endGrant(CONV);
+    expect(waiting(q.ask(CONV, "vimma_save", 0, { always: true })).untimed).toBeUndefined();
+    expect(waiting(q.ask(CONV, "vimma_api_record", 0, { always: true })).untimed).toBeUndefined();
+  });
+
   test("a conversation's per-step questions under ctrl+Enter keep the timeout", () => {
     const q = withConversation();
     q.endGrant(CONV);
