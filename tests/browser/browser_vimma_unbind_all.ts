@@ -146,7 +146,8 @@ add_task(async function with_all_true_only_the_files_keys_and_the_ways_out_work(
     const after = await settled(browser, step);
     Assert.less(after, step * 2.5, "j, a default key, scrolled nothing; n, the file's, did");
 
-    // Esc leaves insert mode.
+    // Esc leaves insert mode. The field is at the top of the page.
+    await SpecialPowers.spawn(browser, [], () => content.scrollTo(0, 0));
     await BrowserTestUtils.synthesizeMouseAtCenter("#text", {}, browser);
     await waitUntil(() => VimmaHost.status(window).mode === "insert", "a click: insert mode");
     EventUtils.synthesizeKey("KEY_Escape");

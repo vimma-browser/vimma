@@ -250,7 +250,7 @@ opens the command line and ctrl+b ? opens the overlay` (1, 3, 4)
 - `the overlay shows the defaults-off line, (kept) and (unbound)` (10)
 - `the status bar hints and the start page name no key that is unbound` (11)
 
-e2e, `tests/e2e/scenarios/unbind-all.json`: a profile whose `config.toml` has `all = true` and
+e2e, `tests/e2e/scenarios/issue-2656-unbind-all.json`: a profile whose `config.toml` has `all = true` and
 three bindings; the scenario presses a removed default, a user key and each way out, and takes
 the overlay's screenshot.
 
