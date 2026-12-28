@@ -362,6 +362,21 @@ export class PaneView {
     return this.#modelOf(this.#panes, this.#number, this.#others);
   }
 
+  /**
+   * The number of the shown workspace's split each tab is in, or null (docs/specs/next-view.md).
+   * A split that has not been on screen since a restore names an unloaded tab by its uuid
+   * (docs/specs/multiple-splits.md behaviour 10), and such a tab may have loaded since; a tab is
+   * matched by its panel or its uuid.
+   */
+  splitNumbersOf(tabs: readonly MozTabbrowserTab[]): (number | null)[] {
+    const splits = this.#panes ? this.splits.splits : [];
+    return tabs.map((tab) => {
+      const ids = [tab.linkedPanel, this.adoption?.idOf?.(tab)].filter((id): id is string => !!id);
+      const split = splits.find((s) => ids.some((id) => paneOfTab(s, id) !== undefined));
+      return split?.number ?? null;
+    });
+  }
+
   /** The splits parked under workspace `id` by `swap`; none for a workspace without a split. */
   parkedSplits(id: string): Splits {
     const p = this.#parked.get(id);
