@@ -575,9 +575,12 @@ export const AgentGate = {
   /**
    * How long a question waits for its answer (`[mcp] ask_timeout`), which a hand-off line waits
    * too (docs/specs/agent-one-question.md behaviour 7).
+   * @param conn  whose question or line it is: within its task's question limit, as its questions
+   *   are (builtin-agent-cli-vibe D6)
    */
-  askTimeoutMs(): number {
-    return askTimeoutMs();
+  askTimeoutMs(conn?: ConnId): number {
+    const ms = askTimeoutMs();
+    return conn === undefined ? ms : (limitFor(conn, ms) ?? ms);
   },
 
   /**

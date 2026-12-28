@@ -245,7 +245,8 @@ function close() {
 
 /**
  * Opens `tab`'s hand-off line in `win`, armed as a question is (security.md M4), and starts its
- * timeout the first time it shows.
+ * timeout the first time it shows: the ask timeout, within the question limit of the task that
+ * handed the tab over (builtin-agent-cli-vibe D6).
  */
 function openLine(win: BrowserWindow, tab: MozTabbrowserTab) {
   const w = windows.get(win);
@@ -256,11 +257,14 @@ function openLine(win: BrowserWindow, tab: MozTabbrowserTab) {
   if (!lineTimers.has(tab)) {
     lineTimers.set(
       tab,
-      lazy.setTimeout(() => {
-        lineTimers.delete(tab);
-        if (line?.tab === tab) closeLine();
-        AgentHandoff.later(tab);
-      }, AgentGate.askTimeoutMs()),
+      lazy.setTimeout(
+        () => {
+          lineTimers.delete(tab);
+          if (line?.tab === tab) closeLine();
+          AgentHandoff.later(tab);
+        },
+        AgentGate.askTimeoutMs(AgentHandoff.conn(tab) ?? undefined),
+      ),
     );
   }
   return true;

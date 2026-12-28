@@ -682,6 +682,27 @@ addTidyTask(async function test_show_without_a_grant_still_asks() {
   Assert.equal(AgentGate.grants().length, 0, "no grant was made");
 });
 
+// Behaviour 8 with builtin-agent-cli-vibe D6 (security.md M119): a show's line waits no longer
+// than the question limit of the task that showed it, as that task's questions do.
+addTidyTask(async function test_a_show_line_waits_no_longer_than_its_tasks_question_limit() {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.askTimeoutMs", 120000]] });
+  const conv = AgentChat.create({ provider: PROVIDER });
+  try {
+    await mcp(true);
+    const tab = await openAgentTab();
+    AgentGate.task(conv.conn, true, { questionMs: 500 });
+    AgentHandoff.hand(conv.conn, tab, { site: "example.com", kind: "show", url: SHOP });
+    await waitUntil(lineOpen, "the line opens by itself");
+    const opened = Date.now();
+    await waitUntil(() => !lineOpen(), "the line ends at the task's limit");
+    Assert.less(Date.now() - opened, 5000, "at the task's limit, not the ask timeout");
+    Assert.ok(AgentHandoff.marked(tab), "the tab stays marked for the user");
+  } finally {
+    AgentGate.task(conv.conn, false);
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 // security.md M111: no answer and no grant lets an agent pay.
 addTidyTask(async function no_agent_answer_or_grant_runs_a_payment_step() {
   await mcp(true);

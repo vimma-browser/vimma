@@ -1103,6 +1103,8 @@ own process, not a process group.
   so that no other conversation's question changes; a question still waiting at the task's end
   gets the ask timeout from then, its earlier timer cleared. The budget is the program's, so a
   question in a program whose earlier calls used part of it can still outlast it; vimma-ctl
-  withdraws a question whose call its client cancels.
+  withdraws a question whose call its client cancels. The line of a page the task shows under its
+  grant ([12-agents-mcp](12-agents-mcp.md) M112) closes at the same limit, the tab staying marked.
   [`a vibe conversation's questions end at 50 s; the other clis' wait`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
-  [`test_vibe_question_ends_unanswered_at_50s`](../../tests/browser/browser_vimma_agent_cli_vibe.ts)
+  [`test_vibe_question_ends_unanswered_at_50s`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
+  [`test_a_show_line_waits_no_longer_than_its_tasks_question_limit`](../../tests/browser/browser_vimma_mcp_handoff.ts)

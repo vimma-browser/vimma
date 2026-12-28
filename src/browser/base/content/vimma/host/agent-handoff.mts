@@ -189,6 +189,11 @@ export const AgentHandoff = {
     return this.waiting()[0] ?? null;
   },
 
+  /** The connection that handed `tab` over, or null. */
+  conn(tab: Tab): ConnId | null {
+    return book.get(tab)?.conn ?? null;
+  },
+
   /** What was handed over in `tab`, or null. */
   what(tab: Tab): HandoffWhat | null {
     return book.get(tab)?.what ?? null;
