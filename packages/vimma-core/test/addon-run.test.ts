@@ -35,7 +35,7 @@ const state = (over: Partial<AddonRunState> = {}): AddonRunState => ({
   ...over,
 });
 
-const normal = { privateWindow: false };
+const normal = { picker: "ctrl+b e", privateWindow: false };
 
 describe("parseAddonTarget", () => {
   test("a key without a command means the button", () => {
@@ -178,19 +178,21 @@ describe("planAddonRun", () => {
 
   test("a private window refuses an add-on not allowed there", () => {
     const t = { id: ID, command: "fill_username_password" };
-    expect(planAddonRun(t, state(), { privateWindow: true })).toStrictEqual({
+    expect(planAddonRun(t, state(), { picker: "ctrl+b e", privateWindow: true })).toStrictEqual({
       refuse: "KeePassXC-Browser is not allowed in private windows (P in ctrl+b e)",
     });
-    expect(planAddonRun({ id: ID, command: null }, state(), { privateWindow: true })).toStrictEqual(
-      { refuse: "KeePassXC-Browser is not allowed in private windows (P in ctrl+b e)" },
-    );
+    expect(
+      planAddonRun({ id: ID, command: null }, state(), { picker: "ctrl+b e", privateWindow: true }),
+    ).toStrictEqual({
+      refuse: "KeePassXC-Browser is not allowed in private windows (P in ctrl+b e)",
+    });
   });
 
   test("a private window runs an add-on allowed there", () => {
     const t = { id: ID, command: "fill_username_password" };
-    expect(planAddonRun(t, state({ privateAllowed: true }), { privateWindow: true })).toStrictEqual(
-      { run: "command", command: "fill_username_password" },
-    );
+    expect(
+      planAddonRun(t, state({ privateAllowed: true }), { picker: "ctrl+b e", privateWindow: true }),
+    ).toStrictEqual({ run: "command", command: "fill_username_password" });
   });
 
   test("the button runs the button", () => {
@@ -251,7 +253,7 @@ describe("planAddonRun", () => {
 
   test("the checks come in the order of the table", () => {
     const t = { id: ID, command: "autofill_login" };
-    const all = { privateWindow: true, missing: "refuse" } as const;
+    const all = { picker: "ctrl+b e", privateWindow: true, missing: "refuse" } as const;
     // Not installed comes before everything, whatever else would be refused.
     expect(planAddonRun(t, null, all)).toStrictEqual({ refuse: `${ID} is not installed` });
     // Disabled comes before the private window and the missing command.
@@ -312,7 +314,7 @@ describe("planAddonRun", () => {
   });
 
   test("the label names only an add-on that is not installed", () => {
-    const options = { privateWindow: true, label: "Other" };
+    const options = { picker: "ctrl+b e", privateWindow: true, label: "Other" };
     expect(
       planAddonRun({ id: ID, command: null }, state({ enabled: false }), options),
     ).toStrictEqual({ refuse: "KeePassXC-Browser is disabled (x in ctrl+b e enables it)" });
@@ -320,11 +322,16 @@ describe("planAddonRun", () => {
       refuse: "KeePassXC-Browser is not allowed in private windows (P in ctrl+b e)",
     });
     expect(
-      planAddonRun({ id: ID, command: "nope" }, state(), { ...options, privateWindow: false }),
+      planAddonRun({ id: ID, command: "nope" }, state(), {
+        ...options,
+        picker: "ctrl+b e",
+        privateWindow: false,
+      }),
     ).toStrictEqual({ refuse: "KeePassXC-Browser has no command nope" });
     expect(
       planAddonRun({ id: ID, command: "nope" }, state(), {
         ...options,
+        picker: "ctrl+b e",
         privateWindow: false,
         missing: "popup",
       }),

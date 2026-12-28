@@ -8,7 +8,8 @@
 
 import { scrollKey } from "./scroll-keys.mjs";
 import { focusOpener } from "./toolbar.mjs";
-import { bindingTable, filterBindings, keyLegend } from "../core/help.mjs";
+import { bindingTable, defaultsOffText, filterBindings, keyLegend } from "../core/help.mjs";
+import { helpEmptyText, helpPlaceholder } from "../core/key-hints.mjs";
 
 import type { Keymap } from "../core/keymap.mjs";
 import type { BindingRow } from "../core/help.mjs";
@@ -187,9 +188,7 @@ export class HelpOverlay {
     // points at the command line's completion, where they are.
     const empty = this.empty as HTMLElement;
     empty.hidden = shown.size > 0;
-    empty.textContent = empty.hidden
-      ? ""
-      : `No binding matches "${query.trim()}" · commands: Esc, then : and Tab`;
+    empty.textContent = empty.hidden ? "" : helpEmptyText(this.keymap, query);
   }
 
   private build(): HTMLDialogElement {
@@ -219,7 +218,8 @@ export class HelpOverlay {
     header.append(el("h1", "", "Key bindings"));
     const input = el("input") as HTMLInputElement;
     input.type = "search";
-    input.placeholder = "/ to filter, Esc to close";
+    // The keys in force (docs/specs/unbind-all.md behaviour 11).
+    input.placeholder = helpPlaceholder(this.keymap);
     input.setAttribute("aria-label", "Filter bindings");
     input.addEventListener("input", () => {
       this.applyFilter();
@@ -228,6 +228,9 @@ export class HelpOverlay {
     header.append(input);
     dialog.append(header);
     dialog.append(el("p", "vimma-help-key-legend", this.legend));
+    // docs/specs/unbind-all.md behaviour 10: the list is the file's keymap, not the defaults.
+    const off = defaultsOffText(this.keymap);
+    if (off) dialog.append(el("p", "vimma-help-defaults-off", off));
     if (this.runnable) {
       dialog.append(el("p", "vimma-help-legend", "Dimmed rows: not implemented yet"));
     }

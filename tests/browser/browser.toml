@@ -928,7 +928,7 @@ run-if = ["os == 'linux'"] # python3 for links, chmod for an unreadable file
 run-if = ["os == 'linux'"] # python3 for links and a FIFO
 
 ["browser_vimma_unbind_all.js"]
-support-files = ["file_vimma_find_field.html"]
+support-files = ["file_vimma_find_field.html", "file_vimma_insert_scroll.html"]
 
 ["browser_vimma_setup.js"]
 support-files = ["head_vimma_control.js"]

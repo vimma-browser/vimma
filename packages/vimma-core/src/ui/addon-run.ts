@@ -126,6 +126,17 @@ export function addonTargetText(target: AddonTarget): string {
 }
 
 /**
+ * Why an add-on does not run, and the add-on picker's key that changes it: `x` turns it on,
+ * `P` allows it in private windows. `picker` is how the user opens the picker, its key or
+ * `:addons` (docs/specs/unbind-all.md behaviour 11).
+ */
+export function addonRefusal(why: "disabled" | "private", name: string, picker: string): string {
+  return why === "disabled"
+    ? `${name} is disabled (x in ${picker} enables it)`
+    : `${name} is not allowed in private windows (P in ${picker})`;
+}
+
+/**
  * Decision 6 and behaviours 7, 8 and 13, as one pure choice. The checks run in this order: not
  * installed, disabled, a private window the add-on is not allowed in, then the command. The
  * private window comes before the popup fallback, so `missing: "popup"` never opens a popup there.
@@ -143,17 +154,22 @@ export function planAddonRun(
     // Stryker disable next-line StringLiteral: only "popup" is compared with
     missing = "refuse",
     label,
-  }: { privateWindow: boolean; missing?: "refuse" | "popup"; label?: string },
+    picker,
+  }: {
+    privateWindow: boolean;
+    missing?: "refuse" | "popup";
+    label?: string;
+    /** how the user opens the add-on picker, key-hints' addonsHow */
+    picker: string;
+  },
 ): Readonly<
   { run: "button"; notice?: string } | { run: "command"; command: string } | { refuse: string }
 > {
   if (!addon) return Object.freeze({ refuse: `${shown(label ?? target.id)} is not installed` });
   const name = shown(addon.name) || shown(target.id);
-  if (!addon.enabled) {
-    return Object.freeze({ refuse: `${name} is disabled (x in ctrl+b e enables it)` });
-  }
+  if (!addon.enabled) return Object.freeze({ refuse: addonRefusal("disabled", name, picker) });
   if (privateWindow && !addon.privateAllowed) {
-    return Object.freeze({ refuse: `${name} is not allowed in private windows (P in ctrl+b e)` });
+    return Object.freeze({ refuse: addonRefusal("private", name, picker) });
   }
   const { command } = target;
   if (command === null || BUTTON_COMMANDS.includes(command)) {

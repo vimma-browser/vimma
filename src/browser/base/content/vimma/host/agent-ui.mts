@@ -104,6 +104,8 @@ interface AgentWindow {
   ask: (question: string, yes: () => void) => void;
   /** redraw the status bar */
   emit: () => void;
+  /** how a grant's notice says it ends: the key of agent_prompt in force (unbind-all 11) */
+  agentKey: () => string | null;
   /** the chat window's prompt slot (docs/specs/builtin-agent.md Behaviour 27) */
   slot?: AgentPrompt;
   /** the connection of the conversation the chat window shows, while it is open */
@@ -443,7 +445,7 @@ function onGate(event: GateEvent | undefined) {
       event.question.tool === PLAN_TOOL
     ) {
       // agent-browser-parity P23: the plan's sites are the task's, with the grant `a` made.
-      w.notice(planNotice(event.question, event.length, event.released ?? 0));
+      w.notice(planNotice(event.question, event.length, event.released ?? 0, w.agentKey()));
     } else if (
       event.kind === "answered" &&
       event.answer === "grant" &&
@@ -451,7 +453,7 @@ function onGate(event: GateEvent | undefined) {
     ) {
       // A token service's `a` under a grant in force covers the service only: no length
       // (docs/specs/agent-apis.md behaviour 16).
-      w.notice(grantNotice(event.question, event.length, event.released ?? 0));
+      w.notice(grantNotice(event.question, event.length, event.released ?? 0, w.agentKey()));
     } else if (
       event.kind === "answered" &&
       event.answer === "once" &&
@@ -472,7 +474,7 @@ function onGate(event: GateEvent | undefined) {
       w.notice(checkpointNotice(event.question, true));
     } else if (event.kind === "answered" && event.answer === "more") {
       // agent-apis behaviour 39: the write sent, and what may follow it unasked.
-      w.notice(moreNotice(event.question));
+      w.notice(moreNotice(event.question, w.agentKey()));
     } else if (event.kind === "answered" && event.answer === "deny") {
       w.notice(deniedNotice(event.question, "user"));
     } else if (event.kind === "answered" && event.answer === "mute") {

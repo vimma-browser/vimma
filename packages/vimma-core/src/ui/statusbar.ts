@@ -189,6 +189,11 @@ export type StatusInput = {
    * behaviour 3)
    */
   unkept?: readonly string[];
+  /**
+   * how the agent request is answered: keymap.howToRun("agent_prompt"), said with a waiting
+   * request (docs/specs/unbind-all.md behaviour 11)
+   */
+  agentKey?: string | null;
 };
 /**
  * A hint session (docs/specs/follow-link-switch.md decision 8): its action, and the first label
@@ -1163,6 +1168,8 @@ type AnnouncementInput = {
   find?: FindStatus | null;
   url?: string | null;
   agentWaiting?: number;
+  /** how the user answers it (keymap.howToRun of agent_prompt): null leaves the key out */
+  agentKey?: string | null;
   element?: ElementStatus | null;
   hint?: HintStatus | null;
   hover?: HoverStatus | null;
@@ -1188,6 +1195,7 @@ export function statusAnnouncement(
     find = null,
     url = null,
     agentWaiting = 0,
+    agentKey = null,
     element = null,
     hint = null,
     hover = null,
@@ -1232,7 +1240,7 @@ export function statusAnnouncement(
   if (agentWaiting > (last.agentWaiting ?? 0)) {
     parts.push(
       agentWaiting === 1
-        ? "Agent request waiting: ctrl+b shift+a to answer"
+        ? `Agent request waiting${agentKey ? `: ${agentKey} to answer` : ""}`
         : `${agentWaiting} agent requests waiting`,
     );
   }

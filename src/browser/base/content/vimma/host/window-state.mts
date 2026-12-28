@@ -721,6 +721,7 @@ export function newWindowState(
       showOutlineBeside(state, env.outline);
     },
     panel: new SidePanel(win, {
+      keymap: () => state.keymap,
       // A private window lists its tabs as the private workspace (private-workspace 6).
       model: () => {
         if (isPrivateWorkspace(win)) return privatePanel(pickerWorkspaces(win)).model;
@@ -781,6 +782,7 @@ export function newWindowState(
       clicked: () => host._emit(state),
     }),
     outline: new OutlinePanel(win, {
+      keymap: () => state.keymap,
       effect: (browser, effect) => {
         if (effect.type === "follow") followOutline(state, browser, effect.index);
       },
@@ -788,6 +790,7 @@ export function newWindowState(
       hidden: (browser) => outlineClosed(browser),
     }),
     bookmarks: new BookmarksPanel(win, {
+      keymap: () => state.keymap,
       load: () => loadTree(win),
       observe: observeBookmarks,
       effect: (effect) => runBookmarkEffect(bookmarkContext(state), effect),

@@ -88,17 +88,42 @@ function beyondNine(keymap: Keymap) {
   return `tab 10 and above: ${key ? `{N}${key} or ` : ""}:tab N`;
 }
 
+/** What follows a default key that stayed as a way out under `[unbind] all` (behaviour 10). */
+export const KEPT_MARK = " (kept)";
+
+/**
+ * The line under the key legend when `[unbind]` switched default keys off
+ * (docs/specs/unbind-all.md behaviour 10), or null: the user reads the list as their own keymap.
+ */
+export function defaultsOffText(keymap: Keymap): string | null {
+  const off = keymap.defaultsOff();
+  if (off === null) return null;
+  if (off === "all") return "default keys are off ([unbind] all)";
+  const modes = off.filter((m) => m !== "pdf").map((m) => m);
+  const names = modes.length ? [`${listText(modes)} mode`] : [];
+  if (off.includes("pdf")) names.push("the PDF viewer");
+  return `default keys are off in ${names.join(" and ")} ([unbind])`;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function listText(items: string[]) {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
 function actionRows(keymap: Keymap, runnable: ReadonlySet<string> | undefined): BindingRow[] {
   const beyond = beyondNine(keymap);
-  return ACTIONS.map((a) => ({
-    id: a.id,
-    name: a.name,
-    group: a.group,
-    description: a.name === LAST_NUMBERED_TAB ? `${a.description}; ${beyond}` : a.description,
-    bindings: keymap.keysFor(a.name),
-    overridden: keymap.isOverridden(a.name),
-    runnable: isRunnable(a.id, runnable),
-  }));
+  return ACTIONS.map((a) => {
+    const kept = new Set(keymap.keptKeys(a.name));
+    return {
+      id: a.id,
+      name: a.name,
+      group: a.group,
+      description: a.name === LAST_NUMBERED_TAB ? `${a.description}; ${beyond}` : a.description,
+      bindings: keymap.keysFor(a.name).map((k) => (kept.has(k) ? `${k}${KEPT_MARK}` : k)),
+      overridden: keymap.isOverridden(a.name),
+      runnable: isRunnable(a.id, runnable),
+    };
+  });
 }
 
 /** One line naming the keys `prefix` and `leader` stand for, to head a listing. */

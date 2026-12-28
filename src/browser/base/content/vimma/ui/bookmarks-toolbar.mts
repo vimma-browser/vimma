@@ -10,8 +10,8 @@
 // CustomizableUI.setToolbarVisibility: open windows read the pref only on a location change.
 
 import {
-  MIGRATION_NOTICE,
   TOOLBAR_NOTICE,
+  migrationNotice,
   needsMigration,
   needsToolbarNotice,
   visibilityFor,
@@ -60,9 +60,15 @@ export const BookmarksToolbar = {
    * is applied when it changed from the last config's, so a `:bookmarkstoolbar` lasts until a
    * restart or an edit of that line. Left out, the pref stays as it is.
    * @param say  the polite notice
+   * @param how  how the notice says to open the bookmarks panel: the keymap's howToRun of
+   *   toggle_bookmarks (docs/specs/unbind-all.md behaviour 11)
    */
-  configure(setting: BookmarksToolbarSetting | null, say: (text: string) => void) {
-    if (applied === undefined) this.migrate(setting, say);
+  configure(
+    setting: BookmarksToolbarSetting | null,
+    say: (text: string) => void,
+    how: string | null,
+  ) {
+    if (applied === undefined) this.migrate(setting, say, how);
     configured = setting;
     if (setting === applied) return;
     applied = setting;
@@ -73,8 +79,13 @@ export const BookmarksToolbar = {
    * Decision 7: a profile that showed the toolbar before it was hidden by default has it
    * hidden once, with a notice; the pref records that this ran.
    * @param setting  `[ui] bookmarks_toolbar`
+   * @param how  as configure's
    */
-  migrate(setting: BookmarksToolbarSetting | null, say: (text: string) => void) {
+  migrate(
+    setting: BookmarksToolbarSetting | null,
+    say: (text: string) => void,
+    how: string | null,
+  ) {
     const migrated = Services.prefs.getBoolPref(MIGRATED_PREF, false);
     const userValue = Services.prefs.prefHasUserValue(VISIBILITY_PREF)
       ? Services.prefs.getStringPref(VISIBILITY_PREF)
@@ -82,7 +93,7 @@ export const BookmarksToolbar = {
     if (!migrated) Services.prefs.setBoolPref(MIGRATED_PREF, true);
     if (!needsMigration({ migrated, configured: setting, userValue })) return;
     this.set("hidden");
-    say(MIGRATION_NOTICE);
+    say(migrationNotice(how));
   },
 
   /**
