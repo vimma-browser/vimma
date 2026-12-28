@@ -2197,6 +2197,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b n` / `ctrl+b p`, `ctrl+tab` / `ctrl+shift+tab`, `ctrl+pagedown` / `ctrl+pageup` | Next / previous tab, wrapping around at the ends. Hidden tabs are skipped. `gt` / `gT` in normal mode; `3gt` goes to tab 3, and `12gt` to tab 12.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `ctrl+b 1..9`, `alt+1..8`, `alt+9`                                                      | Tab 1 to 9, counting visible tabs (pinned tabs first); Firefox's `alt+9` is the last tab. On macOS Firefox's `cmd+1..8` and `cmd+9` instead. With fewer tabs than N, nothing happens. Tab 10 and above: `{N}gt` or `:tab N`. `ctrl+shift+pageup` / `ctrl+shift+pagedown` move the tab left / right among them, and `:tabmove N` makes it tab N.                                                                                                                                                                                                                          |
 | `ctrl+b ;`                                                                              | Back to the tab you used before this one in the workspace, as tmux's last-window; again toggles back. A tab opened in the background and not looked at yet does not count. In a split it goes back to the pane you used before (tmux's `prefix ;`). With no other tab the notice says `no previous tab in this workspace`. To have it on `ctrl+b l` as in tmux, set `alternate_tab = ["prefix+l"]`, which takes that key from `focus_pane_right` ([a default's key](#configtoml)).                                                                                       |
+| `next_view` / `previous_view`, `select_view_1..9` (no default key)                      | Next / previous view, or view 1 to 9: a tab shown alone or a whole split is one stop ([A split as one stop: views](#a-split-as-one-stop-views)).                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `:`                                                                                     | Normal mode: opens the command line at the bottom of the window ([below](#the-command-line)). In a text field `:` is typed.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ctrl+b g`, `ctrl+shift+a`, `b`                                                         | Opens tab search over the page, ready to type (`b` in normal mode; `ctrl+shift+a` is Firefox's tab search key): every tab of every workspace and window, and the recently closed ones ([below](#tab-search-and-tab-rename)).                                                                                                                                                                                                                                                                                                                                             |
 | `ctrl+b f g`                                                                            | Opens [live grep](#live-grep): search the text of the workspace's tabs as you type. `]q` / `[q` in normal mode step through its results afterwards.                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -2328,6 +2329,48 @@ docs, and a second comparison of two pages, without breaking up the first.
   the hidden split.
 - **Kept.** A workspace switch, a restart and the private workspace keep every split, its sizes
   and which one shows.
+
+### A split as one stop: views
+
+The tab keys count each pane of a split as a tab, so `ctrl+b n` steps through a split pane by
+pane. If you think of a split as a tmux window with panes, bind the view actions instead: a
+view is what the window shows at one time, a tab shown alone or a split with all its panes.
+With tabs `a` and `b` shown alone and a split `c | d`, the views are `a`, `b` and `c | d`,
+numbered 1 to 3 in tab order.
+
+- `next_view` and `previous_view` show the next and previous view, wrapping, and
+  `select_view_1` to `select_view_9` show view 1 to 9. A split comes back as you left it: the
+  same panes and sizes, the pane you were in focused, and a zoom kept. With fewer views than the
+  number, nothing happens.
+- A count before `next_view` goes to that view (`3` then the key shows view 3), and before
+  `previous_view` goes back that many views, as `{N}gt` and `{N}gT` do for tabs.
+- Views stay within the workspace on screen. Without a split each view is one tab, so the view
+  actions do what the tab keys do.
+- They have no default key yet, and each is a `:` command by its name (`:next_view`). The tab
+  keys, `ctrl+b ;`, `]s` / `[s` and the pane keys keep their meaning.
+
+To make the prefix keys work as tmux's window keys, put the view actions on them in
+[config.toml](#configtoml) and list the keys the tab actions keep, so that no default loses its
+key with a warning ([a default's key](#configtoml)):
+
+```toml
+[keys]
+next_view = ["prefix+n"]
+previous_view = ["prefix+p"]
+next_tab = ["ctrl+tab", "ctrl+pagedown"]
+previous_tab = ["ctrl+shift+tab", "ctrl+pageup"]
+select_view_1 = ["prefix+1"]
+select_tab_1 = ["alt+1"]
+# ... and so on to select_view_9 = ["prefix+9"], with select_tab_9 = [] (alt+9 is the last tab)
+```
+
+For Vim's meaning of `gt` and `gT`, which step between tab pages, the count included:
+
+```toml
+[modal.normal]
+"gt" = "tab.next_view"
+"gT" = "tab.previous_view"
+```
 
 ### Resize mode
 
