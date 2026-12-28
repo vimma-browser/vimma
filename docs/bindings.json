@@ -2797,6 +2797,11 @@
           "keys": []
         },
         {
+          "name": "open_bookmark_folder",
+          "description": "Pick from one bookmark folder and its subfolders (:bookmarkfolder path)",
+          "keys": []
+        },
+        {
           "name": "bookmarks_collapse",
           "description": "Bookmarks: close the folder, or go to its parent",
           "keys": [

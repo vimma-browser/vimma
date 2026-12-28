@@ -1,12 +1,14 @@
 # Spec: bookmark-folder-open
 
-Status: accepted · Area: core (`packages/vimma-core/src/ui/bookmark-folder.ts` new,
-`ui/bookmark-open.ts`, `ui/bookmarks.ts`, `ui/picker.ts`, `keys/actions.ts`, `keys/cmdline.ts`,
-`config/defaults.ts`), host (`host/bookmark-actions.mts`, `host/bookmark-ops.mts`,
-`host/workspace-ops.mts`, `host/runners.mts`), UI (`ui/picker.mts`, `ui/bookmarks-panel.mts`,
-`side-panel.css`) · Upstream patches: none · ADR: none
+Status: accepted (delivery 1 of 5, the folder view, implemented) · Area: core
+(`packages/vimma-core/src/ui/bookmark-folder.ts` new, `ui/bookmark-open.ts`, `ui/bookmarks.ts`,
+`ui/picker.ts`, `keys/actions.ts`, `keys/cmdline.ts`, `config/defaults.ts`), host
+(`host/bookmark-actions.mts`, `host/bookmark-ops.mts`, `host/workspace-ops.mts`,
+`host/runners.mts`), UI (`ui/picker.mts`, `ui/bookmarks-panel.mts`, `side-panel.css`) · Upstream
+patches: none · ADR: none
 
-Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694)
+Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (delivery 1 done; deliveries 2
+to 5 open)
 
 Builds on [bookmarks](bookmarks.md) (the panel and the folder per workspace),
 [bookmark-open](bookmark-open.md) (the bookmark picker),

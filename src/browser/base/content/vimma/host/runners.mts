@@ -30,7 +30,12 @@ import { LoginGuard } from "./login-guard.mjs";
 import { fillLogin } from "./login-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
-import { bookmarkContext, openBookmarkByTitle, quickAdd } from "./bookmark-actions.mjs";
+import {
+  bookmarkContext,
+  openBookmarkByTitle,
+  openBookmarkFolder,
+  quickAdd,
+} from "./bookmark-actions.mjs";
 import { browserRunners, openSettings, xulElementById } from "./browser-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { dropTab } from "./drop-ops.mjs";
@@ -300,6 +305,22 @@ function openByTitle(s: WindowState, text: string | undefined, where: "current" 
   }).catch((e) => {
     console.error("vimma: bookmark failed", e);
     say(`bookmark: ${e?.message ?? e}`);
+  });
+}
+
+/** `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 4). */
+function openFolder(s: WindowState, text: string | undefined) {
+  s.notice.hide();
+  const say = (t: string) => s.notice.show(t, { error: true });
+  openBookmarkFolder({ ...bookmarkContext(s), say }, text, (items, title, page) => {
+    // As openByTitle's: another picker, the help or a prompt opened while the bookmarks loaded
+    // keeps the keys.
+    const busy =
+      s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
+    if (!busy) s.bookmarkPicker.openWith(items, "", "current", page, null, title);
+  }).catch((e) => {
+    console.error("vimma: bookmark folder failed", e);
+    say(`bookmark folder: ${e?.message ?? e}`);
   });
 }
 
@@ -712,6 +733,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       openByTitle(s, text, "current"),
     "bookmark.open_tab": (s: WindowState, _a, text: string | undefined) =>
       openByTitle(s, text, "tab"),
+    "bookmark.open_folder": (s: WindowState, _a, text: string | undefined) => openFolder(s, text),
     "bookmarks.collapse": bookmarksAction,
     "bookmarks.expand": bookmarksAction,
     "bookmarks.open_tab": bookmarksAction,

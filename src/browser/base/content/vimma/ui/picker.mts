@@ -1429,6 +1429,8 @@ export class BookmarkPicker extends GotoPicker {
   /**
    * @param page  where a bookmarklet must still run
    * @param choose  what Enter does with the row's guid, in place of opening it
+   * @param title  the heading, `Bookmarks: <folder>` for `:bookmarkfolder`
+   *   (docs/specs/bookmark-folder-open.md behaviour 1)
    */
   openWith(
     items: BookmarkItem[],
@@ -1436,6 +1438,7 @@ export class BookmarkPicker extends GotoPicker {
     where: "current" | "tab",
     page: { browser: MozBrowser; uri: string },
     choose: ((id: string) => void) | null = null,
+    title: string = BOOKMARKS.title,
   ) {
     if (this.isOpen) return;
     this.setRows(items);
@@ -1443,6 +1446,11 @@ export class BookmarkPicker extends GotoPicker {
     this.where = where;
     this.page = page;
     this.choose = choose;
+    // The look is read as the dialog is built: set before opening, and the built heading after.
+    this.look = title === BOOKMARKS.title ? BOOKMARKS : { ...BOOKMARKS, title };
     this.open({ query });
+    const h1 = this.dialog?.querySelector("h1");
+    if (h1) h1.textContent = title;
+    this.dialog?.setAttribute("aria-label", title);
   }
 }

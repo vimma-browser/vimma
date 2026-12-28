@@ -76,8 +76,10 @@ import {
 } from "./agent-chat-ops.mjs";
 import {
   bookmarkContext,
+  bookmarkFolderCompletions,
   openUserBookmark,
   pageSeen,
+  refreshBookmarkFolderCompletions,
   runBookmarkEffect,
 } from "./bookmark-actions.mjs";
 import { bookmarkletsSetting, loadTree, observeBookmarks } from "./bookmark-ops.mjs";
@@ -183,6 +185,8 @@ export function newWindowState(
 ): WindowState {
   /** the window of each tab tab search listed (tab-search.mts) */
   let tabWindows = new Map<string, BrowserWindow>();
+  /** whether the command line was open at its last change, so its folders are read as it opens */
+  let cmdlineWasOpen = false;
   /**
    * this window's tab while `ctrl+x` in tab search closes it: the tab Firefox selects in its place
    * leaves tab search open
@@ -326,7 +330,13 @@ export function newWindowState(
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => void host._runChain(state, result.steps),
-      changed: () => host._emit(state),
+      changed: () => {
+        // `:bookmarkfolder`'s Tab reads the folders synchronously: read them as the line opens.
+        const open = state.cmdline.isOpen;
+        if (open && !cmdlineWasOpen) refreshBookmarkFolderCompletions(win);
+        cmdlineWasOpen = open;
+        host._emit(state);
+      },
       commands: () => state.keymap.userCommands(),
       args: () => ({
         addon: addonNames(),
@@ -338,6 +348,7 @@ export function newWindowState(
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
+        bookmarkfolder: bookmarkFolderCompletions(win),
       }),
     }),
     tabStrip: null,

@@ -325,24 +325,25 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Bookmarks
 
-| Action                                                 | Config name          | Bindings         |
-| ------------------------------------------------------ | -------------------- | ---------------- |
-| Open / close the bookmarks panel                       | `toggle_bookmarks`   | `ctrl+b shift+b` |
-| Bookmark this page (folders/title files it in folders) | `add_bookmark`       | `ctrl+b a`       |
-| Open a bookmark by title (picker; runs a bookmarklet)  | `open_bookmark`      | —                |
-| Open a bookmark by title in a new tab (picker)         | `open_bookmark_tab`  | —                |
-| Bookmarks: close the folder, or go to its parent       | `bookmarks_collapse` | `h [panel]`      |
-| Bookmarks: open the folder or the bookmark             | `bookmarks_expand`   | `l [panel]`      |
-| Bookmarks: open in a new background tab                | `bookmarks_open_tab` | `t [panel]`      |
-| Bookmarks: open in a split right                       | `bookmarks_vsplit`   | `s [panel]`      |
-| Bookmarks: open in a split below                       | `bookmarks_hsplit`   | `S [panel]`      |
-| Bookmarks: add this page here (a/b/ makes folders)     | `bookmarks_add`      | `a [panel]`      |
-| Bookmarks: add a folder here                           | `bookmarks_folder`   | `A [panel]`      |
-| Bookmarks: rename                                      | `bookmarks_rename`   | `r [panel]`      |
-| Bookmarks: move to a folder                            | `bookmarks_move`     | —                |
-| Bookmarks: delete (asks y/N)                           | `bookmarks_delete`   | `d [panel]`      |
-| Bookmarks: copy the URL                                | `bookmarks_yank`     | `y [panel]`      |
-| Bookmarks: filter                                      | `bookmarks_filter`   | `/ [panel]`      |
+| Action                                                                  | Config name            | Bindings         |
+| ----------------------------------------------------------------------- | ---------------------- | ---------------- |
+| Open / close the bookmarks panel                                        | `toggle_bookmarks`     | `ctrl+b shift+b` |
+| Bookmark this page (folders/title files it in folders)                  | `add_bookmark`         | `ctrl+b a`       |
+| Open a bookmark by title (picker; runs a bookmarklet)                   | `open_bookmark`        | —                |
+| Open a bookmark by title in a new tab (picker)                          | `open_bookmark_tab`    | —                |
+| Pick from one bookmark folder and its subfolders (:bookmarkfolder path) | `open_bookmark_folder` | —                |
+| Bookmarks: close the folder, or go to its parent                        | `bookmarks_collapse`   | `h [panel]`      |
+| Bookmarks: open the folder or the bookmark                              | `bookmarks_expand`     | `l [panel]`      |
+| Bookmarks: open in a new background tab                                 | `bookmarks_open_tab`   | `t [panel]`      |
+| Bookmarks: open in a split right                                        | `bookmarks_vsplit`     | `s [panel]`      |
+| Bookmarks: open in a split below                                        | `bookmarks_hsplit`     | `S [panel]`      |
+| Bookmarks: add this page here (a/b/ makes folders)                      | `bookmarks_add`        | `a [panel]`      |
+| Bookmarks: add a folder here                                            | `bookmarks_folder`     | `A [panel]`      |
+| Bookmarks: rename                                                       | `bookmarks_rename`     | `r [panel]`      |
+| Bookmarks: move to a folder                                             | `bookmarks_move`       | —                |
+| Bookmarks: delete (asks y/N)                                            | `bookmarks_delete`     | `d [panel]`      |
+| Bookmarks: copy the URL                                                 | `bookmarks_yank`       | `y [panel]`      |
+| Bookmarks: filter                                                       | `bookmarks_filter`     | `/ [panel]`      |
 
 ## Config
 
