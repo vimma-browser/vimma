@@ -261,6 +261,27 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
+  /* The folder view's marks (docs/specs/bookmark-folder-open.md behaviours 5 and 7): ● in the
+     index cell and a bold title, so a mark does not rest on colour, and the head's count. */
+  & .vimma-picker-marked .vimma-picker-index {
+    color: var(--vimma-text-green, AccentColor);
+  }
+
+  & .vimma-picker-marked .vimma-picker-title {
+    font-weight: bold;
+  }
+
+  & .vimma-picker-marks {
+    font-size: 0.85em;
+    color: var(--vimma-text-green, AccentColor);
+  }
+
+  /* The folder's name and the count stay on one line beside the longer hint; the hint wraps. */
+  &#vimma-bookmark-picker h1,
+  & .vimma-picker-marks {
+    white-space: nowrap;
+  }
+
   /* The workspace picker's current workspace. */
   & .vimma-picker-active .vimma-picker-index {
     color: var(--vimma-text-accent, AccentColor);

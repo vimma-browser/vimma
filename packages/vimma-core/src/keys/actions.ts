@@ -465,6 +465,11 @@ group("Bookmarks", [
     "bookmark.open_folder",
     "Pick from one bookmark folder and its subfolders (:bookmarkfolder path)",
   ],
+  [
+    "open_bookmark_folder_tabs",
+    "bookmark.open_folder_tabs",
+    "Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)",
+  ],
   ["bookmarks_collapse", "bookmarks.collapse", "Bookmarks: close the folder, or go to its parent"],
   ["bookmarks_expand", "bookmarks.expand", "Bookmarks: open the folder or the bookmark"],
   ["bookmarks_open_tab", "bookmarks.open_tab", "Bookmarks: open in a new background tab"],

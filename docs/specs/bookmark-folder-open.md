@@ -1,14 +1,15 @@
 # Spec: bookmark-folder-open
 
-Status: accepted (delivery 1 of 5, the folder view, implemented) · Area: core
+Status: accepted (deliveries 1 and 2 of 5, the folder view and opening a set here, implemented)
+· Area: core
 (`packages/vimma-core/src/ui/bookmark-folder.ts` new, `ui/bookmark-open.ts`, `ui/bookmarks.ts`,
 `ui/picker.ts`, `keys/actions.ts`, `keys/cmdline.ts`, `config/defaults.ts`), host
 (`host/bookmark-actions.mts`, `host/bookmark-ops.mts`, `host/workspace-ops.mts`,
 `host/runners.mts`), UI (`ui/picker.mts`, `ui/bookmarks-panel.mts`, `side-panel.css`) · Upstream
 patches: none · ADR: none
 
-Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (delivery 1 done; deliveries 2
-to 5 open)
+Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (deliveries 1 and 2 done;
+deliveries 3 to 5 open)
 
 Builds on [bookmarks](bookmarks.md) (the panel and the folder per workspace),
 [bookmark-open](bookmark-open.md) (the bookmark picker),
@@ -202,7 +203,11 @@ Checked against Firefox 162.0.2 (`surfer.json`) as imported into `engine/`.
   ([tab-sleep](tab-sleep.md)), and a lazy tab keeps its container
   ([m3-workspaces](m3-workspaces.md), Research). Creating a lazy tab with a title and a
   container outside session restore was not exercised for this spec; delivery 2's mochitest
-  does (decision 18).
+  does (decision 18). (Since changed: delivery 2's mochitest,
+  `only_the_selected_tab_of_a_set_loads_and_the_rest_are_asleep_with_their_titles`, shows that
+  `addTrustedTab` with `createLazyBrowser` and `lazyTabTitle` makes such a tab, with the
+  workspace's container and the bookmark's title, which loads when selected; so decision 18
+  stands as written.)
 - **Reading one folder.** `PlacesUtils.promiseBookmarksTree(guid)`
   (`engine/toolkit/components/places/PlacesUtils.sys.mjs:1726`) reads the tree below one folder;
   `host/bookmark-ops.mts` already calls it with a folder's guid.
@@ -436,6 +441,10 @@ picker, in the Omarchy theme and a stock theme.
    single open (behaviours 1 to 4). A keymap change (a new action), so it goes alone.
 2. Marks in the view and opening a set in the current workspace, with the notice, the skips and
    the confirmation; `:bookmarkfoldertabs` without a target (5, 8 in the view, 11 to 15).
+   (Since changed: delivery 2 also has the view's checked state (7) and behaviour 16's question
+   for a set opened inside the agent workspace, because from delivery 2 on a set can be opened
+   there, and it must not open without that question in between. Its path is read whole, so a
+   target follows with delivery 3.)
 3. Targets: the target picker, the new-workspace row, `:bookmarkfoldertabs <path> <target>`,
    the agent and private rules, and the security rule with its review (9, 10, 11, 16).
 4. The bookmarks panel: the shared mark helper, `space` and `V`, `Enter` and `t` with marks,

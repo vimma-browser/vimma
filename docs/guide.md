@@ -56,6 +56,8 @@ What works today. Each line links to the section that explains it.
   it from the list (`ctrl+x`), and give it a name of your own.
   [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
   wherever it is, or opens it.
+  A [bookmark folder](#bookmarks) opens as a set of tabs with one key
+  (`:bookmarkfoldertabs reading`), the pages you already have open left as they are.
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, `shift+z` zoom
   the next pane, `!` out of the split, swap, resize), in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
@@ -7361,13 +7363,33 @@ current workspace's whole folder. A bookmark in a subfolder shows that subfolder
 host, so typing the subfolder's name narrows the list to it. The keys are the picker's above:
 type to narrow, `ctrl+n` / `ctrl+p` to move, `Enter` to open in this tab, `Esc` to close.
 
-The command has no default key; give a folder you open often a key of its own. A relative path
-means the current workspace's folder of that name, so each workspace can keep its own `reading`
-folder under the same key:
+**Open several bookmarks as tabs:** in that list, `ctrl+space` marks the selected bookmark (or
+unmarks it) and moves down, and `ctrl+a` marks every bookmark shown (again: unmarks them).
+A marked row shows `●` and the head counts them (`3 marked`); a mark stays while typing hides
+its row. `Enter` then opens the marked bookmarks as new tabs right after the current tab, in the
+folder's order rather than the order you marked them, and selects the first. Only that tab loads:
+the others wait asleep with their titles and load when you go to them, so a folder of thirty
+does not load thirty pages at once.
+
+`:bookmarkfoldertabs reading` opens every bookmark of the folder that way without showing the
+list, so one key restores a set of pages. Pressing it again opens only what is missing: a
+bookmark whose page a tab of the workspace already shows (the part after `#` aside) is not
+opened twice. Bookmarklets are never run from a set, and bookmarks Vimma does not open
+(`data:` and the like) are left out; the notice counts both:
+`opened 3 in "work", 2 already open, 1 skipped`. A set of 15 tabs or more asks first
+(`open 23 tabs in "work"? y/N`), following Firefox's `browser.tabs.warnOnOpen` and
+`browser.tabs.maxOpenBeforeWarn` in `about:config`; any key but `y` opens nothing and brings the
+list back with its marks. In the agent workspace a set of two or more always asks, because the
+agents you allow can read the pages there.
+
+Neither command has a default key; give a folder you open often a key of its own. A relative
+path means the current workspace's folder of that name, so each workspace can keep its own
+`reading` folder under the same key:
 
 ```toml
 [modal.normal]
 "<leader>r" = ":bookmarkfolder reading"
+"<leader>R" = ":bookmarkfoldertabs reading"         # the whole folder as tabs
 "<leader>W" = ":bookmarkfolder @work/dashboards"    # the same folder from any workspace
 ```
 
@@ -8220,7 +8242,7 @@ type reaches the page, and `ctrl+b` sequences still work.
   that asks something ends it too: one that opens the command line, a prompt, a picker or a `y/N`
   question leaves that open for you and says `:wsdelete asks; 2 commands not run`. A chain never
   answers a question. `:restart`, `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`,
-  `:bookmarkfolder`, `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
+  `:bookmarkfolder`, `:bookmarkfoldertabs`, `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
   `:firefox` may ask only once something has loaded, so they always end a chain; put them last.
   Hints, `/`, printing and saving the page end it as well.
 - **A chain does not wait for a page.** Each command runs when the one before it has returned:
@@ -8263,6 +8285,7 @@ give the rest.
 | `:bookmarkopen [title]`                                                | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                                                                                     |
 | `:bookmarktab [title]`                                                 | The same in a new tab in front.                                                                                                                                                                                   |
 | `:bookmarkfolder [path]`                                               | Lists one bookmark folder and its subfolders in a picker; without a path, the workspace's folder ([Bookmarks](#bookmarks)).                                                                                       |
+| `:bookmarkfoldertabs [path]`                                           | Opens every bookmark of the folder as tabs after this one, skipping those already open ([Bookmarks](#bookmarks)).                                                                                                 |
 | `:source`                                                              | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
 | `:source path`                                                         | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
 | `:config`                                                              | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
