@@ -10,7 +10,7 @@
 // question (`ask`, lendApiCommands).
 
 import { API_RATE, CallRate, isBuiltinConn, wrapUntrusted } from "../core/agent.mjs";
-import { nextStep } from "../core/agent-results.mjs";
+import { nextStep, PAY_WAITING } from "../core/agent-results.mjs";
 import { needsWords, serviceFileName } from "../core/apis-file.mjs";
 import {
   ApiAgentError,
@@ -1648,10 +1648,6 @@ function batchOpened(service: { name: string; origin: string }) {
 const WITHDRAWN = "the agent withdrew the call; nothing more was sent";
 /** A single write withdrawn, or whose agent went away, while it waited for its turn. */
 const WITHDRAWN_ONE = "the agent withdrew the call; nothing was sent";
-/** A covered write held while a pay question waits (recorded-apis decision 50). */
-const PAY_WAITING =
-  "a payment question waits for the user's answer; this write was not sent, and the standing " +
-  "allowance still covers it once the question is answered";
 /** When the agent may send a write PAY_WAITING held again, in ms, as every `retryAfter` is. */
 const PAY_WAITING_MS = 5_000;
 /**

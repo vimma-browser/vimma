@@ -51,6 +51,9 @@ const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
 const { questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
+const { failureText, PAY_WAITING } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-results.mjs",
+);
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
@@ -418,8 +421,12 @@ addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_
     await answered(conn, agent.call(add(1)), "more");
     // Two covered writes at once: both take their count, and wait for the pace's turn.
     const waits: unknown[] = [];
+    const messages: string[] = [];
     const outcome = (e: { reason?: string; message: string; retryAfter?: unknown }) => {
-      if (e.reason === "busy") waits.push(e.retryAfter);
+      if (e.reason === "busy") {
+        waits.push(e.retryAfter);
+        messages.push(e.message);
+      }
       return e.reason ?? e.message;
     };
     const two = agent.call(add(2)).then(() => "sent", outcome);
@@ -433,6 +440,14 @@ addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_
     const held = outcomes.filter((o) => o === "busy").length;
     // retryAfter is in milliseconds: the held write is called back in about five seconds.
     Assert.deepEqual(waits, Array(held).fill(5000), "the held write waits five seconds");
+    // The hold is known by its message, in both agents' words: a question waits, not a rate.
+    Assert.deepEqual(messages, Array(held).fill(PAY_WAITING), "held by the pay question");
+    Assert.equal(
+      failureText({ kind: "denied", reason: "busy", message: messages[0], retryAfterMs: 5000 }),
+      "The user is answering a payment question in Vimma, so this write was not sent (the " +
+        "standing allowance still covers it): call it again in 5 s.",
+      "the agent is told the user is answering a payment question",
+    );
     Assert.equal(
       (q.what as { pay: { underM?: number } }).pay.underM,
       outcomes.length - held || undefined,
