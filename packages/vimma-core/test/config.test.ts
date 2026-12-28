@@ -102,6 +102,7 @@ describe("parseConfig: valid input", () => {
         'accent = "#ABC"',
         'mode = "light"',
         'split_9 = "#F80"',
+        'logo_text = "#8A8A8A"',
       ),
     );
     expect(r.errors).toEqual([]);
@@ -110,7 +111,7 @@ describe("parseConfig: valid input", () => {
       name: "vimma",
       font: "CaskaydiaMono Nerd Font",
       fontSize: 13,
-      colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800" },
+      colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800", logo_text: "#8a8a8a" },
     });
   });
 
@@ -375,6 +376,7 @@ describe("parseConfig: errors carry line numbers", () => {
     // docs/specs/multiple-splits.md decision 11.
     ['split_3 = "orange"', "theme.colors.split_3", /hex colour/, undefined],
     ['split_10 = "#ffffff"', "theme.colors.split_10", /unknown colour/, "split_1"],
+    ['logo_text = "grey"', "theme.colors.logo_text", /hex colour/, undefined],
   ])("[theme.colors] %s is an error", (line, path, msg, suggestion) => {
     const e = oneError(toml("[theme.colors]", line));
     expect(e).toMatchObject({ line: 2, path });

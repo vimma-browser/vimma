@@ -1994,6 +1994,20 @@ your system's high-contrast setting on it is drawn in the high-contrast text col
 icon and Firefox's About dialog keep the logo's own colours: the aqua mark and white lettering on
 teal-black.
 
+If the white lettering is too bright for you on a dark theme, give it a colour of your own in
+[config.toml](#configtoml); it applies with a light theme too, and removing the line brings back
+the white:
+
+```toml
+[theme.colors]
+logo_text = "#8a8a8a"   # the logo's "imma" lettering
+```
+
+`[theme.colors]` takes one colour per key over your theme, Omarchy's or the built-in one: each
+colors.toml colour (`accent`, `foreground`, `background`, the terminal colours), `split_1` to
+`split_9` for the split colours, and `logo_text`. The [configuration reference](config.md) lists
+every key.
+
 **Dark, light or the system's: `:theme`.** The start page says it too:
 
 - `:theme dark` or `:theme light` keeps the built-in palette dark or light whatever the system

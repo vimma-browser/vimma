@@ -36,12 +36,14 @@ export type ThemeToken = {
   /** a status-bar badge: `from`, unless an earlier badge already has that colour (badgeColors) */
   badge?: boolean;
   /**
-   * the `[theme.colors]` key that sets this token alone (`split_N`), over `from`; adjusted like
-   * `from` would be
+   * the `[theme.colors]` key that sets this token alone (`split_N`, `logo_text`), over `from`;
+   * adjusted like `from` would be
    */
   override?: string;
   /** `[theme] font_size` as a factor of the default size */
   fontScale?: boolean;
+  /** the logo's letters: white on a dark theme, the text colour (--vimma-fg) on a light one */
+  logoText?: boolean;
   description: string;
 };
 
@@ -281,8 +283,19 @@ export const SPLIT_COLOR_KEYS = Object.freeze([
 /** `[theme.colors]` keys that set one split's colour: `split_1` to `split_9`. */
 export const SPLIT_OVERRIDE_KEYS = Object.freeze(SPLIT_COLOR_KEYS.map((_, i) => `split_${i + 1}`));
 
-/** Every key `[theme.colors]` accepts: the palette's, then the split overrides. */
-export const THEME_COLOR_KEYS = Object.freeze([...PALETTE_KEYS, ...SPLIT_OVERRIDE_KEYS]);
+/**
+ * The `[theme.colors]` key for the logo's "imma" letters (spec start-page, "Logo colours"): set,
+ * the letters take it as given; unset, they stay white on a dark theme and the text colour on a
+ * light one.
+ */
+export const LOGO_TEXT_KEY = "logo_text";
+
+/** Every key `[theme.colors]` accepts: the palette's, the split overrides, then the logo's. */
+export const THEME_COLOR_KEYS = Object.freeze([
+  ...PALETTE_KEYS,
+  ...SPLIT_OVERRIDE_KEYS,
+  LOGO_TEXT_KEY,
+]);
 
 const ANSI = ["red", "yellow", "orange", "green", "cyan", "blue", "magenta", "brown"];
 const BRIGHT = ["red", "yellow", "green", "cyan", "blue", "magenta"];
@@ -387,6 +400,15 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze([
     override: SPLIT_OVERRIDE_KEYS[i],
     description: `split ${i + 1}'s colour, at 3:1 on every surface`,
   })),
+  // White is the artwork's own colour and reads on any dark background; a light one needs the
+  // theme's text colour. A user's own colour is used as given: it is a decoration, not text to
+  // read, and the point of setting it is to tone the white down.
+  {
+    name: "--vimma-logo-text",
+    logoText: true,
+    override: LOGO_TEXT_KEY,
+    description: 'the logo\'s "imma" letters',
+  },
 ]);
 
 /**
@@ -674,7 +696,7 @@ function textOn(bg: string, palette: Palette) {
  * @param palette complete: every PALETTE_KEYS entry
  * @param scale --vimma-font-scale (fontScale)
  * @param roles token → palette key, over THEME_TOKENS' from
- * @param overrides validated `split_N` colours, by key
+ * @param overrides validated `split_N` and `logo_text` colours, by key
  */
 function paletteToTokens(
   palette: Palette,
@@ -691,6 +713,8 @@ function paletteToTokens(
       tokens[t.name] = overrides[t.override]!;
     } else if (t.fontScale) tokens[t.name] = scale;
     else if (t.badge) tokens[t.name] = badges[t.name]!;
+    else if (t.logoText)
+      tokens[t.name] = palette.mode === "light" ? tokens["--vimma-fg"]! : "#ffffff";
     else if (t.textOn) tokens[t.name] = textOn(tokens[t.textOn]!, palette);
     else if (from) tokens[t.name] = palette[from]!;
     else tokens[t.name] = cssFontFamily(font);
@@ -898,13 +922,14 @@ export function resolveTheme({
     }
   }
   const palette: Palette = { ...base };
+  /** `split_N` and `logo_text`: they set one token each, not a palette colour */
   const overrides: Record<string, string> = {};
   // Validated again here: these values become CSS, and callers other than parseConfig exist.
   for (const [key, v] of Object.entries(theme.colors)) {
     const path = formatPath(["theme", "colors", key]);
     if (!THEME_COLOR_KEYS.includes(key)) {
       errors.push({ path, message: `unknown colour key "${key}"` });
-    } else if (SPLIT_OVERRIDE_KEYS.includes(key)) {
+    } else if (SPLIT_OVERRIDE_KEYS.includes(key) || key === LOGO_TEXT_KEY) {
       if (isHexColor(v)) overrides[key] = normalizeHex(v);
       else
         errors.push({ path, message: `must be a hex colour like "#7aa2f7", got ${describe(v)}` });

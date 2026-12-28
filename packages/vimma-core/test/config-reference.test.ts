@@ -10,6 +10,7 @@ import {
   MCP_BOUNDS,
   parseConfig,
 } from "../src/config/config.ts";
+import { THEME_COLOR_KEYS } from "../src/config/theme.ts";
 
 /** `table.key` for every key line, commented or not, outside the keymap's own tables. */
 function settingNames(toml: string): string[] {
@@ -28,7 +29,7 @@ function settingNames(toml: string): string[] {
     if (["keys", "search.aliases", "commands"].includes(table) || table.startsWith("modal.")) {
       continue;
     }
-    const key = /^(?:# )?([a-z_]+) = /.exec(line);
+    const key = /^(?:# )?([a-z][a-z0-9_]*) = /.exec(line);
     // A key above the first table is a top-level key (import, docs/specs/config-imports.md).
     if (key?.[1]) names.push(table ? `${table}.${key[1]}` : key[1]);
   }
@@ -66,7 +67,8 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "theme.appearance",
         "theme.font",
         "theme.font_size",
-        "theme.colors.accent",
+        // Every colour key, the logo's included (#2675).
+        ...THEME_COLOR_KEYS.map((k) => `theme.colors.${k}`),
         "panes.max",
         "panes.max_splits",
         "panes.layout",

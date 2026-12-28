@@ -11,7 +11,13 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
-import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
+import {
+  DEFAULT_THEME_NAME,
+  FONT_SIZE_DEFAULT,
+  LOGO_TEXT_KEY,
+  SPLIT_OVERRIDE_KEYS,
+  THEME_COLOR_KEYS,
+} from "./theme.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
@@ -807,6 +813,58 @@ const example = (code: string, note?: string): RefLine => ({ code, note, example
 const say = (note: string): RefLine => ({ note });
 
 /**
+ * What each `[theme.colors]` palette key colours, for the reference (colors.toml's names), with an
+ * example near the dark built-in palette's colour. No example starts with three digits: the
+ * reference's check reads `#` and three digits as an issue number.
+ */
+const THEME_COLOR_NOTES: Readonly<Record<string, readonly [string, string]>> = {
+  mode: ["dark", '"dark" or "light": keeps the palette so, over [theme] appearance'],
+  accent: ["#2cf5d2", "the accent: focus rings, the NORMAL badge, the logo's V"],
+  selection: ["#1a3a36", "a selected row's background"],
+  muted: ["#2a4444", "borders and inactive items"],
+  background: ["#0a1213", "the window and page background"],
+  dark_background: ["#0a0e0f", "the status bar's background"],
+  darker_background: ["#0a0b0c", "the darkest surface"],
+  lighter_background: ["#0e1b1c", "a raised surface"],
+  foreground: ["#c2d6d3", "text"],
+  dark_foreground: ["#7f9a96", "secondary text"],
+  light_foreground: ["#dbeae8", "light text"],
+  bright_foreground: ["#f5fffd", "emphasised text"],
+  red: ["#ff6b6b", "terminal red; errors"],
+  yellow: ["#f2c94c", "terminal yellow; warnings"],
+  orange: ["#f59e5b", "terminal orange"],
+  green: ["#9be37a", "terminal green; success"],
+  cyan: ["#5cc8f0", "terminal cyan"],
+  blue: ["#7b9cf5", "terminal blue"],
+  magenta: ["#ff4fb8", "terminal magenta"],
+  brown: ["#a67c52", "terminal brown"],
+  bright_red: ["#ff8f8f", "terminal bright red"],
+  bright_yellow: ["#ffdd7a", "terminal bright yellow"],
+  bright_green: ["#c0f29e", "terminal bright green"],
+  bright_cyan: ["#9af2e2", "terminal bright cyan"],
+  bright_blue: ["#a9c0ff", "terminal bright blue"],
+  bright_magenta: ["#c79bf0", "terminal bright magenta"],
+  [LOGO_TEXT_KEY]: ["#8a8a8a", 'the logo\'s "imma"; unset: white on dark, text colour on light'],
+};
+
+/**
+ * Every key `[theme.colors]` accepts, as commented examples: the palette's keys, the split
+ * colours, then the logo's letters.
+ */
+function themeColorLines(): RefLine[] {
+  return THEME_COLOR_KEYS.map((key) => {
+    const split = SPLIT_OVERRIDE_KEYS.indexOf(key);
+    if (split >= 0) {
+      return example(`${key} = "#ff8800"`, `split ${split + 1}'s colour in the panel and picker`);
+    }
+    const entry = THEME_COLOR_NOTES[key];
+    // A key added to THEME_COLOR_KEYS without a line here would go undocumented.
+    if (!entry) throw new Error(`defaults.toml: no note for [theme.colors] ${key}`);
+    return example(`${key} = "${entry[0]}"`, entry[1]);
+  });
+}
+
+/**
  * `[keys]` and `[modal]` with every default binding (`full`), or with one of each for the guide.
  */
 function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
@@ -1022,10 +1080,8 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
       lines: [
         "[theme.colors]",
         ...annotate([
-          example(
-            'accent = "#7aa2f7"',
-            "one colour over the theme: a colors.toml key, or split_1 to split_9",
-          ),
+          say("Each key sets one colour over the theme; unset, the theme's own colour applies."),
+          ...themeColorLines(),
         ]),
       ],
     },
