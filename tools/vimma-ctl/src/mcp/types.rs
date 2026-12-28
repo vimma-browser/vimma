@@ -147,12 +147,14 @@ pub enum ToolCall {
         filters: ConsoleFilters,
     },
     /// agent-browser-parity behaviour 10: a wait until `text` is on the tab's page or an
-    /// element there matches `query`, for `timeout` seconds (Vimma's default when none).
+    /// element there matches `query`, for `timeout` seconds (Vimma's default when none); with
+    /// agent-browser-parity-2's conditions and returns in `more`.
     Wait {
         tab: String,
         text: Option<String>,
         query: Option<String>,
         timeout: Option<u8>,
+        more: WaitMore,
     },
     /// agent-browser-parity P22: fixed facts about the element a label of `Elements` names.
     Inspect {
@@ -306,6 +308,19 @@ impl ListFilters {
             );
         }
     }
+}
+
+/// A wait's conditions and returns of agent-browser-parity-2 (behaviours 8 to 11, decision 19):
+/// a text that must go, a query that must stop matching, a label whose line must change, and the
+/// element list (with or without its links' hrefs) and the overview once a condition held.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WaitMore {
+    pub text_gone: Option<String>,
+    pub query_gone: Option<String>,
+    pub changes: Option<String>,
+    pub elements: bool,
+    pub hrefs: bool,
+    pub read: bool,
 }
 
 /// A console read's filters (agent-browser-parity behaviour 11, P18): words its entries must

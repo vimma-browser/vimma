@@ -11,6 +11,8 @@ import { parseInspectReply } from "../core/agent-inspect.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { FRAME_CHANGES, MAX_TURNED_ON, TURNED_ON } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
+import { parseLineReply } from "../core/agent-wait.mjs";
+import type { LineReply } from "../core/agent-wait.mjs";
 import {
   MAX_STORAGE_ENTRIES,
   MAX_STORAGE_ITEM_CHARS,
@@ -533,12 +535,34 @@ export const AgentActors = {
    * gives only its text. The child's answer is read as a boolean, nothing else; a document that
    * is gone, fails or answers anything else found nothing. The caller bounds the wait for it.
    */
-  async agentWaitText(wg: WindowGlobalParent, text: string): Promise<boolean> {
+  async agentWaitText(wg: WindowGlobalParent, text: string): Promise<boolean | null> {
     try {
       const actor = wg.getActor(NAME);
-      return (await actor.sendQuery("Vimma:AgentWaitText", { text })) === true;
+      const found = await actor.sendQuery("Vimma:AgentWaitText", { text });
+      // agent-browser-parity-2 behaviour 8: a frame that could not tell is not "the text went".
+      return typeof found === "boolean" ? found : null;
     } catch {
-      return false; // the document went away, or has no Vimma actor
+      return null; // the document went away, or has no Vimma actor
+    }
+  },
+
+  /**
+   * The line of the element of a target from an agent's `vimma_elements` that a `vimma_wait`
+   * with `changes` watches (docs/specs/agent-browser-parity-2.md behaviour 10, decision 9),
+   * checked like any reply from a content process (core parseLineReply): `{ removed: true }`
+   * when its frame shows another document or went away; null when the frame could not tell.
+   */
+  async agentLine(target: HintTarget): Promise<LineReply | null> {
+    if (target.bc.currentWindowGlobal !== target.wg) return { removed: true };
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "line",
+        gen: target.gen,
+        id: target.id,
+      });
+      return parseLineReply(raw);
+    } catch {
+      return { removed: true }; // the frame navigated or its process went away
     }
   },
 
@@ -593,6 +617,7 @@ export const AgentActors = {
     bc: CanonicalBrowsingContext | null,
     ask: {
       ready?: boolean;
+      after?: boolean;
       net?: boolean;
       quiet: number;
       still: number;

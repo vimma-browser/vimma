@@ -580,7 +580,7 @@
     {
       "name": "vimma_wait",
       "title": "Vimma: wait for a page",
-      "description": "Wait in a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open, until a text is on its page (text: ignoring case and how words are spaced; hidden text and frames' text do not count) or an element on screen matches query (as vimma_elements' query), for at most timeout seconds (default 10, at most 30 s). Use it after a step whose effect comes later, instead of calling vimma_read_page again and again. Unless the user allowed this session, Vimma asks them first, as for a read. The result says which appeared, or that the time ran out, which is not an error. Then read the page, or call vimma_elements with the same query for the element's label.",
+      "description": "Wait in a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open, until something happens on its page, for at most timeout seconds (default 10, at most 30 s): a text appears (text) or goes (text_gone), ignoring case and how words are spaced, hidden text and frames' text not counting; an element on screen matches query or none matches query_gone (as vimma_elements' query); or the element a label of your last vimma_elements names changes its text, caption or state, or is removed or hidden (changes). Give one or several: the wait ends at the first that holds, and the result names it. Use it after a step whose effect comes later, instead of calling vimma_read_page again and again, and wait for a busy indicator to go rather than guessing the words that come next. A text or query_gone that is not there when the wait starts ends it at once, and the result says so. Unless the user allowed this session, Vimma asks them first, as for a read. Running out of time is not an error. With elements: true or read: true, the result also has the page's new element list or overview once a condition held, as vimma_elements and vimma_read_page give them, so no separate call is needed.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -597,11 +597,35 @@
             "type": "string",
             "description": "Only the elements whose label, text, caption or name holds every word of this, ignoring case."
           },
+          "text_gone": {
+            "type": "string",
+            "description": "Words whose going ends the wait, such as a busy indicator's."
+          },
+          "query_gone": {
+            "type": "string",
+            "description": "As query: the wait ends when no element on screen matches it."
+          },
+          "changes": {
+            "type": "string",
+            "description": "A label of your last vimma_elements on this page: the wait ends when that element's text, caption or state changes, or the page removes or hides it. Not a password or payment field."
+          },
           "timeout": {
             "type": "integer",
             "minimum": 1,
             "maximum": 30,
             "description": "Seconds to wait at most. Default 10."
+          },
+          "elements": {
+            "type": "boolean",
+            "description": "Also return the page's buttons, fields and links with labels once a condition held, as vimma_elements lists them, so no separate vimma_elements call is needed. Default false."
+          },
+          "hrefs": {
+            "type": "boolean",
+            "description": "With elements: true, as vimma_elements' hrefs."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false."
           }
         },
         "required": ["tab"],

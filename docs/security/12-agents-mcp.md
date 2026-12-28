@@ -4204,7 +4204,9 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   and after each look: a change ends the wait as `changed`, and nothing of the new document is
   reported. A wait ends when its connection closes, and stops looking when the user presses the
   login key on the tab, ending as `in-use` (M93). Not covered: a page that shows a text only
-  between two looks.
+  between two looks. (Since changed: a wait also takes conditions that end it when a text goes,
+  when no element matches a query, or when a labelled element changes, and returns a list or an
+  overview once one held, under M131.)
   [`something to wait for, and nothing but these`](../../packages/vimma-core/test/agent-wait-for.test.ts),
   [`the result: the page, what was found or null, and the time waited`](../../packages/vimma-core/test/agent-wait-for.test.ts),
   [`agent-wait is the tool vimma_wait`](../../packages/vimma-core/test/agent-wait-for.test.ts),
@@ -5439,3 +5441,44 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   later searches on that site to that host, is inside the untrusted delimiters, and is shown in
   `:mcp notes`. Notes are shared by every agent (decision 18), so a connection given a site's
   notes learns that an earlier task searched, signed in or paid there.
+- M131. A wait's conditions and returns of
+  [agent-browser-parity-2](../specs/agent-browser-parity-2.md) (behaviours 8 to 11, decisions 8
+  to 10 and 19) **must** stay a read under M98: `text_gone` and `query_gone` are checked as
+  `text` and `query` are, by the same looks, and a look that did not answer ends no wait, so a
+  frame that is slow or gone is never reported as "the text went". `changes` takes only a label
+  of the connection's current list of the page whose element is still in its document (M25),
+  and **must** refuse a sensitive field's label (M27) before anything is asked, and end the wait
+  with a refusal if the field becomes one: its changes are the moments the user types. Each look
+  reads the element's line in its own frame by the list's own code (its text, caption and the
+  state fields of a fixed set, never a field's typed value or a select's chosen value) and
+  whether it is rendered; the parent refuses a reply of any other shape, compares it with the
+  line of the wait's first look, and the result **must** carry only the names of the changed
+  fields from that fixed set, or `removed`, `hidden` or `shown`, never their values. A `gone`
+  condition that held at the first look says so (`absent`), so that a wrong text is not read as
+  a ready page. `elements: true` and `read: true` **must** return the list and the overview only
+  once a condition held, made by the step list's and `agent-read`'s own code after the looks
+  ended: the list takes a slot of the list's own rate when the wait is asked, and the read asks
+  its own question as `vimma_read_page` (M7, M8) unless a grant covers it, so a wait gives an
+  agent nothing that the next call would not. A wait that ran out of time **must** return
+  neither. The control protocol's check, `vimma-ctl` and the built-in agent's renderer each refuse
+  a result with an unknown field, a `changed` name outside the fixed set, `absent` with another
+  condition, or a list or read after a wait that ran out of time. Behaviour 18: a step's list
+  waits for its page to settle (at most 2.5 s, AGENT_WAITS `listBusy`) before it is made, which
+  changes when the same list is made, not what it holds or who may ask for it. Not covered: a
+  page that changes a watched element and changes it back between two looks (250 ms apart), and
+  a page that reports busy work in no request and no change for longer than `listQuiet`.
+  [`agent-wait's new arguments on the control socket`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
+  [`names the condition that held, absent and changed only where they belong`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
+  [`a list or a read only when a condition held`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
+  [`anything else is malformed: a value, a field outside the line, a word in a state`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
+  [`a sensitive field has no line`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
+  [`a look that could not tell ends no gone wait`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
+  [`wait_takes_gone_conditions_changes_and_a_read`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_wait_names_the_condition_that_held`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`wait_result_holds_no_page_text`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`wait_read_is_inside_the_delimiters`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`wait_ends_when_a_labelled_element_changes`](../../tests/browser/browser_vimma_agent_parity2_wait.ts),
+  [`wait_changes_refuses_a_sensitive_field`](../../tests/browser/browser_vimma_agent_parity2_wait.ts),
+  [`wait_read_is_asked_as_a_read`](../../tests/browser/browser_vimma_agent_parity2_wait.ts),
+  [`wait_with_elements_returns_the_new_list`](../../tests/browser/browser_vimma_agent_parity2_wait.ts),
+  [`click_list_waits_for_the_page_to_settle`](../../tests/browser/browser_vimma_agent_parity2_wait.ts)

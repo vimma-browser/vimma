@@ -80,7 +80,9 @@ them, levels with log and info to add the page's console.log and console.info ca
 requests: \"all\" to list the other requests too. When a page shows something only \
 after a while (search \
 results, a message after sending), call vimma_wait with its text or a query rather than reading \
-the page again and again. To answer a question about one element's layout or state (is it \
+the page again and again. When you do not know the words that come next, wait for a busy \
+indicator's text to go (text_gone) or for an element to change (changes, with its label), and \
+pass elements: true for the page's new element list in the same result. To answer a question about one element's layout or state (is it \
 shown, how big, which class, is it expanded or disabled), call vimma_inspect with its label rather \
 than taking a screenshot. To run one of the user's bookmarklets on a page, call \
 vimma_bookmarklet with the title they gave you; it works only if they allowed it, and asks them \
@@ -301,6 +303,12 @@ mod tests {
             "When a page shows something only after a while (search results, a message after \
              sending), call vimma_wait with its text or a query rather than reading the page \
              again and again."
+        ));
+        // agent-browser-parity-2 behaviours 8 to 11: no guessed text, and no read after a wait.
+        assert!(INSTRUCTIONS.contains(
+            "When you do not know the words that come next, wait for a busy indicator's text \
+             to go (text_gone) or for an element to change (changes, with its label), and pass \
+             elements: true for the page's new element list in the same result."
         ));
         // agent-browser-parity P22: a fixed read of one element, not a screenshot.
         assert!(INSTRUCTIONS.contains(

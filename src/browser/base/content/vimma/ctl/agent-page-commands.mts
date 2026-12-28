@@ -123,7 +123,8 @@ import {
   watchLoads,
   within,
 } from "./agent-waits.mjs";
-import { AGENT_WAIT_FOR } from "../core/agent-wait.mjs";
+import { AGENT_WAIT_FOR, waitEnd, watchChanges } from "../core/agent-wait.mjs";
+import type { ChangeLine, LineReply, WaitEnd, WaitLook } from "../core/agent-wait.mjs";
 import { RedirectGuard, siteOfHost, siteOfUrl } from "./agent-sites.mjs";
 import type { ConnId, LogOutcome } from "../core/agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
@@ -427,18 +428,20 @@ export const inspectCalls = new CallRate(INSPECT_RATE);
 const waiting = new Set<ConnId>();
 
 /**
- * One look of a wait (docs/specs/agent-browser-parity.md behaviour 10), bounded by
- * AGENT_WAIT_FOR.frameMs: the text in the top document's rendered text only, as a read reads
- * it, and, only when the text has not answered, the query among the elements a list would show,
- * collected in a mode that keeps nothing (VimmaActors `probe`). A label is never matched, as
- * the probe gives none.
+ * One look of a wait (docs/specs/agent-browser-parity.md behaviour 10;
+ * docs/specs/agent-browser-parity-2.md behaviours 8 to 10), each part bounded by
+ * AGENT_WAIT_FOR.frameMs: the texts in the top document's rendered text only, as a read reads
+ * it; the queries among the elements a list would show, collected once, only when a query is
+ * asked, in a mode that keeps nothing (VimmaActors `probe`); the watched element's line. A label
+ * is never matched, as the probe gives none. A part that did not answer is null, which ends no
+ * wait (core waitEnd).
  */
 async function lookOnce(
   browser: MozBrowser,
   wg: WindowGlobalParent | null,
-  text: string | undefined,
-  query: string | undefined,
-): Promise<"text" | "element" | null> {
+  asked: { text?: string; query?: string; textGone?: string; queryGone?: string },
+  watched: HintTarget | null,
+): Promise<{ look: WaitLook; line: LineReply | null }> {
   /** A part of a look, or `fallback` once its time is up. */
   const bounded = async <T,>(work: Promise<T>, fallback: T): Promise<T> => {
     let timer: number | undefined;
@@ -451,17 +454,46 @@ async function lookOnce(
       lazy.clearTimeout(timer);
     }
   };
-  if (text !== undefined && wg && (await bounded(AgentActors.agentWaitText(wg, text), false))) {
-    return "text";
+  const onPage = (text: string | undefined) =>
+    text === undefined || !wg ? null : bounded(AgentActors.agentWaitText(wg, text), null);
+  const look: WaitLook = {};
+  if (asked.text !== undefined) look.text = await onPage(asked.text);
+  if (asked.textGone !== undefined) look.textGone = await onPage(asked.textGone);
+  if (asked.query !== undefined || asked.queryGone !== undefined) {
+    const collected = await bounded<HintTarget[] | null>(
+      VimmaActors.collectHints(browser, "hint.follow", {
+        agent: true,
+        elements: true,
+        probe: true,
+      }),
+      null,
+    );
+    const items = (collected ?? []).flatMap((t) =>
+      t.info ? [{ label: "", target: { info: t.info } }] : [],
+    );
+    const matches = (query: string | undefined) =>
+      query === undefined || !collected ? null : filterAgentElements(items, { query }).length > 0;
+    if (asked.query !== undefined) look.element = matches(asked.query);
+    if (asked.queryGone !== undefined) look.queryGone = matches(asked.queryGone);
   }
-  if (query === undefined) return null;
-  const collected = await bounded(
-    VimmaActors.collectHints(browser, "hint.follow", { agent: true, elements: true, probe: true }),
-    [] as HintTarget[],
-  );
-  const items = collected.flatMap((t) => (t.info ? [{ label: "", target: { info: t.info } }] : []));
-  return filterAgentElements(items, { query }).length ? "element" : null;
+  const line = watched ? await bounded(AgentActors.agentLine(watched), null) : null;
+  return { look, line };
 }
+/**
+ * What `agent-wait` answers (control.ts, `checkWaitResult`): the page, the condition that held
+ * or null, the time waited, `absent` and `changed` where they belong, and, once a condition
+ * held, the list and the read a step returns. Written out, so that the commands' result type
+ * stays one a caller can narrow.
+ */
+type WaitResult = {
+  url: string;
+  title: string;
+  found: WaitEnd["found"] | null;
+  waited: number;
+  absent?: true;
+  changed?: string[];
+} & Record<string, unknown>;
+
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -676,6 +708,7 @@ async function stepList(
   tab: Tab,
   ready: () => Promise<boolean>,
   filters: ListOptions,
+  settle = false,
 ): Promise<
   { url: string; title: string } & (
     | {
@@ -706,6 +739,9 @@ async function stepList(
     };
   };
   if (!(await ready())) return { ...page(), unlisted: "loading" };
+  // agent-browser-parity-2 behaviour 18: after a step that opened or changed the page, the
+  // list waits for it to settle, so that a view drawn after the step's own wait is listed.
+  if (settle) await AgentAct.listSettle(tab.linkedBrowser);
   const before = page();
   const loadError = AgentAct.loadError(tab.linkedBrowser);
   if (loadError) {
@@ -1150,11 +1186,21 @@ const COMMANDS = {
           await Promise.race([watch.shown(browser, landed, until), closed, guard]);
         }
         const list = elements
-          ? await stepList(conn, "vimma_open", what, agent, win, tab, ready, {
-              query,
-              kinds,
-              hrefs,
-            })
+          ? await stepList(
+              conn,
+              "vimma_open",
+              what,
+              agent,
+              win,
+              tab,
+              ready,
+              {
+                query,
+                kinds,
+                hrefs,
+              },
+              true,
+            )
           : null;
         const page =
           read && !stopped
@@ -1830,9 +1876,20 @@ const COMMANDS = {
   async "agent-wait"(
     conn: ConnId,
     state: AgentConn,
-    { tab: id, text, query, timeout = AGENT_WAIT_FOR.defaultS }: AgentArgs["agent-wait"],
+    {
+      tab: id,
+      text,
+      query,
+      text_gone: textGone,
+      query_gone: queryGone,
+      changes: label,
+      timeout = AGENT_WAIT_FOR.defaultS,
+      elements,
+      hrefs,
+      read,
+    }: AgentArgs["agent-wait"],
     rid: number | undefined,
-  ) {
+  ): Promise<WaitResult> {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
@@ -1844,6 +1901,31 @@ const COMMANDS = {
         "a wait runs only on http and https pages: open one with vimma_open",
       );
     }
+    /**
+     * agent-browser-parity-2 behaviour 10: the label's element in `browser` now, by the
+     * connection's current list and while it is in its document (M25), or the refusal in the
+     * one form; a sensitive field's label is refused outright (decision 9), since its changes
+     * are the user's typing.
+     */
+    const watchedIn = async (browser: MozTabBrowser): Promise<HintTarget | null> => {
+      if (label === undefined) return null;
+      const found = AgentDrive.element(conn, browser, label);
+      let refused: string | null = null;
+      if ("refused" in found) refused = found.refused;
+      else if (found.target.info?.sensitive) {
+        refused =
+          `${label} is a password, payment card or one-time-code field: a wait does not ` +
+          "watch such a field, since it changes as the user types";
+      } else if (!(await AgentActors.agentElementAlive(found.target))) {
+        refused = labelRefusal(label, "gone");
+      }
+      if (refused !== null || "refused" in found) {
+        AgentGate.note(conn, "vimma_wait", what, "failed");
+        throw new AgentError("failed", refused as string);
+      }
+      return found.target;
+    };
+    await watchedIn(asked.tab.linkedBrowser);
     // One wait at a time per connection: the rate alone would let fifteen run at once, each
     // looking at its page four times a second.
     if (waiting.has(conn)) {
@@ -1859,6 +1941,8 @@ const COMMANDS = {
       AgentGate.note(conn, "vimma_wait", what, "busy");
       throw rateDenied(waitCalls, conn, "vimma_wait calls");
     }
+    // A list asked with the wait takes a slot of the list's own rate when asked (decision 19).
+    if (elements) takeListSlot(conn, "vimma_wait", what);
     await ask(conn, "agent-wait", what, state, rid);
     /** After the yes, and around every look, the tab must still be as asked (M8). */
     const still = () => {
@@ -1875,6 +1959,8 @@ const COMMANDS = {
       await loadedPage(win, tab, what.url, agent.userContextId);
     }
     const browser = tab.linkedBrowser;
+    // Checked again after the question: the page may have removed it or listed anew meanwhile.
+    const watched = await watchedIn(browser);
     // The document asked about: one that replaces it, even at the same address (a reload, a
     // form sent back to itself, a navigation whose address has not shown yet), ends the wait.
     const wg = browser.browsingContext?.currentWindowGlobal ?? null;
@@ -1885,18 +1971,47 @@ const COMMANDS = {
         throw denied("changed");
       }
     };
+    const conditions = {
+      text: text !== undefined,
+      query: query !== undefined,
+      textGone: textGone !== undefined,
+      queryGone: queryGone !== undefined,
+      changes: watched !== null,
+    };
     const started = Date.now();
     const until = started + Math.min(timeout, AGENT_WAIT_FOR.maxS) * 1000;
-    let found: "text" | "element" | null;
+    let ended: WaitEnd | null;
+    /** The watched element's line at the wait's first look that gave one (behaviour 10). */
+    let first: { line: ChangeLine; shown: boolean } | null = null;
     waiting.add(conn);
     try {
-      for (;;) {
+      for (let looks = 0; ; looks++) {
         same();
-        found = await lookOnce(browser, wg, text, query);
+        const { look, line } = await lookOnce(
+          browser,
+          wg,
+          { text, query, textGone, queryGone },
+          watched,
+        );
         // What the look saw counts only while the tab still shows the document asked about.
         same();
+        if (line && "sensitive" in line) {
+          // The field became one since the list (its type changed): no wait watches it.
+          AgentGate.note(conn, "vimma_wait", what, "failed");
+          throw new AgentError(
+            "failed",
+            `${label} is now a password, payment card or one-time-code field: a wait does not ` +
+              "watch such a field",
+          );
+        }
+        if (watched && line) {
+          if (first || "removed" in line)
+            look.changed = first ? watchChanges(first, line) : ["removed"];
+          else first = line;
+        }
+        ended = waitEnd(conditions, look, looks === 0);
         // The user took the tab for a login (M93): the look stops, and the command's end says so.
-        if (found || Date.now() >= until || LoginGuard.isOn(browser)) break;
+        if (ended || Date.now() >= until || LoginGuard.isOn(browser)) break;
         // The connection that asked is gone: nobody waits for the answer.
         if (!AgentGate.isConnected(conn)) throw denied("cancelled");
         await new Promise((resolve) =>
@@ -1906,11 +2021,41 @@ const COMMANDS = {
     } finally {
       waiting.delete(conn);
     }
+    const waited = Math.min(Date.now() - started, 2 * AGENT_WAIT_FOR.maxS * 1000);
+    // Decision 19: once a condition held, the list and the overview as a step makes them, by
+    // the list's and the read's own code; a wait that ran out of time returns neither.
+    const ready = async () => notLoading(tab);
+    const list =
+      ended && elements
+        ? await stepList(conn, "vimma_wait", what, agent, win, tab, ready, {
+            ...(hrefs === undefined ? {} : { hrefs }),
+          })
+        : null;
+    const page =
+      ended && read
+        ? await stepRead(
+            conn,
+            state,
+            rid,
+            "vimma_wait",
+            what,
+            agent,
+            win,
+            tab,
+            ready,
+            Date.now() + STEP_READ_MS,
+          )
+        : null;
+    // The wait's own page and title come last: the list's are the same tab's, checked as asked.
     return {
+      ...(list ?? {}),
+      ...(page ?? {}),
       url: pageUrl(what.url),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
-      found,
-      waited: Math.min(Date.now() - started, 2 * AGENT_WAIT_FOR.maxS * 1000),
+      found: ended?.found ?? null,
+      waited,
+      ...(ended?.absent ? { absent: true as const } : {}),
+      ...(ended?.changed ? { changed: ended.changed } : {}),
     };
   },
 
@@ -2266,11 +2411,21 @@ const COMMANDS = {
     if (result.stopped) AgentGate.note(conn, "vimma_activate", what, "stopped", result.stopped);
     // The page the click left, once it is ready: a page still loading is not listed (#584).
     const list = elements
-      ? await stepList(conn, "vimma_activate", what, agent, win, tab, async () => notLoading(tab), {
-          query,
-          kinds,
-          hrefs,
-        })
+      ? await stepList(
+          conn,
+          "vimma_activate",
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          {
+            query,
+            kinds,
+            hrefs,
+          },
+          true,
+        )
       : null;
     // Then its overview (lean-page-reading Design 13), asked as a read of that page.
     const page = read
@@ -2523,11 +2678,21 @@ const COMMANDS = {
     }
     if (result.stopped) AgentGate.note(conn, tool, what, "stopped", result.stopped);
     const list = elements
-      ? await stepList(conn, tool, what, agent, win, tab, async () => notLoading(tab), {
-          query,
-          kinds,
-          hrefs,
-        })
+      ? await stepList(
+          conn,
+          tool,
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          {
+            query,
+            kinds,
+            hrefs,
+          },
+          true,
+        )
       : null;
     const page = read
       ? await stepRead(

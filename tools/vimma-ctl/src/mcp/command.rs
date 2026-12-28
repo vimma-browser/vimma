@@ -332,6 +332,7 @@ impl ToolCall {
             | ToolCall::Press { elements, read, .. }
             | ToolCall::Fill { elements, read, .. } => (*elements, *read),
             ToolCall::Hover { elements, .. } => (*elements, false),
+            ToolCall::Wait { more, .. } => (more.elements, more.read),
             _ => (false, false),
         }
     }
@@ -509,28 +510,40 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
     (command, Value::Object(args))
 }
 
-/// `agent-wait`'s arguments (agent-browser-parity behaviour 10): each one only when given, so
-/// that Vimma applies its own default timeout.
+/// `agent-wait`'s arguments (agent-browser-parity behaviour 10, agent-browser-parity-2
+/// behaviours 8 to 11): each one only when given, so that Vimma applies its own default timeout;
+/// with `elements`, `hrefs` always, as a step's list sends it (`ListFilters::insert_into`).
 fn wait_command(call: &ToolCall) -> (&'static str, Value) {
     let ToolCall::Wait {
         tab,
         text: wanted,
         query,
         timeout,
+        more,
     } = call
     else {
         unreachable!("wait_command takes a wait")
     };
     let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
-    if let Some(t) = wanted {
-        args.insert("text".into(), text(t));
-    }
-    if let Some(q) = query {
-        args.insert("query".into(), text(q));
+    for (name, value) in [
+        ("text", wanted),
+        ("query", query),
+        ("text_gone", &more.text_gone),
+        ("query_gone", &more.query_gone),
+        ("changes", &more.changes),
+    ] {
+        if let Some(v) = value {
+            args.insert(name.into(), text(v));
+        }
     }
     if let Some(t) = timeout {
         args.insert("timeout".into(), Value::Number(f64::from(*t)));
     }
+    if more.elements {
+        flag_into(&mut args, "elements", true);
+        args.insert("hrefs".into(), Value::Bool(more.hrefs));
+    }
+    flag_into(&mut args, "read", more.read);
     ("agent-wait", Value::Object(args))
 }
 
