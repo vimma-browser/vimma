@@ -110,7 +110,7 @@ site keeps](guide.md#keys-a-site-keeps).
 | Key          | Default       | What it does                                                                     |
 | ------------ | ------------- | -------------------------------------------------------------------------------- |
 | `source`     | `"omarchy"`   | "omarchy" follows Omarchy where installed; "file" always uses name               |
-| `name`       | `"vimma"`     | the built-in palette: "vimma", vimma.dev's colours, dark and light               |
+| `name`       | `"vimma"`     | the built-in palette: "vimma", vimma.dev's colors, dark and light                |
 | `appearance` | unset         | "system", "dark" or "light" variant; unset, :theme sets it (example: `"system"`) |
 | `font`       | `"monospace"` | the font of Vimma's interface: font names, separated by commas                   |
 | `font_size`  | `13`          | px, 9 to 32: the command line and pickers; the other text in proportion          |
@@ -145,16 +145,16 @@ site keeps](guide.md#keys-a-site-keeps).
 | `bright_cyan`        | unset   | terminal bright cyan (example: `"#9af2e2"`)                                          |
 | `bright_blue`        | unset   | terminal bright blue (example: `"#a9c0ff"`)                                          |
 | `bright_magenta`     | unset   | terminal bright magenta (example: `"#c79bf0"`)                                       |
-| `split_1`            | unset   | split 1's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_2`            | unset   | split 2's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_3`            | unset   | split 3's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_4`            | unset   | split 4's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_5`            | unset   | split 5's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_6`            | unset   | split 6's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_7`            | unset   | split 7's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_8`            | unset   | split 8's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `split_9`            | unset   | split 9's colour in the panel and picker (example: `"#ff8800"`)                      |
-| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text colour on light (example: `"#8a8a8a"`) |
+| `split_1`            | unset   | split 1's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_2`            | unset   | split 2's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_3`            | unset   | split 3's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_4`            | unset   | split 4's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_5`            | unset   | split 5's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_6`            | unset   | split 6's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_7`            | unset   | split 7's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_8`            | unset   | split 8's color in the panel and picker (example: `"#ff8800"`)                       |
+| `split_9`            | unset   | split 9's color in the panel and picker (example: `"#ff8800"`)                       |
+| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text color on light (example: `"#8a8a8a"`)  |
 
 ### `[ui]`
 
@@ -266,7 +266,7 @@ passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
 
 ### `[workspaces.work]`
 
-Workspaces in ctrl+b ) order, each a Firefox container. None by default. Colours: gray, yellow,
+Workspaces in ctrl+b ) order, each a Firefox container. None by default. Colors: gray, yellow,
 orange, red, pink, purple, violet, blue, cyan, green. Icons: circle, fingerprint, briefcase, dollar,
 cart, vacation, gift, food, fruit, pet, tree, chill, fence.
 
@@ -274,7 +274,7 @@ A workspace named work (1 to 32 characters).
 
 | Key     | Example                   | What it does                                         |
 | ------- | ------------------------- | ---------------------------------------------------- |
-| `color` | `"gray"`                  | the container's colour, from the list above          |
+| `color` | `"gray"`                  | the container's color, from the list above           |
 | `icon`  | `"circle"`                | the container's icon, from the list above            |
 | `home`  | `"https://intra.example"` | opens when you go to the workspace and it has no tab |
 

@@ -404,24 +404,24 @@ disable = "all"    # Firefox's own shortcuts that are off: "all", or a list of k
 enable = []        # Firefox's shortcuts given back as Firefox runs them, such as ["ctrl+j"]
 
 # Workspaces in ctrl+b ) order, each a Firefox container. None by default.
-# Colours: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.
+# Colors: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.
 # Icons: circle, fingerprint, briefcase, dollar, cart, vacation, gift, food, fruit, pet,
 # tree, chill, fence.
 [workspaces]
 # [workspaces.work]             # a workspace named work (1 to 32 characters)
-# color = "gray"                # the container's colour, from the list above
+# color = "gray"                # the container's color, from the list above
 # icon = "circle"               # the container's icon, from the list above
 # home = "https://intra.example"  # opens when you go to the workspace and it has no tab
 
 [theme]
 source = "omarchy"       # "omarchy" follows Omarchy where installed; "file" always uses name
-name = "vimma"           # the built-in palette: "vimma", vimma.dev's colours, dark and light
+name = "vimma"           # the built-in palette: "vimma", vimma.dev's colors, dark and light
 # appearance = "system"  # "system", "dark" or "light" variant; unset, :theme sets it
 font = "monospace"       # the font of Vimma's interface: font names, separated by commas
 font_size = 13           # px, 9 to 32: the command line and pickers; the other text in proportion
 
 [theme.colors]
-# Each key sets one colour over the theme; unset, the theme's own colour applies.
+# Each key sets one color over the theme; unset, the theme's own color applies.
 # mode = "dark"                 # "dark" or "light": keeps the palette so, over [theme] appearance
 # accent = "#2cf5d2"            # the accent: focus rings, the NORMAL badge, the logo's V
 # selection = "#1a3a36"         # a selected row's background
@@ -448,16 +448,16 @@ font_size = 13           # px, 9 to 32: the command line and pickers; the other 
 # bright_cyan = "#9af2e2"       # terminal bright cyan
 # bright_blue = "#a9c0ff"       # terminal bright blue
 # bright_magenta = "#c79bf0"    # terminal bright magenta
-# split_1 = "#ff8800"           # split 1's colour in the panel and picker
-# split_2 = "#ff8800"           # split 2's colour in the panel and picker
-# split_3 = "#ff8800"           # split 3's colour in the panel and picker
-# split_4 = "#ff8800"           # split 4's colour in the panel and picker
-# split_5 = "#ff8800"           # split 5's colour in the panel and picker
-# split_6 = "#ff8800"           # split 6's colour in the panel and picker
-# split_7 = "#ff8800"           # split 7's colour in the panel and picker
-# split_8 = "#ff8800"           # split 8's colour in the panel and picker
-# split_9 = "#ff8800"           # split 9's colour in the panel and picker
-# logo_text = "#8a8a8a"         # the logo's "imma"; unset: white on dark, text colour on light
+# split_1 = "#ff8800"           # split 1's color in the panel and picker
+# split_2 = "#ff8800"           # split 2's color in the panel and picker
+# split_3 = "#ff8800"           # split 3's color in the panel and picker
+# split_4 = "#ff8800"           # split 4's color in the panel and picker
+# split_5 = "#ff8800"           # split 5's color in the panel and picker
+# split_6 = "#ff8800"           # split 6's color in the panel and picker
+# split_7 = "#ff8800"           # split 7's color in the panel and picker
+# split_8 = "#ff8800"           # split 8's color in the panel and picker
+# split_9 = "#ff8800"           # split 9's color in the panel and picker
+# logo_text = "#8a8a8a"         # the logo's "imma"; unset: white on dark, text color on light
 
 [panes]
 max = 8               # most panes a workspace shows (1–16); past it a new split is refused

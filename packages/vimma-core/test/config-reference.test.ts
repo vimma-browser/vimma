@@ -217,3 +217,11 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
     expect(r.config?.agent.providers.map((p) => p.name)).toEqual(["local", "claude"]);
   });
 });
+
+describe("the config file's words match its keys", () => {
+  // The keys are spelt `color` and `[theme.colors]`, as in CSS, so the notes beside them are too.
+  test("defaults.toml and the :config template spell color as the keys do", () => {
+    expect(formatDefaultsToml()).not.toMatch(/colour/i);
+    expect(formatConfigTemplate()).not.toMatch(/colour/i);
+  });
+});
