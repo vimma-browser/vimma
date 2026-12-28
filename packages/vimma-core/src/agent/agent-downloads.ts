@@ -910,3 +910,86 @@ export function downloadRefusedNotice(name: string, why: Refusal): string {
       return `deleted download ${file}: ${oneLine(why.text, 80)}, not allowed`;
   }
 }
+
+/**
+ * How long after an agent's granted step a download that starts in the step's tab is that
+ * agent's (docs/specs/agent-one-question.md behaviour 10, decision 11; security.md M123): long
+ * enough for a server that prepares a file, short enough that a page's own timer is the page's.
+ */
+export const STEP_DOWNLOAD_MS = 10_000;
+
+/**
+ * Whether a download that starts at `now` is the step's (security.md M123): within `windowMs`
+ * after it, and only the first, so that one step cannot stand for a page's many files.
+ * @param step  the last granted step in the download's tab, or undefined
+ */
+export function stepDownload(
+  step: { at: number; used: boolean } | undefined,
+  now: number,
+  windowMs: number = STEP_DOWNLOAD_MS,
+): boolean {
+  if (!step || step.used) return false;
+  const since = now - step.at;
+  return since >= 0 && since <= windowMs;
+}
+
+/** A download's name as a step's result gives it: one line, cut at 60 (security.md M123). */
+export const downloadName = (name: string): string => oneLine(name, 60);
+
+/** What became of an agent's download, for its step's result (security.md M123). */
+export type DownloadFate =
+  | { state: "asked" }
+  | { state: "downloading" }
+  | { state: "failed" }
+  | { state: "saved"; dir: string; scan: "clean" | "stale" | "partial" | "none" | "error" }
+  | { state: "refused"; why: Refusal }
+  | { state: "denied"; reason: string };
+
+/** Why the gate refused a download, in the words of a step's result. */
+const DENIED: Record<string, string> = {
+  user: "the user said no",
+  timeout: "the user did not answer",
+  muted: "the user muted this agent",
+  ignored: "the user muted this agent",
+  busy: "too many agent requests were waiting",
+  cancelled: "the agent's connection ended",
+};
+
+/**
+ * The outcome a step's result gives for a file it downloaded (docs/specs/agent-one-question.md
+ * behaviour 10): where it was saved and how it was scanned, why it was refused or deleted, or
+ * that it is not done yet. One line of Vimma's words; the file's name, which the site chose, is
+ * not in it.
+ */
+export function downloadOutcome(fate: DownloadFate): string {
+  switch (fate.state) {
+    case "asked":
+      return "waiting for the user's answer in Vimma; a later result says what became of it";
+    case "downloading":
+      return "still downloading; a later result says what became of it";
+    case "saved":
+      return downloadSavedNotice({ name: "", dir: fate.dir, scan: fate.scan }).replace(
+        /^saved "" /,
+        "saved ",
+      );
+    case "denied":
+      return `refused: ${DENIED[fate.reason] ?? "not allowed"}`;
+    case "failed":
+      return "failed: the download stopped before it was complete";
+  }
+  const why = fate.why;
+  switch (why.kind) {
+    case "http":
+      return "refused: not https";
+    case "cap":
+      return `refused: over Vimma's size limit for agent downloads (${why.mb} MB)`;
+    case "place":
+      return "refused: not in the agent download folder";
+    case "folder":
+      return `refused: the agent download folder is not usable: ${oneLine(why.text, 80)}`;
+    case "infected":
+      return `deleted: ClamAV found ${oneLine(why.signature, 60)}`;
+    default:
+      return `deleted: ${oneLine(why.text, 80)}, not allowed`;
+  }
+}

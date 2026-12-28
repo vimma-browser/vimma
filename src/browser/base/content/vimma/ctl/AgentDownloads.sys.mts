@@ -18,12 +18,15 @@
 //   `shouldBlockForReputationCheck` runs on the finished `.part` before it gets its name (the
 //   first bytes, a zip's names, ClamAV); `downloadDone` sets mode 0600; `launchDownload` refuses
 //   to open an agent download, ever.
-// A download is the agent's when the tab it came from was opened by an agent connection that is
-// still open; otherwise it asks as "a page in the agent workspace", with no grant.
+// A download is the agent's when it is the load an agent connection's open started, or when it
+// starts in the tab of that connection's granted step soon after the step (security.md M11,
+// M123); otherwise it asks as "a page in the agent workspace", with no grant. What became of an
+// agent's download is said in its step's result, or in the connection's next one.
 
 import {
   DOWNLOAD_TOOL,
   HEAD_BYTES,
+  STEP_DOWNLOAD_MS,
   ZIP_TAIL_BYTES,
   clamArguments,
   clamDefinitionsDate,
@@ -38,11 +41,14 @@ import {
   displayDir,
   DOWNLOADS_TOKEN,
   passwdUid,
+  downloadName,
+  downloadOutcome,
   downloadRefusedNotice,
   downloadSavedNotice,
   quarantineProblem,
   resolveDownloadDir,
   staleDefinitions,
+  stepDownload,
   zipEntryList,
   zipLocate,
   zipVerdict,
@@ -56,7 +62,7 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { endProcess } from "../services/end-process.mjs";
 import { keepInHistory } from "../services/SavedFile.sys.mjs";
-import type { Refusal, Danger } from "../core/agent-downloads.mjs";
+import type { Refusal, Danger, DownloadFate } from "../core/agent-downloads.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
 import type { ConnId } from "../core/agent.mjs";
 
@@ -96,6 +102,15 @@ const CLAMD_PATHS = Object.freeze(["/usr/bin/clamdscan", "/usr/local/bin/clamdsc
 const CLAMD_CONF = "/etc/clamav/clamd.conf";
 /** How long after agent-open a download counts as that open's (security.md M11). */
 const OPENER_MS = 60_000;
+/** Test-only: how long after a granted step a download in its tab is the step's, in ms. */
+const STEP_PREF = "vimma.mcp.stepDownloadMs";
+/** The longest a step's result waits for its download's outcome (security.md M123). */
+const REPORT_WAIT_MS = 5_000;
+/** The outcomes kept for a connection that has not called since. */
+const REPORTS_MAX = 20;
+
+/** A download of an agent's, and what became of it, until its connection's result says so. */
+type Report = { name: string; fate: DownloadFate; told: string | null; at: number };
 
 type Tracked = {
   conn: string | number | null;
@@ -104,6 +119,7 @@ type Tracked = {
   allowedKind: string | null;
   scan: "none" | "clean" | "stale" | "partial" | "error";
   refused: boolean;
+  report: Report | null;
 };
 
 /** The agent downloads let through the question, until they are done. */
@@ -114,6 +130,15 @@ const tracked: WeakMap<FirefoxDownload, Tracked> = new WeakMap();
  * tab showed a page (security.md M11).
  */
 const openers: WeakMap<Element, { conn: string | number; url: string; at: number }> = new WeakMap();
+/**
+ * The last granted step of an agent connection in a tab (security.md M123): the first download
+ * that starts there within STEP_DOWNLOAD_MS is that connection's.
+ */
+const steps: WeakMap<Element, { conn: ConnId; at: number; used: boolean }> = new WeakMap();
+/** The agent downloads whose outcome a result of their connection has yet to say, in order. */
+const reports: Map<ConnId, Report[]> = new Map();
+/** Each agent download's report, for the hooks that end it. */
+const reportOf: WeakMap<FirefoxDownload, Report> = new WeakMap();
 /** Content-Length by quarantine path, from the helper-app launcher (it knows it first). */
 const lengths: Map<string, number> = new Map();
 let initialised = false;
@@ -310,11 +335,58 @@ function connOf(download: FirefoxDownload) {
     openers.delete(browser);
     const urls = [download.source.url, download.source.originalUrl];
     if (Date.now() - opened.at > OPENER_MS || !urls.includes(opened.url)) return null;
+    // The open is also the tab's step: its one download is this one (M123).
+    const step = steps.get(browser);
+    if (step?.conn === opened.conn) step.used = true;
     return AgentGate.isConnected(opened.conn) ? opened.conn : null;
   } catch {
     return null;
   }
 }
+
+/**
+ * The agent connection whose granted step in the download's tab came at most STEP_DOWNLOAD_MS
+ * before it (security.md M123), if still connected: one download a step.
+ */
+function stepOf(download: FirefoxDownload) {
+  try {
+    const bc = BrowsingContext.get(download.source.browsingContextId ?? 0);
+    const browser = bc?.top?.embedderElement;
+    const step = browser ? steps.get(browser) : undefined;
+    const window = services.prefs.getIntPref(STEP_PREF, STEP_DOWNLOAD_MS);
+    if (!step || !stepDownload(step, Date.now(), window)) return null;
+    step.used = true;
+    return AgentGate.isConnected(step.conn) ? step.conn : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A new agent download of `conn`'s, whose outcome its next result says. */
+function newReport(conn: ConnId, download: FirefoxDownload, name: string): Report {
+  const report: Report = {
+    name: downloadName(name),
+    fate: { state: "asked" },
+    told: null,
+    at: Date.now(),
+  };
+  let list = reports.get(conn);
+  if (!list) reports.set(conn, (list = []));
+  list.push(report);
+  // A connection that never calls again keeps only its last outcomes.
+  if (list.length > REPORTS_MAX) list.splice(0, list.length - REPORTS_MAX);
+  reportOf.set(download, report);
+  return report;
+}
+
+/** What became of an agent download: the first end it reaches is the one its result says. */
+function ended(download: FirefoxDownload, fate: DownloadFate) {
+  const report = reportOf.get(download);
+  if (!report || !pending(report)) return;
+  report.fate = fate;
+}
+
+const pending = (r: Report) => r.fate.state === "asked" || r.fate.state === "downloading";
 
 /**
  * What is known of a download's size before its body: -1 when unknown.
@@ -399,7 +471,11 @@ async function discard(download: FirefoxDownload) {
 async function admit(download: FirefoxDownload): Promise<boolean> {
   neutralise(download);
   const name = nameOf(download);
+  // Whose it is, first: a refusal below is said in that agent's result too (M123).
+  const conn = connOf(download) ?? stepOf(download);
+  if (conn !== null) newReport(conn, download, name);
   const refuse = (why: Refusal) => {
+    ended(download, { state: "refused", why });
     notice(downloadRefusedNotice(name, why));
     discard(download);
     return true;
@@ -439,7 +515,6 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
     host: url.host,
     ...(danger ? { danger: danger.text } : {}),
   };
-  const conn = connOf(download);
   // The cap while the question waits (decision 31 f): the bytes keep coming meanwhile.
   let withdraw: (() => void) | null = null;
   let capped = false;
@@ -462,6 +537,7 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
   if (capped || (await partSize(download)) > capBytes())
     return refuse({ kind: "cap", mb: capMb() });
   if (!outcome.allow) {
+    ended(download, { state: "denied", reason: outcome.reason ?? "denied" });
     // The gate's own notice says no, timeout or mute; busy and the mutes are said here.
     if (outcome.reason === "busy" || outcome.reason === "muted" || outcome.reason === "ignored") {
       notice(`refused download "${name}": agent requests ${outcome.reason}`);
@@ -469,6 +545,8 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
     discard(download);
     return true;
   }
+  const report = reportOf.get(download) ?? null;
+  if (report && pending(report)) report.fate = { state: "downloading" };
   tracked.set(download, {
     conn,
     name,
@@ -476,6 +554,7 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
     allowedKind: danger?.kind ?? null,
     scan: "none",
     refused: false,
+    report,
   });
   return false;
 }
@@ -489,6 +568,7 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
 async function block(download: FirefoxDownload, why: Refusal) {
   const t = tracked.get(download);
   if (t) t.refused = true;
+  ended(download, { state: "refused", why });
   const { partFilePath, path } = download.target;
   await IOUtils.remove(partFilePath ?? path, { ignoreAbsent: true }).catch(() => {});
   if (partFilePath && inOurFolders(path) && (await isEmpty(path))) {
@@ -917,9 +997,12 @@ async function check(download: FirefoxDownload, base: DownloadIntegrationBase) {
 const capView = {
   onDownloadChanged(download: FirefoxDownload) {
     const t = tracked.get(download);
+    // Stopped before its end (the network, or the user's cancel): no other hook ends it.
+    if (download.stopped && !download.succeeded) ended(download, { state: "failed" });
     if (!t || t.refused || download.stopped) return;
     if (download.currentBytes > capBytes() || download.totalBytes > capBytes()) {
       t.refused = true;
+      ended(download, { state: "refused", why: { kind: "cap", mb: capMb() } });
       notice(downloadRefusedNotice(t.name, { kind: "cap", mb: capMb() }));
       discard(download);
     }
@@ -932,6 +1015,7 @@ const downloadOverride = (base: DownloadIntegrationBase) => ({
     if (!isAgentDownload(download)) return base.shouldBlockForParentalControls(download);
     return admit(download).catch((e) => {
       console.error("vimma: agent download refused", e);
+      ended(download, { state: "failed" });
       discard(download);
       return true;
     });
@@ -950,6 +1034,11 @@ const downloadOverride = (base: DownloadIntegrationBase) => ({
     const t = tracked.get(download);
     tracked.delete(download);
     const scan = t?.scan ?? "none";
+    ended(download, {
+      state: "saved",
+      dir: displayDir(PathUtils.parent(download.target.path) ?? "", home()),
+      scan,
+    });
     notice(
       downloadSavedNotice({
         name: nameOf(download),
@@ -1344,10 +1433,11 @@ export const AgentDownloads = {
 
   saveFolderOrRefuse,
 
-  /** A connection closed: its save counts go (agent-commands.mts). */
+  /** A connection closed: its save counts and its downloads' outcomes go (agent-commands.mts). */
   forgetSaves(conn: ConnId) {
     saveRate.forget(conn);
     saveCounts.delete(conn);
+    reports.delete(conn);
   },
 
   /**
@@ -1394,5 +1484,56 @@ export const AgentDownloads = {
   /** The tab showed a page: what it downloads from now on is the page's (security.md M11). */
   committed(browser: Element) {
     openers.delete(browser);
+  },
+
+  /**
+   * An agent connection's step acts in this tab now (security.md M123): under its grant, the
+   * first download that starts there within STEP_DOWNLOAD_MS is that connection's. Returns the
+   * step for `stepDone`, or null without a grant.
+   */
+  stepped(browser: Element, conn: ConnId): object | null {
+    if (!AgentGate.grants().some((g) => g.conn === conn)) return null;
+    const step = { conn, at: Date.now(), used: false };
+    steps.set(browser, step);
+    return step;
+  },
+
+  /**
+   * The step has ended: its time counts from now, so that a server that answers after a slow
+   * step still has its window, unless it already had its download or a later step replaced it.
+   */
+  stepDone(browser: Element, step: object | null) {
+    const now = steps.get(browser);
+    if (step && now === step && !now.used) now.at = Date.now();
+  },
+
+  /**
+   * What became of `conn`'s downloads since its last result (security.md M123), once none that
+   * started since `since` (the step's own) is still asked or downloading, or after `waitMs`:
+   * each name, and its outcome in Vimma's words. A download not done by then is said as such
+   * now, and again once it is; an earlier download still running does not hold the step.
+   */
+  async told(
+    conn: ConnId,
+    waitMs: number = 0,
+    since: number = Infinity,
+  ): Promise<{ name: string; outcome: string }[]> {
+    const until = Date.now() + Math.min(waitMs, REPORT_WAIT_MS);
+    const waiting = () => (reports.get(conn) ?? []).some((r) => r.at >= since && pending(r));
+    while (waiting() && Date.now() < until) {
+      await new Promise((r) => lazy.setTimeout(r, 50));
+    }
+    const list = reports.get(conn);
+    if (!list?.length) return [];
+    const out = [];
+    for (const report of list) {
+      const outcome = downloadOutcome(report.fate);
+      if (outcome !== report.told) out.push({ name: report.name, outcome });
+      report.told = outcome;
+    }
+    const left = list.filter(pending);
+    if (left.length) reports.set(conn, left);
+    else reports.delete(conn);
+    return out;
   },
 };

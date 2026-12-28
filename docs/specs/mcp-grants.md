@@ -63,7 +63,9 @@ changed) are already asked separately, whatever is granted.
    - a download of a dangerous type (`!` only) or one the virus scanner could not scan
      (vimma-mcp 31 d, security.md M13);
    - a download the agent's pages started without a call of the agent (vimma-mcp 31), asked as
-     "a page in the agent workspace";
+     "a page in the agent workspace" (since changed, at
+     [agent-one-question](agent-one-question.md) delivery 6: the first download within 10 s of
+     the agent's granted step in that tab is the agent's, under its grant; security.md M123);
    - full control (vimma-mcp 29), which is not an agent tool;
    - paying, once [mcp-checkpoints](mcp-checkpoints.md) is built.
 4. **The question's hint names the scope.** Once armed, a grantable question shows

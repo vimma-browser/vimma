@@ -834,9 +834,11 @@ add_task(async function test_an_agents_download_is_its_and_a_grant_covers_it() {
   await clean();
 });
 
-// A grant covers the downloads the agent's own open
-// started, not what the page it opened downloads later.
+// A grant covers the downloads the agent's own steps
+// started, not what the page it opened downloads later, once the step's window has passed
+// (security.md M123).
 add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
+  await SpecialPowers.pushPrefEnv({ set: [[STEP_PREF, 300]] });
   const c = await agentClient();
   const open = async (url: string, asked: boolean = true) => {
     const id = c.request("agent-open", { url });
@@ -892,6 +894,7 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
     // The grant is still in force and its connection still open: without them the page's
     // download would be asked anyway, and the check below would prove nothing.
     Assert.equal(AgentGate.grants().length, 1, `${how}: the agent's grant is in force`);
+    await new Promise((done) => setTimeout(done, 400));
     added = nextDownload();
     const url = fileUrl({ name: `page-${how.replace(/\W/g, "")}.txt`, type: "text/plain" });
     await SpecialPowers.spawn(tab.linkedBrowser, [go(url)], (code) => {
@@ -906,9 +909,233 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
     AgentGate.answer(asked.id, { kind: yes ? "once" : "deny" });
     Assert.equal(await settled(await added), yes, `${how}: as answered`);
   }
+  await SpecialPowers.popPrefEnv();
   c.close();
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   await clean();
+});
+
+/** How long after a granted step a download in its tab is that step's (security.md M123). */
+const STEP_PREF = "vimma.mcp.stepDownloadMs";
+
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+
+/** Links to these downloads in the page of `tab`, by their words. */
+function addLinks(tab: MozTabbrowserTab, links: Record<string, string>) {
+  return SpecialPowers.spawn(tab.linkedBrowser, [links], (all: Record<string, string>) => {
+    for (const [text, href] of Object.entries(all)) {
+      const a = content.document.createElement("a");
+      a.href = href;
+      a.textContent = text;
+      content.document.body.append(a, content.document.createElement("br"));
+    }
+  });
+}
+
+/**
+ * The page's elements by their words; the connection's first call is answered with a grant of
+ * ten minutes.
+ */
+async function labelsIn(c: Client, tab: MozTabbrowserTab) {
+  const id = c.request("agent-elements", { tab: idOf(tab), full: true });
+  if (!AgentGate.grants().length) {
+    await waitUntil(() => AgentGate.waiting.length === 1, "the first call asks");
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "grant", minutes: 10 });
+  }
+  const r = await c.response(id);
+  Assert.ok(r.ok, "vimma_elements runs");
+  const by: Record<string, string> = {};
+  for (const row of (r.result.elements as string).split("\n").slice(1, -1)) {
+    const e = JSON.parse(row);
+    if ("label" in e) by[e.text || e.name] = e.label;
+  }
+  return by;
+}
+
+/** The downloads a result names, or []. */
+const downloadsOf = (r: {
+  ok: boolean;
+  result?: { downloads?: { name: string; outcome: string }[] };
+}) => r.result?.downloads ?? [];
+
+/** The agent tabs, closed, and the downloads and the quarantine emptied, after a task. */
+async function tidy(c: Client) {
+  c.close();
+  for (const t of [...gBrowser.tabs]) {
+    if (t.userContextId === WorkspaceStore.agent?.userContextId) BrowserTestUtils.removeTab(t);
+  }
+  await clean();
+}
+
+// docs/specs/agent-one-question.md behaviour 10, decision 11 (security.md M11, M123): a download
+// that starts in the tab of a granted click, soon after it, is that agent's: no question, the
+// quarantine and its checks as for an open, and the click's result says what became of it. Once
+// for a step: a second download after the same click is the page's.
+add_task(async function test_a_download_after_the_agents_click_is_the_agents() {
+  const tab = await agentTab();
+  await addLinks(tab, { "Get the report": fileUrl({ name: "report.txt", type: "text/plain" }) });
+  const c = await agentClient();
+  const by = await labelsIn(c, tab);
+  Assert.equal(AgentGate.grants().length, 1, "a grant is in force");
+  const added = nextDownload();
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Get the report"] });
+  Assert.ok(r.ok, "the click runs under the grant");
+  Assert.ok(await settled(await added), "the download is saved");
+  Assert.equal(AgentGate.waiting.length, 0, "without a question");
+  Assert.deepEqual(await names(quarantine), ["report.txt"], "into the quarantine");
+  const [told] = downloadsOf(r);
+  Assert.equal(told?.name, "report.txt", "the click's result names the file");
+  Assert.ok(
+    /^saved to \S.*, not scanned$/.test(told?.outcome ?? ""),
+    `and where: ${told?.outcome}`,
+  );
+
+  // The page downloads again after the same click: one step covers one download.
+  const again = nextDownload();
+  await startIn(tab, fileUrl({ name: "more.txt", type: "text/plain" }));
+  const q = await downloadQuestion();
+  Assert.equal(q.label.client, "a page in the agent workspace", "the second is the page's, asked");
+  // A yes: noes in a row would mute the page's questions for the tasks after this one.
+  AgentGate.answer(q.id, { kind: "once" });
+  Assert.ok(await settled(await again), "and saved on its yes");
+  await tidy(c);
+});
+
+// Behaviour 10: the step's result names the file and the folder and the scan's outcome, or why
+// it was refused; a download its result could not wait for is named in the connection's next
+// result.
+add_task(
+  async function test_the_steps_result_says_where_the_file_was_saved_or_why_it_was_refused() {
+    const tab = await agentTab();
+    await addLinks(tab, {
+      "Big file": fileUrl({
+        name: "big.bin",
+        type: "application/octet-stream",
+        bytes: 2 * 1024 * 1024,
+      }),
+      "Bad file": fileUrl({ name: "bad.txt", type: "text/plain" }),
+    });
+    const c = await agentClient();
+    const by = await labelsIn(c, tab);
+    // An open of a file's address, under the grant: its result says where the file went.
+    const opened = await c.call("agent-open", {
+      url: fileUrl({ name: "opened.txt", type: "text/plain" }),
+    });
+    Assert.ok(opened.ok, "the open runs under the grant");
+    await waitUntil(async () => (await names(quarantine)).includes("opened.txt"), "saved");
+    let told = downloadsOf(opened);
+    if (!told.length) {
+      // Saved after the open's result: the next result says so.
+      told = downloadsOf(await c.call("agent-tabs", {}));
+    }
+    Assert.equal(told[0]?.name, "opened.txt", "the open's download is named");
+    Assert.ok(told[0]?.outcome.startsWith("saved to "), told[0]?.outcome);
+
+    configure({ downloadMaxMb: 1 });
+    let r = await c.call("agent-activate", { tab: idOf(tab), label: by["Big file"] });
+    Assert.ok(r.ok, "the click runs");
+    Assert.deepEqual(
+      downloadsOf(r),
+      [{ name: "big.bin", outcome: "refused: over Vimma's size limit for agent downloads (1 MB)" }],
+      "the click's result says why the file was refused",
+    );
+    configure();
+
+    await fakeClam("infected");
+    r = await c.call("agent-activate", { tab: idOf(tab), label: by["Bad file"] });
+    Assert.deepEqual(
+      downloadsOf(r),
+      [{ name: "bad.txt", outcome: "deleted: ClamAV found Vimma-Test-Signature" }],
+      "and that ClamAV deleted it",
+    );
+    await fakeClam("missing");
+    Assert.deepEqual(downloadsOf(await c.call("agent-tabs", {})), [], "each file is named once");
+    Assert.deepEqual(await names(quarantine), ["opened.txt"], "only the saved file is kept");
+    await tidy(c);
+  },
+);
+
+// Behaviour 10, row 14: a download no step of the agent started asks as the page's, under any
+// grant: in a tab the agent did not act in, and in its tab once the step's window has passed.
+add_task(async function test_a_download_no_step_started_still_asks() {
+  await SpecialPowers.pushPrefEnv({ set: [[STEP_PREF, 300]] });
+  const tab = await agentTab();
+  const other = await agentTab();
+  await addLinks(tab, { "Get it": fileUrl({ name: "mine.txt", type: "text/plain" }) });
+  const c = await agentClient();
+  const by = await labelsIn(c, tab);
+  const mine = nextDownload();
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Get it"] });
+  Assert.ok(r.ok && (await settled(await mine)), "the step's own download is saved");
+  for (const [where, t, yes] of [
+    ["a tab the agent did not act in", other, false],
+    ["the step's tab after its window", tab, true],
+  ] as const) {
+    await new Promise((done) => setTimeout(done, 400));
+    Assert.equal(AgentGate.grants().length, 1, `${where}: the grant is in force`);
+    const added = nextDownload();
+    await startIn(t, fileUrl({ name: "page.txt", type: "text/plain" }));
+    const q = await downloadQuestion();
+    Assert.equal(q.label.client, "a page in the agent workspace", `${where}: asked as the page's`);
+    // A yes on the last: noes in a row would mute the page's questions.
+    AgentGate.answer(q.id, { kind: yes ? "once" : "deny" });
+    Assert.equal(await settled(await added), yes, `${where}: as answered`);
+  }
+  Assert.deepEqual(
+    downloadsOf(await c.call("agent-tabs", {})),
+    [],
+    "a page's download is not told",
+  );
+  await SpecialPowers.popPrefEnv();
+  await tidy(c);
+});
+
+// Decision 12, row 16: a file ClamAV failed on is kept without a question, and the step's
+// result says it was not scanned.
+add_task(async function test_a_failed_scan_keeps_the_file_and_says_so() {
+  const tab = await agentTab();
+  await addLinks(tab, { "Get it": fileUrl({ name: "kept.txt", type: "text/plain" }) });
+  const c = await agentClient();
+  const by = await labelsIn(c, tab);
+  await fakeClam("error");
+  const added = nextDownload();
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Get it"] });
+  Assert.ok(await settled(await added), "kept");
+  Assert.equal(AgentGate.waiting.length, 0, "without a question");
+  Assert.ok(
+    downloadsOf(r)[0]?.outcome.endsWith(", not scanned (ClamAV failed)"),
+    JSON.stringify(downloadsOf(r)),
+  );
+  await noticed('"kept.txt" to ');
+  Assert.ok(notices.at(-1)?.endsWith("not scanned (ClamAV failed)"), "and the notice says so");
+  await fakeClam("missing");
+  await tidy(c);
+});
+
+// Behaviour 9, row 15 (security.md M13): a dangerous file asks with `!` after the agent's click,
+// under the grant, and a no is the step's result.
+add_task(async function test_a_dangerous_file_still_asks_with_a_bang() {
+  const tab = await agentTab();
+  await addLinks(tab, { "Get the tool": fileUrl({ name: "tool.sh", type: "text/x-sh" }) });
+  const c = await agentClient();
+  const by = await labelsIn(c, tab);
+  const added = nextDownload();
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Get the tool"] });
+  const q = await downloadQuestion();
+  Assert.equal(q.label.client, "example-agent", "the agent's download");
+  Assert.equal(q.what.danger, "a script", "asked with its danger, under the grant");
+  Assert.ok(hintText().includes("!"), `only ! allows it: ${hintText()}`);
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.ok(!(await settled(await added)), "a no refuses it");
+  const r = await c.response(id);
+  let told = downloadsOf(r);
+  if (!told.length) told = downloadsOf(await c.call("agent-tabs", {}));
+  Assert.deepEqual(
+    told,
+    [{ name: "tool.sh", outcome: "refused: the user said no" }],
+    "and says so",
+  );
+  await tidy(c);
 });
 
 // The quarantine folder must be a private folder of the

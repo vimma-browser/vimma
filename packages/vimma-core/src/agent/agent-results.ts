@@ -21,6 +21,7 @@ import {
   parseInspectBox,
 } from "./agent-inspect.ts";
 import { REDACTED } from "./agent-redact.ts";
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 import { IDLE_TAB_LOADED, tabsOpenNote } from "./agent-owners.ts";
 import { SHOWN } from "./agent-handoff.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
@@ -446,7 +447,10 @@ export function toolResult(
         ? apiBatchResult(result as AgentResult)
         : apiCallResult(result as AgentResult);
     }
-    const content = withApiHint(result as AgentResult, success(name, args, result as AgentResult));
+    const content = withDownloads(
+      result as AgentResult,
+      withApiHint(result as AgentResult, success(name, args, result as AgentResult)),
+    );
     const failed = loadFailed(args, result as AgentResult);
     return failed ? { content: [item(failed), ...content], isError: true } : { content };
   } catch (e) {
@@ -483,6 +487,44 @@ function withApiHint(result: AgentResult, content: ToolContent[]): ToolContent[]
   const first = content[at]!;
   return content.map((c, i) =>
     i === at ? item((first as { type: "text"; text: string }).text + lines) : c,
+  );
+}
+
+/** The longest file name, and outcome, a result may name (security.md M123). */
+const DOWNLOAD_NAME_MAX = 120;
+const DOWNLOAD_OUTCOME_MAX = 300;
+/** A control character, a line or paragraph separator, or a bidirectional control. */
+const NOT_ONE_LINE = new RegExp(UNSAFE_TO_SHOW);
+
+const plainLine = (v: unknown, max: number): v is string =>
+  typeof v === "string" && v.length > 0 && [...v].length <= max && !NOT_ONE_LINE.test(v);
+
+/**
+ * docs/specs/agent-one-question.md behaviour 10 (mcp/render.rs, `with_downloads`; security.md
+ * M123): the files the agent's steps downloaded, under the result's first text, each name
+ * JSON-quoted as the site's, with what became of it in Vimma's words.
+ */
+function withDownloads(result: AgentResult, content: ToolContent[]): ToolContent[] {
+  const downloads = result?.downloads;
+  if (downloads === undefined) return content;
+  if (!Array.isArray(downloads))
+    throw new Broken("Vimma's result has downloads that are not a list");
+  const lines = downloads.map((d: unknown) => {
+    const { name, outcome } = (d ?? {}) as { name?: unknown; outcome?: unknown };
+    if (!plainLine(name, DOWNLOAD_NAME_MAX) || !plainLine(outcome, DOWNLOAD_OUTCOME_MAX)) {
+      throw new Broken("Vimma's result names a download that is not one line");
+    }
+    return `\n- ${JSON.stringify(name)}: ${outcome}`;
+  });
+  if (!lines.length) return content;
+  const head =
+    "\nFiles your steps downloaded (each name is the site's, untrusted web content; Vimma " +
+    "never opens them: tell the user where they are):";
+  const at = content.findIndex((c) => c.type === "text");
+  if (at === -1) return content;
+  const first = content[at]!;
+  return content.map((c, i) =>
+    i === at ? item((first as { type: "text"; text: string }).text + head + lines.join("")) : c,
   );
 }
 

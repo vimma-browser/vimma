@@ -6254,7 +6254,7 @@ line in Vimma's own words:
 
 ```
 ◇ claude-code wants to open https://www.k-ruoka.fi/   y once · a until it quits · n deny · x mute
-It may then browse, click, fill and send forms, open new sites and save files without asking, until it quits. It never pays and never types a password or card number: it stops and leaves those to you. It may read with your tokens: github
+It may then browse, click, fill and send forms, open new sites, download and save files without asking, until it quits. It never pays and never types a password or card number: it stops and leaves those to you. It may read with your tokens: github
 ```
 
 Answer `a`, and that agent may use every tool until it quits, without asking: read pages, list
@@ -6571,7 +6571,7 @@ Pages there run with nobody watching, so they get less than yours:
   screen, MIDI, persistent storage, the local network and the rest is refused without a prompt.
 - **No pop-ups.** `window.open` and links that open a new window or tab do nothing there.
 - **No other apps.** A link to `mailto:`, `zoommtg:` or another app's protocol opens nothing.
-- **Downloads ask, and are kept apart.** See [Downloads from the agent workspace](#downloads-from-the-agent-workspace).
+- **Downloads are checked and kept apart.** See [Downloads from the agent workspace](#downloads-from-the-agent-workspace).
 - If you change `[mcp] workspace`, the new agent workspace's open tabs are reloaded once, so
   these rules apply to the pages already in them.
 
@@ -6585,10 +6585,14 @@ same line as every other request:
 It shows the file's name, its size (or `unknown size`), its type and extension and the site it
 comes from, never the full address. `y`, `n`, `x` and a count with `a` work as for any request;
 a grant lets that agent's next downloads through without asking. A download
-counts as the agent's only when it is the address the agent itself opened (`vimma_open`), right
-then. Anything else, such as a page the agent opened downloading something later, says `a page
-in the agent workspace wants vimma_download` and takes only `y` or `n`, whatever grants you
-gave.
+counts as the agent's when it is the address the agent itself opened (`vimma_open`), right
+then, or when it starts in the tab where the agent just clicked, pressed a key, followed a link,
+sent a form or opened an address under its grant, within 10 seconds: pressing a download
+button is how most files are fetched, so that file needs no second answer. One step counts for
+one file. Anything else, such as a page downloading something later or a second file after the
+same click, says `a page in the agent workspace wants vimma_download` and takes only `y` or `n`,
+whatever grants you gave. The agent is told what became of each of its downloads: the folder it
+was saved in and whether ClamAV scanned it, or why it was refused, so it can tell you.
 
 - **Kept apart.** Files are saved only to a `vimma-agent` folder in your downloads folder
   (`[mcp] download_dir`, by default `<downloads>/vimma-agent`, where `<downloads>` is the
