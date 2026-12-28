@@ -1470,7 +1470,10 @@ export const AgentAct = {
     const late = new Promise((resolve) => lazy.setTimeout(resolve, COLLECT_TIMEOUT_MS, null));
     const offscreen: OffscreenCount = { above: 0, below: 0 };
     const alike = { count: 0 };
-    const held = { answered: false, kept: keep !== undefined };
+    const held: { answered: boolean; kept: boolean; missed?: boolean } = {
+      answered: false,
+      kept: keep !== undefined,
+    };
     const collected = await Promise.race([
       VimmaActors.collectHints(browser, "hint.follow", {
         agent: true,
@@ -1523,10 +1526,12 @@ export const AgentAct = {
     }
     // docs/specs/agent-act-by-match.md behaviours 4 to 7 and decision 3: each match counted here,
     // on the checked copies, over everything the collection described; the search is whole only
-    // when the top frame answered, no frame's walk stopped at its limits, no match lay past the
-    // list's room and the collection did not reach its cap of targets.
+    // when the top frame answered and every frame below it that was asked did, no frame's walk
+    // stopped at its limits, no match lay past the list's room and the collection did not reach
+    // its cap of targets.
     const complete =
       held.answered &&
+      !held.missed &&
       !offscreen.capped &&
       offscreen.above + offscreen.below === 0 &&
       (collected as HintTarget[]).length < HINT_REPLY_MAX_TARGETS;

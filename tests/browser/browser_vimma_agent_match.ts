@@ -209,6 +209,22 @@ addTidyTask(async function ambiguous_match_without_a_grant_returns_no_lines() {
   Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
 });
 
+// M128: the labels a match binds are no list the user allowed, so a connection asked one call at a
+// time still gets no candidate lines after a match that found one element, whatever became of
+// its step.
+addTidyTask(async function a_match_s_labels_do_not_let_an_unasked_connection_list_the_page() {
+  const tab = await setUp();
+  const c = await connectAgent("example-agent", { track: clients });
+  const click = c.request("agent-activate", { tab: idOf(tab), match: button("subscribe") });
+  AgentGate.answer((await question()).id, { kind: "deny" });
+  const denied = await c.response(click);
+  Assert.ok(!denied.ok, "the click was denied");
+  const r = await c.call("agent-activate", { tab: idOf(tab), match: button("add to basket") });
+  Assert.ok(r.ok, `answered: ${r.error?.message}`);
+  Assert.deepEqual(resultOf(r).ambiguous, { count: 2 }, "the count and no candidate lines");
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
 addTidyTask(async function no_match_is_refused_with_the_wait_and_list_steps() {
   const tab = await setUp();
   const { c, tab: id } = await granted(tab);

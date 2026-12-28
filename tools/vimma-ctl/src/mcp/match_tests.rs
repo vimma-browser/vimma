@@ -319,3 +319,24 @@ fn return_last_keeps_the_refusal_of_the_step_that_stopped() {
     assert!(t[3].starts_with("step 2 of 3 (vimma_activate) did not succeed"));
     assert!(!t.iter().any(|x| x.contains("PAGE ONE TEXT")));
 }
+
+// Behaviour 16 and M102: "last" drops page text only, never Vimma's own word that a step did less
+// than asked (a form send it stopped, a tab the user took over, a double-click's second press
+// not run), so a step whose result carries one keeps its result whole.
+#[test]
+fn return_last_keeps_a_step_vimma_stopped_part_of() {
+    for raw in [
+        r#"{"blocked":"https://elsewhere.example/"}"#,
+        r#"{"stopped":"in-use"}"#,
+        r#"{"once":true}"#,
+    ] {
+        let mut b = batch(
+            r#"{"return":"last","steps":[{"tool":"vimma_activate","args":{"tab":"9","label":"a"}},{"tool":"vimma_read_page","args":{"tab":"9"}}]}"#,
+        );
+        run(&mut b, &ok_reply("Vimma stopped the form's send."), raw);
+        run(&mut b, &ok_reply("the results"), "{}");
+        let t = texts(&b.response(Stop::Ran));
+        assert_eq!(t[0], "[step 1 of 2: vimma_activate]", "{raw}");
+        assert_eq!(t[1], "Vimma stopped the form's send.", "{raw}");
+    }
+}

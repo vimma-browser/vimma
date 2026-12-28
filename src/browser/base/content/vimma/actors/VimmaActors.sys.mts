@@ -659,9 +659,11 @@ export const VimmaActors = {
       keep?: number;
       /**
        * An agent's list: set to whether its top frame answered this collection, and whether
-       * every frame that answered still holds the collection of `keep` (P14, since changed).
+       * every frame that answered still holds the collection of `keep` (P14, since changed);
+       * `missed` once a frame below the top was asked and gave no usable answer, which leaves a
+       * match's search incomplete (docs/specs/agent-act-by-match.md behaviour 7).
        */
-      held?: { answered: boolean; kept: boolean };
+      held?: { answered: boolean; kept: boolean; missed?: boolean };
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
@@ -788,6 +790,7 @@ export const VimmaActors = {
         raw = await Promise.race([query, late]);
       } catch {
         if (depth === 0) lastReasons.set(browser, "threw");
+        else if (held) held.missed = true;
         return; // the frame navigated or its process went away
       } finally {
         clearTimeout(timer);
@@ -805,7 +808,11 @@ export const VimmaActors = {
         lastReasons.set(browser, hintCollectReason({ queried, raw, reply, live: live() }));
       }
       // A reply came from the actor of `wg`'s document, so there is one.
-      if (!reply || !wg || !live()) return;
+      if (!reply || !wg || !live()) {
+        // A frame with no actor to ask (no Vimma document in it) is not one that failed to answer.
+        if (depth > 0 && held && queried) held.missed = true;
+        return;
+      }
       if (held) {
         if (depth === 0) held.answered = true;
         if (!reply.kept) held.kept = false;

@@ -111,7 +111,9 @@ costs tens of seconds.
 16. `vimma_batch` takes `return`: `"all"` (the default, today's result) or `"last"`. With
     `"last"`, the result holds the last step that ran in full, and one line for each step before
     it, written by `vimma-ctl`: the step's number, its tool and `done`, and for a matched step the
-    label it resolved to. Those lines hold no page text.
+    label it resolved to. Those lines hold no page text. A step whose result says Vimma did only
+    part of it (a form send it stopped, a tab the user took over, a second click not run) keeps
+    its result whole, so no notice of Vimma's is dropped.
 17. When a batch stops early, the step that stopped it is the last step that ran, so its refusal
     is in the result whole, under either value of `return`.
 

@@ -4830,8 +4830,9 @@ cannot tell it from a call that came alone:
   stopped it and the steps that were not run.
 - **A short result when asked.** With `return: "last"`, the agent gets the last step that ran
   whole and one line for each step before it, which keeps a long batch's earlier pages out of
-  the model's context. Every step still runs, is asked and is logged as before, and a step that
-  stopped the batch keeps its refusal whole.
+  the model's context. Every step still runs, is asked and is logged as before; a step that
+  stopped the batch keeps its refusal whole, and so does one Vimma did only part of, such as a
+  form send it stopped.
 - **One tab, one list.** A step that names no tab works in the tab the step before it named or
   opened, and a step can use the labels of a `vimma_elements` step before it while the page
   stays; once the page changes, those labels are refused as they would be in a call of their own.

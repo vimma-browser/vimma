@@ -4384,9 +4384,10 @@ agent` when nothing visible is left, a built-in conversation by its program with
   keeps every result that ran whole, each under a line naming its step, and says which step
   stopped the batch and which were not run; with `return: "last"`
   ([agent-act-by-match](../specs/agent-act-by-match.md) delivery 1) each step before the last
-  that ran is one line naming its tool and that it was done, and the step that stopped the
-  batch keeps its refusal whole, so the option drops only page text, never a refusal or a
-  question. Not covered: a page that misleads an agent now gets
+  that ran is one line naming its tool and that it was done, except one whose result says Vimma
+  did only part of it (a form send it stopped, a tab the user took over, a second click not
+  run), which keeps its result whole, and the step that stopped the batch keeps its refusal
+  whole, so the option drops only page text, never a refusal, a notice or a question. Not covered: a page that misleads an agent now gets
   up to 20 steps per model turn, so what bounds it is the per-call gate, the checkpoints and the
   rates, as it was for 20 calls sent one after another.
   [`a_batch_runs_each_step_as_its_own_call_in_order`](../../tools/vimma-ctl/tests/mcp.rs),
@@ -4400,6 +4401,7 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`a_batch_stops_once_its_results_pass_their_cap`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`return_last_keeps_one_line_a_step_and_no_page_text`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
   [`return_last_keeps_the_refusal_of_the_step_that_stopped`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
+  [`return_last_keeps_a_step_vimma_stopped_part_of`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
   [`every_tool_is_either_a_step_or_refused`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`vimma_batch is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts)
 - M103. A console read's `requests: "all"` (`agent-console`, `vimma_console`,
@@ -5459,8 +5461,11 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   answer the count, as a result under the untrusted-content delimiters, with up to 10 candidate
   lines only when the connection may list the page (it holds a grant, or its current list is a
   `vimma_elements` list of that page), so a connection asked one call at a time learns no page
-  text from a refusal. A search the browser could not finish (a frame that did not answer, a
-  walk past its limits, more matches than the list has room for) is ambiguous, never one. A
+  text from a refusal; the labels a match binds are no such list, so they never make a
+  connection one that may list the page. A search the browser could not finish (the top frame,
+  or a frame below it that was asked, did not answer; a walk past its limits; more matches than
+  the list has room for) is ambiguous, never one. A frame wholly out of view, or deeper than a
+  list goes, is not searched, as a list does not show it, so a match never reaches into it. A
   fill names every field by a match or none, and its matches are resolved together before any
   field is set; one that is not exactly one element sets no field. The search is a list: it
   takes the connection's list slot and counts against `vimma_elements`'s rate. While
@@ -5474,6 +5479,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`match_is_an_unknown_argument_while_the_feature_is_off`](../../tests/browser/browser_vimma_agent_match.ts),
   [`activate_by_match_clicks_the_one_button`](../../tests/browser/browser_vimma_agent_match.ts),
   [`ambiguous_match_without_a_grant_returns_no_lines`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_match_s_labels_do_not_let_an_unasked_connection_list_the_page`](../../tests/browser/browser_vimma_agent_match.ts),
   [`fill_by_match_sets_no_field_when_one_is_ambiguous`](../../tests/browser/browser_vimma_agent_match.ts),
   [`match_never_reads_a_value`](../../tests/browser/browser_vimma_agent_match.ts),
   [`match_on_a_pay_button_is_refused_as_a_payment_step`](../../tests/browser/browser_vimma_agent_match.ts),

@@ -713,8 +713,10 @@ async function resolveMatches(
     return new AgentError("failed", message);
   };
   // Asked before the search: whether this connection may read the page's elements, which a
-  // refusal's candidates are (decision 8).
-  const mayList = granted(conn) || AgentDrive.current(conn, browser)?.source === "elements";
+  // refusal's candidates are (decision 8). Labels an earlier match bound do not count: no one
+  // asked the user for them, whatever became of that match's step (M128).
+  const session = AgentDrive.current(conn, browser);
+  const mayList = granted(conn) || (session?.source === "elements" && !session.matched);
   const scroll = await answered(VimmaActors.scrollPosition(browser), null);
   const view = AgentDrive.viewOf(browser);
   const url = tabUrl(tab);
@@ -745,7 +747,7 @@ async function resolveMatches(
         "two of the fields' matches name the same element: give one of them more words",
       );
     }
-    AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view);
+    AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view, true);
     return { labels, elements: listed.elements };
   }
   const r = resolved[open]!;
@@ -761,7 +763,7 @@ async function resolveMatches(
   }
   AgentGate.note(conn, tool, what, "failed", "ambiguous match");
   const give = mayList && listed.labels.size > 0;
-  if (give) AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view);
+  if (give) AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view, true);
   return {
     url: pageUrl(url),
     title: pageTitle(tab, ELEMENTS_TITLE_MAX),

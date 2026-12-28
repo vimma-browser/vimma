@@ -93,6 +93,9 @@ pub struct Batch {
     /// The labels each step that ran named by a match resolved to (agent-act-by-match
     /// behaviour 16), for the line that stands for its result.
     matched: Vec<Vec<String>>,
+    /// Whether each step's result says Vimma did less than asked (`blocked`, `stopped`, `once`),
+    /// which `return: "last"` keeps whole (M102).
+    partial: Vec<bool>,
     /// `return: "last"`: only the last step that ran keeps its result whole (behaviour 16).
     last_only: bool,
     /// The tab the last step named or opened, for a step that leaves its tab out.
@@ -147,6 +150,7 @@ impl Batch {
             steps,
             done: Vec::new(),
             matched: Vec::new(),
+            partial: Vec::new(),
             last_only,
             tab: None,
             size: 0,
@@ -227,6 +231,11 @@ impl Batch {
             _ => Vec::new(),
         };
         self.matched.push(labels);
+        self.partial.push(raw.is_some_and(|r| {
+            ["blocked", "stopped", "once"]
+                .iter()
+                .any(|k| r.get(k).is_some())
+        }));
         self.done.push((content, failed));
         !failed && !self.too_large() && self.done.len() < self.steps.len()
     }
@@ -253,8 +262,9 @@ impl Batch {
         for (i, (items, failed)) in self.done.iter().enumerate() {
             let tool = &self.steps[i].tool;
             // Behaviour 16: with "last", a step before the last that ran is one line of
-            // vimma-ctl's own words; it succeeded, since a failed step is the last that ran.
-            if self.last_only && i < last {
+            // vimma-ctl's own words; it succeeded, since a failed step is the last that ran. One
+            // that Vimma did only part of keeps its result whole, so no notice is dropped (M102).
+            if self.last_only && i < last && !self.partial[i] {
                 let labels = &self.matched[i];
                 let matched = if labels.is_empty() {
                     String::new()
