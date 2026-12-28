@@ -137,9 +137,10 @@ What works today. Each line links to the section that explains it.
   them, follow their links, list and click their buttons, fill their fields (never a password or
   card number), take a screenshot, read a page's errors and show you a page.
 - **You stay in charge** ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)): an
-  agent asks you first, and one answer lets it work through its task until it quits. Sending a
-  form with text or personal details still asks, showing what is sent; the exceptions are a form
-  button you allow for the grant and a button whose script sends data without a form. An agent
+  agent asks you once when its task starts, saying what a yes allows, and then works through
+  the task, sending ordinary forms and opening new sites, until it quits; it speaks again only
+  when it needs you or is done. `[mcp] ask = "sends"` asks again at each form with text or
+  personal details and each new site ([What a grant covers](#what-a-grant-covers)). An agent
   never pays: at a payment step it stops and leaves the tab to you, unless Vimma does not
   recognise the checkout as one. Nor does it send a form that holds a password, card number,
   one-time code or file you entered: that tab is left to you too.
@@ -152,7 +153,8 @@ What works today. Each line links to the section that explains it.
 - **[Recording a site's API](#recording-a-sites-api):** for a site that publishes no API, such
   as a grocery shop, `:api record shop` records the shapes of the requests its own pages make
   while you use it in the agent workspace, and of their values only the few the site sends
-  every time; an agent can ask to record too, and only your `y` starts it. An agent then
+  every time; an agent can ask to record too, and it starts under the grant you gave that agent,
+  or on your `y`. An agent then
   proposes the few operations a task needs and `k` keeps them, or you pick them yourself with
   `p` in `:api`; a recording not kept waits 7 days. Later tasks call them with the
   sign-in you made on the site: reads under the agent's grant, each change asked, with `m` for
@@ -901,9 +903,9 @@ What the steps do:
   page only.
 - **Updates.** Says what the check sends (the update channel and the platform); "never check"
   stops every request to `updates.vimma.dev`.
-- **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
-  that sending a form and showing a page always ask you and that an agent never pays; `enter` on "on" is your consent,
-  as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
+- **Agents.** Off is selected first. The step says that agents reach only the agent workspace,
+  that an agent asks you once when its task starts, and that it leaves paying and passwords to
+  you; `enter` on "on" is your consent, as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
   whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
   [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
   pick with no outside program, whichever you choose here.
@@ -3016,12 +3018,14 @@ the window closed.
 
 ##### Questions and checkpoints in the window
 
-Under the task's grant, steps run without asking. Sending a form with text or personal details
-([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page, saving a file and
-the downloads that always ask still ask, a payment step is refused and left to you
-([A payment is yours](#a-payment-is-yours)), and so does the first address the agent writes
-on a site the task has not used ([What a grant covers](#what-a-grant-covers)): name the shop or
-site in your message (`do my weekly shop at shop.example`) and it asks nothing for it. While the
+Under the task's grant, steps run without asking, sending ordinary forms and opening new public
+sites included. Showing you a page, saving a file, the downloads that always ask and the first
+address on one of your own hosts still ask, and a payment step is refused and left to you
+([A payment is yours](#a-payment-is-yours)). With `[mcp] ask = "sends"` a form with text or
+personal details ([Checkpoints](#checkpoints-sending-a-form-and-paying)) and the first address
+the agent writes on a site the task has not used ask too
+([What a grant covers](#what-a-grant-covers)): name the shop or site in your message
+(`do my weekly shop at shop.example`) and it asks nothing for it. While the
 window is open on the conversation,
 the question shows in a bordered slot above the input; otherwise it waits on the question line
 (`◇ agent 1?`), where `ctrl+b shift+a` opens it.
@@ -3123,7 +3127,8 @@ encrypted.
 
 **A file the agent makes.** Ask for "the prices as a CSV" or "these notes as Markdown", and the
 agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`,
-`.md` or `.txt`. Each file asks first, every time, also under your grant, and only `y` saves it:
+`.md` or `.txt`. A task you sent with `Enter` saves it without asking, and the notice names the
+file. A task you sent with `ctrl+Enter`, which has no grant, asks first, and only `y` saves it:
 
 ```text
 ▲ built-in ("Weekly groceries") wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
@@ -3498,7 +3503,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                          |
 | `vimma_close_tab`   | Close one of its tabs.                                                                                                       |
 | `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.                     |
-| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                         |
+| `vimma_show`        | Show you one of its tabs: under a grant the tab is marked for you, and `y` on its line switches your window there.           |
 | `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.                      |
 | `vimma_activate`    | Click or double-click a button, link or checkbox from that list; forms with text or personal details ask, paying is refused. |
 | `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                          |
@@ -3512,7 +3517,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                                  |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                        |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                                       |
-| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                               |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it starts under a grant, and asks without one.    |
 | `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                        |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
@@ -3733,9 +3738,9 @@ A `config.toml` shared between machines on different versions keeps working on e
   characters in all, and never writes them to disk. `C` (`:agent clear`), choosing another model,
   closing the tab, deleting the conversation and restarting Vimma drop them.
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
-  `Enter` grants the conversation for that task, so steps run without asking; sending a form
-  with text or personal details and `vimma_show` still ask, and a payment step is refused and left
-  to you. Each step is a line in the transcript, from Vimma's own record. Its questions in the
+  `Enter` grants the conversation for that task, so steps run without asking; with
+  `[mcp] ask = "sends"` sending a form with text or personal details still asks, `vimma_show`
+  marks the tab for you instead of switching to it, and a payment step is refused and left to you. Each step is a line in the transcript, from Vimma's own record. Its questions in the
   status bar name the CLI and the conversation
   (`▲ claude-code ("Weekly groceries") wants to send a form: …`), so you know which program asks,
   and so do the notices after your answer (`stopped a form to shop.example by
@@ -4177,10 +4182,12 @@ with the rest of your computer.
 **What Vimma does not protect:**
 
 - **Grants are wide.** A grant lets that agent use every tool without asking until it ends: read,
-  open, press keys, click, fill, take screenshots and download, and send by a click a form of hidden
-  fields, numbers, dates, checkboxes and list choices that are not personal details, including ones
-  it filled in. What still asks is listed in [What a grant covers](#what-a-grant-covers):
-  sending a form with text or personal details; showing you a page; running a
+  open, press keys, click, fill, take screenshots and download, open public sites it has not
+  used, and send forms, with text and personal details too unless `[mcp] ask = "sends"`, in
+  which case only forms of hidden fields, numbers, dates, checkboxes and list choices that are
+  not personal details. So a form may carry what the agent read on another site. What still
+  asks is listed in [What a grant covers](#what-a-grant-covers): your own hosts; showing you a
+  page; running a
   bookmarklet; a dangerous download, one ClamAV could not fully scan or one a page started by
   itself; a change through an API; and saving a file, among others. A grant
   given for a read therefore also means "let it fetch any address", and an address can carry what
@@ -4607,8 +4614,8 @@ removed the element.
 **Saving a screenshot as a file.** When you want an image to attach to a bug report, ask the
 agent to save it: with `save_as`, a file name ending in `.png`, Vimma writes the screenshot to
 the agent download folder instead of handing it to the agent. The screenshot is asked and
-refused as above, and then Vimma asks about the file every time, also under your grant, with
-`y` and `n` only:
+refused as above. Under your grant the file is then written without a question, and the result
+names it; without a grant Vimma asks about the file each time, with `y` and `n` only:
 
 ```text
 ▲ claude-code wants to save a screenshot: example.com → "signup-error.png" image/png (.png) 182 kB, 1280 x 800 pixels, to ~/Downloads/vimma-agent   y save it · n stop
@@ -4763,16 +4770,25 @@ cannot tell it from a call that came alone:
 
 #### Showing you a page
 
-`vimma_show` lets an agent show you one of its tabs when it wants you to look at a page. The
-question names the tab and where it takes you, `◇ claude-code wants vimma_show: 2 "Pricing ·
-Example" example.com/pricing (switches you to "agent")`, and on `y` your window switches to the agent workspace with that tab
-selected, as `:ws agent` would. The notice says `showing the tab of claude-code · ctrl+^ goes back`:
-`ctrl+^` returns you to the workspace, tab and split you were in.
+`vimma_show` lets an agent show you one of its tabs when it wants you to look at a page. Your
+view changes only when you say so, and the agent does not wait for you.
 
-- **It asks every time.** No grant covers it, and its question offers only `y` and `n` (`x` is a
-  plain no), so an agent cannot switch your view while you read or type something else. Like
-  every question, it opens by itself only when you are not typing; otherwise it waits behind
-  `◇ agent 1?` for `ctrl+b shift+a`.
+- **Under a grant, the tab is marked for you.** The agent is told at once that you have been
+  told; nothing is asked. The tab's entry in the tab line carries `▲`, the status bar says
+  `▲ agent 1 for you`, and a line opens where questions open, when you are not typing:
+  `◇ claude-code has a page for you: 2 "Pricing · Example" example.com/pricing   y go to the tab · n later`.
+  `y` switches your window to the agent workspace with that tab selected, as `:ws agent` would,
+  and `ctrl+^` returns you to the workspace, tab and split you were in. `n`, `Esc`, `Enter` or no
+  answer closes the line; the mark stays until you visit the tab, and `ctrl+b shift+a` opens the
+  line again. The agent may go on working in the tab meanwhile. When the page is on a site the
+  task has not used, or asks for a password or a payment card, the line says so in the warning
+  colour, as the question did: an agent could show you a page that imitates a sign-in.
+- **Without a grant, it asks every time.** The question names the tab and where it takes you,
+  `◇ claude-code wants vimma_show: 2 "Pricing · Example" example.com/pricing (switches you to
+"agent")`, offers only `y` and `n` (`x` is a plain no, and `a` grants nothing), and on `y`
+  your window switches as above. The notice says
+  `showing the tab of claude-code · ctrl+^ goes back`. Like every question, it opens by itself
+  only when you are not typing; otherwise it waits behind `◇ agent 1?` for `ctrl+b shift+a`.
 - **Only the agent workspace.** It shows one of the agent's own tabs and nothing else, never
   another workspace or a private window.
 - **It never raises or activates a window.** In the window that switches, the shown tab has the
@@ -5239,7 +5255,7 @@ profile, never in the service's file.
 | Find an operation, or read           | Runs under the agent's grant, as a page read does.                        |
 | Read with your token, the first time | Asks, even under a grant; `a` covers the service until the grant ends.    |
 | Change something                     | Asks every time, under any grant, unless you allowed more writes like it. |
-| Save a whole reply to a file         | Asks every time ([below](#saving-a-whole-reply)).                         |
+| Save a whole reply to a file         | Runs under the grant; asks without one ([below](#saving-a-whole-reply)).  |
 | Add or widen a service               | Asks every time ([below](#services-an-agent-proposes)).                   |
 
 **Reads.** Finding operations and reading are in `:mcp log` with the address. The log keeps the
@@ -5413,7 +5429,8 @@ The service's view in `:api` shows which agent is paused, until when and why.
 
 To keep a large reply, such as every open issue in a spreadsheet, an agent calls the operation
 with `save_as`, a `.csv` or `.json` file name. The read runs as any read does. Once the reply has
-arrived, Vimma asks every time, also under your grant, with `y` and `n` only:
+arrived, the file is written under your grant without a question; without a grant Vimma asks
+each time, with `y` and `n` only:
 
 ```text
 ▲ claude-code wants to save an API reply: petstore → "pets.csv" text/csv (.csv) 86 kB, 1,240 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
@@ -5631,8 +5648,9 @@ service already has.
 Tell the agent in words, for example "search the shop for oat drink and record the site's API
 while you do it": an agent connected over MCP, or a conversation of
 [Vimma's own agent](#vimmas-own-agent). The agent opens the site and asks for the recording with
-`vimma_api_record`; Vimma asks you every time, also under a grant. For Vimma's own agent the
-question waits in its conversation for as long as the task runs:
+`vimma_api_record`. Under the grant you gave that agent, or for a task of Vimma's own agent sent
+with `Enter`, it starts without a question, and the notice names the agent and the site. Without
+a grant Vimma asks you each time:
 
 ```text
 ▲ claude-code wants to record shop.example as "shop". The site may not allow automated use and may restrict your account. Vimma keeps how its requests are built, and of their values only fixed ones such as a store's id, which you see first.   y record · n no
@@ -6248,7 +6266,10 @@ of agent tabs for the tab list.
   `claude-code asks to use Vimma's agent workspace (read a page)`. It carries no address or
   title and no buttons: you answer in Vimma. `[mcp] notify = false` turns the notification off.
 - **Grants show.** `◇ agent granted` while an agent may act without asking (`◇ agent 14m` counts
-  down a grant of minutes), and each request a grant lets through shows a notice
+  down a grant of minutes). The steps a grant lets through show no notice of their own: the tab
+  marks below and `:mcp log` keep each one, and Vimma speaks when the agent asks, hands you a
+  tab, shows you a page, is refused something you should know about, or ends its session. With
+  `[mcp] ask = "sends"` each step shows a notice too
   (`claude-code read "Pull requests · vimma-browser/vimma" (grant)`, or `(grant, 12m left)` under
   a grant of minutes). `ctrl+b shift+a` with
   nothing waiting, or `:mcp revoke`, ends them all at once. A grant also ends when the agent
@@ -6262,31 +6283,44 @@ of agent tabs for the tab list.
 
 #### What a grant covers
 
-One grant covers a task. Answer any request with `a`, and that agent may use every tool until
-it quits, without asking: read pages, list tabs, open and close tabs, press keys and follow
-links, list a page's buttons and fields, click, fill, take screenshots, read a page's errors,
-download, and find and read through the [APIs you set up](#apis-for-agents). The notice says so:
-`claude-code may use the agent workspace until it quits; sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it)`.
+One grant covers a task. The first question an agent asks says what a yes allows, on a second
+line in Vimma's own words:
+
+```
+◇ claude-code wants to open https://www.k-ruoka.fi/   y once · a until it quits · n deny · x mute
+It may then browse, click, fill and send forms, open new sites and save files without asking, until it quits. It never pays and never types a password or card number: it stops and leaves those to you. It may read with your tokens: github
+```
+
+Answer `a`, and that agent may use every tool until it quits, without asking: read pages, list
+tabs, open and close tabs, press keys and follow links, list a page's buttons and fields,
+click, fill and send forms, open sites it has not used, take screenshots, read a page's errors,
+download, save files to the agent download folder, start a recording of a site's API, and find
+and read through the [APIs you set up](#apis-for-agents). The last part of
+the line names the services whose token you stored, at most three; `a` lets the agent read
+through them, and a service that gets its token later asks at its first read. The notice after
+`a` repeats the line:
+`claude-code may use the agent workspace until it quits (ctrl+b shift+a ends it). It may then browse, …`
 
 Answer `15a` instead to allow it for 15 minutes only; `[mcp] grant_minutes` makes a bare `a` a
-grant of that many minutes. The question's hint leaves that out, so the line stays short; the
-notice says it the moment you answer. Requests that wait when you answer run at once.
+grant of that many minutes. Requests that wait when you answer run at once.
 
-No grant and no answer lets an agent pay: a payment step is refused, and the tab is left for
-you to finish
-([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)). These still
-ask under any grant, and your yes allows that one step without making a grant or ending the one
-in force:
+##### When to be asked at each send
+
+```toml
+[mcp]
+ask = "sends"   # "start", the default, asks once a task
+```
+
+With `ask = "sends"` the grant still covers reading, clicking and filling, but these ask again
+under it, and your yes allows that one step without making a grant or ending the one in force:
 
 - **Sending a form with text or personal details**
   ([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)): a form that
-  sends a message, a name, an address, a password or a file is where sign-ups and messages
-  happen. A form that sends only the page's own values, such as a basket's product and quantity,
-  runs under the grant like any other click; so does a button whose script sends what the agent
-  typed without a form, judged by the same rule. Two gaps: `a always here` on a form's question
-  lets that button on that site send up to 50 later forms without asking until the grant ends;
-  and a checkout Vimma does not recognise as one runs under the grant
-  ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
+  sends a message, a name or an address is where sign-ups and messages happen. A form that sends
+  only the page's own values, such as a basket's product and quantity, runs under the grant;
+  a button whose script sends what the agent typed without a form asks as a form does.
+  `a always here` on a form's question lets that button on that site send up to 50 later forms
+  without asking until the grant ends.
 - **An address on a site the task has not used**: the first time the agent opens an address it
   wrote itself, types into a page, or names a service's description on a site outside its task,
   the question names the site (`· a site this task has not used`), and `y allow this site` lets
@@ -6296,24 +6330,53 @@ in force:
   gave it a tab of, the addresses you answered yes to, the sites of a
   [plan](#an-agents-plan) you allowed, the sites of your [APIs](#apis-for-agents), your default
   search engine and the [sites you list in `config.toml`](#sites-every-task-starts-with), so a
-  shop you name asks nothing more. A redirect of the agent's own page load to another site is stopped; the agent may
-  open that address, which asks.
+  shop you name asks nothing more. A redirect of the agent's own page load to another site is
+  stopped; the agent may open that address, which asks.
+- **A plan** ([An agent's plan](#an-agents-plan)), every time.
+- **A read with your token**, the first one of each service.
+
+The default, `ask = "start"`, trades those questions for one at the start. Each of these still
+stands in it: everything the agent does stays in the agent workspace's own cookies and logins,
+it can neither pay nor send what only you typed, and every step is in `:mcp log`. Two things you
+give up: a form to a public site may carry what the agent read on another, and a sign-up
+without a password goes through. Pick `"sends"` to watch an agent closely; a change applies
+from the next question.
+
+##### What asks under any grant
+
+No grant and no answer lets an agent pay: a payment step is refused, and the tab is left for
+you to finish
+([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)). Nor does it
+send a form that holds a password, card number, one-time code or file you entered. These ask
+in both modes:
+
+- **Your own hosts**: the first address, form or redirect to `localhost`, an address of
+  numbers, a name such as `printer.local` or `router.lan`, a name under no public domain, or a
+  name whose page answers from your own machine or network (a router's `fritz.box`) asks once,
+  naming the host, so a yes by habit never lets an agent reach a device on your own
+  network; a redirect there is stopped. List such a host in
+  [`config.toml`](#sites-every-task-starts-with) if you want it there.
+- **A button beside a password you typed**: a button whose script could send the form's
+  password, card number or file asks every time, naming the field and never its value.
 - **Showing you a page** ([Showing you a page](#showing-you-a-page)): it changes what you see.
-  The question also says when the page is on a site the task has not used and when it asks for
-  a password or a payment card; so does the question before paying.
+  Without a grant it asks; under one the tab is marked for you and your view changes only on your
+  `y`. The question, and the line under a grant, also say when the page is on a site the task
+  has not used and when it asks for a password or a payment card.
 - **Running one of your bookmarklets**
   ([Running one of your bookmarklets](#running-one-of-your-bookmarklets)): its code can do
   anything the page can.
-- **A dangerous download, one ClamAV could not fully scan or scanned with outdated definitions**,
-  and a download a page started by itself
-  ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)). Without ClamAV
-  nothing is scanned, and that alone does not ask.
+- **A dangerous download**, and a download a page started by itself
+  ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)). A file ClamAV
+  could not fully scan, or scanned with outdated definitions, is kept without a question, and
+  its notice says so, as it is for a user without ClamAV, where nothing is scanned.
 - **Changing something through an API** ([What asks](#what-asks)): every write asks, unless you
-  allowed more writes like it on an earlier question. So do a proposal to add a service and
-  saving a whole reply to a file. The first read with your token asks too; `a` there covers
-  that service until the grant ends.
+  allowed more writes like it on an earlier question. So does a proposal to add a service.
+  Saving a whole reply to a file runs under the grant.
 - **Saving a file** ([A file the agent makes](#saving-to-a-file)): each file Vimma's own agent
   saves asks first.
+
+A checkout Vimma does not recognise as one runs under the grant
+([What is not recognised](#checkpoints-sending-a-form-and-paying)).
 
 A grant belongs to one agent session, the one `vimma-ctl mcp` process your agent tool started:
 another agent asks again. If that agent's connection drops (a suspended laptop, Vimma closing an
@@ -6322,7 +6385,8 @@ idle link) and it reconnects within two minutes, it keeps its grant; later, it a
 ##### Sites every task starts with
 
 When you send agents to the same few sites every day, list them in `config.toml`, and the first
-address or text an agent writes there under a grant asks nothing:
+address or text an agent writes there under a grant asks nothing (with `ask = "sends"`, or
+for your own hosts):
 
 ```toml
 [mcp]
@@ -6363,8 +6427,9 @@ you answer once for all of them instead of once for each site as it reaches it:
 - **`y` adds the sites, `a` adds them and makes the grant** that `a` makes on any first
   question (`15a` for 15 minutes); under a grant already in force, `a` keeps it as it is, and
   the hint offers only `y`. The sites stay the task's until the agent quits. `n` refuses the plan; `x` ignores the agent.
-- **It asks every time**, under a grant too, so an agent cannot add a site without you seeing
-  it. At most 6 plans a minute.
+- **It asks when no grant is in force**, and with `ask = "sends"` under a grant too, so an
+  agent cannot add a site without you seeing it there. Under a grant in the default mode the
+  plan runs without a question, since new public sites do not ask. At most 6 plans a minute.
 - **It removes the site question for those sites, and nothing else.** Without a grant every
   request still asks. Under one, paying, sending a form with text or personal details, showing
   you a page and the downloads that ask still ask on a site of the plan, and a site the plan
@@ -6382,9 +6447,11 @@ Vimma's own agent has no plan: your message names its task and sites, and sendin
 
 #### Checkpoints: sending a form and paying
 
-Under a grant an agent works through its task without asking, except before it sends a form with
-text or personal details. That checkpoint is one question that shows what the step will do,
-answered with one key, after which the agent goes on under the grant it had:
+Under a grant an agent works through its task without asking. With `[mcp] ask = "sends"` it
+asks before it sends a form with text or personal details, and in either mode before it sends a
+form to one of your own hosts the task has not used. That checkpoint is one question that shows
+what the step will do, answered with one key, after which the agent goes on under the grant it
+had:
 
 ```
 ▲ claude-code wants to send a form: 2 "Sign up · Example" → POST example.com/api/signup  email "ada@example.com", name "Ada", password •••, + 2 hidden   y send it · n stop
@@ -6407,7 +6474,7 @@ A button in that form that sends no form itself, such as a sign-in whose script 
 fields, asks every time instead, naming the password as `password •••`, since a page's script
 may send it.
 
-- **Which forms ask.** Under a grant, a click that sends a form asks when the form sends free
+- **Which forms ask** with `ask = "sends"`. Under a grant, a click that sends a form asks when the form sends free
   text (a message, a search typed into a text field), a person's details (a name, an email
   address, a phone number, a street address or postcode, a birth date, a username), a password,
   payment card or one-time-code field, or a file; or when Vimma cannot tell what it sends. A form of hidden fields, numbers, checkboxes and choices from the page's own lists, such
@@ -6425,8 +6492,9 @@ may send it.
   `allowed "Lisää" on shop.example for 50 sends in this grant`, and `:mcp log` marks the row
   `allowed (checkpoint, for the grant)`. A form with a value too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
-- **A file Vimma's own agent saves** asks the same way, every time, with `y` and `n` only
-  ([A file the agent makes](#saving-to-a-file)).
+- **A file Vimma's own agent saves** asks the same way, with `y` and `n` only, when its task has
+  no grant ([A file the agent makes](#saving-to-a-file)); a task sent with `Enter` saves it
+  without asking.
 
 - **It stands out.** A checkpoint starts with `▲` instead of `◇`, and its `▲` and verb are in
   your theme's warning colour, so it is not taken for a routine question.
@@ -6588,10 +6656,9 @@ script` (or what it is). `y` and grants do nothing there: only `!` allows that o
 - **ClamAV, if you have it** ([below](#virus-scanning-with-clamav)). Each file is scanned
   before it leaves its `.part` name, and a file ClamAV flags is deleted (`deleted download
 "a.zip": ClamAV found …`). Sometimes ClamAV fails, takes over five minutes, or cannot look
-  inside a file (encrypted, or over its limits). Then the line asks `— ⚠ not scanned: ClamAV
-failed; keep it?`: `y` keeps it unscanned (`!` for a file you allowed with `!` as dangerous);
-  `n`, `Esc`, `Enter` or `x` deletes it, and so does no answer within `ask_timeout` (any other key
-  does nothing). The notice says
+  inside a file (encrypted, or over its limits). Then the file is kept without a question, as it
+  would be with no ClamAV at all, and its notice says it was not scanned, so you can delete it
+  from the downloads list if you do not trust it. The notice says
   `saved "report.pdf" to ~/Downloads/vimma-agent, scanned (ClamAV)`, `not fully scanned (ClamAV)`,
   `scanned with outdated definitions (ClamAV)` or `not scanned`. Vimma has no download reputation service of its own: Firefox's Safe Browsing
   checks downloads only in a build with a Google key.
@@ -6624,9 +6691,8 @@ On Debian and Ubuntu, install `clamav`; the `clamav-freshclam` service keeps the
 current. On Fedora, install `clamav clamav-update` and run `sudo freshclam`.
 
 Vimma checks how old the definitions are. When they are older than
-`[mcp] clamav_max_age_days` (7 days by default), a clean scan is not called clean: the line asks
-`— ⚠ not scanned: ClamAV's definitions are 30 days old (over [mcp] clamav_max_age_days, 7);
-keep it?`, and `y` keeps it with the notice `scanned with outdated definitions (ClamAV)`. If your
+`[mcp] clamav_max_age_days` (7 days by default), a clean scan is not called clean: the file is
+kept with the notice `scanned with outdated definitions (ClamAV)`. If your
 mirror updates slowly, raise the key (up to 90). A file ClamAV flags is deleted however old the
 definitions are.
 

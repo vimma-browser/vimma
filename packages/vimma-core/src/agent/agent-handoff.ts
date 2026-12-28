@@ -3,16 +3,21 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The hand-off (docs/specs/agent-one-question.md behaviours 5 to 7, decisions 3, 6 and 10;
- * security.md M111, M112, M116), pure: an agent never pays and never sends a secret, so a payment
- * step, and a send whose form holds a password, card number, one-time code or file the user
- * entered, is refused and its tab is handed to the user, who finishes it. Here are the texts the agent, the line, the notice, the
- * desktop notification and the status bar give, and the state of each handed-over tab: its mark,
- * its line, and the lock against the agents' acting calls until the user has been there. The
- * host keys a hand-off by its tab and gives the times; nothing here reads a clock.
+ * The hand-off (docs/specs/agent-one-question.md behaviours 5 to 8, decisions 3, 6 and 10;
+ * security.md M19, M111, M112, M116), pure: an agent never pays and never sends a secret, so a
+ * payment step, and a send whose form holds a password, card number, one-time code or file the
+ * user entered, is refused and its tab is handed to the user, who finishes it; and a page an agent
+ * shows under a grant is offered to the user the same way, with nothing locked. Here are the texts
+ * the agent, the line, the notice, the desktop notification and the status bar give, and the
+ * state of each handed-over tab: its mark, its line, and the lock against the agents' acting
+ * calls until the user has been there. The host keys a hand-off by its tab and gives the times;
+ * nothing here reads a clock.
  */
+import { AGENT_GLYPH } from "./agent.ts";
 import { CHECKPOINT_GLYPH } from "./agent-prompt.ts";
 import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
+import { NEW_SITE, secretWords } from "./task-sites.ts";
+import { textWidth } from "../text/textwidth.ts";
 import { truncate } from "../ui/statusbar.ts";
 import type { Part } from "./agent-prompt.ts";
 import type { ConnId } from "./agent.ts";
@@ -42,6 +47,12 @@ export const HANDED_TAB =
 export const HANDOFF_HINT = "y go to the tab · n later";
 
 /**
+ * What `vimma_show` under a grant tells the agent (behaviour 8): it returns at once, and the
+ * user's view changes only on their own `y`.
+ */
+export const SHOWN = "the user has been told; the tab is marked for them";
+
+/**
  * The refusal of a payment step (behaviour 5). The step is named by the agent's own label or keys
  * and the host, never by the page's words, which reach the model only inside the untrusted-content
  * delimiters (security.md M7); the user's notice quotes the button.
@@ -67,13 +78,14 @@ export function payRefusal({
 }
 
 /**
- * What a hand-off leaves to the user: a payment (behaviour 5), or a form that holds a password,
- * card number or one-time code (`secret`) or a file (`file`) the user entered (behaviour 6).
+ * What a hand-off leaves to the user: a payment (behaviour 5), a form that holds a password,
+ * card number or one-time code (`secret`) or a file (`file`) the user entered (behaviour 6), or a
+ * page an agent showed under a grant (`show`, behaviour 8), the only one that locks nothing.
  */
-export type HandoffKind = "payment" | "secret" | "file";
+export type HandoffKind = "payment" | "secret" | "file" | "show";
 
 /** What a refused secret send holds, as the agent and the notice name it. */
-const HOLDS: Record<Exclude<HandoffKind, "payment">, string> = {
+const HOLDS: Record<"secret" | "file", string> = {
   secret: "a password, card number or one-time code",
   file: "a file",
 };
@@ -109,7 +121,8 @@ export function secretRefusal({
 /**
  * A handed-over step as the user is shown it: the agent as the tab mark names it, the tab's place
  * in the agent workspace, title and host, and the step's site, button or keys and stated total;
- * `kind`: what it leaves to the user, a payment when not given.
+ * `kind`: what it leaves to the user, a payment when not given; `url`: a shown page's address,
+ * `offTask` and `secrets` what the show question would have warned of (security.md M96).
  */
 export type HandoffWhat = {
   kind?: HandoffKind;
@@ -122,28 +135,83 @@ export type HandoffWhat = {
   text?: string;
   keys?: string;
   total?: string;
+  url?: string;
+  offTask?: true;
+  secrets?: { password: boolean; card: boolean };
 };
 
 const isPayment = (kind: HandoffKind | undefined) => !kind || kind === "payment";
 
+/** Whether a hand-off of `kind` locks the tab: all but a shown page, where nothing was refused. */
+export const locks = (kind: HandoffKind | undefined) => kind !== "show";
+
+/** A shown page's address on its line: the path is cut so that the two fit this many columns. */
+const ADDRESS_COLUMNS = 60;
+
+/**
+ * A shown page's host and path, as the line names it (behaviour 8): no scheme, query or
+ * fragment, which may carry a token and say nothing about which page it is; the host when the
+ * address is not http or https. The host is always whole and only the path is cut, so that a
+ * long host never hides the domain it ends in (security.md C3).
+ */
+function pageAddress(w: HandoffWhat): string {
+  let host = clean(w.host);
+  let path = "";
+  try {
+    const u = new URL(String(w.url));
+    if (u.protocol === "https:" || u.protocol === "http:") {
+      host = clean(u.host);
+      path = u.pathname === "/" ? "" : clean(u.pathname);
+    }
+  } catch {
+    // no address, or not one: the host alone
+  }
+  const room = ADDRESS_COLUMNS - textWidth(host);
+  return host + (room > 1 ? truncate(path, room, "end") : path ? "/…" : "");
+}
+
 const stepPlace = (w: HandoffWhat) => `${clean(w.site)}${w.top ? ` (in ${clean(w.top)})` : ""}`;
 
-/** The notice of a hand-off (behaviour 7). */
+/** The notice of a hand-off (behaviours 7 and 8). */
 export function handoffNotice(w: HandoffWhat): string {
+  if (w.kind === "show") {
+    return `${cut(w.who)} has a page for you on ${clean(w.host)}: "${cut(w.title)}" · the tab is marked`;
+  }
   const text = cut(w.text);
   const keys = cut(w.keys);
   const step = text ? `: "${text}"` : keys ? `: keys ${keys}` : "";
   const total = cut(w.total);
-  const doing = w.kind && w.kind !== "payment" ? `sending ${HOLDS[w.kind]}` : "paying";
+  const doing = w.kind === "secret" || w.kind === "file" ? `sending ${HOLDS[w.kind]}` : "paying";
   return (
     `${cut(w.who)} stopped before ${doing} on ${stepPlace(w)}${step}` +
     `${total ? ` · the page says "${total}"` : ""} · the tab is yours to finish`
   );
 }
 
-/** The line a hand-off opens where questions open (behaviour 7); its glyph and verb in the warning colour. */
+/**
+ * The line a hand-off opens where questions open (behaviour 7); its glyph and verb in the warning
+ * colour. A shown page's line (behaviour 8) has the agent's glyph and no warning, since nothing
+ * was refused, and names the page's address.
+ */
 export function handoffLine(w: HandoffWhat): { parts: Part[]; hint: string; label: string } {
   const place = Number.isInteger(w.index) ? `${w.index} ` : "";
+  if (w.kind === "show") {
+    const parts: Part[] = [
+      { text: `${AGENT_GLYPH} ` },
+      { text: cut(w.who) || "an agent", isolate: "auto" },
+      { text: " has a page for you" },
+      { text: `: ${place}"` },
+      { text: cut(w.title), isolate: "auto" },
+      { text: '" ' },
+      { text: pageAddress(w), strong: true, isolate: "ltr" },
+    ];
+    // The show question's warnings (security.md M96), where a page that imitates another asks
+    // for a secret: the user decides on this line whether to go there.
+    const secrets = secretWords(w.secrets);
+    if (w.offTask === true) parts.push({ text: ` · ${NEW_SITE}`, warn: true });
+    if (secrets) parts.push({ text: ` · ${secrets}`, warn: true });
+    return { parts, hint: HANDOFF_HINT, label: parts.map((p) => p.text).join("") };
+  }
   const parts: Part[] = [
     { text: `${CHECKPOINT_GLYPH} `, warn: true },
     { text: cut(w.who) || "an agent", isolate: "auto" },
@@ -156,10 +224,12 @@ export function handoffLine(w: HandoffWhat): { parts: Part[]; hint: string; labe
   return { parts, hint: HANDOFF_HINT, label: parts.map((p) => p.text).join("") };
 }
 
-/** The desktop notification of a hand-off: no site, amount or URL (behaviour 7). */
+/** The desktop notification of a hand-off: no site, amount or URL (behaviours 7 and 8). */
 export const handoffAlert = (who: string, kind?: HandoffKind) =>
-  `${cut(who) || "an agent"} stopped at ${isPayment(kind) ? "a payment" : "a form to send"}; ` +
-  "the tab waits for you";
+  kind === "show"
+    ? `${cut(who) || "an agent"} has a page for you; the tab waits for you`
+    : `${cut(who) || "an agent"} stopped at ${isPayment(kind) ? "a payment" : "a form to send"}; ` +
+      "the tab waits for you";
 
 /**
  * A key on the hand-off line: `y` goes to the tab, `n`, Esc and Enter leave it for later, and any
@@ -189,6 +259,8 @@ type Entry = {
   line: boolean;
   /** No agent holds a grant now: the agents may act there again. */
   freed: boolean;
+  /** It locks the agents' acting calls: all but a shown page (behaviour 8). */
+  lock: boolean;
 };
 
 /**
@@ -203,15 +275,21 @@ export class Handoffs<K> {
   #by: Map<K, Entry> = new Map();
 
   /**
-   * A payment step was refused in `key`'s tab at `now`.
+   * A payment step was refused in `key`'s tab at `now`, or a page shown there (`what.kind` show).
    * @param granted  the step came under a grant
    * @returns whether this is a new hand-off to announce; a second refused step in a tab already
    *   handed over, still marked and locked, announces nothing; one whose lock ended, or that the
-   *   user has visited, is handed over anew
+   *   user has visited, is handed over anew. A show never takes the place of a hand-off whose
+   *   lock holds, visited or not, so that it never lifts a lock; a refused step takes the place
+   *   of a show's, so that it locks the tab.
    */
   hand(key: K, { conn, what }: { conn: ConnId; what: HandoffWhat }, now: number, granted: boolean) {
     const e = this.#by.get(key);
-    if (e && !e.freed && !e.visited) return false;
+    const lock = locks(what.kind);
+    // A show never takes the place of a payment or a secret the user has yet to visit, even once
+    // its lock ended, so that the line that names it stays.
+    if (e && !lock && e.lock && (!e.freed || !e.visited)) return false;
+    if (e && !e.freed && !e.visited && (e.lock || !lock)) return false;
     this.#by.delete(key);
     this.#by.set(key, {
       conn,
@@ -222,6 +300,7 @@ export class Handoffs<K> {
       loadedAfter: false,
       line: true,
       freed: false,
+      lock,
     });
     return true;
   }
@@ -249,16 +328,24 @@ export class Handoffs<K> {
     e.line = false;
   }
 
-  /** A top-level page loaded in `key`'s tab. */
+  /**
+   * A top-level page loaded in `key`'s tab. A shown page the user has not visited is no longer
+   * the page its line names, so its hand-off ends: the agent shows the new page again, judged
+   * afresh, if it wants the user there.
+   */
   loaded(key: K) {
     const e = this.#by.get(key);
-    if (e?.visited) e.loadedAfter = true;
+    if (e && !e.lock && !e.visited) this.#by.delete(key);
+    else if (e?.visited) e.loadedAfter = true;
   }
 
-  /** The user left `key`'s tab: after a visit and a load there, the hand-off is over. */
+  /**
+   * The user left `key`'s tab: after a visit and a load there, the hand-off is over; after a
+   * visit to a shown page, at once, since nothing there waits on a redirect.
+   */
   left(key: K) {
     const e = this.#by.get(key);
-    if (e?.visited && e.loadedAfter) this.#by.delete(key);
+    if (e?.visited && (e.loadedAfter || !e.lock)) this.#by.delete(key);
   }
 
   /** `key`'s tab closed. */
@@ -278,7 +365,7 @@ export class Handoffs<K> {
    */
   locked(key: K, anyGrant: () => boolean): boolean {
     const e = this.#by.get(key);
-    if (!e || e.freed) return false;
+    if (!e || e.freed || !e.lock) return false;
     if (e.granted && !anyGrant()) {
       e.freed = true;
       return false;

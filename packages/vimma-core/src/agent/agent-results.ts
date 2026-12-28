@@ -22,6 +22,7 @@ import {
 } from "./agent-inspect.ts";
 import { REDACTED } from "./agent-redact.ts";
 import { IDLE_TAB_LOADED, tabsOpenNote } from "./agent-owners.ts";
+import { SHOWN } from "./agent-handoff.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
 import type { ToolContent } from "./agent-providers.ts";
@@ -902,6 +903,16 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
     case "vimma_inspect":
       return inspectText(tab, String(args.label), result);
     case "vimma_show":
+      // docs/specs/agent-one-question.md behaviour 8: under a grant the tab is marked for the
+      // user, whose view changes only on their own y.
+      if (result?.handed === true) {
+        return [
+          item(
+            `Tab ${tab} of Vimma's agent workspace: ${SHOWN}. Their view changes only when they ` +
+              "go to it: go on with the task, or end it.",
+          ),
+        ];
+      }
       if (result?.shown !== true) throw new Broken("Vimma's result does not say shown");
       return [
         item(

@@ -319,7 +319,9 @@ first, so that what the guide says a model can do is what the bench measured.
     and the downloads that always ask (mcp-grants G2) ask under the conversation's grant, every
     time, in the window's prompt slot (Behaviour 27), with `y` and `n` only. (Since changed:
     such a checkpoint waits until it is answered, with no `[mcp] ask_timeout`; agent-chat-v2
-    Behaviours 1-5.)
+    Behaviours 1-5.) (Since changed: under the conversation's grant `vimma_show` no longer asks;
+    it marks the tab for the user, [agent-one-question](agent-one-question.md) behaviours 8 and
+    13.)
 27. **Questions in the window.** While the window is open on the conversation that asks, its
     questions (checkpoints, and every step under `ctrl+Enter`) appear in the prompt slot, not on
     the question line: a bordered element between the transcript and the input, with the

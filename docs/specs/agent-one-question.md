@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, and delivery 3, the secret sends, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, delivery 3, the secret sends, delivery 4, `vimma_show` as a hand-off, delivery 5, saves, scan results and recordings without a question, and delivery 7, `[mcp] ask` and the start question, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,
@@ -84,6 +84,12 @@ model assumes, so it can ask less, not more.
    The keys are unchanged: `a` grants until the agent quits, a count and `a` grants for that
    many minutes, `y` allows that one call, `n` denies and `x` mutes. The second line is Vimma's
    own text, shown on the first question of a session and in the notice that follows an `a`.
+   It names downloads and saves only once they run under the grant (deliveries 5 and 6); until
+   then it says `It may then browse, click, fill and send forms and open new sites without
+asking, until it quits.`, so that it never claims what still asks. From delivery 5 it reads
+   `It may then browse, click, fill and send forms, open new sites and save files without
+asking, until it quits.`, and in the mode `"sends"` `It may then browse, click, fill and save
+files without asking`, since saves run under the grant in both modes.
 
 2. When services with a token of the user's are in force for agents, the second line ends with
    `It may read with your tokens: github, linear` (at most three names, then `+ 2 more`), and
@@ -96,8 +102,8 @@ model assumes, so it can ask less, not more.
    of the agent's step, such as a select that sorts a list when it changes; `vimma_plan`; starting a recording
    (`vimma_api_record`); a read through a service, with or without a token; a download the
    agent's own step started; a file the agent saves (`vimma_save`, `save_as` of an API reply
-   or of a screenshot). Each shows a notice and a row in `:mcp log`, as a granted call does
-   today.
+   or of a screenshot). Each is a row in `:mcp log`, as a granted call is today, and shows no
+   notice (behaviour 20).
 
 4. Without a grant (the user answers `y` each time), every call asks as today, and behaviours 5
    to 8 hold there too.
@@ -239,6 +245,18 @@ model assumes, so it can ask less, not more.
 
 19. `:mcp` lists, for each connected agent, the tabs it has open, and `vimma_tabs` marks each
     tab as `yours` or `the user's`, so that an agent knows which it may close.
+
+### Quiet steps
+
+20. **Vimma speaks when the agent needs the user, or ends.** In the mode `"start"` a step that
+    runs under a grant shows no notice, and neither does a file saved and scanned. A notice
+    still shows for a question and its answer, a hand-off and a page shown for the user
+    (behaviours 5 to 8), a refusal the user should know about (a file deleted, a scan that
+    failed or was partial, a second program on a ticket), and the task's end
+    (`closed 3 tabs of claude-code · kept 1 it left for you`, behaviour 17). The tab marks,
+    `◇ claude-code working here`, the status bar's grant segment and `:mcp log` keep every step
+    visible to a user who looks. In the mode `"sends"` each step under a grant shows its notice,
+    as before.
 
 ## Inventory
 
@@ -579,7 +597,23 @@ user's own action, not an agent's.
     `[bookmarks] bookmarklets = "agent"` as a standing yes, because turning the tool on says
     which bookmarklets an agent may see, not on which page each may run.
 
+20. **Routine steps are quiet.** In the mode `"start"` a step under a grant shows no notice
+    (behaviour 20), because a user who hands a task over wants to be interrupted only for input or the end of a
+    task; the log and the tab marks keep every step visible on request. A notice per step
+    lasted seconds and named the tool, so a user watching a task of thirty steps read none of
+    them, while the questions and hand-offs that need an answer drowned among them. The mark on
+    the tab the agent acts in, the status bar's grant segment and `:mcp log` (M23, M100) say
+    the same, and stay. Rejected: a count of steps in the status bar, because it tells the user
+    nothing they would act on. In the mode `"sends"`, which a user picks to watch an agent
+    closely, each step keeps its notice.
+
 ## Security and privacy
+
+(Since changed, at delivery 7: a site whose page answers an agent's load from an address of the
+user's own machine or network counts as one of the user's own hosts, whatever its name, because
+a router's own name, a wildcard DNS name or a rebinding has a public suffix; the address is read
+from the response, so a page reached through a proxy is judged by its name alone. Security.md
+M117.)
 
 **What this gives up.** In the default mode the user no longer sees, before it happens:
 
@@ -612,8 +646,8 @@ data and sign-ins.
   4 and 16, the download size cap, the save rates and a service's daily caps (M3, M20, M32, M75)
   hold a looping agent whatever it was allowed.
 - **Visibility.** The tab mark and `◇ claude-code working here` (M100), the grant's status bar
-  segment, a notice for every granted call, and `:mcp log` (M23) show where an agent works and
-  what it sent.
+  segment and `:mcp log` (M23) show where an agent works and what it sent; in the mode
+  `"sends"` a notice for every granted call does too (decision 20).
 - **One key ends it.** `ctrl+b shift+a` with nothing waiting, `:mcp revoke` and `:mcp off` end
   every grant (M5, M64).
 - **The mode `"sends"`** for a user who wants the questions back, with the redirect guard.
@@ -636,6 +670,7 @@ parallel work cannot collide with them.
 
 | Rule                 | Change                                                                                                                                                                                                                                                 |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M23                  | In the mode `"start"` a call under a grant shows no notice (decision 20); its `:mcp log` row and the tab mark of M100 stay.                                                                                                                            |
 | M1                   | The list of what always asks becomes M13, M63, M73, the irreversible writes of M72 and M89, and a page's own download of M11. The first question's second line is required text.                                                                       |
 | M11                  | A download within 10 s of a granted step in the same tab is that agent's; any other still asks as a page's.                                                                                                                                            |
 | M13                  | The questions for a failed, partial or outdated scan become notices; the `!` questions stay.                                                                                                                                                           |
@@ -668,6 +703,8 @@ Written first and seen to fail. Vitest in `packages/vimma-core/test/`:
   `the start question quotes a plan's task as the agent's claim`;
   `the start question names the token services, three at most`;
   `a hand-off line offers y and n only and names the tab`.
+- `agent-start-question.test.ts` (delivery 7): the second line, the token services in it, the
+  notice after `a` and `routine steps are quiet in the mode start`.
 - `agent-gate.test.ts`: `a payment step is refused with and without a grant, and no answer allows it`;
   `property: no sequence of answers runs a payment step`;
   `a hand-off blocks no call and makes, lengthens or ends no grant`;
@@ -718,6 +755,13 @@ Mochitests in `tests/browser/`:
   `test_a_local_host_asks_once_in_the_mode_start`;
   `test_a_redirect_to_a_local_host_is_stopped_in_the_mode_start`;
   `test_a_redirect_to_another_site_is_stopped_in_the_mode_sends`.
+- `browser_vimma_mcp_ask_start.ts` (new, delivery 7): `test_the_first_question_says_what_the_grant_allows`;
+  `test_a_new_public_site_asks_nothing_in_the_mode_start`;
+  `test_a_local_host_asks_once_in_the_mode_start`;
+  `test_a_redirect_to_a_local_host_is_stopped_in_the_mode_start`;
+  `test_a_plan_under_a_grant_asks_nothing_in_the_mode_start`;
+  `test_a_call_under_a_grant_shows_no_notice_in_the_mode_start`. The tests of the site questions
+  in `browser_vimma_mcp_agent_grants.ts` named above are in this file.
 - `browser_vimma_mcp_downloads.ts`: `test_a_download_after_the_agents_click_is_the_agents`;
   `test_the_steps_result_says_where_the_file_was_saved_or_why_it_was_refused`;
   `test_a_download_no_step_started_still_asks`;

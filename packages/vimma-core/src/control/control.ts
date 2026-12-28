@@ -51,7 +51,8 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * `agent-cancel` withdraws one of the connection's waiting questions (decision 17, MCP's
  * `notifications/cancelled`). `agent-keys` runs Vimma's own page keys in an agent tab, and
  * `agent-show` brings the agent workspace to the front with one agent tab selected
- * (docs/specs/mcp-drive.md D2, D8, D19). `agent-elements` lists an agent tab's buttons, fields
+ * (docs/specs/mcp-drive.md D2, D8, D19), or under a grant marks the tab for the user
+ * (docs/specs/agent-one-question.md behaviour 8). `agent-elements` lists an agent tab's buttons, fields
  * and links with hint labels (docs/specs/mcp-forms.md F2), `agent-activate` clicks one by its
  * label (F8), `agent-fill` fills fields by their labels (F12), `agent-screenshot` returns an
  * image of an agent tab's viewport (F18), and `agent-console` its script errors and failed
@@ -2528,8 +2529,15 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
   } else if (command === "agent-close" && result.closed !== true) {
     errors.push("result.closed must be true");
   } else if (command === "agent-show") {
-    noExtraFields(result, ["shown"], errors, "result.");
-    if (result.shown !== true) errors.push("result.shown must be true");
+    // A yes shows the tab (`shown`); under a grant the tab is marked for the user (`handed`,
+    // docs/specs/agent-one-question.md behaviour 8). Exactly one of them, and true.
+    if ("handed" in result) {
+      noExtraFields(result, ["handed"], errors, "result.");
+      if (result.handed !== true) errors.push("result.handed must be true");
+    } else {
+      noExtraFields(result, ["shown"], errors, "result.");
+      if (result.shown !== true) errors.push("result.shown must be true");
+    }
   } else if (command === "agent-bookmarklet") {
     // Nothing of the script's comes back (bookmarklets B16).
     noExtraFields(result, ["ran"], errors, "result.");

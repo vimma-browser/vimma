@@ -25,6 +25,7 @@ import {
   noteSkipped,
   noteSubmitting,
   saidSkipped,
+  openMark,
   setMark,
   stillEnding,
   whereOf,
@@ -326,6 +327,18 @@ export const AgentActors = {
   },
 
   /**
+   * Opens the tab's mark for the running step, one a grant ran unasked in the mode `start`
+   * (docs/specs/agent-one-question.md behaviour 3; security.md M117), so that a form the page's
+   * script submits as its result is sent. Called once the mark is set; settled with it.
+   * @returns false when the tab has no mark of its current page
+   */
+  agentOpen(browser: MozBrowser): boolean {
+    const top = browser.browsingContext;
+    const doc = top?.currentWindowGlobal?.innerWindowId ?? 0;
+    return !!top && !!doc && openMark(top, doc);
+  },
+
+  /**
    * Opens the one submission a question allowed, on a tab already marked (docs/specs/
    * mcp-forms.md F15, F16): a fill marks the tab before its first field and allows the
    * submission only for its last step, so a page that submits the form while it is being
@@ -387,7 +400,9 @@ export const AgentActors = {
    */
   agentWithdraw(browser: MozBrowser): void {
     const mark = markOf(browser);
-    if (mark) mark.allowed = null;
+    if (!mark) return;
+    mark.allowed = null;
+    mark.open = null;
   },
 
   /**
@@ -398,6 +413,7 @@ export const AgentActors = {
     const mark = markOf(browser);
     if (!mark) return [];
     mark.allowed = null;
+    mark.open = null;
     const blocked = mark.blocked;
     mark.blocked = [];
     return blocked;

@@ -8,6 +8,7 @@
 // process: import this module only by its relative path, so that every importer shares the
 // marks with the one observer.
 
+import { isLocalName } from "../core/agent-plan.mjs";
 import type { HintTarget } from "./VimmaActors.sys.mjs";
 
 /**
@@ -40,7 +41,14 @@ type Ending = { channel: nsIChannel; frame: CanonicalBrowsingContext };
  */
 const submitMarks = new Map<
   number,
-  { doc: number; allowed: Allowed | null; blocked: string[]; ending: Ending[] }
+  {
+    doc: number;
+    allowed: Allowed | null;
+    /** The site of the step's page while a step the grant ran is under way (`openMark`). */
+    open: string | null;
+    blocked: string[];
+    ending: Ending[];
+  }
 >();
 let submitObserver: typeof onRequest | null = null;
 
@@ -132,6 +140,12 @@ function onRequest(subject: unknown): void {
   // A redirect of a submission that was let through (the allowed one, or the user's): its first
   // request was checked here, and the server has already received it.
   if (info.redirectChainIncludingInternalRedirects?.length) return;
+  // docs/specs/agent-one-question.md behaviour 3, decision 5 (security.md M117): in the mode
+  // `start`, a form the step's page submits by its own script during a step the grant ran
+  // unasked runs as the step does, since no question would have asked about it; the mark closes
+  // when the call ends. One from a frame of another site, or to one of the user's own hosts
+  // other than the page's, is still cancelled: it is not the step's page's send.
+  if (mark.open !== null && opensTo(info, uriOf(channel), mark.open)) return;
   const uri = channel.URI;
   const allowed = mark.allowed;
   if (
@@ -166,6 +180,79 @@ function onRequest(subject: unknown): void {
 export function markOf(browser: MozBrowser | null | undefined) {
   const id = browser?.browsingContext?.browserId;
   return id === undefined ? undefined : submitMarks.get(id);
+}
+
+/** A channel's URI, or null when it has none to read. */
+function uriOf(channel: nsIHttpChannel): nsIURI | null {
+  try {
+    return channel.URI;
+  } catch {
+    return null;
+  }
+}
+
+/** The site of a host as the agent gate counts sites: its registrable domain, else the host. */
+function siteOf(host: string): string {
+  try {
+    return Services.eTLD.getBaseDomainFromHost(host);
+  } catch {
+    return host;
+  }
+}
+
+/**
+ * Whether `host` is one of the user's own hosts (agent-sites.mts isOwnSite): a local name, an
+ * address, or a name under no known public suffix.
+ */
+function ownHost(host: string): boolean {
+  if (!host || isLocalName(host)) return true;
+  try {
+    return !Services.eTLD.getKnownPublicSuffixFromHost(host);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Whether an open mark lets this submission through (M117): it comes from a document of the
+ * step's page's site, and goes to a public site or to the page's own.
+ */
+function opensTo(info: nsILoadInfo, to: nsIURI | null, site: string): boolean {
+  let from: string;
+  try {
+    from = siteOf(String(info.triggeringPrincipal?.asciiHost ?? ""));
+  } catch {
+    return false;
+  }
+  if (!from || from !== site) return false;
+  let host: string;
+  try {
+    host = String(to?.asciiHost ?? "");
+  } catch {
+    return false;
+  }
+  if (!host) return false;
+  return !ownHost(host) || siteOf(host) === site;
+}
+
+/**
+ * Opens the mark of `top`'s tab for the step the grant ran unasked (M117), once the mark of
+ * its document `doc` is set, never before: a mark that lands after its call gave up stays
+ * closed.
+ * @returns false when the tab has no mark of that document, or its page has no host
+ */
+export function openMark(top: CanonicalBrowsingContext, doc: number): boolean {
+  const mark = submitMarks.get(top.browserId);
+  if (!mark || mark.doc !== doc) return false;
+  let host: string;
+  try {
+    host = String(top.currentWindowGlobal?.documentPrincipal?.asciiHost ?? "");
+  } catch {
+    return false;
+  }
+  if (!host) return false;
+  mark.open = siteOf(host);
+  return true;
 }
 
 /** @param id  a browserId whose mark ends; the observer goes with the last mark */
@@ -207,6 +294,7 @@ export function setMark(
   submitMarks.set(top.browserId, {
     doc,
     allowed: allowed && where ? newAllowed(allowed.method, where) : null,
+    open: null,
     blocked: [],
     // A submission stopped during an earlier call on this page may still be ending.
     ending: submitMarks.get(top.browserId)?.ending.filter(ending) ?? [],

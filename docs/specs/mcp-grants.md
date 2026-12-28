@@ -7,6 +7,8 @@ stays in the browser, and this spec changes only what one answer allows). No new
 
 Issue: [#507](https://github.com/vimma-browser/vimma/issues/507)
 
+Since changed: in the default mode `[mcp] ask = "start"` a call under a grant shows no notice, its `:mcp log` row and the tab mark staying, and the grant's notice states what a yes allows in Vimma's own words ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Builds on [vimma-mcp](vimma-mcp.md) (the agent workspace, the question line, grants and limits),
 [mcp-drive](mcp-drive.md) and [mcp-forms](mcp-forms.md) (the tools a grant now covers together).
 Decisions of those specs are written "vimma-mcp 21", "mcp-drive D4" and "mcp-forms F15"; this
@@ -163,7 +165,9 @@ publishes a list of what still asks.
      the user is doing something else, so a show at an arbitrary moment would take their view
      away mid-task and could put a page in front of them that looks like their own navigation
      (mcp-drive D4). Its question is also rare (an agent shows a page when it needs the user), so
-     asking costs little.
+     asking costs little. (Since changed: under a grant a show no longer asks; it marks the tab
+     for the user and changes the view only on their `y`,
+     [agent-one-question](agent-one-question.md) behaviour 8.)
    - _A dangerous download_ can run code on the user's machine when opened, and _an unscanned
      one_ is a file the virus scanner could not vouch for (vimma-mcp 31 d, security.md M13).
    - _A page's own download_ was started by the web, not by the agent the user granted, so no

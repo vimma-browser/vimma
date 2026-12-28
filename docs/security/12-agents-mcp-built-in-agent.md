@@ -18,7 +18,11 @@ question and no timer, until that task ends, however it ends (B18). A checkpoint
 for the user's answer with no timeout (M74). Between tasks a
 conversation holds no grant, so the status bar's `◇ agent granted` means an agent is working. Nothing but Vimma's chrome calls it: the
 control socket has no command that sends a task, and page key events never reach chrome. The
-steps that cannot be taken back still ask under it.
+steps that cannot be taken back still ask under it. `[mcp] ask` applies to this grant as to an
+MCP agent's ([12-agents-mcp](12-agents-mcp.md) M117): in the default mode `"start"` a form with
+text or personal details and a new public site run under it, and its steps show no notice; the
+user's own hosts, a script's button beside an entered secret, and the refusals ask or refuse as
+before. The task's message is its start, so no start question is drawn.
 
 **The model's endpoint.** Requests carry the system text, the tool definitions, the user's
 messages and the tool results (page text, element lists, console entries, screenshots for a
@@ -159,13 +163,15 @@ deletes it.
   when the task it was made for ends (done, stopped, at its budget or on an error), on a send
   that asks every step (`ctrl+Enter`), on stopping the conversation, on
   `ctrl+b shift+a`, on `:mcp revoke` and when the conversation is deleted, and **must never**
-  cover another conversation. Form submissions that M28 makes ask, `vimma_show` and the
-  downloads that always ask **must** ask under it (M19, M28); a payment step, and a send of a
+  cover another conversation. Form submissions that M28 makes ask and the
+  downloads that always ask **must** ask under it (M28), and `vimma_show` runs under it only as a
+  hand-off that marks the tab and changes no view (M19); a payment step, and a send of a
   form that holds a secret the user entered, is refused and its tab handed to the user, as for
   every agent (M111, M112, M116).
   [`test_ctrl_enter_asks_every_step_and_ends_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_grant_ends_with_its_task_and_enter_grants_again`](../../tests/browser/browser_vimma_agent_conversations.ts),
-  [`test_checkpoint_and_show_ask_under_the_conversation_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_a_checkpoint_asks_and_a_show_is_handed_over_under_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_enter_grant_covers_cli_steps_and_a_show_is_handed_over`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`a conversation grant has no expiry and ends on stop`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation grant leaves checkpoints asking`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`:mcp revoke ends a conversation grant as any other`](../../packages/vimma-core/test/agent-gate.test.ts)
@@ -926,12 +932,12 @@ own process, not a process group.
   [`only the prefix mcp_vimma_chat_ marks vimma's tools (M56)`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`each of vimma's tools keeps its name through gemini's tool names`](../../packages/vimma-core/test/agent-cli.test.ts)
 - M57. A CLI's steps in the browser **must** be the conversation's: asked and granted as its
-  own (the `Enter` grant covers them, checkpoints and `vimma_show` still ask), and shown from the
-  gate's record, never from the CLI's account of them. A CLI's output **must** be rendered as
+  own (the `Enter` grant covers them, checkpoints still ask, and `vimma_show` is a hand-off, M19),
+  and shown from the gate's record, never from the CLI's account of them. A CLI's output **must** be rendered as
   text and **must never** answer a question, make a grant or fill the prompt slot. A step the
   CLI takes with a tool of its own **must** be a marked line of its own (`◆`), never a step in
   the browser.
-  [`test_enter_grant_covers_cli_steps_and_checkpoints_ask`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_enter_grant_covers_cli_steps_and_a_show_is_handed_over`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_own_tool_lines_are_marked`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`mcp__vimma tool calls in the stream are not transcript steps`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`text is passed as written, and the window renders it as text`](../../packages/vimma-core/test/agent-cli.test.ts),

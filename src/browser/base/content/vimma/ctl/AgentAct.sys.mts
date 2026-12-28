@@ -305,6 +305,8 @@ type FillAsked = {
   } | null;
   inUse: () => boolean;
   still: () => boolean;
+  /** Every submission passes while it runs (AgentActors.agentMark). */
+  open?: boolean;
 };
 
 /** The browser's top document and URL now. */
@@ -768,6 +770,7 @@ export const AgentAct = {
       typed?: number;
       double?: boolean;
       labels?: ReadonlyMap<string, HintTarget> | null;
+      open?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -813,6 +816,7 @@ export const AgentAct = {
       typed,
       double = false,
       labels = null,
+      open = false,
     }: {
       label: string;
       submit: { method: string; action: string } | null;
@@ -824,6 +828,7 @@ export const AgentAct = {
       typed?: number;
       double?: boolean;
       labels?: ReadonlyMap<string, HintTarget> | null;
+      open?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -856,6 +861,9 @@ export const AgentAct = {
       };
     const dialogs = watchDialogs(browser);
     try {
+      // M117: opened here, inside the try whose finally settles it, so that it never outlives
+      // the call; a hover's mark never opens: what its handlers send is stopped (M67).
+      if (open && !hover) AgentActors.agentOpen(browser);
       // The child clicks nothing once this call has stopped waiting for its answer.
       const until = Date.now() + COLLECT_TIMEOUT_MS - 1000;
       const reply = await bounded(
@@ -1183,10 +1191,12 @@ export const AgentAct = {
   async fillNow(
     browser: MozTabBrowser,
     steps: FillStep[],
-    { submit, inUse, still }: FillAsked,
+    { submit, inUse, still, open = false }: FillAsked,
   ): Promise<FillResult> {
     const before = pageOf(browser);
-    // No submission is allowed while the fields are set: only the last step's (F15, F16).
+    // No submission is allowed while the fields are set: only the last step's (F15, F16), but
+    // for a fill a grant ran unasked in the mode `start` (agent-one-question behaviour 3), whose
+    // mark opens inside the try below.
     const marked = await bounded(AgentActors.agentMark(browser, null), false, COLLECT_TIMEOUT_MS);
     if (!marked) return { refused: "the page did not answer in time: try again", filled: 0 };
     const dialogs = watchDialogs(browser);
@@ -1216,6 +1226,8 @@ export const AgentAct = {
       };
     };
     try {
+      // M117: settled by the finally below, so it never outlives the call.
+      if (open) AgentActors.agentOpen(browser);
       let stopped: "in-use" | undefined;
       /** the submit the child runs after its reply */
       let sent: HintTarget | null = null;

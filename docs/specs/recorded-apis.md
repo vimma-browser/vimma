@@ -1050,7 +1050,9 @@ the agent containers of decision 36.
     49), so that asking again tells such an agent nothing either. A start that passes the
     checks asks only its own question.
 
-48. A start asks the user, every time and under any grant, with `y` and `n` only. The
+48. A start asks the user, every time and under any grant, with `y` and `n` only. (Since
+    changed, at [agent-one-question](agent-one-question.md) delivery 5: the caller's grant
+    covers a start, which asks as written here only without one; security.md M122.) The
     question is that of `:api record` (behaviour 2), with who asks in front:
 
     ```text

@@ -294,6 +294,11 @@ export type McpConfig = {
   openPerMinute: number;
   loadPerMinute: number;
   maxTabs?: number;
+  /**
+   * When an agent is asked (docs/specs/agent-one-question.md decision 9): `start`, once when its
+   * task starts; `sends`, also before each form it sends and each new site.
+   */
+  ask?: "start" | "sends";
   apiPerMinute?: number;
   apiPropose?: "ask" | "off";
   saveMaxChars?: number;
@@ -487,6 +492,8 @@ const MCP_KEYS = [
   "load_per_minute",
   // docs/specs/agent-one-question.md behaviour 16: the tabs one agent session may hold open.
   "max_tabs",
+  // docs/specs/agent-one-question.md decision 9: when an agent is asked.
+  "ask",
   // docs/specs/agent-apis.md behaviour 4: the most API calls of one agent connection a minute.
   "api_per_minute",
   // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
@@ -1382,6 +1389,15 @@ function validateMcp(
       integer(path, v, min, top, " (per minute)");
     } else if (key === "max_tabs") {
       integer(path, v, MCP_BOUNDS.maxTabs.min, MCP_BOUNDS.maxTabs.max);
+    } else if (key === "ask") {
+      // docs/specs/agent-one-question.md, new rule D: any other value is the careful mode, and
+      // the rest of the file still applies, so a typo never leaves agents with fewer questions.
+      if (v !== "start" && v !== "sends") {
+        warnings.push({
+          path,
+          message: 'must be "start" or "sends": Vimma asks at each send until it is',
+        });
+      }
     } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
       const { field, unit } = RECORDED_CAP_KEYS[key as keyof typeof RECORDED_CAP_KEYS];
       const { min, max: top } = MCP_BOUNDS[field];
@@ -1755,6 +1771,8 @@ function resolveMcp(mcp: UserConfig["mcp"]): McpConfig {
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
     maxTabs: mcp?.max_tabs ?? d.max_tabs,
+    // New rule D: left out, the default; any value but the two, "sends" (validate warned).
+    ask: mcp?.ask === undefined ? "start" : mcp.ask === "start" ? "start" : "sends",
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,

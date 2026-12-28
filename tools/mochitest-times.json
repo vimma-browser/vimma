@@ -185,6 +185,7 @@
   "browser_vimma_mcp_activate_changes.js": 10,
   "browser_vimma_mcp_agent.js": 43,
   "browser_vimma_mcp_agent_grants.js": 26,
+  "browser_vimma_mcp_ask_start.js": 8,
   "browser_vimma_mcp_agent_pages.js": 19,
   "browser_vimma_mcp_checkpoint.js": 12,
   "browser_vimma_mcp_console.js": 9,

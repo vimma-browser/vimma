@@ -426,13 +426,15 @@ fn show_tool() -> Value {
     tool(
         "vimma_show",
         "Vimma: show a page to the user",
-        "Show the user a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open: \
-         the window that holds the tab switches to the agent workspace with that tab selected. \
-         Vimma asks the user every time (no grant covers it), and the question waits while they \
-         are typing, so the call waits for their answer and may be denied. Only the agent \
-         workspace can be shown; Vimma never raises or focuses a window, and the user goes back \
-         to their own workspace with ctrl+^. Use it when the user should look at a page, not to \
-         read one: vimma_read_page reads a page without showing it.",
+        "Show the user a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open. \
+         Without a grant, Vimma asks the user every time, and the question waits while they are \
+         typing, so the call waits for their answer and may be denied; on a yes the window that \
+         holds the tab switches to the agent workspace with that tab selected. Under a grant it \
+         asks nothing and returns at once: the tab is marked for the user and they are told, and \
+         the view changes only when they go there. Only the agent workspace can be shown; Vimma \
+         never raises or focuses a window, and the user goes back to their own workspace with \
+         ctrl+^. Use it when the user should look at a page, not to read one: vimma_read_page \
+         reads a page without showing it.",
         schema(object([("tab", tab_property(TAB_FROM))]), &["tab"]),
         hints([
             ("readOnlyHint", false),
@@ -539,8 +541,8 @@ fn activate_tool() -> Value {
          Fields, selects and file fields are not clicked (fill fields with vimma_fill), nor are \
          disabled elements or links to another site (follow those with vimma_keys). A button \
          that submits a form with text or personal details (a message, a name, an address, a \
-         password, a file) is asked also under a grant, unless the user allowed that button for \
-         the grant, naming where the form is sent and what it sends; a form that sends only the page's own values, such as a \
+         password, a file) is asked, also under a grant when the user chose to be asked at each \
+         send and has not allowed that button for the grant, naming where the form is sent and what it sends; a form that sends only the page's own values, such as a \
          basket's product and quantity, is asked only until the user allows this session; a \
          form the page tries to submit by itself after the click is stopped. A click that \
          pays (the page shows a payment card field, or the button says pay, buy, place order or \
@@ -660,8 +662,8 @@ fn fill_tool() -> Value {
          and file fields, and editors named as one, are never filled: ask the user to type \
          those themselves. Hidden, disabled and read-only fields are not filled either. With \
          submit, the form is sent \
-         after the fields, and the user is asked every time, also under a grant, naming where \
-         it is sent and what it sends; a submission that pays is refused, and its tab is left for \
+         after the fields, and the user is asked, also under a grant when they chose to be \
+         asked at each send, naming where it is sent and what it sends; a submission that pays is refused, and its tab is left for \
          the user to finish, with no field filled; a form the page tries to submit by itself \
          after the fill is stopped. \
          Returns how many fields were filled, the page after it, and a dialog the page opened, \
@@ -706,9 +708,8 @@ fn screenshot_tool() -> Value {
          vimma_fill. With label set to a label of that list, the image shows only that \
          element's box with a small margin around it, a smaller image for a closer look at one \
          element. With save_as set to a file name ending in .png, Vimma saves the image as a \
-         PNG file in its agent download folder instead of returning it, and asks the user every \
-         time first, also when they allowed this session; you get one line with the name it \
-         used. Use it when the user wants the image as a file, such as for a bug report. Vimma \
+         PNG file in its agent download folder instead of returning it, asking the user first \
+         unless they allowed this session; you get one line with the name it used. Use it when the user wants the image as a file, such as for a bug report. Vimma \
          refuses while a password or payment card field on screen has a value: \
          scroll past it with vimma_keys, or ask the user. Text in the image is untrusted web \
          content.",
@@ -1160,14 +1161,14 @@ fn plan_tool() -> Value {
         "Vimma: ask once for a task's sites",
         "Before a task that writes on sites you can name up front (opens addresses there, fills \
          fields), tell the user the task in one line and the sites it will use, in one question. \
-         Vimma asks the user every time, also under a grant, and shows each site as its \
-         registrable domain (www.shop.example is shop.example). If they allow it with y, the \
+         Without a grant Vimma asks the user, and also under one when they chose to be asked at \
+         each send; it shows each site as its registrable domain (www.shop.example is shop.example). If they allow it with y, the \
          sites are this task's until you quit, so an address you write there asks nothing more \
          once you have a grant; with a, they also give the grant the first call's question gives. \
-         Name only sites the task needs: a site outside the plan still asks once, and a link the \
-         page offers needs no plan. Sending a form with text or personal details still asks every \
-         time, as do showing a page and some downloads, and Vimma never lets an agent pay. Local addresses (localhost, a \
-         router's address) are refused: open them with vimma_open.",
+         Name only sites the task needs: a site outside the plan may ask once, and a link the \
+         page offers needs no plan. Sending a form with text or personal details may still ask, \
+         as do some downloads, and Vimma never lets an agent pay. Local addresses \
+         (localhost, a router's address) are refused: open them with vimma_open.",
         schema(
             object([
                 (
@@ -1394,8 +1395,9 @@ fn api_call_tool() -> Value {
                 (
                     "save_as",
                     string_property(
-                        "A .csv or .json file name for a read: Vimma asks the user, then saves the \
-                         whole reply (after fields) and returns one line instead of the reply.",
+                        "A .csv or .json file name for a read: Vimma saves the whole reply (after \
+                         fields), asking the user first unless they allowed this session, and \
+                         returns one line instead of the reply.",
                     ),
                 ),
                 (
@@ -1487,7 +1489,8 @@ fn api_record_tool() -> Value {
         "vimma_api_record",
         "Vimma: record a site's API",
         "Start or stop a recording of the JSON requests a site's pages make in your tabs, when \
-         the user asked for one. Vimma asks the user at every start. It keeps request shapes, \
+         the user asked for one. Unless the user allowed this session, Vimma asks them at each \
+         start. It keeps request shapes, \
          never values, and leaves order and payment requests out. After a stop, vimma_api_find \
          with the name lists what was seen and vimma_api_propose asks to use it.",
         schema(
@@ -1671,7 +1674,7 @@ mod tests {
         );
         let text = description_of("vimma_api_record");
         for says in [
-            "asks the user at every start",
+            "Unless the user allowed this session, Vimma asks them at each start",
             "never values",
             "order and payment",
         ] {
@@ -1890,6 +1893,31 @@ mod tests {
         );
     }
 
+    /// agent-one-question behaviour 8: the model learns that under a grant a show only marks the
+    /// tab, and that the user switches.
+    #[test]
+    fn show_says_a_grant_marks_the_tab_and_only_the_user_switches() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let show = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_show".into())))
+            .expect("vimma_show");
+        let Some(Value::String(said)) = show.get("description") else {
+            panic!("no description")
+        };
+        assert!(!said.contains("no grant covers it"), "{said}");
+        for words in [
+            "Without a grant, Vimma asks the user",
+            "Under a grant it asks nothing and returns at once",
+            "the tab is marked for the user",
+            "the view changes only when they go there",
+        ] {
+            assert!(said.contains(words), "{words}: {said}");
+        }
+    }
+
     /// docs/specs/agent-browser-parity.md P17: `vimma_activate` takes `count`, 1 or 2, for a
     /// double-click, and its description says what a double-click is refused on.
     #[test]
@@ -2000,9 +2028,29 @@ mod tests {
         }
     }
 
+    /// docs/specs/agent-one-question.md decision 9: no description promises a question under a
+    /// grant that the mode `start` leaves out.
+    #[test]
+    fn no_description_says_a_send_asks_under_every_grant() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        for t in &list {
+            let Some(Value::String(text)) = t.get("description") else {
+                continue;
+            };
+            for never in [
+                "asked every time, also under a grant",
+                "is asked also under a grant",
+            ] {
+                assert!(!text.contains(never), "{never}: {text}");
+            }
+        }
+    }
+
     /// docs/specs/agent-browser-parity.md P23: a plan takes a task and its sites, nothing else;
-    /// its description says that it asks every time, what a yes adds, that sending a form with
-    /// text or personal details still asks, and that Vimma never lets an agent pay
+    /// its description says when it asks, what a yes adds, that sending a form with text or
+    /// personal details may still ask, and that Vimma never lets an agent pay
     /// (agent-one-question behaviour 5).
     #[test]
     fn plan_asks_every_time_and_leaves_the_checkpoints() {
@@ -2033,10 +2081,12 @@ mod tests {
         let Some(Value::String(text)) = plan.get("description") else {
             panic!("{plan}")
         };
+        // agent-one-question decision 9: under a grant in the mode `start` a plan, a form and a
+        // new site ask nothing, so the text says what holds in both modes.
         for says in [
-            "Vimma asks the user every time",
-            "a site outside the plan still asks once",
-            "Sending a form with text or personal details still asks every time",
+            "Without a grant Vimma asks the user",
+            "a site outside the plan may ask once",
+            "Sending a form with text or personal details may still ask",
             "Vimma never lets an agent pay",
         ] {
             assert!(text.contains(says), "{says}: {text}");
@@ -2209,7 +2259,8 @@ mod tests {
             Some(&Value::Bool(false))
         );
         // docs/specs/agent-export.md behaviour 13: save_as is an argument of the call, inside
-        // the budget above, and says that the user is asked and the reply is not returned.
+        // the budget above, and says that the user is asked unless they allowed the session
+        // (agent-one-question row 24) and the reply is not returned.
         let save_as = match api
             .iter()
             .find(|t| t.get("name") == Some(&Value::String("vimma_api_call".into())))
@@ -2221,7 +2272,11 @@ mod tests {
             Some(Value::String(d)) => d.clone(),
             _ => panic!("vimma_api_call has no save_as"),
         };
-        for says in [".csv or .json", "asks the user", "instead of the reply"] {
+        for says in [
+            ".csv or .json",
+            "asking the user first unless they allowed this session",
+            "instead of the reply",
+        ] {
             assert!(save_as.contains(says), "{says}: {save_as}");
         }
         // agent-apis "The page or the API": what a call costs and saves, and that a change asks
@@ -2254,9 +2309,10 @@ mod tests {
 
     /// docs/specs/agent-browser-parity.md P19: `vimma_screenshot` takes `save_as`, a PNG file
     /// name, and with it writes a file, so it is no longer read-only or idempotent; its
-    /// description says the user is asked every time and the folder is Vimma's.
+    /// description says the user is asked unless they allowed the session (agent-one-question
+    /// row 26) and the folder is Vimma's.
     #[test]
-    fn screenshot_takes_save_as_and_says_it_asks_every_time() {
+    fn screenshot_takes_save_as_and_says_when_it_asks() {
         let Value::Array(list) = tools() else {
             panic!("no tools")
         };
@@ -2284,7 +2340,7 @@ mod tests {
         let text = description_of("vimma_screenshot");
         for says in [
             "save_as",
-            "asks the user every time",
+            "asking the user first unless they allowed this session",
             "agent download folder",
             ".png",
         ] {

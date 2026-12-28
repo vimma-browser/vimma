@@ -154,6 +154,21 @@ let ask: PageLent["ask"];
 let askAddress: PageLent["askAddress"];
 let granted: PageLent["granted"];
 let isTaskSite: PageLent["isTaskSite"];
+
+/**
+ * Whether a send runs under the grant as any step does (docs/specs/agent-one-question.md
+ * behaviour 3, decision 5): in the mode `start`, a form with text or personal details and a
+ * script's send of typed text, unless the form goes to one of the user's own hosts the task has
+ * not used, which asks as before (behaviour 12). A payment and a secret were refused before this
+ * (behaviours 5 and 6), and the child refuses a secret entered since (M116).
+ * @param action  the form's destination, or null for a script's send
+ */
+function sendRunsUnderGrant(conn: ConnId, action: string | null): boolean {
+  if (McpHost.askMode !== "start") return false;
+  if (action === null) return true;
+  const site = siteOfUrl(action);
+  return !site || isTaskSite(conn, site);
+}
 let rateDenied: PageLent["rateDenied"];
 let AgentTabOwners: PageLent["AgentTabOwners"];
 
@@ -168,8 +183,9 @@ export function lendPageCommands(lent: PageLent) {
 /**
  * A screenshot saved with `save_as` (agent-browser-parity P19; security.md M106), once the image
  * is made: written as a vimma_save file is (AgentDownloads.writeSave) to the agent download
- * folder, checked now (M12), after a question every time, under any grant, with y and n only,
- * showing the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
+ * folder, checked now (M12), under the connection's grant, and without one after a question
+ * each time with y and n only (agent-one-question row 26; core's COVERED_UNDER_GRANT), showing
+ * the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
  * `:mcp request` has no text to show for it. The agent gets one line with the name used, or a
  * refusal; nothing of the image either way. The save was counted (AgentDownloads.takeSave)
  * before the screenshot was asked.
@@ -217,8 +233,6 @@ async function saveScreenshot(
       { name, data: shot.png, bytes: shot.png.length, type: SCREENSHOT_SAVE_TYPE },
       {
         dir: folder.dir,
-        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
-        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
       },
     );
   } catch (e) {
@@ -232,6 +246,9 @@ async function saveScreenshot(
   }
   AgentGate.notify(
     downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+    // agent-one-question decision 20: a file saved and scanned is routine; a scan that
+    // failed or was partial is said.
+    { routine: written.scan === "clean" || written.scan === "none" },
   );
   return screenshotSavedLine({
     name: written.saved,
@@ -1041,7 +1058,12 @@ const COMMANDS = {
             AgentGate.note(
               conn,
               "vimma_open",
-              { ...what, detail: `${uri.spec} · stopped a redirect to ${host}` },
+              {
+                ...what,
+                detail: RedirectGuard.stoppedAtHome(browser)
+                  ? `${uri.spec} · stopped: ${host} answered from the user's own network`
+                  : `${uri.spec} · stopped a redirect to ${host}`,
+              },
               "stopped",
               "redirect",
             ),
@@ -1092,10 +1114,24 @@ const COMMANDS = {
           read && !stopped
             ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
             : null;
-        if (stopped) {
+        if (stopped && RedirectGuard.stoppedAtHome(browser)) {
+          // M117: its name has a public suffix, its address is the user's own.
           throw new AgentError(
             "failed",
-            `Vimma stopped a redirect to ${wf(stopped)}, a site this task has not used: ` +
+            `Vimma stopped ${wf(stopped)}: it answered from an address of the user's own ` +
+              "machine or network: open that address with vimma_open again to ask the user",
+          );
+        }
+        if (stopped) {
+          // agent-one-question behaviour 12: in the mode `start` only the user's own hosts are
+          // guarded.
+          const which =
+            McpHost.askMode === "start"
+              ? "one of the user's own hosts (a local address)"
+              : "a site this task has not used";
+          throw new AgentError(
+            "failed",
+            `Vimma stopped a redirect to ${wf(stopped)}, ${which}: ` +
               "open that address with vimma_open to ask the user",
           );
         }
@@ -1347,9 +1383,11 @@ const COMMANDS = {
 
   /**
    * The agent workspace brought to the front with one agent tab selected (mcp-drive D2-D7):
-   * always asked, never under a grant, and applied only to the normal window that holds the
-   * tab, through the ordinary workspace switch, so ctrl+^ returns. No window is raised or
-   * focused.
+   * asked without a grant, and applied only to the normal window that holds the tab, through the
+   * ordinary workspace switch, so ctrl+^ returns. No window is raised or focused. Under the
+   * connection's grant nothing is asked and the view does not change: the tab is handed to the
+   * user, marked and offered on a line whose `y` makes the same switch, and nothing is locked
+   * (docs/specs/agent-one-question.md behaviour 8, security.md M19).
    */
   async "agent-show"(
     conn: ConnId,
@@ -1366,17 +1404,30 @@ const COMMANDS = {
       throw rateDenied(showCalls, conn, "vimma_show calls");
     }
     // agent-task-sites T7: whether the page is on a site the task has not used, and asks for a
-    // password or a card.
+    // password or a card; the question says so, and so does the hand-off's line.
     Object.assign(what, await pageFacts(conn, asked.tab));
-    // AgentQueue asks vimma_show every time whatever is passed (ALWAYS_ASK); always is said here
-    // too, so the gate's own options agree (D4).
-    await ask(conn, "agent-show", what, state, rid, { always: true });
+    // AgentQueue asks vimma_show unless the connection holds a grant, and its answer never makes
+    // one (ALWAYS_ASK, HANDED_UNDER_GRANT); under the grant it runs, as a hand-off.
+    const outcome = await ask(conn, "agent-show", what, state, rid);
+    const handed = outcome.allow && !!outcome.grant && !outcome.answered;
+    // Judged again for the line: a grant made while the page was read would have left out the
+    // word about a site the task has not used.
+    const facts = handed ? await pageFacts(conn, asked.tab) : {};
     let found;
     try {
       found = stillAsAsked(agent, id, what.url, conn);
     } catch (e) {
       AgentGate.note(conn, "vimma_show", what, "changed");
       throw e;
+    }
+    if (handed) {
+      AgentHandoff.hand(
+        conn,
+        found.tab,
+        { site: siteOfTab(found.tab) ?? "", kind: "show", url: what.url, ...facts },
+        found.index,
+      );
+      return { handed: true };
     }
     const { win, tab } = found;
     // normalWindows() never lists a private window, so this is a normal one (D5).
@@ -2014,11 +2065,17 @@ const COMMANDS = {
       null;
     /** The generation of the typed fields the question shows, which the click names (Y4). */
     let typedGen = undefined as number | undefined;
+    /**
+     * Asks in any mode (M117): a script's step beside a secret the user entered (M116), or one
+     * whose fields a frame did not report in time, which a page could stall on purpose.
+     */
+    let typedAsks = false;
     const sends = element.kind === "button" ? !element.href : scriptLink;
     if (!element.submit && !pay && sends) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
+      typedAsks = !left || left.unread === true || !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2060,6 +2117,12 @@ const COMMANDS = {
       });
       if (no) throw refuse("failed", new AgentError("failed", no));
     }
+    // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
+    const underGrant =
+      (!!submit || !!typed) &&
+      !typedAsks &&
+      sendRunsUnderGrant(conn, element.submit?.action ?? null);
+    if (underGrant) covered = true;
     const grantedNow = granted(conn);
     const what = {
       ...base,
@@ -2101,8 +2164,9 @@ const COMMANDS = {
           ? {
               method: element.submit.method,
               action: element.submit.action,
-              // mcp-consequence K1, K5: what the child checks again just before the press.
-              ...(covered === true ? { check: "harmless" } : {}),
+              // mcp-consequence K1, K5: what the child checks again just before the press; a
+              // send the grant covers in the mode `start` is checked there for a secret only.
+              ...(covered === true && !underGrant ? { check: "harmless" } : {}),
               ...(typeof covered === "string" ? { check: "allowed" } : {}),
             }
           : null,
@@ -2110,6 +2174,9 @@ const COMMANDS = {
         // #2618: what a state change turned on is named by this list's labels.
         labels: AgentDrive.current(conn, tab.linkedBrowser)?.byLabel ?? null,
         inUse: () => inUse(tab.linkedBrowser),
+        // agent-one-question behaviour 3 (M117): a form the page's script submits as this step's
+        // result runs as the step does, when the grant ran the step unasked in the mode `start`.
+        open: McpHost.askMode === "start" && granted(conn) && (underGrant || !(submit || typed)),
         double,
       }),
     );
@@ -2288,10 +2355,16 @@ const COMMANDS = {
       (import("../core/agent-checkpoint.mjs").SentFields & { text: string; site: string }) | null =
       null;
     let typedGen = undefined as number | undefined;
+    /**
+     * Asks in any mode (M117): a script's step beside a secret the user entered (M116), or one
+     * whose fields a frame did not report in time, which a page could stall on purpose.
+     */
+    let typedAsks = false;
     if (!submit && !pay && (key === "Enter" || key === "Space")) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
+      typedAsks = !left || left.unread === true || !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2309,6 +2382,12 @@ const COMMANDS = {
         };
       }
     }
+    // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
+    const underGrant =
+      (!!submit || !!typed) &&
+      !typedAsks &&
+      sendRunsUnderGrant(conn, element.submit?.action ?? null);
+    if (underGrant) covered = true;
     const grantedNow = granted(conn);
     const what = {
       ...base,
@@ -2348,7 +2427,7 @@ const COMMANDS = {
           ? {
               method: element.submit.method,
               action: element.submit.action,
-              ...(covered === true ? { check: "harmless" } : {}),
+              ...(covered === true && !underGrant ? { check: "harmless" } : {}),
               ...(typeof covered === "string" ? { check: "allowed" } : {}),
             }
           : null,
@@ -2356,6 +2435,9 @@ const COMMANDS = {
         // #2618: what a state change turned on is named by this list's labels.
         labels: AgentDrive.current(conn, tab.linkedBrowser)?.byLabel ?? null,
         inUse: () => inUse(tab.linkedBrowser),
+        // agent-one-question behaviour 3 (M117): a form the page's script submits as this step's
+        // result runs as the step does, when the grant ran the step unasked in the mode `start`.
+        open: McpHost.askMode === "start" && granted(conn) && (underGrant || !(submit || typed)),
       }),
     );
     if ("refused" in result) {
@@ -2766,8 +2848,17 @@ const COMMANDS = {
       ...(pay ? { pay } : {}),
       ...(pay ? await pageFacts(conn, asked.tab) : {}),
     };
-    // F15: one yes sends what the question shows, so it must show every value whole.
-    if (submit && !fillFits(what)) {
+    // Each site the fields belong to asks for itself, one after another.
+    const sites = [...new Set(steps.map((s) => frameSite(s.target, asked.tab)))];
+    const off = sites.filter((x) => !isTaskSite(conn, x));
+    // agent-one-question behaviour 3: in the mode `start` the grant covers a fill that submits,
+    // but for one into a frame, or to a destination, on the user's own hosts the task has not used
+    // (behaviour 12), whose site asks first, once.
+    const underGrant =
+      !!submitting && granted(conn) && sendRunsUnderGrant(conn, submitting.submit.action);
+    // F15: one yes sends what the question shows, so it must show every value whole; a send the
+    // grant covers shows no question.
+    if (submit && !underGrant && !fillFits(what)) {
       const message =
         "a fill that submits must show every value whole in its question, and this one does not fit: fill first with vimma_fill, then submit with fewer or shorter values, or activate the submit button";
       throw refuse("failed", new AgentError("failed", message), what);
@@ -2775,12 +2866,12 @@ const COMMANDS = {
     // F15, mcp-checkpoints C1: a submission asks every time, also under a grant, and its yes
     // neither makes nor ends a grant. agent-task-sites T5: under a grant, text typed into a frame
     // of a site outside the task's asks once for that site.
-    if (submit) {
+    if (underGrant) {
+      for (const site of off) await askAddress(conn, "agent-fill", what, state, rid, site);
+      await ask(conn, "agent-fill", what, state, rid, { always: true, covered: true });
+    } else if (submit) {
       await ask(conn, "agent-fill", what, state, rid, { always: true });
     } else {
-      // Each site the fields belong to asks for itself, one after another.
-      const sites = [...new Set(steps.map((s) => frameSite(s.target, asked.tab)))];
-      const off = sites.filter((x) => !isTaskSite(conn, x));
       for (const site of off.length ? off : sites.slice(0, 1)) {
         await askAddress(conn, "agent-fill", what, state, rid, site);
       }
@@ -2814,6 +2905,9 @@ const COMMANDS = {
               }
             : null,
           inUse: () => inUse(tab.linkedBrowser),
+          // agent-one-question behaviour 3 (M117): a select that submits its form as it changes
+          // runs when the grant ran the fill unasked in the mode `start`.
+          open: McpHost.askMode === "start" && granted(conn) && (underGrant || !submit),
           still: () => {
             try {
               stillAsAsked(agent, id, what.url, conn);

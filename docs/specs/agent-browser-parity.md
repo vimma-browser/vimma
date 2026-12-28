@@ -575,7 +575,9 @@ or spent context, with the Vimma behaviour that answers it.
   rules in `docs/security/12-agents-mcp.md` before it is built, and a review by a session that
   did not write the change. So does a file upload or a drag, should P20 or P17 be taken further.
 - **A file on disk is asked every time** (P19): a saved image goes only to the agent download
-  folder, under the question a saved file already asks.
+  folder, under the question a saved file already asks. (Since changed, at
+  [agent-one-question](agent-one-question.md) delivery 5: under a grant the file is written
+  without a question, as a saved file is; security.md M122.)
 - **The user's own site list gives no grant** (P24): `[mcp] sites` removes the site question for
   the sites it names and nothing else, and only the user's `config.toml` can name them.
 

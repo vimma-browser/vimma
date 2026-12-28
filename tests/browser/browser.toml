@@ -781,6 +781,15 @@ support-files = ["file_vimma_agent_links.html", "file_vimma_agent_page.html", "h
 ["browser_vimma_agent_typed_sends.js"]
 support-files = ["file_vimma_agent_script_send.html", "head_vimma_control.js"]
 
+["browser_vimma_mcp_ask_start.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_redirect_local.sjs",
+  "file_vimma_agent_untitled.html",
+  "file_vimma_agent_userinfo_redirect.sjs",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_task_sites.js"]
 support-files = [
   "file_vimma_agent_page.html",

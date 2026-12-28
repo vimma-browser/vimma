@@ -545,36 +545,23 @@ add_task(async function test_the_size_cap() {
 });
 
 /**
- * Download `name` in `tab`, allowed; if a second question asks to keep it unscanned, answer it.
- * @param unscanned  the answer if asked
+ * Download `name` in `tab`, allowed; nothing more is asked whatever ClamAV says
+ * (docs/specs/agent-one-question.md rows 16 and 17).
  */
-async function scanRun(
-  tab: MozTabbrowserTab,
-  name: string,
-  unscanned: "once" | "deny" | null = null,
-) {
+async function scanRun(tab: MozTabbrowserTab, name: string) {
   const added = nextDownload();
   await startIn(tab, fileUrl({ name, type: "text/plain" }));
   const q = await downloadQuestion();
   AgentGate.answer(q.id, { kind: "once" });
-  let why = "";
-  if (unscanned) {
-    const unscannedQuestion = () =>
-      (AgentGate.waiting as AskedQuestion[]).find((w) => w.what.unscanned);
-    await waitUntil(() => !!unscannedQuestion(), "asks whether to keep it unscanned");
-    const again = unscannedQuestion() as AskedQuestion;
-    why = again.what.unscanned as string;
-    Assert.ok(why, `the question says why: ${why}`);
-    AgentGate.answer(again.id, { kind: unscanned });
-  }
   const download = await added;
-  return { download, ok: await settled(download), why };
+  const ok = await settled(download);
+  Assert.equal(AgentGate.waiting.length, 0, `${name}: nothing more is asked`);
+  return { download, ok };
 }
 
 add_task(async function test_clamav_clean_infected_error_and_missing() {
   const tab = await agentTab();
-  const run = (name: string, unscanned: "once" | "deny" | null = null) =>
-    scanRun(tab, name, unscanned);
+  const run = (name: string) => scanRun(tab, name);
 
   await fakeClam("clean");
   let r = await run("clean.txt");
@@ -606,26 +593,25 @@ add_task(async function test_clamav_clean_infected_error_and_missing() {
   Assert.deepEqual(await names(quarantine), ["clean.txt"], "and deleted");
   await noticed('"bad.txt": ClamAV found Vimma-Test-Signature');
 
-  // What ClamAV could not scan is asked about, and no deletes it.
+  // What ClamAV could not scan is kept without a question, and the notice says so.
   await fakeClam("error");
-  r = await run("unsure.txt", "deny");
-  Assert.ok(!r.ok, "a ClamAV error asks; no deletes it");
-  Assert.deepEqual(await names(quarantine), ["clean.txt"], "deleted");
-  r = await run("kept.txt", "once");
-  Assert.ok(r.ok, "yes keeps it");
+  r = await run("kept.txt");
+  Assert.ok(r.ok, "a ClamAV error keeps it");
   await noticed('"kept.txt" to ');
   Assert.ok(notices.at(-1)?.endsWith("not scanned (ClamAV failed)"), notices.at(-1));
 
   await fakeClam("partial");
-  r = await run("locked.txt", "once");
-  Assert.ok(r.ok, "encrypted: asked, and kept on a yes");
+  r = await run("locked.txt");
+  Assert.ok(r.ok, "encrypted: kept");
   await noticed('"locked.txt" to ');
   Assert.ok(notices.at(-1)?.endsWith("not fully scanned (ClamAV)"), notices.at(-1));
 
   await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.clamTimeoutMs", 500]] });
   await fakeClam("hang");
-  r = await run("slow.txt", "deny");
-  Assert.ok(!r.ok, "a ClamAV that does not finish in time asks; no deletes it");
+  r = await run("slow.txt");
+  Assert.ok(r.ok, "a ClamAV that does not finish in time keeps it");
+  await noticed('"slow.txt" to ');
+  Assert.ok(notices.at(-1)?.endsWith("not scanned (ClamAV failed)"), notices.at(-1));
   await SpecialPowers.popPrefEnv();
 
   // Vimma's own copy check: a clamscan the user can write is never run.
@@ -658,14 +644,13 @@ async function scannerPid() {
 }
 
 // A scanner past its time limit is ended (SIGTERM, then SIGKILL), and its file is never called
-// clean: keeping it is asked, as for any ClamAV failure.
+// clean: it is kept, and the notice says it was not scanned, as for any ClamAV failure.
 add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
   const tab = await agentTab();
   await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.clamTimeoutMs", 500]] });
   await fakeClam("hang");
-  let r = await scanRun(tab, "slow.txt", "once");
-  Assert.equal(r.why, "ClamAV took too long", "asked, as not scanned");
-  Assert.ok(r.ok, "yes keeps it");
+  let r = await scanRun(tab, "slow.txt");
+  Assert.ok(r.ok, "kept");
   await noticed('"slow.txt" to ');
   Assert.ok(notices.at(-1)?.endsWith("not scanned (ClamAV failed)"), notices.at(-1));
   const pid = await scannerPid();
@@ -687,7 +672,7 @@ add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
   } else {
     await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.clamTimeoutMs", 1000]] });
     await fakeClam("late");
-    const running = scanRun(tab, "late.txt", "deny");
+    const running = scanRun(tab, "late.txt");
     const entry = new FileUtils.File(`/proc/${await scannerPid()}`);
     const stop = Date.now() + 10_000;
     // Busy, not awaited: a turn of the event loop would deliver the exit to this thread.
@@ -696,11 +681,11 @@ add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
     while (Date.now() < settle);
     Assert.ok(!entry.exists(), "the worker reaped the scanner while this thread was held");
     r = await running;
-    Assert.equal(r.why, "ClamAV took too long", "the limit ran first: the window was hit");
-    Assert.ok(!r.ok, "no deletes it");
+    Assert.ok(r.ok, "kept");
+    await noticed('"late.txt" to ');
     Assert.ok(
-      !(await names(quarantine)).some((n) => n.startsWith("late")),
-      "gone from the quarantine",
+      notices.at(-1)?.endsWith("not scanned (ClamAV failed)"),
+      `the limit ran first, so the window was hit: ${notices.at(-1)}`,
     );
     await SpecialPowers.popPrefEnv();
   }
@@ -710,21 +695,13 @@ add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
 
 add_task(async function test_clamav_stale_definitions_and_clamd() {
   const tab = await agentTab();
-  const run = (name: string, unscanned: "once" | "deny" | null = null) =>
-    scanRun(tab, name, unscanned);
+  const run = (name: string) => scanRun(tab, name);
 
-  // Decision 43: clean by old definitions is asked about like a file not fully scanned.
+  // Decision 43: clean by old definitions is never called clean; the file is kept without a
+  // question and the notice says so (agent-one-question row 17).
   await fakeClam("clean", { defs: 30 });
-  let r = await run("old.txt", "deny");
-  Assert.ok(!r.ok, "stale definitions ask; no deletes it");
-  Assert.equal(
-    r.why,
-    "ClamAV's definitions are 30 days old (over [mcp] clamav_max_age_days, 7)",
-    "the question says how old",
-  );
-  Assert.deepEqual(await names(quarantine), [], "deleted");
-  r = await run("old-kept.txt", "once");
-  Assert.ok(r.ok, "yes keeps it");
+  let r = await run("old-kept.txt");
+  Assert.ok(r.ok, "kept");
   await noticed('"old-kept.txt" to ');
   Assert.ok(
     notices.at(-1)?.endsWith(", scanned with outdated definitions (ClamAV)"),
@@ -733,17 +710,22 @@ add_task(async function test_clamav_stale_definitions_and_clamd() {
   // Decision 44: the age is the config's.
   configure({ clamavMaxAgeDays: 60 });
   r = await run("old-ok.txt");
-  Assert.ok(r.ok, "within [mcp] clamav_max_age_days: not asked");
+  Assert.ok(r.ok, "within [mcp] clamav_max_age_days");
   await noticed('"old-ok.txt" to ');
   Assert.ok(notices.at(-1)?.endsWith(", scanned (ClamAV)"), notices.at(-1));
   configure();
   await fakeClam("clean", { defs: "none" });
-  r = await run("undated.txt", "once");
-  Assert.equal(r.why, "ClamAV's definitions have no date", "no date is stale");
+  r = await run("undated.txt");
+  Assert.ok(r.ok, "kept");
+  await noticed('"undated.txt" to ');
+  Assert.ok(
+    notices.at(-1)?.endsWith(", scanned with outdated definitions (ClamAV)"),
+    `no date is stale: ${notices.at(-1)}`,
+  );
   // Infected stays infected, however old the definitions.
   await fakeClam("infected", { defs: 30 });
   r = await run("old-bad.txt");
-  Assert.ok(!r.ok, "infected by old definitions: refused, not asked");
+  Assert.ok(!r.ok, "infected by old definitions: refused");
 
   // Decision 45: clamdscan when clamd can be used, the file passed open, the checked config.
   await fakeClam("infected");

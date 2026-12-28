@@ -5,7 +5,8 @@
 // Spec: docs/specs/agent-browser-parity.md, delivery 16 (P19); docs/security/12-agents-mcp.md
 // M106. `vimma_screenshot` with `save_as` writes the image as a PNG to the agent download folder
 // in place of returning it. The screenshot is asked, granted and refused as any screenshot is;
-// the file is asked every time, under any grant, as a vimma_save file is, and written as one: a
+// the file runs under a grant and is asked each time without one (agent-one-question row 26), as
+// a vimma_save file is, and written as one: a
 // base name of Vimma's rules, never a path, mode 0600, never over a file that is there, listed as
 // an agent download. The agent gets one line with the name used and nothing of the image.
 
@@ -180,14 +181,72 @@ async function pngAt(path: string) {
   return { magic: [...bytes.slice(0, 8)], width: bitmap.width, height: bitmap.height, bytes };
 }
 
-addTidyTask(async function save_as_asks_every_time() {
+addTidyTask(async function save_as_asks_nothing_under_a_grant() {
   const tab = await openAgentTab();
   const { c } = await granted(tab);
+  const notices: string[] = [];
+  const heard = (e?: { kind?: string; text?: string }) => {
+    if (e?.kind === "notice" && e.text) notices.push(e.text);
+  };
+  AgentGate.addListener(heard);
+  registerCleanupFunction(() => AgentGate.removeListener(heard));
+  // docs/specs/agent-one-question.md row 26: the screenshot and its file run under the grant.
+  const r = await c.response(c.request("agent-screenshot", { tab: idOf(tab), save_as: "bug.png" }));
+  Assert.ok(r.ok, `saved: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "nothing is asked");
+  Assert.deepEqual(
+    validateMessage(r, { command: "agent-screenshot" }).errors,
+    [],
+    "a valid agent-screenshot result",
+  );
+  Assert.ok(!("data" in (r.result ?? {})), "the agent gets no image");
+  Assert.ok(!("mimeType" in (r.result ?? {})), "nor its type");
+  const { shown } = await AgentDownloads.saveFolder();
+  const path = PathUtils.join(quarantine, "bug.png");
+  const png = await pngAt(path);
+  Assert.equal(
+    r.result?.saved,
+    `saved bug.png (${png.width} x ${png.height} pixels, ${formatBytes(png.bytes.length)}) ` +
+      `to ${shown}`,
+    "one line with the name used",
+  );
+  Assert.deepEqual(png.magic, PNG_MAGIC, "the file is a PNG");
+  Assert.deepEqual([png.width, png.height], [r.result?.width, r.result?.height], "of its size");
+  Assert.equal((await IOUtils.stat(path)).permissions & 0o777, 0o600, "mode 0600");
+  Assert.deepEqual(await filesIn(), ["bug.png"], "no part file is left");
+  const list = await Downloads.getList(Downloads.PUBLIC);
+  const listed = (await list.getAll()).find((d) => d.target.path === path);
+  Assert.ok(listed && AgentDownloads.isAgentDownload(listed), "listed with the agent mark");
+  const row = AgentGate.log.find((e) => e.tool === "vimma_save");
+  Assert.equal(row?.outcome, "grant", "its :mcp log row says it ran under the grant");
+  AgentGate.removeListener(heard);
+  Assert.ok(
+    notices.some((t) => t.startsWith('saved "bug.png" to ')),
+    `the notice says where it is: ${notices.join(" | ")}`,
+  );
+  // A second one is not asked either, and takes the next free name.
+  const again = await c.response(
+    c.request("agent-screenshot", { tab: idOf(tab), save_as: "bug.png" }),
+  );
+  Assert.ok(again.ok, `saved again: ${JSON.stringify(again.error)}`);
+  Assert.stringContains(String(again.result?.saved), "saved bug (1).png (");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing is asked");
+  Assert.deepEqual(await filesIn(), ["bug (1).png", "bug.png"], "both are in the folder");
+});
+
+addTidyTask(async function save_as_asks_each_time_without_a_grant() {
+  const tab = await openAgentTab();
+  const c = await connectAgent("example-agent", { track: clients });
   const id = c.request("agent-screenshot", { tab: idOf(tab), save_as: "bug.png" });
-  // The screenshot runs under the grant; the file is asked all the same, as a checkpoint.
-  const q = await question();
-  Assert.equal(q.tool, "vimma_save", "the save is asked");
-  Assert.ok(isCheckpoint(q), "as a checkpoint, under the session's grant");
+  // The screenshot is asked as any call without a grant; then the file, as a checkpoint.
+  const shot = await question();
+  Assert.equal(shot.tool, "vimma_screenshot", "the screenshot is asked first");
+  AgentGate.answer(shot.id, { kind: "once" });
+  const q = (await waitUntil(
+    () => AgentGate.waiting.find((w) => w.tool === "vimma_save"),
+    "the save is asked",
+  )) as AskedQuestion;
+  Assert.ok(isCheckpoint(q), "as a checkpoint");
   Assert.deepEqual(await filesIn(), [], "nothing is written before the yes");
   const { shown } = await AgentDownloads.saveFolder();
   const w = q.what as { size: number; width: number; height: number };
@@ -198,39 +257,24 @@ addTidyTask(async function save_as_asks_every_time() {
     "the question names the site, the file, its size and the folder",
   );
   Assert.equal(requestView(q), null, ":mcp request has no text to show");
-  // `a` is no answer to a save: it never makes or lengthens a grant.
+  // `a` is no answer to a save: it never makes a grant.
   AgentGate.answer(q.id, { kind: "grant", minutes: null });
   await TestUtils.waitForTick();
   Assert.equal(AgentGate.waiting.length, 1, "`a` is no answer to a save");
   AgentGate.answer(q.id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, `saved: ${JSON.stringify(r.error)}`);
-  Assert.deepEqual(
-    validateMessage(r, { command: "agent-screenshot" }).errors,
-    [],
-    "a valid agent-screenshot result",
-  );
-  Assert.ok(!("data" in (r.result ?? {})), "the agent gets no image");
-  Assert.ok(!("mimeType" in (r.result ?? {})), "nor its type");
-  const path = PathUtils.join(quarantine, "bug.png");
-  const png = await pngAt(path);
-  Assert.equal(
-    r.result?.saved,
-    `saved bug.png (${png.width} x ${png.height} pixels, ${formatBytes(w.size)}) to ${shown}`,
-    "one line with the name used",
-  );
-  Assert.deepEqual(png.magic, PNG_MAGIC, "the file is a PNG");
+  const png = await pngAt(PathUtils.join(quarantine, "bug.png"));
   Assert.deepEqual([png.width, png.height], [w.width, w.height], "of the size asked about");
   Assert.equal(png.bytes.length, w.size, "and the bytes asked about");
-  Assert.equal((await IOUtils.stat(path)).permissions & 0o777, 0o600, "mode 0600");
-  Assert.deepEqual(await filesIn(), ["bug.png"], "no part file is left");
-  const list = await Downloads.getList(Downloads.PUBLIC);
-  const listed = (await list.getAll()).find((d) => d.target.path === path);
-  Assert.ok(listed && AgentDownloads.isAgentDownload(listed), "listed with the agent mark");
-  // A second one is asked again, though the first was allowed, and a no writes nothing.
+  Assert.deepEqual(AgentGate.grants(), [], "no grant was made");
+  // A second one is asked again, and a no writes nothing.
   const again = c.request("agent-screenshot", { tab: idOf(tab), save_as: "bug.png" });
-  const q2 = await question();
-  Assert.equal(q2.tool, "vimma_save", "asked again");
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const q2 = (await waitUntil(
+    () => AgentGate.waiting.find((x) => x.tool === "vimma_save"),
+    "asked again",
+  )) as AskedQuestion;
   Assert.stringContains(lineText(q2), '"bug (1).png"', "under the next free name");
   AgentGate.answer(q2.id, { kind: "deny" });
   const r2 = await c.response(again);
@@ -256,11 +300,9 @@ addTidyTask(async function save_as_stays_in_the_agent_download_folder() {
   const mine = PathUtils.join(quarantine, "bug.png");
   await IOUtils.writeUTF8(mine, "the user's own file");
   // With a label: the element's image is what is saved.
-  const id = c.request("agent-screenshot", { tab: idOf(tab), label: by.Go, save_as: "bug.png" });
-  const q = await question();
-  Assert.stringContains(lineText(q), '"bug (1).png"', "the next free name is asked about");
-  AgentGate.answer(q.id, { kind: "once" });
-  const r = await c.response(id);
+  const r = await c.response(
+    c.request("agent-screenshot", { tab: idOf(tab), label: by.Go, save_as: "bug.png" }),
+  );
   Assert.ok(r.ok, `saved: ${JSON.stringify(r.error)}`);
   Assert.equal(r.result?.crop, true, "of the element");
   Assert.stringContains(String(r.result?.saved), "saved bug (1).png (");

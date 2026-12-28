@@ -759,6 +759,26 @@ fn flag(v: &Value, key: &str) -> Result<bool, String> {
     }
 }
 
+/// What `vimma_show` tells the model (mcp-drive D3): that the user sees the tab and how they get
+/// back, or under a grant (agent-one-question behaviour 8) that the tab is marked for the user,
+/// whose view changes only on their own y.
+fn show_text(tab: &str, result: &Value) -> Result<String, String> {
+    if result.get("handed") == Some(&Value::Bool(true)) {
+        return Ok(format!(
+            "Tab {tab} of Vimma's agent workspace: the user has been told; the tab is marked \
+             for them. Their view changes only when they go to it: go on with the task, or end \
+             it."
+        ));
+    }
+    if result.get("shown") != Some(&Value::Bool(true)) {
+        return Err("Vimma's result does not say shown".into());
+    }
+    Ok(format!(
+        "The user now sees tab {tab} of Vimma's agent workspace. They go back to their own \
+         workspace with ctrl+^."
+    ))
+}
+
 /// A tool's result from the agent command's: text for the model, and no `structuredContent`,
 /// which Claude Code shows the model in place of the text when both are there.
 fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
@@ -855,15 +875,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         ToolCall::ApiBatch { .. } => return api_batch_result(result),
         ToolCall::ApiPropose { .. } => ok(vec![text_item(&api_propose_text(result)?)]),
         ToolCall::ApiRecord(_) => ok(api_record_text(result)?),
-        ToolCall::Show { tab } => {
-            if result.get("shown") != Some(&Value::Bool(true)) {
-                return Err("Vimma's result does not say shown".into());
-            }
-            ok(vec![text_item(&format!(
-                "The user now sees tab {tab} of Vimma's agent workspace. They go back to their own \
-                 workspace with ctrl+^."
-            ))])
-        }
+        ToolCall::Show { tab } => ok(vec![text_item(&show_text(tab, result)?)]),
     };
     Ok(Value::Object(out))
 }
@@ -3054,8 +3066,25 @@ mod tests {
         let t = texts(&r).join("");
         assert!(t.contains("tab 13") && t.contains("ctrl+^"), "{t}");
         let r = tool_result(
-            &legacy_call(show),
+            &legacy_call(show.clone()),
             Ok(&parse(r#"{"shown":false}"#).unwrap()),
+        );
+        assert!(tool_error_text(&r).contains("protocol"));
+
+        // agent-one-question behaviour 8: under a grant the tab is marked for the user, whose
+        // view changes only when they go there; the agent is told so at once.
+        let r = tool_result(
+            &legacy_call(show.clone()),
+            Ok(&parse(r#"{"handed":true}"#).unwrap()),
+        );
+        assert_eq!(
+            texts(&r).join(""),
+            "Tab 13 of Vimma's agent workspace: the user has been told; the tab is marked for \
+             them. Their view changes only when they go to it: go on with the task, or end it."
+        );
+        let r = tool_result(
+            &legacy_call(show),
+            Ok(&parse(r#"{"handed":"true"}"#).unwrap()),
         );
         assert!(tool_error_text(&r).contains("protocol"));
     }

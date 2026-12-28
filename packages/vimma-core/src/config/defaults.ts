@@ -153,6 +153,7 @@ export type UserConfig = {
     open_per_minute?: number;
     load_per_minute?: number;
     max_tabs?: number;
+    ask?: string;
     api_per_minute?: number;
     api_propose?: string;
     save_max_chars?: number;
@@ -723,6 +724,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     load_per_minute: LOAD_RATE.max,
     // docs/specs/agent-one-question.md decision 16: the tabs one agent session may hold open.
     max_tabs: MAX_TABS.default,
+    // docs/specs/agent-one-question.md decision 9: one question when a task starts.
+    ask: "start",
     // docs/specs/agent-apis.md decision 17 and behaviour 22.
     api_per_minute: API_RATE.max,
     api_propose: "ask",
@@ -1386,6 +1389,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             m.max_tabs,
             "tabs one agent may hold open; an open past it is refused (1–30)",
           ),
+          set("ask", m.ask, '"start" asks once a task; "sends" also at each form and site'),
           set(
             "api_per_minute",
             m.api_per_minute,

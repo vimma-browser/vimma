@@ -320,6 +320,7 @@ AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent wo
 | `open_per_minute`         | `15`                        | new tabs an agent may open a minute (1–600)                                     |
 | `load_per_minute`         | `60`                        | pages an agent may load into its open tabs a minute (1–600)                     |
 | `max_tabs`                | `6`                         | tabs one agent may hold open; an open past it is refused (1–30)                 |
+| `ask`                     | `"start"`                   | "start" asks once a task; "sends" also at each form and site                    |
 | `api_per_minute`          | `120`                       | API reads (apis/) of one agent or service a minute (1–600)                      |
 | `api_propose`             | `"ask"`                     | "off" refuses an agent's proposal of an API for apis/                           |
 | `save_max_chars`          | `500000`                    | the most characters in a file the agent saves (1000–5000000)                    |
