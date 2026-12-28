@@ -2008,7 +2008,7 @@ const START_TOKENS = 3;
  * decision 1): what a grant then lets the agent do without asking, what it never does, and the
  * token services whose reads the grant covers, three at most. In the mode `sends` it says what
  * still asks. A download the agent's step started runs under the grant in both modes (delivery 6,
- * security.md M123).
+ * security.md M120).
  * @param grantMinutes  `[mcp] grant_minutes`: 0, a bare `a` lasts until the agent quits
  */
 export function startNote(start: StartWhat, grantMinutes: number): string {

@@ -836,7 +836,7 @@ add_task(async function test_an_agents_download_is_its_and_a_grant_covers_it() {
 
 // A grant covers the downloads the agent's own steps
 // started, not what the page it opened downloads later, once the step's window has passed
-// (security.md M123).
+// (security.md M120).
 add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
   await SpecialPowers.pushPrefEnv({ set: [[STEP_PREF, 300]] });
   const c = await agentClient();
@@ -915,7 +915,7 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
   await clean();
 });
 
-/** How long after a granted step a download in its tab is that step's (security.md M123). */
+/** How long after a granted step a download in its tab is that step's (security.md M120). */
 const STEP_PREF = "vimma.mcp.stepDownloadMs";
 
 const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
@@ -967,7 +967,7 @@ async function tidy(c: Client) {
   await clean();
 }
 
-// docs/specs/agent-one-question.md behaviour 10, decision 11 (security.md M11, M123): a download
+// docs/specs/agent-one-question.md behaviour 10, decision 11 (security.md M11, M120): a download
 // that starts in the tab of a granted click, soon after it, is that agent's: no question, the
 // quarantine and its checks as for an open, and the click's result says what became of it. Once
 // for a step: a second download after the same click is the page's.

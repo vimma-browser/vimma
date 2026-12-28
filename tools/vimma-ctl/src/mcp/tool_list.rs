@@ -1837,7 +1837,7 @@ mod tests {
         );
     }
 
-    // agent-one-question behaviour 10 (security.md M123): a file a step downloads is saved
+    // agent-one-question behaviour 10 (security.md M120): a file a step downloads is saved
     // under the grant, and the result says where it went or why it was refused.
     #[test]
     fn the_step_tools_say_where_a_download_went() {

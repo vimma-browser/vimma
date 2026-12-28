@@ -278,7 +278,7 @@ type PayFound = NonNullable<Awaited<ReturnType<typeof AgentAct.payment>>>;
 /**
  * A step's action, as AgentShot.acting runs it; a step that `counts` makes the first download in
  * its tab soon after it the connection's under its grant (docs/specs/agent-one-question.md
- * behaviour 10; security.md M123).
+ * behaviour 10; security.md M120).
  */
 function actingStep<T>(
   conn: ConnId,
@@ -1155,7 +1155,7 @@ const COMMANDS = {
         unlisten();
       }
     };
-    /** The open as a step in its tab (security.md M123), set as its load starts. */
+    /** The open as a step in its tab (security.md M120), set as its load starts. */
     let step: object | null = null;
     /** openedIn, and the load watch ended however it ends. */
     const opened = async (
@@ -1335,7 +1335,7 @@ const COMMANDS = {
       if (!loads.take(conn, Date.now())) return false;
       AgentDownloads.openedBy(tab.linkedBrowser, conn, url);
       // A load the keys made (a follow, gu, gU, H, L) is the call's step for its download; a
-      // scroll or a find is not, so that a page cannot answer one with a file (security.md M123).
+      // scroll or a find is not, so that a page cannot answer one with a file (security.md M120).
       AgentDownloads.stepDone(tab.linkedBrowser, AgentDownloads.stepped(tab.linkedBrowser, conn));
       return true;
     };

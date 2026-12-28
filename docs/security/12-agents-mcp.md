@@ -241,7 +241,7 @@ them under one question (M85), a show without a grant (under one it marks the ta
 and changes no view, M19), a plan's task and sites (M109), a
 dangerous download and a page's own download still ask under any grant (M11, M13, M28, M109);
 a download that starts in the tab of the agent's granted step within 10 s of it is the agent's
-and runs under the grant, and the step's result says what became of it (M123).
+and runs under the grant, and the step's result says what became of it (M120).
 A file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75), a screenshot it
 saves with `save_as` (M106) and a recording's start (M94) run under the grant, and ask without
 one; a file ClamAV could not fully scan, or scanned with outdated definitions, is kept with a
@@ -337,7 +337,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   grant covers more of what M28, M70, M95, M97 and M109 ask, as M117 says, and the session's
   first question carries Vimma's second line (M117). In either mode a grant covers a save and a
   recording's start (M75, M94, M106), as M122 says, and a download after the agent's step, as
-  M123 says. A
+  M120 says. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -726,7 +726,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   **never** the URL). It is the `vimma_download` of an agent connection only when it is the very
   load that connection's `agent-open` started (its URL before redirects, within a minute, once, and
   never after the tab showed a page), or when it starts in the tab of that connection's granted
-  step within 10 s of it, once a step (M123); anything else, a page's own download under a grant
+  step within 10 s of it, once a step (M120); anything else, a page's own download under a grant
   included, asks as "a page in the agent workspace" (no grant, `x` a plain no). Only `https:` is downloaded,
   nothing over `[mcp] download_max_mb` (refused when the size is known, stopped and deleted once it
   grows past it), and a refused download leaves no file. The user's own Save Page, Save Link As and
@@ -5048,7 +5048,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_clamav_clean_infected_error_and_missing`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_clamav_stale_definitions_and_clamd`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.ts)
-- M123. A download that starts in a tab of the agent workspace within 10 s of a granted step of
+- M120. A download that starts in a tab of the agent workspace within 10 s of a granted step of
   an agent connection in that tab (`agent-open`, `agent-activate`, `agent-press`, `agent-keys`
   when it loads a page (a follow, `gu`, `gU`, `H`, `L`; a scroll or a find is no step), and
   `agent-fill` when it submits: [agent-one-question](../specs/agent-one-question.md)

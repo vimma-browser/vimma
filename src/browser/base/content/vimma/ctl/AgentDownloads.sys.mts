@@ -20,7 +20,7 @@
 //   to open an agent download, ever.
 // A download is the agent's when it is the load an agent connection's open started, or when it
 // starts in the tab of that connection's granted step soon after the step (security.md M11,
-// M123); otherwise it asks as "a page in the agent workspace", with no grant. What became of an
+// M120); otherwise it asks as "a page in the agent workspace", with no grant. What became of an
 // agent's download is said in its step's result, or in the connection's next one.
 
 import {
@@ -104,7 +104,7 @@ const CLAMD_CONF = "/etc/clamav/clamd.conf";
 const OPENER_MS = 60_000;
 /** Test-only: how long after a granted step a download in its tab is the step's, in ms. */
 const STEP_PREF = "vimma.mcp.stepDownloadMs";
-/** The longest a step's result waits for its download's outcome (security.md M123). */
+/** The longest a step's result waits for its download's outcome (security.md M120). */
 const REPORT_WAIT_MS = 5_000;
 /** The outcomes kept for a connection that has not called since. */
 const REPORTS_MAX = 20;
@@ -131,7 +131,7 @@ const tracked: WeakMap<FirefoxDownload, Tracked> = new WeakMap();
  */
 const openers: WeakMap<Element, { conn: string | number; url: string; at: number }> = new WeakMap();
 /**
- * The last granted step of an agent connection in a tab (security.md M123): the first download
+ * The last granted step of an agent connection in a tab (security.md M120): the first download
  * that starts there within STEP_DOWNLOAD_MS is that connection's.
  */
 const steps: WeakMap<Element, { conn: ConnId; at: number; used: boolean }> = new WeakMap();
@@ -335,7 +335,7 @@ function connOf(download: FirefoxDownload) {
     openers.delete(browser);
     const urls = [download.source.url, download.source.originalUrl];
     if (Date.now() - opened.at > OPENER_MS || !urls.includes(opened.url)) return null;
-    // The open is also the tab's step: its one download is this one (M123).
+    // The open is also the tab's step: its one download is this one (M120).
     const step = steps.get(browser);
     if (step?.conn === opened.conn) step.used = true;
     return AgentGate.isConnected(opened.conn) ? opened.conn : null;
@@ -346,7 +346,7 @@ function connOf(download: FirefoxDownload) {
 
 /**
  * The agent connection whose granted step in the download's tab came at most STEP_DOWNLOAD_MS
- * before it (security.md M123), if still connected: one download a step.
+ * before it (security.md M120), if still connected: one download a step.
  */
 function stepOf(download: FirefoxDownload) {
   try {
@@ -478,7 +478,7 @@ async function discard(download: FirefoxDownload) {
 async function admit(download: FirefoxDownload): Promise<boolean> {
   neutralise(download);
   const name = nameOf(download);
-  // Whose it is, first: a refusal below is said in that agent's result too (M123).
+  // Whose it is, first: a refusal below is said in that agent's result too (M120).
   const conn = connOf(download) ?? stepOf(download);
   if (conn !== null) newReport(conn, download, name);
   const refuse = (why: Refusal) => {
@@ -1494,7 +1494,7 @@ export const AgentDownloads = {
   },
 
   /**
-   * An agent connection's step acts in this tab now (security.md M123): under its grant, the
+   * An agent connection's step acts in this tab now (security.md M120): under its grant, the
    * first download that starts there within STEP_DOWNLOAD_MS is that connection's. Returns the
    * step for `stepDone`, or null without a grant.
    */
@@ -1515,7 +1515,7 @@ export const AgentDownloads = {
   },
 
   /**
-   * What became of `conn`'s downloads since its last result (security.md M123), once none that
+   * What became of `conn`'s downloads since its last result (security.md M120), once none that
    * started since `since` (the step's own) is still asked or downloading, or after `waitMs`:
    * each name, and its outcome in Vimma's words. A download not done by then is said as such
    * now, and again once it is; an earlier download still running does not hold the step.

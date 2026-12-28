@@ -533,7 +533,7 @@ user's own action, not an agent's.
     6: only the first download after a step is the step's, so that a page cannot turn one click
     into many files unasked; the 10 s count from the step's end; and a step's result waits up to
     5 s for the outcome, while a download not done by then is named again in a later result of
-    the same agent once it is. Security.md M123.)
+    the same agent once it is. Security.md M120.)
 
 12. **Saves and scan results are notices.** A file the agent saves, and a file ClamAV could not
     fully scan or scanned with old definitions, are kept without a question and the notice says

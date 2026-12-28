@@ -136,7 +136,7 @@ fn with_api_hint(result: &Value, out: Value) -> Result<Value, String> {
     Ok(Value::Object(map))
 }
 
-/// The longest file name, and outcome, a result may name (security.md M123).
+/// The longest file name, and outcome, a result may name (security.md M120).
 const DOWNLOAD_NAME_MAX: usize = 120;
 const DOWNLOAD_OUTCOME_MAX: usize = 300;
 
@@ -160,7 +160,7 @@ fn plain_line(v: Option<&Value>, max: usize) -> Option<&str> {
     }
 }
 
-/// agent-one-question behaviour 10 (security.md M123): the files the agent's steps downloaded,
+/// agent-one-question behaviour 10 (security.md M120): the files the agent's steps downloaded,
 /// under the result's first text, each name JSON-quoted as the site's, with what became of it in
 /// Vimma's words. A list of another shape is a protocol error, never echoed.
 fn with_downloads(result: &Value, out: Value) -> Result<Value, String> {
@@ -6306,7 +6306,7 @@ mod tests {
         }
     }
 
-    // agent-one-question behaviour 10 (security.md M123): a file the agent's step downloaded is
+    // agent-one-question behaviour 10 (security.md M120): a file the agent's step downloaded is
     // named under the result, the name JSON-quoted as the site's, with what became of it; a
     // list that is not Vimma's shape is a protocol error, never echoed.
     #[test]
