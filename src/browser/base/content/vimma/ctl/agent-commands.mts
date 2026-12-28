@@ -965,6 +965,8 @@ async function withDownloads<T>(
   began: number,
   result: T,
 ): Promise<T> {
+  // A ping's or a hello's reply reaches no model (vimma-ctl drops it): it tells nothing.
+  if (command === "agent-ping" || command === "agent-hello") return result;
   const wait = STEP_COMMANDS.includes(command) ? STEP_DOWNLOAD_WAIT_MS : 0;
   const downloads = await AgentDownloads.told(conn, wait, began);
   if (!downloads.length || !result || typeof result !== "object" || Array.isArray(result)) {

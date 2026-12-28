@@ -966,7 +966,7 @@ export function downloadOutcome(fate: DownloadFate): string {
     case "asked":
       return "waiting for the user's answer in Vimma; a later result says what became of it";
     case "downloading":
-      return "still downloading; a later result says what became of it";
+      return "still downloading or being scanned; a later result says what became of it";
     case "saved":
       return downloadSavedNotice({ name: "", dir: fate.dir, scan: fate.scan }).replace(
         /^saved "" /,
@@ -990,6 +990,7 @@ export function downloadOutcome(fate: DownloadFate): string {
     case "infected":
       return `deleted: ClamAV found ${oneLine(why.signature, 60)}`;
     default:
-      return `deleted: ${oneLine(why.text, 80)}, not allowed`;
+      // Vimma's words only: a danger's text may name an entry of the file, which the site chose.
+      return "deleted: Vimma found it dangerous, and it was not allowed";
   }
 }

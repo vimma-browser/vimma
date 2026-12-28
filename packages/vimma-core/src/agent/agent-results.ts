@@ -443,9 +443,10 @@ export function toolResult(
     // Each tool's result is checked as an object (a field or a flag of it read through `?.`)
     // before anything else of it is read, so one that is not refuses as Broken.
     if (name === "vimma_api_call") {
-      return Array.isArray(args.calls)
+      const api = Array.isArray(args.calls)
         ? apiBatchResult(result as AgentResult)
         : apiCallResult(result as AgentResult);
+      return { ...api, content: withDownloads(result as AgentResult, api.content) };
     }
     const content = withDownloads(
       result as AgentResult,

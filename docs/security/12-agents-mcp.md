@@ -5049,12 +5049,13 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_clamav_stale_definitions_and_clamd`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.ts)
 - M123. A download that starts in a tab of the agent workspace within 10 s of a granted step of
-  an agent connection in that tab (`agent-open`, `agent-activate`, `agent-press`, `agent-keys`,
-  and `agent-fill` when it submits: [agent-one-question](../specs/agent-one-question.md)
+  an agent connection in that tab (`agent-open`, `agent-activate`, `agent-press`, `agent-keys`
+  when it loads a page (a follow, `gu`, `gU`, `H`, `L`; a scroll or a find is no step), and
+  `agent-fill` when it submits: [agent-one-question](../specs/agent-one-question.md)
   behaviour 10, decision 11, delivery 6) **must** be that connection's `vimma_download`, and so
   run under its grant, in either mode of `[mcp] ask`; the time counts from the step's end. Only
   the first download after a step is the step's: a second one, and one that starts in another
-  tab, later, or after a step that ran without a grant, **must** ask as "a page in the agent
+  tab, later, after a step that ran without a grant, or once that grant has ended, **must** ask as "a page in the agent
   workspace" (M11). The step is recorded by Vimma, from its own command handlers and the tab the
   step acted in, never from what the agent or the page says; the tab is the download's top
   browsing context's. Every check of M11 to M13 still applies, unchanged: https only, the size
@@ -5067,7 +5068,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   name is the site's: it **must** reach the agent as a JSON string of one line without control
   or bidirectional characters, cut at 60 characters, under a line that marks it as untrusted web
   content, and vimma-ctl and the built-in agent refuse a result whose name or outcome is not one
-  such line as a protocol error, never echoing it. A connection keeps at most 20 such outcomes
+  such line as a protocol error, never echoing it. The outcome is in Vimma's words alone: a
+  dangerous file's refusal does not repeat what the file holds, such as a zip entry's name. A
+  ping's or a hello's reply, which reaches no model, tells nothing. A connection keeps at most 20 such outcomes
   until it next calls, and none once it closes. A page's own download (M11) is told to no
   agent. Why this is safe: pressing a download button is how most files are fetched, the file
   gets the same quarantine and checks as one the agent opened by address, and a grant already

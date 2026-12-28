@@ -1334,9 +1334,12 @@ const COMMANDS = {
     const countLoad = (url: string) => {
       if (!loads.take(conn, Date.now())) return false;
       AgentDownloads.openedBy(tab.linkedBrowser, conn, url);
+      // A load the keys made (a follow, gu, gU, H, L) is the call's step for its download; a
+      // scroll or a find is not, so that a page cannot answer one with a file (security.md M123).
+      AgentDownloads.stepDone(tab.linkedBrowser, AgentDownloads.stepped(tab.linkedBrowser, conn));
       return true;
     };
-    const result = await actingStep(conn, tab.linkedBrowser, true, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, false, () =>
       AgentDrive.run(tab, steps, {
         conn,
         // D18: a follow to another site is a vimma_open of its URL, asked unless the connection's

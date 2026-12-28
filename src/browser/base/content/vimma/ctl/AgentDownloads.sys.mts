@@ -353,10 +353,17 @@ function stepOf(download: FirefoxDownload) {
     const bc = BrowsingContext.get(download.source.browsingContextId ?? 0);
     const browser = bc?.top?.embedderElement;
     const step = browser ? steps.get(browser) : undefined;
-    const window = services.prefs.getIntPref(STEP_PREF, STEP_DOWNLOAD_MS);
+    // A test may shorten the window, never widen it.
+    const window = Math.min(
+      services.prefs.getIntPref(STEP_PREF, STEP_DOWNLOAD_MS),
+      STEP_DOWNLOAD_MS,
+    );
     if (!step || !stepDownload(step, Date.now(), window)) return null;
     step.used = true;
-    return AgentGate.isConnected(step.conn) ? step.conn : null;
+    // A grant that ended since the step covers nothing: the download is the page's again.
+    const conn = step.conn;
+    if (!AgentGate.grants().some((g) => g.conn === conn)) return null;
+    return AgentGate.isConnected(conn) ? conn : null;
   } catch {
     return null;
   }
