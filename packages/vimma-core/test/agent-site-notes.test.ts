@@ -1,6 +1,6 @@
 // docs/specs/agent-site-notes.md: the notes Vimma keeps about a site from its own record of agent
 // steps there, built from fixed kinds and checked values only (behaviours 1 to 8, 12 and 13;
-// security.md M117 to M121).
+// security.md M123 to M127).
 import { describe, test, expect } from "vitest";
 import * as fc from "fast-check";
 import {

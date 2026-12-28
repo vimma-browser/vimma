@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Site notes in the browser (docs/specs/agent-site-notes.md; security.md M117 to M121): the
+// Site notes in the browser (docs/specs/agent-site-notes.md; security.md M123 to M127): the
 // store in <profile>/vimma-site-notes.json, what Vimma saw an agent step do (a listed page's
 // search forms, an open's end, a refusal), the notes a connection is given once a site, and their
 // removal by the user, `:mcp forget` and clearing history. The note itself is core's

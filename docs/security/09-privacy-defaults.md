@@ -227,7 +227,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`parseLoginFieldReply`](../../packages/vimma-core/test/logins.test.ts),
   [`reads saved logins only for its own keys, never a site's`](../../tools/security/test/chrome-source.test.ts).
 - P15. Agent site notes ([agent-site-notes](../specs/agent-site-notes.md) behaviours 9 to 11;
-  12-agents-mcp.md M117 to M121) **must** stay in `<profile>/vimma-site-notes.json`, mode 0600,
+  12-agents-mcp.md M123 to M127) **must** stay in `<profile>/vimma-site-notes.json`, mode 0600,
   never synced and never sent anywhere but to an agent with a result about a page of the note's
   own site. The file names sites, the kinds of line and times, and a site's search address with
   its parameter's name, never a page's words, a search's words or a task. `:mcp notes` lists and

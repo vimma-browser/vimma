@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Site notes (docs/specs/agent-site-notes.md; security.md M117 to M121): a few lines a site that
+// Site notes (docs/specs/agent-site-notes.md; security.md M123 to M127): a few lines a site that
 // Vimma writes from its own record of agent steps there, and gives an agent with its first
 // result on that site. A line is a kind from a fixed list and typed values; its sentence is
 // Vimma's, made when the note is given, so the stored file holds nothing that reads as an

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-site-notes.md, deliveries 1 to 3 (security.md M117 to M121): Vimma
+// Spec: docs/specs/agent-site-notes.md, deliveries 1 to 3 (security.md M123 to M127): Vimma
 // writes a site's notes from its own record of agent steps there (a search address the agent's
 // load and the site's own GET form agree on, a password refused, a payment handed over), keeps
 // them in the profile, gives them with a connection's first result on the site, and the user

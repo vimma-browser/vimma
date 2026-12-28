@@ -2495,7 +2495,7 @@ function checkAgentResult(result: Obj, command: string | undefined, errors: stri
   }
   if ("notes" in result) {
     // docs/specs/agent-site-notes.md behaviour 12: the fixed kinds, and a search line's checked
-    // pattern, which is all of the site's that a note holds (security.md M117).
+    // pattern, which is all of the site's that a note holds (security.md M123).
     if (!showsPage) {
       errors.push("result.notes is only for a result that shows a page");
     } else {

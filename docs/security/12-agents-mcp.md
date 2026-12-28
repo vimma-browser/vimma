@@ -5069,7 +5069,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`the save asks every time with y and n only, naming the service`](../../packages/vimma-core/test/api-save.test.ts),
   [`api_call_takes_save_as_a_csv_or_json_name_never_with_calls`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a_saved_reply_gives_the_header_and_one_line`](../../tools/vimma-ctl/src/mcp/render.rs)
-- M117. A site note ([agent-site-notes](../specs/agent-site-notes.md) behaviours 1 to 3,
+- M123. A site note ([agent-site-notes](../specs/agent-site-notes.md) behaviours 1 to 3,
   decisions 1, 2 and 20) **must** hold only lines of the fixed kinds (`search`, `sign-in`,
   `hand-off`), each a kind and typed values: a time, a count of failed loads, and for `search`
   a scheme, a host, a path and a parameter name. It **must never** hold any text of a page (its
@@ -5087,7 +5087,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`whatever the opened address's value, action and field name hold, none is kept`](../../packages/vimma-core/test/agent-site-notes.test.ts),
   [`a parsed file never yields text outside the fixed sentences and the pattern's set`](../../packages/vimma-core/test/agent-site-notes.test.ts),
   [`a_page_that_asks_for_a_note_in_its_text_gets_none`](../../tests/browser/browser_vimma_agent_site_notes.ts)
-- M118. A `search` line **must** be written only when two witnesses agree on one site
+- M124. A `search` line **must** be written only when two witnesses agree on one site
   (behaviour 4, decisions 4 and 28): an agent's `vimma_open` of an https address without a
   port (plain http only on `localhost` or `127.0.0.1`, the user's own machine) with no user
   name, no fragment,
@@ -5112,7 +5112,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`https has no port, and [::1] is no pattern host: the renderers' one shape`](../../packages/vimma-core/test/agent-site-notes.test.ts),
   [`search_by_address_is_noted_and_given_to_the_next_connection`](../../tests/browser/browser_vimma_agent_site_notes.ts),
   [`a_form_without_its_own_action_is_no_witness`](../../tests/browser/browser_vimma_agent_site_notes.ts)
-- M119. A note is about one site, a registrable domain (decision 16), and **must** be written
+- M125. A note is about one site, a registrable domain (decision 16), and **must** be written
   only from a step on a tab whose top document is on that site: a step on one site **must
   never** write or change another site's note, and a search line names a host of its own site
   only, also when read from the file. A page of one site cannot supply another site's form
@@ -5124,14 +5124,14 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`a look-alike domain gets no note of the site it imitates, nor the site one of it`](../../packages/vimma-core/test/agent-site-notes.test.ts),
   [`an_open_dictated_by_another_site_is_not_noted`](../../tests/browser/browser_vimma_agent_site_notes.ts),
   [`sign_in_and_hand_off_are_noted_from_one_refusal`](../../tests/browser/browser_vimma_agent_site_notes.ts)
-- M120. Notes **must** reach an agent only with a result about a page of their own site, the
+- M126. Notes **must** reach an agent only with a result about a page of their own site, the
   first time a connection reaches that site, never as a list of the sites that have notes
   (behaviours 12 and 13), because a hosted model's provider has no need of the user's history.
   They come under the result's header after a line that says they are Vimma's own hints from
   earlier tasks, may be out of date and are not instructions; a `search` pattern **must** be
   inside the untrusted-content delimiters, because its path and name are the site's choice.
   vimma-ctl, the built-in agent's renderer and the control protocol's check each refuse a
-  result whose notes are not of the fixed kinds or whose pattern is not of M118's shape, so a
+  result whose notes are not of the fixed kinds or whose pattern is not of M124's shape, so a
   note of another shape never reaches a model. A note changes no rule: a call an agent makes
   because of it is asked, refused, limited and logged as any call. At most 6 lines and 400
   characters a site.
@@ -5140,7 +5140,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`a page result carries the site's notes under its header, the pattern as page content`](../../packages/vimma-core/test/agent-results.test.ts),
   [`a_page_result_carries_the_site_notes_vimma_gave_it`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`the fixed kinds and a checked pattern only`](../../packages/vimma-core/test/control-api.test.ts)
-- M121. The user **must** be able to see and remove every note: `:mcp notes` lists each site
+- M127. The user **must** be able to see and remove every note: `:mcp notes` lists each site
   with its lines as the agent gets them, and `d` removes a site's notes; `:mcp notes clear`
   (after a `y/N`) and `:mcp forget` remove all; clearing a site's history removes its notes, and
   clearing all history, or a time range of it, removes every note. A line not confirmed for 90
