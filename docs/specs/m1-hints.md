@@ -533,7 +533,14 @@ handlers and never a part: no part of the board could be clicked by a label.
    run of its own.
 5. **A cap of 120,** because it is more than a full-size keyboard's keys and leaves room in the
    list's 200 for the page's other controls; the place in each caption keeps every part reachable
-   by a query.
+   by a query. The content process matches a query against what it describes, without labels,
+   so past the cap a part is found by its caption's words, never by its label; a query's words
+   are matched anywhere in the caption, so a place's number may also match a size, and the agent
+   tells them apart by the captions it is given.
+6. **Every SVG shape on screen is walked,** because a shape is a target only through its own or
+   an ancestor's listener, which the walk cannot know beforehand. Each shape costs a box read
+   and, once it is a candidate, the occlusion check, within the walk's cap of 10,000 boxes read,
+   so a page full of icons or charts costs more for each `f` but never more than that cap.
 
 ### Tests
 
