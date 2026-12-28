@@ -2612,6 +2612,12 @@ fn sentence(message: &str) -> String {
 /// The start of every refusal that is not a denial (agent-browser-parity behaviour 2): the
 /// cause follows, then a colon and the next step.
 pub const COULD_NOT: &str = "Vimma could not do it: ";
+/// The message of a covered write Vimma held as `busy` while a payment question waits
+/// (recorded-apis decision 50): no rate, so it is worded as the question it waits for. The same
+/// words as the built-in agent's (agent-results.ts, `PAY_WAITING`), which a test keeps equal.
+const PAY_WAITING: &str = "a payment question waits for the user's answer; this write was not \
+                           sent, and the standing allowance still covers it once the question is \
+                           answered";
 
 /// The verbs a next step starts with (agent-browser-parity behaviour 2): what the agent does
 /// after a refusal, named by a tool or an argument, or by what to ask the user. vimma-core's
@@ -2684,6 +2690,14 @@ fn failure_text_of(failure: &Failure, tool: Option<&str>) -> String {
                 .to_string(),
             other => format!("Vimma denied this request ({other})."),
         },
+        Failure::RateLimited {
+            message,
+            retry_after,
+        } if message == PAY_WAITING => format!(
+            "The user is answering a payment question in Vimma, so this write was not sent (the \
+             standing allowance still covers it): call it again in {} s.",
+            retry_after.as_millis().div_ceil(1000)
+        ),
         Failure::RateLimited {
             message,
             retry_after,
@@ -4621,6 +4635,39 @@ mod tests {
         );
         let r = tool_result(&legacy_call(ToolCall::Tabs), Err(&failure));
         assert_eq!(tool_error_text(&r), text);
+    }
+
+    // recorded-apis decision 50: a covered write held while a payment question waits is no rate,
+    // and a question is waiting: the text says so, and when to call the write again.
+    #[test]
+    fn a_write_a_payment_question_held_says_the_user_is_answering_it() {
+        let failure = Failure::RateLimited {
+            message: PAY_WAITING.into(),
+            retry_after: Duration::from_millis(5000),
+        };
+        let text = failure_text(&failure);
+        assert_eq!(
+            text,
+            "The user is answering a payment question in Vimma, so this write was not sent (the \
+             standing allowance still covers it): call it again in 5 s."
+        );
+        let r = tool_result(&legacy_call(ToolCall::Tabs), Err(&failure));
+        assert_eq!(tool_error_text(&r), text);
+    }
+
+    // The held write's message is Vimma's, which the built-in agent's results share
+    // (agent-results.ts, `PAY_WAITING`), so that both know the hold by its words.
+    #[test]
+    fn the_pay_hold_message_is_the_built_in_agents() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/vimma-core/src/agent/agent-results.ts");
+        let source = std::fs::read_to_string(path).unwrap();
+        let start = source
+            .find("export const PAY_WAITING =")
+            .expect("PAY_WAITING");
+        let decl = &source[start..start + source[start..].find(";\n").unwrap()];
+        let words: String = decl.split('"').skip(1).step_by(2).collect();
+        assert_eq!(words, PAY_WAITING);
     }
 
     // agent-speed S4 (security.md M31): a compact list ends with the labels it left out as in
