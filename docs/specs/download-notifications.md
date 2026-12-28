@@ -1,6 +1,6 @@
 # Spec: download-notifications
 
-Status: draft · Area: `packages/vimma-core/src/ui/downloads.ts`, `ui/statusbar.ts`,
+Status: accepted · Area: `packages/vimma-core/src/ui/downloads.ts`, `ui/statusbar.ts`,
 `config/defaults.ts`, `config/config.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/host/download-ops.mts`, `host/VimmaHost.sys.mts`,
 `ui/statusbar.mts`; `docs/security/21-downloads-picker.md`; generated `docs/config.md`,
@@ -39,50 +39,47 @@ Nothing here opens a file by itself, and agents get no new access.
 
 ## Behaviour
 
-Behaviours 1 to 12 describe the recommended answers to the open questions; each names its
-question, and changes with the answer.
-
 1. As a Vimma user, when a download ends in a normal window, the window in use shows a notice:
    `downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow`,
    `download failed: report.pdf · ctrl+b d` or `download blocked: report.pdf · ctrl+b d`. The
    first is an ordinary notice, the other two are error notices (at least 6 seconds). `:messages`
-   keeps them. The keys named are the user's own bindings. (Questions 1 and 2.)
+   keeps them. The keys named are the user's own bindings. (Decisions 8 and 9.)
 2. As a Vimma user, `:downloadopen` opens the last download that finished in this window's kind
    (normal or private) since Vimma started, as `o` does in the picker, and `:downloadshow` shows
    it in its folder, as `s` does. With none, or with the file gone, the notice says why
    (`no finished download`, `the file is missing`). Both are actions (`download_open_last`,
    `download_show_last`) that can be bound in `config.toml`; neither has a default key.
-   (Question 2.)
+   (Decision 9.)
 3. As a Vimma user, a download I canceled raises no notice, and neither does one that ended
    before Vimma started.
 4. As a Vimma user, several downloads that end in the same second share one notice
    (`downloaded 3 files · ctrl+b d`), and a notice for a failed or blocked download is not
-   replaced by a later `downloaded` one while it shows. (Question 6.)
+   replaced by a later `downloaded` one while it shows. (Decision 13.)
 5. As a Vimma user with no Vimma window in use (another application has the focus, or Vimma is
    minimised or on another workspace), a desktop notification titled `Vimma` says
    `Download finished` when the last running download ends, or `2 downloads finished`,
    `1 download failed` or `1 download blocked`. A failed or blocked download notifies at once,
-   without waiting for the others. A later notification replaces the earlier one. (Questions 3
-   and 6.)
+   without waiting for the others. A later notification replaces the earlier one. (Decisions 10
+   and 13.)
 6. As a Vimma user, the desktop notification carries no file name, site or path unless
    `[downloads] notify = "names"`, which makes it `Download finished: report.pdf`. A private
-   window's download is never named in it. (Questions 4 and 8.)
+   window's download is never named in it. (Decisions 11 and 15.)
 7. As a Vimma user, clicking the desktop notification brings Vimma's window to the front and
    opens the downloads picker there. It never opens the file. On a notification server without
-   actions the notification is shown without a click action. (Question 5.)
+   actions the notification is shown without a click action. (Decision 12.)
 8. As a Vimma user, `[downloads] notify = "off"` turns the desktop notification off, and
    `[downloads] notice = false` turns the in-window notice off. The status bar's segment and the
-   screen reader's announcement stay. (Questions 1 and 3.)
+   screen reader's announcement stay. (Decisions 8 and 10.)
 9. As a Vimma user, a download of the agent workspace raises none of these: its own notice
    (`saved "hello.sig" to ~/Downloads/vimma-agent, scanned (ClamAV)`) and the agent's reply
-   already report it, and `:downloadopen` never opens one. (Question 7.)
+   already report it, and `:downloadopen` never opens one. (Decision 14.)
 10. As a Vimma user, while one download runs the status bar shows `↓ 42% · 3:10 left`, and
     `↓ report.iso 42% · 3:10 left` when the bar has room; for several, `↓ 3 · 42% · 3:10 left`
     with the time the last one needs. The segment falls back to `↓ 42%` before it takes room from
-    the title. (Question 9.)
+    the title. (Decision 16.)
 11. As a Vimma user on macOS, behaviours 1 to 10 are the same; the desktop notification goes to
     Notification Centre, and the Dock icon shows Firefox's own progress bar, as today.
-    (Question 10.)
+    (Decision 17.)
 12. As a screen-reader user, the notice is announced once in place of today's status bar
     announcement, so a download's end is not read twice.
 13. As a Vimma user, the notice follows the window's theme (Omarchy or stock), and nothing added
@@ -222,21 +219,103 @@ left. The text of each is built in core, so that it is unit tested without a bro
    `AGENT_KEY_ACTIONS`, and both refuse an agent download with the picker's own words, because
    the last download in a normal window can be the agent's, and Vimma never opens one
    (docs/security/12-agents-mcp.md, M12). No MCP tool reads the notice or the notification.
+8. **A notice in the window when a download ends.** The window shows a notice with the file's
+   name and the commands that act on it, by the notices' usual times (an error notice for a
+   failed or blocked download), kept in `:messages`, and `[downloads] notice = false` turns it
+   off, because the notice is where Vimma already says what just happened, it never takes keys,
+   and `↓ failed` and `↓ blocked` already stay on the bar until the picker is opened, so nothing
+   is lost when the notice goes. Rejected: the status bar only, because a reader looking at the
+   page misses a dim `↓ done`. Rejected: a notice that stays until the next key, because it
+   would cover the foot of the page for as long as the user only reads.
+9. **Two commands without default keys.** `:downloadopen` and `:downloadshow`, the actions
+   `download_open_last` and `download_show_last`, act on the last finished download of this
+   window's kind, and the notice names them, because the file's row is not first in the picker
+   while another download runs, a command costs no default key, and a user who wants a key
+   binds one in `config.toml`. A default key can follow in a keymap change of its own once the
+   commands have been used. Rejected: the picker only, because it takes three keys and a search
+   for the row. Rejected: default keys now, because a key is harder to take back than to add.
+10. **A desktop notification, on by default, only while no Vimma window is in use.**
+    `[downloads] notify = "off"` turns it off. It is on because this is the case the status bar
+    cannot cover, the agent notifications already set the precedent of on by default with one
+    key to turn them off, and a notification raised only while Vimma is not in use cannot
+    interrupt work in Vimma. Rejected: none, and off by default, because the user who leaves a
+    long download is the one who would not know the setting exists. Rejected: only for a
+    download that ran longer than 30 seconds, because it adds a threshold to explain for little
+    gain: a short download rarely ends after the user has left.
+11. **The desktop notification names no file by default.** `[downloads] notify` takes `"plain"`
+    (the default: `Download finished`), `"names"` (`Download finished: report.pdf`) or `"off"`,
+    because a notification can show on a lock screen, a shared screen and in the notification
+    history, the agent notifications leave titles and sites out for that reason, and Vimma's
+    defaults lean to privacy; a user on a private desk sets `"names"` once. The site and the
+    path are never shown, whatever the value. Rejected: always naming the file, and `"names"` as
+    the default, because the name would then reach a lock screen without the user having chosen
+    it. Rejected: never naming it, because on a private desk the name is the useful part.
+12. **A click focuses Vimma and opens the downloads picker.** It never opens the file, because
+    the click is the user's own act, so the picker opening does not swallow typing, and the
+    picker is where the open keys and Firefox's executable prompt are. Where the notification
+    server has no actions, the notification is shown without the click. Rejected: no click
+    action, as the agent notifications, because the user who clicks wants to get to the file.
+    Rejected: opening the file or its folder, because a habitual click would open a file a page
+    chose.
+13. **Several downloads: joined notices, one replaced desktop notification.** In the window each
+    end has its notice, joined into one when they end in the same second; on the desktop one
+    notification is replaced, raised when the last running download ends
+    (`3 downloads finished`) and at once for a failed or blocked one, because in the window each
+    file's end is news while the user is there, and outside it the moment worth coming back for
+    is when everything is done or something needs a decision; one replaced notification also
+    keeps the notification history short. Rejected: a notification for each download, because
+    ten files would be ten bubbles. Rejected: the notice also waiting for the last download,
+    because a user at the window would hear of a finished file late.
+14. **Agent workspace downloads stay quiet here.** They raise no download notice and no desktop
+    notification and are never a target of `:downloadopen` or `:downloadshow`; they keep their
+    own notice (`saved "…" to …, scanned (ClamAV)`), the `◇ agent` row in the picker and their
+    place in the status bar's count. This is because the agent workspace already reports each
+    file to the user and to the agent, a second notice would replace the first within the same
+    second, and a desktop notification for a file the user did not ask for by hand is noise. The
+    count stays, since a running agent download still uses the connection. Rejected: the same
+    notice and notification marked `◇ agent`, for those reasons. Rejected: also leaving them out
+    of the count, because the bar would then show nothing while the connection is in use.
+15. **A private window's download notifies without a name.** Its desktop notification carries no
+    name whatever `notify` says, and its in-window notice, with the name, shows in the private
+    window only, because the end of a long private download is as worth knowing, the plain text
+    reveals nothing but that a download ended, and the name stays inside the private session, as
+    in the picker. Rejected: no notification for a private download, because the user would
+    have to switch back to look. Rejected: as a normal window, because `"names"` would then put
+    a private file's name in the notification history.
+16. **The status bar shows the time left.** The segment gains the time left, and for a single
+    download its name when the bar has room (`↓ report.iso 42% · 3:10 left`); several show the
+    count, the percentage and the longest time left. This is because the status bar is already
+    the persistent line, the summary already holds the time left, and no threshold is needed
+    when the text simply appears with the first estimate. Rejected: a second, persistent
+    progress line above the status bar, because it spends a line of the page on what fits in
+    the bar. Rejected: a desktop notification that updates with the percentage, because the
+    Linux backend replaces a notification by closing it and showing a new one (Research), which
+    a notification server may draw as a new bubble at every step and which fills its history.
+    The taskbar and Dock progress Firefox already sets stays as it is and costs nothing: it
+    works on macOS (the Dock icon, and the file's icon in Finder) and on X11 desktops whose
+    panel reads `_NET_WM_XAPP_PROGRESS`, but not on Wayland, so it cannot be the answer on
+    Hyprland.
+17. **macOS in the same deliveries.** The behaviour is the same on macOS, and the macOS-only
+    points (the notification appears in Notification Centre, the click focuses Vimma, a private
+    one is removed with its session) are checked on a Mac before delivery 2 is called done,
+    because the alerts service hides the platform and no code here is platform-specific; only
+    the check on real hardware differs. Rejected: Linux first with macOS in a later delivery,
+    because it would split one platform-neutral change in two.
 
 ## Security and privacy
 
 - **File names outside the window.** A desktop notification can show on a lock screen, on a
   shared screen and in the notification server's history, which Vimma cannot clear. A file name
-  can be private (`payslip-2026-11.pdf`, `test-results.pdf`). This is why the recommended
-  default leaves the name out (question 4) and why a private window's download is never named
-  whatever the setting (question 8). The site and the path never appear in it.
+  can be private (`payslip-2026-11.pdf`, `test-results.pdf`). This is why the default
+  leaves the name out (decision 11) and why a private window's download is never named
+  whatever the setting (decision 15). The site and the path never appear in it.
 - **Untrusted text.** A file name is chosen by the site. The notice and the notification are
   plain text: the name is cut to 60 characters and made one line, as agent notices already do
   (`oneLine` in `packages/vimma-core/src/agent/agent-downloads.ts`), and the alert is created
   without markup, so a name cannot add a link, a second line that reads as Vimma's own words, or
   a control character.
 - **A click never opens a file.** Clicking the notification only focuses Vimma and opens the
-  picker (question 5), where `o` keeps Firefox's executable prompt and the agent refusals. So a
+  picker (decision 12), where `o` keeps Firefox's executable prompt and the agent refusals. So a
   page that starts a download and a user who clicks the bubble out of habit do not together run
   a program.
 - **The new commands** act on a file already on disk through the same `downloadKey` reducer as
@@ -244,7 +323,7 @@ left. The text of each is built in core, so that it is unit tested without a bro
   unchanged; the implementing pull request adds the rules above to that page (the notification's
   text, private windows, the click) and gets the separate security review.
 - **Agents.** No new surface: no tool, no key action, and agent downloads stay out of the new
-  outputs (question 7).
+  outputs (decision 14).
 
 ## Tests
 
@@ -306,102 +385,3 @@ useful alone.
    security rules and the separate review; behaviours 5 to 8 and 11.
 3. **Time left on the status bar.** `downloadSegment`'s new texts and their fitting
    (behaviour 10). It depends on neither of the others.
-
-## Open questions
-
-1. **What appears in the window when a download ends?**
-   (a) Nothing new: the status bar's `↓ done`, `↓ failed`, `↓ blocked`.
-   (b) A notice with the file's name and what to press, by the notices' usual times (an error
-   notice for failed and blocked), kept in `:messages`; `[downloads] notice = false` turns it
-   off.
-   (c) As (b), but the notice stays until the next key.
-   Recommendation: (b), because the notice is where Vimma already says what just happened, it
-   never takes keys, and `↓ failed` and `↓ blocked` already stay on the bar until the picker is
-   opened, so nothing is lost when the notice goes.
-2. **How is the finished file opened or shown from the keyboard?**
-   (a) Through the picker only: the notice names `ctrl+b d`, then `Enter` or `s` on the row.
-   (b) Two commands and actions without default keys, `:downloadopen` and `:downloadshow`, for
-   the last finished download of this window's kind; the notice names them.
-   (c) As (b), with default keys (for example `ctrl+b shift+d` to open).
-   Recommendation: (b), because the row is not first in the picker while another download runs,
-   a command costs no default key, and a user who wants one binds it in `config.toml`. A default
-   key can follow in its own keymap change once the commands have been used.
-3. **Is there a desktop notification, and is it on by default?**
-   (a) No desktop notification.
-   (b) On by default, only while no Vimma window is in use; `[downloads] notify = "off"` turns
-   it off.
-   (c) Off by default, opt-in.
-   (d) As (b), but only for a download that ran longer than 30 seconds.
-   Recommendation: (b), because it is the case the status bar cannot cover, the agent
-   notifications already set the precedent of on by default with one key to turn them off, and
-   a notification raised only while Vimma is not in use cannot interrupt work in Vimma. (d) adds
-   a threshold to explain for little gain: a short download rarely ends after the user has left.
-4. **Does the desktop notification name the file?**
-   (a) Always: `Download finished: report.pdf`.
-   (b) Never: `Download finished`.
-   (c) A setting, `[downloads] notify = "plain" | "names" | "off"`, default `"plain"`.
-   (d) The same setting, default `"names"`.
-   Recommendation: (c), because a notification can show on a lock screen, a shared screen and
-   in the notification history, the agent notifications leave titles and sites out for that
-   reason, and Vimma's defaults lean to privacy; a user on a private desk sets `"names"` once.
-   The site and the path are never shown in any option.
-5. **What does clicking the desktop notification do?**
-   (a) Nothing, as the agent notifications.
-   (b) It brings Vimma's window to the front and opens the downloads picker.
-   (c) It opens the file, or shows it in its folder.
-   Recommendation: (b), because the click is the user's own act, so the picker opening does not
-   swallow typing, and the picker is where the open keys and Firefox's executable prompt are.
-   (c) is rejected because a habitual click would open a file a page chose. Where the
-   notification server has no actions, the notification is shown without the click.
-6. **Several downloads at once?**
-   (a) One notice and one desktop notification for each download.
-   (b) In the window, one notice for each end, joined when they end in the same second; on the
-   desktop, one notification that is replaced: raised when the last running download ends
-   (`3 downloads finished`), and at once for a failed or blocked one.
-   (c) Both wait for the last running download.
-   Recommendation: (b), because in the window each file's end is news while the user is there,
-   and outside it the moment worth coming back for is when everything is done or something
-   needs a decision; one replaced notification also keeps the notification history short.
-7. **Agent workspace downloads?**
-   (a) Quiet here: no download notice, no desktop notification, not a target of `:downloadopen`.
-   They keep their own notice (`saved "…" to …, scanned (ClamAV)`), the `◇ agent` row in the
-   picker and their place in the status bar's count.
-   (b) The same notice and notification as the user's downloads, marked `◇ agent`, with no open
-   command.
-   (c) As (a), and also left out of the status bar's count.
-   Recommendation: (a), because the agent workspace already reports each file to the user and
-   to the agent, a second notice would replace the first within the same second, and a desktop
-   notification for a file the user did not ask for by hand is noise. The count stays, since a
-   running agent download still uses the connection.
-8. **Private windows?**
-   (a) No desktop notification for a private download at all.
-   (b) A notification without a name, whatever `notify` says; the in-window notice, with the
-   name, shows in the private window only.
-   (c) As a normal window.
-   Recommendation: (b), because the end of a long private download is as worth knowing, the
-   plain text reveals nothing but that a download ended, and the name stays inside the private
-   session, as in the picker.
-9. **How is a long download followed while it runs?**
-   (a) As today: `↓ 42%` on the status bar, the details in the picker.
-   (b) The status bar's segment gains the time left, and for a single download its name when
-   the bar has room (`↓ report.iso 42% · 3:10 left`); several show the count, the percentage and
-   the longest time left.
-   (c) A second, persistent progress line above the status bar for a download past a threshold
-   (for example 30 seconds or 100 MB), with a bar, the name and the time left.
-   (d) A desktop notification that updates with the percentage.
-   (e) Rely on the taskbar or Dock progress Firefox already sets.
-   Recommendation: (b). The status bar is already the persistent line, the summary already holds
-   the time left, and a threshold is unnecessary when the text simply appears with the first
-   estimate. (c) spends a line of the page on what fits in the bar. (d) is rejected because the
-   Linux backend replaces a notification by closing it and showing a new one (Research), which
-   a notification server may draw as a new bubble at every step and fills its history. (e)
-   stays as it is and costs nothing: it works on macOS (the Dock icon, and the file's icon in
-   Finder) and on X11 desktops whose panel reads `_NET_WM_XAPP_PROGRESS`, but not on Wayland, so
-   it cannot be the answer on Hyprland.
-10. **macOS?**
-    (a) The same behaviour in the same deliveries, with the macOS-only points (the notification
-    appears in Notification Centre, the click focuses Vimma, a private one is removed with its
-    session) checked on a Mac before delivery 2 is called done.
-    (b) Linux first; macOS in a later delivery.
-    Recommendation: (a), because the alerts service hides the platform and no code here is
-    platform-specific; only the check on real hardware differs.
