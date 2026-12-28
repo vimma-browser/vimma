@@ -64,7 +64,7 @@ fixed is opened with `:config`.
    The prefix itself stays as well: `[keys] prefix` is always one chord, which `compileKeymap`
    already enforces (`oneChord`).
 
-5. Under `all` (global or for that mode), a way out keeps its default key when the file gives its
+5. Under `all` (global or for that mode), a way out keeps its default keys (help mode's `Esc` and `q`, for example) when the file gives its
    action no key in that mode. When the file does (`[modal.insert] "<C-c>" = "mode.normal"`), the
    default goes with the rest, so the user's key is the only one.
 6. Removing a way out's last key one at a time is a config error at the line that does it:
@@ -89,7 +89,8 @@ fixed is opened with `:config`.
     switch. An action without a key shows `(unbound)`, as today. A default key that stayed under
     behaviour 5 is followed by `(kept)`. The `*` that marks an action changed by `config.toml` is
     drawn only on actions whose keys the file wrote, because with the switch on every other action
-    differs from its default and the mark would say nothing.
+    differs from its default and the mark would say nothing. A per-mode switch keeps the mark as
+    without the switch, since the other modes' defaults are still there to differ from.
 11. Places that name an action's key (the status bar's hints, the start page, the tutor) show the
     key in force, and where the action has none, its `:` command or no key. They never show a
     default key that no longer works.
@@ -206,6 +207,9 @@ disable_default` with `[modal] disable_default`, because two switches for one in
     `:mcp revoke` for the key that ends a grant), because a notice says what to do next and a
     command always works. Rejected: keeping the default key's name with a note that it may be
     unbound, because it would still name a key that does nothing.
+    `agent_prompt`, which answers a waiting agent request, has no `:` command: under the switch
+    the request line says only that a request waits, and a file that wants to answer requests
+    binds it (`agent_prompt = ["prefix+shift+a"]` under `[keys]`).
 
 ## Security and privacy
 

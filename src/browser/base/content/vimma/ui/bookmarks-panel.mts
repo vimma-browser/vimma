@@ -27,7 +27,7 @@ import {
   rowsShown,
 } from "./side-panel.mjs";
 import { rowNumber } from "../core/sidepanel.mjs";
-import { bookmarksPanelHint } from "../core/key-hints.mjs";
+import { bookmarksPanelHint, shownKey } from "../core/key-hints.mjs";
 
 import type {
   BookmarkletsSetting,
@@ -460,7 +460,8 @@ export class BookmarksPanel {
       }
       if (end < rows.length) items.push(more(`… ${rows.length - end} more`));
       if (!rows.length && toolbar && !filtering) {
-        const addKey = this.host.keymap().keysIn("bookmarks_add", "panel")[0];
+        const add = this.host.keymap().keysIn("bookmarks_add", "panel")[0];
+        const addKey = add === undefined ? undefined : shownKey(add);
         items.push(emptyState(doc, list, state.tree, addKey));
       } else if (!rows.length) {
         const text = filtering ? "no match" : "no bookmarks";

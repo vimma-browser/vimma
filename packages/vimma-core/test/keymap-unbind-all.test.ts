@@ -110,6 +110,29 @@ describe("[unbind] all", () => {
     expect(got.visual?.esc).toBe("normal_mode");
   });
 
+  test("a file's binding that a removed default hid on the same key is bound again", () => {
+    // [keys] bindings a default [modal.normal] key shadowed.
+    expect(bound({ unbind: { all: true }, keys: { new_tab: ["j"] } }).normal?.j).toBe("new_tab");
+    expect(
+      bound({ unbind: { normal: "all" }, keys: { new_tab: ["ctrl+d"] } }).normal?.["ctrl+d"],
+    ).toBe("new_tab");
+    // A way out the file binds to a key a default held: no error, and the default goes.
+    const help = bound({ unbind: { all: true }, keys: { show_keybinds: ["?"] } });
+    expect(help.normal).toEqual({ ":": "command_line", "?": "show_keybinds" });
+    // A [modal.normal] key that a removed [modal.pdf] default hid in the PDF viewer.
+    const pdf = bound({ unbind: { all: true }, modal: { normal: { J: "tab.next" } } });
+    expect(pdf.normal?.["shift+j"]).toBe("next_tab");
+    expect(pdf.pdf?.["shift+j"]).toBe("next_tab");
+    // pdf = "all" alone: normal mode's own key shows through where [modal.pdf]'s went.
+    expect(bound({ unbind: { pdf: "all" } }).pdf?.["shift+j"]).toBe(bound({}).normal?.["shift+j"]);
+  });
+
+  test("a per-mode switch keeps the star on every change the file made", () => {
+    const km = compileKeymap({ unbind: { normal: "all", visual: ["y"] } });
+    expect(km.isOverridden("yank_selection")).toBe(true);
+    expect(km.isOverridden("scroll_down")).toBe(false);
+  });
+
   test("keptKeys names the defaults a way out kept, and nothing without the switch", () => {
     const km = compileKeymap({
       unbind: { all: true },

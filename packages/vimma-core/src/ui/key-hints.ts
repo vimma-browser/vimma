@@ -16,6 +16,11 @@ const SHOWN: Readonly<Record<string, string>> = Object.freeze({
   tab: "Tab",
 });
 
+/** A key as the panels' texts name it: Enter, Esc and Tab capitalised. */
+export function shownKey(key: string): string {
+  return SHOWN[key] ?? key;
+}
+
 /**
  * One part of a hint with each `{action}` replaced by that action's first key in `mode`, or
  * `{action:2}` by its first two joined with "or"; null when one of them has no key there.

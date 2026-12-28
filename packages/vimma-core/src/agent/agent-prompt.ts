@@ -1445,11 +1445,6 @@ const recordedMore = (m: Record<string, unknown>) =>
     : "to this address, any values";
 
 /**
- * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
- * it allows without a question, and how to end it. A recorded service's names whose sign-in the
- * writes use, in the words of its question (recorded-apis behaviours 25 and 40).
- */
-/**
  * How a notice says a grant ends (docs/specs/unbind-all.md behaviour 11): the key of
  * `agent_prompt`, which revokes the grants when no request waits, or `:mcp revoke`.
  * @param key  keymap.howToRun("agent_prompt")
@@ -1458,6 +1453,11 @@ export function agentEndsIt(key: string | null): string {
   return `${key ?? ":mcp revoke"} ends it`;
 }
 
+/**
+ * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
+ * it allows without a question, and how to end it. A recorded service's names whose sign-in the
+ * writes use, in the words of its question (recorded-apis behaviours 25 and 40).
+ */
 export function moreNotice(q: Pick<Asked, "what">, endKey: string | null): string {
   const w = q.what ?? {};
   const session = sessionOf(w);

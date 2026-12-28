@@ -382,6 +382,8 @@ export function compileKeymap(
   const replaced: [Entry, string][] = [];
   /** the [modal.pdf] bindings, which only the pdf context's own switch removes */
   const pdfTable = new Set<Entry>();
+  /** the bindings a [modal.pdf] binding on the same sequence hid in the pdf context */
+  const pdfShadowed = new Set<Entry>();
   /** each [keys] binding the user wrote, with placeOf's place of its file */
   const places = new Map<Entry, number>();
 
@@ -513,8 +515,9 @@ export function compileKeymap(
       // shadows it in the pdf context too, and [modal.pdf] shadows normal's there.
       for (const k of entries) {
         if (k.seq !== e.seq) continue;
-        if (mode === "pdf") k.modes.delete("pdf");
-        else if (k.layer === "keys") {
+        if (mode === "pdf") {
+          if (k.modes.delete("pdf")) pdfShadowed.add(k);
+        } else if (k.layer === "keys") {
           for (const m of e.modes) {
             if (!k.modes.delete(m)) continue;
             (k.shadowed ??= new Set()).add(m);
@@ -571,28 +574,49 @@ export function compileKeymap(
   /** each default binding the switch left in a mode as that mode's way out */
   const kept = new Set<Entry>();
   if (cleared.size) {
-    // Behaviour 5: a way out keeps its default keys in a mode only while the file binds its
-    // action to no key there; otherwise the file's key is the only one.
+    /** whether the switch takes a default binding from mode `m` (behaviour 2) */
+    const off = (e: Entry, m: KeymapTarget) =>
+      !e.user &&
+      // Normal mode's switch reaches its share of the PDF viewer, the pdf context's switch only
+      // what [modal.pdf] adds.
+      (m === "pdf" ? cleared.has(pdfTable.has(e) ? "pdf" : "normal") : cleared.has(m));
+    /** each default binding taken from a mode, which a way out may give back */
+    const taken: [Entry, KeymapTarget][] = [];
+    for (const e of entries) {
+      for (const m of [...e.modes]) {
+        if (!off(e, m)) continue;
+        e.modes.delete(m);
+        e.shadowed?.delete(m);
+        taken.push([e, m]);
+      }
+    }
+    // Behaviour 3: a binding the file writes, or a default the switch leaves, that a removed
+    // default on the same sequence hid, is bound again where nothing else holds that sequence.
+    const free = (seq: string, m: KeymapTarget) =>
+      !entries.some((o) => o.seq === seq && o.modes.has(m));
+    for (const e of entries) {
+      for (const m of [...(e.shadowed ?? [])]) {
+        if (off(e, m) || !free(e.seq, m)) continue;
+        e.shadowed!.delete(m);
+        e.modes.add(m);
+      }
+      if (pdfShadowed.has(e) && boundIn.get(e)?.has("pdf") && !off(e, "pdf")) {
+        if (free(e.seq, "pdf")) e.modes.add("pdf");
+      }
+    }
+    // Behaviour 5: a way out keeps its default keys in a mode only while no key the file wrote
+    // runs it there; otherwise the file's key is the only one. A default key another binding
+    // now holds is not given back.
     const keepIn = new Set<string>();
     for (const [mode, id] of WAYS_OUT) {
       if (!entries.some((e) => e.user && e.action.id === id && e.modes.has(mode))) {
         keepIn.add(`${mode} ${id}`);
       }
     }
-    for (const e of entries) {
-      if (e.user) continue;
-      for (const m of [...e.modes]) {
-        // Behaviour 2: normal mode's switch reaches its share of the PDF viewer, the pdf
-        // context's switch only what [modal.pdf] adds.
-        const off = m === "pdf" ? cleared.has(pdfTable.has(e) ? "pdf" : "normal") : cleared.has(m);
-        if (!off) continue;
-        if (keepIn.has(`${m} ${e.action.id}`)) {
-          kept.add(e);
-          continue;
-        }
-        e.modes.delete(m);
-        e.shadowed?.delete(m);
-      }
+    for (const [e, m] of taken) {
+      if (!keepIn.has(`${m} ${e.action.id}`) || !free(e.seq, m)) continue;
+      e.modes.add(m);
+      kept.add(e);
     }
   }
   /** by name, the actions whose keys the file writes: the only ones `*` marks under the switch */
@@ -1041,11 +1065,12 @@ export function compileKeymap(
         ? `prefix = ${displayKey(prefix, { mac })} · leader = ${displayKey(leader, { mac })}`
         : `prefix = ${displayKey(prefix, { mac })}`,
     /**
-     * Whether config.toml changed an action's keys. With the switch on (docs/specs/unbind-all.md
+     * Whether config.toml changed an action's keys. With `all = true` (docs/specs/unbind-all.md
      * behaviour 10) every other action differs from its default, so only the actions whose keys
-     * the file writes count.
+     * the file writes count; a per-mode switch leaves the other modes' defaults to compare with.
      */
-    isOverridden: (name: string) => (cleared.size ? written.has(name) : overridden.has(name)),
+    isOverridden: (name: string) =>
+      unbind.all === true ? written.has(name) : overridden.has(name),
     /**
      * The modes `[unbind]` clears of their defaults: `"all"` for `all = true`, else the modes set
      * to `"all"`, in mode order; null when none is.

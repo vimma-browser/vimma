@@ -221,7 +221,8 @@ to keep them: a line you write stays, also when it repeats a default. `normal = 
 `[unbind]` does the same for one mode and leaves the others' defaults as they are. `ctrl+b ?`
 then says `default keys are off` under its legend, marks each default that stayed as a way out
 `(kept)`, and stars only the actions whose keys your file writes. Every `:` command keeps
-working whatever is bound.
+working whatever is bound. To answer agent requests, bind `agent_prompt` too
+(`agent_prompt = ["prefix+shift+a"]` under `[keys]`).
 
 Save the file and the change applies within 2 seconds, without a restart. [config.toml](#configtoml) has the
 details, and [bindings.md](bindings.md) lists every action's config name with its default keys.
