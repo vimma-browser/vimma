@@ -4808,9 +4808,9 @@ mod tests {
     fn elements_list_says_how_many_nameless_elements_it_left_out() {
         let mut p = Protocol::new();
         reply(&mut p, INIT);
-        let plain = match handle(&mut p, &call_line(3, "vimma_elements", r#"{"tab":"9"}"#)) {
-            Action::Call(c) => c,
-            _ => panic!("not a call"),
+        let Action::Call(plain) = handle(&mut p, &call_line(3, "vimma_elements", r#"{"tab":"9"}"#))
+        else {
+            panic!("not a call")
         };
         let list = "<untrusted-web-content>\n{\"label\":\"a\"}\n</untrusted-web-content>";
         let result = |rest: &str| {
