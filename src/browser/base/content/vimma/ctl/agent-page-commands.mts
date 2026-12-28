@@ -561,6 +561,7 @@ async function pageElements(
       dropped: number;
       repeated?: string[];
       offscreen?: OffscreenCount;
+      alike?: number;
       kept?: true;
     }
   | { refused: string }
@@ -600,6 +601,7 @@ async function pageElements(
     dropped: listed.dropped,
     ...(listed.repeated.length ? { repeated: listed.repeated } : {}),
     ...(listed.offscreen ? { offscreen: listed.offscreen } : {}),
+    ...(listed.alike ? { alike: listed.alike } : {}),
   };
   // agent-browser-parity P14, since changed: filters that match nothing leave the agent's labels
   // as they were, so a search that found nothing does not cost the list before it. Its labels
@@ -666,6 +668,7 @@ async function stepList(
         dropped: number;
         repeated?: string[];
         offscreen?: OffscreenCount;
+        alike?: number;
         kept?: true;
       }
     | { unlisted: string; loadError?: string }

@@ -1575,12 +1575,13 @@ const isCount = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 function checkElementsResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "elements", "dropped", "repeated", "offscreen", "kept"],
+    ["url", "title", "elements", "dropped", "repeated", "offscreen", "alike", "kept"],
     errors,
     "result.",
   );
   checkRepeated(result, errors);
   checkOffscreen(result, errors);
+  checkAlike(result, errors);
   checkKept(result, errors);
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
   if (!insideDelimiters(result.elements)) {
@@ -1650,6 +1651,20 @@ function checkOffscreen(result: Obj, errors: string[]) {
 }
 
 /**
+ * How many nameless elements a list left out past the cap of their run (docs/specs/m1-hints.md,
+ * "Follow-up: parts of a listening container"): a whole count above zero (none is said by leaving
+ * the field out), and only with a list.
+ */
+function checkAlike(result: Obj, errors: string[]) {
+  if (!("alike" in result)) return;
+  if (!("elements" in result)) {
+    errors.push("result.alike comes only with result.elements");
+  } else if (!isCount(result.alike) || result.alike === 0) {
+    errors.push("result.alike must be a whole count above zero");
+  }
+}
+
+/**
  * The element list a step returns when asked with `elements` (issue #584), checked as
  * `agent-elements`' own (security.md M31): inside the untrusted-content delimiters with how many
  * were left out, or why there is none, in fixed words.
@@ -1657,6 +1672,7 @@ function checkOffscreen(result: Obj, errors: string[]) {
 function checkStepList(result: Obj, errors: string[]) {
   checkRepeated(result, errors);
   checkOffscreen(result, errors);
+  checkAlike(result, errors);
   checkKept(result, errors);
   const listed = "elements" in result;
   if (listed !== "dropped" in result) {
@@ -1747,6 +1763,7 @@ function checkOpenResult(result: Obj, errors: string[]) {
       "dropped",
       "repeated",
       "offscreen",
+      "alike",
       "kept",
       "unlisted",
       "loadError",
@@ -1950,6 +1967,7 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
       "dropped",
       "repeated",
       "offscreen",
+      "alike",
       "kept",
       "unlisted",
       "loadError",

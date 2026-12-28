@@ -25,6 +25,7 @@ import { siteNotesText } from "./agent-site-notes.ts";
 import { IDLE_TAB_LOADED, tabsOpenNote } from "./agent-owners.ts";
 import { SHOWN } from "./agent-handoff.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
+import { NAMELESS_RUN_MAX } from "./agent-runs.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
 import type { ToolContent } from "./agent-providers.ts";
 
@@ -330,6 +331,7 @@ function listItems(tab: string, filtered: Filter, result: AgentResult): ToolCont
       ),
     );
   }
+  if (result.alike !== undefined) items.push(item(alikeNote(result.alike)));
   if (result.offscreen !== undefined) {
     items.push(
       item(
@@ -347,6 +349,24 @@ function listItems(tab: string, filtered: Filter, result: AgentResult): ToolCont
     items.push(item(KEPT_NOTE));
   }
   return items;
+}
+
+/**
+ * The line of a list that left nameless elements out past the cap of their run
+ * (docs/specs/m1-hints.md, "Follow-up: parts of a listening container"; mcp/render.rs,
+ * `alike_note`): how many, and how a query lists one of them. Only numbers come from Vimma.
+ */
+function alikeNote(value: unknown) {
+  if (!Number.isSafeInteger(value) || (value as number) < 1) {
+    throw new Broken("Vimma's result has an alike count that is not one");
+  }
+  const n = value as number;
+  const was = n === 1 ? "element was" : "elements were";
+  return (
+    `(${n} more nameless ${was} not listed: a run of alike ones is listed up to its first ` +
+    `${NAMELESS_RUN_MAX}, each with its place in its caption, such as "div 3 of 300"; to list ` +
+    'one past them, ask with a query of its name and place, such as "div 121 of 300")'
+  );
 }
 
 /** An off-screen count as Vimma sends it, or why it is none. */

@@ -62,6 +62,8 @@ const MAX_FRAMES = HINT_REPLY_MAX_FRAMES;
  */
 const CLIP_WALK_MAX_READS = 10000;
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 /**
  * Hintable by what they are: the HTML and ARIA vocabulary Vimium (`LocalHints.isClickable`) and
  * Tridactyl (`DOM.HINTTAGS_selectors`) both use. `[contenteditable]` is filtered to roots below.
@@ -234,7 +236,10 @@ function onScreenElements(win: Window, vw: number, vh: number): Set<Element> {
   // (`unoccluded`), whose point hit tests do check the clip, decides which of them show. Others
   // are walked too, since a clipped element may sit inside one that takes no pointer events or
   // has no box (`display: contents`). The walk reads at most CLIP_WALK_MAX_READS boxes
-  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path").
+  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path"). The shapes inside an
+  // `svg` are hit-tested the same way, by the area's centre alone (#2681: the keys of a board
+  // drawn as SVG; DisplaySVGItem::HitTest, layout/svg/DisplaySVGItem.cpp, asks for the rect's
+  // centre), so they are walked and added as a clipped element's children are.
   /** Element, and whether a left-out clip holds it. */
   const queue: [Element, boolean][] = [...out].map((el) => [el, false] as [Element, boolean]);
   let reads = 0;
@@ -247,7 +252,10 @@ function onScreenElements(win: Window, vw: number, vh: number): Set<Element> {
         if (++reads > CLIP_WALK_MAX_READS) break walk;
         const box = boxOnScreen(win, child, vw, vh);
         if (box === undefined) continue;
-        const inClip = clipped || (!!box && win.getComputedStyle(child)?.clipPath !== "none");
+        const inClip =
+          clipped ||
+          (!!box &&
+            (child.namespaceURI === SVG_NS || win.getComputedStyle(child)?.clipPath !== "none"));
         // A subframe gets no occlusion check later (visibleFrames): one the walk finds must
         // take a click now, or it would be labelled in the part a clip hides.
         if (inClip && box && (!FRAMES_SET.has(child.localName) || unoccluded(child, box))) {
@@ -493,6 +501,8 @@ export function collectTargets(
   const strong = new Set<Element>();
   const declared = new Set<Element>();
   const inferred = new Set<Element>();
+  /** Inferred targets with a click or mousedown listener of their own (listeningParts). */
+  const listening: Element[] = [];
   const frameEls: Element[] = [];
   /** On screen and none of the above: looked at for a delegated handler. */
   const rest: Element[] = [];
@@ -506,10 +516,10 @@ export function collectTargets(
     } else if (!linksOnly && !NEVER.has(name)) {
       if (el.matches(DECLARED)) {
         declared.add(el);
-      } else if (
-        el.matches(FOCUSABLE) ||
-        LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))
-      ) {
+      } else if (LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))) {
+        inferred.add(el);
+        listening.push(el);
+      } else if (el.matches(FOCUSABLE)) {
         inferred.add(el);
       } else {
         rest.push(el);
@@ -529,6 +539,34 @@ export function collectTargets(
     for (let p = parentOf(el); p && !yielded.has(p); p = parentOf(p)) {
       yielded.add(p);
       if (!delegated.has(p)) inferred.delete(p);
+    }
+  }
+  // A container that listens for the mouse itself (a board's pan, zoom and selection) yields
+  // to the parts inside it that listen for a click of their own (docs/specs/m1-hints.md,
+  // "Follow-up: parts of a listening container"): a label of the container sends its events to
+  // the container, never to a part, so it would leave every part unreachable.
+  const shownAt = new Map<Element, Rect | null>();
+  const shownRect = (el: Element) => {
+    let r = shownAt.get(el);
+    if (r === undefined) {
+      const box = visibleRect(el, vw, vh);
+      r = box && unoccluded(el, box) ? box : null;
+      shownAt.set(el, r);
+    }
+    return r;
+  };
+  if (listening.length > 1) {
+    const named = new Set<Element>([...strong, ...declared]);
+    /** Ancestors already made to yield: each is walked past once. */
+    const passed = new Set<Element>();
+    for (const el of listening) {
+      // A part of a link or button is dropped below as before, and one that does not show
+      // would leave the container's area without any label.
+      if (insideCandidate(el, named) || !shownRect(el)) continue;
+      for (let p = parentOf(el); p && !passed.has(p); p = parentOf(p)) {
+        passed.add(p);
+        inferred.delete(p);
+      }
     }
   }
   if (inferred.size) {
@@ -556,9 +594,8 @@ export function collectTargets(
       continue; // only the editing host of a contenteditable region
     }
     if (!disabled && (el as HTMLInputElement).disabled) continue;
-    const rect = visibleRect(el, vw, vh);
+    const rect = shownRect(el);
     if (!rect) continue;
-    if (!unoccluded(el, rect)) continue;
     const found: Found = { el, rect, kind: kindOf(el) };
     // An SVG <a> has an SVGAnimatedString href, and F cannot open a URL over the cap: no href.
     const href = (el as HTMLAnchorElement).href;

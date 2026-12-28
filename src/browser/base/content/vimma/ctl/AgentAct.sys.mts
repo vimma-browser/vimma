@@ -1419,6 +1419,7 @@ export const AgentAct = {
         dropped: number;
         repeated: string[];
         offscreen?: OffscreenCount;
+        alike?: number;
         site: string;
         lines: string[];
         labels: Map<string, HintTarget>;
@@ -1444,12 +1445,14 @@ export const AgentAct = {
     }
     const late = new Promise((resolve) => lazy.setTimeout(resolve, COLLECT_TIMEOUT_MS, null));
     const offscreen: OffscreenCount = { above: 0, below: 0 };
+    const alike = { count: 0 };
     const held = { answered: false, kept: keep !== undefined };
     const collected = await Promise.race([
       VimmaActors.collectHints(browser, "hint.follow", {
         agent: true,
         elements: true,
         offscreen,
+        alike,
         ...(keep !== undefined ? { keep } : {}),
         held,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
@@ -1518,6 +1521,9 @@ export const AgentAct = {
       ...(offscreen.above + offscreen.below > 0 || (query !== undefined && offscreen.capped)
         ? { offscreen }
         : {}),
+      // m1-hints, "Follow-up: parts of a listening container": the nameless elements past the
+      // cap of their run, which a query reaches.
+      ...(alike.count > 0 ? { alike: alike.count } : {}),
       site: listedAs,
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),

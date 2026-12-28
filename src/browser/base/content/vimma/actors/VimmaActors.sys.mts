@@ -624,6 +624,7 @@ export const VimmaActors = {
       extensionFrames,
       filterTexts = false,
       offscreen,
+      alike,
       probe = false,
       query: listQuery,
       kinds,
@@ -636,6 +637,11 @@ export const VimmaActors = {
       extensionFrames?: ReadonlyMap<number, WindowGlobalParent>;
       filterTexts?: boolean;
       offscreen?: OffscreenCount;
+      /**
+       * An agent's list: filled with how many nameless elements the listed frames left out past
+       * the cap of their run (m1-hints, "Follow-up: parts of a listening container").
+       */
+      alike?: { count: number };
       probe?: boolean;
       /** An agent's list: its query, which reaches the whole page, and its kinds (P14). */
       query?: string;
@@ -801,6 +807,7 @@ export const VimmaActors = {
         offscreen.below += reply.offscreen.below;
         if (reply.offscreen.capped) offscreen.capped = true;
       }
+      if (alike && reply.alike) alike.count += reply.alike;
       // The login key's labels are the list's alone: the page is visited only for its frames.
       for (const t of extensionFrames ? [] : reply.targets) {
         if (out.length >= MAX_HINTS) break;

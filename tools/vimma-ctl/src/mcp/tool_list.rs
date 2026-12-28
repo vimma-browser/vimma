@@ -461,7 +461,11 @@ fn elements_tool() -> Value {
          form names its number. Fields marked sensitive (passwords, payment cards, one-time \
          codes) show no value: ask the user to type them themselves. Without a query, only what \
          is on screen is listed, at most 200 elements, and the list ends with how many more are \
-         above and below the screen, if any, which scrolling with vimma_keys reaches. With a \
+         above and below the screen, if any, which scrolling with vimma_keys reaches. An \
+         element with no text, such as a key drawn on a board, has a caption of its role or \
+         element name, its place among the alike ones on screen and its size, such as \"rect 3 \
+         of 68, 54×54 px\"; a run of them is listed up to its first 120, and a query of its \
+         place, such as \"rect 121 of 300\", lists one past them. With a \
          query, the whole page is searched: its matches off screen come after those on screen, \
          each marked \"offscreen\": true, at most 50 of them; vimma_activate and vimma_fill \
          scroll such an element into view themselves, and vimma_keys with its label scrolls to \

@@ -1199,6 +1199,10 @@ fn list_items(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>,
             labels.join(", ")
         )));
     }
+    if let Some(alike) = result.get("alike") {
+        let said = alike_note(alike).ok_or("Vimma's result has an alike count that is not one")?;
+        items.push(text_item(&said));
+    }
     if let Some(offscreen) = result.get("offscreen") {
         let said = if filtered == Filter::Query {
             query_note(offscreen)
@@ -1224,6 +1228,29 @@ fn list_items(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>,
 /// (agent-browser-parity P14, since changed): its labels still work, so it need not list again.
 const KEPT_NOTE: &str = "(your labels from the list before this one still stand: a list that \
                          matches nothing replaces none of them)";
+
+/// The line of a list that left nameless elements out past the cap of their run (m1-hints,
+/// "Follow-up: parts of a listening container"; vimma-core's agent-results, `alikeNote`): how
+/// many, and how a query lists one of them. None for a value that is no whole count above zero.
+fn alike_note(value: &Value) -> Option<String> {
+    let n = match value {
+        Value::Number(n) if n.fract() == 0.0 && *n >= 1.0 && *n <= 9_007_199_254_740_991.0 => *n,
+        _ => return None,
+    };
+    let was = if n < 2.0 {
+        "element was"
+    } else {
+        "elements were"
+    };
+    Some(format!(
+        "({n} more nameless {was} not listed: a run of alike ones is listed up to its first \
+         {NAMELESS_RUN_MAX}, each with its place in its caption, such as \"div 3 of 300\"; to list \
+         one past them, ask with a query of its name and place, such as \"div 121 of 300\")"
+    ))
+}
+
+/// The most nameless elements of one run an unfiltered list gives (vimma-core's agent-runs).
+const NAMELESS_RUN_MAX: u32 = 120;
 
 /// The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
 /// #2580): how many are below and above, and how to reach them, so that an agent can tell a long
@@ -4921,6 +4948,53 @@ mod tests {
                 "{bad}: {r}"
             );
             assert!(!texts(&r).join("\n").contains("more element"), "{bad}");
+        }
+    }
+
+    // m1-hints, "Follow-up: parts of a listening container" (#2681): a list that cut a run of
+    // alike nameless elements says how many it left out and how a query lists one, before the
+    // off-screen count. The same words as vimma-core's agent-results (test/agent-runs.test.ts).
+    #[test]
+    fn elements_list_says_how_many_nameless_elements_it_left_out() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(plain) = handle(&mut p, &call_line(3, "vimma_elements", r#"{"tab":"9"}"#))
+        else {
+            panic!("not a call")
+        };
+        let list = "<untrusted-web-content>\n{\"label\":\"a\"}\n</untrusted-web-content>";
+        let result = |rest: &str| {
+            parse(&format!(
+                r#"{{"tab":"9","url":"https://a/","title":"A","elements":{},"dropped":0{rest}}}"#,
+                Value::String(list.into())
+            ))
+            .unwrap()
+        };
+        let lines = |rest: &str| texts(&tool_result(&plain, Ok(&result(rest))));
+        assert_eq!(
+            lines(r#","alike":180"#).pop().unwrap(),
+            "(180 more nameless elements were not listed: a run of alike ones is listed up to \
+             its first 120, each with its place in its caption, such as \"div 3 of 300\"; to \
+             list one past them, ask with a query of its name and place, such as \"div 121 of \
+             300\")"
+        );
+        assert!(
+            lines(r#","alike":1"#)
+                .pop()
+                .unwrap()
+                .starts_with("(1 more nameless element was not listed: ")
+        );
+        let both = lines(r#","alike":2,"offscreen":{"above":0,"below":4}"#);
+        assert!(both[both.len() - 2].starts_with("(2 more nameless elements"));
+        assert!(both[both.len() - 1].starts_with("(4 more elements below the screen"));
+        for bad in ["0", "-1", "1.5", r#""3""#, "null", "true"] {
+            let r = tool_result(&plain, Ok(&result(&format!(r#","alike":{bad}"#))));
+            assert_eq!(
+                at(&r, &["result", "isError"]),
+                &Value::Bool(true),
+                "{bad}: {r}"
+            );
+            assert!(!texts(&r).join("\n").contains("nameless"), "{bad}");
         }
     }
 

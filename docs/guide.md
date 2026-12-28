@@ -1244,7 +1244,8 @@ menu entries, elements with a click handler), also inside web components and in 
 sites. Each entry of an open menu gets its own label, also when the page puts a click handler on the
 list around them, and so does each row or pill of a chat app's lists that shows the pointing-hand
 cursor, though the page handles their clicks on the list. Controls with rounded or clipped
-corners get labels too. Things off screen, hidden or covered by something else (a fixed header, a
+corners get labels too, and so does each key, cell or shape of a visual editor's board that
+reacts to a click, though the board itself listens for dragging and zooming. Things off screen, hidden or covered by something else (a fixed header, a
 cookie banner) get no label. Type a label to pick its target: a link is followed, a button is pressed, a
 text field gets focus and the tab is in insert mode, and a list box (`<select>`) opens its list.
 The page takes your label as your click: a link that opens a new tab opens it, and a button that
@@ -4392,6 +4393,12 @@ focus and hint mode.
   elements. A page that fits the screen gets no such line, and elements no scrolling brings
   into view, such as a "Skip to content" link waiting above the page's start or a panel in a
   fixed layer moved off the screen, are not counted.
+- **Parts with no name.** The keys, cells and shapes of a visual editor's board often have no
+  text at all. Each is listed with a caption that tells it from its neighbours: what it is, its
+  place among the alike ones on screen in reading order, and its size, such as
+  `rect 3 of 68, 54×54 px`. A run of more than 120 alike parts, such as a large grid, is listed
+  up to its first 120, and the list says how many it left out; a `query` with a place, such as
+  `rect 121 of 300`, lists one of the rest.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
   every product card. The list gives such a button its accessible label as a caption (such as
   `Lisää Kaurajuoma 1 l ostoskoriin`), and when several buttons say the same, each one's
