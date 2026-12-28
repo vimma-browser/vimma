@@ -148,8 +148,9 @@ const CORE: &[CoreTool] = &[
     ),
     (
         "vimma_activate",
-        "Click an element by its label from vimma_elements. Sending a form with text or \
-         personal details asks the user; a click that pays is refused. Returns what changed.",
+        "Click an element by its label from vimma_elements, or by match {query, kind}. Sending \
+         a form with text or personal details asks the user; a click that pays is refused. \
+         Returns what changed.",
         &[
             TAB,
             (
@@ -162,7 +163,7 @@ const CORE: &[CoreTool] = &[
     ),
     (
         "vimma_fill",
-        "Fill fields by their labels from vimma_elements: text, a select's option, true or \
+        "Fill fields by their labels from vimma_elements, or matches: text, a select's option, true or \
          false for a checkbox. Password, payment card, one-time-code and file fields are never \
          filled: the user types those.",
         &[
@@ -243,6 +244,9 @@ fn core_tool(tool: &Value, description: &str, args: &[Arg]) -> Value {
         if *arg == "steps" {
             core_steps(&mut property);
         }
+        if *arg == "fields" {
+            core_fields(&mut property);
+        }
         kept.insert((*arg).to_string(), Value::Object(property));
     }
     *properties = kept;
@@ -259,6 +263,20 @@ fn core_steps(steps: &mut BTreeMap<String, Value>) {
             let listed = BATCH_TOOLS.iter().filter(|t| in_core(t)).map(|t| text(t));
             tool.insert("enum".into(), Value::Array(listed.collect()));
         }
+    }
+}
+
+/// A fill's fields without a field's `match` and without `additionalProperties`: the tool's short
+/// description names the match, which a client that checks a call against the schema then still
+/// sends, as it sends an argument `core` leaves out (behaviour 5). The schema would take about a
+/// fifth of the room behaviour 3 leaves (docs/specs/agent-act-by-match.md decision 17).
+fn core_fields(fields: &mut BTreeMap<String, Value>) {
+    let Some(Value::Object(items)) = fields.get_mut("items") else {
+        return;
+    };
+    items.remove("additionalProperties");
+    if let Some(Value::Object(props)) = items.get_mut("properties") {
+        props.remove("match");
     }
 }
 

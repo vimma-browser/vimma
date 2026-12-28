@@ -267,3 +267,55 @@ describe("the results (behaviours 6 and 9)", () => {
     expect(errorsOf(ok({ ...at, ambiguous: { count: 2, field: 1 } }), fill)).toEqual([]);
   });
 });
+
+describe("a key and a hover by match (delivery 3)", () => {
+  const field = { query: "search", kind: "field" };
+
+  test("vimma_press and vimma_hover take a match in place of a label", () => {
+    const press = (args: Record<string, unknown>) =>
+      errorsOf(req("agent-press", { tab: "12", key: "Enter", ...args }));
+    expect(press({ match: field })).toEqual([]);
+    expect(press({ label: "sd", match: field })).toEqual([
+      "agent-press takes a label or a match, not both",
+    ]);
+    expect(press({})).toEqual(["agent-press takes a label or a match, not both"]);
+    expect(press({ match: { query: "search", kind: "field", index: 1 } })).toEqual([
+      'unknown field "args.match.index"',
+    ]);
+    const hover = (args: Record<string, unknown>) =>
+      errorsOf(req("agent-hover", { tab: "12", ...args }));
+    const account = { query: "account", kind: "hover" };
+    expect(hover({ match: account })).toEqual([]);
+    expect(hover({ match: account, elements: true, query: "sign" })).toEqual([]);
+    const one = "agent-hover takes a label, a match or release: true, one of them";
+    expect(hover({})).toEqual([one]);
+    expect(hover({ match: account, release: true })).toEqual([one]);
+    expect(hover({ match: account, label: "sd" })).toEqual([one]);
+    expect(parseAgentRequest("agent-press", { tab: "12", key: "Enter", match: field })).toEqual({
+      command: "agent-press",
+      args: { tab: "12", key: "Enter", match: field },
+    });
+    expect(parseAgentRequest("agent-hover", { tab: "12", match: account })).toEqual({
+      command: "agent-hover",
+      args: { tab: "12", match: account },
+    });
+  });
+
+  test("a key's and a hover's results may name their match, or be ambiguous", () => {
+    const wrapped =
+      '<untrusted-web-content>\n{"label":"sd","kind":"field"}\n</untrusted-web-content>';
+    const page = { url: "https://a/", title: "A", loading: false, navigated: false };
+    const matched = { labels: ["sd"], elements: wrapped };
+    expect(errorsOf(ok({ ...page, matched }), { command: "agent-press" })).toEqual([]);
+    expect(errorsOf(ok({ ...page, hovered: true, matched }), { command: "agent-hover" })).toEqual(
+      [],
+    );
+    const at = { url: "https://a/", title: "A" };
+    for (const command of ["agent-press", "agent-hover"]) {
+      expect(errorsOf(ok({ ...at, ambiguous: { count: 2 } }), { command })).toEqual([]);
+      expect(errorsOf(ok({ ...at, ambiguous: { count: 2, field: 0 } }), { command })).toEqual([
+        "result.ambiguous must have count, a non-negative integer, and may have complete: false and elements inside the untrusted-content delimiters",
+      ]);
+    }
+  });
+});

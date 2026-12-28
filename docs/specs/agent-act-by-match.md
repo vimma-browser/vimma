@@ -1,13 +1,13 @@
 # Spec: agent-act-by-match
 
-Status: accepted (deliveries 1 and 2 built; `match` behind `vimma.feature.agent_match`) · Area:
+Status: implemented · Area:
 `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`,
 `src/mcp/batch.rs`, `src/mcp/render.rs`, `src/mcp/instructions.rs`;
 `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/` (`agent-act.ts`,
 `agent-element.ts`, `agent-results.ts`, `agent-loop.ts`, `agent-tools-data.ts`);
 `packages/vimma-core/src/control/` (the protocol validator);
 `src/browser/base/content/vimma/ctl/` (`agent-page-commands.mts`, `AgentAct.sys.mts`,
-`agent-errors.mts`); `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
+`agent-errors.mts`); `src/browser/base/content/vimma/agent/AgentChat.sys.mts`; `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
 Upstream patches: none · ADR: [ADR-019](../adr/019-agents-over-mcp.md) (unchanged). No new
 dependency.
 
@@ -142,7 +142,9 @@ costs tens of seconds.
   every call of the turn whether or not an earlier one failed.
 - **Loads are waited for.** `vimma_open` returns once its tab shows the page it loaded (M8), and
   `vimma_activate` returns the page after the click, so the step after either looks at the new
-  document. A page that draws its controls later is covered by `vimma_wait` with `query`
+  document. Shown is not loaded: without `elements` or `read`, `vimma_open` returns while the
+  rest of the document may still be arriving, which is why a match waits for the load
+  (decision 18). A page that draws its controls later is covered by `vimma_wait` with `query`
   (agent-browser-parity behaviour 10).
 - **Measured on the scripted floor.** Delivery 1's floor (`npm run agent-bench -- --floor
 batch`) does each list with one `vimma_batch` a product, `return: "last"`, that opens its
@@ -152,6 +154,7 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
   (161k instead of 318k at most). 14 of the 55 products' matches named several buttons, whose
   candidates the next call clicked by label, which the step counts include. A model's numbers
   come once delivery 4's texts tell it when to match.
+- **Vimma's own agent, measured.** BENCH_PLACEHOLDER
 
 ## Design
 
@@ -214,7 +217,9 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     so that they carry no page text outside the delimiters.
 12. **Behind a flag until the last delivery.** `match` is refused as an unknown argument unless
     `vimma.feature.agent_match` is on, because the argument, the batch and the instructions land
-    in separate pull requests and `main` must stay releasable.
+    in separate pull requests and `main` must stay releasable. Deliveries 3 and 4 landed in one
+    pull request, because the built-in agent can call `match` only once its tool list describes
+    it; that pull request removes the flag.
 13. **The four tools that act take `match`.** `vimma_activate`, `vimma_fill`, `vimma_press` and
     `vimma_hover` take it, because they are the steps a chain is made of, and a chain is what a
     label cannot cross. Rejected: also `vimma_inspect`, `vimma_screenshot` and `vimma_keys`,
@@ -243,7 +248,20 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     for whom a saved turn matters most, so `match` is listed in its `vimma_activate` and
     `vimma_fill` once delivery 4 describes it. Its `vimma_batch` keeps its short schema without `return`, which it
     still accepts, because the profile is cut for definitions read on every request and
-    `"all"`, the default, is what a model there gets without asking.
+    `"all"`, the default, is what a model there gets without asking. The core descriptions of
+    `vimma_activate` and `vimma_fill` name `match {query, kind}`, and the schema leaves it out
+    as the profile leaves out other arguments (agent-tools-core behaviour 5), so a model that
+    sends it is still served; a fill's fields then allow keys beyond `label` and `value`, which
+    the validator still checks. The full schema adds about 400 characters to the ten tools, past
+    that profile's 6,000-character cap (agent-tools-core behaviour 3); listing it would mean
+    raising the cap.
+18. **A match waits for its page's load, not for its element.** Before it searches, a match
+    waits up to 10 s for the tab's document to finish loading, and is refused if it has not,
+    because a page still arriving may not hold its second match yet, and decision 6 treats an
+    unknown count as a refusal. A step right after `vimma_open` is the commonest chain, and
+    that open returns once the page is shown, not loaded. This is not the wait decision 9
+    rejects: it waits for no element to appear, and a page that draws its controls by script
+    after loading is still met with `vimma_wait`.
 
 ## Security and privacy
 
@@ -326,6 +344,7 @@ not its reads` (the loop).
 | 4   | The instructions and descriptions (behaviour 15), the bench's result, the guide; the flag is off | Yes: `INSTRUCTIONS`       |
 
 Delivery 4 sets this spec to `implemented`. Delivery 1 is useful alone and needs no flag.
+Deliveries 3 and 4 landed together (decision 12).
 
 Delivery 1 starts after #2654 (one question at task start) and #2667 (the compact tool profile)
 merge, because both change the same tool files.

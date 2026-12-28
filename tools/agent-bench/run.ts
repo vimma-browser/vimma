@@ -361,8 +361,10 @@ export function parseArgs(argv: string[]) {
   if (provider !== "scripted" && !values.model)
     throw new Error(`--provider ${provider} needs --model`);
   const floor = values.floor as string;
-  if (!["search", "product", "parallel", "explore", "batch"].includes(floor))
-    throw new Error(`--floor must be search, product, parallel, explore or batch, not ${floor}`);
+  if (!["search", "product", "parallel", "explore", "batch", "match"].includes(floor))
+    throw new Error(
+      `--floor must be search, product, parallel, explore, batch or match, not ${floor}`,
+    );
   const paceMs = Number(values["pace-ms"]);
   if (!Number.isInteger(paceMs) || paceMs < 0)
     throw new Error("--pace-ms must be a whole number of milliseconds, 0 or more");
@@ -397,7 +399,7 @@ export function parseArgs(argv: string[]) {
     check: values.check ?? false,
     keep: values.keep ?? false,
     shots: values.shots ?? null,
-    floor: floor as "search" | "product" | "parallel" | "explore" | "batch",
+    floor: floor as "search" | "product" | "parallel" | "explore" | "batch" | "match",
     paceMs,
     keepResults,
     twoShops: values["two-shops"] ?? false,

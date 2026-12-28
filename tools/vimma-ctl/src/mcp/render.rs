@@ -2511,6 +2511,11 @@ fn is_label_text(s: &str) -> bool {
 fn ambiguous_result(tool: &ToolCall, result: &Value) -> Result<Value, String> {
     let (targets, name): (Vec<&Target>, &str) = match tool {
         ToolCall::Activate { target, .. } => (vec![target], "vimma_activate"),
+        ToolCall::Press { target, .. } => (vec![target], "vimma_press"),
+        ToolCall::Hover {
+            target: Some(target),
+            ..
+        } => (vec![target], "vimma_hover"),
         ToolCall::Fill { fields, .. } => (fields.iter().map(|f| &f.target).collect(), "vimma_fill"),
         _ => return Err("Vimma's result has ambiguous for a step that takes no match".into()),
     };
@@ -2592,22 +2597,28 @@ fn ambiguous_result(tool: &ToolCall, result: &Value) -> Result<Value, String> {
 /// `vimma_press`'s result (agent-browser-parity P16): the page after the key, as after a click.
 fn press_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
     let ToolCall::Press {
-        tab, label, key, ..
+        tab, target, key, ..
     } = tool
     else {
         return Err("not a press".into());
     };
+    let (labels, mut items) = matched_items(std::slice::from_ref(target), result)?;
+    let label = match target {
+        Target::Label(label) => label.as_str(),
+        Target::Match(_) => labels[0],
+    };
     let lines = vec![format!(
         "Pressed {key} on {label} in tab {tab} of Vimma's agent workspace, in the background."
     )];
-    step_after(
+    items.extend(step_after(
         tab,
         tool.step_asked(),
         tool.filtered(),
         result,
         lines,
         Step::Press,
-    )
+    )?);
+    Ok(items)
 }
 
 /// `vimma_hover`'s result (docs/specs/hover.md decision 9): a release says whether there was a
@@ -2616,14 +2627,14 @@ fn press_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
 fn hover_items(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
     let ToolCall::Hover {
         tab,
-        label,
+        target,
         elements,
         ..
     } = tool
     else {
         return Err("not a hover".into());
     };
-    let Some(label) = label else {
+    let Some(target) = target else {
         if result.get("hovered").is_some() {
             return Err("Vimma's result has hovered for a release".into());
         }
@@ -2643,6 +2654,11 @@ fn hover_items(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
     if result.get("released").is_some() {
         return Err("Vimma's result has released for a hover".into());
     }
+    let (labels, mut items) = matched_items(std::slice::from_ref(target), result)?;
+    let label = match target {
+        Target::Label(label) => label.as_str(),
+        Target::Match(_) => labels[0],
+    };
     let holds = if flag(result, "hovered")? {
         " It stays hovered until you hover another element there or call vimma_hover with \
          release: true; a click does not end it."
@@ -2652,14 +2668,15 @@ fn hover_items(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
     let lines = vec![format!(
         "Hovered {label} in tab {tab} of Vimma's agent workspace, in the background.{holds}"
     )];
-    step_after(
+    items.extend(step_after(
         tab,
         (*elements, false),
         tool.filtered(),
         result,
         lines,
         Step::Hover,
-    )
+    )?);
+    Ok(items)
 }
 
 /// `vimma_fill`'s result (mcp-forms F12, F16; security.md M27, M28): how many of the fields
@@ -4470,7 +4487,7 @@ mod tests {
     fn hover_call(label: Option<&str>, elements: bool) -> Call {
         legacy_call(ToolCall::Hover {
             tab: "12".into(),
-            label: label.map(Into::into),
+            target: label.map(|l| Target::Label(l.into())),
             elements,
             filters: ListFilters::default(),
         })
@@ -4482,7 +4499,7 @@ mod tests {
     fn a_press_names_its_key_and_what_the_key_changed() {
         let call = legacy_call(ToolCall::Press {
             tab: "12".into(),
-            label: "sd".into(),
+            target: Target::Label("sd".into()),
             key: "ArrowDown".into(),
             elements: false,
             filters: ListFilters::default(),
@@ -4523,7 +4540,7 @@ mod tests {
     fn a_press_names_a_widgets_state_and_the_labels_it_turned_on() {
         let call = legacy_call(ToolCall::Press {
             tab: "12".into(),
-            label: "sd".into(),
+            target: Target::Label("sd".into()),
             key: "ArrowDown".into(),
             elements: false,
             filters: ListFilters::default(),

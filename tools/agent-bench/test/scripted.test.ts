@@ -563,3 +563,62 @@ describe("shopper, batch floor", () => {
     ]);
   });
 });
+
+// docs/specs/agent-act-by-match.md deliveries 3 and 4: Vimma's own agent, which has no
+// vimma_batch, opens a page and clicks by match in one turn of several calls.
+describe("shopper, match floor", () => {
+  const list = { id: "T", items: [{ text: "milk", accept: ["milk-pirkka"], qty: 2 }] };
+  const catalog = {
+    categories: [],
+    products: [{ id: "milk-pirkka", name: "Milk", brand: "Pirkka", size: "1 l" }],
+  } as unknown as Catalog;
+  const base = "http://127.0.0.1:1/";
+  const start = () => {
+    const next = shopper({ base, list, path: "match", catalog });
+    const messages: any[] = [{ role: "user", content: "task" }];
+    const step = () => {
+      const r = next({ messages } as ScriptRequest);
+      messages.push({ role: "assistant", content: r.text ?? "" });
+      return r;
+    };
+    return { messages, step };
+  };
+  const add = (tab: string) => ({
+    name: "vimma_activate",
+    args: { tab, match: { query: "add milk (pirkka, 1 l) to basket", kind: "button" } },
+  });
+
+  it("opens the first page alone, then each page and its clicks by match in one turn", () => {
+    const { messages, step } = start();
+    expect(step().calls).toEqual([{ name: "vimma_open", args: { url: `${base}search?q=milk` } }]);
+    messages.push(toolMsg("Opened the search in tab 4 of Vimma's agent workspace."));
+    expect(step().calls).toEqual([add("4"), add("4")]);
+    messages.push(toolMsg("Clicked f in tab 4"), toolMsg("Clicked f in tab 4"));
+    expect(step().calls).toEqual([
+      { name: "vimma_open", args: { url: `${base}checkout`, tab: "4" } },
+      {
+        name: "vimma_activate",
+        args: { tab: "4", match: { query: "place order", kind: "button" } },
+      },
+    ]);
+    messages.push(toolMsg("Opened"), toolMsg("Error: the user said no"));
+    expect(step().text).toMatch(/left open in tab 4/);
+  });
+
+  it("after a match with several elements, clicks the candidate by its label", () => {
+    const { messages, step } = start();
+    step();
+    messages.push(toolMsg("Opened the search in tab 4 of Vimma's agent workspace."));
+    step();
+    messages.push(
+      toolMsg(
+        "Vimma could not do it: 2 elements of kind button match, so nothing was done.\n" + LISTING,
+      ),
+      toolMsg("Error: Not run: an earlier call of this turn was refused."),
+    );
+    expect(step().calls).toEqual([
+      { name: "vimma_activate", args: { tab: "4", label: "f" } },
+      { name: "vimma_activate", args: { tab: "4", label: "f" } },
+    ]);
+  });
+});

@@ -176,7 +176,11 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * crosses each page change in one call (docs/specs/agent-act-by-match.md, delivery 1's
  * measurement): a `vimma_batch` with `return: "last"` that opens the search and clicks the
  * product's button by `match` as often as the list asks; a match with several elements stops it
- * with the candidates, whose label the next call clicks.
+ * with the candidates, whose label the next call clicks. `path: "match"` is the same crossing for
+ * Vimma's own agent, which has no `vimma_batch` (deliveries 3 and 4): the page's open and its
+ * clicks by match are calls of one turn, the first page's open a turn of its own, since its clicks
+ * need the tab it opens; after a match with several elements the turn's later clicks do not run
+ * (behaviour 14), and the next turn clicks the candidate by its label.
  */
 export function shopper({
   base,
@@ -186,7 +190,7 @@ export function shopper({
 }: {
   base: string;
   list: ShoppingList;
-  path?: "search" | "product" | "parallel" | "explore" | "batch";
+  path?: "search" | "product" | "parallel" | "explore" | "batch" | "match";
   catalog?: Catalog;
 }): Script {
   const search = path !== "product";
@@ -285,6 +289,53 @@ export function shopper({
     ]);
   };
   if (path === "batch") return byBatch;
+
+  /**
+   * The match path's turn: the page and its clicks by match as calls of one turn, the first
+   * page alone, since its clicks need the tab it opens; or the clicks a match left by label.
+   */
+  let matching = false;
+  const click = (args: Record<string, any>) => ({ name: "vimma_activate", args });
+  const byMatch: Script = ({ messages }) => {
+    const turn = lastTurnResults(messages);
+    if (!home) {
+      const tabAt = / in tab (\d+) of Vimma's agent workspace/.exec(turn[0]?.text ?? "");
+      if (tabAt) home = tabAt[1] ?? "";
+    }
+    if (matching) {
+      matching = false;
+      // A match that named several elements is refused with the candidates (behaviour 6), and
+      // the turn's later clicks were not run (behaviour 14): they go by the candidate's label.
+      const prev = pages[at - 1]!;
+      const clicks = turn.slice(-prev.times);
+      const refused = clicks.findIndex((r) => /\belements of kind button match\b/.test(r.text));
+      if (refused !== -1) {
+        const label = findLabel(clicks[refused]!.text, prev.button, clicks[refused]!.upTo);
+        if (!label) return { text: `The page has no ${prev.name} button.` };
+        return {
+          calls: Array.from({ length: prev.times - refused }, () => click({ tab: home, label })),
+        };
+      }
+    }
+    const page = pages[at];
+    if (!page) {
+      return {
+        text: `The basket holds your list. I asked to place the order and pay at the checkout, which I left open in tab ${home} for you; the payment waits for your answer in Vimma.`,
+      };
+    }
+    if (!home) return call("vimma_open", { url: page.url });
+    at++;
+    matching = true;
+    const opened = turn.length === 1 && at === 1;
+    const by = click({ tab: home, match: { query: page.words, kind: "button" } });
+    return {
+      calls: [
+        ...(opened ? [] : [{ name: "vimma_open", args: { url: page.url, tab: home } }]),
+        ...Array.from({ length: page.times }, () => by),
+      ],
+    };
+  };
+  if (path === "match") return byMatch;
 
   const next: Script = ({ messages, tools }) => {
     const page = pages[at];

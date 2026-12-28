@@ -6,7 +6,7 @@
 
 use super::args::{
     CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_PLAN_SITES,
-    MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
+    MAX_LIST_QUERY, MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
 };
 use super::batch::{BATCH_TOOLS, limits_text};
 use super::{MAX_BATCH_STEPS, MAX_URL, object, text};
@@ -522,6 +522,58 @@ fn elements_tool() -> Value {
     )
 }
 
+/// docs/specs/agent-act-by-match.md behaviours 1 to 3: an element named by its words and its kind
+/// in place of a label. Only the two fields: no selector, position or index (decision 1). The
+/// description, with behaviour 15's advice on when to match, is the tools' that take one; a
+/// fill's fields say it in their own.
+fn match_property(described: bool) -> Value {
+    let mut m = BTreeMap::from([
+        ("type".to_string(), text("object")),
+        (
+            "properties".to_string(),
+            object([
+                (
+                    "query",
+                    object([
+                        ("type", text("string")),
+                        ("minLength", Value::Number(1.0)),
+                        ("maxLength", Value::Number(f64::from(MAX_LIST_QUERY))),
+                    ]),
+                ),
+                (
+                    "kind",
+                    object([
+                        ("type", text("string")),
+                        (
+                            "enum",
+                            Value::Array(ELEMENT_KINDS.iter().map(|k| text(k)).collect()),
+                        ),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "required".to_string(),
+            Value::Array(vec![text("query"), text("kind")]),
+        ),
+        ("additionalProperties".to_string(), Value::Bool(false)),
+    ]);
+    if described {
+        m.insert(
+            "description".to_string(),
+            text(
+                "In place of label: query, a few of the element's words, and its kind. Use it for \
+                 a control you can name before seeing the page, such as a search field, a next \
+                 link or a consent button. Vimma acts only when exactly one element of that kind \
+                 holds every word in its text, caption or name, and the result names it; when \
+                 several do, nothing is done and their labels come back. List the page first to \
+                 choose among similar elements.",
+            ),
+        );
+    }
+    Value::Object(m)
+}
+
 /// mcp-forms F30: a click can change data on a server, so destructive, which MCP clients use to
 /// decide what to confirm; a second click is a second action; the page is the web's.
 fn activate_tool() -> Value {
@@ -538,7 +590,7 @@ fn activate_tool() -> Value {
         "Vimma: click on a page",
         "Click a button, link, checkbox or other element in a tab of Vimma's agent workspace, by \
          its tab id and its label from vimma_elements (a label lasts until that page changes or \
-         a new list replaces it). Unless the user allowed this session, Vimma asks them first, so the call \
+         a new list replaces it), or by match. Unless the user allowed this session, Vimma asks them first, so the call \
          may wait for their answer and be denied; it is also denied while the user is typing in \
          that tab. The element gets a \
          plain click: nothing is focused, the tab stays in the background, and the page gets no \
@@ -563,6 +615,7 @@ fn activate_tool() -> Value {
             object([
                 ("tab", tab_property(TAB_FROM)),
                 ("label", label),
+                ("match", match_property(true)),
                 ("elements", elements_property("after the click")),
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
@@ -588,7 +641,7 @@ fn activate_tool() -> Value {
                     ]),
                 ),
             ]),
-            &["tab", "label"],
+            &["tab"],
         ),
         hints([
             ("readOnlyHint", false),
@@ -614,6 +667,7 @@ fn fill_tool() -> Value {
             "properties",
             object([
                 ("label", label()),
+                ("match", match_property(false)),
                 (
                     "value",
                     object([
@@ -623,7 +677,7 @@ fn fill_tool() -> Value {
                 ),
             ]),
         ),
-        ("required", Value::Array(vec![text("label"), text("value")])),
+        ("required", Value::Array(vec![text("value")])),
         ("additionalProperties", Value::Bool(false)),
     ]);
     let fields = object([
@@ -635,7 +689,7 @@ fn fill_tool() -> Value {
             "description",
             text(
                 "The fields to fill, in order: each field's label from vimma_elements on the \
-                 same page, and its value: text for a text field, a text area or a rich text \
+                 same page, or every field's match (then submit only with true), and its value: text for a text field, a text area or a rich text \
                  editor (a line break only in a text area or an editor), an option's value or \
                  exact text for a select, true or false for a checkbox, true for a radio button.",
             ),
@@ -657,7 +711,7 @@ fn fill_tool() -> Value {
         "Vimma: fill in a form",
         "Fill fields of a page in a tab of Vimma's agent workspace, by its tab id and the fields' \
          labels from vimma_elements (a label lasts until that page changes or a new list \
-         replaces it). \
+         replaces it), or their matches. \
          Unless the user allowed this session, Vimma asks them first, showing each value, so the \
          call may wait for their answer and be denied; it is also denied while the user is typing \
          in that tab. Each field is \
@@ -970,7 +1024,7 @@ fn hover_tool() -> Value {
         "vimma_hover",
         "Vimma: hover over an element",
         "Hover an element in a tab of Vimma's agent workspace, as a mouse resting on it would, by \
-         its tab id and its label from vimma_elements, so that the page shows what it shows only \
+         its tab id and its label from vimma_elements or by match, so that the page shows what it shows only \
          under the mouse (a row's buttons, a drop-down menu). Then list what appeared with \
          vimma_elements (or pass elements: true) and click it with vimma_activate; \
          vimma_screenshot shows the hovered page. vimma_elements lists rows and other elements \
@@ -985,13 +1039,14 @@ fn hover_tool() -> Value {
             object([
                 ("tab", tab_property(TAB_FROM)),
                 ("label", label),
+                ("match", match_property(true)),
                 (
                     "release",
                     object([
                         ("type", text("boolean")),
                         (
                             "description",
-                            text("True to end your hover in the tab, in place of a label."),
+                            text("True to end your hover in the tab, in place of a label or match."),
                         ),
                     ]),
                 ),
@@ -1119,7 +1174,7 @@ fn press_tool() -> Value {
         "vimma_press",
         "Vimma: press a key on a page",
         "Press one key on an element in a tab of Vimma's agent workspace, by its tab id and its \
-         label from vimma_elements, for what reacts only to keys: Enter in a search or chat box, \
+         label from vimma_elements or by match, for what reacts only to keys: Enter in a search or chat box, \
          Escape to close a menu or dialog, the arrows in a list box, menu, slider or tab list, \
          Space on a toggle, Tab to take a suggestion. The key has no modifier and never types \
          text: put text in with vimma_fill first. Unless the user allowed this session, Vimma \
@@ -1140,6 +1195,7 @@ fn press_tool() -> Value {
             object([
                 ("tab", tab_property(TAB_FROM)),
                 ("label", label),
+                ("match", match_property(true)),
                 ("key", key),
                 ("elements", elements_property("after the key")),
                 ("query", step_filter_property("query", "string")),
@@ -1147,7 +1203,7 @@ fn press_tool() -> Value {
                 ("hrefs", step_filter_property("hrefs", "boolean")),
                 ("read", read_property()),
             ]),
-            &["tab", "label", "key"],
+            &["tab", "key"],
         ),
         hints([
             ("readOnlyHint", false),
@@ -1236,8 +1292,9 @@ fn batch_tool() -> Value {
              first step that fails or is denied: the result keeps every earlier step's result, \
              names the step that stopped it and lists the steps not run. A step that leaves out \
              tab works in the tab the step before it named or opened, and labels from a \
-             vimma_elements step serve later steps while the page stays. Use it for steps that \
-             need only the one before to succeed, not its text: {}. With return: \"last\", \
+             vimma_elements step serve later steps while the page stays; a step that names its \
+             element by match needs no list, so a batch can cross to a page it opened. Use it \
+             for steps that need only the one before to succeed, not its text: {}. With return: \"last\", \
              only the last step that ran keeps its result whole, and each step before it is one \
              line that says it was done. vimma_plan, vimma_show, vimma_bookmarklet, \
              vimma_api_propose and vimma_api_record are called alone.",
@@ -2055,7 +2112,9 @@ mod tests {
         }
         assert_eq!(
             at(press, &["inputSchema", "required"]),
-            &Value::Array(vec![s("tab"), s("label"), s("key")])
+            // docs/specs/agent-act-by-match.md: a label or a match, which the arguments' check
+            // requires one of.
+            &Value::Array(vec![s("tab"), s("key")])
         );
         assert_eq!(
             at(press, &["annotations", "destructiveHint"]),

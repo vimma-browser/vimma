@@ -469,6 +469,10 @@ export function toolResult(
         : apiCallResult(result as AgentResult);
       return { ...api, content: withDownloads(result as AgentResult, api.content) };
     }
+    // docs/specs/agent-act-by-match.md behaviours 6 and 7: a match that was not one element.
+    if ((result as Part)?.ambiguous !== undefined) {
+      return ambiguousResult(name, args, result as AgentResult);
+    }
     const content = withSiteNotes(
       result as AgentResult,
       withDownloads(
@@ -958,26 +962,47 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       const header = untrustedHeader(field(result, "url"), field(result, "title"));
       return [item(header), ...listItems(tab, filtered, result)];
     }
-    case "vimma_activate":
-      return afterStep(tab, { elements, read }, filtered, result, [
-        activateLine(tab, String(args.label ?? ""), args.count === 2, result),
-      ]);
-    case "vimma_press":
+    case "vimma_activate": {
+      const m = matchedItems(targetsOf(name, args), result);
+      return [
+        ...m.items,
+        ...afterStep(tab, { elements, read }, filtered, result, [
+          activateLine(tab, m.labels[0] ?? String(args.label ?? ""), args.count === 2, result),
+        ]),
+      ];
+    }
+    case "vimma_press": {
+      const m = matchedItems(targetsOf(name, args), result);
+      const label = m.labels[0] ?? String(args.label ?? "");
       // agent-browser-parity P16: the page after a key, as after a click.
-      return afterStep(tab, { elements, read }, filtered, result, [
-        `Pressed ${args.key} on ${args.label} in tab ${tab} of Vimma's agent workspace, in the background.`,
-      ]);
-    case "vimma_hover":
-      // Stryker disable next-line StringLiteral: agent-hover's validator refuses a hover with neither a label nor release, and a release's result carries `released`, so only a hover, which has a label, reads it
-      return hoverText(tab, String(args.label ?? ""), elements, filtered, result);
+      return [
+        ...m.items,
+        ...afterStep(tab, { elements, read }, filtered, result, [
+          `Pressed ${args.key} on ${label} in tab ${tab} of Vimma's agent workspace, in the background.`,
+        ]),
+      ];
+    }
+    case "vimma_hover": {
+      // A release names no element, and its result says released (hoverText).
+      const m =
+        result?.released === undefined
+          ? matchedItems(targetsOf(name, args), result)
+          : { labels: [], items: [] };
+      // Stryker disable next-line StringLiteral: agent-hover's validator refuses a hover with neither a label, a match nor release, and a release's result carries `released`, so only a hover, which has a label or a match, reads it
+      const label = m.labels[0] ?? String(args.label ?? "");
+      return [...m.items, ...hoverText(tab, label, elements, filtered, result)];
+    }
     case "vimma_fill":
-      return fillText(
-        tab,
-        Array.isArray(args.fields) ? args.fields.length : 0,
-        { elements, read },
-        filtered,
-        result,
-      );
+      return [
+        ...matchedItems(targetsOf(name, args), result).items,
+        ...fillText(
+          tab,
+          Array.isArray(args.fields) ? args.fields.length : 0,
+          { elements, read },
+          filtered,
+          result,
+        ),
+      ];
     case "vimma_screenshot":
       return screenshotItems(
         tab,
@@ -1795,6 +1820,118 @@ function screenshotItems(
 }
 
 const LABEL = /^[asdfghjkl]{1,3}$/;
+
+/** A match as a call names it (docs/specs/agent-act-by-match.md behaviour 2). */
+type Match = { query: string; kind: string };
+
+const matchOf = (v: unknown): Match | null =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as Match).query === "string" &&
+  typeof (v as Match).kind === "string"
+    ? (v as Match)
+    : null;
+
+/** The elements a call names, in order: each a match, or null for one named by a label. */
+function targetsOf(name: string, args: Record<string, unknown>): (Match | null)[] {
+  if (name === "vimma_fill") {
+    return Array.isArray(args.fields) ? args.fields.map((f) => matchOf((f as Part)?.match)) : [];
+  }
+  return [matchOf(args.match)];
+}
+
+/**
+ * What a step's matches resolved to (mcp/render.rs, `matched_items`; docs/specs/agent-act-by-match.md
+ * behaviour 9): the label of each element named by a match, in order, and the line that says
+ * so with the elements' lines inside the delimiters, before the step's usual text. Nothing for a
+ * step named by labels; a step with a match whose result does not say what it acted on is a
+ * broken protocol, since the model must learn it.
+ */
+function matchedItems(
+  targets: (Match | null)[],
+  result: AgentResult,
+): { labels: string[]; items: ToolContent[] } {
+  const matches = targets.filter((t): t is Match => t !== null);
+  const given = result?.matched as Part;
+  if (matches.length === 0) {
+    if (given !== undefined) {
+      throw new Broken("Vimma's result has matched for a step named by labels");
+    }
+    return { labels: [], items: [] };
+  }
+  const bad = "Vimma's result does not say what the match acted on";
+  const labels = given?.labels;
+  if (
+    !Array.isArray(labels) ||
+    labels.length !== matches.length ||
+    !labels.every((l) => typeof l === "string" && LABEL.test(l))
+  ) {
+    throw new Broken(bad);
+  }
+  const wrapped = wrappedText(given?.elements);
+  if (wrapped === null) throw new Broken(bad);
+  const line =
+    matches.length === 1
+      ? `Vimma matched the ${matches[0]!.kind} ${quoted(matches[0]!.query)} to one element, ` +
+        `${labels[0]}, on the page before the step (its line, untrusted web content):`
+      : `Vimma matched ${andList(
+          matches.map((m, i) => `the ${m.kind} ${quoted(m.query)} to ${labels[i]}`),
+        )}, on the page before the step (their lines, untrusted web content):`;
+  return { labels: labels as string[], items: [item(line), item(wrapped)] };
+}
+
+/**
+ * A step refused because its match was not exactly one element (mcp/render.rs,
+ * `ambiguous_result`; docs/specs/agent-act-by-match.md behaviours 6 and 7): how many matched,
+ * whether the search covered the page, and, when Vimma gave them, the candidates under the
+ * untrusted header, whose labels the next call can use.
+ */
+function ambiguousResult(
+  name: string,
+  args: Record<string, unknown>,
+  result: AgentResult,
+): CallToolResult {
+  const bad = "Vimma's result has a bad ambiguous";
+  if (!["vimma_activate", "vimma_fill", "vimma_press", "vimma_hover"].includes(name)) {
+    throw new Broken("Vimma's result has ambiguous for a step that takes no match");
+  }
+  const a = result.ambiguous as Part;
+  const count = a?.count;
+  if (!Number.isInteger(count) || (count as number) < 0) throw new Broken(bad);
+  if (a?.complete !== undefined && a.complete !== false) throw new Broken(bad);
+  const complete = a?.complete === undefined;
+  const fill = name === "vimma_fill";
+  const index = a?.field ?? 0;
+  if ((a?.field !== undefined && !fill) || !Number.isInteger(index)) throw new Broken(bad);
+  const m = targetsOf(name, args)[index as number];
+  if (!m) throw new Broken(bad);
+  const whose = fill ? ` (field ${(index as number) + 1}'s match)` : "";
+  const page = `on the page in tab ${String(args.tab ?? "")} of Vimma's agent workspace`;
+  const found = complete
+    ? `${count} elements of kind ${m.kind} match ${quoted(m.query)} ${page}${whose}`
+    : `at least ${count} elements of kind ${m.kind} match ${quoted(m.query)} ${page}${whose}, ` +
+      "which the search could not cover whole";
+  const wrapped = a?.elements === undefined ? undefined : wrappedText(a.elements);
+  if (wrapped === null) throw new Broken(bad);
+  const next = wrapped
+    ? `call ${name} with the label of the one you mean from the matches below, or give match ` +
+      "more words"
+    : `list them with vimma_elements and query, then call ${name} with a label, or give match ` +
+      "more words";
+  const content = [
+    item(
+      `${COULD_NOT}${found}, and a match acts only when exactly one does, so nothing was done: ` +
+        `${next}.`,
+    ),
+  ];
+  if (wrapped) {
+    content.push(
+      item(untrustedHeader(field(result, "url"), field(result, "title"))),
+      item(wrapped),
+    );
+  }
+  return { content, isError: true };
+}
 
 function fillText(
   tab: string,

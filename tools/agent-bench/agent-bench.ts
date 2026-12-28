@@ -12,7 +12,7 @@
  *     [--endpoint <url>] [--key-env <VAR>] [--vision] [--num-ctx <tokens>]
  *     [--lists L01,L03] [--runs N] [--max-steps N] [--max-tokens N] [--timeout-minutes N]
  *     [--artifact | --build <path>] [--vimma-ctl <path>] [--out results.json] [--check] [--keep]
- *     [--shots <dir>] [--floor search|product|parallel|explore|batch] [--pace-ms N]
+ *     [--shots <dir>] [--floor search|product|parallel|explore|batch|match] [--pace-ms N]
  *     [--keep-results N]
  *     [--two-shops] [--tools core|full] [--site-notes]
  *
@@ -42,7 +42,8 @@
  * --floor batch (docs/specs/agent-act-by-match.md, delivery 1's measurement) crosses each page
  * change in one call: a `vimma_batch` with `return: "last"` that opens the search and clicks the
  * product's button by `match`. The model is offered `vimma_batch` from vimma-ctl's tool list, which
- * Vimma's own agent does not have, and vimma.feature.agent_match is turned on.
+ * Vimma's own agent does not have. --floor match (deliveries 3 and 4) is Vimma's own agent's
+ * crossing: the page's open and its clicks by `match` as calls of one turn, with its tools only.
  * --site-notes turns on vimma.feature.agent_site_notes (docs/specs/agent-site-notes.md): the
  * runs share one profile, so each run after the first may get the notes earlier runs left.
  * --provider openai talks to an OpenAI-compatible server (default http://127.0.0.1:11434/v1,
@@ -236,7 +237,6 @@ async function main() {
   log(`build ${build.binary}, vimma-ctl ${ctlBin}, shop ${shop.base}`);
   const prefs: Record<string, boolean | number | string> = { ...PREFS };
   if (o.siteNotes) prefs["vimma.feature.agent_site_notes"] = true;
-  if (o.provider === "scripted" && o.floor === "batch") prefs["vimma.feature.agent_match"] = true;
   const session = await launch({ build, xvfb: true, prefs, keep: o.keep, log });
   const sessions = new ControlSessions({ profile: session.profile, bin: ctlBin });
   let shotCount = 0;
