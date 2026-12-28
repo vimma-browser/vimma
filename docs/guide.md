@@ -4403,8 +4403,9 @@ focus and hint mode.
   that the page moves with the arrow keys is listed as an element of its own, captioned by its
   accessible label (such as `Transuranium elements:`), next to its entries. It stays in the list
   after each key, however the page redraws its options, so the agent keeps one label to send
-  its keys to and finds the widget again with a `query` for its caption. When its entries are
-  listed, the widget's line has no text, so the options are not given twice. Your own hints are
+  its keys to and finds the widget again with a `query` for its caption. A widget that holds
+  entries or a field has no text in its line, so the options are not given twice and nothing
+  you typed into an editor inside it is given as its name. Your own hints are
   unchanged: a list's wrapper still gets no hint there, since a click on it does nothing.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
   every product card. The list gives such a button its accessible label as a caption (such as

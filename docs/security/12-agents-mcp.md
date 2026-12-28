@@ -5446,8 +5446,10 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   screen by the list's own hit test, or, for a list asked with a `query`, found off screen by the
   off-screen search's rules (nothing hidden, inert, behind a modal dialog or out of reach of
   scrolling). Its caption is its accessible label, read as every target's (M31: prepared, inside
-  the delimiters, capped), and it has no text when an entry inside it is listed, so a page cannot
-  use a list box to repeat its options' text. The widget gets a label of the agent's list, which
+  the delimiters, capped), and it has no text when it holds an entry or a field, so its line
+  neither repeats its options' text nor carries what the user typed into an editor inside it,
+  and a query never matches it by that text. One inside an editor is not listed apart from the
+  editor. The widget gets a label of the agent's list, which
   every tool checks at each use (M25), and adds no action: a click or a key sent to it is the
   click (M26) or the key (M108) any listed element gets, asked and limited as such. A page that
   marks many elements as widgets is bounded by the list's caps (200 lines, 50 off-screen

@@ -121,7 +121,7 @@ addTidyTask(async function listbox_is_listed_with_its_caption() {
   Assert.equal(byCaption(r, "Volume")?.text, "5", "a slider, which has no entries, keeps its text");
   Assert.ok(byCaption(r, "Edit"), "a menu that names its active item is listed");
   Assert.ok(byCaption(r, "Views"), "a tab list in the tab order is listed");
-  Assert.ok(byCaption(r, "Size"), "a radio group in the tab order is listed");
+  Assert.equal(byCaption(r, "Size")?.text, "", "a radio group too, with no text: its radios have");
   Assert.ok(
     byCaption(r, "Colours"),
     "a list box inside a container that listens for the mouse is listed",
@@ -131,6 +131,18 @@ addTidyTask(async function listbox_is_listed_with_its_caption() {
     "a list box neither in the tab order nor naming an active option is not",
   );
   Assert.ok(!byCaption(r, "Hidden"), "a list box that is not rendered is not");
+  Assert.ok(!byCaption(r, "Mentions"), "nor one inside an editor: the editor is listed instead");
+  Assert.equal(
+    byCaption(r, "Outline")?.text,
+    "",
+    "a widget holding an editor has no text: never what the user typed there",
+  );
+  Assert.ok(
+    !r.result.elements.includes("typed by the user"),
+    "the editor's content is nowhere in the list",
+  );
+  const asked = await fullList(c, tab, { query: "typed by the user" });
+  Assert.ok(!byCaption(asked, "Outline"), "nor does a query match the widget by it");
   Assert.equal(linesOf(r).lines.filter((e) => e.caption === "Fruit").length, 1, "each widget once");
 });
 

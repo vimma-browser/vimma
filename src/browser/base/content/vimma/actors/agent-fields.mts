@@ -33,7 +33,13 @@ import {
   INSPECT_SECRET_ARIA,
   INSPECT_STYLES,
 } from "../core/agent-inspect.mjs";
-import { isHTML, isHTMLElement, isKeyWidget, isListEntry, linkText } from "./hint-collect.mjs";
+import {
+  holdsEntryOrField,
+  isHTML,
+  isHTMLElement,
+  isKeyWidget,
+  linkText,
+} from "./hint-collect.mjs";
 
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
 import { namelessCaption, placeInRuns } from "../core/agent-runs.mjs";
@@ -438,8 +444,7 @@ function captionFor(el: Element, kind: string, text: string): string | undefined
  */
 export function matchInfoOf(el: Element): AgentElementInfo {
   const kind = kindOf(el);
-  // A widget's entries are matched by their own lines, as the list gives them (widgetsWithEntries).
-  const text = isKeyWidget(el) && holdsEntry(el) ? "" : textOf(el, kind);
+  const text = textlessWidget(el) ? "" : textOf(el, kind);
   const info: AgentElementInfo = { kind, text: cap(text, TEXT) };
   const control = fieldElementOf(el) ?? (isHTML(el, "button") ? el : null);
   if (control?.name) info.name = cap(control.name, TEXT);
@@ -448,23 +453,13 @@ export function matchInfoOf(el: Element): AgentElementInfo {
   return info;
 }
 
-/** Whether `el` holds an entry of a menu, a list, a tree or a tab list. */
-function holdsEntry(el: Element) {
-  for (const d of el.querySelectorAll("[role]")) if (isListEntry(d)) return true;
-  return false;
-}
-
 /**
- * The widgets that take keys among `els` that hold another of `els` that is an entry
- * (docs/specs/agent-browser-parity-2.md behaviour 1): such a widget is listed with no text, so
- * that a list box does not repeat each of its options' text, which their own lines give.
+ * Whether `el` is a widget that takes keys listed with no text
+ * (docs/specs/agent-browser-parity-2.md behaviour 1): one that holds entries, whose own lines
+ * give their text, or a field, whose content the user wrote. One rule for the list and a query's
+ * match, so that a query never matches a widget by text its line does not show.
  */
-function widgetsWithEntries(els: Element[]): Set<Element> {
-  const widgets = els.filter(isKeyWidget);
-  if (!widgets.length) return new Set();
-  const entries = els.filter(isListEntry);
-  return new Set(widgets.filter((w) => entries.some((e) => e !== w && w.contains(e))));
-}
+const textlessWidget = (el: Element) => isKeyWidget(el) && holdsEntryOrField(el);
 
 /**
  * Each element as `vimma_elements` lists it, in the same order, and the forms they belong to,
@@ -483,11 +478,10 @@ export function describeAgentElements(
   const cards = fields.length ? cardFields(fields) : new Set();
   const formIndex: Map<Element, number> = new Map();
   const forms: AgentForm[] = [];
-  const textless = widgetsWithEntries(els);
   const elements = els.map((el) => {
     // docs/specs/hover.md decision 10: what only hovering does something with.
     const kind = hoverOnly.has(el) ? "hover" : kindOf(el);
-    const text = textless.has(el) ? "" : textOf(el, kind);
+    const text = textlessWidget(el) ? "" : textOf(el, kind);
     const info: AgentElementInfo = { kind, text: cap(text, TEXT) };
     const field = fieldElementOf(el);
     const control = field ?? (isHTML(el, "button") ? el : null);

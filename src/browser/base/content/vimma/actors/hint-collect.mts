@@ -118,8 +118,23 @@ const ENTRIES = ["menuitem", "menuitemcheckbox", "menuitemradio", "option", "tre
   .map((r) => `[role=${r}]`)
   .join(",");
 
-/** Whether `el` is an entry of a menu, a list, a tree or a tab list (ENTRIES). */
-export const isListEntry = (el: Element): boolean => el.matches(ENTRIES);
+/** What makes a widget's own text no name of it: its entries, and what a person types in. */
+const NOT_WIDGET_TEXT = [
+  ENTRIES,
+  // A radio group's entries.
+  "[role=radio]",
+  "input",
+  "select",
+  "textarea",
+  "[contenteditable]:not([contenteditable=false])",
+].join(",");
+
+/**
+ * Whether the widget `el` holds an entry or a field (docs/specs/agent-browser-parity-2.md
+ * behaviour 1): its text would then repeat its entries' own lines, or carry what the user typed
+ * into an editor inside it, so it is listed with none. One query, so that it costs no walk.
+ */
+export const holdsEntryOrField = (el: Element): boolean => !!el.querySelector(NOT_WIDGET_TEXT);
 
 const LINKS = "a[href]";
 
@@ -665,6 +680,8 @@ export function collectTargets(
     if (kept.length >= MAX_TARGETS) break;
     if (shown.has(el) && !dropped.has(el)) continue;
     if (!disabled && (el as HTMLInputElement).disabled) continue;
+    // Only the editing host of a contenteditable region, as above and off screen.
+    if ((parentOf(el) as HTMLElement | null)?.isContentEditable) continue;
     const rect = shownRect(el);
     if (rect) kept.push({ el, rect, kind: kindOf(el) });
   }

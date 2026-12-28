@@ -5,8 +5,8 @@
 <!-- Fixture for browser_vimma_agent_parity2_widgets.ts (agent-browser-parity-2 behaviours 1
    - and 2): widgets that take keys, each written the general way. On screen: a list box in the
    - tab order whose options a key moves, a slider, a menu that names its active item, a tab list
-   - and a radio group; widgets that are not listed (a list box neither in the tab order nor
-   - naming an active option, a hidden one); and a list box inside a container that listens for
+   - and a radio group; a tree that holds an editor; widgets that are not listed (a list box
+   - neither in the tab order nor naming an active option, a hidden one, one inside an editor); and a list box inside a container that listens for
    - the mouse. Far below, a scrollable list box captioned by a label element, whose script
    - rewrites every option's text and state and moves its active option on each arrow key, as
    - the measured page's does. -->
@@ -56,6 +56,14 @@
     <ul id="hidden-list" role="listbox" tabindex="0" aria-label="Hidden" style="display: none">
       <li role="option">Gone</li>
     </ul>
+    <div id="outline" role="tree" tabindex="-1" aria-label="Outline" aria-activedescendant="note">
+      <div id="note" contenteditable="true" aria-label="Note">typed by the user</div>
+    </div>
+    <div id="editor" contenteditable="true" aria-label="Editor">
+      <ul id="mentions" role="listbox" tabindex="0" aria-label="Mentions">
+        <li role="option">Ada</li>
+      </ul>
+    </div>
     <div id="board">
       <ul id="colours" role="listbox" tabindex="0" aria-label="Colours">
         <li role="option">Red</li>
