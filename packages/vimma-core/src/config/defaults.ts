@@ -844,7 +844,7 @@ const THEME_COLOR_NOTES: Readonly<Record<string, readonly [string, string]>> = {
   bright_cyan: ["#9af2e2", "terminal bright cyan"],
   bright_blue: ["#a9c0ff", "terminal bright blue"],
   bright_magenta: ["#c79bf0", "terminal bright magenta"],
-  [LOGO_TEXT_KEY]: ["#8a8a8a", 'the logo\'s "imma"; unset: white on dark, text colour on light'],
+  [LOGO_TEXT_KEY]: ["#8a8a8a", 'the logo\'s "imma"; unset: white on dark, text color on light'],
 };
 
 /**
@@ -855,7 +855,7 @@ function themeColorLines(): RefLine[] {
   return THEME_COLOR_KEYS.map((key) => {
     const split = SPLIT_OVERRIDE_KEYS.indexOf(key);
     if (split >= 0) {
-      return example(`${key} = "#ff8800"`, `split ${split + 1}'s colour in the panel and picker`);
+      return example(`${key} = "#ff8800"`, `split ${split + 1}'s color in the panel and picker`);
     }
     const entry = THEME_COLOR_NOTES[key];
     // A key added to THEME_COLOR_KEYS without a line here would go undocumented.
@@ -1026,7 +1026,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
       name: "workspaces",
       lines: [
         "# Workspaces in ctrl+b ) order, each a Firefox container. None by default.",
-        "# Colours: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.",
+        "# Colors: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.",
         "# Icons: circle, fingerprint, briefcase, dollar, cart, vacation, gift, food, fruit, pet,",
         "# tree, chill, fence.",
         "[workspaces]",
@@ -1034,7 +1034,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           example("[workspaces.work]", "a workspace named work (1 to 32 characters)"),
           example(
             `color = ${tomlString(WORKSPACE_DEFAULTS.color)}`,
-            "the container's colour, from the list above",
+            "the container's color, from the list above",
           ),
           example(
             `icon = ${tomlString(WORKSPACE_DEFAULTS.icon)}`,
@@ -1060,7 +1060,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "name",
             theme.name,
-            'the built-in palette: "vimma", vimma.dev\'s colours, dark and light',
+            'the built-in palette: "vimma", vimma.dev\'s colors, dark and light',
           ),
           example(
             'appearance = "system"',
@@ -1080,7 +1080,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
       lines: [
         "[theme.colors]",
         ...annotate([
-          say("Each key sets one colour over the theme; unset, the theme's own colour applies."),
+          say("Each key sets one color over the theme; unset, the theme's own color applies."),
           ...themeColorLines(),
         ]),
       ],
