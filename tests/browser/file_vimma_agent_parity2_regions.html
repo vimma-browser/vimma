@@ -110,6 +110,15 @@
         <label>Password <input id="pw" type="password" /></label>
         <button id="go">Go</button>
       </p>
+      <!-- A picture that is itself a control holding controls: listed, and a region too. -->
+      <div
+        id="map"
+        role="img"
+        aria-label="Map"
+        style="display: inline-block; width: 160px; height: 64px; background: rgb(200, 200, 200)"
+      >
+        <button>Zoom in</button><button>Zoom out</button>
+      </div>
     </div>
     <script>
       if (location.search.includes("tall")) document.body.classList.add("tall");
@@ -133,6 +142,8 @@
         board.addEventListener(type, () => {});
       }
       keys.addEventListener("click", () => {});
+      const map = document.getElementById("map");
+      map.addEventListener("click", () => map.setAttribute("data-clicked", "1"));
     </script>
   </body>
 </html>

@@ -1273,8 +1273,14 @@ function withRegions(
     }
     return false;
   };
+  // Only those on screen go on to the sort and the ancestor walks, which a page of many
+  // figures would otherwise make long.
+  const onScreen = [...candidates].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+  });
   // Document order, so that an outer region is chosen before what it holds.
-  const ordered = [...candidates].sort((a, b) =>
+  const ordered = onScreen.sort((a, b) =>
     a === b ? 0 : a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */ ? -1 : 1,
   );
   for (const el of ordered) {

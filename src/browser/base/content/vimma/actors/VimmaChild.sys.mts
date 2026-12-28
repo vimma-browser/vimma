@@ -1507,9 +1507,7 @@ export class VimmaChild extends JSWindowActorChild {
           new Set(targets.filter((t) => t.hoverOnly).map((t) => t.el)),
           targets.map((t) => (t.offscreen ? null : t.rect)),
           {
-            regions: new Map(
-              targets.filter((t) => t.region).map((t) => [t.el, { clipped: !!t.clipped }]),
-            ),
+            regions: targets.map((t) => (t.region ? { clipped: !!t.clipped } : null)),
           },
         )
       : null;

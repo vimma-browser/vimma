@@ -1326,11 +1326,21 @@ fn element_line_ok(line: &Value) -> bool {
         (Some(roles), Some(Value::String(role))) => roles.contains(&role.as_str()),
         _ => false,
     };
-    // Behaviour 12: a region is named by its text and caption, and carries no control's field.
+    // Behaviour 12: a region is named by its text and caption, and carries no control's field;
+    // one in a frame of another site says which, as any element there does.
     if let Value::Object(fields) = line {
         if kind == "region"
             && !fields.keys().all(|k| {
-                ["label", "kind", "text", "caption", "at", "offscreen"].contains(&k.as_str())
+                [
+                    "label",
+                    "kind",
+                    "text",
+                    "caption",
+                    "at",
+                    "offscreen",
+                    "frame",
+                ]
+                .contains(&k.as_str())
             })
         {
             return false;
@@ -4233,6 +4243,8 @@ mod tests {
             r#"{"label":"a","kind":"region","text":"Sales by month"}"#,
             r#"{"label":"s","kind":"region","text":"","caption":"svg, 960×400 px","at":[0,40,960,400]}"#,
             r#"{"label":"d","kind":"click","text":"","caption":"rect 3 of 68, 54×54 px","at":[-2,120,54,54]}"#,
+            // A region in a frame of another site says which site its caption is from.
+            r#"{"label":"f","kind":"region","text":"Ad","frame":"ads.example"}"#,
         ];
         let list = wrap(&good);
         let r = tool_result(&call, Ok(&result(&list)));

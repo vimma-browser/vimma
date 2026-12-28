@@ -325,6 +325,33 @@ addTidyTask(async function tall_region_is_clipped_and_says_so() {
   );
 });
 
+// Behaviour 21, decision 25: a picture that is itself a listed control holding listed controls
+// is listed twice, once as the control, which acts, and once as a region, which does not.
+addTidyTask(async function listed_container_is_also_a_region_apart() {
+  const { c, tab } = await regionsTab();
+  const r = await fullList(c, tab, { kinds: ["region", "click"], query: "map" });
+  const lines = linesOf(r).filter((l) => l.text === "Map" || l.caption === "Map");
+  const control = lines.find((l) => l.kind !== "region");
+  const picture = lines.find((l) => l.kind === "region");
+  Assert.ok(control && picture, `the map as a control and as a region: ${r.result.elements}`);
+  Assert.notEqual(control!.label, picture!.label, "two labels");
+  const refused = await c.call("agent-activate", { tab: idOf(tab), label: picture!.label });
+  Assert.equal(refused.error?.message, regionRefusal(picture!.label), "the region does not act");
+  const clicked = await c.call("agent-activate", { tab: idOf(tab), label: control!.label });
+  Assert.ok(clicked.ok, `the control acts: ${JSON.stringify(clicked.error)}`);
+  const done = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.document.getElementById("map")!.getAttribute("data-clicked"),
+  );
+  Assert.equal(done, "1", "the click reached the map");
+  const follow = await c.call("agent-keys", { tab: idOf(tab), keys: `f${picture!.label}` });
+  const [step] = follow.result.steps;
+  Assert.equal(step.ok, false, "f does not follow a region's label");
+  Assert.ok(
+    String(step.note).startsWith(`label "${picture!.label}" is a region, not a link`),
+    `in the refused follow's words: ${step.note}`,
+  );
+});
+
 addTidyTask(async function activate_refuses_a_region() {
   const { c, tab } = await regionsTab();
   const r = await fullList(c, tab, { kinds: ["region"], query: "sales" });

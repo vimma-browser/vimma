@@ -488,6 +488,9 @@ const KEYS_CALL_MS = 60000;
  */
 const STEP_READ_MS = 330000;
 
+/** An agent's last element list of a page, as a screenshot draws its labels. */
+type ElementLabels = NonNullable<ReturnType<typeof AgentDrive.elementLabels>>;
+
 /**
  * The element `label` names for an image of it (agent-browser-parity behaviour 9): its box as
  * the connection's current `vimma_elements` list of the page gave it, while the page has not
@@ -500,10 +503,13 @@ async function labelCrop(
   conn: ConnId,
   browser: MozTabBrowser,
   label: string,
+  /** Set to the list whose checks the crop passed, so that its labels are the ones drawn. */
+  checked: { list?: ElementLabels } = {},
 ): Promise<ShotCrop | string> {
   const found = AgentDrive.element(conn, browser, label);
   if ("refused" in found) return found.refused;
   const list = AgentDrive.elementLabels(conn, browser);
+  checked.list = list ?? undefined;
   const now = list?.scroll ? await answered(VimmaActors.scrollPosition(browser), null) : null;
   if (!list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y) {
     return labelRefusal(label, "moved");
@@ -1698,18 +1704,24 @@ const COMMANDS = {
     const browser = tab.linkedBrowser;
     let drawn: Map<string, HintTarget> | null = null;
     let stale = false;
-    if (labels) {
+    // Checked again after the question: the page may have moved or hidden it meanwhile.
+    const checked: { list?: ElementLabels } = {};
+    const crop = label === undefined ? null : await labelCrop(conn, browser, label, checked);
+    if (typeof crop === "string") {
+      AgentGate.note(conn, "vimma_screenshot", what, "failed");
+      throw new AgentError("failed", crop);
+    }
+    if (labels && crop) {
+      // agent-browser-parity-2 behaviour 20: the labels of the very list whose scroll, view and
+      // age the crop passed, never a list another call made meanwhile.
+      drawn = checked.list?.byLabel ?? null;
+      if (!drawn) throw new AgentError("failed", labelRefusal(label as string, "moved"));
+    } else if (labels) {
       const list = AgentDrive.elementLabels(conn, browser);
       const now = list ? await answered(VimmaActors.scrollPosition(browser), null) : null;
       const moved = !list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y;
       if (list && !moved) drawn = list.byLabel;
       else stale = true;
-    }
-    // Checked again after the question: the page may have moved or hidden it meanwhile.
-    const crop = label === undefined ? null : await labelCrop(conn, browser, label);
-    if (typeof crop === "string") {
-      AgentGate.note(conn, "vimma_screenshot", what, "failed");
-      throw new AgentError("failed", crop);
     }
     let shot;
     try {

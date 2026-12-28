@@ -5525,9 +5525,12 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   image's `alt` or an svg's own `title`, else its first heading) cut at 200 characters, and a
   caption Vimma writes; the parent (`parseAgentElement`) refuses a region carrying a role, a
   state, a value, a name, a file name or a form, and `vimma-ctl mcp` refuses a region line with
-  any key but its label, kind, text, caption, box and `offscreen`. `vimma_activate`,
-  `vimma_press`, `vimma_hover` and `vimma_fill` refuse a region's label before reaching the
-  page, so a region is never a second label for a control. A nameless element's `at` is its
+  any key but its label, kind, text, caption, box, `offscreen` and the `frame` of another site
+  it is in. `vimma_activate`, `vimma_press`, `vimma_hover` and `vimma_fill` refuse a region's
+  label before reaching the page, and `f` with it follows nothing, so a region is never a
+  second label for a control. An element listed as a control that is also a region is listed
+  twice, the region's entry described as a region only, so the control's own entry keeps its
+  checks. A nameless element's `at` is its
   box on screen in four whole numbers, written from the list's own box and checked by
   `vimma-ctl mcp` as such; no tool takes a box, a coordinate or an area as input: a crop is
   only ever of a label of the agent's own last list. `vimma_screenshot` with `label` and
@@ -5539,6 +5542,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   an image without them. A region taller than the screen is drawn only as its part on screen,
   and the result says so.
   [`regions_are_listed_only_on_request`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`listed_container_is_also_a_region_apart`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
   [`nameless_element_carries_its_box`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
   [`screenshot_of_a_region_is_cropped`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
   [`table_region_holds_its_caption`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),

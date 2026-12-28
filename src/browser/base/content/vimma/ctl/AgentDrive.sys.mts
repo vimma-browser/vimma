@@ -193,6 +193,8 @@ const KIND_NAMES = {
   menuitem: "a menu item",
   slider: "a slider",
   widget: "a widget that takes keys",
+  // Behaviour 14: a region's label is followed by nothing, even when its element is a link.
+  region: "a region",
 } as Record<string, string>;
 
 /** How long one query to the page's child may take: a hung content process must not hold a call. */
@@ -645,7 +647,7 @@ export const AgentDrive = {
             Object.assign(result, { ok: false, note: "stale labels: send f again" });
           } else if (!target) {
             Object.assign(result, { ok: false, note: `no link has the label "${label}"` });
-          } else if (target.kind !== "link") {
+          } else if (target.kind !== "link" || target.info?.kind === "region") {
             // mcp-forms F3: a label of a button never becomes a load.
             const what = KIND_NAMES[target.info?.kind ?? "click"] ?? "a clickable element";
             const note = `label "${label}" is ${what}, not a link: f follows links only`;

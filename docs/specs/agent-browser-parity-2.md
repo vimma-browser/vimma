@@ -447,7 +447,10 @@ cited.
     outer region's image shows it and its caption names it; a landmark (`role="region"`) is not
     such a holder, because a page's section holds figures an agent wants alone. Rejected:
     listing every graphic, because each image of a shop's product links would then be a region
-    beside its link.
+    beside its link. A listed container that is itself such a graphic (a drawn map with zoom
+    buttons on it) is listed twice, as the control it is and as a region, each entry described
+    as what it is, because its click and its image are both useful and a label must not be
+    both.
 26. **A region's box is its whole box, its table caption included.** A region's crop starts from
     the element's bounding box, cut to the screen, rather than its first drawn box, because
     Gecko draws a table's caption outside the table's own box, and the crop would cut off the
@@ -564,8 +567,8 @@ Written first and seen to fail, by layer.
   decision 19); `regions_are_listed_only_on_request`, `screenshot_of_a_region_is_cropped`,
   `region_crop_is_refused_beside_a_password`, `tall_region_is_clipped_and_says_so` and
   `activate_refuses_a_region` (behaviours 12 to 15); `nameless_element_carries_its_box`,
-  `labelled_crop_draws_the_labels_inside` and `table_region_holds_its_caption` (behaviours 19
-  to 21, decisions 23 to 26).
+  `labelled_crop_draws_the_labels_inside`, `table_region_holds_its_caption` and
+  `listed_container_is_also_a_region_apart` (behaviours 19 to 21, decisions 23 to 26).
 - vitest and `cargo test`, behaviours 19 to 21: `a nameless element's line carries at, its box
 on screen in whole CSS pixels`, `only the labels of elements whose centre is inside the
 container, moved into the crop`, `a_labelled_or_clipped_crop_says_so` and

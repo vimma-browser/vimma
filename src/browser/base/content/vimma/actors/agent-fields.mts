@@ -699,17 +699,24 @@ export function describeAgentElements(
   boxes?: readonly ({ x: number; y: number; width: number; height: number } | null)[],
   {
     state = true,
-    regions = new Map(),
-  }: { state?: boolean; regions?: Map<Element, { clipped: boolean }> } = {},
+    regions = [],
+  }: {
+    state?: boolean;
+    /**
+     * Each entry's region, by its place in `els`: an element listed as a control may be a region
+     * too, as a second entry, and only that entry is described as one.
+     */
+    regions?: readonly ({ clipped: boolean } | null)[];
+  } = {},
 ): { elements: AgentElementInfo[]; forms: AgentForm[]; places: (RunPlace | null)[] } {
   const fields = els.filter((el) => ["input", "select", "textarea"].includes(el.localName));
   const cards = fields.length ? cardFields(fields) : new Set();
   const formIndex: Map<Element, number> = new Map();
   const forms: AgentForm[] = [];
   const { actives, quiet } = state ? activeEntries(els, cards) : { actives: new Set(), quiet: [] };
-  const elements = els.map((el) => {
+  const elements = els.map((el, i) => {
     // agent-browser-parity-2 behaviour 12: a region is named by its caption and nothing else.
-    const region = regions.get(el);
+    const region = regions[i];
     if (region) {
       const info: AgentElementInfo = { kind: "region", text: cap(regionTextOf(el), TEXT) };
       if (region.clipped) info.clipped = true;
