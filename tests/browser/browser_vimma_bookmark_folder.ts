@@ -101,6 +101,15 @@ add_task(async function setup() {
               { title: "Set three", url: `${PAGE}?set3` },
             ],
           },
+          {
+            title: "late",
+            type: FOLDER,
+            children: [
+              // Its page commits after 3 s: the tab shows about:blank until then.
+              { title: "Late one", url: `${DIR}file_vimma_agent_slow.sjs?late=3000` },
+              { title: "Late two", url: `${PAGE}?late2` },
+            ],
+          },
         ],
       },
       { title: "Toolbar page", url: `${PAGE}?toolbar` },
@@ -153,6 +162,8 @@ add_task(async function the_view_lists_one_folder_only() {
     "Set two",
     "Set data",
     "Set three",
+    "Late one",
+    "Late two",
   ]);
   await closePicker();
 
@@ -377,6 +388,20 @@ add_task(async function a_set_opened_twice_opens_nothing_new() {
   await runCommandLine("bookmarkfoldertabs set");
   await waitForNotice(`opened 1 in "${activeName()}", 2 already open, 2 skipped`);
   await loadedFirst(after(tab, 1)[0] as MozTabbrowserTab, SET[1] as string);
+  closeOthers(tab);
+});
+
+// Behaviour 13: a set pressed again while its first tab has not loaded yet opens nothing new:
+// the tab's address is the bookmark's before its page commits.
+add_task(async function a_set_pressed_again_before_its_first_page_loads_opens_nothing_new() {
+  const tab = await openPage();
+  await runCommandLine("bookmarkfoldertabs late");
+  await waitForNotice(`opened 2 in "${activeName()}"`);
+  const tabs = gBrowser.tabs.length;
+  gBrowser.selectedTab = tab;
+  await runCommandLine("bookmarkfoldertabs late");
+  await waitForNotice("nothing to open: 2 already open");
+  Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
   closeOthers(tab);
 });
 

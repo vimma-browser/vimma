@@ -332,7 +332,16 @@ function setTarget(win: BrowserWindow): SetTarget {
   };
 }
 
-/** The addresses the target's tabs show, asleep ones included (behaviour 13). */
+/**
+ * The address each tab a set opened was given: until its page commits, its browser shows
+ * about:blank, and a set pressed again meanwhile must still find it open (behaviour 13).
+ */
+const setTabUrls = new WeakMap<MozTabbrowserTab, string>();
+
+/**
+ * The addresses the target's tabs show, asleep ones included (behaviour 13); a set's tab whose
+ * page has not committed yet counts with the address it is loading.
+ */
 function targetUrls(win: BrowserWindow): string[] {
   const ww = WindowWorkspaces.get(win);
   const model = ww?.model;
@@ -340,7 +349,10 @@ function targetUrls(win: BrowserWindow): string[] {
     !ww || !model || workspaceOfTab(model, ww.idOf(t))?.id === model.active;
   return (win.gBrowser.tabs as MozTabbrowserTab[])
     .filter((t) => !t.closing && here(t))
-    .map((t) => t.linkedBrowser?.currentURI?.spec ?? "")
+    .map((t) => {
+      const spec = t.linkedBrowser?.currentURI?.spec ?? "";
+      return spec === "about:blank" ? (setTabUrls.get(t) ?? spec) : spec;
+    })
     .filter(Boolean);
 }
 
@@ -434,6 +446,7 @@ function openSet(win: BrowserWindow, open: readonly SetBookmark[]) {
       skipAnimation: true,
       ...(i === 0 ? {} : { createLazyBrowser: true, lazyTabTitle: bm.title }),
     }) as MozTabbrowserTab;
+    setTabUrls.set(tab, bm.url);
     first ??= tab;
   });
   if (first) {
