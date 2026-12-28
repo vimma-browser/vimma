@@ -21,7 +21,7 @@ import {
   NOTICE_JOIN_MS,
   nameFromUrl,
 } from "../src/ui/downloads.ts";
-import { statusSegments } from "../src/ui/statusbar.ts";
+import { fitStatus, statusSegments, statusWidth } from "../src/ui/statusbar.ts";
 import { DOWNLOAD_SEGMENTS } from "../src/control/control.ts";
 
 import type { DownloadEnd, DownloadRecord } from "../src/ui/downloads.ts";
@@ -470,10 +470,13 @@ describe("downloadSegment", () => {
   ) => downloadSegment(downloadSummary(list), ends, now);
 
   test("the segment shows one, several, unknown size and paused", () => {
-    expect(at([running()])).toMatchObject({ text: "↓ 41%", label: "downloading 41%" });
+    expect(at([running()])).toMatchObject({
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
+    });
     expect(at([running(), running({ id: 2 }), running({ id: 3 })])).toMatchObject({
-      text: "↓ 3 · 41%",
-      label: "3 downloads, 41%",
+      text: "↓ 3 · 41% · 0:04 left",
+      label: "3 downloads, 41%, 0:04 left",
     });
     expect(
       at([
@@ -502,7 +505,9 @@ describe("downloadSegment", () => {
       label: "download blocked",
     });
     // A running download is shown over an end.
-    expect(at([running()], { state: "failed", at: 0 }, 1)).toMatchObject({ text: "↓ 41%" });
+    expect(at([running()], { state: "failed", at: 0 }, 1)).toMatchObject({
+      text: "↓ report.pdf 41% · 0:04 left",
+    });
   });
 
   test("failed and blocked outrank the title; progress gives way first", () => {
@@ -510,8 +515,8 @@ describe("downloadSegment", () => {
       statusSegments({ mode: "normal", downloads }).find((s) => s.id === "downloads");
     const progress = status(at([running()]));
     expect(progress).toMatchObject({
-      text: "↓ 41%",
-      label: "downloading 41%",
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
       side: "right",
       fg: "--vimma-fg-dim",
       priority: 6.5,
@@ -790,12 +795,22 @@ describe("the segment in detail", () => {
 
   test("every segment, whole", () => {
     expect(at([running()])).toEqual({
-      text: "↓ 41%",
-      label: "downloading 41%",
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
       problem: false,
       kind: "progress",
+      part: { start: 2, end: 12, min: 8 },
+      shorter: ["↓ 41% · 0:04 left", "↓ 41%"],
     });
     expect(at([running({ hasProgress: false })])).toEqual({
+      text: "↓ report.pdf",
+      label: "downloading report.pdf",
+      problem: false,
+      kind: "progress",
+      part: { start: 2, end: 12, min: 8 },
+      shorter: ["↓ 1"],
+    });
+    expect(at([running({ hasProgress: false, agent: true })])).toEqual({
       text: "↓ 1",
       label: "1 download",
       problem: false,
@@ -808,10 +823,11 @@ describe("the segment in detail", () => {
       kind: "progress",
     });
     expect(at([running(), running({ id: 2 })])).toEqual({
-      text: "↓ 2 · 41%",
-      label: "2 downloads, 41%",
+      text: "↓ 2 · 41% · 0:04 left",
+      label: "2 downloads, 41%, 0:04 left",
       problem: false,
       kind: "progress",
+      shorter: ["↓ 2 · 41%"],
     });
     expect(at([paused()])).toEqual({
       text: "↓ paused",
@@ -1028,3 +1044,112 @@ describe("download notices", () => {
     });
   });
 });
+
+// docs/specs/download-notifications.md, delivery 3: the time left on the status bar, and the
+// file's name for a single download when the bar has room (behaviour 10, decision 16).
+describe("the segment's time left", () => {
+  const at = (list: readonly DownloadRecord[]) => downloadSegment(downloadSummary(list), null, 0);
+  const bar = (list: readonly DownloadRecord[]) =>
+    statusSegments({ mode: "normal", downloads: at(list) }).find((s) => s.id === "downloads")!;
+  /** What the segment shows alone in `width` columns, or null when it gives way. */
+  const shown = (list: readonly DownloadRecord[], width: number) =>
+    fitStatus([bar(list)], width)[0]?.text ?? null;
+
+  test("the segment shows the time left, and the name when it fits", () => {
+    // 3.1 of 7.4 MB at 1.2 MB/s: 3.6 s left.
+    expect(at([running()])).toMatchObject({
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
+      problem: false,
+      kind: "progress",
+    });
+    expect(shown([running()], 80)).toBe("↓ report.pdf 41% · 0:04 left");
+    const long = [running({ name: "quarterly-report-2026.pdf" })];
+    expect(shown(long, 43)).toBe("↓ quarterly-report-2026.pdf 41% · 0:04 left");
+    // A narrower bar cuts the name in the middle, keeping its end, down to 8 columns.
+    expect(shown(long, 30)).toBe("↓ quarte…6.pdf 41% · 0:04 left");
+    expect(shown(long, 26)).toBe("↓ quar…pdf 41% · 0:04 left");
+    // Then the name goes, then the time, then the segment.
+    expect(shown(long, 25)).toBe("↓ 41% · 0:04 left");
+    expect(shown(long, 16)).toBe("↓ 41%");
+    expect(shown(long, 4)).toBe(null);
+  });
+
+  test("the segment gives way before the title is cut", () => {
+    const input = {
+      mode: "normal" as const,
+      tab: { index: 1, count: 1, title: "Quarterly results", url: "" },
+      downloads: at([running()]),
+    };
+    const segs = statusSegments(input);
+    const full = statusWidth(segs);
+    const fit = (width: number) => texts(fitStatus(segs, width));
+    expect(fit(full)).toMatchObject({ downloads: "↓ report.pdf 41% · 0:04 left" });
+    // `↓ report.pdf 41% · 0:04 left` is 28 columns, `↓ 41%` 5.
+    expect(fit(full - 23)).toMatchObject({ title: "Quarterly results", downloads: "↓ 41%" });
+    expect(fit(full - 24).title).toBe("Quarterly results");
+    expect(fit(full - 24).downloads).toBeUndefined();
+  });
+
+  test("a long name is cut to 32 columns even with room, and made one plain line", () => {
+    const name = `${"x".repeat(50)}.iso`;
+    expect(at([running({ name })])?.text).toBe(
+      `↓ ${"x".repeat(16)}…${"x".repeat(11)}.iso 41% · 0:04 left`,
+    );
+    // The page chose the name: no line break, control or bidi character reaches the bar.
+    expect(at([running({ name: "evil\u202egnp.exe" })])?.text).toBe(
+      "↓ evil gnp.exe 41% · 0:04 left",
+    );
+    expect(at([running({ name: "two\nlines.txt" })])?.text).toBe("↓ two lines.txt 41% · 0:04 left");
+  });
+
+  test("the segment for several shows the count, the percentage and the longest time left", () => {
+    const list = [running(), running({ id: 2, speed: 0.5 * MB }), paused({ id: 3 })];
+    // The paused one is counted but never finishes: the time is the slower running one's, 8.6 s.
+    expect(at(list)).toMatchObject({
+      text: "↓ 3 · 41% · 0:09 left",
+      label: "3 downloads, 41%, 0:09 left",
+    });
+    expect(shown(list, 21)).toBe("↓ 3 · 41% · 0:09 left");
+    expect(shown(list, 20)).toBe("↓ 3 · 41%");
+    // One running download without an estimate leaves the time out: the last one is unknown.
+    expect(at([running(), running({ id: 2, speed: 0 })])?.text).toBe("↓ 2 · 41%");
+    expect(at([running(), running({ id: 2, hasProgress: false, totalBytes: 0 })])?.text).toBe(
+      "↓ 2 · 41%",
+    );
+  });
+
+  test("with no size or no speed known, the time is left out", () => {
+    const unknown = [running({ hasProgress: false, totalBytes: 0 })];
+    expect(at(unknown)).toMatchObject({ text: "↓ report.pdf", label: "downloading report.pdf" });
+    expect(shown(unknown, 11)).toBe("↓ repo….pdf");
+    expect(shown(unknown, 9)).toBe("↓ 1");
+    const stalled = [running({ speed: 0 })];
+    expect(at(stalled)).toMatchObject({
+      text: "↓ report.pdf 41%",
+      label: "downloading report.pdf 41%",
+    });
+    expect(shown(stalled, 15)).toBe("↓ repo….pdf 41%");
+    expect(shown(stalled, 13)).toBe("↓ 41%");
+  });
+
+  test("hours show as h:mm:ss", () => {
+    const slow = running({ currentBytes: 0, totalBytes: 3723 * MB, speed: MB });
+    expect(at([slow])?.text).toBe("↓ report.pdf 0% · 1:02:03 left");
+  });
+
+  test("an agent download is counted, never named", () => {
+    expect(at([running({ agent: true })])).toMatchObject({
+      text: "↓ 41% · 0:04 left",
+      label: "downloading 41%, 0:04 left",
+    });
+    expect(shown([running({ agent: true })], 16)).toBe("↓ 41%");
+  });
+
+  test("paused alone stays as it was", () => {
+    expect(at([paused()])?.text).toBe("↓ paused");
+  });
+});
+
+const texts = (segs: { id: string; text: string }[]) =>
+  Object.fromEntries(segs.map((s) => [s.id, s.text])) as Record<string, string>;

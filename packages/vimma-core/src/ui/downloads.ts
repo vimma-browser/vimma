@@ -10,6 +10,7 @@
  */
 import { AGENT_GLYPH } from "../agent/agent.ts";
 import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
+import { truncate } from "./statusbar.ts";
 
 /**
  * Firefox's legacy states, as `DownloadsCommon.stateOfDownload` returns them
@@ -518,25 +519,56 @@ export function downloadKey(
   return { type: "run", op };
 }
 
-/** The window's downloads in progress or paused, as Firefox's `summarizeDownloads` counts them. */
-export type DownloadSummary = { count: number; paused: number; percent: number | null };
+/**
+ * The window's downloads in progress or paused, as Firefox's `summarizeDownloads` counts them.
+ * `left`: seconds until the last running one ends, null when one has no estimate (no known size,
+ * or no speed yet). `name`: the file's name when the only download runs, null for an agent
+ * download (download-notifications decision 14: it keeps its place in the count only).
+ */
+export type DownloadSummary = {
+  count: number;
+  paused: number;
+  percent: number | null;
+  left: number | null;
+  name: string | null;
+};
 
 export function downloadSummary(records: readonly DownloadRecord[]): DownloadSummary {
   let count = 0;
   let paused = 0;
   let total = 0;
   let done = 0;
+  let left: number | null = null;
+  let unknown = false;
+  let only: DownloadRecord | null = null;
   for (const r of records) {
     const state = downloadState(r);
     if (state !== S.DOWNLOADING && state !== S.PAUSED) continue;
     count++;
-    if (state === S.PAUSED) paused++;
+    only = r;
     if (r.hasProgress && r.totalBytes > 0) {
       total += r.totalBytes;
       done += r.currentBytes;
     }
+    // A paused download never ends by itself: the time is the running ones'.
+    if (state === S.PAUSED) {
+      paused++;
+      continue;
+    }
+    if (r.hasProgress && r.totalBytes > 0 && r.speed > 0) {
+      left = Math.max(left ?? 0, Math.max(0, r.totalBytes - r.currentBytes) / r.speed);
+    } else {
+      unknown = true;
+    }
   }
-  return { count, paused, percent: total > 0 ? Math.floor((done / total) * 100) : null };
+  const running = count === 1 && paused === 0 && only && !only.agent;
+  return {
+    count,
+    paused,
+    percent: total > 0 ? Math.floor((done / total) * 100) : null,
+    left: unknown ? null : left,
+    name: running ? only!.name : null,
+  };
 }
 
 export type DownloadEndState = "done" | "failed" | "blocked";
@@ -551,7 +583,73 @@ export type DownloadSegment = {
   label: string;
   problem: boolean;
   kind: "progress" | "paused" | "done" | "failed" | "blocked";
+  /** where the file's name is in `text`, cut before the rest gives way (statusbar Segment.part) */
+  part?: { start: number; end: number; min: number };
+  /** the shorter texts the segment falls back to before it gives way (statusbar Segment.shorter) */
+  shorter?: string[];
 };
+
+/** The most columns the file's name takes on the bar, so that it never crowds out the title. */
+const NAME_COLUMNS = 32;
+/** Cut further than this, the name says too little: the segment leaves it out instead. */
+const NAME_MIN = 8;
+
+/** A file name as the bar shows it: one plain line (the page chose it), at most NAME_COLUMNS. */
+function barName(name: string) {
+  const text = name.replace(UNSAFE, " ").replace(/ {2,}/g, " ").trim();
+  return truncate(text, NAME_COLUMNS, "middle");
+}
+
+/**
+ * The segment while downloads run (download-notifications behaviour 10, decision 16): the
+ * percentage, the time left when every running download has an estimate, and the name of a
+ * single one; each falls away, the name first, before the segment gives way.
+ */
+function progressSegment(summary: DownloadSummary): DownloadSegment {
+  const { count, percent: p, left } = summary;
+  const time = left === null || p === null ? null : `${clock(left)} left`;
+  const tail = [p === null ? null : `${p}%`, time].filter(Boolean).join(" · ");
+  const name = summary.name === null ? "" : barName(summary.name);
+  if (count > 1) {
+    const counted = p === null ? `↓ ${count}` : `↓ ${count} · ${p}%`;
+    const words = [`${count} downloads`, p === null ? null : `${p}%`, time].filter(Boolean);
+    const text = time ? `${counted} · ${time}` : counted;
+    return {
+      text,
+      label: words.join(", "),
+      problem: false,
+      kind: "progress",
+      ...(time ? { shorter: [counted] } : {}),
+    };
+  }
+  const plain = p === null ? "↓ 1" : `↓ ${p}%`;
+  const label =
+    !name && p === null
+      ? "1 download"
+      : ["downloading", name, p === null ? null : `${p}%`].filter(Boolean).join(" ") +
+        (time ? `, ${time}` : "");
+  const unnamed = tail ? `↓ ${tail}` : plain;
+  const shorter = [unnamed, plain].filter((t, i, all) => all.indexOf(t) === i);
+  if (!name) {
+    const rest = shorter.slice(1);
+    return {
+      text: unnamed,
+      label,
+      problem: false,
+      kind: "progress",
+      ...(rest.length ? { shorter: rest } : {}),
+    };
+  }
+  const text = tail ? `↓ ${name} ${tail}` : `↓ ${name}`;
+  return {
+    text,
+    label,
+    problem: false,
+    kind: "progress",
+    part: { start: 2, end: 2 + name.length, min: NAME_MIN },
+    shorter,
+  };
+}
 
 /**
  * The status bar's `↓` segment (Behaviour 12, decision 9): downloads in progress, else the last
@@ -562,7 +660,7 @@ export function downloadSegment(
   end: { state: DownloadEndState; at: number } | null,
   now: number,
 ): DownloadSegment | null {
-  const { count, paused, percent: p } = summary;
+  const { count, paused } = summary;
   if (count > 0) {
     if (paused === count) {
       return {
@@ -572,19 +670,7 @@ export function downloadSegment(
         kind: "paused",
       };
     }
-    if (count === 1) {
-      return p === null
-        ? { text: "↓ 1", label: "1 download", problem: false, kind: "progress" }
-        : { text: `↓ ${p}%`, label: `downloading ${p}%`, problem: false, kind: "progress" };
-    }
-    return p === null
-      ? { text: `↓ ${count}`, label: `${count} downloads`, problem: false, kind: "progress" }
-      : {
-          text: `↓ ${count} · ${p}%`,
-          label: `${count} downloads, ${p}%`,
-          problem: false,
-          kind: "progress",
-        };
+    return progressSegment(summary);
   }
   if (!end) return null;
   if (end.state === "done") {
