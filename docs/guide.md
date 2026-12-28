@@ -1163,8 +1163,9 @@ stay in insert, so their keys are untouched. With focus in the address bar or th
 belong to that field; only `ctrl+b` sequences are Vimma's there (and, in a `/` search,
 `Enter` and `Esc`). In the address bar, one `Esc` takes you back to the page in normal mode, as
 Vim's `Esc` leaves its `:` line: it closes the suggestions, undoes an address you typed but did
-not open, and puts focus in the page (in a split, the focused pane). Clicking the page instead
-keeps what you typed.
+not open, and puts focus in the page (in a split, the focused pane). If you unbind `Esc` in
+insert mode and bind another key to `normal_mode` there, that key does the same. Clicking the page
+instead keeps what you typed.
 
 **`I` goes to the address bar** from normal mode, copy mode and the side and bookmarks panels, on
 any page Vimma's keys reach (web pages, `about:` pages, Settings, the PDF viewer, the start page,

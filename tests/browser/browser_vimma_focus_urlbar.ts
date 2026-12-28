@@ -357,6 +357,61 @@ add_task(async function another_normal_mode_key_stays_in_the_address_bar() {
   }
 });
 
+// Issue #2699: when Esc no longer leaves insert mode, the key the user made the way out
+// (unbind-all behaviours 5 and 6) leaves the address bar as Esc does, from a new tab's.
+add_task(async function the_way_out_leaves_the_address_bar_when_esc_is_unbound() {
+  const mac = { mac: Services.appinfo.OS === "Darwin" };
+  VimmaHost.configure({
+    keymap: compileKeymap(
+      { unbind: { insert: ["<Esc>"] }, modal: { insert: { "<C-c>": "mode.normal" } } },
+      mac,
+    ),
+  });
+  try {
+    const loaded = BrowserTestUtils.waitForNewTab(gBrowser, START, true);
+    BrowserCommands.openTab();
+    const tab = await loaded;
+    const browser = tab.linkedBrowser;
+    await waitUntil(() => gURLBar.focused, "a new tab's address bar has focus");
+    Assert.equal(VimmaHost.status(window).mode, "insert", "in insert mode");
+    EventUtils.sendString("typed");
+    await UrlbarTestUtils.promiseSearchComplete(window);
+    Assert.ok(gURLBar.view.isOpen, "the typed text lists results");
+    EventUtils.synthesizeKey("c", { ctrlKey: true });
+    await waitUntil(() => document.activeElement === browser, "one ctrl+c focuses the page");
+    Assert.ok(!gURLBar.view.isOpen, "the results list is closed");
+    Assert.notEqual(gURLBar.value, "typed", "the typed text is reverted");
+    Assert.equal(VimmaHost._browserMode(browser), "normal", "the page is in normal mode");
+    Assert.equal(VimmaHost.status(window).mode, "normal", "the status bar says normal");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    VimmaHost.configure({ keymap: compileKeymap({}, mac) });
+  }
+});
+
+// While Esc still leaves insert mode, another key bound to normal_mode in insert mode stays the
+// address bar's own (#1846): ctrl+c copies there, and the typed text stays.
+add_task(async function with_esc_bound_another_insert_way_out_stays_in_the_address_bar() {
+  const mac = { mac: Services.appinfo.OS === "Darwin" };
+  VimmaHost.configure({
+    keymap: compileKeymap({ modal: { insert: { "<C-c>": "mode.normal" } } }, mac),
+  });
+  try {
+    await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
+      await focusContent(browser);
+      await waitForMode(browser, "normal");
+      await editUrlbar(browser, "kept");
+      EventUtils.synthesizeKey("c", { ctrlKey: true });
+      await new Promise((r) => setTimeout(r, 300));
+      Assert.ok(gURLBar.focused, "ctrl+c leaves focus in the address bar");
+      Assert.equal(gURLBar.value, "kept", "and the typed text as it was");
+      await leaveUrlbar();
+    });
+  } finally {
+    VimmaHost.configure({ keymap: compileKeymap({}, mac) });
+  }
+});
+
 // The find bar and Vimma's own prompts keep their Esc: it closes them and leaves the address
 // bar's unsent text alone (#1846 changes only Esc with focus in the address bar).
 add_task(async function the_find_bar_keeps_its_esc() {
