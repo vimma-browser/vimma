@@ -74,11 +74,14 @@ function setCookie(userContextId: number) {
 /** Containers the temporary stores below made, removed at the end. */
 const madeContainers: number[] = [];
 
+/** The [mcp] in force when this file started, which its cleanup puts back for the files after it. */
+const mcpAtStart = McpHost.config;
+
 registerCleanupFunction(async () => {
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
   if (picker()?.open) EventUtils.synthesizeKey("KEY_Escape");
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
-  McpHost.configure(null);
+  McpHost.configure(mcpAtStart);
   McpHost._clearHoldForTests();
   ww().switchTo({ id: def("main").id });
   for (const w of WorkspaceStore.definitions.workspaces.filter(
