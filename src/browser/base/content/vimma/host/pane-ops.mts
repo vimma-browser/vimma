@@ -10,8 +10,9 @@ import { closest, describeAction } from "../core/actions.mjs";
 import { LAYOUTS, isLayoutName, layoutOfAction } from "../core/layouts.mjs";
 import { leaves } from "../core/panes.mjs";
 import { NO_SPLITS_TO_PICK, splitFocusTab, splitPickerItems, stepSplit } from "../core/splits.mjs";
+import { viewOfTab, viewsOf, viewTarget } from "../core/views.mjs";
 import { PaneViews, isSplitLimitRefusal } from "../split/PaneView.mjs";
-import { closeTab } from "./tab-ops.mjs";
+import { closeTab, selectableTabs } from "./tab-ops.mjs";
 import { tabById } from "./goto.mjs";
 
 import type { Action } from "../core/dispatcher.mjs";
@@ -319,6 +320,29 @@ export function showSplit(win: BrowserWindow, number: number) {
   if (!tab) return;
   gBrowserOf(win).selectedTab = tab;
   focusPage(win);
+}
+
+/**
+ * tab.next_view, tab.previous_view, tab.goto_view (docs/specs/next-view.md): a tab shown alone
+ * is selected as the tab keys select it; a split is shown as `]s` shows it, as it was left
+ * (decisions 4 and 8). Here rather than in tab-ops, which this module imports, for showSplit.
+ * @returns false when there is no such view, or it is the one on screen
+ */
+export function selectView(win: BrowserWindow, action: Action): boolean {
+  const tabs = selectableTabs(win);
+  const view = PaneViews.get(win);
+  const views = viewsOf(view?.panes ? view.splitNumbersOf(tabs) : tabs.map(() => null));
+  const current = viewOfTab(views, tabs.indexOf(gBrowserOf(win).selectedTab));
+  const target = viewTarget(action, current, views.length);
+  const to = target === null ? undefined : views[target];
+  if (!to) return false;
+  if (to.split !== null) {
+    showSplit(win, to.split);
+    return true;
+  }
+  const tab = tabs[to.tabs[0] ?? -1];
+  if (tab) gBrowserOf(win).selectedTab = tab;
+  return !!tab;
 }
 
 /**

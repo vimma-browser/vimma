@@ -117,6 +117,15 @@ describe("the whitelist (D9)", () => {
     }
   });
 
+  // docs/specs/next-view.md behaviour 14, decision 7: refused by the tab. prefix.
+  test("the view actions are not agent key actions", () => {
+    for (const id of ["tab.next_view", "tab.previous_view", "tab.goto_view"]) {
+      expect(ACTIONS.some((a) => a.id === id)).toBe(true);
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+      expect(refusalReason(id)).toBe("the tabs, workspaces, windows and layout are the user's");
+    }
+  });
+
   // docs/specs/zoom-next-pane.md, Security and privacy.
   test("pane.zoom_next and pane.zoom_previous are actions, and not agent key actions", () => {
     for (const id of ["pane.zoom_next", "pane.zoom_previous"]) {
