@@ -4375,7 +4375,7 @@ agent` when nothing visible is left, a built-in conversation by its program with
   `vimma_api_call` step with `calls` is one step: its up to 20 writes are asked and limited as
   that call's are alone (agent-apis behaviour 38), so a batch can carry up to 400 writes, each
   under its service's questions. No step **must** start, or leave `vimma-ctl`'s queue, once the
-  batch has run 60 s; a step already sent runs to its end under its own limits. A batch whose
+  batch has run 60 s (180 s with `each`); a step already sent runs to its end under its own limits. A batch whose
   results pass 4 MB runs no further step, since its reply is held until it ends. A step without a
   `tab` works in the tab the step before it named or opened, which names no tab the agent could
   not have named itself; a label is the connection's current element list's, as for any call, so
@@ -4387,9 +4387,22 @@ agent` when nothing visible is left, a built-in conversation by its program with
   that ran is one line naming its tool and that it was done, except one whose result says Vimma
   did only part of it (a form send it stopped, a tab the user took over, a second click not
   run), which keeps its result whole, and the step that stopped the batch keeps its refusal
-  whole, so the option drops only page text, never a refusal, a notice or a question. Not covered: a page that misleads an agent now gets
-  up to 20 steps per model turn, so what bounds it is the per-call gate, the checkpoints and the
-  rates, as it was for 20 calls sent one after another.
+  whole, so the option drops only page text, never a refusal, a notice or a question. With `each`
+  ([agent-act-by-match](../specs/agent-act-by-match.md) behaviours 18 to 21) the steps are a
+  template run once for each of at most 30 values, each `{name}` in a string of a step's
+  arguments replaced by the agent's own text in one pass, never a tool or an argument's name;
+  every step it makes **must** be checked before the first is sent, and the batch **must** be
+  refused whole when they pass 60, when the text put in passes 4 MB (counted as it is made, so
+  one input line cannot grow into gigabytes), or when a value names a name no step holds. A page
+  tool's step of any batch denied as `busy` for a used-up rate with `retryAfter` (M3, M20, M32)
+  waits that long in `vimma-ctl` and is sent again as a new request, through every check and
+  question again, at most 3 times a step and only when it would start within the batch's time; a
+  `busy` without `retryAfter` (questions waiting) and any `vimma_api_call` step's `busy` (the
+  loop breaker's or a service's pause, whose words the model must read) stop the batch. A rate
+  checked before a question and taken after it can put that question again on the resend. The wait sends nothing the rate does not allow, and a cancelled batch sends nothing
+  after it. Not covered: a page that misleads an agent now gets up to 20 steps per model turn (60
+  over 180 s with `each`), so what bounds it is the per-call gate, the checkpoints and the
+  rates, as it was for the same calls sent one after another.
   [`a_batch_runs_each_step_as_its_own_call_in_order`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_step_is_sent_only_once_the_one_before_is_answered`](../../tools/vimma-ctl/tests/mcp.rs),
   [`batch_keeps_earlier_results_on_denial`](../../tools/vimma-ctl/tests/mcp.rs),
@@ -4398,6 +4411,14 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`a_batch_starts_no_step_after_its_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_cancelled_batch_withdraws_its_step_and_runs_no_more`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_held_step_is_not_sent_after_the_batch_s_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`each_is_checked_whole_before_any_step_runs`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`each_puts_a_value_in_once_and_leaves_other_braces`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`each_sends_one_call_a_step_and_value`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_waits_out_a_used_up_rate_and_sends_the_step_again`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_stops_at_a_rate_it_cannot_wait_out_in_its_time`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_cancelled_while_it_waits_for_a_rate_sends_no_more`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_service_call_s_busy_is_not_waited_for`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`each_refuses_steps_that_would_grow_past_their_bound`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`a_batch_stops_once_its_results_pass_their_cap`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`return_last_keeps_one_line_a_step_and_no_page_text`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
   [`return_last_keeps_the_refusal_of_the_step_that_stopped`](../../tools/vimma-ctl/src/mcp/match_tests.rs),

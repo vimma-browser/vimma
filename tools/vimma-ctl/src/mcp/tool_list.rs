@@ -9,7 +9,7 @@ use super::args::{
     MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
 };
 use super::batch::{BATCH_TOOLS, limits_text};
-use super::{MAX_BATCH_STEPS, MAX_URL, object, text};
+use super::{MAX_BATCH_STEPS, MAX_EACH_NAMES, MAX_EACH_VALUES, MAX_URL, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 
@@ -1237,7 +1237,13 @@ fn batch_tool() -> Value {
              names the step that stopped it and lists the steps not run. A step that leaves out \
              tab works in the tab the step before it named or opened, and labels from a \
              vimma_elements step serve later steps while the page stays. Use it for steps that \
-             need only the one before to succeed, not its text: {}. With return: \"last\", \
+             need only the one before to succeed, not its text: {}. To take the same steps for \
+             several items, such as pressing ten buttons or setting ten fields, give the steps \
+             once with {{name}} in their arguments' text and the items in each: the steps run \
+             once for each value, in order, each {{name}} replaced by that value's text, and \
+             every step is still asked, limited and logged as if it came alone. A step denied \
+             by one of Vimma's per-minute limits waits for it and runs again while the batch \
+             has time. With return: \"last\", \
              only the last step that ran keeps its result whole, and each step before it is one \
              line that says it was done. vimma_plan, vimma_show, vimma_bookmarklet, \
              vimma_api_propose and vimma_api_record are called alone.",
@@ -1288,6 +1294,7 @@ fn batch_tool() -> Value {
                         ),
                     ]),
                 ),
+                ("each", each_property()),
                 (
                     "return",
                     object([
@@ -1313,6 +1320,34 @@ fn batch_tool() -> Value {
             ("openWorldHint", true),
         ]),
     )
+}
+
+/// docs/specs/agent-act-by-match.md behaviour 18: the values a batch's steps run once for each.
+fn each_property() -> Value {
+    let each_max = f64::from(u8::try_from(MAX_EACH_VALUES).unwrap_or(u8::MAX));
+    let names_max = f64::from(u8::try_from(MAX_EACH_NAMES).unwrap_or(u8::MAX));
+    object([
+        ("type", text("array")),
+        ("minItems", Value::Number(1.0)),
+        ("maxItems", Value::Number(each_max)),
+        (
+            "description",
+            text(
+                "Values to run the steps once for each, in order: each an object of the same \
+                 names (lower-case letters, digits and _) and their text, each name held as \
+                 {name} in some step's arguments.",
+            ),
+        ),
+        (
+            "items",
+            object([
+                ("type", text("object")),
+                ("minProperties", Value::Number(1.0)),
+                ("maxProperties", Value::Number(names_max)),
+                ("additionalProperties", object([("type", text("string"))])),
+            ]),
+        ),
+    ])
 }
 
 fn string_property(description: &str) -> Value {
@@ -2432,6 +2467,41 @@ mod tests {
         );
         let text = description_of("vimma_wait");
         for says in ["30 s", "not an error", "vimma_elements", "query"] {
+            assert!(text.contains(says), "{says}: {text}");
+        }
+    }
+
+    /// docs/specs/agent-act-by-match.md behaviours 18 and 21: the batch's each is a list of
+    /// objects of text, bounded, and the description says how a value is put in, that each step
+    /// is still asked alone and that a used-up rate is waited for.
+    #[test]
+    fn batch_takes_each_and_says_how_it_runs() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let batch = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_batch".into())))
+            .expect("vimma_batch");
+        let props = batch.get("inputSchema").unwrap().get("properties").unwrap();
+        let each = props.get("each").expect("each");
+        assert_eq!(each.get("type"), Some(&s("array")));
+        assert_eq!(each.get("maxItems"), Some(&Value::Number(30.0)));
+        let item = each.get("items").unwrap();
+        assert_eq!(item.get("type"), Some(&s("object")));
+        assert_eq!(
+            item.get("additionalProperties").and_then(|a| a.get("type")),
+            Some(&s("string"))
+        );
+        let text = description_of("vimma_batch");
+        for says in [
+            "{name}",
+            "once for each value",
+            "60 with each",
+            "180 s",
+            "per-minute limit",
+            "asked, limited and logged as if it came alone",
+        ] {
             assert!(text.contains(says), "{says}: {text}");
         }
     }

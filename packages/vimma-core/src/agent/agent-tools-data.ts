@@ -843,7 +843,7 @@ export const AGENT_TOOL_LIST: ReadonlyArray<{
     name: "vimma_batch",
     title: "Vimma: run several steps in one call",
     description:
-      'Run several steps in one call, in order: each a tool of this server with its arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill and vimma_activate on one page. Each step is asked, limited and logged as if it came alone, and a step that asks the user waits for their answer. The batch stops at the first step that fails or is denied: the result keeps every earlier step\'s result, names the step that stopped it and lists the steps not run. A step that leaves out tab works in the tab the step before it named or opened, and labels from a vimma_elements step serve later steps while the page stays. Use it for steps that need only the one before to succeed, not its text: at most 20 steps, and no step starts once the batch has run 60 s. With return: "last", only the last step that ran keeps its result whole, and each step before it is one line that says it was done. vimma_plan, vimma_show, vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.',
+      "Run several steps in one call, in order: each a tool of this server with its arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill and vimma_activate on one page. Each step is asked, limited and logged as if it came alone, and a step that asks the user waits for their answer. The batch stops at the first step that fails or is denied: the result keeps every earlier step's result, names the step that stopped it and lists the steps not run. A step that leaves out tab works in the tab the step before it named or opened, and labels from a vimma_elements step serve later steps while the page stays. Use it for steps that need only the one before to succeed, not its text: at most 20 steps (60 with each), and no step starts once the batch has run 60 s (180 s with each). To take the same steps for several items, such as pressing ten buttons or setting ten fields, give the steps once with {name} in their arguments' text and the items in each: the steps run once for each value, in order, each {name} replaced by that value's text, and every step is still asked, limited and logged as if it came alone. A step denied by one of Vimma's per-minute limits waits for it and runs again while the batch has time. With return: \"last\", only the last step that ran keeps its result whole, and each step before it is one line that says it was done. vimma_plan, vimma_show, vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
     inputSchema: {
       type: "object",
       properties: {
@@ -885,6 +885,19 @@ export const AGENT_TOOL_LIST: ReadonlyArray<{
             required: ["tool"],
             additionalProperties: false,
           },
+        },
+        each: {
+          description:
+            "Values to run the steps once for each, in order: each an object of the same names (lower-case letters, digits and _) and their text, each name held as {name} in some step's arguments.",
+          items: {
+            additionalProperties: { type: "string" },
+            maxProperties: 8,
+            minProperties: 1,
+            type: "object",
+          },
+          maxItems: 30,
+          minItems: 1,
+          type: "array",
         },
         return: {
           type: "string",

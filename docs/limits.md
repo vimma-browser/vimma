@@ -227,7 +227,13 @@ the [user guide](guide.md); planned work is on the
   may cut it. A step that names no tab works in the last tab an earlier step
   named or opened, never in a tab that a click opened. With `return: "last"` the steps before the last one
   that ran come back as one line each, so a step whose page text the agent needs goes last or in
-  a call of its own.
+  a call of its own. With `each`, the steps run once for each of at most 30 values, 60 steps in
+  all, within 180 s and at most 4 MB of argument text once the values are put in; a value fills
+  in only the `{name}` places of the steps' text, never a tool
+  or an argument's name, and a step that waits out a per-minute limit spends the batch's time,
+  so a batch that meets a limit twice may stop before its last value. A step waits for a limit
+  at most 3 times, and only a page tool's step: a `vimma_api_call` step that a service's pause or
+  the loop breaker refuses stops the batch, so the agent reads why.
 - A match (`match` on `vimma_activate` and `vimma_fill`, while `vimma.feature.agent_match` is on)
   takes words of at most 200 characters and searches what `vimma_elements` with those words would
   list, so it shares that list's 50 matches off screen and its per-frame limits: a page with more

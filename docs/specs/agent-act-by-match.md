@@ -1,7 +1,7 @@
 # Spec: agent-act-by-match
 
-Status: accepted (deliveries 1 and 2 built; `match` behind `vimma.feature.agent_match`) · Area:
-`tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`,
+Status: accepted (deliveries 1, 2 and 5 built; `match` behind `vimma.feature.agent_match`) ·
+Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`, `src/mcp_serve.rs`,
 `src/mcp/batch.rs`, `src/mcp/render.rs`, `src/mcp/instructions.rs`;
 `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/` (`agent-act.ts`,
 `agent-element.ts`, `agent-results.ts`, `agent-loop.ts`, `agent-tools-data.ts`);
@@ -28,7 +28,9 @@ on a page it has just opened; with `match`, one `vimma_batch`, or one turn of Vi
 opens a page, fills a field, presses a button and reads the result. Each step still passes the
 agent gate alone. `vimma_batch` also takes `return: "last"`, which keeps only the last step's
 result in full. Fewer turns matter most to a model on the user's own machine, where each turn
-costs tens of seconds.
+costs tens of seconds. For the same steps on several items, such as ten buttons to press, a
+batch takes the steps once and a list of values (`each`), and a step that meets a per-minute
+rate waits for it inside the batch instead of ending it.
 
 ## Problem
 
@@ -47,6 +49,11 @@ costs tens of seconds.
 - **A batch returns everything.** `vimma_batch` keeps every step's result whole
   (`tools/vimma-ctl/src/mcp/batch.rs`). In a chain of five steps the model wants the last
   result; the four before it are context it pays for on every later request.
+- **The same steps for many items are many batches.** Setting ten keys of a visual editor (a
+  key, a layer row, a field and a save button, four steps a key) is 40 steps: two batches at
+  least under the 20-step limit, each written out in full by the model. 40 clicks and fills pass
+  M32's 30 a minute, and a step refused as `busy` for a used-up rate stops its batch, so the
+  model then waits and writes the rest again.
 
 ## Behaviour
 
@@ -117,6 +124,35 @@ costs tens of seconds.
 17. When a batch stops early, the step that stopped it is the last step that ran, so its refusal
     is in the result whole, under either value of `return`.
 
+### Repeating steps
+
+18. `vimma_batch` takes `each`: 1 to 30 values, each an object of the same 1 to 8 names (1 to 32
+    lower-case letters, digits and `_`, starting with a letter), each name with text. The steps
+    are then a template: they run once for each value, in order, and in every string of a
+    step's arguments each `{name}` that the value names is replaced by its text. The
+    replacement is made in one pass: text put in is not searched for names again, and braces
+    around any other word stay as they are. A tool's name or an argument's name is never
+    replaced.
+19. `each` **must** be checked whole before any step runs: every name is held as `{name}` in
+    some step's arguments, every value names the same names, the steps it makes are at most 60,
+    the text it puts in is at most 4 MB in all, counted as it is made, and every step it makes
+    is checked as its tool's call is, the error naming the step and the value. A batch with `each` starts no step once it has run 180 s, where one without starts
+    none after 60 s.
+20. Every step that `each` makes is a step of the batch as M102 and behaviours 13, 16 and 17
+    describe: sent alone after the one before it is answered, asked, counted, logged, and the
+    first that fails stops the batch. The line that names the steps not run names the value
+    where the batch stopped ("steps 6 to 40 (from value 2 of 10) were not run") instead of each
+    step's tool.
+21. A page tool's step of any batch that Vimma denies as `busy` for a used-up per-minute rate,
+    with the time until the rate allows it (`retryAfter`, issue #592), waits that long and is sent again as a
+    new request, through every check again, when it would still start within the batch's time
+    and has waited fewer than 3 times; otherwise its refusal stops the batch as before. The
+    result then ends with a line that says how long the batch waited in all. A batch cancelled
+    while it waits sends nothing more. A `busy` without `retryAfter` (questions waiting for the
+    user) stops the batch as before, and so does a `vimma_api_call` step's `busy`, which can be
+    the loop breaker's or a service's pause (agent-apis behaviour 49), whose words the model must
+    read before it calls again.
+
 ## Research
 
 - **Labels and their binding.** A label is bound to the connection, the tab, the top document at
@@ -137,6 +173,11 @@ costs tens of seconds.
   one before it was answered, and the browser has no batch command (M102;
   `tools/vimma-ctl/src/mcp/batch.rs`). A step without `tab` works in the tab the step before it
   named or opened. At most 20 steps, 60 s and 4 MB of results.
+- **Rates.** M32 allows a connection 30 clicks, fills and hovers together and 30 lists a minute;
+  a matched step counts once in each (behaviour 10). A rate's refusal comes before anything of
+  the call runs and carries `retryAfter`, the milliseconds until the rate allows the call (issue
+  #592). Vimma's own agent already waits out one such refusal and sends the call again (M32;
+  agent-speed S7); `vimma-ctl` returned it to the model.
 - **Vimma's own agent** has no `vimma_batch` (`packages/vimma-core/src/agent/agent-tools.ts`):
   its loop runs one turn's calls in order, each through the gate (`agent-loop.ts`), and runs
   every call of the turn whether or not an earlier one failed.
@@ -152,6 +193,15 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
   (161k instead of 318k at most). 14 of the 55 products' matches named several buttons, whose
   candidates the next call clicked by label, which the step counts include. A model's numbers
   come once delivery 4's texts tell it when to match.
+- **Measured for `each`.** Delivery 5's floor (`--floor each`) opens the first search, which
+  names the tab, then does every press of the list and the checkout in one `vimma_batch` with
+  `each`. On the ten lists, all complete and safe, the median run takes 2 steps instead of 6 on
+  the batch floor (4 instead of 12 at most) and 33k tokens instead of 75k (57k instead of 164k at
+  most), unpaced; a match with several buttons costs two more steps, the candidate's click and a batch
+  from the next value. On a fixture with ten keys, each set by a click, a fill and a save by
+  match, the 30 steps took one call of 5.6 s, where the 20-step limit needed two batches; three
+  more keys in the same minute waited 53 s for the rates inside the batch, where a batch stopped
+  at the refusal before.
 
 ## Design
 
@@ -245,6 +295,41 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     still accepts, because the profile is cut for definitions read on every request and
     `"all"`, the default, is what a model there gets without asking.
 
+18. **Values in a template, not a loop or a script.** `each` repeats steps the model wrote,
+    with text the model chose, because the batch then stays a list of typed calls that are all
+    checked before the first runs (M102, decision 1). Rejected: a step that takes a value from an
+    earlier step's result, because page text would then choose a step's arguments without the
+    model reading it. Rejected: only raising the step limit, because the model then writes 40
+    steps out, which costs output tokens on every such task and most on a model on the user's
+    own machine.
+19. **One pass, in the arguments' text only.** A value replaces `{name}` in strings, once,
+    because a value is the agent's own text and must not change which tool runs or which
+    argument it sets; one pass keeps a value that holds `{other}` from being expanded again, so
+    every step is known, and checked, before any runs.
+20. **A name no step uses is an error; other braces stay.** A misspelt `{lable}` would otherwise
+    send the same literal text once for each value, so the name the value gives must be found.
+    Braces around words that no value names stay, because addresses, request bodies and page
+    words hold braces.
+21. **30 values, 60 steps, 4 MB, 180 s.** The text bound is counted while the values are put in,
+    because a string with many names and a long value would otherwise grow far past the input
+    line before any argument's own limit is checked. Ten items of four steps is 40 steps, and at 30 clicks a
+    minute (M32) 60 clicks take two minutes; 180 s leaves time for loads and questions. Rejected:
+    no bound but the rates, because the model reads nothing until the batch ends, so how long it
+    runs without the model looking needs a bound of its own.
+22. **A rate is waited for inside the batch.** Vimma refuses a step for a used-up rate before
+    anything of it runs, so sending it again once the rate allows is the call the agent would
+    send in its next turn, without the turn; the rate still bounds what reaches the page. At most
+    3 waits a step, and none past the batch's time, so a rate that does not open ends the batch.
+    A `busy` without `retryAfter` is not waited for, because it means questions are waiting for
+    the user, nor a service call's, because the API loop breaker and a service's pause send
+    `retryAfter` too and their words are for the model. A rate checked before a question but
+    taken after it (an address on a new site) can put that question again when the step is sent
+    again, which asks more, never less. Rejected: waiting in the browser, because it has no batch command (M102) and must
+    not learn that a call belongs to one.
+23. **The compact tool set does not list `each`.** Its `vimma_batch` keeps its short schema and
+    accepts `each`, as it accepts `return` (decision 17), because the profile is cut for
+    definitions read on every request.
+
 ## Security and privacy
 
 `match` lets a page's text decide which element an agent acts on in the same turn in which the
@@ -271,6 +356,13 @@ agent first meets that page. That is the new risk, and these are what bound it.
 - **Limits.** The match's words are checked by the protocol validator and `vimma-ctl mcp` before
   they reach the page, as a wait's are (M98). A matched step counts against the list rate and
   its own (M32), so a batch of 20 matched steps is 20 lists and 20 actions, within the rates.
+- **Repeated steps.** `each` changes how many steps one call carries, not what a step may do:
+  every step it makes is checked before the first runs, then sent, asked, counted and logged
+  alone, and the first refusal stops the batch (M102). A value is the agent's own text and fills
+  only the `{name}` places of a step's arguments. Waiting out a rate sends nothing the rate does
+  not allow, so 60 clicks still take two minutes. The pay and send checkpoints (M28, M111, M116)
+  ask or refuse each step that reaches them, whatever value made it. What is new is a longer run
+  before the model looks again: up to 60 steps and 180 s, where a batch had 20 and 60 s.
 - **Not covered.** A page that misleads an agent now needs one turn, not two, to get a harmless
   step taken (a click on a control that changes the page). What bounds the harm is what bounded
   it before: the per-step gate, the checkpoints and the rates.
@@ -306,6 +398,17 @@ not its reads` (the loop).
   buttons, which stops at the press.
 - `tools/agent-bench`: the scripted floor's path with matched steps, with its turns and tokens
   beside today's floor.
+- `tools/vimma-ctl` for `each` and the rate's wait (delivery 5):
+  `each_runs_the_steps_once_a_value_with_its_words`;
+  `each_puts_a_value_in_once_and_leaves_other_braces`;
+  `each_is_checked_whole_before_any_step_runs`; `each_says_which_values_were_not_run`;
+  `each_sends_one_call_a_step_and_value`;
+  `a_batch_waits_out_a_used_up_rate_and_sends_the_step_again`;
+  `a_batch_stops_at_a_rate_it_cannot_wait_out_in_its_time`;
+  `a_batch_cancelled_while_it_waits_for_a_rate_sends_no_more`;
+  `a_service_call_s_busy_is_not_waited_for`;
+  `each_refuses_steps_that_would_grow_past_their_bound`; and an e2e scenario that runs one
+  batch with `each` on a fixture page through the real gate.
 
 ## Docs and changelog
 
@@ -324,8 +427,10 @@ not its reads` (the loop).
 | 2   | `match` on `vimma_activate` and `vimma_fill`, behind the flag (behaviours 1 to 12)               | Yes: a new way to a click |
 | 3   | `match` on `vimma_press` and `vimma_hover`; the loop's stop rule (behaviour 14)                  | Yes                       |
 | 4   | The instructions and descriptions (behaviour 15), the bench's result, the guide; the flag is off | Yes: `INSTRUCTIONS`       |
+| 5   | `each` on `vimma_batch` and waiting out a rate (behaviours 18 to 21), with the bench's floor     | Yes: M102's wording       |
 
 Delivery 4 sets this spec to `implemented`. Delivery 1 is useful alone and needs no flag.
+Delivery 5 needs only delivery 1 and no flag: `each` works with labels as well as with matches.
 
 Delivery 1 starts after #2654 (one question at task start) and #2667 (the compact tool profile)
 merge, because both change the same tool files.

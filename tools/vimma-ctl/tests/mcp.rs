@@ -1916,6 +1916,205 @@ fn a_batch_starts_no_step_after_its_time_runs_out() {
     drop(tx);
 }
 
+/// A Vimma whose `agent-open` is denied as a used-up rate `busy` times, with `retryAfter` of
+/// `retry_ms`, before it opens tab 13; reads and closes succeed.
+fn rate_vimma(busy: usize, retry_ms: u64) -> FakeVimma {
+    let mut denied = 0;
+    FakeVimma::start(Box::new(move |req| {
+        let id = id_of(req);
+        let ok = |result: &str| {
+            Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{result}}}"#
+            ))
+        };
+        match str_of(req, "command") {
+            "agent-open" if denied < busy => {
+                denied += 1;
+                Some(format!(
+                    r#"{{"type":"response","id":{id},"ok":false,"error":{{"code":"denied","message":"more than 30 loads a minute","reason":"busy","retryAfter":{retry_ms}}}}}"#
+                ))
+            }
+            "agent-open" => ok(r#"{"tab":"13"}"#),
+            "agent-read" => ok(READ_RESULT),
+            "agent-close" => ok(r#"{"closed":true}"#),
+            "agent-cancel" => ok(r#"{"cancelled":true}"#),
+            _ => None,
+        }
+    }))
+}
+
+// docs/specs/agent-act-by-match.md behaviour 21: a step denied for a used-up rate waits for
+// the rate's window inside the batch's time, and is sent again as a call of its own, through
+// every check again; the batch then goes on and says how long it waited.
+#[test]
+fn a_batch_waits_out_a_used_up_rate_and_sends_the_step_again() {
+    let vimma = rate_vimma(1, 400);
+    let (tx, out) = serve_in_thread(&vimma.profile, Settings::default());
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    let started = Instant::now();
+    tx.send(
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}
+"#
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    let lines = out.wait_lines(2);
+    let r = &lines[1];
+    assert!(!is_error(r), "{r}");
+    assert!(started.elapsed() >= Duration::from_millis(400));
+    assert_eq!(
+        steps_seen(&vimma.seen()),
+        [
+            "agent-open",
+            "agent-open",
+            "agent-read 13",
+            "agent-close 13"
+        ]
+    );
+    assert_eq!(
+        content_texts(r).last().unwrap(),
+        "[the batch waited 0.4 s in all for Vimma's per-minute limits]"
+    );
+    drop(tx);
+}
+
+// Behaviour 21: a rate whose window opens after the batch's time stops the batch at that step,
+// with the rate's refusal, and nothing more is sent.
+#[test]
+fn a_batch_stops_at_a_rate_it_cannot_wait_out_in_its_time() {
+    let vimma = rate_vimma(9, 60_000);
+    let (tx, out) = serve_in_thread(
+        &vimma.profile,
+        Settings {
+            batch_time: Duration::from_secs(5),
+            ..Settings::default()
+        },
+    );
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    tx.send(
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}
+"#
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    let lines = out.wait_lines(2);
+    let r = &lines[1];
+    assert!(is_error(r), "{r}");
+    assert_eq!(steps_seen(&vimma.seen()), ["agent-open"]);
+    let texts = content_texts(r);
+    assert_eq!(
+        texts[0],
+        "[step 1 of 3: vimma_open, which stopped the batch]"
+    );
+    assert!(texts[1].contains("60 s"), "{texts:?}");
+    drop(tx);
+}
+
+// Behaviour 21: only a page tool's rate is waited for. A service call's busy with retryAfter
+// can be the loop breaker's or a service's pause (agent-apis behaviour 49), whose text the model
+// must read, so it stops the batch at once and is sent once.
+#[test]
+fn a_service_call_s_busy_is_not_waited_for() {
+    let vimma = FakeVimma::start(Box::new(|req| {
+        let id = id_of(req);
+        match str_of(req, "command") {
+            "agent-api-call" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":false,"error":{{"code":"denied","message":"the same read again: stop and look at what it returned","reason":"busy","retryAfter":300}}}}"#
+            )),
+            _ => None,
+        }
+    }));
+    let (tx, out) = serve_in_thread(&vimma.profile, Settings::default());
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    tx.send(
+        br#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vimma_batch","arguments":{"steps":[{"tool":"vimma_api_call","args":{"service":"github","operation":"issues/get"}},{"tool":"vimma_tabs"}]}}}
+"#
+        .to_vec(),
+    )
+    .unwrap();
+    let lines = out.wait_lines(2);
+    let r = &lines[1];
+    assert!(is_error(r), "{r}");
+    assert_eq!(steps_seen(&vimma.seen()), ["agent-api-call"]);
+    assert!(
+        !content_texts(r).iter().any(|t| t.contains("waited")),
+        "{r}"
+    );
+    drop(tx);
+}
+
+// Behaviour 21: a batch cancelled while it waits for a rate sends nothing more and answers
+// nothing.
+#[test]
+fn a_batch_cancelled_while_it_waits_for_a_rate_sends_no_more() {
+    let vimma = rate_vimma(1, 500);
+    let (tx, out) = serve_in_thread(&vimma.profile, Settings::default());
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    tx.send(
+        format!(
+            r#"{{"jsonrpc":"2.0","id":"b-1","method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}
+"#
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    vimma.wait_for("the first open", |s| steps_seen(s).len() == 1);
+    tx.send(
+        br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"b-1"}}
+"#
+        .to_vec(),
+    )
+    .unwrap();
+    thread::sleep(Duration::from_millis(900));
+    assert_eq!(steps_seen(&vimma.seen()), ["agent-open"]);
+    assert_eq!(out.lines().len(), 1, "only the initialize result");
+    drop(tx);
+}
+
+// Behaviour 18, end to end: each's steps reach Vimma one by one, a value's words in each.
+#[test]
+fn each_sends_one_call_a_step_and_value() {
+    let vimma = batch_vimma("", "");
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    let r = mcp.call(
+        2,
+        "vimma_batch",
+        r#"{"steps":[{"tool":"vimma_open","args":{"url":"https://docs.rs/{crate}"}},{"tool":"vimma_close_tab"}],"each":[{"crate":"serde"},{"crate":"rand"}],"return":"last"}"#,
+    );
+    assert!(!is_error(&r), "{r}");
+    let urls: Vec<String> = vimma
+        .seen()
+        .requests
+        .iter()
+        .filter(|q| str_of(q, "command") == "agent-open")
+        .map(|q| str_of(q.get("args").unwrap(), "url").to_string())
+        .collect();
+    assert_eq!(urls, ["https://docs.rs/serde", "https://docs.rs/rand"]);
+    assert_eq!(
+        steps_seen(&vimma.seen()),
+        [
+            "agent-open",
+            "agent-close 13",
+            "agent-open",
+            "agent-close 13"
+        ]
+    );
+    assert_eq!(
+        content_texts(&r)[..3],
+        [
+            "[step 1 of 4: vimma_open, done]",
+            "[step 2 of 4: vimma_close_tab, done]",
+            "[step 3 of 4: vimma_open, done]",
+        ]
+    );
+}
+
 // A cancelled batch withdraws the question of the step it waits on, sends no response and runs
 // no further step.
 #[test]
