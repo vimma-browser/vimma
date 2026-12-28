@@ -78,7 +78,11 @@ const STOPPED = "Not run: the task was stopped.";
  * still run: they change nothing, and their results help the model correct itself.
  */
 const AFTER_REFUSED_MATCH = "Not run: an earlier call of this turn was refused.";
-/** The calls that act on a page, which a refused match stops for the rest of the turn. */
+/**
+ * The calls that act on a page, which a refused match stops for the rest of the turn. An open
+ * loads a page rather than acting on the one there, so it still runs. (This agent has no
+ * bookmarklet tool.)
+ */
 const ACTING = new Set([
   "vimma_activate",
   "vimma_fill",

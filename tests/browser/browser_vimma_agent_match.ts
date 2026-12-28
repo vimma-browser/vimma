@@ -438,3 +438,50 @@ addTidyTask(async function a_match_after_an_open_waits_for_the_page_to_load() {
   Assert.equal(resultOf(r).ambiguous?.count, 2, "both buttons, the late one too");
   Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
 });
+
+/** The slow page, opened in the agent tab under the grant; the match's wait is then under way. */
+async function openSlow(c: Awaited<ReturnType<typeof granted>>["c"], id: string, query = "") {
+  const opening = c.request("agent-open", {
+    url: `${DIR}file_vimma_agent_match_slow.sjs${query}`,
+    tab: id,
+  });
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const opened = await c.response(opening);
+  Assert.ok(opened.ok, `opened: ${opened.error?.message}`);
+}
+
+// M8 and decision 18: the question names the page the call was made on, so a page that moved
+// during the wait is refused, never searched in its place.
+addTidyTask(async function a_page_that_moves_during_the_wait_is_refused() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  await openSlow(c, id, "?moves");
+  const r = await c.call("agent-activate", { tab: id, match: button("add to basket") });
+  Assert.ok(!r.ok, "refused");
+  Assert.ok(
+    /the page changed while the match was searched for/.test(r.error?.message ?? ""),
+    r.error?.message,
+  );
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
+// A tab closed during the wait ends it at once, with the wording of a tab that left.
+addTidyTask(async function a_tab_closed_during_the_wait_ends_it_at_once() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  await openSlow(c, id);
+  const started = Date.now();
+  const acting = c.request("agent-activate", { tab: id, match: button("add to basket") });
+  // A call answered after it has reached the server means the match's wait has begun.
+  Assert.ok((await c.call("agent-tabs", {})).ok, "the server took the match first");
+  BrowserTestUtils.removeTab(tab);
+  const r = await c.response(acting);
+  Assert.ok(!r.ok, "refused");
+  Assert.ok(
+    /the tab left the agent workspace while the match was searched for/.test(
+      r.error?.message ?? "",
+    ),
+    r.error?.message,
+  );
+  Assert.less(Date.now() - started, 5000, "without waiting out the 10 s");
+});

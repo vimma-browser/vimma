@@ -566,8 +566,9 @@ fn match_property(described: bool) -> Value {
                  a control you can name before seeing the page, such as a search field, a next \
                  link or a consent button. Vimma acts only when exactly one element of that kind \
                  holds every word in its text, caption or name, and the result names it; when \
-                 several do, nothing is done and their labels come back. List the page first to \
-                 choose among similar elements.",
+                 several do, nothing is done and the result counts them, with their labels \
+                 once you may list the page. List the page first to choose among similar \
+                 elements.",
             ),
         );
     }

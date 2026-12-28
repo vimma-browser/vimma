@@ -5471,7 +5471,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   takes the connection's list slot and counts against `vimma_elements`'s rate. A page still
   loading may not hold its second match yet, so a match waits up to 10 s for the tab's document
   to finish loading before it searches, and is refused when it has not; it waits for no element
-  to appear. A key or a hover by match is the labelled key or hover: a key on a page that pays
+  to appear. A tab that leaves the agent workspace or closes, or a page whose address changes,
+  during the wait or the search ends the match with a refusal, so the question always names the
+  page the element was found on. A key or a hover by match is the labelled key or hover: a key on a page that pays
   is refused, and Enter that sends a form is asked as that form.
   [`a match compares text, caption and name, never a value or a label`](../../packages/vimma-core/test/agent-match.test.ts),
   [`a search that stopped early is refused as ambiguous`](../../packages/vimma-core/test/agent-match.test.ts),
@@ -5488,6 +5490,8 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`match_on_a_password_field_is_refused`](../../tests/browser/browser_vimma_agent_match.ts),
   [`a_match_counts_against_the_list_rate`](../../tests/browser/browser_vimma_agent_match.ts),
   [`a_match_after_an_open_waits_for_the_page_to_load`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_page_that_moves_during_the_wait_is_refused`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_tab_closed_during_the_wait_ends_it_at_once`](../../tests/browser/browser_vimma_agent_match.ts),
   [`press_by_match_sends_its_key_to_the_one_field`](../../tests/browser/browser_vimma_agent_match.ts),
   [`hover_by_match_hovers_the_one_button`](../../tests/browser/browser_vimma_agent_match.ts),
   [`an_ambiguous_press_or_hover_acts_on_nothing`](../../tests/browser/browser_vimma_agent_match.ts),
@@ -5495,4 +5499,8 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`press_and_hover_take_a_match_in_place_of_a_label`](../../tools/vimma-ctl/src/mcp/match_tests.rs)
   Not covered: a page chooses its own words, so it can give the button an agent will match the
   words of another; that is so for a label's line too, and the checkpoints above, not the words,
-  are what keep a matched step from paying or sending.
+  are what keep a matched step from paying or sending. The search runs before the step is
+  asked, so a connection the user has not allowed, or allows one call at a time, learns whether
+  the words name no element, one or several on a page of the agent workspace (a count, never
+  the elements' text), within the act and list rates; under a grant a filtered list shows as
+  much.

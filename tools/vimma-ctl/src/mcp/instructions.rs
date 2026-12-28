@@ -46,8 +46,8 @@ like on a page that states a total) is refused. A control you can name before se
 such as a search field, a next link or a consent button, can be named by match in place of a \
 label: vimma_activate, vimma_fill, vimma_press and vimma_hover take match with a few of its words \
 as query and its kind, and act only when exactly one element of that kind holds every word; \
-when several do, nothing is done and their labels come back. So one turn of calls, or one \
-vimma_batch, can open a page, fill its search field, press Search and read the results. To \
+when several do, nothing is done and the result counts them, with their labels once you may list \
+the page. So one turn of calls, or one vimma_batch, can open a page, fill its search field, press Search and read the results. To \
 choose among similar elements, such as one product's button in a listing, list the page first. \
 To type into a page's fields and rich text editors (a mail, chat or comment box), call vimma_elements, then \
 vimma_fill with their labels; it never fills passwords, payment card or one-time-code fields, \

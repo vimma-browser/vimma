@@ -684,7 +684,8 @@ async function resolveMatches(
   conn: ConnId,
   tool: string,
   what: GateWhat,
-  tab: Tab,
+  agent: AgentWorkspace,
+  { win, tab }: { win: Win; tab: Tab },
   matches: readonly AgentMatch[],
   fill: boolean,
 ): Promise<
@@ -701,9 +702,43 @@ async function resolveMatches(
     AgentGate.note(conn, tool, what, "failed", why);
     return new AgentError("failed", message);
   };
+  /** M8: the tab is still this connection's agent tab, its page the one the call was asked on. */
+  const still = (url: string) => {
+    if (!(sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn))) {
+      AgentGate.note(conn, tool, what, "stopped", "changed");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace while the match was searched for: list the tabs " +
+          "again with vimma_tabs",
+      );
+    }
+    if (tabUrl(tab) !== url) {
+      throw fail("changed", "the page changed while the match was searched for: call it again");
+    }
+  };
+  const asked = tabUrl(tab);
   // agent-act-by-match decision 18: a page still loading may not hold its second match yet, and
-  // vimma_open returns once the page is shown, not loaded. This waits for no match to appear.
-  if (!(await AgentAct.ready(browser, (wg) => !wg.isInitialDocument, Date.now() + MATCH_LOAD_MS))) {
+  // vimma_open returns once the page is shown, not loaded. This waits for no match to appear,
+  // and a tab closed meanwhile ends it at once.
+  let unlisten: () => void = () => {};
+  const closed = new Promise<boolean>((resolve) => {
+    const onClose = () => resolve(false);
+    tab.addEventListener("TabClose", onClose, { once: true });
+    unlisten = () => tab.removeEventListener("TabClose", onClose);
+  });
+  let loaded: boolean;
+  try {
+    loaded = await Promise.race([
+      AgentAct.ready(browser, (wg) => !wg.isInitialDocument, Date.now() + MATCH_LOAD_MS),
+      closed,
+    ]);
+  } finally {
+    unlisten();
+  }
+  // The question names the page as it was asked: one that moved during the wait is refused
+  // rather than shown with another page's element.
+  still(asked);
+  if (!loaded) {
     throw fail(
       "loading",
       "the page is still loading, so a match cannot tell that it is the only one: call " +
@@ -731,9 +766,7 @@ async function resolveMatches(
     };
   }
   if ("refused" in listed) throw fail("unlisted", listed.refused);
-  if (tabUrl(tab) !== url) {
-    throw fail("changed", "the page changed while the match was searched for: call it again");
-  }
+  still(url);
   if (!listed.answered) throw fail("unlisted", "the page did not answer in time: try again");
   const resolved = listed.resolved ?? [];
   const open = resolved.findIndex((r) => r.verdict !== "one");
@@ -2168,7 +2201,7 @@ const COMMANDS = {
     // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
     let matched: { labels: string[]; elements: string } | undefined;
     if (match) {
-      const r = await resolveMatches(conn, "vimma_activate", base, asked.tab, [match], false);
+      const r = await resolveMatches(conn, "vimma_activate", base, agent, asked, [match], false);
       if ("ambiguous" in r) throw new AgentStepAnswer(r);
       matched = r;
       label = r.labels[0]!;
@@ -2484,7 +2517,7 @@ const COMMANDS = {
     // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
     let matched: { labels: string[]; elements: string } | undefined;
     if (match) {
-      const r = await resolveMatches(conn, tool, base, asked.tab, [match], false);
+      const r = await resolveMatches(conn, tool, base, agent, asked, [match], false);
       if ("ambiguous" in r) throw new AgentStepAnswer(r);
       matched = r;
       label = r.labels[0]!;
@@ -2756,7 +2789,7 @@ const COMMANDS = {
     // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
     let matched: { labels: string[]; elements: string } | undefined;
     if (match) {
-      const r = await resolveMatches(conn, "vimma_hover", base, asked.tab, [match], false);
+      const r = await resolveMatches(conn, "vimma_hover", base, agent, asked, [match], false);
       if ("ambiguous" in r) throw new AgentStepAnswer(r);
       matched = r;
       label = r.labels[0]!;
@@ -2928,7 +2961,7 @@ const COMMANDS = {
     let matched: { labels: string[]; elements: string } | undefined;
     let resolvedLabels: string[] = [];
     if (matches.length) {
-      const r = await resolveMatches(conn, "vimma_fill", base, asked.tab, matches, true);
+      const r = await resolveMatches(conn, "vimma_fill", base, agent, asked, matches, true);
       if ("ambiguous" in r) {
         // The field the refusal names, counted among all fields, not only the matched ones.
         const at = r.ambiguous.field ?? 0;

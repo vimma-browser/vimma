@@ -231,15 +231,16 @@ deletes it.
   [`test_a_per_step_question_under_ctrl_enter_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
   [`test_a_timed_question_is_asked_before_a_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts)
 - M130. In Vimma's own agent, once a call that named an element by a match (its `match`, or a
-  field's) is refused, denied or not run, the calls after it in the same model turn that act on
-  a page (`vimma_activate`, `vimma_fill`, `vimma_press`, `vimma_hover`, `vimma_keys`) **must
-  not** run: each is answered "Not run: an earlier call of this turn was refused." Reads still
-  run. A turn written as "fill the search field, then press Search" thus never presses on a
-  field that was not filled, and a page that makes a match ambiguous stops the turn's later
-  actions rather than letting them act on whatever the page then shows
-  ([agent-act-by-match](../specs/agent-act-by-match.md) behaviour 14, decision 10). The rule
-  ends with the turn, and a refused call named by a label stops nothing, as before. An MCP
-  agent's `vimma_batch` stops at its first failed step (M102).
+  field's) is refused, denied or not run, the calls after it in the same model turn that act on a
+  page (`vimma_activate`, `vimma_fill`, `vimma_press`, `vimma_hover`, `vimma_keys`; it has no
+  bookmarklet tool) **must not** run: each is answered "Not run: an earlier call of this turn was
+  refused." Reads still run, and so does `vimma_open`, which loads a page rather than acting on one.
+  A turn written as "fill the search field, then press Search" thus never presses on a field that
+  was not filled, and a page that makes a match ambiguous stops the turn's later actions rather than
+  letting them act on whatever the page then shows
+  ([agent-act-by-match](../specs/agent-act-by-match.md) behaviour 14, decision 10). The rule ends
+  with the turn, and a refused call named by a label stops nothing, as before. An MCP agent's
+  `vimma_batch` stops at its first failed step (M102).
   [`a refused match stops the turn's later actions and not its reads`](../../packages/vimma-core/test/agent-match-builtin.test.ts),
   [`a refused call named by a label stops nothing`](../../packages/vimma-core/test/agent-match-builtin.test.ts),
   [`the_builtin_agent_reads_an_ambiguous_match_as_a_refusal`](../../tests/browser/browser_vimma_agent_match_builtin.ts),

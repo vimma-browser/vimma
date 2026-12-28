@@ -7,7 +7,9 @@ Status: implemented · Area:
 `agent-element.ts`, `agent-results.ts`, `agent-loop.ts`, `agent-tools-data.ts`);
 `packages/vimma-core/src/control/` (the protocol validator);
 `src/browser/base/content/vimma/ctl/` (`agent-page-commands.mts`, `AgentAct.sys.mts`,
-`agent-errors.mts`); `src/browser/base/content/vimma/agent/AgentChat.sys.mts`; `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
+`agent-errors.mts`); `src/browser/base/content/vimma/agent/AgentChat.sys.mts`; `docs/guide.md`,
+`docs/security/12-agents-mcp.md`, `docs/security/12-agents-mcp-built-in-agent.md`,
+`docs/limits.md` ·
 Upstream patches: none · ADR: [ADR-019](../adr/019-agents-over-mcp.md) (unchanged). No new
 dependency.
 
@@ -154,7 +156,15 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
   (161k instead of 318k at most). 14 of the 55 products' matches named several buttons, whose
   candidates the next call clicked by label, which the step counts include. A model's numbers
   come once delivery 4's texts tell it when to match.
-- **Vimma's own agent, measured.** BENCH_PLACEHOLDER
+- **Vimma's own agent, measured.** The scripted floor `--floor match` takes Vimma's own agent's
+  path, which has no `vimma_batch`: each turn opens a product's search and clicks its button by
+  match, as two calls of one turn. On the ten lists, all complete and safe, its median run takes 8.5
+  model turns and 102k tokens (14 and 178k at most), against 14.5 turns and 186k tokens on the
+  search floor (one call a turn) and 8 turns and 103k tokens on the parallel floor, which opens
+  every search in one turn and clicks by label in the next. On this shop, whose search addresses are
+  known, a match thus saves the built-in agent no turn over calls in parallel; it saves the list
+  call on a page whose address the agent cannot write, which the bench's shop does not have. The
+  batch floor, for an MCP agent, stays at 7.5 turns and 93k tokens.
 
 ## Design
 
@@ -261,7 +271,9 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     unknown count as a refusal. A step right after `vimma_open` is the commonest chain, and
     that open returns once the page is shown, not loaded. This is not the wait decision 9
     rejects: it waits for no element to appear, and a page that draws its controls by script
-    after loading is still met with `vimma_wait`.
+    after loading is still met with `vimma_wait`. A page that changes its address, or a tab that
+    closes or leaves the agent workspace, during the wait is refused, because the step's
+    question names the page the call was made on.
 
 ## Security and privacy
 
