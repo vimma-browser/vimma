@@ -1,7 +1,7 @@
 # Spec: unbind-all
 
-Status: accepted, delivery 1 (the way-out rule) built · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
-`config/defaults.ts`, `ui/help.ts`), `ui/help-overlay.mts`, `tools/gen-docs.ts`, `docs/guide.md` ·
+Status: implemented · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
+`config/defaults.ts`, `ui/help.ts`, `ui/key-hints.ts`), `ui/help-overlay.mts`, `tools/gen-docs.ts`, `docs/guide.md` ·
 Upstream patches: none · ADR: none
 
 Issue: [#2656](https://github.com/vimma-browser/vimma/issues/2656)
@@ -196,6 +196,16 @@ fixed is opened with `:config`.
 disable_default` with `[modal] disable_default`, because two switches for one intent invite
     setting only one of them, and `[modal]` holds settings while bindings live in
     `[modal.<mode>]`.
+
+12. **Hints and notices ask the keymap at the time they are shown.** The panels' footers, the
+    side panel's header, the help overlay's filter text and the notices that named a default key
+    take it from the keymap in force (`packages/vimma-core/src/ui/key-hints.ts`, and
+    `keymap.howToRun` for a notice), because a text written once would name a key a reload of
+    `config.toml` removed. A footer leaves out a part whose action has no key in its mode; a
+    notice names the action's `:` command instead (`:bookmarks`, `:sidebar`, `:addons`, and
+    `:mcp revoke` for the key that ends a grant), because a notice says what to do next and a
+    command always works. Rejected: keeping the default key's name with a note that it may be
+    unbound, because it would still name a key that does nothing.
 
 ## Security and privacy
 

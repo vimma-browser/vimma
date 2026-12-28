@@ -7,7 +7,7 @@
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract, § Config input.
  */
 import { removedAction, resolveActionName, suggestAction } from "./actions.ts";
-import { parseChain, parseUserCommand } from "./cmdline.ts";
+import { COMMANDS, parseChain, parseUserCommand } from "./cmdline.ts";
 import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.ts";
 import {
   INSERT_EDIT_DOES,
@@ -380,6 +380,8 @@ export function compileKeymap(
   const modalPath = new Map<Entry, string>();
   /** each [modal.<mode>] binding a user line replaced on its sequence, with that line */
   const replaced: [Entry, string][] = [];
+  /** the [modal.pdf] bindings, which only the pdf context's own switch removes */
+  const pdfTable = new Set<Entry>();
   /** each [keys] binding the user wrote, with placeOf's place of its file */
   const places = new Map<Entry, number>();
 
@@ -502,6 +504,7 @@ export function compileKeymap(
         };
         boundIn.set(entry, new Set(entry.modes));
         if (isUser) modalPath.set(entry, path);
+        if (mode === "pdf") pdfTable.add(entry);
         bySeq.set(seq, entry);
       }
     }
@@ -549,8 +552,58 @@ export function compileKeymap(
     }
   }
 
-  // [unbind]
-  for (const [mode, list] of Object.entries(user.unbind ?? {})) {
+  // [unbind] all and `<mode> = "all"` (docs/specs/unbind-all.md behaviours 1, 2 and 5, design 1):
+  // every default binding leaves the modes they name, after both layers are built, so that
+  // shadowing and the text-field rule above ran on the same entries as without the switch.
+  const unbind = user.unbind ?? {};
+  if (unbind.all !== undefined && typeof unbind.all !== "boolean") {
+    throw new KeymapError("expected true or false", "unbind.all");
+  }
+  /** the modes the switch clears */
+  const cleared = new Set<KeymapTarget>(unbind.all === true ? TARGETS : []);
+  for (const [mode, value] of Object.entries(unbind)) {
+    if (value !== "all") continue;
+    if (!isKeymapTable(mode)) {
+      throw new KeymapError(`unknown mode "${mode}"`, formatPath(["unbind", mode]));
+    }
+    cleared.add(mode);
+  }
+  /** each default binding the switch left in a mode as that mode's way out */
+  const kept = new Set<Entry>();
+  if (cleared.size) {
+    // Behaviour 5: a way out keeps its default keys in a mode only while the file binds its
+    // action to no key there; otherwise the file's key is the only one.
+    const keepIn = new Set<string>();
+    for (const [mode, id] of WAYS_OUT) {
+      if (!entries.some((e) => e.user && e.action.id === id && e.modes.has(mode))) {
+        keepIn.add(`${mode} ${id}`);
+      }
+    }
+    for (const e of entries) {
+      if (e.user) continue;
+      for (const m of [...e.modes]) {
+        // Behaviour 2: normal mode's switch reaches its share of the PDF viewer, the pdf
+        // context's switch only what [modal.pdf] adds.
+        const off = m === "pdf" ? cleared.has(pdfTable.has(e) ? "pdf" : "normal") : cleared.has(m);
+        if (!off) continue;
+        if (keepIn.has(`${m} ${e.action.id}`)) {
+          kept.add(e);
+          continue;
+        }
+        e.modes.delete(m);
+        e.shadowed?.delete(m);
+      }
+    }
+  }
+  /** by name, the actions whose keys the file writes: the only ones `*` marks under the switch */
+  const written = new Set([
+    ...writtenAs.keys(),
+    ...entries.filter((e) => e.user).map((e) => e.action.name),
+  ]);
+
+  // [unbind] lists
+  for (const [mode, list] of Object.entries(unbind)) {
+    if (mode === "all" || list === "all") continue;
     const path = formatPath(["unbind", mode]);
     if (!isKeymapTable(mode)) throw new KeymapError(`unknown mode "${mode}"`, path);
     asList(list, path).forEach((text, i) => {
@@ -828,10 +881,14 @@ export function compileKeymap(
   /** built on first use (decision 6), keyed by mode and host */
   const siteTries = new Map<string, TrieNode>();
 
-  const listBindings = (name: string, show: (text: string) => string): string[] => {
+  const listBindings = (
+    name: string,
+    show: (text: string) => string,
+    only?: ReadonlySet<Entry>,
+  ): string[] => {
     const out: string[] = [];
     for (const e of entries) {
-      if (e.action.name !== name || e.modes.size === 0) continue;
+      if (e.action.name !== name || e.modes.size === 0 || (only && !only.has(e))) continue;
       const mode = [...e.modes][0]!;
       const keys = show(e.text);
       const text = e.layer === "modal" && mode !== "normal" ? `${keys} [${mode}]` : keys;
@@ -955,6 +1012,27 @@ export function compileKeymap(
     keysFor: (name: string) =>
       listBindings(name, (text) => displayBinding(text, { prefix, leader, mac })),
     /**
+     * The keys of an action that run it in `mode` (or the pdf context), as keysFor shows them but
+     * without their mode, in the order the defaults and the file list them: what a footer or a
+     * notice names (docs/specs/unbind-all.md behaviour 11).
+     */
+    keysIn: (name: string, mode: KeymapTarget, context: Context = "page"): string[] =>
+      perMode[mode === "pdf" ? "pdf" : target(mode as Mode, context)]!.filter(
+        (e) => e.action.name === name,
+      ).map((e) => displayBinding(e.text, { prefix, leader, mac })),
+    /**
+     * How a notice tells the user to run an action from normal mode: its first key there, else
+     * the `:` command that runs it without an argument, else null (behaviour 11), so that a
+     * notice never names a default key that no longer works.
+     */
+    howToRun: (name: string): string | null => {
+      const e = perMode.normal!.find((x) => x.action.name === name);
+      if (e) return displayBinding(e.text, { prefix, leader, mac });
+      const id = resolveActionName(name)?.id;
+      const cmd = COMMANDS.find((c) => c.action === id && c.argument !== "required");
+      return cmd ? `:${cmd.name}` : null;
+    },
+    /**
      * What prefix and leader stand for, e.g. `prefix = ctrl+b · leader = space`. The leader is
      * named only when a live binding uses it: none of the defaults do.
      */
@@ -962,7 +1040,24 @@ export function compileKeymap(
       entries.some((e) => e.modes.size > 0 && e.labels.includes("leader"))
         ? `prefix = ${displayKey(prefix, { mac })} · leader = ${displayKey(leader, { mac })}`
         : `prefix = ${displayKey(prefix, { mac })}`,
-    isOverridden: (name: string) => overridden.has(name),
+    /**
+     * Whether config.toml changed an action's keys. With the switch on (docs/specs/unbind-all.md
+     * behaviour 10) every other action differs from its default, so only the actions whose keys
+     * the file writes count.
+     */
+    isOverridden: (name: string) => (cleared.size ? written.has(name) : overridden.has(name)),
+    /**
+     * The modes `[unbind]` clears of their defaults: `"all"` for `all = true`, else the modes set
+     * to `"all"`, in mode order; null when none is.
+     */
+    defaultsOff: (): "all" | KeymapTarget[] | null =>
+      unbind.all === true ? "all" : cleared.size ? TARGETS.filter((m) => cleared.has(m)) : null,
+    /**
+     * The default keys of an action that stayed under the switch as a way out (behaviour 5), as
+     * keysFor shows them: the overlay marks them `(kept)`.
+     */
+    keptKeys: (name: string) =>
+      listBindings(name, (text) => displayBinding(text, { prefix, leader, mac }), kept),
     /**
      * The [keys] binding a modal binding on `seq` hides in `mode`, or null: what a suggestion key
      * runs outside a list (docs/specs/page-suggestions.md decision 6).

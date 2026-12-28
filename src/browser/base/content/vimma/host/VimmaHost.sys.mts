@@ -1031,6 +1031,7 @@ export const VimmaHost = {
       noticeOpen: () => !!state.notice.el?.matches(":popover-open"),
       ask: (question, yes) => state.rename.ask(question, yes),
       emit: () => this._emit(state),
+      agentKey: () => state.keymap.howToRun("agent_prompt"),
       // docs/specs/builtin-agent.md Behaviour 27: the open conversation's questions, in its window.
       slot: state.agentChat.slot,
       slotConn: () => state.agentChat.conn,
@@ -1232,6 +1233,7 @@ export const VimmaHost = {
           this._emit(state);
         },
         notify: (text) => state.notice.show(text),
+        sidebarKey: () => state.keymap.howToRun("toggle_sidebar"),
       });
     } catch (e) {
       console.error("vimma: no workspaces", e);
@@ -1444,6 +1446,7 @@ export const VimmaHost = {
     downloads?: DownloadSegment | null;
     recording?: { name: string; count: number } | null;
     unkept?: string[];
+    agentKey?: string | null;
   } {
     const state = states.get(win);
     if (!state) return { mode: "insert", pending: [] };
@@ -1490,6 +1493,8 @@ export const VimmaHost = {
       recording: ApiRecorder.status(),
       // Behaviour 3: `○ shop not kept` while a stopped recording waits; a kept one has its file.
       unkept: ApiRecorder.seenNames.filter((name) => ApiHost.hasSeen(name)),
+      // docs/specs/unbind-all.md behaviour 11: the key the waiting request's line names.
+      agentKey: state.keymap.howToRun("agent_prompt"),
     };
   },
 

@@ -91,7 +91,8 @@ What works today. Each line links to the section that explains it.
 - **[Every key is yours](#every-key-is-yours):** any binding, the prefix and the leader remap in
   [config.toml](#configtoml), which applies on save. Firefox's own shortcuts are Vimma bindings
   too ([Firefox's own shortcuts](#firefoxs-own-shortcuts)), and `ctrl+b ?` lists every binding,
-  searchable.
+  searchable. One line, `all = true` under `[unbind]`, switches every default key off for a
+  keymap of your own.
 - **[Several files](#several-files):** `config.toml` can import other files with one `import`
   line, so one set of dotfiles serves several machines and a private part stays out of a public
   repository.
@@ -195,6 +196,32 @@ takes `ctrl+t` away from "New tab" ([Firefox's keys are Vimma bindings](#firefox
 Every mode keeps at least one key that leaves it, so no file can leave you stuck in a mode: to
 take `Esc` from insert mode, first bind `normal_mode` to another key there
 ([A way out](#configtoml) under config.toml).
+
+To design a keymap from nothing, switch every default key off and bind only the keys you want:
+
+```toml
+[unbind]
+all = true                      # every default key off; the keys below are the only ones
+
+[modal.normal]
+j = "scroll.down"
+k = "scroll.up"
+x = "tab.close"
+
+[keys]
+new_tab = ["ctrl+t"]
+```
+
+What stays is the way back: `Esc` out of each mode, `:` for the command line, `ctrl+b ?` for the
+list of keys, and the prefix. Each of those defaults goes too once you bind its action to a key
+of your own in that mode (`"<C-c>" = "mode.normal"` under `[modal.insert]` makes `ctrl+c` the only
+way out of insert mode). Copy the lines you want from
+[defaults.toml](https://github.com/vimma-browser/vimma/blob/main/packages/vimma-core/defaults.toml)
+to keep them: a line you write stays, also when it repeats a default. `normal = "all"` under
+`[unbind]` does the same for one mode and leaves the others' defaults as they are. `ctrl+b ?`
+then says `default keys are off` under its legend, marks each default that stayed as a way out
+`(kept)`, and stars only the actions whose keys your file writes. Every `:` command keeps
+working whatever is bound.
 
 Save the file and the change applies within 2 seconds, without a restart. [config.toml](#configtoml) has the
 details, and [bindings.md](bindings.md) lists every action's config name with its default keys.
@@ -2402,6 +2429,11 @@ in insert mode ([Normal and insert mode](#normal-and-insert-mode)) and otherwise
 Firefox's own `ctrl+n` stays off; `enable = ["ctrl+n"]` under `[firefox]` gives it back, and
 then `ctrl+n` no longer moves a suggestion list. `new_window = ["ctrl+n"]` under `[keys]` puts
 Vimma's new window back on it instead and keeps the suggestion key.
+
+With `all = true` under `[unbind]` ([Every key is yours](#every-key-is-yours)) these keys are
+off too, and with `[firefox] disable = "all"`, the default, such a key does nothing: `ctrl+t`
+opens a tab again once you bind it (`new_tab = ["ctrl+t"]` under `[keys]`) or give it back to
+Firefox (`enable = ["ctrl+t"]` under `[firefox]`).
 
 Rebind or remove one like any Vimma key, by its action's name in `[keys]`:
 

@@ -92,7 +92,7 @@ import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
-import type { TabLineSetting, UserConfig } from "./defaults.ts";
+import type { TabLineSetting, UnbindTable, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
@@ -144,7 +144,7 @@ export type ResolvedConfig = {
   keys: Record<string, string | string[]>;
   /** as written; compileKeymap merges */
   modal: Record<string, unknown>;
-  unbind: Record<string, string[]>;
+  unbind: UnbindTable;
   /** `[commands]` as written; the keymap carries them to the host (userCommands) */
   commands: Record<string, string>;
   /** file order = workspace order */
@@ -917,11 +917,18 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   }
   if (clashed.size) skipRunsOfClashed(raw, written, clashed, warnings);
 
+  // docs/specs/unbind-all.md behaviour 7: `all` is a switch, a mode a list or "all".
   if (isTable(raw.unbind)) {
     for (const [mode, v] of Object.entries(raw.unbind)) {
-      if (!isKeymapTable(mode)) {
-        fail(["unbind", mode], `unknown mode "${mode}"`, closest(mode, [...MODES, "pdf"]));
-      } else if (!Array.isArray(v)) typeError(["unbind", mode], v, "a list of key strings");
+      const path = ["unbind", mode];
+      if (mode === "all") {
+        if (typeof v !== "boolean") typeError(path, v, "true or false");
+      } else if (!isKeymapTable(mode)) {
+        fail(path, `unknown mode "${mode}"`, closest(mode, ["all", ...MODES, "pdf"]));
+      } else if (!Array.isArray(v) && v !== "all") {
+        const message = `expected a list of keys or "all", got ${tomlTypeName(v)}`;
+        fail(path, message, typeof v === "string" ? closest(v, ["all"]) : undefined);
+      }
     }
   }
 

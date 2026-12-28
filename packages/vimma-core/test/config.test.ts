@@ -258,7 +258,7 @@ describe("parseConfig: errors carry line numbers", () => {
   });
 
   test("[unbind] with a string instead of a list is an error", () => {
-    expect(oneError(toml("[unbind]", 'normal = "x"')).message).toMatch(/list of key strings/);
+    expect(oneError(toml("[unbind]", 'normal = "x"')).message).toMatch(/list of keys or "all"/);
   });
 
   test("an unknown mode table suggests the closest mode", () => {

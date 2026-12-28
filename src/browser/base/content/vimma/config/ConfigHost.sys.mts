@@ -357,10 +357,14 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
     Services.prefs.setBoolPref(PDF_OUTLINE_PREF, config.ui.pdfOutline === "hidden");
   }
   // docs/specs/bookmarks-toolbar-hidden.md decisions 4 and 7, applied as `[ui] toolbar` is.
-  BookmarksToolbar.configure(config.ui.bookmarksToolbar, (text) => {
-    const [win] = windows;
-    if (win) VimmaHost.say(win, text);
-  });
+  BookmarksToolbar.configure(
+    config.ui.bookmarksToolbar,
+    (text) => {
+      const [win] = windows;
+      if (win) VimmaHost.say(win, text);
+    },
+    keymap.howToRun("toggle_bookmarks"),
+  );
   // Said once, usually at startup, where 1.5 s is easily missed: it stays until the next key.
   BookmarksToolbar.noticeHiddenToolbar(
     config.ui.bookmarksToolbar,
