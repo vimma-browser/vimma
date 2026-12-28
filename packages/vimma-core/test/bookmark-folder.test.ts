@@ -7,15 +7,21 @@ import {
   bookmarkFolderItems,
   bookmarkFolderPaths,
   bookmarkFolderView,
+  bookmarkSetNotice,
+  bookmarkSetQuestion,
+  folderViewKey,
+  markedText,
+  planBookmarkSet,
 } from "../src/ui/bookmark-folder.ts";
 import { fromPlaces, PLACES_ROOTS, workspaceTree } from "../src/ui/bookmarks.ts";
-import { filterItems } from "../src/ui/picker.ts";
+import { filterItems, openPicker, pickerKey, pickerSelection } from "../src/ui/picker.ts";
 import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
 import { ACTIONS } from "../src/keys/actions.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.ts";
 
 import type { Folder, PlacesItem } from "../src/ui/bookmarks.ts";
+import type { PickerState } from "../src/ui/picker.ts";
 
 const BM = 1;
 const FOLDER = 2;
@@ -235,6 +241,226 @@ describe(":bookmarkfolder", () => {
 
   test("the new actions are not agent key actions", () => {
     expect(AGENT_KEY_ACTIONS.has("bookmark.open_folder")).toBe(false);
+    expect(AGENT_KEY_ACTIONS.has("bookmark.open_folder_tabs")).toBe(false);
     expect(parseAgentKeys(":bookmarkfolder reading<CR>").ok).toBe(false);
+    expect(parseAgentKeys(":bookmarkfoldertabs reading<CR>").ok).toBe(false);
+  });
+});
+
+/** The folder view over `reading`, as the host opens it (type-first). */
+function readingView(): PickerState {
+  const v = view("reading");
+  if (v.kind !== "view") throw new Error("no view");
+  return openPicker(v.items, { typeFirst: true });
+}
+
+/** Keys in order through the view, from no marks. */
+function press(keys: string[], state = readingView(), marks: ReadonlySet<string> = new Set()) {
+  let effect = null as ReturnType<typeof folderViewKey>["effect"];
+  for (const key of keys) {
+    ({ state, marks, effect } = folderViewKey(state, marks, key));
+  }
+  return { state, marks, effect };
+}
+const selectedId = (s: PickerState) =>
+  (pickerSelection(s)?.item as { bookmarkId: string } | undefined)?.bookmarkId;
+
+describe("folderViewKey: marks (behaviour 5)", () => {
+  test("ctrl+space marks and moves down; ctrl+a marks all shown, then unmarks", () => {
+    const one = press(["ctrl+space"]);
+    expect([...one.marks]).toEqual(["r1"]);
+    expect(selectedId(one.state)).toBe("r2");
+    // Again on a marked row unmarks it.
+    const back = press(["ctrl+space", "up", "ctrl+space"]);
+    expect([...back.marks]).toEqual([]);
+    expect(selectedId(back.state)).toBe("r2");
+    // At the last row it stays there.
+    const last = press(["up", "ctrl+space"], press(["down", "down", "down"]).state);
+    expect(selectedId(last.state)).toBe("r4");
+    const all = press(["ctrl+space", "ctrl+a"]);
+    expect([...all.marks].sort()).toEqual(["r1", "r2", "r3", "r4"]);
+    expect(press(["ctrl+a", "ctrl+a"]).marks.size).toBe(0);
+    // ctrl+space and ctrl+a type nothing.
+    expect(press(["ctrl+space", "ctrl+a"]).state.query).toBe("");
+  });
+
+  test("marks survive narrowing", () => {
+    const narrowed = press(["ctrl+space", "d", "e", "e", "p"]);
+    expect(
+      narrowed.state.matches.map((m) => (m.item as { bookmarkId: string }).bookmarkId),
+    ).toEqual(["r2"]);
+    expect([...narrowed.marks]).toEqual(["r1"]);
+    // ctrl+a marks only the rows shown, and the hidden mark stays.
+    const all = press(["ctrl+a"], narrowed.state, narrowed.marks);
+    expect([...all.marks].sort()).toEqual(["r1", "r2"]);
+    // Every row shown marked: ctrl+a unmarks those shown only.
+    expect([...press(["ctrl+a"], all.state, all.marks).marks]).toEqual(["r1"]);
+    // Nothing shown: nothing changes.
+    const none = press(["x", "x", "x", "ctrl+a", "ctrl+space"], narrowed.state, narrowed.marks);
+    expect([...none.marks]).toEqual(["r1"]);
+  });
+
+  test("the head says how many are marked", () => {
+    expect(markedText(0)).toBe("");
+    expect(markedText(3)).toBe("3 marked");
+  });
+
+  test("other pickers' keys are the picker's own", () => {
+    const s = readingView();
+    expect(folderViewKey(s, new Set(), "ctrl+n")).toEqual({
+      ...pickerKey(s, "ctrl+n"),
+      marks: new Set(),
+    });
+    expect(press(["esc"]).effect).toEqual({ type: "close" });
+  });
+});
+
+describe("folderViewKey: Enter (behaviours 4 and 8)", () => {
+  test("Enter without marks opens the selected row as before", () => {
+    expect(press(["down", "enter"]).effect).toEqual({ type: "select", id: "r2" });
+  });
+
+  test("a set is in tree order whatever the marking order", () => {
+    const marked = press(["down", "down", "ctrl+space", "up", "up", "up", "ctrl+space", "enter"]);
+    expect(marked.effect).toEqual({ type: "openSet", ids: ["r1", "r3"] });
+    // A mark the query hides is in the set.
+    expect(press(["ctrl+space", "t", "h", "r", "ctrl+space", "enter"]).effect).toEqual({
+      type: "openSet",
+      ids: ["r1", "r3"],
+    });
+  });
+});
+
+describe("planBookmarkSet (behaviour 13)", () => {
+  const row = (id: string, url: string | null, listed = url ?? "") => ({
+    id,
+    title: id.toUpperCase(),
+    listed,
+    url,
+  });
+
+  test("a set leaves out bookmarklets and unopenable addresses and counts them", () => {
+    const plan = planBookmarkSet(
+      [
+        row("a", "https://a.example/"),
+        row("b", "javascript:alert(1)"),
+        row("c", "data:text/html,hi"),
+        row("d", "file:///tmp/x.html"),
+        row("e", "  JavaScript:void(0)"),
+      ],
+      [],
+    );
+    expect(plan.open.map((b) => b.id)).toEqual(["a", "d"]);
+    expect(plan).toMatchObject({ alreadyOpen: 0, skipped: 3 });
+  });
+
+  test("a bookmark gone or changed since it was listed is skipped", () => {
+    const plan = planBookmarkSet(
+      [row("a", null, "https://a.example/"), row("b", "https://b.example/2", "https://b.example/")],
+      [],
+    );
+    expect(plan).toEqual({ open: [], alreadyOpen: 0, skipped: 2 });
+  });
+
+  test("a bookmark already open in the target is left out on an exact address match, the fragment aside", () => {
+    const plan = planBookmarkSet(
+      [
+        row("a", "https://a.example/page"),
+        row("b", "https://b.example/page#top"),
+        row("c", "https://c.example/"),
+        // Twice in one set: opened once.
+        row("d", "https://c.example/#again"),
+      ],
+      ["https://a.example/page#section", "https://b.example/page"],
+    );
+    expect(plan.open.map((b) => b.id)).toEqual(["c"]);
+    expect(plan).toMatchObject({ alreadyOpen: 3, skipped: 0 });
+    expect(plan.open[0]).toEqual({ id: "c", title: "C", url: "https://c.example/" });
+  });
+
+  test("another page of the same site is not a match", () => {
+    const plan = planBookmarkSet(
+      [row("a", "https://a.example/"), row("b", "https://a.example/page?x=1")],
+      ["https://a.example/page", "https://a.example/other", "http://a.example/"],
+    );
+    expect(plan.open.map((b) => b.id)).toEqual(["a", "b"]);
+    expect(plan.alreadyOpen).toBe(0);
+  });
+});
+
+describe("bookmarkSetNotice (behaviour 14)", () => {
+  test("the notice names opened, already open and skipped", () => {
+    const one = { id: "a", title: "A", url: "https://a.example/" };
+    const five = Array(5).fill(one);
+    expect(bookmarkSetNotice("reading", { open: five, alreadyOpen: 0, skipped: 0 })).toBe(
+      'opened 5 in "reading"',
+    );
+    expect(bookmarkSetNotice("reading", { open: five.slice(2), alreadyOpen: 2, skipped: 1 })).toBe(
+      'opened 3 in "reading", 2 already open, 1 skipped',
+    );
+    expect(bookmarkSetNotice("work", { open: [one], alreadyOpen: 0, skipped: 4 })).toBe(
+      'opened 1 in "work", 4 skipped',
+    );
+    expect(bookmarkSetNotice("reading", { open: [], alreadyOpen: 2, skipped: 1 })).toBe(
+      "nothing to open: 2 already open, 1 skipped",
+    );
+    expect(bookmarkSetNotice("reading", { open: [], alreadyOpen: 0, skipped: 1 })).toBe(
+      "nothing to open: 1 skipped",
+    );
+  });
+});
+
+describe("bookmarkSetQuestion (behaviours 15 and 16)", () => {
+  const ask = (count: number, more: Partial<Parameters<typeof bookmarkSetQuestion>[0]> = {}) =>
+    bookmarkSetQuestion({
+      count,
+      name: "reading",
+      warnOnOpen: true,
+      maxOpenBeforeWarn: 15,
+      agent: false,
+      ...more,
+    });
+
+  test("a set of maxOpenBeforeWarn tabs asks, one fewer does not, and warnOnOpen off never asks", () => {
+    expect(ask(15)).toBe('open 15 tabs in "reading"? y/N');
+    expect(ask(23)).toBe('open 23 tabs in "reading"? y/N');
+    expect(ask(14)).toBeNull();
+    expect(ask(4, { maxOpenBeforeWarn: 4 })).toBe('open 4 tabs in "reading"? y/N');
+    expect(ask(500, { warnOnOpen: false })).toBeNull();
+  });
+
+  test("a set of two or more in the agent workspace always asks", () => {
+    const agent = { agent: true, name: "agent", warnOnOpen: false };
+    expect(ask(2, agent)).toBe('open 2 tabs in "agent"? Agents you allow can read them there. y/N');
+    expect(ask(40, { ...agent, warnOnOpen: true })).toBe(
+      'open 40 tabs in "agent"? Agents you allow can read them there. y/N',
+    );
+    expect(ask(1, agent)).toBeNull();
+  });
+});
+
+describe(":bookmarkfoldertabs", () => {
+  test("parses its path and has no default key", () => {
+    expect(parseCommandLine(":bookmarkfoldertabs reading list")).toEqual({
+      kind: "run",
+      command: "bookmarkfoldertabs",
+      action: { id: "bookmark.open_folder_tabs" },
+      text: "reading list",
+    });
+    expect(parseCommandLine(":open_bookmark_folder_tabs")).toMatchObject({
+      action: { id: "bookmark.open_folder_tabs" },
+    });
+    const def = ACTIONS.find((a) => a.id === "bookmark.open_folder_tabs");
+    expect(def?.name).toBe("open_bookmark_folder_tabs");
+    expect(def?.group).toBe("Bookmarks");
+    expect(JSON.stringify(DEFAULT_CONFIG)).not.toContain("bookmarkfoldertabs");
+    expect(JSON.stringify(DEFAULT_CONFIG)).not.toContain("open_bookmark_folder_tabs");
+  });
+
+  test("Tab completes its folder paths", () => {
+    const values = completeCommandLine("bookmarkfoldertabs rea", {
+      args: { bookmarkfolder: bookmarkFolderPaths(trees) },
+    }).candidates.map((c) => c.value);
+    expect(values[0]).toBe("bookmarkfoldertabs reading");
   });
 });

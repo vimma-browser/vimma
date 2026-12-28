@@ -2,21 +2,26 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/bookmark-folder-open.md, delivery 1. `:bookmarkfolder <path>` opens the
-// bookmark picker over one folder's bookmarks and its subfolders', named exactly as quick add
+// Spec: docs/specs/bookmark-folder-open.md, deliveries 1 and 2. `:bookmarkfolder <path>` opens
+// the bookmark picker over one folder's bookmarks and its subfolders', named exactly as quick add
 // names it; without a path, the current workspace's folder. Enter opens the selected bookmark in
-// this tab, as `:bookmarkopen`'s picker does.
+// this tab, as `:bookmarkopen`'s picker does. `ctrl+space` and `ctrl+a` mark rows, and Enter with
+// marks opens them as tabs after the current tab; `:bookmarkfoldertabs <path>` opens a whole
+// folder so.
 
 "use strict";
 
 /* global focusContent -- from head.js */
-/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, shownPromptText -- head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 
 const DIR = getRootDirectory(gTestPath).replace(
@@ -84,6 +89,18 @@ add_task(async function setup() {
             ],
           },
           { title: "empty", type: FOLDER },
+          {
+            title: "set",
+            type: FOLDER,
+            children: [
+              { title: "Set one", url: `${PAGE}?set1` },
+              // A bookmarklet that would retitle the page it ran in.
+              { title: "Set script", url: "javascript:document.title='ran'" },
+              { title: "Set two", url: `${PAGE}?set2` },
+              { title: "Set data", url: "data:text/html,set" },
+              { title: "Set three", url: `${PAGE}?set3` },
+            ],
+          },
         ],
       },
       { title: "Toolbar page", url: `${PAGE}?toolbar` },
@@ -131,6 +148,11 @@ add_task(async function the_view_lists_one_folder_only() {
     "Article one",
     "Deep dive",
     "Article three",
+    "Set one",
+    "Set script",
+    "Set two",
+    "Set data",
+    "Set three",
   ]);
   await closePicker();
 
@@ -191,5 +213,251 @@ add_task(async function tab_completes_folder_paths() {
   }, "Tab completes the folder");
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !VimmaHost._state(window)?.cmdline.isOpen, "the line closes");
+  BrowserTestUtils.removeTab(tab);
+});
+
+/** The set's pages, by their query, as the fixture names them. */
+const SET = [`${PAGE}?set1`, `${PAGE}?set2`, `${PAGE}?set3`];
+const urlOf = (tab: MozTabbrowserTab | undefined) => tab?.linkedBrowser.currentURI.spec ?? "";
+/** Waits for the selected tab of a set to show its page: it loads, the others do not. */
+const loadedFirst = (tab: MozTabbrowserTab, url: string) =>
+  waitUntil(() => urlOf(tab) === url && !tab.hasAttribute("busy"), `the first tab loads ${url}`);
+/** The tabs after `tab`, `n` of them. */
+const after = (tab: MozTabbrowserTab, n: number) => {
+  const at = gBrowser.tabs.indexOf(tab);
+  return gBrowser.tabs.slice(at + 1, at + 1 + n) as MozTabbrowserTab[];
+};
+const rowNamed = (title: string) => pickerRows().find((r) => rowTitle(r) === title);
+/** Closes every tab but `keep`. */
+const closeOthers = (keep: MozTabbrowserTab) => {
+  for (const t of [...gBrowser.tabs]) if (t !== keep) BrowserTestUtils.removeTab(t);
+};
+
+// Behaviours 5, 8 and 12: marks in any order open in the tree's order, after the current tab,
+// the first selected; the view closes.
+add_task(async function marked_bookmarks_open_as_tabs_in_tree_order_after_the_current_tab() {
+  const tab = await openPage();
+  const later = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?later`);
+  gBrowser.selectedTab = tab;
+  await runCommandLine("bookmarkfolder reading");
+  await waitUntil(pickerOpen, "the folder view opens");
+  // Article three first, then Article one.
+  EventUtils.synthesizeKey("KEY_ArrowDown");
+  EventUtils.synthesizeKey("KEY_ArrowDown");
+  EventUtils.synthesizeKey(" ", { ctrlKey: true });
+  await waitUntil(() => picker()?.textContent?.includes("1 marked"), "the head counts one");
+  Assert.equal(rowTitle(selectedRow()), "Article three", "ctrl+space stays on the last row");
+  EventUtils.synthesizeKey("KEY_ArrowUp");
+  EventUtils.synthesizeKey("KEY_ArrowUp");
+  EventUtils.synthesizeKey(" ", { ctrlKey: true });
+  await waitUntil(() => picker()?.textContent?.includes("2 marked"), "the head counts two");
+  Assert.equal(rowTitle(selectedRow()), "Deep dive", "ctrl+space moves down");
+  Assert.ok(rowNamed("Article one")?.textContent?.startsWith("●"), "a marked row shows ●");
+  Assert.ok(!rowNamed("Deep dive")?.textContent?.startsWith("●"), "an unmarked row does not");
+  const tabs = gBrowser.tabs.length;
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => gBrowser.tabs.length === tabs + 2, "two tabs open");
+  Assert.ok(!pickerOpen(), "Enter closes the view");
+  const opened = after(tab, 2);
+  await loadedFirst(opened[0] as MozTabbrowserTab, `${PAGE}?one`);
+  Assert.deepEqual(
+    opened.map(urlOf),
+    [`${PAGE}?one`, `${PAGE}?three`],
+    "in the tree's order, right after the current tab",
+  );
+  Assert.equal(gBrowser.selectedTab, opened[0], "the first tab opened is selected");
+  Assert.equal(after(opened[1] as MozTabbrowserTab, 1)[0], later, "before the tab after it");
+  await waitForNotice(`opened 2 in "${activeName()}"`);
+  closeOthers(tab);
+});
+
+// Behaviour 5: ctrl+a marks every row shown, then unmarks; a hidden mark stays counted.
+add_task(async function ctrl_a_marks_all_shown_and_marks_survive_narrowing() {
+  const tab = await openPage();
+  await runCommandLine("bookmarkfolder reading");
+  await waitUntil(pickerOpen, "the folder view opens");
+  EventUtils.synthesizeKey("a", { ctrlKey: true });
+  await waitUntil(() => picker()?.textContent?.includes("3 marked"), "ctrl+a marks all three");
+  EventUtils.synthesizeKey("a", { ctrlKey: true });
+  await waitUntil(() => !picker()?.textContent?.includes("marked"), "again unmarks them");
+  EventUtils.synthesizeKey(" ", { ctrlKey: true });
+  EventUtils.sendString("deep");
+  await waitUntil(() => pickerRows().length === 1, "the query narrows to one row");
+  Assert.ok(picker()?.textContent?.includes("1 marked"), "the hidden mark is still counted");
+  EventUtils.synthesizeKey("a", { ctrlKey: true });
+  await waitUntil(() => picker()?.textContent?.includes("2 marked"), "ctrl+a adds the shown row");
+  await closePicker();
+  BrowserTestUtils.removeTab(tab);
+});
+
+// Behaviour 7: a marked row is announced as checked, an unmarked one as not, once one is marked.
+add_task(async function marks_are_announced_as_checked() {
+  const tab = await openPage();
+  await runCommandLine("bookmarkfolder reading");
+  await waitUntil(pickerOpen, "the folder view opens");
+  Assert.ok(!rowNamed("Article one")?.hasAttribute("aria-checked"), "no state before a mark");
+  EventUtils.synthesizeKey(" ", { ctrlKey: true });
+  await waitUntil(
+    () => rowNamed("Article one")?.getAttribute("aria-checked") === "true",
+    "the marked row is checked",
+  );
+  Assert.equal(rowNamed("Deep dive")?.getAttribute("aria-checked"), "false");
+  await closePicker();
+  BrowserTestUtils.removeTab(tab);
+});
+
+// Decision 18: only the selected tab of a set loads; the rest open asleep with their titles, in
+// the workspace's container, and load when first selected.
+add_task(
+  async function only_the_selected_tab_of_a_set_loads_and_the_rest_are_asleep_with_their_titles() {
+    const tab = await openPage();
+    await runCommandLine("bookmarkfoldertabs set");
+    await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
+    const [first, second, third] = after(tab, 3) as [
+      MozTabbrowserTab,
+      MozTabbrowserTab,
+      MozTabbrowserTab,
+    ];
+    Assert.equal(gBrowser.selectedTab, first, "the first is selected");
+    await loadedFirst(first, SET[0] as string);
+    Assert.deepEqual([first, second, third].map(urlOf), SET, "the set's pages, in order");
+    Assert.ok(first.linkedPanel, "the selected tab has a browser");
+    Assert.ok(!second.linkedPanel && !third.linkedPanel, "the others are asleep");
+    Assert.equal(second.label, "Set two", "an asleep tab shows its bookmark's title");
+    const container = tab.userContextId;
+    Assert.ok(
+      [first, second, third].every((t) => t.userContextId === container),
+      "every tab is in the workspace's container",
+    );
+    Assert.ok(
+      [first, second, third].every((t) => !t.hidden),
+      "and in the workspace you are in",
+    );
+    gBrowser.selectedTab = third;
+    await waitUntil(() => !!third.linkedPanel, "selecting an asleep tab gives it a browser");
+    await waitUntil(() => urlOf(third) === SET[2] && !third.hasAttribute("busy"), "it loads");
+    Assert.equal(third.userContextId, container, "in its container");
+    closeOthers(tab);
+  },
+);
+
+// Behaviour 13: a bookmarklet in a set is skipped and counted, and never runs.
+add_task(async function a_bookmarklet_in_a_set_never_runs() {
+  const tab = await openPage();
+  const title = tab.linkedBrowser.contentTitle;
+  await runCommandLine("bookmarkfolder set");
+  await waitUntil(pickerOpen, "the folder view opens");
+  EventUtils.synthesizeKey("a", { ctrlKey: true });
+  await waitUntil(() => picker()?.textContent?.includes("5 marked"), "every row marked");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
+  for (const t of [tab, ...after(tab, 3)]) {
+    Assert.notEqual(t.linkedBrowser.contentTitle, "ran", "no page ran the bookmarklet");
+  }
+  Assert.equal(tab.linkedBrowser.contentTitle, title, "the page you were on is as it was");
+  Assert.ok(
+    !gBrowser.tabs.some((t) => urlOf(t as MozTabbrowserTab).startsWith("data:")),
+    "no data: tab",
+  );
+  closeOthers(tab);
+});
+
+// Behaviours 13 and 14: a bookmark already open in the workspace is not opened again.
+add_task(async function a_set_opened_twice_opens_nothing_new() {
+  const tab = await openPage();
+  await runCommandLine("bookmarkfoldertabs set");
+  await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
+  const tabs = gBrowser.tabs.length;
+  gBrowser.selectedTab = tab;
+  await runCommandLine("bookmarkfoldertabs set");
+  await waitForNotice("nothing to open: 3 already open, 2 skipped");
+  Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+  // One closed: only it opens again.
+  BrowserTestUtils.removeTab(after(tab, 3)[1] as MozTabbrowserTab);
+  await runCommandLine("bookmarkfoldertabs set");
+  await waitForNotice(`opened 1 in "${activeName()}", 2 already open, 2 skipped`);
+  await loadedFirst(after(tab, 1)[0] as MozTabbrowserTab, SET[1] as string);
+  closeOthers(tab);
+});
+
+// Behaviour 15: a set of browser.tabs.maxOpenBeforeWarn tabs asks; any key but y opens nothing
+// and brings the view back with its marks; y opens them; warnOnOpen off does not ask.
+add_task(async function a_large_set_asks_and_no_opens_nothing() {
+  await SpecialPowers.pushPrefEnv({ set: [["browser.tabs.maxOpenBeforeWarn", 3]] });
+  const tab = await openPage();
+  const tabs = gBrowser.tabs.length;
+  await runCommandLine("bookmarkfolder set");
+  await waitUntil(pickerOpen, "the folder view opens");
+  EventUtils.synthesizeKey("a", { ctrlKey: true });
+  EventUtils.synthesizeKey("KEY_Enter");
+  const asked = `open 3 tabs in "${activeName()}"? y/N`;
+  await waitUntil(() => shownPromptText() === asked, "the set asks");
+  EventUtils.synthesizeKey("n");
+  await waitUntil(pickerOpen, "no brings the view back");
+  Assert.ok(picker()?.textContent?.includes("5 marked"), "with its marks");
+  Assert.equal(gBrowser.tabs.length, tabs, "and opens nothing");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => shownPromptText() === asked, "it asks again");
+  EventUtils.synthesizeKey("y");
+  await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
+  await loadedFirst(after(tab, 1)[0] as MozTabbrowserTab, SET[0] as string);
+  Assert.deepEqual(after(tab, 3).map(urlOf), SET, "y opens the set");
+  closeOthers(tab);
+
+  // Below the number it does not ask: the skipped bookmarks are not counted. Nor with the
+  // warning off.
+  await SpecialPowers.pushPrefEnv({ set: [["browser.tabs.maxOpenBeforeWarn", 4]] });
+  await runCommandLine("bookmarkfoldertabs set");
+  await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
+  Assert.equal(shownPromptText(), "", "five bookmarks, three to open: no question");
+  closeOthers(tab);
+  await SpecialPowers.pushPrefEnv({ set: [["browser.tabs.maxOpenBeforeWarn", 2]] });
+  await SpecialPowers.pushPrefEnv({ set: [["browser.tabs.warnOnOpen", false]] });
+  await runCommandLine("bookmarkfoldertabs set");
+  await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
+  closeOthers(tab);
+  for (let i = 0; i < 4; i++) await SpecialPowers.popPrefEnv();
+});
+
+// Behaviour 16: in the agent workspace a set of two or more always asks, naming the agents.
+add_task(async function a_set_in_the_agent_workspace_asks() {
+  const tab = await openPage();
+  const main = activeName();
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  ww().switchTo({ id: agent.id });
+  await waitUntil(() => activeName() === agent.name, "the agent workspace is shown");
+  const here = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?agent`);
+  const tabs = gBrowser.tabs.length;
+  await runCommandLine(`bookmarkfoldertabs @${main}/set`);
+  const asked = `open 3 tabs in "${agent.name}"? Agents you allow can read them there. y/N`;
+  await waitUntil(() => shownPromptText() === asked, "the set asks in the agent workspace");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => shownPromptText() === "", "Esc answers no");
+  Assert.equal(gBrowser.tabs.length, tabs, "nothing opened");
+  await runCommandLine(`bookmarkfoldertabs @${main}/set`);
+  await waitUntil(() => shownPromptText() === asked, "it asks again");
+  EventUtils.synthesizeKey("y");
+  await waitForNotice(`opened 3 in "${agent.name}", 2 skipped`);
+  Assert.ok(
+    after(here, 3).every((t) => t.userContextId === agent.userContextId),
+    "the tabs are in the agent workspace's container",
+  );
+  closeOthers(here);
+  ww().switchTo({ name: main });
+  await waitUntil(() => activeName() === main, "back in the first workspace");
+  closeOthers(gBrowser.selectedTab);
+  void tab;
+});
+
+// Behaviour 18: :bookmarkopen keeps its picker without marks; ctrl+space types nothing there.
+add_task(async function bookmarkopen_is_unchanged() {
+  const tab = await openPage();
+  await runCommandLine("bookmarkopen");
+  await waitUntil(pickerOpen, "the bookmark picker opens");
+  EventUtils.synthesizeKey(" ", { ctrlKey: true });
+  EventUtils.synthesizeKey("a", { ctrlKey: true });
+  Assert.ok(!picker()?.textContent?.includes("marked"), "no marks in :bookmarkopen's picker");
+  Assert.ok(!selectedRow()?.hasAttribute("aria-checked"), "and no checked state");
+  await closePicker();
   BrowserTestUtils.removeTab(tab);
 });

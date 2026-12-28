@@ -35,6 +35,8 @@ import {
   bookmarkContext,
   openBookmarkByTitle,
   openBookmarkFolder,
+  openBookmarkFolderTabs,
+  openBookmarkSet,
   quickAdd,
 } from "./bookmark-actions.mjs";
 import { browserRunners, openSettings, xulElementById } from "./browser-ops.mjs";
@@ -309,18 +311,47 @@ function openByTitle(s: WindowState, text: string | undefined, where: "current" 
   });
 }
 
-/** `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 4). */
+/**
+ * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 5 and 8): the
+ * view, whose Enter with marks opens the marked bookmarks as a set; a set that asks and is
+ * answered no brings the view back with its marks and query (behaviour 15).
+ */
 function openFolder(s: WindowState, text: string | undefined) {
   s.notice.hide();
   const say = (t: string) => s.notice.show(t, { error: true });
-  openBookmarkFolder({ ...bookmarkContext(s), say }, text, (items, title, page) => {
-    // As openByTitle's: another picker, the help or a prompt opened while the bookmarks loaded
-    // keeps the keys.
-    const busy =
-      s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
-    if (!busy) s.bookmarkPicker.openWith(items, "", "current", page, null, title);
+  const ctx = { ...bookmarkContext(s), say };
+  openBookmarkFolder(ctx, text, (items, title, page) => {
+    const show = (marks: ReadonlySet<string>, query: string) => {
+      // As openByTitle's: another picker, the help or a prompt opened while the bookmarks loaded
+      // keeps the keys.
+      const busy =
+        s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
+      if (busy) return;
+      s.bookmarkPicker.openWith(items, query, "current", page, null, title, {
+        marks,
+        onSet: (rows, kept, typed) => {
+          openBookmarkSet(bookmarkContext(s), rows, {
+            declined: () => show(kept, typed),
+          }).catch((e) => {
+            console.error("vimma: a bookmark set could not be opened", e);
+            say(`bookmark folder: ${e?.message ?? e}`);
+          });
+        },
+      });
+    };
+    show(new Set(), "");
   }).catch((e) => {
     console.error("vimma: bookmark folder failed", e);
+    say(`bookmark folder: ${e?.message ?? e}`);
+  });
+}
+
+/** `:bookmarkfoldertabs [path]` (docs/specs/bookmark-folder-open.md, behaviour 11). */
+function openFolderTabs(s: WindowState, text: string | undefined) {
+  s.notice.hide();
+  const say = (t: string) => s.notice.show(t, { error: true });
+  openBookmarkFolderTabs(bookmarkContext(s), text, say).catch((e) => {
+    console.error("vimma: bookmark folder tabs failed", e);
     say(`bookmark folder: ${e?.message ?? e}`);
   });
 }
@@ -735,6 +766,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "bookmark.open_tab": (s: WindowState, _a, text: string | undefined) =>
       openByTitle(s, text, "tab"),
     "bookmark.open_folder": (s: WindowState, _a, text: string | undefined) => openFolder(s, text),
+    "bookmark.open_folder_tabs": (s: WindowState, _a, text: string | undefined) =>
+      openFolderTabs(s, text),
     "bookmarks.collapse": bookmarksAction,
     "bookmarks.expand": bookmarksAction,
     "bookmarks.open_tab": bookmarksAction,

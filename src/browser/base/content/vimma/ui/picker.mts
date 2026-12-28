@@ -24,6 +24,7 @@ import {
   setPickerItems,
 } from "../core/picker.mjs";
 import { accessibleName, countText, rowRange, sectionHeading } from "../core/tabsearch.mjs";
+import { folderViewKey, markedText } from "../core/bookmark-folder.mjs";
 import { LAST_TAB_TITLE } from "../core/closelast.mjs";
 import { temporaryCountText } from "../core/tempcontainers.mjs";
 
@@ -116,6 +117,7 @@ type LookRows = {
   heading(item: AnyItem, count: number): string;
   rowClass(item: AnyItem): string;
   swatch(item: AnyItem): string;
+  checked(item: AnyItem): boolean | null;
 };
 
 /**
@@ -150,6 +152,11 @@ interface PickerLook {
    * recorded-apis decision 71)
    */
   rowHint?: (item: AnyItem) => string | undefined;
+  /**
+   * whether a row is marked, or null while the list has no marks: a marked row is announced as
+   * checked (docs/specs/bookmark-folder-open.md behaviour 7)
+   */
+  checked?: LookRows["checked"];
 }
 
 const GOTO: PickerLook = {
@@ -353,6 +360,9 @@ const BOOKMARKS: PickerLook = {
   typeFirst: true,
 };
 
+/** The folder view's keys (docs/specs/bookmark-folder-open.md behaviours 4, 5 and 8). */
+const FOLDER_HINT = "type to search · ctrl+space mark · ctrl+a all · Enter open";
+
 /**
  * docs/specs/multiple-splits.md decision 12: the workspace's splits, each with its colour, its
  * label, the panes' titles and its pane count; a digit shows that split.
@@ -541,7 +551,7 @@ export class GotoPicker {
     this.dialog = this.query = this.list = this.count = null;
   }
 
-  private render() {
+  protected render() {
     const state = this.state as PickerState;
     const doc = this.win.document;
     const query = this.query as HTMLElement;
@@ -618,6 +628,9 @@ export class GotoPicker {
       if ("tabId" in m.item) row.dataset.tabId = m.item.tabId;
       if (m.item.active) row.classList.add("vimma-picker-active");
       if ("enabled" in m.item && !m.item.enabled) row.classList.add("vimma-picker-disabled");
+      const checked = this.look.checked?.(m.item) ?? null;
+      if (checked !== null) row.setAttribute("aria-checked", String(checked));
+      if (checked) row.classList.add("vimma-picker-marked");
       const extra = this.look.rowClass?.(m.item);
       if (extra) row.classList.add(extra);
       const swatch = this.look.swatch?.(m.item);
@@ -1398,6 +1411,12 @@ export class BookmarkPicker extends GotoPicker {
   declare page: { browser: MozBrowser; uri: string } | null;
   /** what Enter does with the row's guid in place of opening it: `:drop`'s (drop.md) */
   declare choose: ((id: string) => void) | null;
+  /** the folder view's marks, by guid; null in the other bookmark pickers */
+  declare marks: ReadonlySet<string> | null;
+  /** the folder view's Enter with marks: the marked rows in tree order, and the view's query */
+  declare onSet: ((rows: BookmarkItem[], marks: ReadonlySet<string>, query: string) => void) | null;
+  /** the head's `3 marked` */
+  declare marked: HTMLElement | null;
 
   /**
    * @param win  a browser window
@@ -1412,6 +1431,57 @@ export class BookmarkPicker extends GotoPicker {
     this.rows = [];
     this.page = null;
     this.choose = null;
+    this.marks = null;
+    this.onSet = null;
+    this.marked = null;
+  }
+
+  /**
+   * The folder view's `ctrl+space`, `ctrl+a` and Enter with marks
+   * (docs/specs/bookmark-folder-open.md behaviours 5 and 8); every other key, and every key of
+   * the other bookmark pickers, is the picker's (behaviour 19).
+   */
+  override key(key: string) {
+    const marks = this.marks;
+    if (!marks || !this.state || (key !== "ctrl+space" && key !== "ctrl+a" && key !== "enter")) {
+      super.key(key);
+      return;
+    }
+    const next = folderViewKey(this.state, marks, key);
+    if (next.effect?.type === "openSet") {
+      const ids = new Set(next.effect.ids);
+      const rows = this.rows.filter((r) => ids.has(r.bookmarkId));
+      const { onSet } = this;
+      const query = this.state.query;
+      this.close();
+      onSet?.(rows, marks, query);
+      return;
+    }
+    if (next.effect) {
+      super.key(key);
+      return;
+    }
+    this.marks = next.marks;
+    this.state = next.state;
+    this.render();
+  }
+
+  protected override render() {
+    super.render();
+    const header = this.dialog?.querySelector("header");
+    if (!header) return;
+    if (!this.marked) {
+      // Said as it changes, as tab search's live count is.
+      const span = this.win.document.createElementNS(HTML_NS, "span") as HTMLElement;
+      span.className = "vimma-picker-marks";
+      span.setAttribute("role", "status");
+      span.setAttribute("aria-live", "polite");
+      header.querySelector("h1")?.after(span);
+      this.marked = span;
+    }
+    const text = markedText(this.marks?.size ?? 0);
+    this.marked.textContent = text;
+    this.marked.hidden = !text;
   }
 
   /** Enter's action, `choose` when the opener gave one. */
@@ -1431,6 +1501,7 @@ export class BookmarkPicker extends GotoPicker {
    * @param choose  what Enter does with the row's guid, in place of opening it
    * @param title  the heading, `Bookmarks: <folder>` for `:bookmarkfolder`
    *   (docs/specs/bookmark-folder-open.md behaviour 1)
+   * @param folder  the folder view's marks, and what its Enter with marks runs (behaviours 5, 8)
    */
   openWith(
     items: BookmarkItem[],
@@ -1439,6 +1510,10 @@ export class BookmarkPicker extends GotoPicker {
     page: { browser: MozBrowser; uri: string },
     choose: ((id: string) => void) | null = null,
     title: string = BOOKMARKS.title,
+    folder: {
+      marks: ReadonlySet<string>;
+      onSet: (rows: BookmarkItem[], marks: ReadonlySet<string>, query: string) => void;
+    } | null = null,
   ) {
     if (this.isOpen) return;
     this.setRows(items);
@@ -1446,11 +1521,26 @@ export class BookmarkPicker extends GotoPicker {
     this.where = where;
     this.page = page;
     this.choose = choose;
+    this.marks = folder?.marks ?? null;
+    this.onSet = folder?.onSet ?? null;
     // The look is read as the dialog is built: set before opening, and the built heading after.
-    this.look = title === BOOKMARKS.title ? BOOKMARKS : { ...BOOKMARKS, title };
+    this.look = folder
+      ? {
+          ...BOOKMARKS,
+          title,
+          hint: FOLDER_HINT,
+          cells: (item: BookmarkItem) => [this.marks?.has(item.bookmarkId) ? "●" : "", item.detail],
+          checked: (item: BookmarkItem) =>
+            this.marks?.size ? this.marks.has(item.bookmarkId) : null,
+        }
+      : title === BOOKMARKS.title
+        ? BOOKMARKS
+        : { ...BOOKMARKS, title };
     this.open({ query });
     const h1 = this.dialog?.querySelector("h1");
     if (h1) h1.textContent = title;
+    const hint = this.dialog?.querySelector(".vimma-picker-hint");
+    if (hint) hint.textContent = this.look.hint;
     this.dialog?.setAttribute("aria-label", title);
   }
 }
