@@ -228,3 +228,28 @@ addTidyTask(async function image_only_pay_button_is_asked_as_a_payment() {
   );
   Assert.notEqual(tab.linkedBrowser.contentTitle, "ordered", "and not clicked");
 });
+
+// Review of M135: a button named only by its image's file name is read by that name too.
+addTidyTask(async function image_file_name_pay_button_is_asked_as_a_payment() {
+  const { c, tab } = await imagesTab();
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const d = content.document;
+    const button = d.createElement("button");
+    button.type = "button";
+    button.innerHTML = '<img src="/buttons/pay-now.png" alt="" style="width:20px;height:20px">';
+    button.addEventListener("click", () => (d.title = "paid"));
+    const total = d.createElement("p");
+    total.textContent = "Order total: 12,90 €";
+    d.body.prepend(total, button);
+  });
+  const again = await fullList(c, tab);
+  const file = linesOf(again).find((l) => l.image === "pay-now.png");
+  Assert.ok(file, `the button lists its image's file name: ${again.result.elements}`);
+  const byFile = await c.call("agent-activate", { tab: idOf(tab), label: file?.label });
+  Assert.equal(
+    byFile.error?.message,
+    payRefusal({ label: file?.label, site: "example.com" }),
+    "a button whose file name says pay is a payment step",
+  );
+  Assert.notEqual(tab.linkedBrowser.contentTitle, "paid", "and not clicked");
+});

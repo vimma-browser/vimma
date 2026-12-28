@@ -5495,12 +5495,16 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   accessible label and title, and the `alt`, accessible label and title of at most 16 images
   inside it, and **must** carry `image` only as the last path segment of an `http` or `https`
   image address, never its query, fragment, host or path: percent-decoded unless that gives a
-  slash, at most 64 characters. The parent (`parseAgentElement`) and `vimma-ctl mcp` refuse a
-  line whose `image` is not such a name as a protocol error. These names are page text, prepared
-  and placed inside the untrusted-content delimiters as every string of the list (M31), and a
-  query matches them as it matches a text. The payment and send checks read a target's text from
-  the same function that names it (mcp-checkpoints C6), so an image-only button whose image says
-  "Place order" is a payment step. No action is added.
+  slash, at most 64 characters. The parent (`parseAgentElement`) refuses a reply whose `image` is
+  not such a name. The list writes it as it shows page text (NFKC, invisible characters dropped)
+  and leaves it off the line when that empties it, gives it a slash or lengthens it past 64, so
+  `vimma-ctl mcp`, which refuses a line whose `image` is not such a name as a protocol error,
+  never fails a whole list, or a step's result, for one page's file name. These names are page
+  text, inside the untrusted-content delimiters as every string of the list (M31), and a query
+  matches them as the line shows them. The payment and send checks read a target's text from the
+  same function that names it, and the payment check its file name too (mcp-checkpoints C6), so
+  an image-only button whose image says "Place order", or whose file is `pay-now.png`, is a
+  payment step. No action is added.
   [`image_only_link_is_named_by_alt_title_and_svg_title`](../../tests/browser/browser_vimma_agent_parity2_images.ts),
   [`query_finds_a_link_by_its_image_file`](../../tests/browser/browser_vimma_agent_parity2_images.ts),
   [`svg_shape_is_named_by_its_own_or_its_group_title_and_label`](../../tests/browser/browser_vimma_agent_parity2_images.ts),
@@ -5508,6 +5512,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`only the last path segment, no query, no fragment, 64 characters`](../../packages/vimma-core/test/agent-element-image.test.ts),
   [`no file name for a data: or blob: address`](../../packages/vimma-core/test/agent-element-image.test.ts),
   [`image is a string of at most 64 characters`](../../packages/vimma-core/test/agent-element-image.test.ts),
+  [`a file name that showing empties, slashes or lengthens is left off its line`](../../packages/vimma-core/test/agent-element-image.test.ts),
   [`element_image_is_inside_the_delimiters_and_a_file_name`](../../tools/vimma-ctl/src/mcp/render.rs)
   Not covered: a site that puts a token in the image's path segment itself gives it to the agent,
   as `hrefs: true` would give a link's. An `alt` or a title may be a sentence written for an

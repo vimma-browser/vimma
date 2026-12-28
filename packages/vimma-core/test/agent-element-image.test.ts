@@ -88,6 +88,36 @@ describe("the list and its query (behaviour 7)", () => {
     ]);
   });
 
+  // Review of M135: a name the child and the parent accept, which showing it (NFKC, invisible
+  // characters dropped, white space collapsed) turns into nothing, a slash or more than 64
+  // characters, is left off its line, so that vimma-ctl never refuses the whole list for it.
+  test("a file name that showing empties, slashes or lengthens is left off its line", () => {
+    for (const address of [
+      "https://example.com/%20",
+      "https://example.com/%E2%80%8B",
+      "https://example.com/a%EF%BC%8Fb.png",
+      `https://example.com/${"%EF%B7%BA".repeat(10)}`,
+      `https://example.com/${"%C2%BD".repeat(63)}`,
+    ]) {
+      const image = imageFileName(address);
+      expect(image, address).toBeDefined();
+      const info = parseAgentElement({ kind: "link", text: "", image }, 0);
+      expect(info, address).not.toBeNull();
+      const [line] = agentElementList([el("a", info!)], AGENT_ELEMENTS.bytes).text.split("\n");
+      const shown = JSON.parse(line!).image;
+      if (shown !== undefined) {
+        expect(shown, address).not.toBe("");
+        expect(shown, address).not.toMatch(/[/\\]/);
+        expect([...shown].length, address).toBeLessThanOrEqual(64);
+      }
+    }
+    const [line] = agentElementList(
+      [el("a", { kind: "link", text: "", image: "a\uFF0Fb.png" })],
+      AGENT_ELEMENTS.bytes,
+    ).text.split("\n");
+    expect(JSON.parse(line!).image).toBeUndefined();
+  });
+
   test("query_finds_a_link_by_its_image_file", () => {
     const info: AgentElementInfo = { kind: "link", text: "", image: "IMG_0412.jpg" };
     expect(agentElementMatches(info, { query: "img_0412" })).toBe(true);

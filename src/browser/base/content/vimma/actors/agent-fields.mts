@@ -2172,6 +2172,9 @@ export function payInfoOf(
       control.getAttribute("title"),
       isHTML(control, "input") || isHTML(control, "button") ? control.value : "",
     ];
+    // agent-browser-parity-2 decision 6: the image file name the list shows the model too, read
+    // second, since only four texts are sent; a target with text has none.
+    words.splice(1, 0, imageOf(control, kindOf(control)) ?? "");
     for (const w of words) {
       const t = cap(oneLine(String(w ?? "")), TEXT);
       if (t && !texts.includes(t)) texts.push(t);

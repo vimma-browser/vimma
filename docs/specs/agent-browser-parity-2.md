@@ -263,7 +263,8 @@ Behaviour 18 belongs with these two; it is numbered last because the numbers are
    behaviour 6 adds is read by the payment check and the send check from the same function, so
    that an image-only button whose `alt` says "Place order" is asked as a payment, because a
    name shown to the model and not to the checkpoint is a way past it
-   ([mcp-checkpoints](mcp-checkpoints.md) C6). An accessible label that `aria-labelledby` gives stays the
+   ([mcp-checkpoints](mcp-checkpoints.md) C6). The payment check reads an element's `image` as well, since the
+   list shows it to the model. An accessible label that `aria-labelledby` gives stays the
    line's `caption`, as for every other target, where the query and the checks already read
    it, so that a line does not change shape for elements that were listed before.
 7. **A file name is a fallback of its own field.** The file name goes in `image`, not in `text`,
