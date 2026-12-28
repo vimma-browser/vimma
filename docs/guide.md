@@ -7318,6 +7318,25 @@ with spaces:
 A quoted trailing space stays in the picker's query: `":bookmarkopen 'work '"` opens the picker
 with `work ` typed, so the next word you type narrows those matches instead of joining `work`.
 
+**Open one folder's bookmarks:** `:bookmarkfolder reading` lists the bookmarks of your
+`reading` folder and of its subfolders, and nothing else, in the order the folder keeps them.
+The path is written as when you file a page (`reading/papers`, or `@work/reading` for another
+workspace's folder), `Tab` completes it, and it must name a folder exactly: a typo says
+`bookmark folder: none at "readin"` instead of guessing. `:bookmarkfolder` alone lists the
+current workspace's whole folder. A bookmark in a subfolder shows that subfolder beside its
+host, so typing the subfolder's name narrows the list to it. The keys are the picker's above:
+type to narrow, `ctrl+n` / `ctrl+p` to move, `Enter` to open in this tab, `Esc` to close.
+
+The command has no default key; give a folder you open often a key of its own. A relative path
+means the current workspace's folder of that name, so each workspace can keep its own `reading`
+folder under the same key:
+
+```toml
+[modal.normal]
+"<leader>r" = ":bookmarkfolder reading"
+"<leader>W" = ":bookmarkfolder @work/dashboards"    # the same folder from any workspace
+```
+
 Counts work as in the [side panel](#side-panel), except that a folder tree has no fixed row
 numbers: the rows shift as folders open and close. So the bookmarks panel shows no numbers by
 default, and `4G` and `4 Enter` ignore the count. With `[panel] numbers = "relative"` or
@@ -8140,7 +8159,7 @@ type reaches the page, and `ctrl+b` sequences still work.
   that asks something ends it too: one that opens the command line, a prompt, a picker or a `y/N`
   question leaves that open for you and says `:wsdelete asks; 2 commands not run`. A chain never
   answers a question. `:restart`, `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`,
-  `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
+  `:bookmarkfolder`, `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
   `:firefox` may ask only once something has loaded, so they always end a chain; put them last.
   Hints, `/`, printing and saving the page end it as well.
 - **A chain does not wait for a page.** Each command runs when the one before it has returned:
@@ -8182,6 +8201,7 @@ give the rest.
 | `:bookmark [path]`                                                     | Bookmarks the page under `path` (`work/docs/title`); without one, opens the prompt, as `ctrl+b a`.                                                                                                                |
 | `:bookmarkopen [title]`                                                | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                                                                                     |
 | `:bookmarktab [title]`                                                 | The same in a new tab in front.                                                                                                                                                                                   |
+| `:bookmarkfolder [path]`                                               | Lists one bookmark folder and its subfolders in a picker; without a path, the workspace's folder ([Bookmarks](#bookmarks)).                                                                                       |
 | `:source`                                                              | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
 | `:source path`                                                         | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
 | `:config`                                                              | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |

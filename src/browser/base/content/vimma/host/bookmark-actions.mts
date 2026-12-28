@@ -7,6 +7,7 @@
 // `:bookmarktab` (docs/specs/bookmark-open.md), over the rename prompt, the notice, the split
 // code and bookmark-ops.mts (Places).
 
+import { bookmarkFolderPaths, bookmarkFolderView } from "../core/bookmark-folder.mjs";
 import { bookmarkOpenItems, bookmarkOpenTarget } from "../core/bookmark-open.mjs";
 import {
   bookmarkletDecision,
@@ -264,6 +265,59 @@ export async function openBookmarkByTitle(
     const listed = items.find((i) => i.bookmarkId === target.id)?.listed;
     await openUserBookmark(ctx, target.id, where, { from: "command", listed, page });
   }
+}
+
+/**
+ * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 3): the folder
+ * the path names in the window's scope, read afresh, goes to `show` with its rows and heading;
+ * a path that names no folder, or an empty folder, is said on the notice and opens nothing.
+ * Enter in the view opens through openUserBookmark, as `:bookmarkopen`'s picker does (4).
+ */
+export async function openBookmarkFolder(
+  ctx: BookmarkContext,
+  text: string | undefined,
+  show: (items: BookmarkItem[], title: string, page: PageSeen) => void,
+) {
+  const page = pageSeen(ctx.win);
+  const scope = await loadScope(ctx.win);
+  const view = bookmarkFolderView({ current: scope.tree, workspaces: scope.workspaces }, text);
+  if (view.kind === "refuse") ctx.say(view.text);
+  else show(view.items, view.title, page);
+}
+
+/** The folder paths `:bookmarkfolder` completes, by window, as last read. */
+const folderPaths = new WeakMap<BrowserWindow, string[]>();
+/** The windows whose folder paths are being read, with whether to read them once more after. */
+const readingPaths = new WeakMap<BrowserWindow, { again: boolean }>();
+
+/** The folder paths `:bookmarkfolder` completes in `win` (behaviour 1). */
+export const bookmarkFolderCompletions = (win: BrowserWindow) => folderPaths.get(win) ?? [];
+
+/**
+ * Reads the folder paths again for `win`'s command line. Tab completion is synchronous and the
+ * bookmarks are read asynchronously, so the command line reads them as it opens; asked while a
+ * read is under way, it reads once more after it, so a folder made meanwhile is not missed.
+ */
+export function refreshBookmarkFolderCompletions(win: BrowserWindow) {
+  const reading = readingPaths.get(win);
+  if (reading) {
+    reading.again = true;
+    return;
+  }
+  const state = { again: false };
+  readingPaths.set(win, state);
+  loadScope(win)
+    .then((scope) => {
+      folderPaths.set(
+        win,
+        bookmarkFolderPaths({ current: scope.tree, workspaces: scope.workspaces }),
+      );
+    })
+    .catch((e) => console.error("vimma: bookmark folders could not be read", e))
+    .finally(() => {
+      readingPaths.delete(win);
+      if (state.again) refreshBookmarkFolderCompletions(win);
+    });
 }
 
 /** One effect of the bookmarks panel's keys. */

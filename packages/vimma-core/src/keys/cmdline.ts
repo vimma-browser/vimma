@@ -123,8 +123,8 @@ const cmd = (
  * The Vim-style commands (docs/guide.md, "The command line"; spec m1-cmdline). Any action name is
  * a command too. `endsChain` marks a command that may ask after its runner has returned
  * (command-chains decision 15): `:restart` after the AppImage check; `:bookmark`,
- * `:bookmarkopen`, `:bookmarktab` and `:drop` with a title once the bookmarks have loaded;
- * `:addon`, `:addoncommands` and `:login` once the add-ons have answered; `:api` and `:agent`
+ * `:bookmarkopen`, `:bookmarktab`, `:bookmarkfolder` and `:drop` with a title once the bookmarks
+ * have loaded; `:addon`, `:addoncommands` and `:login` once the add-ons have answered; `:api` and `:agent`
  * after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
  * `:firefox`, whose command may open a Firefox dialog (print, save) a moment later.
  */
@@ -242,6 +242,10 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     endsChain: "always",
   }),
   cmd("bookmarktab", "optional", "bookmark.open_tab", "Open a bookmark by title in a new tab", {
+    endsChain: "always",
+  }),
+  // docs/specs/bookmark-folder-open.md behaviour 1: the picker over one folder, named exactly.
+  cmd("bookmarkfolder", "optional", "bookmark.open_folder", "Pick from one bookmark folder", {
     endsChain: "always",
   }),
   // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
@@ -969,6 +973,8 @@ const ARGUMENT_KINDS: Readonly<
   api: { names: "api", kind: "API command", describe: describeApi },
   wsdelete: { names: "workspace", kind: "workspace" },
   wsmove: { names: "workspace", kind: "workspace" },
+  // docs/specs/bookmark-folder-open.md behaviour 1: the folders, `@name/…` for other workspaces.
+  bookmarkfolder: { names: "bookmarkfolder", kind: "bookmark folder" },
 });
 
 /**
