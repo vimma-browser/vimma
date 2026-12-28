@@ -562,7 +562,9 @@ export const AgentActors = {
       });
       return parseLineReply(raw);
     } catch {
-      return { removed: true }; // the frame navigated or its process went away
+      // A frame that navigated or whose process went away has removed the element; one still
+      // showing the same document did not answer (M131: a look that did not answer ends no wait).
+      return target.bc.currentWindowGlobal === target.wg ? null : { removed: true };
     }
   },
 

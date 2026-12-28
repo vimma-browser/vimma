@@ -195,16 +195,21 @@ export type WaitEnd = { found: WaitFound; absent?: true; changed?: string[] };
 /**
  * Whether a look ends the wait (behaviour 11, decision 10): the first asked condition that
  * holds, in WAIT_FOUND's order, or null. A `gone` condition holds only on a look that answered
- * that the text or the match is not there, so a frame that did not answer ends nothing; at the
- * first look it ends the wait as `absent`, since the text was never there.
+ * that the text or the match is not there, so a frame that did not answer ends nothing; when no
+ * earlier look saw it there (`seen`), it ends the wait as `absent`, since the text was never
+ * there as far as the wait can tell, even after looks that did not answer.
  */
-export function waitEnd(asked: WaitAsked, look: WaitLook, first: boolean): WaitEnd | null {
+export function waitEnd(
+  asked: WaitAsked,
+  look: WaitLook,
+  seen: { textGone?: boolean; queryGone?: boolean },
+): WaitEnd | null {
   if (asked.text && look.text === true) return { found: "text" };
   if (asked.query && look.element === true) return { found: "element" };
-  const gone = (found: "text_gone" | "query_gone"): WaitEnd =>
-    first ? { found, absent: true } : { found };
-  if (asked.textGone && look.textGone === false) return gone("text_gone");
-  if (asked.queryGone && look.queryGone === false) return gone("query_gone");
+  const gone = (found: "text_gone" | "query_gone", was?: boolean): WaitEnd =>
+    was ? { found } : { found, absent: true };
+  if (asked.textGone && look.textGone === false) return gone("text_gone", seen.textGone);
+  if (asked.queryGone && look.queryGone === false) return gone("query_gone", seen.queryGone);
   if (asked.changes && look.changed?.length) return { found: "changes", changed: look.changed };
   return null;
 }

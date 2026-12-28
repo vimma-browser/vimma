@@ -1914,8 +1914,8 @@ const COMMANDS = {
       if ("refused" in found) refused = found.refused;
       else if (found.target.info?.sensitive) {
         refused =
-          `${label} is a password, payment card or one-time-code field: a wait does not ` +
-          "watch such a field, since it changes as the user types";
+          `${label} is a password, payment card or one-time-code field, which a wait does not ` +
+          "watch since it changes as the user types: call vimma_wait with another element or a text";
       } else if (!(await AgentActors.agentElementAlive(found.target))) {
         refused = labelRefusal(label, "gone");
       }
@@ -1983,9 +1983,11 @@ const COMMANDS = {
     let ended: WaitEnd | null;
     /** The watched element's line at the wait's first look that gave one (behaviour 10). */
     let first: { line: ChangeLine; shown: boolean } | null = null;
+    /** Whether a look saw the text or the match a `gone` condition waits on (decision 10). */
+    const seen = { textGone: false, queryGone: false };
     waiting.add(conn);
     try {
-      for (let looks = 0; ; looks++) {
+      for (;;) {
         same();
         const { look, line } = await lookOnce(
           browser,
@@ -2000,8 +2002,8 @@ const COMMANDS = {
           AgentGate.note(conn, "vimma_wait", what, "failed");
           throw new AgentError(
             "failed",
-            `${label} is now a password, payment card or one-time-code field: a wait does not ` +
-              "watch such a field",
+            `${label} is now a password, payment card or one-time-code field, which a wait does ` +
+              "not watch: call vimma_wait with another element or a text",
           );
         }
         if (watched && line) {
@@ -2009,7 +2011,10 @@ const COMMANDS = {
             look.changed = first ? watchChanges(first, line) : ["removed"];
           else first = line;
         }
-        ended = waitEnd(conditions, look, looks === 0);
+        ended = waitEnd(conditions, look, seen);
+        // A gone condition is `absent` only if no look before the one that ended it saw it.
+        seen.textGone ||= look.textGone === true;
+        seen.queryGone ||= look.queryGone === true;
         // The user took the tab for a login (M93): the look stops, and the command's end says so.
         if (ended || Date.now() >= until || LoginGuard.isOn(browser)) break;
         // The connection that asked is gone: nobody waits for the answer.
@@ -2046,12 +2051,14 @@ const COMMANDS = {
             Date.now() + STEP_READ_MS,
           )
         : null;
-    // The wait's own page and title come last: the list's are the same tab's, checked as asked.
+    // The page and title of what the result carries win over the wait's own: the page may have
+    // moved on (a pushState, a quick load) between the last look and the list or the read, and
+    // their header must name the page they were made of, as a step's result does.
     return {
-      ...(list ?? {}),
-      ...(page ?? {}),
       url: pageUrl(what.url),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+      ...(page ?? {}),
+      ...(list ?? {}),
       found: ended?.found ?? null,
       waited,
       ...(ended?.absent ? { absent: true as const } : {}),

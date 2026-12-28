@@ -151,61 +151,94 @@ describe("when a wait ends (behaviour 11, decision 10)", () => {
   test("the first condition that holds, in a fixed order", () => {
     const asked = { text: true, query: true, textGone: true, queryGone: true, changes: true };
     expect(
-      waitEnd(asked, { text: true, element: true, textGone: false, queryGone: false }, false),
+      waitEnd(
+        asked,
+        { text: true, element: true, textGone: false, queryGone: false },
+        { textGone: true, queryGone: true },
+      ),
     ).toEqual({ found: "text" });
     expect(
-      waitEnd(asked, { text: false, element: true, textGone: false, queryGone: false }, false),
+      waitEnd(
+        asked,
+        { text: false, element: true, textGone: false, queryGone: false },
+        { textGone: true, queryGone: true },
+      ),
     ).toEqual({ found: "element" });
     expect(
-      waitEnd(asked, { text: false, element: false, textGone: false, queryGone: true }, false),
+      waitEnd(
+        asked,
+        { text: false, element: false, textGone: false, queryGone: true },
+        { textGone: true, queryGone: true },
+      ),
     ).toEqual({ found: "text_gone" });
     expect(
       waitEnd(
         asked,
         { text: false, element: false, textGone: true, queryGone: false, changed: ["text"] },
-        false,
+        { textGone: true, queryGone: true },
       ),
     ).toEqual({ found: "query_gone" });
     expect(
       waitEnd(
         asked,
         { text: false, element: false, textGone: true, queryGone: true, changed: ["checked"] },
-        false,
+        { textGone: true, queryGone: true },
       ),
     ).toEqual({ found: "changes", changed: ["checked"] });
     expect(
       waitEnd(
         asked,
         { text: false, element: false, textGone: true, queryGone: true, changed: [] },
-        false,
+        { textGone: true, queryGone: true },
       ),
     ).toBeNull();
   });
 
-  test("a text or query absent at the first look ends a gone wait as absent from the start", () => {
-    expect(waitEnd({ textGone: true }, { textGone: false }, true)).toEqual({
+  test("a text or query no earlier look saw ends a gone wait as absent from the start", () => {
+    expect(waitEnd({ textGone: true }, { textGone: false }, {})).toEqual({
       found: "text_gone",
       absent: true,
     });
-    expect(waitEnd({ queryGone: true }, { queryGone: false }, true)).toEqual({
+    expect(waitEnd({ queryGone: true }, { queryGone: false }, {})).toEqual({
       found: "query_gone",
       absent: true,
     });
-    expect(waitEnd({ textGone: true }, { textGone: false }, false)).toEqual({
+    expect(
+      waitEnd({ textGone: true }, { textGone: false }, { textGone: true, queryGone: true }),
+    ).toEqual({
       found: "text_gone",
+    });
+  });
+
+  test("absent is counted from the first look that answered, not the first look", () => {
+    // Earlier looks did not answer (null) and so saw nothing: the text was never seen there.
+    expect(waitEnd({ textGone: true }, { textGone: false }, { queryGone: true })).toEqual({
+      found: "text_gone",
+      absent: true,
+    });
+    expect(waitEnd({ queryGone: true }, { queryGone: false }, { queryGone: true })).toEqual({
+      found: "query_gone",
     });
   });
 
   test("a look that could not tell ends no gone wait", () => {
-    expect(waitEnd({ textGone: true }, { textGone: null }, true)).toBeNull();
-    expect(waitEnd({ queryGone: true }, { queryGone: null }, false)).toBeNull();
-    expect(waitEnd({ textGone: true, queryGone: true }, {}, false)).toBeNull();
+    expect(waitEnd({ textGone: true }, { textGone: null }, {})).toBeNull();
+    expect(
+      waitEnd({ queryGone: true }, { queryGone: null }, { textGone: true, queryGone: true }),
+    ).toBeNull();
+    expect(
+      waitEnd({ textGone: true, queryGone: true }, {}, { textGone: true, queryGone: true }),
+    ).toBeNull();
   });
 
   test("a condition not asked for never ends the wait", () => {
-    expect(waitEnd({ text: true }, { text: false, element: true, textGone: false }, false)).toBe(
-      null,
-    );
+    expect(
+      waitEnd(
+        { text: true },
+        { text: false, element: true, textGone: false },
+        { textGone: true, queryGone: true },
+      ),
+    ).toBe(null);
   });
 });
 

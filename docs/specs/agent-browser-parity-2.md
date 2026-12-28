@@ -431,7 +431,9 @@ read under a grant.
     a time. The new conditions answer one bit a look about the page the agent may already read.
   - _A timing channel._ `changes` on a field could tell an agent when the user types. Decision
     9 compares no value and refuses a sensitive field, and a wait already ends when the user
-    presses the login key on the tab (M93).
+    presses the login key on the tab (M93). Not closed: another element that follows a sensitive
+    field (a sign-in button enabled once a password is typed, a strength meter) can still be
+    watched, at a look's pace rather than a list's; the login key is the answer for a sign-in.
   - _No page text in the wait's own result._ Field names only, from Vimma's fixed list.
   - _A read with the wait._ `read: true` and `elements: true` add the overview or the element
     list that `vimma_read_page` or `vimma_elements` would give in the next call, made by the

@@ -5454,7 +5454,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   whether it is rendered; the parent refuses a reply of any other shape, compares it with the
   line of the wait's first look, and the result **must** carry only the names of the changed
   fields from that fixed set, or `removed`, `hidden` or `shown`, never their values. A `gone`
-  condition that held at the first look says so (`absent`), so that a wrong text is not read as
+  condition that held before any look saw its text or match says so (`absent`), so that a wrong text is not read as
   a ready page. `elements: true` and `read: true` **must** return the list and the overview only
   once a condition held, made by the step list's and `agent-read`'s own code after the looks
   ended: the list takes a slot of the list's own rate when the wait is asked, and the read asks
@@ -5464,9 +5464,18 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   a result with an unknown field, a `changed` name outside the fixed set, `absent` with another
   condition, or a list or read after a wait that ran out of time. Behaviour 18: a step's list
   waits for its page to settle (at most 2.5 s, AGENT_WAITS `listBusy`) before it is made, which
-  changes when the same list is made, not what it holds or who may ask for it. Not covered: a
-  page that changes a watched element and changes it back between two looks (250 ms apart), and
-  a page that reports busy work in no request and no change for longer than `listQuiet`.
+  changes when the same list is made, not what it holds or who may ask for it. A look's part
+  that does not answer is `null`, never `removed` while the frame shows the same document. The
+  looks stop at the timeout; a last look's parts (up to 2 s each), the list and the read's
+  question come after it, so a call can take longer than its timeout. Not covered: a page that
+  changes a watched element and changes it back between two looks (250 ms apart); a page that
+  reports busy work in no request and no change for longer than `listQuiet`; and the timing of
+  the user's typing in a sensitive field through another element that follows it (a sign-in
+  button the page enables once a password is typed, a strength meter, a character counter),
+  which a wait may watch at 250 ms where a list showed it only at the list's rate; the login key
+  (M93) takes the tab from the agent while the user signs in. `value`, `min` and `max` are
+  compared only as numbers, which the list gives no field today; a field the user types in
+  **must** not give a number there (decision 5).
   [`agent-wait's new arguments on the control socket`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
   [`names the condition that held, absent and changed only where they belong`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),
   [`a list or a read only when a condition held`](../../packages/vimma-core/test/agent-wait-conditions.test.ts),

@@ -245,7 +245,7 @@ addTidyTask(async function wait_changes_refuses_a_sensitive_field() {
   const r = await waited(c, { tab: idOf(tab), changes: pass.label, timeout: 2 });
   Assert.ok(!r.ok, "a wait on a password field is refused");
   Assert.ok(
-    String(r.error?.message).includes("a wait does not watch such a field"),
+    String(r.error?.message).includes("which a wait does not watch"),
     `and says why: ${r.error?.message}`,
   );
 });
