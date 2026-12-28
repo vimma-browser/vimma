@@ -90,13 +90,13 @@ describe("viewTarget", () => {
     expect(viewTarget({ id: "tab.next" }, 0, 3)).toBeNull();
   });
 
-  test("without a split the view target is the tab target", () => {
+  test("without a split the view target is the tab target", async () => {
     const pair = fc.constantFrom(
       ["tab.next_view", "tab.next"],
       ["tab.previous_view", "tab.previous"],
       ["tab.goto_view", "tab.goto"],
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 12 }),
         fc.nat(11),
@@ -120,7 +120,10 @@ describe("viewTarget", () => {
 describe("the view actions", () => {
   test("next_view, previous_view and select_view_N are tab actions after select_tab_9", () => {
     const names = ACTIONS.filter((a) => a.group === "Tabs").map((a) => a.name);
-    const after = names.slice(names.indexOf("select_tab_9") + 1, names.indexOf("select_tab_9") + 12);
+    const after = names.slice(
+      names.indexOf("select_tab_9") + 1,
+      names.indexOf("select_tab_9") + 12,
+    );
     expect(after).toEqual([
       "next_view",
       "previous_view",
