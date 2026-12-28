@@ -712,6 +712,51 @@ describe("tokens", () => {
     );
   });
 
+  // docs/specs/start-page.md, "Logo colours" (since changed: logo_text).
+  test("the logo's letters are white on a dark theme and the text colour on a light one", () => {
+    const dark = resolveTheme({ theme: themeCfg({ name: "vimma", appearance: "dark" }) });
+    expect(dark.tokens["--vimma-logo-text"]).toBe("#ffffff");
+    const light = resolveTheme({ theme: themeCfg({ name: "vimma", appearance: "light" }) });
+    expect(light.tokens["--vimma-logo-text"]).toBe(light.tokens["--vimma-fg"]);
+    // An Omarchy theme: dark as it comes, light with [theme.colors] mode.
+    const omarchy = (colors: Record<string, string>) =>
+      resolveTheme({
+        theme: themeCfg({ source: "omarchy", colors }),
+        omarchy: fixture("mono.colors.toml"),
+      });
+    expect(omarchy({}).mode).toBe("dark");
+    expect(omarchy({}).tokens["--vimma-logo-text"]).toBe("#ffffff");
+    const omarchyLight = omarchy({ mode: "light", foreground: "#1a1c2a" });
+    expect(omarchyLight.mode).toBe("light");
+    expect(omarchyLight.tokens["--vimma-logo-text"]).toBe("#1a1c2a");
+  });
+
+  test("[theme.colors] logo_text sets the logo's letters as given, in either mode", () => {
+    for (const appearance of ["dark", "light"] as const) {
+      const r = resolveTheme({
+        theme: themeCfg({ name: "vimma", appearance, colors: { logo_text: "#8A8A8A" } }),
+      });
+      expect(r.errors).toEqual([]);
+      expect(r.tokens["--vimma-logo-text"]).toBe("#8a8a8a");
+      expect(r.tokens["--vimma-fg"]).toBe(
+        (appearance === "dark" ? VIMMA_DARK : VIMMA_LIGHT).foreground,
+      );
+    }
+  });
+
+  test("an invalid logo_text is an error and keeps the default letters", () => {
+    const r = resolveTheme({
+      theme: themeCfg({ name: "vimma", appearance: "dark", colors: { logo_text: "grey" } }),
+    });
+    expect(r.errors).toEqual([
+      {
+        path: "theme.colors.logo_text",
+        message: 'must be a hex colour like "#7aa2f7", got "grey"',
+      },
+    ]);
+    expect(r.tokens["--vimma-logo-text"]).toBe("#ffffff");
+  });
+
   // A theme of nine greys has no room for ten greys MIN_BADGE_DISTANCE apart.
   test("a monochrome theme still gives every badge a grey of its own", () => {
     const t = resolveTheme({

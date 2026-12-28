@@ -117,9 +117,44 @@ site keeps](guide.md#keys-a-site-keeps).
 
 ### `[theme.colors]`
 
-| Key      | Default | What it does                                                                               |
-| -------- | ------- | ------------------------------------------------------------------------------------------ |
-| `accent` | unset   | one colour over the theme: a colors.toml key, or split_1 to split_9 (example: `"#7aa2f7"`) |
+| Key                  | Default | What it does                                                                         |
+| -------------------- | ------- | ------------------------------------------------------------------------------------ |
+| `mode`               | unset   | "dark" or "light": keeps the palette so, over [theme] appearance (example: `"dark"`) |
+| `accent`             | unset   | the accent: focus rings, the NORMAL badge, the logo's V (example: `"#2cf5d2"`)       |
+| `selection`          | unset   | a selected row's background (example: `"#1a3a36"`)                                   |
+| `muted`              | unset   | borders and inactive items (example: `"#2a4444"`)                                    |
+| `background`         | unset   | the window and page background (example: `"#0a1213"`)                                |
+| `dark_background`    | unset   | the status bar's background (example: `"#0a0e0f"`)                                   |
+| `darker_background`  | unset   | the darkest surface (example: `"#0a0b0c"`)                                           |
+| `lighter_background` | unset   | a raised surface (example: `"#0e1b1c"`)                                              |
+| `foreground`         | unset   | text (example: `"#c2d6d3"`)                                                          |
+| `dark_foreground`    | unset   | secondary text (example: `"#7f9a96"`)                                                |
+| `light_foreground`   | unset   | light text (example: `"#dbeae8"`)                                                    |
+| `bright_foreground`  | unset   | emphasised text (example: `"#f5fffd"`)                                               |
+| `red`                | unset   | terminal red; errors (example: `"#ff6b6b"`)                                          |
+| `yellow`             | unset   | terminal yellow; warnings (example: `"#f2c94c"`)                                     |
+| `orange`             | unset   | terminal orange (example: `"#f59e5b"`)                                               |
+| `green`              | unset   | terminal green; success (example: `"#9be37a"`)                                       |
+| `cyan`               | unset   | terminal cyan (example: `"#5cc8f0"`)                                                 |
+| `blue`               | unset   | terminal blue (example: `"#7b9cf5"`)                                                 |
+| `magenta`            | unset   | terminal magenta (example: `"#ff4fb8"`)                                              |
+| `brown`              | unset   | terminal brown (example: `"#a67c52"`)                                                |
+| `bright_red`         | unset   | terminal bright red (example: `"#ff8f8f"`)                                           |
+| `bright_yellow`      | unset   | terminal bright yellow (example: `"#ffdd7a"`)                                        |
+| `bright_green`       | unset   | terminal bright green (example: `"#c0f29e"`)                                         |
+| `bright_cyan`        | unset   | terminal bright cyan (example: `"#9af2e2"`)                                          |
+| `bright_blue`        | unset   | terminal bright blue (example: `"#a9c0ff"`)                                          |
+| `bright_magenta`     | unset   | terminal bright magenta (example: `"#c79bf0"`)                                       |
+| `split_1`            | unset   | split 1's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_2`            | unset   | split 2's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_3`            | unset   | split 3's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_4`            | unset   | split 4's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_5`            | unset   | split 5's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_6`            | unset   | split 6's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_7`            | unset   | split 7's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_8`            | unset   | split 8's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `split_9`            | unset   | split 9's colour in the panel and picker (example: `"#ff8800"`)                      |
+| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text colour on light (example: `"#8a8a8a"`) |
 
 ### `[ui]`
 

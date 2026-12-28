@@ -28,11 +28,12 @@
   background-color: var(--vimma-accent, #2cf5d2);
 }
 
-/* "imma": white on a dark theme, as the artwork has it; the text colour on a light one, where
-   white would not read */
+/* "imma": --vimma-logo-text, which is [theme.colors] logo_text when set, else white on a dark
+   theme, as the artwork has it, and the text colour on a light one, where white would not read.
+   The fallback is the same rule, for a page the theme host has not given the tokens yet. */
 .vimma-logo-wordmark {
   mask-image: url("chrome://browser/content/vimma/start/vimma-logo-wordmark.png");
-  background-color: light-dark(var(--vimma-fg, #1b2a28), #fff);
+  background-color: var(--vimma-logo-text, light-dark(var(--vimma-fg, #1b2a28), #fff));
 }
 
 /* High contrast: the system's text colour for both parts, which reads on its Canvas. Without

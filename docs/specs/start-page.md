@@ -50,6 +50,13 @@ quieter still.
   artwork with its hue turned 20 degrees (`magick … -modulate 100,100,111.1`), which keeps each
   pixel's brightness and HSV saturation, so `logo-masks.sh` derives byte-identical masks and the
   page itself does not change; the app icons and the About dialog show the aqua logo.)
+  (Since changed: `[theme.colors] logo_text` sets the wordmark's colour, under a dark theme and a
+  light one alike, because full white can be harsh on a dark theme at night and a user who wants
+  it dimmer had no way to change it. Unset, the colours above stay. The value is the theme token
+  `--vimma-logo-text`, which vimma-core computes: the set colour as given, else white under a
+  dark theme and `--vimma-fg` under a light one; `logo.css` reads the token, with the former
+  `light-dark()` rule as its fallback. A set colour is not adjusted for contrast: the wordmark is
+  decoration beside the accent mark, and the logo stays named by its label.)
 - **The page:** `chrome://browser/content/vimma/start/start.html`, registered in our `jar.mn`.
   Mechanism chosen after grepping the engine: Firefox's own blank new tab and blank home page are
   the chrome page `chrome://browser/content/blanktab.html` (`AboutNewTabRedirector`,
@@ -134,7 +141,11 @@ under a dark theme the mark's computed `background-color` is the theme's accent 
 new accent and the wordmark the theme's `--vimma-fg`; back to dark, white again. Both parts are
 masked by their PNGs, the logo is `role="img"` named `Vimma` with its parts hidden. With
 `browser.display.document_color_use` = 2 (forced colours) both parts are `CanvasText`. Red before
-the change: `the page has the logo - timed out` on both pages.
+the change: `the page has the logo - timed out` on both pages. (Since changed: with
+`[theme.colors] logo_text` set, the wordmark is that colour under a dark theme and a light one,
+and unset it is white and the text colour again; red before the change: `"rgb(255, 255, 255)" ==
+"rgb(138, 138, 138)"`. `packages/vimma-core/test/theme.test.ts` covers the token's values and an
+invalid colour.)
 
 Red before the implementation: `"about:newtab" == "chrome://browser/content/vimma/start/start.html"`
 and a timeout waiting for the new tab. Mutation check: without the actor match, the keys task fails
