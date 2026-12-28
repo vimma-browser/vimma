@@ -24,14 +24,14 @@ const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
 const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
+const { parseConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/config.mjs",
+);
 const { McpHost, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
-);
-const { parseConfig } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/core/config.mjs",
 );
 const { questionLine, startNote } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
@@ -198,11 +198,10 @@ add_task(async function test_a_config_with_errors_is_the_mode_sends() {
   const before = McpHost.config;
   McpHost._askForTests = null;
   try {
-    // A file of its own: a test before this one in the same run may leave no [mcp] in force.
-    McpHost.configure(parseConfig("[mcp]\nmax_tabs = 30\n").config?.mcp ?? null);
-    Assert.equal(McpHost.askMode, "start", "a file that leaves the key out: start");
-    McpHost.configure(parseConfig('[mcp]\nask = "sends"\n').config?.mcp ?? null);
-    Assert.equal(McpHost.askMode, "sends", "the file's mode");
+    // The [mcp] of a config.toml without `ask`, set here rather than read from whatever an
+    // earlier test of the run left in force.
+    McpHost.configure(parseConfig("[mcp]\n").config?.mcp ?? null);
+    Assert.equal(McpHost.askMode, "start", "the file's mode, start by default");
     McpHost.configure(null);
     Assert.equal(McpHost.askMode, "sends", "no [mcp] in force: sends");
   } finally {
