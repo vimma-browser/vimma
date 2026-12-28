@@ -1,6 +1,6 @@
 # Spec: bookmark-folder-open
 
-Status: draft · Area: core (`packages/vimma-core/src/ui/bookmark-folder.ts` new,
+Status: accepted · Area: core (`packages/vimma-core/src/ui/bookmark-folder.ts` new,
 `ui/bookmark-open.ts`, `ui/bookmarks.ts`, `ui/picker.ts`, `keys/actions.ts`, `keys/cmdline.ts`,
 `config/defaults.ts`), host (`host/bookmark-actions.mts`, `host/bookmark-ops.mts`,
 `host/workspace-ops.mts`, `host/runners.mts`), UI (`ui/picker.mts`, `ui/bookmarks-panel.mts`,
@@ -88,8 +88,8 @@ bookmarks an open acts on: the marked rows, or the folder's bookmarks.
    its subfolders, in the tree's order, headed `Bookmarks: <folder name>`. No other bookmark is
    listed. A row shows the bookmark's title, its host and, for a bookmark in a subfolder, the
    subfolder's path below the folder. `Tab` on the command line completes folder names. The
-   action is `open_bookmark_folder` for `[keys]`, and a `:` binding gives a folder one key:
-   `"<leader>r" = ":bookmarkfolder reading"`.
+   action is `open_bookmark_folder` for `[keys]`; it has no default key, and a `:` binding
+   gives a folder one key: `"<leader>r" = ":bookmarkfolder reading"`.
 2. `:bookmarkfolder` without a path opens the view over the panel's root folder: the current
    workspace's folder with `[bookmarks] root = "workspace"`.
 3. A path that names no folder says `bookmark folder: none at "<path>"` and opens nothing; a
@@ -128,26 +128,38 @@ bookmarks an open acts on: the marked rows, or the folder's bookmarks.
    and marked `current`, and a last row `+ new workspace "<folder name>"`. `j` / `k`, the
    arrows and `/` work as in the workspace picker. `Enter` opens the set in the selected
    workspace; `Esc` returns to the view or the panel with the marks kept.
-10. The row `+ new workspace "<name>"` makes a workspace as `:wsnew <name>` does and opens the
-    set there. The row is not listed when a workspace of that name exists, because that
-    workspace is in the list. The agent workspace and the private workspace are not listed.
+10. The row `+ new workspace "<name>"` makes a workspace as `:wsnew <name>` does, at once and
+    without a prompt, and opens the set there. A folder name that the workspace rules refuse
+    (only digits, or empty after cleaning) gives a workspace named `ws-N`, as `:wsnew` alone
+    does, and the row then reads `+ new workspace`. The row is not listed when a workspace of
+    that name exists, because that workspace is in the list. The agent workspace and the
+    private workspace are not listed.
 11. `:bookmarkfoldertabs <path> [target]` opens every bookmark of the folder without showing
     the view. Without a target the tabs open in the current workspace. A target is a workspace
     name or number, as `:wsmove` takes; `+name` is the workspace `name`, made first when it does
-    not exist, and `+` alone uses the folder's name. The action is `open_bookmark_folder_tabs`.
+    not exist, and `+` alone uses the folder's name, with behaviour 10's `ws-N` when that name
+    is refused. The action is `open_bookmark_folder_tabs`, without a default key.
     One key then restores a set in a workspace of its own:
     `"<leader>R" = ":bookmarkfoldertabs reading +"`.
 12. The tabs open in the tree's order, whatever order the rows were marked in. In the current
     workspace they are placed after the current tab; in another workspace, after its last tab.
-    `Enter` and `:bookmarkfoldertabs` select the first tab opened; `t` selects none.
+    `Enter` and `:bookmarkfoldertabs` select the first tab opened; `t` selects none. A set
+    opened in another workspace switches the window to that workspace, with the first tab
+    opened selected. Only the selected tab loads: the others open asleep, showing the bookmark's
+    title, and load when first selected. `t` in the panel loads its tabs.
 13. A bookmarklet and a bookmark whose address does not open from Vimma (`data:` and the like)
-    are left out of a set and counted. A set never runs a bookmarklet.
+    are left out of a set and counted as skipped. A set never runs a bookmarklet. A bookmark
+    is not opened again when a tab of the target workspace shows exactly its address, the
+    fragment aside; it is counted as already open. This holds for marked rows, for a folder
+    and for `:bookmarkfoldertabs` alike.
 14. The notice says what happened: `opened 5 in "reading"`, or
     `opened 3 in "reading", 2 already open, 1 skipped`. A set with nothing to open says
     `nothing to open: 2 already open, 1 skipped` and opens no tab.
-15. A set of more tabs than the limit asks first, at the foot of the window:
-    `open 23 tabs in "reading"? y/N`. `y` opens them; any other key opens nothing and keeps the
-    marks. The answer stands only for the set and the target it named.
+15. A set that would open `browser.tabs.maxOpenBeforeWarn` tabs or more (15 by default) asks
+    first, at the foot of the window, unless `browser.tabs.warnOnOpen` is `false`:
+    `open 23 tabs in "reading"? y/N`. Bookmarks left out by behaviour 13 are not counted. `y`
+    opens them; any other key opens nothing and keeps the marks. The answer stands only for the
+    set and the target it named.
 16. In the private workspace a set opens only there: `ctrl+o`, `w` and a target say
     `private: bookmarks open in this private window only`. In the agent workspace a set of two
     or more always asks: `open 4 tabs in "agent"? Agents you allow can read them there. y/N`.
@@ -187,8 +199,8 @@ Checked against Firefox 162.0.2 (`surfer.json`) as imported into `engine/`.
   loaded page until it is selected. Vimma calls such a tab asleep
   ([tab-sleep](tab-sleep.md)), and a lazy tab keeps its container
   ([m3-workspaces](m3-workspaces.md), Research). Creating a lazy tab with a title and a
-  container outside session restore was not exercised for this spec; delivery 3's mochitest
-  does.
+  container outside session restore was not exercised for this spec; delivery 2's mochitest
+  does (decision 18).
 - **Reading one folder.** `PlacesUtils.promiseBookmarksTree(guid)`
   (`engine/toolkit/components/places/PlacesUtils.sys.mjs:1726`) reads the tree below one folder;
   `host/bookmark-ops.mts` already calls it with a folder's guid.
@@ -230,8 +242,8 @@ Checked against Firefox 162.0.2 (`surfer.json`) as imported into `engine/`.
    modifier, and `ctrl+a` is "select all" in most desktop programs. Rejected: `Tab`, fzf's key, because `tab`
    already moves between sections in tab search, which shares `pickerKey`, and one key would
    mean two things in two pickers; and a browse mode with plain `space` and `V`, because the
-   view would then need a key to start typing, which `:bookmarkopen`'s picker does not. (The
-   keys are open question 2.)
+   view would then need a key to start typing, which `:bookmarkopen`'s picker does not; and
+   both `ctrl+space` and `Tab`, because the second key adds nothing but that clash.
 5. **Marks in the panel are the side panel's.** `space` and `V` run `panel.mark` and
    `panel.visual`, which the bookmarks panel ignores today, so the two panels of `[modal.panel]`
    mark alike and no key is added. The mark state and the range logic move from
@@ -273,7 +285,63 @@ Checked against Firefox 162.0.2 (`surfer.json`) as imported into `engine/`.
     opened from it stays in it, because a private tab never leaves the private workspace.
 13. **`:drop` stays a single destination.** `:drop` goes to one tab and a folder names many, so
     `:drop <folder>` is not added. The two meet in one place: whether a bookmark of a set that
-    is already open is opened again (open question 5).
+    is already open is opened again (decision 17).
+
+14. **The folder view has no default key.** `open_bookmark_folder` and
+    `open_bookmark_folder_tabs` ship unbound, as `:bookmarkopen` does, and the guide shows the
+    `:` binding for a folder, because which folders deserve a key is the user's choice. Rejected:
+    a default key that opens the view over the current workspace's whole folder
+    (`ctrl+b shift+o` is unbound), because it duplicates the bookmarks panel, which shows the
+    same folder. `ctrl+o` in the view and `w` in the panel are keys inside their own surface,
+    not global defaults.
+15. **A workspace made for a set is named after the folder.** The row `+ new workspace "reading"`
+    and `+` in `:bookmarkfoldertabs` make the workspace at once under the folder's name, because
+    that is the name the set already has, and `ctrl+b shift+w` renames it afterwards. A name the
+    workspace rules refuse falls back to `ws-N`, so that a folder named `2024` still opens.
+    Rejected: a prompt with the folder's name to edit, because it costs one more key every time
+    for a name that is rarely changed. Rejected: always `ws-N`, because the user would have to
+    rename each one. The new workspace gets its own bookmarks folder under the Bookmarks Toolbar
+    on its first bookmark, as every workspace does; the folder the set came from is not moved or
+    linked.
+16. **Opening a set in another workspace switches there.** The window shows the target
+    workspace with the first tab opened selected, because opening a set is how one starts
+    working on it, and `ctrl+^` returns in one key. Rejected: staying, with the notice
+    `opened 5 in "reading"`, as a background open does, because the user would then switch by
+    hand every time. Rejected: switching only for a new workspace, because one key would then
+    do two things depending on whether the workspace existed.
+17. **A bookmark already open in the target is skipped.** A bookmark is left out when a tab of
+    the target workspace shows exactly its address, the fragment aside, and the notice counts
+    it, so that a set's key restores what is missing and can be pressed at any time. The rule
+    holds for marked rows too, so that one rule covers every way of opening a set. Rejected:
+    always opening a new tab, as Firefox does, because pressing a set's key twice would double
+    the tabs. Rejected: skipping for `:bookmarkfoldertabs` only, because the view and the panel
+    would then follow another rule. Rejected: `:drop`'s looser match (same host, path prefix),
+    because a bookmark of a site's front page would then be skipped whenever any page of the
+    site is open.
+18. **Only the selected tab of a set loads.** The other tabs open asleep with the bookmark's
+    title and load when first selected, as the tabs of other workspaces do after a restart, so
+    that a folder of thirty does not load thirty pages. `t` in the panel keeps loading its
+    tabs, because it opens in the background for reading next. This depends on a lazy tab that
+    can be made with a title and a container outside session restore (Research); delivery 2's
+    mochitest shows whether it can. If it cannot, every tab of a set loads, as Firefox's "Open
+    All Bookmarks" does, and this spec says so at that delivery. Rejected: loading up to a
+    number and leaving the rest asleep, because it adds a setting for a cost that asleep tabs
+    already remove.
+19. **A large set asks under Firefox's prefs, in Vimma's prompt.** A set asks when
+    `browser.tabs.warnOnOpen` is `true` and it would open `browser.tabs.maxOpenBeforeWarn` tabs
+    or more (15 by default), the test of `confirmOpenInTabs` (Research), so that no setting is
+    added and a user who turned the warning off in Firefox is not asked. The question is Vimma's
+    `y/N` at the foot of the window instead of Firefox's dialog, because that dialog is Firefox
+    chrome that Vimma's keys do not style or drive. Rejected: a config key
+    (`[bookmarks] confirm_open = 15`), because it would be a second setting for what Firefox's
+    prefs already say. Rejected: never asking, because a mistyped key on a folder of hundreds
+    still makes hundreds of tabs, asleep or not.
+20. **The guide gets a section on working without tab groups.** It maps what tab groups do (a
+    named, saved, reopened set of pages) to workspaces, bookmark folders, the folder view,
+    `:drop` and tab search. It is delivery 5, written once deliveries 1 to 4 are in, so that it
+    describes keys that exist. Rejected: leaving it out, because the "Bookmarks" section's own
+    paragraphs do not answer a reader who looks for tab groups. Rejected: a short section now,
+    extended with each delivery, because it would describe a half-built workflow in between.
 
 ## Security and privacy
 
@@ -305,7 +373,11 @@ Vitest, `packages/vimma-core/test/bookmark-folder.test.ts`:
 - `a set is in tree order whatever the marking order` (12).
 - `a set leaves out bookmarklets and unopenable addresses and counts them` (13).
 - `the notice names opened, already open and skipped` (14).
-- `a set over the limit asks, and one at the limit does not` (15).
+- `a set of maxOpenBeforeWarn tabs asks, one fewer does not, and warnOnOpen off never asks`
+  (15).
+- `a bookmark already open in the target is left out on an exact address match, the fragment
+aside` and `another page of the same site is not a match` (13).
+- `a folder name the workspace rules refuse gives ws-N` (10, 11).
 - `the target list has the new-workspace row unless the name exists, and no agent or private row`
   (9, 10).
 - `:bookmarkfoldertabs reads a name, a number, +name and +` and `a plain unknown name is an
@@ -326,6 +398,9 @@ Mochitest, `tests/browser/browser_vimma_bookmark_folder.ts`:
 - `the_new_workspace_row_makes_a_workspace_named_after_the_folder` (10).
 - `bookmarkfoldertabs_plus_makes_the_workspace_once_and_reuses_it` (11).
 - `a_bookmarklet_in_a_set_never_runs` (13).
+- `a_set_opened_twice_opens_nothing_new` (13, 14).
+- `only_the_selected_tab_of_a_set_loads_and_the_rest_are_asleep_with_their_titles` (12).
+- `a_set_opened_in_another_workspace_switches_there` (12).
 - `a_large_set_asks_and_no_opens_nothing` (15).
 - `a_set_in_the_agent_workspace_asks_and_is_not_a_target` and
   `a_private_window_opens_a_set_only_there` (16).
@@ -343,6 +418,7 @@ picker, in the Omarchy theme and a stock theme.
 - `docs/guide.md`, "Bookmarks": the folder view, marks, targets and `:bookmarkfoldertabs`, the
   new rows of the panel's key table, and a short "Sets of pages" paragraph that links from
   "Workspaces". "Features at a glance" gains a line.
+- `docs/guide.md`, a section on working without tab groups (decision 20), with delivery 5.
 - `docs/bindings.md`, `docs/bindings.json`, `docs/config.md` and `defaults.toml` regenerated
   (`npm run gen-docs`), and the `ctrl+b ?` overlay's snapshot.
 - `docs/security/12-agents-mcp.md`: the rule of decision 12.
@@ -362,71 +438,6 @@ picker, in the Omarchy theme and a stock theme.
    the agent and private rules, and the security rule with its review (9, 10, 11, 16).
 4. The bookmarks panel: the shared mark helper, `space` and `V`, `Enter` and `t` with marks,
    `t` on a folder, and `w` (6, 7, 8).
-5. The guide's section, if open question 8 keeps it in scope.
+5. The guide's section on working without tab groups (decision 20).
 
 Each is complete by itself, so no `vimma.feature.*` flag is needed.
-
-## Open questions
-
-1. **Does the folder view get a default key?** `:bookmarkopen` has none.
-   - (a) No default key. The guide shows the `:` binding for a folder, since which folders
-     deserve a key is the user's choice.
-   - (b) A default key that opens the view over the current workspace's whole folder
-     (`ctrl+b shift+o` is unbound), so the feature is found without reading the guide. It
-     duplicates the panel, which shows the same folder.
-   - Recommendation: (a). `ctrl+o` in the view and `w` in the panel are keys inside their own
-     surface and need no decision here.
-2. **Which keys mark in the folder view?**
-   - (a) `ctrl+space` marks, `ctrl+a` marks all shown (decision 4).
-   - (b) `Tab` and `shift+Tab`, as fzf. `tab` then means "mark" in this picker and "next
-     section" in tab search.
-   - (c) Both.
-   - Recommendation: (a).
-3. **Is a workspace made from the target picker named after the folder?**
-   - (a) Yes, at once: `+ new workspace "reading"`. A name the workspace rules refuse (only
-     digits, or empty after cleaning) falls back to `ws-N`, as `:wsnew` alone.
-   - (b) A prompt opens with the folder's name to edit. One more key each time.
-   - (c) Always `ws-N`; rename later with `ctrl+b shift+w`.
-   - Recommendation: (a), because the folder's name is the name the set already has, and
-     `ctrl+b shift+w` renames it afterwards. The new workspace gets its own bookmarks folder
-     under the Bookmarks Toolbar on its first bookmark, as every workspace does; the folder the
-     set came from is not moved or linked.
-4. **After opening a set in another workspace, does the window switch there?**
-   - (a) Switch, with the first tab opened selected, because opening a set is how one starts
-     working on it.
-   - (b) Stay, with the notice `opened 5 in "reading"`, as a background open does today.
-   - (c) Switch for a new workspace, stay for an existing one.
-   - Recommendation: (a). `ctrl+^` returns in one key.
-5. **Is a bookmark that is already open in the target workspace opened again?**
-   - (a) Always open a new tab, as Firefox does. Pressing a set's key twice doubles the tabs.
-   - (b) Skip a bookmark when a tab of the target workspace shows exactly its address (the
-     fragment aside), and count it in the notice. A set's key then restores what is missing and
-     can be pressed at any time. `:drop`'s looser match (same host, path prefix) is not used,
-     because a bookmark of a site's front page would then be skipped whenever any page of the
-     site is open.
-   - (c) (b) for `:bookmarkfoldertabs` only; the view and the panel always open what was marked.
-   - Recommendation: (b), for marked rows too, so that one rule holds everywhere.
-6. **Do the tabs of a set load at once?**
-   - (a) All load, as Firefox's "Open All Bookmarks". A folder of thirty loads thirty pages.
-   - (b) The selected tab loads; the others open asleep with the bookmark's title and load when
-     first selected, as the tabs of other workspaces do after a restart. `t` in the panel keeps
-     loading its tabs, because it opens in the background for reading next.
-   - (c) Load up to a number, the rest asleep.
-   - Recommendation: (b), if delivery 3's test shows a lazy tab can be made with a title and a
-     container outside session restore (Research); otherwise (a).
-7. **When does a large set ask first?**
-   - (a) Follow Firefox's prefs: ask when `browser.tabs.warnOnOpen` is `true` and the set has
-     `browser.tabs.maxOpenBeforeWarn` tabs or more (15 by default), with Vimma's `y/N` at the
-     foot of the window instead of Firefox's dialog. No new setting, and a user who turned the
-     warning off in Firefox is not asked.
-   - (b) A config key, `[bookmarks] confirm_open = 15` (`0` never asks).
-   - (c) Never ask. With 6 (b) a large set costs little.
-   - Recommendation: (a).
-8. **Is a guide section on working without tab groups in scope?** A section that maps what tab
-   groups do (a named, saved, reopened set of pages) to workspaces, bookmark folders, the folder
-   view, `:drop` and tab search.
-   - (a) In scope, as delivery 5, written once deliveries 1 to 4 are in so that it describes
-     keys that exist.
-   - (b) Out of scope: the "Bookmarks" section's own paragraphs are enough.
-   - (c) A short section now from what exists today, extended with each delivery.
-   - Recommendation: (a).
