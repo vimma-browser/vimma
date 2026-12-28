@@ -32,6 +32,7 @@ import {
   MIN_PROPOSED_IDS,
   RECORDED_ID,
   isOwnHost,
+  changesAsked,
   changesWord,
   routeOf,
   routeTexts,
@@ -467,27 +468,31 @@ const listed = (
   searches: readonly (readonly [string, string, string])[],
   shown: Map<string, string>,
   off: string | null = null,
+  mode: AskMode = "sends",
 ) => {
   const of = (ids: readonly string[]) => ids.map((id) => shown.get(id)).join(", ");
   const changes = off
     ? `${counted(writes.length, "change")}, off until :api set ${off} write on`
-    : changesWord(writes.length);
+    : changesWord(writes.length, mode);
   return [
     ...(reads.length ? [`${counted(reads.length, "read")} (${of(reads)})`] : []),
     ...(writes.length ? [`${changes} (${of(writes)})`] : []),
     ...(searches.length
-      ? [`${searchesWord(searches.length)} (${of(searches.map(([id]) => id))})`]
+      ? [`${searchesWord(searches.length, mode)} (${of(searches.map(([id]) => id))})`]
       : []),
   ].join(" · ");
 };
 
 /**
- * What a question says of its searches sent by `POST` (behaviour 68).
+ * What a question says of its searches sent by `POST` (behaviour 68): writes until `r` labels
+ * them reads, so in the mode `start` they run as a write does (changesWord).
  */
-export const searchesWord = (n: number) =>
-  n === 1
-    ? "1 search sent by POST, asked each time unless r keeps it as a read"
-    : `${grouped(n)} searches sent by POST, asked each time unless r keeps them as reads`;
+export const searchesWord = (n: number, mode: AskMode = "sends") =>
+  mode === "start"
+    ? `${grouped(n)} search${n === 1 ? "" : "es"} sent by POST, ${changesAsked(n, mode)}`
+    : n === 1
+      ? "1 search sent by POST, asked each time unless r keeps it as a read"
+      : `${grouped(n)} searches sent by POST, asked each time unless r keeps them as reads`;
 
 /** Kept values as a question lists them: a proposal's, or those a widening carries. */
 type ShownValues = {
@@ -503,6 +508,7 @@ type ProposeWhatOptions = {
   writesOff?: boolean;
   carried?: ShownValues | null;
   signIn: "conversation" | "workspace";
+  mode?: AskMode;
 };
 
 /**
@@ -517,7 +523,8 @@ type ProposeWhatOptions = {
  *   list says; `carried`: the values of the service in force that the added requests send
  *   (behaviour 61), which a widening's question lists as a keep's lists those it writes;
  *   `signIn`: whose sign-in the calls of the operations it adds use, said on the question when it
- *   is the agent workspace's (behaviour 19)
+ *   is the agent workspace's (behaviour 19); `mode`: `[mcp] ask`, whose `start` the list of
+ *   changes words (changesWord)
  */
 export function recordedProposeWhat(
   proposal: RecordedProposal,
@@ -529,6 +536,7 @@ export function recordedProposeWhat(
     writesOff = false,
     carried = null,
     signIn,
+    mode = "sends",
   }: ProposeWhatOptions,
 ) {
   const asked = adds === undefined ? null : new Set(adds);
@@ -586,13 +594,15 @@ export function recordedProposeWhat(
     detail:
       `${asked ? "adds to " : ""}${proposal.name} on ${proposal.site} for ` +
       `${JSON.stringify(proposal.purpose)}: ` +
-      `${listed(reads, writes, searches, shown, asked && writesOff ? proposal.name : null)}` +
+      `${listed(reads, writes, searches, shown, asked && writesOff ? proposal.name : null, mode)}` +
       `${sendsText}${sends} · ${count}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
     ...(asked && keeps ? { keeps: true } : {}),
     ...(asked && writesOff && writes.length ? { writesOff: true } : {}),
     ...(signIn === "workspace" ? { signIn } : {}),
+    // agent-one-question decision 7: the question says which kept changes still ask.
+    ...(mode === "start" ? { mode } : {}),
   };
 }
 

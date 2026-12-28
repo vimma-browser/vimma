@@ -392,7 +392,8 @@ the [user guide](guide.md); planned work is on the
   - A `GET` that changes something, on a site that misuses the method, runs as a read under the
     grant. The words that keep ordering and paying out of a recording, and those that withhold
     `m`, are lists, mostly English, and never complete: an order request worded otherwise is
-    recorded as a write, which asks before it is sent.
+    recorded as a write, which runs under the agent's grant as other writes do, and asks before
+    it is sent only with `[mcp] ask = "sends"`.
   - A part of a path made of letters only that the recording saw with fewer than three values,
     such as a search word or a user name in an address, is kept in the description, and in
     the operation's id, as it is.

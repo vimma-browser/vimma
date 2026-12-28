@@ -94,6 +94,7 @@ import {
   MAX_DESCRIPTION_CHARS as MAX_RECORDED_CHARS,
   MAX_RECORDED_OPERATIONS,
   RECORDED_SUFFIX,
+  changesAsked,
   descriptionText,
   isOwnHost,
   needsCookie,
@@ -1203,11 +1204,17 @@ function registrable(host: string) {
 
 /**
  * What a service may do, in the words of a widening's question (behaviour 55): a widened kept
- * service keeps its file's writes and token.
+ * service keeps its file's writes and token. In the mode `start` its writes run under a grant
+ * unless they read as irreversible, a token service's only with `write = true` in its file
+ * (agent-one-question decision 7, api-allowance.ts writeAsk).
  */
-const accessText = (s: ApiService) =>
-  `${s.write ? "writes asked each time" : "reads only"}, ` +
-  `${signsIn(s) ? "with your token" : "no token"}`;
+const accessText = (s: ApiService) => {
+  const mode = askModeNow() === "start" && (!signsIn(s) || s.writeOn === true) ? "start" : "sends";
+  return (
+    `${s.write ? `writes ${changesAsked(2, mode)}` : "reads only"}, ` +
+    `${signsIn(s) ? "with your token" : "no token"}`
+  );
+};
 
 /**
  * Ends the tries `which` picks (behaviour 31): each stays until Vimma quits for `:api keep`, and
@@ -2635,6 +2642,11 @@ export const ApiHost = {
   /** Hands in how to read `[mcp] ask` (askModeNow); called once, by host/mcp-ops.mts. */
   useAskMode(read: () => AskMode) {
     askModeNow = read;
+  },
+
+  /** `[mcp] ask` as McpHost reads it, for the `:api` questions that say what a write does. */
+  askMode(): AskMode {
+    return askModeNow();
   },
 
   /**

@@ -12,9 +12,10 @@ import {
   recordedKeepNotice,
   recordedProposeWhat,
   recordedWriteOnNotice,
+  searchesWord,
   writeOnNotice,
 } from "../src/api/recorded-propose.ts";
-import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.ts";
+import { MAX_PROPOSED_IDS, changesWord } from "../src/api/recorded-description.ts";
 import { keptFor } from "../src/api/recorded-constants.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
@@ -508,6 +509,22 @@ describe("the write notices in the mode start (agent-one-question decision 7)", 
     expect(recordedWriteOnNotice("shop", false, "sends")).toBe("shop: write on; each write asks");
     expect(writeOnNotice("api", "start")).toBe(recordedWriteOnNotice("api", true, "start"));
     expect(writeOnNotice("api", "sends")).toBe("api: write on; each write still asks");
+  });
+
+  test("a proposal's question says which changes still ask", () => {
+    const { proposal } = accepted();
+    const start = recordedProposeWhat(proposal, { signIn: "conversation", mode: "start" });
+    expect(start.detail).toContain("1 change, asked only if it deletes, sends or the like (");
+    expect(start.mode).toBe("start");
+    const sends = recordedProposeWhat(proposal, { signIn: "conversation", mode: "sends" });
+    expect(sends).toEqual(recordedProposeWhat(proposal, { signIn: "conversation" }));
+    expect(changesWord(2, "start")).toBe("2 changes, asked only if they delete, send or the like");
+    expect(changesWord(2, "sends")).toBe(changesWord(2));
+    // A search sent by POST is a write until r labels it a read, so it runs as a write does.
+    expect(searchesWord(1, "start")).toBe(
+      "1 search sent by POST, asked only if it deletes, sends or the like",
+    );
+    expect(searchesWord(2, "sends")).toBe(searchesWord(2));
   });
 });
 

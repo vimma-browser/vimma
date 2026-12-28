@@ -494,7 +494,13 @@ user's own action, not an agent's.
    has no `write` line, since that line is what lets a token service's writes run; a service
    still marked `proposed` asks; a batch runs under the grant only when each of its writes
    would; and the notices of a keep and of `write on` say what becomes of a write in the mode
-   in force. Security.md M124.)
+   in force. A write also asks when its names, address or values name an order, a charge or a
+   subscription, or the name of a field or query parameter names any of the listed words or
+   makes something public, since an API moves money and changes visibility without a checkout's
+   words; values are read in any case and run together; the end of the grant stops a write or
+   a batch that ran under it; the questions of a proposal, a confirmation and a keep say which
+   kept changes still ask, so that a keep is not agreed to on a promise of questions; and an
+   agent without a grant makes no notice by a refused payment. Security.md M124.)
 
 8. **A new public site does not ask in the default mode; the user's own hosts do.** An address
    the agent wrote, a fill and a service description on a public site outside the task run

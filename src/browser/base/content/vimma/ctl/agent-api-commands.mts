@@ -571,6 +571,10 @@ function refusePaidWrite(
   operation: string,
   item?: number,
 ) {
+  const text = paidRefusalText(service, operation, item);
+  // An agent the user has not allowed, or has muted, makes no notice and no log row (M1), so
+  // that it cannot fill the user's screen with them.
+  if (!granted(conn)) return new AgentError("failed", nextStep(text, TELL_OR_SITE));
   AgentGate.note(conn, "vimma_api_call", what, "paid-write");
   AgentGate.notify(
     paidWriteNotice({
@@ -579,10 +583,7 @@ function refusePaidWrite(
       site: service.site ?? "",
     }),
   );
-  return new AgentError(
-    "failed",
-    nextStep(paidRefusalText(service, operation, item), TELL_OR_SITE),
-  );
+  return new AgentError("failed", nextStep(text, TELL_OR_SITE));
 }
 
 /**
@@ -1107,6 +1108,8 @@ async function recordedSend(
   // A withdrawal while the write waits for its turn (MCP's notifications/cancelled, the stop of
   // Vimma's own agent) stops it before it is sent, as a batch's next request is stopped.
   let withdrawn = false;
+  /** A write that ran under the grant: the end of the grant stops it while it waits its turn. */
+  let underGrant = false;
   let sent: Awaited<ReturnType<typeof ApiHost.call>>;
   try {
     if (covered) {
@@ -1121,6 +1124,7 @@ async function recordedSend(
         allowanceNotice(request, covered.used, covered.of, writeOf(what)),
       );
     } else {
+      underGrant = !request.read && how.covered !== undefined && granted(conn);
       await ask(conn, "agent-api-call", what, state, rid, {
         always: how.always ?? false,
         covered: how.covered,
@@ -1178,6 +1182,7 @@ async function recordedSend(
               if (covered && key && !AgentGate.holdsWrite(conn, key, covered.gen)) {
                 return ENDED_ALLOWANCE;
               }
+              if (underGrant && !granted(conn)) return GRANT_ENDED;
               // recorded-apis decision 50: a pay question that came while this covered write
               // waited holds it, as busy, its count given back, so that the question's count is
               // the count when the user answers.
@@ -1299,6 +1304,8 @@ async function proposeRecorded(
   const service = prepared.current ?? { sharedSignIn: null };
   const what = recordedProposeWhat(prepared.proposal, {
     lifetime: conversation ? "conversation" : "connection",
+    // agent-one-question decision 7: the question says which kept changes still ask.
+    mode: McpHost.askMode,
     ...(widen
       ? {
           adds: prepared.adds,
@@ -1738,6 +1745,11 @@ function batchOpened(service: { name: string; origin: string }) {
 const WITHDRAWN = "the agent withdrew the call; nothing more was sent";
 /** A single write withdrawn, or whose agent went away, while it waited for its turn. */
 const WITHDRAWN_ONE = "the agent withdrew the call; nothing was sent";
+/**
+ * A write that ran under the grant, not on the user's answer, held by the end of the grant while
+ * it waited for its turn (agent-one-question decision 7): the user's stop reaches it.
+ */
+const GRANT_ENDED = "the grant ended before it was sent; nothing more was sent";
 /** A covered write held while a pay question waits (recorded-apis decision 50). */
 const PAY_WAITING =
   "a payment question waits for the user's answer; this write was not sent, and the standing " +
@@ -2037,7 +2049,9 @@ async function apiBatch(
     throw refusePaidWrite(conn, state, what, service, op, how.pays);
   }
   // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
-  // no grant, and one no counts once towards the mute; the mode `start` as above.
+  // no grant, and one no counts once towards the mute; the mode `start` as above. A batch the
+  // grant covers stops when the grant ends.
+  const underGrant = how.covered !== undefined && granted(conn);
   await ask(conn, "agent-api-call", what, state, rid, how);
   return sendAsked(conn, state, rid, {
     service,
@@ -2047,6 +2061,7 @@ async function apiBatch(
     number,
     maxChars,
     fields: args.fields,
+    underGrant,
   });
 }
 
@@ -2261,7 +2276,8 @@ async function recordedBatch(
     throw refusePaidWrite(conn, state, what, service, id, how.pays);
   }
   // Decision 34 of agent-apis: every time, under any grant (a checkpoint), with y and n only;
-  // the mode `start` as above.
+  // the mode `start` as above. A batch the grant covers stops when the grant ends.
+  const underGrant = how.covered !== undefined && granted(conn);
   await ask(conn, "agent-api-call", what, state, rid, how);
   const late = apiRates.paused(conn, service, Date.now());
   if (late) throw busy(late);
@@ -2281,6 +2297,7 @@ async function recordedBatch(
     maxChars,
     fields: args.fields,
     recorded: { userContextId, signIn, description: rc.description, entries, cap },
+    underGrant,
   });
 }
 
@@ -2315,13 +2332,15 @@ async function sendBatch(
     number: number;
     maxChars: number;
     recorded?: RecordedBatch;
+    /** it ran under the grant without a question, so the grant's end stops what is left */
+    underGrant?: boolean;
   },
   fields: string[] | undefined,
   withdrawn: () => boolean,
   wait: (ms: number) => Promise<unknown>,
 ) {
   const tool = "vimma_api_call";
-  const { service, requests, what, marks, number, maxChars, recorded } = batch;
+  const { service, requests, what, marks, number, maxChars, recorded, underGrant } = batch;
   const busy = (refusal: import("../core/api-rate.mjs").ApiRefusal) => {
     AgentGate.note(conn, tool, { service: service.name, detail: service.name }, "busy");
     return apiBusy(conn, refusal);
@@ -2345,6 +2364,8 @@ async function sendBatch(
     withdrawn() ||
     !AgentGate.isConnected(conn) ||
     (rid !== undefined && !!state.withdrawn?.has(rid));
+  /** A batch that ran under the grant, whose grant the user ended meanwhile. */
+  const ended = () => underGrant === true && !granted(conn);
   const items: import("../core/api-batch.mjs").BatchItem[] = [];
   for (const [i, request] of requests.entries()) {
     const row = rows[i] as (typeof rows)[number];
@@ -2361,6 +2382,11 @@ async function sendBatch(
     if (gone()) {
       items.push({ kind: "failed", error: WITHDRAWN });
       AgentGate.note(conn, tool, row, "stopped", "withdrawn");
+      continue;
+    }
+    if (ended()) {
+      items.push({ kind: "failed", error: GRANT_ENDED });
+      AgentGate.note(conn, tool, row, "stopped", "grant ended");
       continue;
     }
     // Behaviours 48 and 49: a pause that began meanwhile holds for the rest of the batch.
@@ -2408,6 +2434,7 @@ async function sendBatch(
         pace: async (last) => {
           if (!(await batchTurn(service, last))) return false;
           if (gone()) return WITHDRAWN;
+          if (ended()) return GRANT_ENDED;
           return apiRates.paused(conn, service, Date.now())?.message ?? null;
         },
         opened: () => batchOpened(service),

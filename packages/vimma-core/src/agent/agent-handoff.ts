@@ -109,7 +109,8 @@ export function paidWriteRefusal({
 
 /**
  * The user's notice of a refused write that pays (decision 7): the agent as the tab mark names
- * it, the service by its file's name, and its site when it was recorded from one.
+ * it, the service by its file's name, and its site when it was recorded from one. It asks
+ * nothing of the user, since the payment was the agent's, which a page may have chosen.
  */
 export function paidWriteNotice({
   who,
@@ -122,8 +123,8 @@ export function paidWriteNotice({
 }): string {
   const where = clean(site) ? ` (${clean(site)})` : "";
   return (
-    `${cut(who)} stopped before paying through ${clean(service)}${where}: Vimma never lets an ` +
-    "agent pay · pay on the site yourself"
+    `${cut(who)}'s write through ${clean(service)}${where} reads as a payment, so nothing was ` +
+    "sent: Vimma never lets an agent pay"
   );
 }
 

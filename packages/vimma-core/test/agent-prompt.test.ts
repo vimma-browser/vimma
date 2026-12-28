@@ -2771,6 +2771,35 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(offersKeep({ ...recorded, what: { ...recorded.what, proposal: false } })).toBe(false);
   });
 
+  test("in the mode start the changes are said to ask only when they delete or send", () => {
+    // agent-one-question decision 7: `k` turns on writes that then run under the grant, so the
+    // question says which still ask (the review of delivery 8).
+    const start = { ...recorded, what: { ...recorded.what, mode: "start" } };
+    expect(text(questionLine(start, { grantMinutes: 0 }))).toContain(
+      "1 change, asked only if it deletes, sends or the like (POST /api/basket/items)",
+    );
+    const search = {
+      ...start,
+      what: {
+        ...start.what,
+        writes: [...(start.what.writes as string[]), "post-api-search"],
+        only: [...(start.what.only as string[]), "post-api-search"],
+        searches: [["post-api-search", "POST", "/api/search"]],
+      },
+    };
+    expect(text(questionLine(search, { grantMinutes: 0 }))).toContain(
+      "1 search sent by POST, asked only if it deletes, sends or the like",
+    );
+    const tryOnly = {
+      ...start,
+      what: { ...start.what, widen: true, added: ["post-api-basket-items"], keepWrites: true },
+    };
+    expect(questionLine(tryOnly, { grantMinutes: 0 }).hint).toBe(
+      "t try, reads only, until this agent quits · n no · :api keep shop then keeps it, " +
+        "changes asked only if they delete, send or the like",
+    );
+  });
+
   test("the hint offers the keep first, and says that a try reads only", () => {
     // Behaviour 17: `k` turns the listed changes on, each asked, which the list says (behaviour
     // 18, decision 27); `t` reads only.

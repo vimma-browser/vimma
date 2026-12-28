@@ -1222,7 +1222,8 @@ addShopTask(async function a_recorded_write_that_pays_is_refused_in_both_modes()
         );
         Assert.equal(AgentGate.waiting.length, 0, `${mode}: nothing asked`);
         await waitUntil(
-          () => shownNoticeText().includes("stopped before paying through shop (example.com)"),
+          () =>
+            shownNoticeText().includes("'s write through shop (example.com) reads as a payment"),
           `${mode}: the user is told`,
         );
         c.close();

@@ -2163,6 +2163,72 @@ describe("a write under a grant in the mode start (agent-one-question decision 7
     expect(ask(create({ title: "Pay the invoice before Friday" }))).toEqual(RUNS);
   });
 
+  // The review of delivery 8: the words of an order or a charge, a value in another case or run
+  // together, a field's or a query's name, and the base's own path.
+  const reading = (
+    id: string,
+    method: string,
+    url: string,
+    body?: unknown,
+    base = "https://api.example.com/v1",
+  ) =>
+    writeReading(
+      { id, path: new URL(url).pathname.slice(new URL(base).pathname.length), method, summary: "" },
+      {
+        service: "s",
+        operation: id,
+        method,
+        url,
+        read: false,
+        contentType: body === undefined ? null : "application/json",
+        body: body === undefined ? null : JSON.stringify(body),
+      },
+      base,
+    );
+  const API = "https://api.example.com/v1";
+
+  test("a write named for an order, a charge or a subscription asks", () => {
+    expect(reading("PostCharges", "POST", `${API}/charges`, { amount: 2000 })).toBe("asks");
+    expect(reading("PostPayouts", "POST", `${API}/payouts`, { amount: 2000 })).toBe("asks");
+    expect(reading("createOrder", "POST", `${API}/orders`, { item: 3 })).toBe("asks");
+    expect(reading("cartCheckout", "POST", `${API}/cart/checkout`, {})).toBe("asks");
+    expect(reading("subscribe", "POST", `${API}/plans/7`, {})).toBe("asks");
+    expect(reading("addTip", "POST", `${API}/rides/7`, { amount: 2 })).toBe("asks");
+    // A value that names one asks too, as does a base whose own path names one.
+    expect(reading("update", "POST", `${API}/things/1`, { kind: "purchase" })).toBe("asks");
+    const payments = "https://api.example.com/payments/v1";
+    expect(reading("addItem", "POST", `${payments}/items`, {}, payments)).toBe("asks");
+    // Others still run.
+    expect(reading("addItem", "POST", `${API}/items`, { name: "pears" })).toBe("runs");
+  });
+
+  test("a value in another case or run together reads as its words", () => {
+    expect(reading("update", "POST", `${API}/items/1`, { action: "dElEtE" })).toBe("asks");
+    expect(reading("update", "POST", `${API}/items/1/cAnCeL`, {})).toBe("asks");
+    expect(reading("update", "POST", `${API}/items/1`, { action: "pAy" })).toBe("pays");
+    expect(reading("update", "POST", `${API}/items/1`, { action: "deleteall" })).toBe("asks");
+    expect(reading("update", "POST", `${API}/items/1`, { action: "paynow" })).toBe("asks");
+    expect(reading("update", "POST", `${API}/items/1`, { action: "pay\u200Border" })).toBe("pays");
+    // A value of several words apart is free text's, read as before.
+    expect(reading("update", "POST", `${API}/items/1`, { color: "border-blue" })).toBe("runs");
+  });
+
+  test("a field's or a query's name is read too", () => {
+    expect(reading("repos/update", "PATCH", `${API}/repos/o/r`, { archived: true })).toBe("asks");
+    expect(
+      reading("repos/update", "PATCH", `${API}/repos/o/r`, { visibility: "public", x: 1 }),
+    ).toBe("asks");
+    expect(reading("repos/update", "PATCH", `${API}/repos/o/r`, { private: false })).toBe("asks");
+    expect(
+      reading("updateSubscription", "POST", `${API}/things/1`, { cancel_at_period_end: true }),
+    ).toBe("asks");
+    expect(reading("update", "POST", `${API}/items/1?delete=true`, {})).toBe("asks");
+    expect(reading("update", "POST", `${API}/items/1`, { meta: { send_email: true } })).toBe(
+      "asks",
+    );
+    expect(reading("update", "POST", `${API}/items/1`, { name: "x", count: 2 })).toBe("runs");
+  });
+
   test("a batch runs under the grant only when every item would, and one payment refuses it", () => {
     const item = (request: ReturnType<typeof buildRequest>) => ({
       op: opOf(request.operation),

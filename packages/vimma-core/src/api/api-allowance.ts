@@ -214,25 +214,83 @@ export function writeReading(
       ? url.pathname.slice(basePath.length)
       : url.pathname;
   const address = tail.split("/").filter(Boolean).map(decoded);
+  const baseParts = basePath.split("/").filter(Boolean).map(decoded);
   const values = shortValues(op, request, url);
-  const paysText = (text: string) => {
-    const words = wordsOf(text);
-    return words.some((w) => PAID.includes(w)) || PAY_PHRASES.some((p) => holds(words, p));
-  };
-  const valueWords = (list: readonly string[]) => (text: string) => {
-    const words = wordsOf(text);
+  const among = (list: readonly string[]) => (text: string) => {
+    const words = readWords(text);
     return list.some((p) => holds(words, p));
   };
-  if (values !== null && values.values.some(valueWords(PAY_PHRASES))) return "pays";
+  const paysText = (text: string) =>
+    readWords(text).some((w) => PAID.includes(w)) || among(PAY_PHRASES)(text);
+  const lasting = (text: string) =>
+    readWords(text).some((w) => IRREGULAR.includes(w)) || among(LASTING_WORDS)(text);
+  if (values !== null && values.values.some(among(PAY_PHRASES))) return "pays";
   if ([...names, ...address].some(paysText)) return "pays";
   if (values === null || values.override) return "asks";
   if (request.method.toUpperCase() === "DELETE" || op.method?.toUpperCase() === "DELETE") {
     return "asks";
   }
   if (readsAsLasting(op, request)) return "asks";
-  if (address.some(lastingText)) return "asks";
-  if (values.values.some(valueWords(LASTING_WORDS))) return "asks";
+  if (address.some(lasting)) return "asks";
+  // Values are read by phrase only: an irregular form (`paid`, `sent`) is too common a state to
+  // cost a question.
+  if (values.values.some(among(LASTING_WORDS))) return "asks";
+  const trade = among(TRADE_WORDS);
+  if ([...names, ...address, ...baseParts, ...values.values].some(trade)) return "asks";
+  if (baseParts.some(paysText)) return "asks";
+  if ([...address, ...values.values].some(runTogether)) return "asks";
+  const field = (name: string) => lasting(name) || paysText(name) || trade(name);
+  if (values.names.some((n) => field(n) || among(SHOWN_WORDS)(n))) return "asks";
   return "runs";
+}
+
+/**
+ * Words of an order, a charge or a subscription (writeReading): recorded-apis behaviour 8's words
+ * of a checkout but `card`, which names a board's card as often, and those of the money an API
+ * moves without a payment phrase (`POST /v1/charges`, `createOrder`). A write that names one
+ * asks, as a doubt keeps the question; a payment phrase refuses it.
+ */
+const TRADE_WORDS = Object.freeze([
+  "order",
+  "checkout",
+  "check out",
+  "purchase",
+  "payment",
+  "billing",
+  "charge",
+  "payout",
+  "subscribe",
+  "subscription",
+  "donate",
+  "donation",
+  "tip",
+  "capture",
+  "refund",
+]);
+/** A field that makes what was private seen by others (`visibility`, `private: false`). */
+const SHOWN_WORDS = Object.freeze(["visibility", "public", "private"]);
+/** The words read run together in one value (runTogether): an action, a payment or an order. */
+const RUN_WORDS = Object.freeze([...LASTING_WORDS, "pay", "buy", "order", "checkout", "purchase"]);
+
+/**
+ * The words of `text` as wordsOf reads them, and those of its lower case besides, so that a value
+ * in mixed case (`dElEtE`, which wordsOf splits at each change of case) reads as its word.
+ */
+function readWords(text: string) {
+  const words = wordsOf(text);
+  const lower = text.toLowerCase();
+  return lower === text ? words : [...words, "", ...wordsOf(lower)];
+}
+
+/**
+ * Whether a value of letters alone, one word however its case runs, holds an action's, a
+ * payment's or an order's word run together with others (`deleteall`, `paynow`): it asks, since
+ * a server may read it as the action and a question costs less than a wrong guess.
+ */
+function runTogether(text: string) {
+  const plain = withoutInvisible(text.normalize("NFKC")).toLowerCase();
+  if (!/^\p{L}+$/u.test(plain)) return false;
+  return RUN_WORDS.some((w) => plain !== w && plain.includes(w));
 }
 
 /**
@@ -289,6 +347,9 @@ export function batchAsk(
     : { always: true };
 }
 
+/** The query parameters of a GraphQL request sent by `GET` (GraphQL over HTTP). */
+const GRAPHQL_PARAMS = Object.freeze(["query", "variables", "operationName", "extensions"]);
+
 /** Payment forms that are not a stem with an ending (IRREGULAR's). */
 const PAID = Object.freeze(["paid", "bought"]);
 
@@ -303,7 +364,7 @@ function shortValues(
   op: Pick<Operation, "recorded">,
   request: Readonly<ApiRequest>,
   url: URL,
-): { values: string[]; override: boolean } | null {
+): { values: string[]; names: string[]; override: boolean } | null {
   let body: unknown = null;
   if (op.recorded?.graphql) {
     body = recordedBody(op, request, url);
@@ -322,6 +383,7 @@ function shortValues(
     if (body === null || typeof body !== "object") return null;
   }
   const values: string[] = [];
+  const names: string[] = [];
   let count = 0;
   let overflow = false;
   const walk = (v: unknown, depth: number) => {
@@ -331,25 +393,36 @@ function shortValues(
       return;
     }
     if (typeof v === "string") {
-      const t = withoutInvisible(v).trim();
-      if (ACTION_VALUE.test(t)) values.push(t);
+      // The value as sent: wordsOf reads an invisible character both ways, as a break and as
+      // nothing, so `pay\u200Border` is read as `pay order` too.
+      const t = v.trim();
+      if (ACTION_VALUE.test(withoutInvisible(t))) values.push(t);
     } else if (Array.isArray(v)) {
       for (const item of v) walk(item, depth + 1);
     } else if (isObj(v)) {
-      for (const inner of Object.values(v)) walk(inner, depth + 1);
+      for (const [name, inner] of Object.entries(v)) {
+        names.push(name);
+        walk(inner, depth + 1);
+      }
     }
   };
   walk(body, 0);
-  // A GraphQL call's query is Vimma's own wrapping of the variables, read above.
-  const query = op.recorded?.graphql ? [] : [...url.searchParams];
-  for (const [, v] of query) {
+  // A GraphQL call's `query`, `variables`, `operationName` and `extensions` are Vimma's own
+  // wrapping of the variables, read above; any other query parameter is read as any query's.
+  const query = [...url.searchParams].filter(
+    ([n]) => !op.recorded?.graphql || !GRAPHQL_PARAMS.includes(n),
+  );
+  for (const [n, v] of query) {
     if (++count > FIELD_NAMES) overflow = true;
-    else values.push(v);
+    else {
+      values.push(v);
+      names.push(n);
+    }
   }
   if (overflow) return null;
   const top = isObj(body) ? Object.keys(body) : [];
   const override = [...query.map(([n]) => n), ...top].some((n) => METHOD_OVERRIDE.test(n));
-  return { values, override };
+  return { values, names, override };
 }
 
 /**

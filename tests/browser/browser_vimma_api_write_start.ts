@@ -245,19 +245,22 @@ addTidyTask(async function a_write_that_pays_is_refused_in_both_modes() {
       Assert.equal(await calls(), 0, `${mode}: nothing sent`);
       Assert.equal(apiRows()[0]?.outcome, "paid-write", `${mode}: the log says so`);
       await waitUntil(
-        () => shownNoticeText().includes("stopped before paying through fixture"),
+        () => shownNoticeText().includes("'s write through fixture"),
         `${mode}: the user is told`,
       );
       Assert.equal(AgentGate.grants().length, 1, `${mode}: the grant is as it was`);
       c.close();
       AgentGate.revoke();
     }
-    // Without a grant too, and no answer is asked for.
+    // Without a grant too, and no answer is asked for. An agent the user has not allowed makes
+    // no notice and no log row (M1), so that it cannot fill the user's screen with them.
     McpHost._askForTests = "start";
     const c = await agentClient();
+    const rows = apiRows().length;
     const r = await callUnasked(c, PAYS);
     Assert.equal(r.error?.code, "failed", "refused without a grant");
     Assert.equal(AgentGate.waiting.length, 0, "unasked");
+    Assert.equal(apiRows().length, rows, "no log row without a grant");
     // A batch with one such item is refused whole, the item named.
     await grant(c);
     const b = await callUnasked(c, {
@@ -270,6 +273,25 @@ addTidyTask(async function a_write_that_pays_is_refused_in_both_modes() {
     Assert.stringContains(b.error?.message ?? "", "calls[1]: fixture's operation");
     Assert.stringContains(b.error?.message ?? "", "the whole batch was not sent");
     Assert.equal(await calls(), 0, "no item sent");
+  });
+});
+
+addTidyTask(async function the_end_of_the_grant_stops_a_batch_it_let_run() {
+  // A batch that ran under the grant, not on the user's answer, sends nothing more once the
+  // user ends the grants (ctrl+b shift+a), as a withdrawal stops it.
+  McpHost._askForTests = "start";
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const id = c.request("agent-api-call", {
+      service: "fixture",
+      calls: ["Rex", "Tom", "Kit"].map((name) => ({ operation: "addPet", body: { name } })),
+    });
+    await waitUntil(async () => (await calls()) >= 1, "the first item was sent");
+    AgentGate.revoke();
+    const r = await c.response(id);
+    Assert.equal(await calls(), 1, "nothing more was sent after the grant ended");
+    Assert.stringContains(JSON.stringify(r), "the grant ended");
   });
 });
 

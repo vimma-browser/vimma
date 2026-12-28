@@ -80,14 +80,16 @@ describe("the refusal of a write that pays (decision 7)", () => {
     expect(NEXT_STEPS).toContain(verb);
   });
 
-  test("the user's notice names the agent and the service, and says the payment is theirs", () => {
+  test("the user's notice names the agent and the service, and says nothing was sent", () => {
+    // It says what was refused and that nothing was sent, and asks nothing of the user: the
+    // payment was the agent's idea, which a page may have given it (the review of delivery 8).
     expect(paidWriteNotice({ who: "claude-code", service: "shop", site: "shop.example" })).toBe(
-      "claude-code stopped before paying through shop (shop.example): Vimma never lets an " +
-        "agent pay · pay on the site yourself",
+      "claude-code's write through shop (shop.example) reads as a payment, so nothing was " +
+        "sent: Vimma never lets an agent pay",
     );
     expect(paidWriteNotice({ who: "codex", service: "billing", site: "" })).toBe(
-      "codex stopped before paying through billing: Vimma never lets an agent pay · pay on the " +
-        "site yourself",
+      "codex's write through billing reads as a payment, so nothing was sent: Vimma never lets " +
+        "an agent pay",
     );
   });
 });
