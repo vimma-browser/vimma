@@ -153,6 +153,11 @@ addTidyTask(async function option_lists_selected_and_active() {
     ["widget", "tree"],
     "a tree is a widget",
   );
+  Assert.equal(
+    lineOf(r, "Builder")?.kind,
+    "click",
+    "a role that names an object's own key, such as constructor, lists as clickable",
+  );
   const options = await fullList(c, tab, { kinds: ["option"] });
   Assert.deepEqual(
     linesOf(options).map((e) => e.text),
@@ -240,6 +245,13 @@ addTidyTask(async function spinbutton_and_sensitive_field_list_no_state() {
     Assert.equal(field?.sensitive, true, `${name} is sensitive: ${list}`);
     for (const key of ["selected", "expanded", "pressed", "checked", "active", "disabled"]) {
       Assert.equal(field?.[key], undefined, `${name} has no ${key}`);
+    }
+  }
+  for (const name of ["Visa", "Mastercard"]) {
+    const hint = lineOf(r, name);
+    Assert.ok(hint, `the card field's suggestion ${name} is listed: ${list}`);
+    for (const key of ["selected", "active"]) {
+      Assert.equal(hint?.[key], undefined, `a card field's suggestion ${name} has no ${key}`);
     }
   }
 });

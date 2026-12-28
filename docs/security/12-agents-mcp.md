@@ -5472,8 +5472,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   anything but a slider; a select's `selected` stays its chosen value), and `vimma-ctl mcp`
   refuses a list whose lines break the same rules as a protocol error, so a page writes no words
   into these fields. A sensitive field (M27) carries no state at all and is refused with one,
-  and an element with the role `spinbutton`, `textbox` or `searchbox`, native fields included,
-  is listed with no value, since such a widget may hold a one-time code or a card number that
+  the suggestions it names (`aria-controls`, `aria-owns`, `aria-activedescendant`) carry none
+  either, since which one is active follows what the user types there, and an element whose
+  role attribute names `spinbutton`, `textbox` or `searchbox` is listed with no value, since such a widget may hold a one-time code or a card number that
   no field type marks. The fields are inside the untrusted-content delimiters, in the list's
   byte cap, and add no action.
   [`option_lists_selected_and_active`](../../tests/browser/browser_vimma_agent_parity2_state.ts),
@@ -5486,4 +5487,5 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   Not covered: a page chooses its roles and ARIA values, so it chooses what state its elements
   show, as a screenshot would show it; a page that marks the user's choice (an account, a plan)
   as selected shows the agent that choice. A checkbox that form autofill counts as a card field
-  is listed without its checked state.
+  is listed without its checked state. A field with no role attribute keeps the value F5 gives
+  it, so a code in a plain text field that nothing marks as sensitive is listed as M105 says.

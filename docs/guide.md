@@ -4410,7 +4410,8 @@ focus and hint mode.
 - **A widget's state in the same list.** An option, a tab, a menu item and a slider are listed
   with a kind of their own (`option`, `tab`, `menuitem`, `slider`), and a list box, menu, tab
   list, tree, radio group or combobox as `widget`, each with its `role`, so `kinds: ["option"]`
-  lists a list box's options alone. Each line carries the state the page states: `selected`,
+  lists a list box's options alone (and
+  `kinds: ["click"]` no longer gives them). Each line carries the state the page states: `selected`,
   `expanded`, `pressed`, `checked` (also `"mixed"`), `active` for the entry its widget is on,
   `disabled`, and a slider's `value`, `min` and `max` as numbers, never its value text. After
   each arrow key, the agent reads which option is selected from one list instead of asking for

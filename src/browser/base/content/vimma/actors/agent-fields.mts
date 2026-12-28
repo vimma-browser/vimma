@@ -140,7 +140,9 @@ const roleOf = (el: Element) =>
   el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 
 function roleKind(el: Element) {
-  return ROLE_KINDS[roleOf(el)] ?? "click";
+  // Own keys only: a role such as "constructor" names no kind.
+  const role = roleOf(el);
+  return Object.hasOwn(ROLE_KINDS, role) ? ROLE_KINDS[role]! : "click";
 }
 
 /** An ARIA boolean state as the page states it: true, false, or undefined when it says neither. */
@@ -164,21 +166,37 @@ function ariaNumber(el: Element, name: string): number | undefined {
 
 /**
  * The entries the elements naming an active descendant in `els`' trees name
- * (agent-browser-parity-2 behaviour 3's `active`), at most ACTIVE_MAX namers a tree.
+ * (agent-browser-parity-2 behaviour 3's `active`), at most ACTIVE_MAX namers a tree; and
+ * `quiet`, the popups and entries a sensitive field names (its suggestions), whose state is not
+ * read: which suggestion is active or selected follows the keys the user types in that field
+ * (behaviour 5).
+ * @param cards  the listed fields form autofill counts as card fields
  */
-function activeEntries(els: Element[]): Set<Element> {
-  const out: Set<Element> = new Set();
+function activeEntries(
+  els: Element[],
+  cards: Set<unknown>,
+): { actives: Set<Element>; quiet: Element[] } {
+  const actives: Set<Element> = new Set();
+  const quiet: Element[] = [];
   const roots: Set<Node> = new Set(els.map((el) => el.getRootNode()));
   for (const root of roots) {
     if (typeof (root as ParentNode).querySelectorAll !== "function") continue;
     let read = 0;
-    for (const namer of (root as ParentNode).querySelectorAll("[aria-activedescendant]")) {
+    const namers = (root as ParentNode).querySelectorAll(
+      "[aria-activedescendant],input[aria-controls],input[aria-owns]",
+    );
+    for (const namer of namers) {
       if (++read > ACTIVE_MAX) break;
       const entry = activeDescendant(namer);
-      if (entry) out.add(entry);
+      if (isHTML(namer, "input") && (cards.has(namer) || plainlySensitive(namer))) {
+        quiet.push(...controlledBy(namer));
+        if (entry) quiet.push(widgetOf(entry) ?? entry);
+      } else if (entry) {
+        actives.add(entry);
+      }
     }
   }
-  return out;
+  return { actives, quiet };
 }
 
 /**
@@ -565,17 +583,21 @@ const textlessWidget = (el: Element) => isKeyWidget(el) && holdsEntryOrField(el)
  * @param boxes  each element's box on screen, null for one off screen: with them, a nameless
  *   element is described by its place and size (describeNameless), and `places` gives each
  *   one's place in its run
+ * @param state  false: without the ARIA state of agent-browser-parity-2 behaviour 3, which a
+ *   step's changes name by kind of their own (pageChanges), so that a state change is not also
+ *   an element that changed
  */
 export function describeAgentElements(
   els: Element[],
   hoverOnly: Set<Element> = new Set(),
   boxes?: readonly ({ x: number; y: number; width: number; height: number } | null)[],
+  { state = true }: { state?: boolean } = {},
 ): { elements: AgentElementInfo[]; forms: AgentForm[]; places: (RunPlace | null)[] } {
   const fields = els.filter((el) => ["input", "select", "textarea"].includes(el.localName));
   const cards = fields.length ? cardFields(fields) : new Set();
   const formIndex: Map<Element, number> = new Map();
   const forms: AgentForm[] = [];
-  const actives = activeEntries(els);
+  const { actives, quiet } = state ? activeEntries(els, cards) : { actives: new Set(), quiet: [] };
   const elements = els.map((el) => {
     // docs/specs/hover.md decision 10: what only hovering does something with.
     const kind = hoverOnly.has(el) ? "hover" : kindOf(el);
@@ -613,7 +635,7 @@ export function describeAgentElements(
     } else if (kind === "checkbox" || kind === "radio") {
       // agent-browser-parity-2 behaviour 3: a tri-state checkbox's "mixed" as well.
       const checked = ariaTri(el, "aria-checked");
-      info.checked = checked === "mixed" ? "mixed" : checked === true;
+      info.checked = state && checked === "mixed" ? "mixed" : checked === true;
     }
     const sensitive =
       (["input", "select", "textarea"].includes(el.localName) &&
@@ -625,7 +647,9 @@ export function describeAgentElements(
       // agent-browser-parity-2 behaviour 5: a sensitive field carries no state.
       delete info.checked;
     } else {
-      Object.assign(info, ariaStateOf(el, kind, actives));
+      if (state && !quiet.some((q) => q.contains(el))) {
+        Object.assign(info, ariaStateOf(el, kind, actives as Set<Element>));
+      }
       if (
         !TYPED_ROLES.has(roleOf(el)) &&
         (isHTML(el, "textarea") || (isHTML(el, "input") && !NO_VALUE.has(el.type)))
@@ -1708,7 +1732,7 @@ function textMark(doc: Document) {
  */
 export function pageMarks(doc: Document, listed: (Element | undefined)[], clicked: number) {
   const live = listed.filter((el) => el?.isConnected) as Element[];
-  const { elements } = describeAgentElements(live);
+  const { elements } = describeAgentElements(live, undefined, undefined, { state: false });
   const described: Map<Element, string> = new Map();
   live.forEach((el, i) => {
     const shown = el.checkVisibility?.() ?? true;
