@@ -32,6 +32,17 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Jump to tab 7 in this workspace                                    | `select_tab_7`    | `ctrl+b 7`, `alt+7`                               |
 | Jump to tab 8 in this workspace                                    | `select_tab_8`    | `ctrl+b 8`, `alt+8`                               |
 | Jump to tab 9 in this workspace; tab 10 and above: {N}gt or :tab N | `select_tab_9`    | `ctrl+b 9`                                        |
+| Next view: a tab alone or a whole split (a count: view N)          | `next_view`       | —                                                 |
+| Previous view: a tab alone or a whole split                        | `previous_view`   | —                                                 |
+| Show view 1 in this workspace                                      | `select_view_1`   | —                                                 |
+| Show view 2 in this workspace                                      | `select_view_2`   | —                                                 |
+| Show view 3 in this workspace                                      | `select_view_3`   | —                                                 |
+| Show view 4 in this workspace                                      | `select_view_4`   | —                                                 |
+| Show view 5 in this workspace                                      | `select_view_5`   | —                                                 |
+| Show view 6 in this workspace                                      | `select_view_6`   | —                                                 |
+| Show view 7 in this workspace                                      | `select_view_7`   | —                                                 |
+| Show view 8 in this workspace                                      | `select_view_8`   | —                                                 |
+| Show view 9 in this workspace                                      | `select_view_9`   | —                                                 |
 | Rename tab                                                         | `rename_tab`      | `ctrl+b shift+t`                                  |
 | Close tab                                                          | `close_tab`       | `ctrl+b shift+x`, `ctrl+f4`, `x`                  |
 | Jump to the last tab in this workspace                             | `select_last_tab` | `alt+9`                                           |

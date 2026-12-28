@@ -203,6 +203,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/update-notices.mjs": typeof import("../src/browser/base/content/vimma/core/update-notices.mjs");
   "chrome://browser/content/vimma/core/updates.mjs": typeof import("../src/browser/base/content/vimma/core/updates.mjs");
   "chrome://browser/content/vimma/core/vendor/smol-toml/smol-toml.mjs": typeof import("../src/browser/base/content/vimma/core/vendor/smol-toml/smol-toml.mjs");
+  "chrome://browser/content/vimma/core/views.mjs": typeof import("../src/browser/base/content/vimma/core/views.mjs");
   "chrome://browser/content/vimma/core/whats-new.mjs": typeof import("../src/browser/base/content/vimma/core/whats-new.mjs");
   "chrome://browser/content/vimma/core/workspacedefs.mjs": typeof import("../src/browser/base/content/vimma/core/workspacedefs.mjs");
   "chrome://browser/content/vimma/core/workspaces.mjs": typeof import("../src/browser/base/content/vimma/core/workspaces.mjs");

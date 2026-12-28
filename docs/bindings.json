@@ -252,6 +252,61 @@
           ]
         },
         {
+          "name": "next_view",
+          "description": "Next view: a tab alone or a whole split (a count: view N)",
+          "keys": []
+        },
+        {
+          "name": "previous_view",
+          "description": "Previous view: a tab alone or a whole split",
+          "keys": []
+        },
+        {
+          "name": "select_view_1",
+          "description": "Show view 1 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_2",
+          "description": "Show view 2 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_3",
+          "description": "Show view 3 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_4",
+          "description": "Show view 4 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_5",
+          "description": "Show view 5 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_6",
+          "description": "Show view 6 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_7",
+          "description": "Show view 7 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_8",
+          "description": "Show view 8 in this workspace",
+          "keys": []
+        },
+        {
+          "name": "select_view_9",
+          "description": "Show view 9 in this workspace",
+          "keys": []
+        },
+        {
           "name": "rename_tab",
           "description": "Rename tab",
           "keys": [

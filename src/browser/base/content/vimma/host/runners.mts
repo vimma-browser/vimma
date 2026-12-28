@@ -59,6 +59,7 @@ import {
   newPane,
   paneRunner,
   resizePane,
+  selectView,
   splitPane,
   splitPickerRows,
   stepSplits,
@@ -419,6 +420,10 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     },
     "tab.previous": (s: WindowState, a: Action) => selectTab(s.win, a),
     "tab.goto": (s: WindowState, a: Action) => selectTab(s.win, a),
+    // docs/specs/next-view.md: a split is one stop.
+    "tab.next_view": (s: WindowState, a: Action) => selectView(s.win, a),
+    "tab.previous_view": (s: WindowState, a: Action) => selectView(s.win, a),
+    "tab.goto_view": (s: WindowState, a: Action) => selectView(s.win, a),
     // Firefox's alt+9: the workspace's last visible tab (docs/specs/firefox-keys.md).
     "tab.goto_last": (s: WindowState, a: Action) => selectTab(s.win, a),
     // tmux's last-window, Vim's alternate buffer (issue #2615).

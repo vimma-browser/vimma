@@ -20,6 +20,17 @@ Tabs
   select_tab_7               ctrl+b 7, alt+7                                      Jump to tab 7 in this workspace
   select_tab_8               ctrl+b 8, alt+8                                      Jump to tab 8 in this workspace
   select_tab_9               ctrl+b 9                                             Jump to tab 9 in this workspace; tab 10 and above: {N}gt or :tab N
+  next_view                  (unbound)                                            Next view: a tab alone or a whole split (a count: view N)
+  previous_view              (unbound)                                            Previous view: a tab alone or a whole split
+  select_view_1              (unbound)                                            Show view 1 in this workspace
+  select_view_2              (unbound)                                            Show view 2 in this workspace
+  select_view_3              (unbound)                                            Show view 3 in this workspace
+  select_view_4              (unbound)                                            Show view 4 in this workspace
+  select_view_5              (unbound)                                            Show view 5 in this workspace
+  select_view_6              (unbound)                                            Show view 6 in this workspace
+  select_view_7              (unbound)                                            Show view 7 in this workspace
+  select_view_8              (unbound)                                            Show view 8 in this workspace
+  select_view_9              (unbound)                                            Show view 9 in this workspace
   rename_tab                 ctrl+b shift+t                                       Rename tab
   close_tab                  ctrl+b shift+x, ctrl+f4, x                           Close tab
   select_last_tab            alt+9                                                Jump to the last tab in this workspace
@@ -385,6 +396,17 @@ Tabs
   select_tab_7               ctrl+b 7, cmd+7                                      Jump to tab 7 in this workspace
   select_tab_8               ctrl+b 8, cmd+8                                      Jump to tab 8 in this workspace
   select_tab_9               ctrl+b 9                                             Jump to tab 9 in this workspace; tab 10 and above: {N}gt or :tab N
+  next_view                  (unbound)                                            Next view: a tab alone or a whole split (a count: view N)
+  previous_view              (unbound)                                            Previous view: a tab alone or a whole split
+  select_view_1              (unbound)                                            Show view 1 in this workspace
+  select_view_2              (unbound)                                            Show view 2 in this workspace
+  select_view_3              (unbound)                                            Show view 3 in this workspace
+  select_view_4              (unbound)                                            Show view 4 in this workspace
+  select_view_5              (unbound)                                            Show view 5 in this workspace
+  select_view_6              (unbound)                                            Show view 6 in this workspace
+  select_view_7              (unbound)                                            Show view 7 in this workspace
+  select_view_8              (unbound)                                            Show view 8 in this workspace
+  select_view_9              (unbound)                                            Show view 9 in this workspace
   rename_tab                 ctrl+b shift+t                                       Rename tab
   close_tab                  ctrl+b shift+x, ctrl+f4, x                           Close tab
   select_last_tab            cmd+9                                                Jump to the last tab in this workspace

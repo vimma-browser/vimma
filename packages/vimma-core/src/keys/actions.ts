@@ -66,6 +66,10 @@ group("Tabs", [
   ["next_tab", "tab.next", "Next tab (with a count: go to tab N)"],
   ["previous_tab", "tab.previous", "Previous tab"],
   ...numbered("select_tab", "tab.goto", (n) => `Jump to tab ${n} in this workspace`),
+  // docs/specs/next-view.md: a split is one stop. No default key yet (decision 11).
+  ["next_view", "tab.next_view", "Next view: a tab alone or a whole split (a count: view N)"],
+  ["previous_view", "tab.previous_view", "Previous view: a tab alone or a whole split"],
+  ...numbered("select_view", "tab.goto_view", (n) => `Show view ${n} in this workspace`),
   ["rename_tab", "tab.rename", "Rename tab"],
   ["close_tab", "tab.close", "Close tab"],
   // docs/specs/firefox-keys.md decision 3: Firefox's tab keys, by name.

@@ -1,10 +1,12 @@
 # Spec: next-view
 
-Status: accepted · Area: core (`packages/vimma-core/src/workspaces/views.ts` new,
-`keys/actions.ts`, `ui/statusbar.ts`, `agent/agent-keys.ts`), host (`host/tab-ops.mts`,
-`host/pane-ops.mts`, `host/runners.mts`) · Upstream patches: none · ADR: none
+Status: accepted (delivery 1 of 3, the view actions without default keys, implemented) · Area:
+core (`packages/vimma-core/src/workspaces/views.ts` new, `keys/actions.ts`, `ui/statusbar.ts`,
+`agent/agent-keys.ts`), host (`host/tab-ops.mts`, `host/pane-ops.mts`, `host/runners.mts`) ·
+Upstream patches: none · ADR: none
 
-Issue: [#2687](https://github.com/vimma-browser/vimma/issues/2687)
+Issue: [#2687](https://github.com/vimma-browser/vimma/issues/2687) (delivery 1 done; deliveries 2
+and 3 open)
 
 ## Summary
 
@@ -195,7 +197,11 @@ make, so nothing in the engine was read for this spec.
 8. **The host reuses the tab selection.** A runner in `host/tab-ops.mts` builds the tab list from
    `selectableTabs` and the window's `Splits`, asks core for the target view, and then selects
    the lone tab or calls `showSplit`. No new way of showing a tab or a split is added, so that a
-   view action cannot leave the window in a state the tab keys and `]s` cannot.
+   view action cannot leave the window in a state the tab keys and `]s` cannot. (Since changed: the
+   runner's function, `selectView`, is in `host/pane-ops.mts` beside `showSplit`, because
+   `pane-ops` already imports `tab-ops` and the reverse import would make each import the other.
+   `PaneView.splitNumbersOf` gives each tab's split, by its panel or, for a tab a restored split
+   names before it loads, its uuid.)
 9. **The tutorial keeps teaching the default keys.** Lesson 6 and the tmux table of decision 26
    in [tutor](tutor.md) describe the keys in force and show the tmux lines only while the keys
    are the defaults. Until delivery 3 changes the defaults, their text stays, and the Window
