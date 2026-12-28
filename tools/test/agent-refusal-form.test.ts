@@ -127,8 +127,27 @@ const API_COMMANDS = `${VIMMA}ctl/agent-api-commands.mts`;
 /** Marks a failure's text the walk cannot read: passed on by name, its form unknown here. */
 const PASSED = "<passed on by name>";
 
-/** A module's program and every const of it, in any function: a name declared twice is not read. */
+/**
+ * Each module's parse, kept: the commands' modules import the same vimma-core modules 160 times
+ * (58 modules, 6 MB to parse where 1.7 MB is new), which under coverage on a loaded runner took
+ * the walk past vitest's 5 s limit (#2701).
+ */
+const PARSES = new Map<string, { program: Node; consts: ReadonlyMap<string, Node> }>();
+
+/**
+ * A module's program and every const of it, in any function: a name declared twice is not read.
+ * The consts are a copy, which a caller may add to.
+ */
 function parsed(file: string): { program: Node; consts: Map<string, Node> } {
+  let kept = PARSES.get(file);
+  if (!kept) {
+    kept = parse(file);
+    PARSES.set(file, kept);
+  }
+  return { program: kept.program, consts: new Map(kept.consts) };
+}
+
+function parse(file: string): { program: Node; consts: Map<string, Node> } {
   const code = transformSync(readFileSync(join(ROOT, file), "utf8"), { mode: "strip-only" }).code;
   const program = espree.parse(code, {
     ecmaVersion: "latest",
