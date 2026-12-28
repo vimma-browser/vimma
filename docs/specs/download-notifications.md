@@ -122,7 +122,8 @@ question, and changes with the answer.
 - An agent workspace download raises its own notices from `ctl/AgentDownloads.sys.mts`
   (`downloadSavedNotice`, `downloadRefusedNotice` in
   `packages/vimma-core/src/agent/agent-downloads.ts`), and
-  [agent-one-question](agent-one-question.md) (behaviour 10 and decision 11) adds each file's outcome to the
+  [agent-one-question](agent-one-question.md) (behaviour 10 and decision 11) adds each file's
+  outcome to the
   result of the agent's step. Vimma never opens such a file
   ([downloads](downloads.md), decision 8).
 
