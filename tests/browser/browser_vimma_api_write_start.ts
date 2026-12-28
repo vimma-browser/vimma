@@ -303,6 +303,7 @@ addTidyTask(async function the_end_of_the_grant_stops_a_batch_it_let_run() {
     const find = d.request("agent-api-find", {});
     await waitUntil(() => AgentGate.waiting.length === 2, "the find waits");
     const fq = AgentGate.waiting.find((q: { tool: string }) => q.tool !== "vimma_api_call");
+    if (!fq) throw new Error("no find question");
     AgentGate.answer(fq.id, { kind: "grant", minutes: null });
     await d.response(find);
     await waitUntil(async () => (await calls()) >= 2, "the batch's first item was sent");
