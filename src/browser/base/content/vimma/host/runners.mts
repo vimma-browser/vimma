@@ -28,6 +28,7 @@ import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { openAddonByName, openAddonCommands, runAddonKey, sayAddon } from "./addon-ops.mjs";
 import { LoginGuard } from "./login-guard.mjs";
 import { fillLogin } from "./login-ops.mjs";
+import { downloadLastKey } from "./download-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import {
@@ -787,6 +788,17 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       // The segment's `done`, `failed` and `blocked` have been seen once the picker opens.
       s.downloads.clearEnd();
       s.downloadPicker.open();
+    },
+    // docs/specs/download-notifications.md decision 9: no default keys; :downloadopen, :downloadshow.
+    "downloads.open_last": (s: WindowState) => {
+      s.notice.hide();
+      const say = (text: string, error?: boolean) => s.notice.show(text, { error: !!error });
+      downloadLastKey(s.win, s.downloads, "o", say).catch(console.error);
+    },
+    "downloads.show_last": (s: WindowState) => {
+      s.notice.hide();
+      const say = (text: string, error?: boolean) => s.notice.show(text, { error: !!error });
+      downloadLastKey(s.win, s.downloads, "s", say).catch(console.error);
     },
     // docs/specs/site-unbind-command.md: the selected tab's site gets keys, or gives them back.
     "site.unbind": (s: WindowState, _a, t: string | undefined) => {

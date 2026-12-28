@@ -768,7 +768,10 @@ describe(":agent (docs/specs/builtin-agent.md Behaviour 14)", () => {
       run("downloads", "browser.downloads"),
     );
     const listed = completeCommandLine(":downloads", { hidden }).candidates;
-    expect(listed.map((c) => [c.value, c.kind])).toEqual([["downloads", "action"]]);
+    // The hidden picker command is not listed; `:downloadshow` and the actions it fuzzily
+    // matches follow the Library action.
+    expect(listed[0] && [listed[0].value, listed[0].kind]).toEqual(["downloads", "action"]);
+    expect(listed.filter((c) => c.value === "downloads")).toHaveLength(1);
     expect(
       completeCommandLine(":downloads")
         .candidates.slice(0, 2)

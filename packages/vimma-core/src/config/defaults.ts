@@ -144,6 +144,8 @@ export type UserConfig = {
    * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
   statusbar?: { tab?: boolean; progress?: ProgressSetting };
+  /** the notice when a download ends (docs/specs/download-notifications.md decision 8) */
+  downloads?: { notice?: boolean };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -711,6 +713,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true, progress: "off" },
+  downloads: { notice: true },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -1253,6 +1256,19 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "progress",
             c.statusbar.progress,
             'page load progress: "off", "line", "percent" or "both" (Firefox\'s estimate)',
+          ),
+        ]),
+      ],
+    },
+    {
+      name: "downloads",
+      lines: [
+        "[downloads]",
+        ...annotate([
+          set(
+            "notice",
+            c.downloads.notice,
+            "false: no notice when a download ends; the status bar still shows it",
           ),
         ]),
       ],

@@ -38,6 +38,9 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { validateMessage } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/index.mjs",
 );
+const { DownloadConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/download-ops.mjs",
+);
 
 const HIDDEN = "vimma-toolbar-hidden";
 const DIR = getRootDirectory(gTestPath).replace(
@@ -224,6 +227,12 @@ function listen() {
 }
 
 add_task(async function test_the_status_bar_shows_progress_then_done_failed_or_blocked() {
+  // The status bar's live region says the end only with the notice off
+  // (docs/specs/download-notifications.md design 2; browser_vimma_download_notices.ts).
+  DownloadConfig.notice = false;
+  registerCleanupFunction(() => {
+    DownloadConfig.notice = true;
+  });
   const first = await held("one.bin");
   await waitUntil(() => shown() === "↓ 50%", "one download at half way");
   const spoken = segment()?.querySelector(".vimma-sb-sr")?.textContent;
@@ -257,6 +266,7 @@ add_task(async function test_the_status_bar_shows_progress_then_done_failed_or_b
   await openPicker();
   await closePicker();
   await waitUntil(() => segment() === null, "the picker has shown it: the segment goes");
+  DownloadConfig.notice = true;
   await clean();
 });
 

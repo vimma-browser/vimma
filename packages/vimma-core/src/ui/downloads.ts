@@ -9,6 +9,7 @@
  * here knows Firefox.
  */
 import { AGENT_GLYPH } from "../agent/agent.ts";
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 
 /**
  * Firefox's legacy states, as `DownloadsCommon.stateOfDownload` returns them
@@ -617,9 +618,15 @@ export function downloadEnds(
   seen: ReadonlyMap<number, number>,
   records: readonly DownloadRecord[],
   { seed = false, since = -Infinity }: { seed?: boolean; since?: number } = {},
-): { texts: string[]; end: DownloadEndState | null; seen: Map<number, number> } {
+): {
+  texts: string[];
+  ends: DownloadEnd[];
+  end: DownloadEndState | null;
+  seen: Map<number, number>;
+} {
   const next = new Map<number, number>();
   const texts: string[] = [];
+  const ends: DownloadEnd[] = [];
   let worst: DownloadEndState | null = null;
   for (const r of records) {
     const state = downloadState(r);
@@ -631,7 +638,121 @@ export function downloadEnds(
     if (before === S.CANCELED) continue;
     if (before === undefined && r.startTime > 0 && r.startTime < since) continue;
     texts.push(`download ${END_WORDS[end]}: ${r.name}`);
+    ends.push({ id: r.id, name: r.name, size: r.size, end, agent: r.agent });
     if (worst === null || END_RANK[end] > END_RANK[worst]) worst = end;
   }
-  return { texts, end: worst, seen: next };
+  return { texts, ends, end: worst, seen: next };
+}
+
+/** One download that ended, as the notice reads it (docs/specs/download-notifications.md). */
+export type DownloadEnd = {
+  id: number;
+  /** the file's leaf name, the page's choice */
+  name: string;
+  /** bytes, 0 when Firefox gave none */
+  size: number;
+  end: DownloadEndState;
+  /** an agent workspace download: its own notice reports it (decision 14) */
+  agent: boolean;
+};
+
+/**
+ * How the notice names the commands, each as `keymap.howToRun` gives it (the user's first key,
+ * else the `:` command), or null when nothing runs it.
+ */
+export type DownloadNoticeKeys = {
+  open: string | null;
+  show: string | null;
+  picker: string | null;
+};
+
+/** Ends this close together share one notice (decision 13). */
+export const NOTICE_JOIN_MS = 1000;
+
+const UNSAFE = new RegExp(`${UNSAFE_TO_SHOW}+`, "g");
+
+/**
+ * A file name as the notice shows it: one line, without control or bidi characters, at most 60
+ * characters, because the page chose it and it must not read as a second line of Vimma's own.
+ */
+function noticeName(name: string) {
+  const text = name.replace(UNSAFE, " ").replace(/ {2,}/g, " ").trim();
+  const chars = [...text];
+  return chars.length > 60 ? `${chars.slice(0, 59).join("")}…` : text;
+}
+
+const withKeys = (text: string, ...keys: (string | null)[]) =>
+  [text, ...keys.filter((k): k is string => !!k)].join(" · ");
+
+/**
+ * The notice for downloads that ended (Behaviour 1 and 4, decisions 8 and 13): one finished file
+ * by name and size with the commands that act on it, a failed or blocked one as an error naming
+ * the picker, several joined. Agent downloads are left out (decision 14); null when none is left.
+ */
+export function downloadEndNotice(
+  ends: readonly DownloadEnd[],
+  keys: DownloadNoticeKeys,
+): { text: string; error: boolean } | null {
+  const own = ends.filter((e) => !e.agent);
+  if (own.length === 0) return null;
+  const failed = own.filter((e) => e.end === "failed").length;
+  const blocked = own.filter((e) => e.end === "blocked").length;
+  const error = failed + blocked > 0;
+  if (own.length === 1) {
+    const [e] = own as [DownloadEnd];
+    const name = noticeName(e.name);
+    if (e.end !== "done")
+      return { text: withKeys(`download ${e.end}: ${name}`, keys.picker), error };
+    const sized = e.size > 0 ? `${name} (${size(e.size)})` : name;
+    return { text: withKeys(`downloaded ${sized}`, keys.open, keys.show), error };
+  }
+  if (!error) return { text: withKeys(`downloaded ${own.length} files`, keys.picker), error };
+  const problems = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean);
+  return {
+    text: withKeys(`${own.length} downloads ended: ${problems.join(", ")}`, keys.picker),
+    error,
+  };
+}
+
+/**
+ * The ends the window's next notice shows, or null when nothing new is to be shown (no end, or
+ * only agent downloads). New ends join the notice still on screen when they come within
+ * NOTICE_JOIN_MS of its last one, and always while it reports a failed or blocked download, so
+ * that a later `downloaded` never hides one (Behaviour 4, decision 13).
+ * @param prev  the ends of the last notice, and when it last changed
+ * @param shown  whether that notice is still on screen
+ */
+export function downloadNoticeBatch(
+  prev: { ends: DownloadEnd[]; at: number } | null,
+  ends: readonly DownloadEnd[],
+  now: number,
+  shown: boolean,
+): { ends: DownloadEnd[]; at: number } | null {
+  const own = ends.filter((e) => !e.agent);
+  if (own.length === 0) return null;
+  const joins =
+    prev !== null &&
+    shown &&
+    (now - prev.at < NOTICE_JOIN_MS || prev.ends.some((e) => e.end !== "done"));
+  if (!joins) return { ends: own, at: now };
+  // A download that ends again (retried after a failure) counts once, as it ended last.
+  const again = new Set(own.map((e) => e.id));
+  return { ends: [...prev.ends.filter((e) => !again.has(e.id)), ...own], at: now };
+}
+
+/**
+ * The download `:downloadopen` and `:downloadshow` act on (Behaviour 2, decision 9): the newest
+ * to finish since `since` (when Vimma started), never an agent's (decision 14), or null.
+ */
+export function downloadLast(
+  records: readonly DownloadRecord[],
+  since: number,
+): DownloadRecord | null {
+  let last: DownloadRecord | null = null;
+  for (const r of records) {
+    if (r.agent || downloadState(r) !== S.FINISHED) continue;
+    if (r.endTime === null || r.endTime < since) continue;
+    if (!last || r.endTime > (last.endTime as number)) last = r;
+  }
+  return last;
 }

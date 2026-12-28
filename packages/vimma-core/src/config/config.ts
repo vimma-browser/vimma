@@ -214,6 +214,8 @@ export type ResolvedConfig = {
    * progress (docs/specs/statusbar-load-progress.md behaviour 1)
    */
   statusbar: { tab: boolean; progress: ProgressSetting };
+  /** `[downloads]`: the notice when a download ends (docs/specs/download-notifications.md) */
+  downloads: { notice: boolean };
   /**
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
@@ -373,6 +375,7 @@ export const TOP_KEYS = [
   "panel",
   "scroll",
   "statusbar",
+  "downloads",
   "tabs",
   "passwords",
   "addons",
@@ -463,6 +466,8 @@ const UI_KEYS = [
 ];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
 const STATUSBAR_KEYS = ["tab", "progress"];
+/** `[downloads]` (docs/specs/download-notifications.md decision 8). */
+const DOWNLOADS_KEYS = ["notice"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
@@ -598,6 +603,7 @@ export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Obje
   panel: PANEL_KEYS,
   scroll: SCROLL_KEYS,
   statusbar: STATUSBAR_KEYS,
+  downloads: DOWNLOADS_KEYS,
   tabs: TABS_KEYS,
   passwords: PASSWORDS_KEYS,
 });
@@ -1134,6 +1140,14 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           fail(path, 'must be "off", "line", "percent" or "both"', closest(v, PROGRESS_SETTINGS));
         }
       } else if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
+      else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+    }
+  }
+
+  if (isTable(raw.downloads)) {
+    for (const [key, v] of Object.entries(raw.downloads)) {
+      const path = ["downloads", key];
+      if (key !== "notice") unknownKey(path, key, DOWNLOADS_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1895,6 +1909,7 @@ export function mergeWithDefaults(
       tab: user.statusbar?.tab ?? true,
       progress: user.statusbar?.progress ?? PROGRESS_DEFAULT,
     },
+    downloads: { notice: user.downloads?.notice ?? true },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,

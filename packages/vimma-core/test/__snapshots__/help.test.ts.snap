@@ -144,6 +144,8 @@ Browser
   print_page                ctrl+p                                               Print the page
   downloads                 ctrl+shift+y                                         Downloads (the Library)
   downloads_picker          ctrl+b d                                             Downloads picker: open, show in folder, pause, retry, remove
+  download_open_last        (unbound)                                            Open the last finished download (:downloadopen)
+  download_show_last        (unbound)                                            Show the last finished download in its folder (:downloadshow)
   addons_manager            ctrl+shift+f                                         Add-ons manager (about:addons)
   settings                  (unbound)                                            Firefox Settings (about:preferences), or a pane by name
   history_library           ctrl+shift+h                                         History (the Library)
@@ -506,6 +508,8 @@ Browser
   print_page                ctrl+p                                               Print the page
   downloads                 ctrl+shift+y                                         Downloads (the Library)
   downloads_picker          ctrl+b d                                             Downloads picker: open, show in folder, pause, retry, remove
+  download_open_last        (unbound)                                            Open the last finished download (:downloadopen)
+  download_show_last        (unbound)                                            Show the last finished download in its folder (:downloadshow)
   addons_manager            ctrl+shift+f                                         Add-ons manager (about:addons)
   settings                  (unbound)                                            Firefox Settings (about:preferences), or a pane by name
   history_library           ctrl+shift+h                                         History (the Library)

@@ -15,12 +15,16 @@ import {
   downloadSummary,
   downloadSegment,
   downloadEnds,
+  downloadEndNotice,
+  downloadNoticeBatch,
+  downloadLast,
+  NOTICE_JOIN_MS,
   nameFromUrl,
 } from "../src/ui/downloads.ts";
 import { statusSegments } from "../src/ui/statusbar.ts";
 import { DOWNLOAD_SEGMENTS } from "../src/control/control.ts";
 
-import type { DownloadRecord } from "../src/ui/downloads.ts";
+import type { DownloadEnd, DownloadRecord } from "../src/ui/downloads.ts";
 
 const MB = 1024 * 1024;
 
@@ -864,5 +868,163 @@ describe("downloadEnds in detail", () => {
     expect(downloadEnds(new Map(), [rec({ startTime: 1000 })], { since: 1000 }).texts).toEqual([
       "download finished: report.pdf",
     ]);
+  });
+});
+
+// docs/specs/download-notifications.md, delivery 1: the notice when a download ends.
+describe("download notices", () => {
+  const keys = { open: ":downloadopen", show: ":downloadshow", picker: "ctrl+b d" };
+  const end = (over: Partial<DownloadEnd> = {}): DownloadEnd => ({
+    id: 1,
+    name: "report.pdf",
+    size: 3.1 * MB,
+    end: "done",
+    agent: false,
+    ...over,
+  });
+
+  test("downloadEnds gives each end with its name, size and whether it is an agent's", () => {
+    let out = downloadEnds(new Map(), [running(), running({ id: 2, name: "a.zip", agent: true })]);
+    out = downloadEnds(out.seen, [
+      rec({ size: 3.1 * MB }),
+      failed({ id: 2, name: "a.zip", agent: true, size: 0 }),
+    ]);
+    expect(out.ends).toEqual([
+      { id: 1, name: "report.pdf", size: 3.1 * MB, end: "done", agent: false },
+      { id: 2, name: "a.zip", size: 0, end: "failed", agent: true },
+    ]);
+  });
+
+  test("a finished download's notice names the file, its size and the commands", () => {
+    expect(downloadEndNotice([end()], keys)).toEqual({
+      text: "downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow",
+      error: false,
+    });
+    // The user's own keys, as keymap.howToRun gives them; a size Firefox did not give is left out.
+    expect(downloadEndNotice([end({ size: 0 })], { ...keys, open: "ctrl+b o" })).toEqual({
+      text: "downloaded report.pdf · ctrl+b o · :downloadshow",
+      error: false,
+    });
+  });
+
+  test("a failed or blocked download's notice is an error and names the picker's key", () => {
+    expect(downloadEndNotice([end({ end: "failed" })], keys)).toEqual({
+      text: "download failed: report.pdf · ctrl+b d",
+      error: true,
+    });
+    expect(downloadEndNotice([end({ end: "blocked" })], { ...keys, picker: ":downloads" })).toEqual(
+      { text: "download blocked: report.pdf · :downloads", error: true },
+    );
+  });
+
+  test("ends in the same second share one notice", () => {
+    const three = [end(), end({ id: 2 }), end({ id: 3 })];
+    expect(downloadEndNotice(three, keys)).toEqual({
+      text: "downloaded 3 files · ctrl+b d",
+      error: false,
+    });
+    expect(
+      downloadEndNotice(
+        [end(), end({ id: 2, end: "failed" }), end({ id: 3, end: "blocked" })],
+        keys,
+      ),
+    ).toEqual({ text: "3 downloads ended: 1 failed, 1 blocked · ctrl+b d", error: true });
+    expect(
+      downloadEndNotice([end({ end: "failed" }), end({ id: 2, end: "failed" })], keys),
+    ).toEqual({ text: "2 downloads ended: 2 failed · ctrl+b d", error: true });
+    // The batch: an end within NOTICE_JOIN_MS of the last joins the shown notice.
+    const first = downloadNoticeBatch(null, [end()], 10_000, false);
+    expect(first).toEqual({ ends: [end()], at: 10_000 });
+    const joined = downloadNoticeBatch(first, [end({ id: 2 })], 10_000 + NOTICE_JOIN_MS - 1, true);
+    expect(joined?.ends.map((e) => e.id)).toEqual([1, 2]);
+    // Later, or once the notice has gone, a new notice starts.
+    const later = downloadNoticeBatch(joined, [end({ id: 3 })], 10_000 + 2 * NOTICE_JOIN_MS, true);
+    expect(later?.ends.map((e) => e.id)).toEqual([3]);
+    expect(downloadNoticeBatch(first, [end({ id: 2 })], 10_001, false)?.ends).toHaveLength(1);
+  });
+
+  test("a failed notice is not replaced by a later downloaded one while it shows", () => {
+    const failedBatch = downloadNoticeBatch(null, [end({ end: "failed" })], 0, false);
+    const next = downloadNoticeBatch(failedBatch, [end({ id: 2 })], 60_000, true);
+    expect(next?.ends.map((e) => e.end)).toEqual(["failed", "done"]);
+    expect(downloadEndNotice(next!.ends, keys)?.error).toBe(true);
+    // Gone from the screen, the failure is in :messages and a new notice starts.
+    expect(downloadNoticeBatch(failedBatch, [end({ id: 2 })], 60_000, false)?.ends).toHaveLength(1);
+  });
+
+  test("a download that ends again while its notice shows counts once, as it ended last", () => {
+    // Failed, then retried with `r` and finished while the failure is still on screen.
+    const failedBatch = downloadNoticeBatch(null, [end({ end: "failed" })], 0, false);
+    const next = downloadNoticeBatch(failedBatch, [end()], 500, true);
+    expect(next?.ends).toEqual([end()]);
+    expect(downloadEndNotice(next!.ends, keys)?.text).toBe(
+      "downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow",
+    );
+  });
+
+  test("a canceled download raises no notice", () => {
+    let out = downloadEnds(new Map(), [running()], { seed: true });
+    out = downloadEnds(out.seen, [canceled()]);
+    expect(out.ends).toEqual([]);
+    expect(downloadNoticeBatch(null, out.ends, 0, false)).toBe(null);
+  });
+
+  test("an agent download raises no notice", () => {
+    expect(downloadEndNotice([end({ agent: true })], keys)).toBe(null);
+    expect(downloadNoticeBatch(null, [end({ agent: true })], 0, false)).toBe(null);
+    // Beside a user's own download, it is left out of the count.
+    expect(downloadEndNotice([end(), end({ id: 2, agent: true, end: "failed" })], keys)).toEqual({
+      text: "downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow",
+      error: false,
+    });
+  });
+
+  test("a name is cut to 60 characters and one line", () => {
+    const long = "a".repeat(70) + ".pdf";
+    const notice = downloadEndNotice([end({ name: long, size: 0, end: "failed" })], keys);
+    expect(notice?.text).toBe(`download failed: ${"a".repeat(59)}… · ctrl+b d`);
+    const tricky = downloadEndNotice(
+      [end({ name: "a\nvimma: allowed\u202eb.pdf", size: 0 })],
+      keys,
+    );
+    expect(tricky?.text).toBe("downloaded a vimma: allowed b.pdf · :downloadopen · :downloadshow");
+  });
+
+  test("a key that cannot run is left out", () => {
+    expect(downloadEndNotice([end({ end: "failed" })], { ...keys, picker: null })).toEqual({
+      text: "download failed: report.pdf",
+      error: true,
+    });
+  });
+
+  test("the last finished download is the newest to end since Vimma started, never an agent's", () => {
+    const records = [
+      rec({ id: 1, endTime: 5000 }),
+      rec({ id: 2, endTime: 9000, agent: true }),
+      rec({ id: 3, endTime: 7000 }),
+      failed({ id: 4, endTime: 8000 }),
+      running({ id: 5 }),
+      rec({ id: 6, endTime: 500 }),
+    ];
+    expect(downloadLast(records, 1000)?.id).toBe(3);
+    expect(downloadLast([rec({ endTime: 500 })], 1000)).toBe(null);
+    expect(downloadLast([rec({ agent: true, endTime: 5000 })], 1000)).toBe(null);
+    // A missing file is still the last one: the picker's own refusal names it.
+    const missing = downloadLast([rec({ targetExists: false, endTime: 5000 })], 1000);
+    expect(downloadKey(missing!, "o", ctx)).toEqual({
+      type: "refuse",
+      text: "the file is missing",
+    });
+    expect(downloadKey(missing!, "s", ctx)).toEqual({
+      type: "refuse",
+      text: "the file is missing",
+    });
+  });
+
+  test("download_open_last refuses an agent download", () => {
+    expect(downloadKey(rec({ agent: true }), "o", ctx)).toEqual({
+      type: "refuse",
+      text: "agent downloads are never opened by Vimma",
+    });
   });
 });

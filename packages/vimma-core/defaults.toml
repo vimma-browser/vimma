@@ -496,6 +496,9 @@ notice_ms = 1500               # notices' base time in ms (500–6000); times sc
 tab = true          # false drops the bar's tab number and title while the tab line shows them
 progress = "off"    # page load progress: "off", "line", "percent" or "both" (Firefox's estimate)
 
+[downloads]
+notice = true    # false: no notice when a download ends; the status bar still shows it
+
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low

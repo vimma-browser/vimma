@@ -806,6 +806,9 @@ support-files = [
   "file_vimma_test.pdf",
 ]
 
+["browser_vimma_download_notices.js"]
+support-files = ["file_vimma_downloads.sjs"]
+
 ["browser_vimma_mcp_downloads.js"]
 support-files = [
   "file_vimma_agent_page.html",
