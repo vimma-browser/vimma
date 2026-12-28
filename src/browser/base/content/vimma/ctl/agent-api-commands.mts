@@ -760,7 +760,7 @@ async function withFetched(
       throw how.busy(
         apiRates.paused(conn, service, Date.now()) ?? {
           message: "error" in got ? got.error : "",
-          retryAfter: 1,
+          retryAfter: PAUSE_ENDED_MS,
         },
       );
     }
@@ -1090,7 +1090,7 @@ async function recordedSend(
               // waited holds it, as busy, its count given back, so that the question's count is
               // the count when the user answers.
               if (covered && AgentGate.payWaiting(conn)) {
-                paceHeld.by = { message: PAY_WAITING, retryAfter: PAY_WAITING_SECONDS };
+                paceHeld.by = { message: PAY_WAITING, retryAfter: PAY_WAITING_MS };
                 return paceHeld.by.message;
               }
               paceHeld.by = apiRates.paused(conn, service, Date.now());
@@ -1131,7 +1131,10 @@ async function recordedSend(
   if (sent.pause) AgentGate.notify(pauseNotice(name, sent.pause));
   if (sent.net === "paused" && "error" in sent) {
     throw busy(
-      apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+      apiRates.paused(conn, service, Date.now()) ?? {
+        message: sent.error,
+        retryAfter: PAUSE_ENDED_MS,
+      },
     );
   }
   if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
@@ -1649,8 +1652,13 @@ const WITHDRAWN_ONE = "the agent withdrew the call; nothing was sent";
 const PAY_WAITING =
   "a payment question waits for the user's answer; this write was not sent, and the standing " +
   "allowance still covers it once the question is answered";
-/** When the agent may send a write PAY_WAITING held again, in seconds. */
-const PAY_WAITING_SECONDS = 5;
+/** When the agent may send a write PAY_WAITING held again, in ms, as every `retryAfter` is. */
+const PAY_WAITING_MS = 5_000;
+/**
+ * The `retryAfter` of a call ApiHost found paused whose pause had ended when the refusal was
+ * made: nothing is left to wait for, and the protocol's least wait is 1 ms.
+ */
+const PAUSE_ENDED_MS = 1;
 /** A covered write whose allowance ended while it waited for its turn (recorded-apis behaviour 39). */
 const ENDED_ALLOWANCE =
   "the standing allowance for this operation ended before it was sent; nothing was sent, and " +
@@ -2351,7 +2359,10 @@ async function sendBatch(
     if (i === 0 && !waited && sent.net === "paused") {
       noneSent();
       throw busy(
-        apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+        apiRates.paused(conn, service, Date.now()) ?? {
+          message: sent.error,
+          retryAfter: PAUSE_ENDED_MS,
+        },
       );
     }
     // Its review: a reply below 400 whose body Vimma refused was carried out.
@@ -2773,7 +2784,10 @@ const COMMANDS = {
     if (NOT_SENT.has(sent.net) && !("sent" in sent && sent.sent)) same?.release();
     if (sent.net === "paused" && "error" in sent) {
       throw busy(
-        apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+        apiRates.paused(conn, service, Date.now()) ?? {
+          message: sent.error,
+          retryAfter: PAUSE_ENDED_MS,
+        },
       );
     }
     // Behaviour 49: a reply of 400 or above lengthens this connection's run of failures on the
