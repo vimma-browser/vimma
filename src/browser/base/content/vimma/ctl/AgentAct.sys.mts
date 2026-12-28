@@ -1457,6 +1457,8 @@ export const AgentAct = {
         held,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
         hoverToo: !!kinds?.includes("hover"),
+        // agent-browser-parity-2 behaviour 12: only a list that asks for them has regions.
+        regionsToo: !!kinds?.includes("region"),
         // agent-browser-parity P14: a query reaches the whole page; each frame matches what it
         // finds off screen, and the list matches everything again below.
         ...(query !== undefined ? { query, ...(kinds ? { kinds } : {}) } : {}),

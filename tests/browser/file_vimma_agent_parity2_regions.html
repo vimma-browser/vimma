@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Regions</title>
+    <!--
+      docs/specs/agent-browser-parity-2.md, delivery 5: regions and their images. A figure with
+      its chart, a table, a board of nameless keys under a container that listens for the mouse,
+      a drawing inside a list box whose options are listed, an image inside a link and a small
+      icon (neither a region), and a password field. With ?tall, a region taller than the
+      viewport comes first.
+    -->
+    <style>
+      body {
+        margin: 0;
+        font: 14px sans-serif;
+      }
+      #tall {
+        display: none;
+        height: 3000px;
+        background: rgb(0, 128, 0);
+      }
+      .tall #tall {
+        display: block;
+      }
+      #top {
+        display: flex;
+        align-items: flex-start;
+      }
+      #sales {
+        margin: 8px;
+        width: 300px;
+      }
+      #board {
+        margin: 8px;
+        display: inline-block;
+        background: rgb(240, 240, 240);
+      }
+      #board rect {
+        fill: rgb(0, 0, 255);
+      }
+      #swatches {
+        margin: 8px;
+        display: inline-block;
+      }
+      td,
+      th {
+        border: 1px solid #888;
+        padding: 2px 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="tall" role="region" aria-label="Long chart"></div>
+    <div id="top">
+      <figure id="sales">
+        <svg width="300" height="160" role="img" aria-label="Bars">
+          <rect x="10" y="60" width="40" height="100" fill="rgb(255, 0, 0)" />
+          <rect x="70" y="20" width="40" height="140" fill="rgb(255, 0, 0)" />
+          <rect x="130" y="90" width="40" height="70" fill="rgb(255, 0, 0)" />
+        </svg>
+        <figcaption>Sales by month</figcaption>
+      </figure>
+      <div id="board"><svg id="keys" width="484" height="244"></svg></div>
+    </div>
+    <div id="swatches" role="listbox" tabindex="0" aria-label="Swatches">
+      <svg width="200" height="60">
+        <rect role="option" aria-label="Red" x="0" y="0" width="60" height="60" fill="red" />
+        <rect role="option" aria-label="Green" x="70" y="0" width="60" height="60" fill="green" />
+        <rect role="option" aria-label="Blue" x="140" y="0" width="60" height="60" fill="blue" />
+      </svg>
+    </div>
+    <div id="bottom" style="display: flex; align-items: flex-start">
+      <table id="hours">
+        <caption>
+          Opening hours
+        </caption>
+        <tr>
+          <th>Day</th>
+          <th>Hours</th>
+        </tr>
+        <tr>
+          <td>Monday</td>
+          <td>9 to 17</td>
+        </tr>
+        <tr>
+          <td>Tuesday</td>
+          <td>9 to 17</td>
+        </tr>
+        <tr>
+          <td>Wednesday</td>
+          <td>9 to 17</td>
+        </tr>
+      </table>
+      <p>
+        <a href="https://example.com/home"
+          ><img
+            alt="Home"
+            width="64"
+            height="64"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='64' height='64' fill='orange'/%3E%3C/svg%3E"
+        /></a>
+        <img
+          id="icon"
+          alt="Small"
+          width="24"
+          height="24"
+          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='24' height='24' fill='gray'/%3E%3C/svg%3E"
+        />
+        <label>Password <input id="pw" type="password" /></label>
+        <button id="go">Go</button>
+      </p>
+    </div>
+    <script>
+      if (location.search.includes("tall")) document.body.classList.add("tall");
+      // A board drawn as SVG, as visual editors draw one: 64 nameless keys, each with a click
+      // listener of its own, under a container that listens for panning and zooming.
+      const NS = "http://www.w3.org/2000/svg";
+      const keys = document.getElementById("keys");
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 16; col++) {
+          const r = document.createElementNS(NS, "rect");
+          r.setAttribute("x", String(4 + col * 30));
+          r.setAttribute("y", String(4 + row * 60));
+          r.setAttribute("width", "26");
+          r.setAttribute("height", "26");
+          r.addEventListener("click", () => r.setAttribute("data-clicked", "1"));
+          keys.append(r);
+        }
+      }
+      const board = document.getElementById("board");
+      for (const type of ["pointerdown", "mousedown", "click", "wheel"]) {
+        board.addEventListener(type, () => {});
+      }
+      keys.addEventListener("click", () => {});
+    </script>
+  </body>
+</html>

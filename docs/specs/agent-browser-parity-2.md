@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity-2
 
-Status: accepted (deliveries 1 to 3 built: widgets listed and staying listed, state fields and kinds, image names and `image`) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+Status: accepted (deliveries 1 to 3 and 5 built: widgets listed and staying listed, state fields and kinds, image names and `image`, regions and their images) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
 `src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,
@@ -131,8 +131,8 @@ Behaviour 18 belongs with these two; it is numbered last because the numbers are
 
 12. `vimma_elements` with `kinds` holding `region` also lists the regions on screen, each with a
     label and the kind `region`: a `figure`, a `table`, an `img`, `svg`, `canvas` or `video`
-    that is not inside a listed element, and an element with the role `figure`, `img`, `table`
-    or `region`, when its box is at least 48 by 48 CSS pixels. A region's `text` is its caption
+    that is not inside a listed element (behaviour 21 narrows this), and an element with the
+    role `figure`, `img`, `table` or `region`, when its box is at least 48 by 48 CSS pixels. A region's `text` is its caption
     (a `figcaption`, a table's `caption`, an `alt` or its accessible label), else its first
     heading or header cell, at most 200 characters; never its body text. A list without `region`
     in `kinds` holds no region, and a `query` finds a region only when `kinds` holds `region`.
@@ -146,6 +146,28 @@ Behaviour 18 belongs with these two; it is numbered last because the numbers are
 15. A region larger than the viewport is drawn as the part of it that is on screen, and the
     result says so in one bracketed line that names `vimma_keys` with the label as the way to
     see the rest (parity behaviour 6).
+
+### Telling nameless elements apart
+
+These three belong with the region images; they are numbered after 18 because the numbers are
+cited.
+
+19. A listed element that shows no name, whose caption is Vimma's description of it (its role or
+    element name, its place among the alike ones and its size), **must** also carry `at`, its
+    box on screen: four whole numbers, x, y, width and height in CSS pixels of the top frame's
+    viewport, as `vimma_inspect` gives a box. No tool takes `at`, or any coordinate, as input.
+20. `vimma_screenshot` **must** take `label` together with `labels: true`: the image of that
+    element's box, as behaviour 13 gives it, with the labels of the listed elements whose
+    centre is inside that box drawn at their top left corners, at least at the size of the
+    user's hints, and no other label. The result says how many it drew. It is refused whenever
+    the crop alone would be, and a list that is stale for drawing labels (the page scrolled
+    since, or the list is over 2 minutes old) refuses it rather than drawing none.
+21. A graphic inside a listed element **must** be a region when that element holds another
+    listed element: a board, a canvas wrapper or a list box drawn as a picture, whose parts are
+    listed. A graphic inside a listed element that holds no other listed element, such as an
+    image inside a link or a button, stays out of the list of regions, and so does a graphic or a
+    table inside a `figure`, a `table` or another graphic that is a region. A table's region box
+    holds its caption.
 
 ### The guide
 
@@ -225,6 +247,14 @@ Behaviour 18 belongs with these two; it is numbered last because the numbers are
   ([builtin-agent](builtin-agent.md)), with no socket to lose an answer on; the 5 s limit for a
   page's process (`answered`, `ctl/agent-waits.mts`) is used by reads only
   (`ctl/agent-page-commands.mts`). Checked at commit `3f122cdc`.
+- **A visual editor's board.** In December 2026 a keycap design tool was read through Vimma's
+  agent tools: its board is one inline `svg` of 68 keys with no text, title or label, each a
+  shape with a click listener of its own, under a container that listens for panning and
+  zooming. Once the keys were listed ([m1-hints](m1-hints.md), "Follow-up: parts of a listening
+  container"), the model still had to tell 68 lines of `rect 3 of 68, 54×54 px` apart, and the
+  whole-viewport screenshot, shrunk to 1,024 pixels wide, drew 68 labels too small to read.
+  Under behaviour 12 as first written, the board's `svg` could not be a region while its
+  container was listed.
 - **Not checked.** Whether the agent tools work while Vimma's window is minimised or wholly
   covered by another window: the measurement ran Vimma under Xvfb with its window shown. No
   claim about Firefox's engine is made here; each delivery that depends on one (how a region
@@ -388,6 +418,49 @@ Behaviour 18 belongs with these two; it is numbered last because the numbers are
     `title` or label is the page's own statement. Rejected: listing the group instead of the
     shape, because the shape is what the hit test finds and what takes the click.
 
+23. **A nameless element's box goes out with its line, never in.** `at` gives each nameless
+    element its box on screen, so that a model can order a board's keys by row and column and
+    tell a wide key from a narrow one without an image, because a caption's place in reading
+    order says nothing of where a row breaks. It is a read: no tool takes a coordinate, and a
+    key is still clicked by its label (agent-browser-parity decision 3). Only nameless elements
+    carry it, because a named element is found by its name, and a box on every line would grow
+    the list by about a fifth. Rejected: a row and column number, because Vimma would have to
+    guess the grid from boxes that a page lays out freely; the box lets the model judge.
+24. **A labelled crop draws the labels inside it, at full size.** `vimma_screenshot` with
+    `label` and `labels` draws the labels of the listed elements whose centre is in the crop's
+    element, because one call then maps every key of a board to its label: a whole-viewport
+    image shrinks the labels with the page to 1,024 pixels, and a crop is drawn at the device's
+    pixels. The centre decides, because an element half inside belongs to its neighbour as much
+    as to the container. The labels are never drawn smaller than the user's hints, because they
+    are what the model must read. The crop keeps every refusal of a screenshot and the list's
+    staleness rule (no scroll since the list, 2 minutes), because the boxes are the list's. A
+    stale list refuses the call rather than returning an image without labels, because the
+    agent asked for the labels and would otherwise read an unlabelled board as having none.
+    Rejected: a new argument for the labels inside, because `labels` already means "draw my
+    list's labels", and inside a crop no other label can be on the image.
+25. **A listed container's graphic is a region; a control's is not.** A graphic inside a listed
+    element is left out of the regions only when that element holds no other listed element,
+    because an image inside a link or a button is that control, whose own label gives its image,
+    while a graphic inside a listed container whose parts are listed (a board, a list box drawn
+    as a picture) is the picture of those parts, which an agent wants as one image. A graphic or
+    a table inside a figure, a table or another graphic region is not listed apart, because the
+    outer region's image shows it and its caption names it; a landmark (`role="region"`) is not
+    such a holder, because a page's section holds figures an agent wants alone. Rejected:
+    listing every graphic, because each image of a shop's product links would then be a region
+    beside its link.
+26. **A region's box is its whole box, its table caption included.** A region's crop starts from
+    the element's bounding box, cut to the screen, rather than its first drawn box, because
+    Gecko draws a table's caption outside the table's own box, and the crop would cut off the
+    words that name the table.
+27. **The core tool profile names regions in its kinds, and nothing more.** `--tools core` keeps
+    `region` among `vimma_elements`' `kinds`, because the core profile changes no argument's
+    checks ([agent-tools-core](agent-tools-core.md) behaviour 5) and a core task with vision gets
+    `vimma_screenshot` to take a region's image. Its ten tools stood at 5,996 of the 6,000
+    characters that profile allows them; the kind's nine characters are paid for by dropping
+    "page" from `vimma_keys`' short text, which says the same thing, so they stand at 6,000. The
+    short text of `vimma_elements` does not mention regions or `at`, which the full texts and
+    the results explain.
+
 ## Security and privacy
 
 No delivery adds an action: nothing here clicks, types, sends or opens anything that the tools
@@ -440,6 +513,13 @@ read under a grant.
   - _Prompt injection._ Text in an image is untrusted web content, as the tool says today; a
     region's caption is page text inside the delimiters.
   - _No action._ Decision 12.
+  - _Boxes and labels inside a crop (behaviours 19 to 21)._ `at` is four whole numbers from the
+    list's own box, a fact about an element the agent may already list and inspect; no tool
+    takes it back. A labelled crop draws only labels of the agent's own current list, inside a
+    box the list gave, under every refusal of the crop. A page that marks its whole body as a
+    container of listed parts gains a region it could already be cropped as through its
+    viewport. Graphics inside a control stay out of the regions, so a region's label is never a
+    second name for a link or a button.
 - **The guide note (behaviour 16).** No surface. It must not promise more than the tests show
   (decision 15), because a reader may rely on it when deciding what to leave an agent to do
   unwatched.
@@ -483,7 +563,13 @@ Written first and seen to fail, by layer.
   `wait_with_elements_returns_the_new_list` and `wait_read_is_asked_as_a_read` (behaviour 11,
   decision 19); `regions_are_listed_only_on_request`, `screenshot_of_a_region_is_cropped`,
   `region_crop_is_refused_beside_a_password`, `tall_region_is_clipped_and_says_so` and
-  `activate_refuses_a_region` (behaviours 12 to 15).
+  `activate_refuses_a_region` (behaviours 12 to 15); `nameless_element_carries_its_box`,
+  `labelled_crop_draws_the_labels_inside` and `table_region_holds_its_caption` (behaviours 19
+  to 21, decisions 23 to 26).
+- vitest and `cargo test`, behaviours 19 to 21: `a nameless element's line carries at, its box
+on screen in whole CSS pixels`, `only the labels of elements whose centre is inside the
+container, moved into the crop`, `a_labelled_or_clipped_crop_says_so` and
+  `region_and_box_lines_are_of_their_shapes`.
 - e2e (`tests/e2e`): one scenario that works the list box fixture through `vimma-ctl mcp` with
   the real gate, from the first list to the selected option, and counts its calls.
 - `tools/vimma-ctl` (`cargo test`), behaviour 17:
@@ -519,7 +605,7 @@ the others can be built in any order after delivery 4.
 | 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                  | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
 | 3   | Image names and `image` (behaviours 6, 7 and 18)                                                                                                            | Image-only links and buttons, and named svg shapes, found by query                           | Small  | Yes: names the checks read   |
 | 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
-| 5   | Regions and their images (behaviours 12 to 15)                                                                                                              | An image of a figure or a table                                                              | Medium | Yes: a new way to an image   |
+| 5   | Regions and their images (behaviours 12 to 15 and 19 to 21)                                                                                                 | An image of a figure or a table; a board's keys told apart                                   | Medium | Yes: a new way to an image   |
 | 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                              | A reader knows the tab need not be shown                                                     | Small  | No                           |
 
 The last delivery to merge sets this spec to `implemented`.

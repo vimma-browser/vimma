@@ -48,6 +48,13 @@ export interface Found {
    * (findOffScreen), its `rect` its first box, not clipped.
    */
   offscreen?: true;
+  /**
+   * An agent's list asked with the kind region: a figure, a table or an image, listed for its
+   * image only (docs/specs/agent-browser-parity-2.md behaviour 12); `clipped` when its box
+   * reaches past the viewport (behaviour 15).
+   */
+  region?: true;
+  clipped?: true;
 }
 export type FoundFrame = { bc: BrowsingContext; el: Element; rect: Rect };
 
@@ -535,6 +542,7 @@ export function collectTargets(
     hover = false,
     hoverToo = false,
     widgets = false,
+    regions = false,
   }: {
     linksOnly: boolean;
     blocks?: boolean;
@@ -542,9 +550,13 @@ export function collectTargets(
     hover?: boolean;
     hoverToo?: boolean;
     widgets?: boolean;
+    regions?: boolean;
   },
 ): { targets: Found[]; frames: FoundFrame[] } {
   if (hover) return collectHover(win);
+  if (regions && !linksOnly && !blocks) {
+    return withRegions(win, collectTargets(win, { linksOnly: false, disabled, hoverToo, widgets }));
+  }
   if (hoverToo) {
     return withHoverOnly(win, collectTargets(win, { linksOnly: false, disabled, widgets }));
   }
@@ -1201,6 +1213,107 @@ function withHoverOnly(
     }));
   const targets = [...clickable.targets, ...extra].slice(0, MAX_TARGETS);
   return { targets, frames: clickable.frames };
+}
+
+/**
+ * What can be a region of an agent's list (docs/specs/agent-browser-parity-2.md behaviour 12): a
+ * figure, a table, a graphic, and an element whose role says it is one of these or a landmark
+ * region.
+ */
+const REGIONS =
+  "figure, table, img, svg, canvas, video, [role~='figure'], [role~='img'], [role~='table'], " +
+  "[role~='region']";
+/**
+ * Regions that hold what is inside them: a graphic or a table inside one of these is shown by
+ * its image and named by its caption, so it is not listed apart. A landmark region (`region`)
+ * is not one, since a page's section holds figures an agent wants alone.
+ */
+const HOLDING =
+  "figure, table, img, svg, canvas, video, [role~='figure'], [role~='img'], [role~='table']";
+/** The least width and height of a region's box, in CSS pixels (behaviour 12). */
+const REGION_MIN = 48;
+/** The most regions one frame lists: as many as a list holds lines. */
+const REGIONS_MAX = 200;
+
+/**
+ * What can be clicked, with the regions on screen after it (docs/specs/agent-browser-parity-2.md
+ * behaviours 12 and 21, decision 25), each marked `region`: a REGIONS element at least
+ * REGION_MIN by REGION_MIN, shown (the occlusion check of a target), not inside another region
+ * that holds what is in it (HOLDING), and not inside a listed element, nor one itself, unless
+ * that element holds another listed element: a graphic inside a link or a button is that
+ * control, whose label already gives its image, while one inside a listed container whose parts
+ * are listed (a board, a list box drawn as a picture) is the picture of those parts. Their kind
+ * for the overlay is `click`; the agent's list says `region` (agent-fields
+ * describeAgentElements). The user's hints never collect them.
+ */
+function withRegions(
+  win: Window,
+  clickable: { targets: Found[]; frames: FoundFrame[] },
+): { targets: Found[]; frames: FoundFrame[] } {
+  const listed = new Set(clickable.targets.map((t) => t.el));
+  /** Listed elements that hold another listed element. */
+  const containers = new Set<Element>();
+  for (const t of clickable.targets) {
+    for (let p = parentOf(t.el); p; p = parentOf(p)) {
+      if (containers.has(p)) break;
+      if (listed.has(p)) containers.add(p);
+    }
+  }
+  const { vw, vh } = viewportSize(win);
+  // The document's own regions, and those in shadow trees that the viewport's hit test found.
+  const candidates = new Set<Element>(win.document.querySelectorAll(REGIONS));
+  for (const el of onScreenElements(win, vw, vh)) if (el.matches(REGIONS)) candidates.add(el);
+  const regions: Found[] = [];
+  const chosen = new Set<Element>();
+  /** Whether a listed element, or a region that holds what is in it, has `el` (or is it). */
+  const held = (el: Element) => {
+    for (let p: Element | null = el; p; p = parentOf(p)) {
+      if (listed.has(p) && !containers.has(p)) return true;
+      if (p !== el && chosen.has(p) && p.matches(HOLDING)) return true;
+    }
+    return false;
+  };
+  // Document order, so that an outer region is chosen before what it holds.
+  const ordered = [...candidates].sort((a, b) =>
+    a === b ? 0 : a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */ ? -1 : 1,
+  );
+  for (const el of ordered) {
+    if (regions.length >= REGIONS_MAX) break;
+    if (NEVER.has(el.localName) || held(el)) continue;
+    let b: Rect = el.getBoundingClientRect();
+    // A table's caption is drawn outside the table's own box (in Gecko's table wrapper), so its
+    // image would cut off the words that name it.
+    const caption = isHTML(el, "table") ? el.caption : null;
+    if (caption) b = union(b, caption.getBoundingClientRect());
+    if (b.width < REGION_MIN || b.height < REGION_MIN) continue;
+    const shown = visibleRect(el, vw, vh);
+    if (!shown || !unoccluded(el, shown)) continue;
+    const rect = clip(b, vw, vh) ?? shown;
+    chosen.add(el);
+    const clipped = b.x < 0 || b.y < 0 || b.x + b.width > vw || b.y + b.height > vh;
+    regions.push({ el, rect, kind: "click", region: true, ...(clipped ? { clipped: true } : {}) });
+  }
+  const targets = [...clickable.targets, ...regions].slice(0, MAX_TARGETS);
+  return { targets, frames: clickable.frames };
+}
+
+/** The smallest box holding both. */
+function union(a: Rect, b: Rect): Rect {
+  if (!(b.width > 0 && b.height > 0)) return { x: a.x, y: a.y, width: a.width, height: a.height };
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  const right = Math.max(a.x + a.width, b.x + b.width);
+  const bottom = Math.max(a.y + a.height, b.y + b.height);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** The part of `r` in a viewport `vw` by `vh`, or null when none of it is. */
+function clip(r: Rect, vw: number, vh: number): Rect | null {
+  const x = Math.max(r.x, 0);
+  const y = Math.max(r.y, 0);
+  const right = Math.min(r.x + r.width, vw);
+  const bottom = Math.min(r.y + r.height, vh);
+  return right - x >= 1 && bottom - y >= 1 ? { x, y, width: right - x, height: bottom - y } : null;
 }
 
 const FRAMES_SET = new Set(["iframe", "frame"]);

@@ -605,7 +605,8 @@ export const VimmaActors = {
    *   with `elements`, an agent's `vimma_elements`
    *   (docs/specs/mcp-forms.md F2): every kind but blocks, disabled controls too, each
    *   described, kept apart from the user's; with `hoverToo` also what only hovering does
-   *   something with (docs/specs/hover.md decision 10); `extensionFrames`: the user's login key
+   *   something with (docs/specs/hover.md decision 10), and with `regionsToo` the regions on
+   *   screen (docs/specs/agent-browser-parity-2.md behaviour 12); `extensionFrames`: the user's login key
    *   on a password manager's list (docs/specs/keyboard-logins.md, behaviour 18, decision 24):
    *   the targets of these extension frames only (by browsing context id), each while it shows
    *   the document that was checked, none of the page's; `offscreen`, with `elements`: filled
@@ -621,6 +622,7 @@ export const VimmaActors = {
       agent = false,
       elements = false,
       hoverToo = false,
+      regionsToo = false,
       extensionFrames,
       filterTexts = false,
       offscreen,
@@ -634,6 +636,7 @@ export const VimmaActors = {
       agent?: boolean;
       elements?: boolean;
       hoverToo?: boolean;
+      regionsToo?: boolean;
       extensionFrames?: ReadonlyMap<number, WindowGlobalParent>;
       filterTexts?: boolean;
       offscreen?: OffscreenCount;
@@ -771,6 +774,7 @@ export const VimmaActors = {
           elements: agent && elements,
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
+          ...(agent && elements && !probe && regionsToo ? { regionsToo: true } : {}),
           ...(agent && elements && probe ? { probe: true } : {}),
           ...(agent && elements && !probe && keep !== undefined ? { keep } : {}),
           ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),

@@ -30,6 +30,9 @@ export const ELEMENT_KINDS = Object.freeze([
   "menuitem",
   "slider",
   "widget",
+  // agent-browser-parity-2 behaviour 12: a figure, a table or an image, listed only when a
+  // list's kinds ask for it, which nothing acts on.
+  "region",
 ]);
 
 /**
@@ -190,6 +193,16 @@ export type AgentElementInfo = {
   image?: string;
   /** The index of its form in the frame's reply. */
   form?: number;
+  /**
+   * It shows no name, so its caption is Vimma's (its role or element name, place and size), and
+   * its line carries its box on screen (agent-browser-parity-2 behaviour 19); never written.
+   */
+  nameless?: true;
+  /**
+   * A region whose box reaches past its frame's viewport, so that its image is only the part on
+   * screen (agent-browser-parity-2 behaviour 15); never written.
+   */
+  clipped?: true;
 };
 /**
  * A form as its frame's child reports it; `fixed` when its `action` attribute names an absolute
@@ -226,6 +239,27 @@ export function parseAgentElement(value: unknown, forms: number): AgentElementIn
     if (!(ELEMENT_KINDS as StringList).includes(v.kind)) return null;
     if (!isText(v.text, caps.text)) return null;
     const out: AgentElementInfo = { kind: v.kind, text: v.text };
+    if (v.nameless !== undefined) {
+      if (v.nameless !== true) return null;
+      out.nameless = true;
+    }
+    // agent-browser-parity-2 behaviour 12 (security.md M137): a region is named by its caption
+    // and nothing else, so that no field of a control's (a state, a value, a form) reaches the
+    // agent of an element that nothing acts on.
+    if (v.kind === "region") {
+      const allowed = ["kind", "text", "caption", "nameless", "clipped"];
+      if (Object.keys(v).some((k) => !allowed.includes(k))) return null;
+      if (v.caption !== undefined) {
+        if (!isText(v.caption, caps.caption)) return null;
+        out.caption = v.caption;
+      }
+      if (v.clipped !== undefined) {
+        if (v.clipped !== true) return null;
+        out.clipped = true;
+      }
+      return out;
+    }
+    if (v.clipped !== undefined) return null;
     // agent-browser-parity-2 decision 17: an entry or a widget names its role from its kind's
     // list, and no other element names one.
     const roles = Object.hasOwn(ELEMENT_ROLES, v.kind) ? ELEMENT_ROLES[v.kind] : undefined;

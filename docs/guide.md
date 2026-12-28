@@ -4398,7 +4398,17 @@ focus and hint mode.
   place among the alike ones on screen in reading order, and its size, such as
   `rect 3 of 68, 54×54 px`. A run of more than 120 alike parts, such as a large grid, is listed
   up to its first 120, and the list says how many it left out; a `query` with a place, such as
-  `rect 121 of 300`, lists one of the rest.
+  `rect 121 of 300`, lists one of the rest. Each such line also carries `at`, the part's box on
+  screen as four numbers (x, y, width and height in CSS pixels), so that the agent can tell a
+  board's rows and its wide keys apart without an image. The agent never clicks by those
+  numbers, only by the label.
+- **Pictures, charts and tables, on request.** With `region` in `kinds`, the list also holds
+  the figures, tables, charts, images, canvases and videos on screen that are at least 48 by 48
+  pixels, each with the kind `region` and its caption as its text (a figure's caption, a
+  table's caption, an image's description, else its first heading), never the table's or
+  figure's body. An image inside a link or a button is that control, not a region; a drawing
+  inside a board or a list box whose parts are listed is one. A region is listed so that the
+  agent can take its image: clicking, typing into, hovering or pressing a key on one is refused.
 - **Widgets that take keys.** A list box, a menu, a tab list, a radio group, a tree or a slider
   that the page moves with the arrow keys is listed as an element of its own, captioned by its
   accessible label (such as `Transuranium elements:`), next to its entries. It stays in the list
@@ -4691,9 +4701,13 @@ and a PNG when that fits. With `labels`, the labels of the agent's last
 `vimma_elements` list of that page are drawn on it in your theme's hint colours, while the page
 has not scrolled since. With `label`, one label of that list, the image shows only that element
 with a 16-pixel margin around it, a smaller image for a closer look at one button, field or
-picture; it is refused, with the reason and `call vimma_elements again`, when the page has
+picture, or a region (a chart, a table or a board) listed with `region` in `kinds`; it is
+refused, with the reason and `call vimma_elements again`, when the page has
 scrolled, zoomed or resized since the list, the list is over 2 minutes old, or the page hid or
-removed the element.
+removed the element. With `label` and `labels` together, the image of that element carries the
+labels of the listed elements inside it, at full size: one image of a visual editor's board
+shows which label is which key. A region taller or wider than the screen is drawn as the part
+on screen, and the agent is told so and how to scroll to the rest.
 
 - **Not while a secret shows.** While a password field or payment card field on screen, in the
   page or any of its frames, has a value, the screenshot is refused, because a card number shows

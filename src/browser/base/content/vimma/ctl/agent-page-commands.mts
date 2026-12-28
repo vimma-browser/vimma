@@ -516,7 +516,15 @@ async function labelCrop(
   // agent-browser-parity P14: a query's match off screen is on no image until it is scrolled in.
   if (found.target.offscreen) return labelRefusal(label, "elsewhere");
   const refused = await AgentAct.shown(found.target, label);
-  return refused ?? { label, rect: found.target.rect, scroll: now };
+  return (
+    refused ?? {
+      label,
+      rect: found.target.rect,
+      scroll: now,
+      // agent-browser-parity-2 behaviour 15: a region larger than its frame's viewport.
+      ...(found.target.info?.clipped ? { clipped: true } : {}),
+    }
+  );
 }
 
 /**
@@ -1729,7 +1737,11 @@ const COMMANDS = {
         width: shot.width,
         height: shot.height,
         site: new URL(what.url).host,
-        ...(crop ? { part: `element ${label}` } : drawn ? { part: "with labels" } : {}),
+        ...(crop
+          ? { part: `element ${label}${drawn ? " with labels" : ""}` }
+          : drawn
+            ? { part: "with labels" }
+            : {}),
       });
       return {
         url: pageUrl(what.url),
@@ -1740,6 +1752,7 @@ const COMMANDS = {
         ...(labels ? { labels: shot.drawn } : {}),
         ...(stale ? { stale: true } : {}),
         ...(crop ? { crop: true } : {}),
+        ...(shot.clipped ? { clipped: true } : {}),
       };
     }
     return {
@@ -1752,6 +1765,7 @@ const COMMANDS = {
       ...(labels ? { labels: shot.drawn } : {}),
       ...(stale ? { stale: true } : {}),
       ...(crop ? { crop: true } : {}),
+      ...(shot.clipped ? { clipped: true } : {}),
     };
   },
 
@@ -2043,7 +2057,7 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, "vimma_activate", base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
     refuseHanded(conn, "vimma_activate", base, asked.tab);
-    const found = AgentDrive.element(conn, browser, label);
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2342,7 +2356,7 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, tool, base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
     refuseHanded(conn, tool, base, asked.tab);
-    const found = AgentDrive.element(conn, browser, label);
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2597,7 +2611,7 @@ const COMMANDS = {
     }
     if (elements) takeListSlot(conn, "vimma_hover", base);
     if (usersTab(browser)) throw refuse("in-use", denied("in-use"));
-    const found = AgentDrive.element(conn, browser, label);
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2761,7 +2775,7 @@ const COMMANDS = {
       field: import("../core/agent-act.mjs").FillTarget;
     }[] = [];
     for (const { label, value } of fields) {
-      const found = AgentDrive.element(conn, browser, label);
+      const found = AgentDrive.element(conn, browser, label, { acts: true });
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
       const doc = AgentSiteNotes.docOf(browser);
@@ -2788,7 +2802,7 @@ const COMMANDS = {
       submit: { method: string; action: string; fields: number };
     } | null = null;
     if (typeof submitArg === "string") {
-      const found = AgentDrive.element(conn, browser, submitArg);
+      const found = AgentDrive.element(conn, browser, submitArg, { acts: true });
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
       try {

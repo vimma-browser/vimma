@@ -243,6 +243,12 @@ the [user guide](guide.md); planned work is on the
   characters and a link's address at 2,048. It knows a sensitive field as `vimma_fill` does
   (below), so it gives every `aria-` attribute of a custom widget that is no form field, such as
   a `div` with `role="textbox"`, even one that holds a value the page typed there.
+- `vimma_elements` with `region` in `kinds` lists a region only when its box is at least 48 by
+  48 CSS pixels and it shows on screen, at most 200 regions a frame, and gives its caption or
+  first heading cut at 200 characters, never its body. A region's image is the part on screen;
+  a taller one is taken a screen at a time, scrolling with `vimma_keys` in between. A nameless
+  element's `at` is its box on screen, cut to the viewport, in whole CSS pixels of the top
+  frame.
 - `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
   at most 6 times a minute for each agent. Each site is a public host name: a plan that names
   `localhost`, a single-label name, a common local suffix, a name under no public domain, a

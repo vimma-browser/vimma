@@ -14,10 +14,11 @@ use std::collections::BTreeMap;
 
 /// vimma-core's `ELEMENT_KINDS`: what an element list says an element is (mcp-forms F5); `hover`
 /// only when a list's kinds ask for it (docs/specs/hover.md decision 10); entries and widgets
-/// with their role (docs/specs/agent-browser-parity-2.md behaviour 4).
-pub(super) const ELEMENT_KINDS: [&str; 13] = [
+/// with their role (docs/specs/agent-browser-parity-2.md behaviour 4); `region` only when a
+/// list's kinds ask for it (behaviour 12).
+pub(super) const ELEMENT_KINDS: [&str; 14] = [
     "link", "button", "field", "checkbox", "radio", "select", "click", "hover", "option", "tab",
-    "menuitem", "slider", "widget",
+    "menuitem", "slider", "widget", "region",
 ];
 
 /// vimma-core's `ELEMENT_ROLES`: the roles an entry's or a widget's line may name, by its kind
@@ -361,7 +362,8 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 
 /// mcp-forms F18, F20: a tab, whether to draw the labels of its last element list, and whether
 /// to take it at full size (issue #584); or a label of that list, whose element alone it shows
-/// (agent-browser-parity behaviour 9), never a selector or an area (P3).
+/// (agent-browser-parity behaviour 9), with labels those of the elements inside it
+/// (agent-browser-parity-2 behaviour 20), never a selector or an area (P3).
 pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(arguments, &["tab", "labels", "full", "label", "save_as"])?;
     let tab = tab_arg(arguments.get("tab"))?;
@@ -371,9 +373,6 @@ pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<Too
         None => None,
         some => Some(label_arg(some)?),
     };
-    if label.is_some() && labels {
-        return Err("vimma_screenshot takes label or labels: true, not both".into());
-    }
     let save_as = match arguments.get("save_as") {
         None => None,
         Some(value) => Some(png_name_arg(value)?),
@@ -2032,7 +2031,8 @@ mod tests {
     }
 
     // agent-browser-parity behaviour 9: vimma_screenshot takes a label of the last element list,
-    // alone or with full; a selector, an area or a label with labels never reaches Vimma.
+    // alone or with full, and (agent-browser-parity-2 behaviour 20) with labels, which draws the
+    // labels of the elements inside it; a selector or an area never reaches Vimma.
     #[test]
     fn screenshot_takes_a_label_of_the_list() {
         let mut p = Protocol::new();
@@ -2045,6 +2045,10 @@ mod tests {
             (
                 r#"{"tab":"12","label":"sd","full":true,"labels":false}"#,
                 r#"{"full":true,"label":"sd","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","label":"sd","labels":true}"#,
+                r#"{"label":"sd","labels":true,"tab":"12"}"#,
             ),
         ] {
             let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_screenshot", arguments))
@@ -2061,8 +2065,8 @@ mod tests {
             ),
             (r#"{"tab":"12","label":"sdfg"}"#, "label must be 1 to 3"),
             (
-                r#"{"tab":"12","label":"sd","labels":true}"#,
-                "vimma_screenshot takes label or labels: true, not both",
+                r#"{"tab":"12","label":"sd","labels":true,"at":[0,0,9,9]}"#,
+                "unknown argument \"at\"",
             ),
             (
                 r#"{"tab":"12","rect":[0,0,9,9]}"#,

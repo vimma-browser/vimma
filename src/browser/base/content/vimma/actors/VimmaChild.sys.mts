@@ -84,6 +84,7 @@ export type ChildMessage =
         elements?: boolean;
         hover?: boolean;
         hoverToo?: boolean;
+        regionsToo?: boolean;
         filterTexts?: boolean;
         keep?: number;
       };
@@ -1430,6 +1431,7 @@ export class VimmaChild extends JSWindowActorChild {
     elements?: boolean;
     hover?: boolean;
     hoverToo?: boolean;
+    regionsToo?: boolean;
     filterTexts?: boolean;
     probe?: boolean;
     query?: unknown;
@@ -1472,6 +1474,8 @@ export class VimmaChild extends JSWindowActorChild {
       // agent-browser-parity-2 behaviour 1: an agent sends keys to a widget; a person's hint
       // clicks, and a click on a list's wrapper does nothing a person wants (decision 1).
       widgets: elements,
+      // agent-browser-parity-2 behaviour 12: an agent's list asked with the kind region only.
+      regions: data.regionsToo === true && elements && data.probe !== true,
     });
     // An agent's wait (agent-browser-parity behaviour 10) looks and keeps nothing.
     const probe = elements && data.probe === true;
@@ -1502,6 +1506,11 @@ export class VimmaChild extends JSWindowActorChild {
           targets.map((t) => t.el),
           new Set(targets.filter((t) => t.hoverOnly).map((t) => t.el)),
           targets.map((t) => (t.offscreen ? null : t.rect)),
+          {
+            regions: new Map(
+              targets.filter((t) => t.region).map((t) => [t.el, { clipped: !!t.clipped }]),
+            ),
+          },
         )
       : null;
     // A long run of alike nameless elements (a large grid) is listed up to NAMELESS_RUN_MAX

@@ -697,7 +697,10 @@ export function describeAgentElements(
   els: Element[],
   hoverOnly: Set<Element> = new Set(),
   boxes?: readonly ({ x: number; y: number; width: number; height: number } | null)[],
-  { state = true }: { state?: boolean } = {},
+  {
+    state = true,
+    regions = new Map(),
+  }: { state?: boolean; regions?: Map<Element, { clipped: boolean }> } = {},
 ): { elements: AgentElementInfo[]; forms: AgentForm[]; places: (RunPlace | null)[] } {
   const fields = els.filter((el) => ["input", "select", "textarea"].includes(el.localName));
   const cards = fields.length ? cardFields(fields) : new Set();
@@ -705,6 +708,13 @@ export function describeAgentElements(
   const forms: AgentForm[] = [];
   const { actives, quiet } = state ? activeEntries(els, cards) : { actives: new Set(), quiet: [] };
   const elements = els.map((el) => {
+    // agent-browser-parity-2 behaviour 12: a region is named by its caption and nothing else.
+    const region = regions.get(el);
+    if (region) {
+      const info: AgentElementInfo = { kind: "region", text: cap(regionTextOf(el), TEXT) };
+      if (region.clipped) info.clipped = true;
+      return info;
+    }
     // docs/specs/hover.md decision 10: what only hovering does something with.
     const kind = hoverOnly.has(el) ? "hover" : kindOf(el);
     const text = textlessWidget(el) ? "" : textOf(el, kind);
@@ -799,6 +809,34 @@ export function describeAgentElements(
   return { elements, forms, places };
 }
 
+/** What names a region when it has no caption: a heading, or a table's header cell. */
+const REGION_HEADS = "h1, h2, h3, h4, h5, h6, [role~='heading'], th, [role~='columnheader']";
+
+/**
+ * A region's text (docs/specs/agent-browser-parity-2.md behaviour 12, decision 14): its
+ * accessible label, else its caption (a figure's figcaption, a table's caption, an image's alt,
+ * an svg's title child), else its first heading or header cell; never its body, which
+ * `vimma_read_page` returns in bounded parts.
+ */
+function regionTextOf(el: Element) {
+  const label = ariaLabelOf(el);
+  if (label) return label;
+  let caption = "";
+  if (isHTML(el, "figure")) {
+    const fc = el.querySelector(":scope > figcaption") ?? el.querySelector("figcaption");
+    caption = fc ? labelTextOf(fc, TEXT) : "";
+  } else if (isHTML(el, "table")) {
+    caption = el.caption ? labelTextOf(el.caption, TEXT) : "";
+  } else if (isHTML(el, "img")) {
+    caption = el.getAttribute("alt") ?? "";
+  } else if (el.localName === "svg" && el.namespaceURI === SVG_NS) {
+    caption = svgTitleOf(el);
+  }
+  if (oneLine(caption)) return oneLine(caption);
+  const head = el.querySelector(REGION_HEADS);
+  return head ? oneLine(labelTextOf(head, TEXT)) : "";
+}
+
 /** How long a nameless element's role or element name may be in its caption. */
 const WHAT = 32;
 
@@ -837,6 +875,8 @@ function describeNameless(
     if (!nameless[i] || !info) return;
     const b = el.getBoundingClientRect();
     info.caption = cap(namelessCaption(whatOf(el), places[i] ?? null, b), TEXT);
+    // agent-browser-parity-2 behaviour 19: its line carries its box on screen as well.
+    info.nameless = true;
   });
   return places;
 }

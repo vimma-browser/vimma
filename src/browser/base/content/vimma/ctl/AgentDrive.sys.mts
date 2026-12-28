@@ -30,7 +30,7 @@ import {
   labelAgentLinks,
   labelsCurrent,
 } from "../core/agent-keys.mjs";
-import { AGENT_ELEMENTS, labelRefusal } from "../core/agent-act.mjs";
+import { AGENT_ELEMENTS, labelRefusal, regionRefusal } from "../core/agent-act.mjs";
 import { isBuiltinConn, wrapUntrusted } from "../core/agent.mjs";
 import { isCaseSensitive } from "../core/find.mjs";
 import { urlRoot, urlUp } from "../core/pageurl.mjs";
@@ -386,6 +386,7 @@ export const AgentDrive = {
     conn: unknown,
     browser: Browser,
     label: string,
+    { acts = false }: { acts?: boolean } = {},
   ): { target: HintTarget } | { refused: string } {
     const session = this.current(conn, browser);
     if (!session) {
@@ -408,6 +409,8 @@ export const AgentDrive = {
     if (target.bc.currentWindowGlobal !== target.wg) {
       return { refused: labelRefusal(label, "new-page") };
     }
+    // agent-browser-parity-2 behaviour 14, decision 12: a region is listed for its image only.
+    if (acts && target.info?.kind === "region") return { refused: regionRefusal(label) };
     return { target };
   },
 

@@ -470,8 +470,11 @@ fn elements_tool() -> Value {
          above and below the screen, if any, which scrolling with vimma_keys reaches. An \
          element with no text, such as a key drawn on a board, has a caption of its role or \
          element name, its place among the alike ones on screen and its size, such as \"rect 3 \
-         of 68, 54×54 px\"; a run of them is listed up to its first 120, and a query of its \
-         place, such as \"rect 121 of 300\", lists one past them. With a \
+         of 68, 54×54 px\", and its box on screen as at, [x, y, width, height] in CSS pixels; a \
+         run of them is listed up to its first 120, and a query of its place, such as \"rect \
+         121 of 300\", lists one past them. With region in kinds, the figures, tables, charts \
+         and images on screen are listed too, each with the kind region and its caption as its \
+         text, for vimma_screenshot with its label; nothing acts on a region. With a \
          query, the whole page is searched: its matches off screen come after those on screen, \
          each marked \"offscreen\": true, at most 50 of them; vimma_activate and vimma_fill \
          scroll such an element into view themselves, and vimma_keys with its label scrolls to \
@@ -719,7 +722,9 @@ fn screenshot_tool() -> Value {
          that page are drawn on it, so you can name what you see to vimma_activate or \
          vimma_fill. With label set to a label of that list, the image shows only that \
          element's box with a small margin around it, a smaller image for a closer look at one \
-         element. With save_as set to a file name ending in .png, Vimma saves the image as a \
+         element, such as a region from vimma_elements with region in kinds; with labels set to \
+         true as well, the labels of the listed elements inside it are drawn on it, at full \
+         size. Only the part of it on screen is drawn. With save_as set to a file name ending in .png, Vimma saves the image as a \
          PNG file in its agent download folder instead of returning it, asking the user first \
          unless they allowed this session; you get one line with the name it used. Use it when the user wants the image as a file, such as for a bug report. Vimma \
          refuses while a password or payment card field on screen has a value: \
@@ -762,7 +767,8 @@ fn screenshot_tool() -> Value {
                             "description",
                             text(
                                 "A label from your last vimma_elements list of this page: the \
-                                 image shows only that element, with a margin. Not with labels.",
+                                 image shows only that element, with a margin; with labels, \
+                                 the labels of the elements inside it.",
                             ),
                         ),
                     ]),

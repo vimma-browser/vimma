@@ -26,6 +26,7 @@ import {
   screenshotCropScale,
   screenshotEncodings,
   screenshotLabels,
+  screenshotLabelsIn,
   screenshotScale,
 } from "../core/agent-act.mjs";
 import { SCREENSHOT_SAVE_MAX_BYTES } from "../core/agent-save.mjs";
@@ -74,12 +75,14 @@ export const SHOT_REFUSALS = Object.freeze({
 /**
  * An image of one element (agent-browser-parity behaviour 9): its label, its box as the agent's
  * list gave it in the top frame's CSS pixels, and the top frame's scroll position then. The box
- * is trusted only while the page has not scrolled since.
+ * is trusted only while the page has not scrolled since. `clipped`: its frame said that its box
+ * reaches past the frame's viewport (agent-browser-parity-2 behaviour 15).
  */
 export type ShotCrop = {
   label: string;
   rect: { x: number; y: number; width: number; height: number };
   scroll: { x: number; y: number };
+  clipped?: boolean;
 };
 
 /**
@@ -87,8 +90,15 @@ export type ShotCrop = {
  * bytes to write to a file (agent-browser-parity P19).
  */
 type Shot =
-  | { mimeType: string; data: string; width: number; height: number; drawn: number }
-  | { png: Uint8Array; width: number; height: number; drawn: number }
+  | {
+      mimeType: string;
+      data: string;
+      width: number;
+      height: number;
+      drawn: number;
+      clipped: boolean;
+    }
+  | { png: Uint8Array; width: number; height: number; drawn: number; clipped: boolean }
   | { refused: string };
 
 /**
@@ -137,6 +147,8 @@ function drawLabels(
   scale: number,
   colours: { bg: string; fg: string },
 ) {
+  // agent-browser-parity-2 behaviour 20 asks for full-size labels on a crop: callers pass a
+  // scale of at least 1 there, so that a wide crop does not shrink them below the hints' size.
   const size = 11 * scale;
   const pad = 3 * scale;
   const height = Math.ceil(size * 1.4);
@@ -363,10 +375,26 @@ export const AgentShot = {
     bitmap.close();
     let drawn = 0;
     if (labels) {
-      const placed = screenshotLabels(labels, scale, { width, height });
-      drawLabels(ctx, placed, scale, hintColours(win));
+      // agent-browser-parity-2 behaviour 20: on a crop, the labels of the elements inside it,
+      // at full size.
+      const placed =
+        crop && area
+          ? screenshotLabelsIn(labels, crop, area, scale, { width, height })
+          : screenshotLabels(labels, scale, { width, height });
+      drawLabels(ctx, placed, crop ? Math.max(scale, 1) : scale, hintColours(win));
       drawn = placed.length;
     }
+    // agent-browser-parity-2 behaviour 15: the element's box reaches past its frame's viewport,
+    // or past the tab's, so the image is only the part on screen.
+    const view = { width: box.width / zoom, height: box.height / zoom };
+    const r = crop?.rect;
+    const clipped =
+      !!crop &&
+      (!!crop.clipped ||
+        !!(
+          r &&
+          (r.x < 0 || r.y < 0 || r.x + r.width > view.width || r.y + r.height > view.height)
+        ));
     if (save) {
       // A file is a PNG whatever its size (P19): it never passes the reply line, so the base64
       // bound and the JPEG fallback do not apply; its own bound keeps one question's write small.
@@ -374,10 +402,10 @@ export const AgentShot = {
       if (blob.size > (this._saveMax ?? SCREENSHOT_SAVE_MAX_BYTES)) {
         return { refused: SHOT_REFUSALS.fileTooLarge };
       }
-      return { png: new Uint8Array(await blob.arrayBuffer()), width, height, drawn };
+      return { png: new Uint8Array(await blob.arrayBuffer()), width, height, drawn, clipped };
     }
     const image = await encode(canvas, this._base64Max ?? AGENT_SCREENSHOT.base64, full);
     if (!image) return { refused: SHOT_REFUSALS.tooLarge };
-    return { ...image, width, height, drawn };
+    return { ...image, width, height, drawn, clipped };
   },
 };
