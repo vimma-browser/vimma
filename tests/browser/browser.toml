@@ -55,6 +55,7 @@ support-files = [
   "file_vimma_hints_clipped.html",
   "file_vimma_hints_delegated.html",
   "file_vimma_hints_table_rows.html",
+  "file_vimma_hints_board.html",
   "file_vimma_consent.html",
 ]
 
@@ -382,6 +383,9 @@ support-files = [
   "head_vimma_control.js",
   "head_vimma_extension_frames.js",
 ]
+
+["browser_vimma_agent_board.js"]
+support-files = ["file_vimma_hints_board.html", "head_vimma_control.js"]
 
 ["browser_vimma_agent_parity_query.js"]
 support-files = [
