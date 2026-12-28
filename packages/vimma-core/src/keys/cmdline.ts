@@ -123,9 +123,9 @@ const cmd = (
  * The Vim-style commands (docs/guide.md, "The command line"; spec m1-cmdline). Any action name is
  * a command too. `endsChain` marks a command that may ask after its runner has returned
  * (command-chains decision 15): `:restart` after the AppImage check; `:bookmark`,
- * `:bookmarkopen`, `:bookmarktab`, `:bookmarkfolder` and `:drop` with a title once the bookmarks
- * have loaded; `:addon`, `:addoncommands` and `:login` once the add-ons have answered; `:api` and `:agent`
- * after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
+ * `:bookmarkopen`, `:bookmarktab`, `:bookmarkfolder`, `:bookmarkfoldertabs` and `:drop` with a
+ * title once the bookmarks have loaded; `:addon`, `:addoncommands` and `:login` once the add-ons
+ * have answered; `:api` and `:agent` after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
  * `:firefox`, whose command may open a Firefox dialog (print, save) a moment later.
  */
 export const COMMANDS: readonly CommandDef[] = Object.freeze([
@@ -248,6 +248,14 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("bookmarkfolder", "optional", "bookmark.open_folder", "Pick from one bookmark folder", {
     endsChain: "always",
   }),
+  // docs/specs/bookmark-folder-open.md behaviour 11: the whole folder, without the view.
+  cmd(
+    "bookmarkfoldertabs",
+    "optional",
+    "bookmark.open_folder_tabs",
+    "Open every bookmark of a folder as tabs",
+    { endsChain: "always" },
+  ),
   // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
   cmd(
     "bookmarkstoolbar",
@@ -978,6 +986,7 @@ const ARGUMENT_KINDS: Readonly<
   wsmove: { names: "workspace", kind: "workspace" },
   // docs/specs/bookmark-folder-open.md behaviour 1: the folders, `@name/…` for other workspaces.
   bookmarkfolder: { names: "bookmarkfolder", kind: "bookmark folder" },
+  bookmarkfoldertabs: { names: "bookmarkfolder", kind: "bookmark folder" },
 });
 
 /**

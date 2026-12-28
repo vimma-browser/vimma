@@ -2867,6 +2867,11 @@
           "keys": []
         },
         {
+          "name": "open_bookmark_folder_tabs",
+          "description": "Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)",
+          "keys": []
+        },
+        {
           "name": "bookmarks_collapse",
           "description": "Bookmarks: close the folder, or go to its parent",
           "keys": [

@@ -9,7 +9,9 @@
  * it; typed text is compared with stored folder names and never becomes an address.
  */
 import { bookmarkOpenItems } from "./bookmark-open.ts";
+import { itemId, pickerKey, pickerSelection } from "./picker.ts";
 import {
+  bookmarkKind,
   formatBookmarkPath,
   isPendingFolder,
   parseBookmarkPath,
@@ -20,6 +22,7 @@ import {
 
 import type { BookmarkItem } from "./bookmark-open.ts";
 import type { Folder } from "./bookmarks.ts";
+import type { PickerEffect, PickerState } from "./picker.ts";
 
 /** The window's trees as the panel reads them: its root, and each workspace's folder. */
 export type FolderTrees = {
@@ -128,4 +131,130 @@ export function bookmarkFolderPaths(trees: FolderTrees): string[] {
       pathsBelow(w.tree).map((names) => `@${formatBookmarkPath([w.name, ...names])}`),
     );
   return [...own, ...others];
+}
+
+/** What a key in the folder view does: the picker's effect, or Enter's open of the marked set. */
+export type FolderViewEffect = PickerEffect | { type: "openSet"; ids: string[] };
+
+/**
+ * One key in the folder view (behaviours 5 and 8). `ctrl+space` marks the selected row, or
+ * unmarks it, and moves down; `ctrl+a` marks every row shown, or unmarks them when all are
+ * marked. Marks are bookmark guids, so a row the query hides stays marked (behaviour 5). Enter
+ * with marks opens the marked bookmarks in the tree's order, the order of the view's rows,
+ * whatever order they were marked in (decision 9); every other key is the picker's.
+ */
+export function folderViewKey(
+  state: PickerState,
+  marks: ReadonlySet<string>,
+  key: string,
+): { state: PickerState; marks: ReadonlySet<string>; effect: FolderViewEffect } {
+  if (key === "ctrl+space") {
+    const m = pickerSelection(state);
+    if (!m) return { state, marks, effect: null };
+    const id = itemId(m.item);
+    const next = new Set(marks);
+    if (!next.delete(id)) next.add(id);
+    return { state: pickerKey(state, "down").state, marks: next, effect: null };
+  }
+  if (key === "ctrl+a") {
+    const shown = state.matches.map((m) => itemId(m.item));
+    const next = new Set(marks);
+    if (shown.every((id) => marks.has(id))) for (const id of shown) next.delete(id);
+    else for (const id of shown) next.add(id);
+    return { state, marks: next, effect: null };
+  }
+  if (key === "enter" && marks.size) {
+    const ids = state.items.map(itemId).filter((id) => marks.has(id));
+    return { state, marks, effect: { type: "openSet", ids } };
+  }
+  return { ...pickerKey(state, key), marks };
+}
+
+/** The view's head while rows are marked (behaviour 5): `3 marked`, or "" for none. */
+export const markedText = (count: number) => (count ? `${count} marked` : "");
+
+/** A bookmark of a set as read again by its guid: `url` null when it is gone. */
+export type SetRow = {
+  readonly id: string;
+  readonly title: string;
+  /** its URL when its row was listed */
+  readonly listed: string;
+  readonly url: string | null;
+};
+export type SetBookmark = { readonly id: string; readonly title: string; readonly url: string };
+/** What a set opens, and what it leaves out (behaviours 13 and 14). */
+export type SetPlan = {
+  readonly open: readonly SetBookmark[];
+  readonly alreadyOpen: number;
+  readonly skipped: number;
+};
+
+const withoutFragment = (url: string) => {
+  const at = url.indexOf("#");
+  return at < 0 ? url : url.slice(0, at);
+};
+
+/**
+ * Which bookmarks of a set open, in the given (tree) order (behaviour 13). A bookmark gone or
+ * changed since it was listed (decision 11), a bookmarklet (decision 10) and an address that
+ * does not open from Vimma are skipped; one whose address a tab of the target already shows,
+ * the fragment aside, is already open (decision 17), and so is a second bookmark of one address
+ * in the same set. `openUrls`: the addresses the target workspace's tabs show.
+ */
+export function planBookmarkSet(rows: readonly SetRow[], openUrls: readonly string[]): SetPlan {
+  const seen = new Set(openUrls.map(withoutFragment));
+  const open: SetBookmark[] = [];
+  let alreadyOpen = 0;
+  let skipped = 0;
+  for (const row of rows) {
+    if (row.url === null || row.url !== row.listed || bookmarkKind(row.url) !== "openable") {
+      skipped++;
+      continue;
+    }
+    const key = withoutFragment(row.url);
+    if (seen.has(key)) {
+      alreadyOpen++;
+      continue;
+    }
+    seen.add(key);
+    open.push(Object.freeze({ id: row.id, title: row.title, url: row.url }));
+  }
+  return Object.freeze({ open: Object.freeze(open), alreadyOpen, skipped });
+}
+
+/**
+ * What the notice says after a set (behaviour 14): `opened 3 in "reading", 2 already open,
+ * 1 skipped`, or `nothing to open: …` when it opened no tab. `name`: the target workspace's.
+ */
+export function bookmarkSetNotice(name: string, plan: SetPlan): string {
+  const rest = [
+    ...(plan.alreadyOpen ? [`${plan.alreadyOpen} already open`] : []),
+    ...(plan.skipped ? [`${plan.skipped} skipped`] : []),
+  ];
+  if (!plan.open.length) return ["nothing to open", rest.join(", ")].filter(Boolean).join(": ");
+  return [`opened ${plan.open.length} in "${name}"`, ...rest].join(", ");
+}
+
+/**
+ * The y/N a set asks before it opens, or null (behaviours 15 and 16). Firefox's own test
+ * (`OpenInTabsUtils.confirmOpenInTabs`): `browser.tabs.warnOnOpen` on and
+ * `browser.tabs.maxOpenBeforeWarn` tabs or more (decision 19). In the agent workspace a set of
+ * two or more always asks, because agents the user allowed can read its pages (decision 12).
+ */
+export function bookmarkSetQuestion({
+  count,
+  name,
+  warnOnOpen,
+  maxOpenBeforeWarn,
+  agent,
+}: {
+  count: number;
+  name: string;
+  warnOnOpen: boolean;
+  maxOpenBeforeWarn: number;
+  agent: boolean;
+}): string | null {
+  const head = `open ${count} tabs in "${name}"?`;
+  if (agent && count >= 2) return `${head} Agents you allow can read them there. y/N`;
+  return warnOnOpen && count >= maxOpenBeforeWarn ? `${head} y/N` : null;
 }

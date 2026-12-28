@@ -905,7 +905,7 @@ support-files = ["file_vimma_bookmarklet_page.html", "head_vimma_control.js"]
 support-files = ["file_vimma_bookmarklet_page.html"]
 
 ["browser_vimma_bookmark_folder.js"]
-support-files = ["file_vimma_bookmarklet_page.html"]
+support-files = ["file_vimma_bookmarklet_page.html", "file_vimma_agent_slow.sjs"]
 
 ["browser_vimma_workspace_restore.js"]
 support-files = ["file_vimma_insert_scroll.html"]
