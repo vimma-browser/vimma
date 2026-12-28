@@ -1,7 +1,7 @@
 # Spec: download-notifications
 
-Status: accepted · Area: `packages/vimma-core/src/ui/downloads.ts`, `ui/statusbar.ts`,
-`config/defaults.ts`, `config/config.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
+Status: accepted (delivery 1 of 3 implemented) · Area: `packages/vimma-core/src/ui/downloads.ts`,
+`ui/statusbar.ts`, `config/defaults.ts`, `config/config.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/host/download-ops.mts`, `host/VimmaHost.sys.mts`,
 `ui/statusbar.mts`; `docs/security/21-downloads-picker.md`; generated `docs/config.md`,
 `docs/bindings.md`, `packages/vimma-core/defaults.toml` · Upstream patches: none · ADR: none.

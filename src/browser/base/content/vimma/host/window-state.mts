@@ -494,6 +494,15 @@ export function newWindowState(
       win,
       () => host._emit(state),
       (text) => state.statusBar?.announce(text),
+      {
+        show: (text, error) => state.notice.show(text, { error }),
+        showing: (text) => state.notice.showing(text),
+        keys: () => ({
+          open: state.keymap.howToRun("download_open_last"),
+          show: state.keymap.howToRun("download_show_last"),
+          picker: state.keymap.howToRun("downloads_picker"),
+        }),
+      },
     ),
     downloadRows: new DownloadRows(win, (rows) => state.downloadPicker.update(rows)),
     downloadPicker: new DownloadPicker(win, {

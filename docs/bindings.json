@@ -1527,6 +1527,16 @@
           ]
         },
         {
+          "name": "download_open_last",
+          "description": "Open the last finished download (:downloadopen)",
+          "keys": []
+        },
+        {
+          "name": "download_show_last",
+          "description": "Show the last finished download in its folder (:downloadshow)",
+          "keys": []
+        },
+        {
           "name": "addons_manager",
           "description": "Add-ons manager (about:addons)",
           "keys": [

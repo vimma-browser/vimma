@@ -315,6 +315,9 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("popups", "none", "popups.picker", "Blocked pop-ups picker"),
   // docs/specs/downloads.md decision 2.
   cmd("downloads", "none", "downloads.picker", "Downloads picker"),
+  // docs/specs/download-notifications.md decision 9.
+  cmd("downloadopen", "none", "downloads.open_last", "Open the last finished download"),
+  cmd("downloadshow", "none", "downloads.show_last", "Show the last finished download's folder"),
   // docs/specs/pdf-mode.md decision 21: zathura's r, d and F5, whose keys stay Vimma's.
   cmd("rotate", "none", "pdf.rotate", "PDF viewer: rotate the pages 90 degrees clockwise"),
   cmd("dual", "none", "pdf.dual_page", "PDF viewer: two pages side by side, or one"),

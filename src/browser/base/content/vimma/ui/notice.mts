@@ -105,6 +105,11 @@ export class Notice {
     return true;
   }
 
+  /** Whether `text` is the notice on screen now. */
+  showing(text: string) {
+    return !!this.el?.matches(":popover-open") && this.el.textContent === text;
+  }
+
   /** A key was pressed: a notice shown `untilKey` goes. Called before the key's own action. */
   keyPressed() {
     if (this.untilKey) this.hide();

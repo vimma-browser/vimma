@@ -7952,6 +7952,33 @@ Your downloads are one key away, without the mouse and without Firefox's downloa
 dropping the toolbar over the page. While a download runs, the [status bar](#status-bar) shows
 `↓ 42%`; when it ends, `↓ done` for a few seconds, or `↓ failed` or `↓ blocked` until you look.
 
+**When a download ends**, a notice at the foot of the window names it, so you can act on it
+without opening the picker:
+
+- `downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow`: `:downloadopen` opens the
+  file as the picker's `o` does, and `:downloadshow` shows it in its folder, as `s` does. Both act
+  on the last download that finished in this window's kind (normal or private) since Vimma
+  started; with none, or with its file gone, the notice says so.
+- `download failed: report.pdf · ctrl+b d` or `download blocked: report.pdf · ctrl+b d`, as an
+  error notice that stays a little longer, naming the key that opens the picker.
+- Several downloads that end together share one notice (`downloaded 3 files · ctrl+b d`), and a
+  failure stays on screen when another download finishes after it.
+
+The notice shows in the window you used last, and `:messages` keeps it. A canceled
+download raises none, and a private window's download shows only in a private window. Downloads
+of the [agent workspace](#agent-workspace) keep their own notice instead, and the two commands
+never open one. A screen reader hears the notice once, in place of the status bar's
+announcement.
+
+`:downloadopen` and `:downloadshow` have no default keys: bind `download_open_last` and
+`download_show_last` in [config.toml](#configtoml), and the notice names your keys instead. To
+turn the notice off, so that only the status bar shows the end:
+
+```toml
+[downloads]
+notice = false
+```
+
 `ctrl+b d` (or `:downloads`) opens the downloads picker over the page: newest first, those in
 progress, paused or blocked under **Active**, the rest under **Recent**, up to 100 in all. Each row
 shows the file's name, its state (`42%`, or `running` while the size is unknown, `paused`, `done`,

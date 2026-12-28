@@ -81,6 +81,7 @@ import { PanelNumbers } from "../ui/side-panel.mjs";
 import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
 import { LoadProgressConfig } from "../ui/load-progress.mjs";
 import { NoticeConfig } from "../ui/notice.mjs";
+import { DownloadConfig } from "../host/download-ops.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { WhatsNew } from "../updates/WhatsNew.sys.mjs";
@@ -350,6 +351,8 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   LoadProgressConfig.set(config.statusbar.progress);
   // Issue #1686: the next notice of any window takes it.
   NoticeConfig.base = config.ui.noticeMs;
+  // docs/specs/download-notifications.md decision 8: the next download's end reads it.
+  DownloadConfig.notice = config.downloads.notice;
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`
   // is, at startup and when the line changes.
   if (config.ui.pdfOutline !== appliedPdfOutline) {

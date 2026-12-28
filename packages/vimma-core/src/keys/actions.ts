@@ -266,6 +266,13 @@ group("Browser", [
     "downloads.picker",
     "Downloads picker: open, show in folder, pause, retry, remove",
   ],
+  // docs/specs/download-notifications.md decision 9: no default keys; :downloadopen, :downloadshow.
+  ["download_open_last", "downloads.open_last", "Open the last finished download (:downloadopen)"],
+  [
+    "download_show_last",
+    "downloads.show_last",
+    "Show the last finished download in its folder (:downloadshow)",
+  ],
   ["addons_manager", "browser.addons", "Add-ons manager (about:addons)"],
   // m1-cmdline (Since changed): `:settings [pane]`; an open Settings tab is reused.
   ["settings", "browser.settings", "Firefox Settings (about:preferences), or a pane by name"],

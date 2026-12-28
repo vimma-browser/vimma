@@ -147,6 +147,14 @@ describe("the whitelist (D9)", () => {
     expect(refusal("ctrl+b d")).toContain("the prefix");
   });
 
+  test("download_open_last and download_show_last are not agent key actions", () => {
+    // docs/specs/download-notifications.md decision 7: Vimma never opens an agent's download.
+    expect(AGENT_KEY_ACTIONS.has("downloads.open_last")).toBe(false);
+    expect(AGENT_KEY_ACTIONS.has("downloads.show_last")).toBe(false);
+    expect(ACTIONS.some((a) => a.id === "downloads.open_last")).toBe(true);
+    expect(ACTIONS.some((a) => a.id === "downloads.show_last")).toBe(true);
+  });
+
   test("counts, sequences and whitespace between keys", () => {
     expect(ids("3j")).toEqual(["3scroll.down"]);
     expect(ids("3j gg  G")).toEqual(["3scroll.down", "scroll.top", "scroll.bottom"]);

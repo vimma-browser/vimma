@@ -33,6 +33,7 @@ describe("configTables", () => {
       "private",
       "ui",
       "statusbar",
+      "downloads",
       "tabs",
       "passwords",
       "addons.keys",

@@ -384,8 +384,12 @@ describe("chrome code", () => {
     const text = readFileSync(join(ROOT, OPS), "utf8");
     expect(
       all.filter((h) => h.startsWith(`${OPS}:`)).map((h) => at(h).slice(OPS.length + 2)),
-    ).toEqual(["await download.showContainingDirectory();", "lazy.DownloadsCommon.openDownload("]);
-    // Each runs in the key handler only: one call each.
+    ).toEqual([
+      "await download.showContainingDirectory();",
+      "lazy.DownloadsCommon.openDownload(d, options).catch(console.error);",
+    ]);
+    // Each runs from one place, which the picker's keys and `:downloadopen` / `:downloadshow`
+    // share behind core downloadKey: one call each.
     expect(text.match(/openDownload\(/g)).toHaveLength(1);
     expect(text.match(/showContainingDirectory\(/g)).toHaveLength(1);
     const reach = sources().filter(
