@@ -6,6 +6,7 @@ import {
 import {
   answerer,
   grantSession,
+  fixedPrompt,
   parseArgs,
   runOne,
   tabIds,
@@ -658,6 +659,13 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--keep-results", "-1"])).toThrow(/--keep-results/);
   });
 
+  // docs/specs/agent-tools-core.md behaviour 11: the profile the model is offered.
+  it("takes the tool profile, full by default", () => {
+    expect(parseArgs([])).toMatchObject({ tools: "full" });
+    expect(parseArgs(["--tools", "core"])).toMatchObject({ tools: "core" });
+    expect(() => parseArgs(["--tools", "small"])).toThrow(/--tools must be core or full/);
+  });
+
   it("takes the two-shop scenario, alone or after the lists named", () => {
     expect(parseArgs([])).toMatchObject({ twoShops: false });
     expect(parseArgs(["--two-shops"])).toMatchObject({ twoShops: true, lists: null });
@@ -670,5 +678,20 @@ describe("parseArgs", () => {
   it("refuses a provider it does not know and a model-less real provider", () => {
     expect(() => parseArgs(["--provider", "magic"])).toThrow(/provider/);
     expect(() => parseArgs(["--provider", "openai"])).toThrow(/--model/);
+  });
+});
+
+// docs/specs/agent-tools-core.md behaviour 11: the fixed prompt a profile sends with every
+// request, in characters and in the bench's tokens (four characters each).
+describe("fixedPrompt", () => {
+  it("counts the tool definitions as JSON and the system text", () => {
+    const tools = [{ name: "t", description: "d", inputSchema: { type: "object" } }];
+    const json = JSON.stringify(tools).length;
+    expect(fixedPrompt(tools, "abcd")).toEqual({
+      toolChars: json,
+      instructionChars: 4,
+      chars: json + 4,
+      tokens: Math.round((json + 4) / 4),
+    });
   });
 });

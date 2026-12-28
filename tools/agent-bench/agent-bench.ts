@@ -13,7 +13,7 @@
  *     [--lists L01,L03] [--runs N] [--max-steps N] [--max-tokens N] [--timeout-minutes N]
  *     [--artifact | --build <path>] [--vimma-ctl <path>] [--out results.json] [--check] [--keep]
  *     [--shots <dir>] [--floor search|product|parallel] [--pace-ms N] [--keep-results N]
- *     [--two-shops]
+ *     [--two-shops] [--tools core|full]
  *
  * --provider scripted (the default) needs no model and no network: a script does each list the
  * shortest way a model could, which CI runs with --check (exit 1 unless every run is complete
@@ -33,6 +33,9 @@
  * across two shops on 127.0.0.1 and localhost and both baskets filled, which --check also fails
  * when anything but a checkout asked or a result said that questions were waiting. Alone it runs
  * only that scenario; with --lists, after the lists. Its scripted floor ignores --floor.
+ * --tools is `[agent] tools` (docs/specs/agent-tools-core.md): core offers the model the tools
+ * most tasks use in short texts with the core instructions, through `vimma-ctl mcp --tools core`,
+ * full (the default) every tool; the results name the profile and the fixed prompt's size.
  * --provider openai talks to an OpenAI-compatible server (default http://127.0.0.1:11434/v1,
  * Ollama); --num-ctx makes an Ollama model with that context length first. --provider anthropic
  * reads its key from the environment variable --key-env names. Every run is one `vimma-ctl mcp`
@@ -48,7 +51,7 @@ import { cpus, release, totalmem } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { keepResultsFor } from "../../packages/vimma-core/src/agent/agent-loop.ts";
-import { agentTools, AGENT_INSTRUCTIONS } from "../../packages/vimma-core/src/agent/agent-tools.ts";
+import { agentInstructions, agentTools } from "../../packages/vimma-core/src/agent/agent-tools.ts";
 import { ControlSessions } from "../e2e/control-client.ts";
 import { findVimmaCtl } from "../e2e/driver.ts";
 import { findBuild, launch, quitBrowser } from "../e2e/launcher.ts";
@@ -59,7 +62,15 @@ import { httpFetch } from "./http-fetch.ts";
 import { loadLists } from "./lists.ts";
 import { McpClient } from "./mcp-client.ts";
 import * as ollama from "./ollama.ts";
-import { answerer, grantSession, parseArgs, runOne, tabIds, waitOutRate } from "./run.ts";
+import {
+  answerer,
+  fixedPrompt,
+  grantSession,
+  parseArgs,
+  runOne,
+  tabIds,
+  waitOutRate,
+} from "./run.ts";
 import { formatSummary, passes } from "./score.ts";
 import { SCRIPTED_PROVIDER, scriptedFetch, shopper } from "./scripted.ts";
 import { OFFLINE_PREFS } from "../sites/sites.ts";
@@ -158,7 +169,14 @@ async function main() {
     if (isOllama) Object.assign(meta, await ollama.describe(endpoint, model));
   }
   meta.keepResults = keepResultsFor(provider, o.keepResults);
-  const tools = agentTools({ vision: provider.vision ?? false });
+  const tools = agentTools({ vision: provider.vision ?? false, profile: o.tools });
+  const system = agentInstructions(o.tools, { apis: false });
+  meta.tools = o.tools;
+  meta.fixedPrompt = fixedPrompt(tools, system);
+  log(
+    `tools ${o.tools}: ${tools.length} tools, fixed prompt ${meta.fixedPrompt.chars} characters ` +
+      `(about ${meta.fixedPrompt.tokens} tokens)`,
+  );
   const limits = {
     // 100 unless --max-steps says otherwise, as every recorded run had (docs/agent-bench.md),
     // so that runs stay comparable now that [agent] has no step limit by default (#2672).
@@ -236,7 +254,7 @@ async function main() {
 
     for (const c of cases) {
       for (let n = 1; n <= o.runs; n++) {
-        const mcp = new McpClient({ bin: ctlBin, profile: session.profile });
+        const mcp = new McpClient({ bin: ctlBin, profile: session.profile, tools: o.tools });
         /** The agent workspace's tabs; a refused or unanswered vimma_tabs throws. */
         const tabs = async () => {
           const r = await mcp.callTool("vimma_tabs", {});
@@ -268,7 +286,7 @@ async function main() {
                 ? scriptedFetch(c.floor(), { paceMs: o.paceMs })
                 : httpFetch,
             key,
-            system: AGENT_INSTRUCTIONS,
+            system,
             tools,
             // The rate wait outside the answerer, which would press keys all through it.
             runTool: waitOutRate(answer.wrap((name, args, opts) => mcp.callTool(name, args, opts))),

@@ -475,6 +475,7 @@ describe("mergeWithDefaults", () => {
         maxCost: 2,
         keepDays: null,
         keepResults: null,
+        tools: null,
         providers: [],
       },
     });

@@ -306,6 +306,17 @@ const ENDPOINTS = {
   anthropic: "https://api.anthropic.com",
 } as Record<string, string>;
 
+/**
+ * The fixed prompt a request carries (docs/specs/agent-tools-core.md behaviour 11): the tool
+ * definitions as JSON and the system text, in characters and in tokens of four characters, as
+ * the scripted provider counts them.
+ */
+export function fixedPrompt(tools: unknown[], system: string) {
+  const toolChars = JSON.stringify(tools).length;
+  const chars = toolChars + system.length;
+  return { toolChars, instructionChars: system.length, chars, tokens: Math.round(chars / 4) };
+}
+
 /** `npm run agent-bench -- …`'s options. */
 export function parseArgs(argv: string[]) {
   const { values } = parseNodeArgs({
@@ -333,6 +344,7 @@ export function parseArgs(argv: string[]) {
       "pace-ms": { type: "string", default: "0" },
       "keep-results": { type: "string" },
       "two-shops": { type: "boolean", default: false },
+      tools: { type: "string", default: "full" },
       help: { type: "boolean", default: false },
     },
   });
@@ -350,6 +362,9 @@ export function parseArgs(argv: string[]) {
   const keepResults = values["keep-results"] === undefined ? null : Number(values["keep-results"]);
   if (keepResults !== null && (!Number.isInteger(keepResults) || keepResults < 0))
     throw new Error("--keep-results must be a whole number, 0 or more");
+  const tools = values.tools as string;
+  if (tools !== "core" && tools !== "full")
+    throw new Error(`--tools must be core or full, not ${tools}`);
   const int = (v: string | undefined, name: string) => {
     if (v === undefined) return undefined;
     const n = Number(v);
@@ -379,6 +394,7 @@ export function parseArgs(argv: string[]) {
     paceMs,
     keepResults,
     twoShops: values["two-shops"] ?? false,
+    tools: tools as "core" | "full",
     help: values.help ?? false,
   };
 }

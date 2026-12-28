@@ -298,10 +298,16 @@ impl Mcp {
 
     /// [`Mcp::start`] with `env` added to its environment.
     fn start_env(profile: &Path, env: &[(&str, &str)]) -> Self {
+        Self::start_with(profile, env, &[])
+    }
+
+    /// [`Mcp::start_env`] with `args` after `mcp`.
+    fn start_with(profile: &Path, env: &[(&str, &str)], args: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_vimma-ctl"))
             .arg("--profile")
             .arg(profile)
             .arg("mcp")
+            .args(args)
             .env_remove("VIMMA_PROFILE")
             .env_remove("VIMMA_AGENT_TICKET")
             .env_remove("VIMMA_AGENT_PORT")
@@ -421,6 +427,82 @@ fn initialize_and_tools_list_need_no_vimma() {
     assert_eq!(r.get("result"), Some(&fixture));
     let (code, _) = mcp.finish();
     assert_eq!(code, Some(0));
+}
+
+// agent-tools-core behaviour 8: `--tools core` lists the core fixture and sends the core
+// instructions; `--tools full` lists what no option lists.
+#[test]
+fn mcp_tools_core_lists_the_core_fixture() {
+    let profile = temp_profile();
+    for (args, fixture, core) in [
+        (
+            &["--tools", "core"][..],
+            include_str!("fixtures/mcp/tools-list-core.json"),
+            true,
+        ),
+        (
+            &["--tools=core"][..],
+            include_str!("fixtures/mcp/tools-list-core.json"),
+            true,
+        ),
+        (
+            &["--tools", "full"][..],
+            include_str!("fixtures/mcp/tools-list.json"),
+            false,
+        ),
+    ] {
+        let mut mcp = Mcp::start_with(&profile, &[], args);
+        mcp.send(INIT);
+        let r = mcp.next();
+        let Some(Value::String(instructions)) =
+            r.get("result").and_then(|res| res.get("instructions"))
+        else {
+            panic!("{r}")
+        };
+        assert_eq!(instructions.chars().count() <= 1500, core, "{args:?}");
+        mcp.send(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+        let r = mcp.next();
+        assert_eq!(r.get("result"), Some(&parse(fixture).unwrap()), "{args:?}");
+        let (code, _) = mcp.finish();
+        assert_eq!(code, Some(0));
+    }
+}
+
+// agent-tools-core Tests: an unknown value is refused at start, and --tools is mcp's alone.
+#[test]
+fn mcp_tools_takes_core_or_full() {
+    for (args, says) in [
+        (
+            &["mcp", "--tools", "small"][..],
+            "--tools takes core or full",
+        ),
+        (&["mcp", "--tools"][..], "--tools needs a value"),
+        (&["--tools", "core", "state"][..], "--tools is for mcp only"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_vimma-ctl"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(says),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
+// agent-tools-core behaviour 5: an argument core does not list still reaches Vimma.
+#[test]
+fn a_core_read_still_takes_format() {
+    let vimma = FakeVimma::answering(READ_RESULT);
+    let mut mcp = Mcp::start_with(&vimma.profile, &[], &["--tools", "core"]);
+    mcp.send(INIT);
+    mcp.next();
+    let r = mcp.call(2, "vimma_read_page", r#"{"tab":"12","format":"text"}"#);
+    assert!(!is_error(&r), "{r}");
+    assert!(content_texts(&r)[1].starts_with("<untrusted-web-content>"));
+    mcp.finish();
 }
 
 // Spec: given the fake server answers, two text items, the header first. The connection is the

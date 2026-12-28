@@ -12,7 +12,9 @@
 
 use crate::client::{self, Client, read_message};
 use crate::json::Value;
-use crate::mcp::{self, Action, Batch, Call, Failure, MAX_INPUT_LINE, Protocol, Stop, tool_result};
+use crate::mcp::{
+    self, Action, Batch, Call, Failure, MAX_INPUT_LINE, Protocol, Stop, ToolProfile, tool_result,
+};
 use crate::protocol::{self, Discovery, ErrorBody, Response, Role};
 use crate::version;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -46,6 +48,8 @@ pub struct Settings {
     pub max_in_flight: usize,
     /// How long a `vimma_batch` may run: no step starts after it (agent-browser-parity P10).
     pub batch_time: Duration,
+    /// The tool list and instructions served (`--tools`, docs/specs/agent-tools-core.md).
+    pub tools: ToolProfile,
 }
 
 /// How long a call of an agent CLI's task may wait: without a limit of its own in practice,
@@ -76,6 +80,7 @@ impl Default for Settings {
             max_pending: 16,
             max_in_flight: 4,
             batch_time: mcp::BATCH_TIME,
+            tools: ToolProfile::Full,
         }
     }
 }
@@ -141,7 +146,7 @@ pub fn serve(
     let (tx, rx) = mpsc::channel();
     let input_tx = tx.clone();
     std::thread::spawn(move || read_input(input, &input_tx));
-    let mut protocol = Protocol::new();
+    let mut protocol = Protocol::with_tools(settings.tools);
     // The discovery file names Vimma's version, so the instructions can say at once that this
     // client is older (docs/specs/ship-vimma-ctl.md, behaviour 5). Not running yet: no note.
     if let Ok(discovery) = find() {

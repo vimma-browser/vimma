@@ -1453,6 +1453,10 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           "delete conversations unused this long (1–3650 days); unset, kept",
         ),
         example("keep_results = 6", "tool results kept whole (0: all); unset, 20 local, 6 hosted"),
+        example(
+          'tools = "core"',
+          '"core": the tools most tasks use, in short texts; unset, "full"',
+        ),
         example("[[agent.providers]]", "a model behind an API, one table each; never its key"),
         example('name = "local"', "what default and the model picker call it (1–32 characters)"),
         example(
@@ -1464,6 +1468,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         example("vision = false", "true: the model reads images, so the agent gets screenshots"),
         example("price_in = 3", "the price per million input tokens, for max_cost; with price_out"),
         example("price_out = 15", "the price per million output tokens"),
+        example('tools = "full"', "this model's tool texts, which win over [agent] tools"),
         example("[[agent.providers]]", "an agent CLI (named by cli below) on its own login"),
         example('name = "claude"', "the provider's name"),
         example('kind = "cli"', "an agent CLI: no endpoint, the CLI decides where requests go"),

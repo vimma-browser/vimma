@@ -12,8 +12,10 @@ use super::args::{
 };
 use super::batch::Batch;
 use super::instructions::INSTRUCTIONS;
+use super::instructions_core::CORE_INSTRUCTIONS;
 use super::render::{finish, refused_own_args, tool_error};
 use super::tool_list::tools;
+use super::tool_list_core::{ToolProfile, core_tools, in_core, not_in_core};
 use super::types::{Action, Call, ClientLabel, Era, ToolCall};
 use super::{
     INVALID_PARAMS, INVALID_REQUEST, LEGACY, MAX_INPUT_LINE, MAX_LABEL, META_CAPABILITIES,
@@ -31,12 +33,24 @@ pub struct Protocol {
     client: Option<ClientLabel>,
     /// Said after [`INSTRUCTIONS`]: that this vimma-ctl is older than Vimma.
     note: Option<String>,
+    /// The tool list and instructions sent (`--tools`).
+    tools: ToolProfile,
 }
 
 impl Protocol {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A server that lists `tools`' list and sends its instructions (agent-tools-core
+    /// behaviour 8): fixed for the server's life (decision 10).
+    #[must_use]
+    pub fn with_tools(tools: ToolProfile) -> Self {
+        Self {
+            tools,
+            ..Self::default()
+        }
     }
 
     /// The client's label: from `initialize`, or the latest modern request that carried one.
@@ -53,9 +67,21 @@ impl Protocol {
     /// The server instructions: [`INSTRUCTIONS`], and the note if there is one.
     #[must_use]
     pub fn instructions(&self) -> String {
+        let instructions = match self.tools {
+            ToolProfile::Full => INSTRUCTIONS,
+            ToolProfile::Core => CORE_INSTRUCTIONS,
+        };
         match &self.note {
-            Some(note) => format!("{INSTRUCTIONS} {note}"),
-            None => INSTRUCTIONS.to_string(),
+            Some(note) => format!("{instructions} {note}"),
+            None => instructions.to_string(),
+        }
+    }
+
+    /// The `tools/list` result's `tools` for this server's profile.
+    fn tool_list(&self) -> Value {
+        match self.tools {
+            ToolProfile::Full => tools(),
+            ToolProfile::Core => core_tools(),
         }
     }
 
@@ -111,7 +137,7 @@ impl Protocol {
         }
         match params.get("_meta").and_then(|meta| meta.get(META_VERSION)) {
             Some(version) => self.modern(&id, method, params, version),
-            None => Self::legacy(&id, method, params),
+            None => self.legacy(&id, method, params),
         }
     }
 
@@ -141,11 +167,11 @@ impl Protocol {
         )
     }
 
-    fn legacy(id: &Value, method: &str, params: &BTreeMap<String, Value>) -> Action {
+    fn legacy(&self, id: &Value, method: &str, params: &BTreeMap<String, Value>) -> Action {
         Action::Reply(match method {
             "ping" => respond(id, object([])),
-            "tools/list" => respond(id, object([("tools", tools())])),
-            "tools/call" => return tools_call(id, Era::Legacy, params),
+            "tools/list" => respond(id, object([("tools", self.tool_list())])),
+            "tools/call" => return tools_call(id, Era::Legacy, params, self.tools),
             "server/discover" => error(
                 id,
                 INVALID_PARAMS,
@@ -206,11 +232,11 @@ impl Protocol {
                 ("cacheScope", text("public")),
             ]),
             "tools/list" => object([
-                ("tools", tools()),
+                ("tools", self.tool_list()),
                 ("ttlMs", Value::Number(TTL_MS)),
                 ("cacheScope", text("public")),
             ]),
-            "tools/call" => return tools_call(id, Era::Modern, params),
+            "tools/call" => return tools_call(id, Era::Modern, params, self.tools),
             _ => return Action::Reply(method_not_found(id, method)),
         };
         Action::Reply(respond(id, modern_result(result)))
@@ -368,7 +394,12 @@ pub fn too_long() -> Value {
 
 /// `tools/call`: an unknown tool or malformed params are protocol errors; bad arguments are a
 /// tool error the model can correct (2026-07-28, server/tools, "Error Handling").
-fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action {
+fn tools_call(
+    id: &Value,
+    era: Era,
+    params: &BTreeMap<String, Value>,
+    profile: ToolProfile,
+) -> Action {
     let Some(Value::String(name)) = params.get("name") else {
         return Action::Reply(error(id, INVALID_PARAMS, "name must be a string", None));
     };
@@ -384,6 +415,13 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
             ));
         }
     };
+    // agent-tools-core behaviour 7: a known tool that core does not list, alone or as a step,
+    // is refused before its arguments are read; an unknown one stays a protocol error.
+    if profile == ToolProfile::Core {
+        if let Some(outside) = outside_core(name, arguments) {
+            return Action::Reply(respond(id, finish(era, tool_error(&not_in_core(&outside)))));
+        }
+    }
     if name == "vimma_batch" {
         return match Batch::check(id, era, arguments) {
             Ok(batch) => Action::Batch(batch),
@@ -416,6 +454,24 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
             finish(era, tool_error(&refused_own_args(&why, Some(name)))),
         )),
     }
+}
+
+/// The first tool of a call that exists and is not in `core`: the call's own, or a batch step's.
+fn outside_core(name: &str, arguments: &BTreeMap<String, Value>) -> Option<String> {
+    let known = |t: &str| t != "vimma_batch" && check_tool(t, &EMPTY).is_some();
+    if known(name) && !in_core(name) {
+        return Some(name.to_string());
+    }
+    if name != "vimma_batch" {
+        return None;
+    }
+    let Some(Value::Array(steps)) = arguments.get("steps") else {
+        return None;
+    };
+    steps.iter().find_map(|step| match step.get("tool") {
+        Some(Value::String(t)) if known(t) && !in_core(t) => Some(t.clone()),
+        _ => None,
+    })
 }
 
 /// One tool's arguments, checked: its call, why they are wrong, or `None` for a tool that does

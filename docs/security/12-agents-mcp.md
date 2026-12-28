@@ -314,6 +314,66 @@ and every question, rate and allowance stays as it is.
 [`the_instructions_say_what_text_not_from_the_user_looks_like_and_name_a_payment`](../../tools/vimma-ctl/src/mcp/instructions.rs),
 [`the_instructions_say_an_address_the_agent_writes_off_task_asks`](../../tools/vimma-ctl/src/mcp/instructions.rs)
 
+Under [agent-tools-core](../specs/agent-tools-core.md), `vimma-ctl mcp --tools core` (and the
+built-in agent under `[agent] tools = "core"`, behind `vimma.feature.agent_tools_core`) sends a
+compact profile: ten tools (with `vimma_plan` and `vimma_batch` for an MCP agent) in short
+descriptions, fewer arguments listed, and 1,443 characters of instructions
+(`CORE_INSTRUCTIONS`, `tools/vimma-ctl/src/mcp/instructions_core.rs`) in place of
+`INSTRUCTIONS`. The profile is not a boundary: it changes what a model is told, never what a call
+may do. Every argument a `core` definition leaves out is still taken and checked by the same
+code (`count` of `vimma_activate`, `format` of `vimma_read_page`), every kept argument keeps its
+`full` schema but for its description, and every call is asked, granted, limited and logged as
+in `full`. A tool the MCP `core` list leaves out, called alone or as a batch's step, is refused
+before anything reaches Vimma, in the one refusal form, naming `--tools core` as the cause; it
+is never a way to reach more. The long descriptions repeated, tool by tool, rules the model
+needs to hear; each now lives here:
+
+- M7 (page text, titles, URLs and API replies are untrusted): one sentence of the `core`
+  instructions, `vimma_read_page`'s and `vimma_tabs`' short descriptions, and each result's
+  delimiters and header, which do not change.
+- Text that addresses the agent is reported to the user (vimma-mcp decision 49): the same
+  sentence in the `core` instructions.
+- Never put data in a URL the user has not asked to send (`vimma_open`'s full description; M95
+  asks only for a site outside the task's): the same sentence ends `vimma_open`'s short
+  description.
+- M27 (passwords, payment card, one-time-code and file fields are never filled): the `core`
+  instructions and `vimma_fill`'s short description; a call that tries it is refused with its
+  next step.
+- M28 (a form with text or personal details asks): `vimma_activate`'s short description, the
+  search sentence of the `core` instructions (every form but a search goes through
+  `vimma_activate`), and the question itself.
+- M111 and M116 (a payment step and a send of a secret are refused, the tab left to the user):
+  one sentence of the `core` instructions, `vimma_activate`'s description, and the refusal,
+  whose next step says to tell the user the items and the total.
+- M22 (never ask for full control or `vimma-ctl send-keys`): the last sentence of the `core`
+  instructions, word for word.
+- M110 (a double-click's refusals) and M98 (a wait's bounds): `count` is not listed, still
+  checked and refused before the question as before; `vimma_wait`'s `timeout` keeps its bounds.
+- M113 (a close reaches only the session's own tabs) and M95 (an address written off the task's
+  sites asks once): the refusal and the question say so when they apply; the descriptions only
+  forewarned.
+- M86, M87 and M94 (when to use an API, never ask for the workspace's sign-in, record only when
+  asked): `CORE_API_INSTRUCTIONS`, the full instructions' own sentences, which the built-in agent
+  adds to the system text of each request that offers the API tools, so they arrive together
+  also when the tools join in the middle of a task; those keep their `full` texts. The MCP
+  `core` list has no API tool.
+
+Whether a model with the short texts follows an injected instruction more often is measured on
+the bench's injected pages before `core` becomes any default (agent-tools-core decision 9).
+[`core_says_web_content_is_untrusted`](../../tools/vimma-ctl/src/mcp/instructions_core.rs),
+[`core_says_text_that_addresses_the_agent_is_reported`](../../tools/vimma-ctl/src/mcp/instructions_core.rs),
+[`core_says_the_user_types_secrets`](../../tools/vimma-ctl/src/mcp/instructions_core.rs),
+[`core_says_an_agent_never_pays`](../../tools/vimma-ctl/src/mcp/instructions_core.rs),
+[`core_advises_against_full_control`](../../tools/vimma-ctl/src/mcp/instructions_core.rs),
+[`core_open_says_never_to_put_data_in_a_url`](../../tools/vimma-ctl/src/mcp/tool_list_core.rs),
+[`the_core_api_sentences_are_the_full_ones`](../../tools/vimma-ctl/src/mcp/instructions_core.rs),
+[`core_arguments_keep_the_full_schemas`](../../tools/vimma-ctl/src/mcp/tool_list_core.rs),
+[`a_call_to_a_tool_outside_core_is_refused_naming_the_setting`](../../tools/vimma-ctl/src/mcp/tool_list_core.rs),
+[`a_core_call_takes_an_argument_core_does_not_list`](../../tools/vimma-ctl/src/mcp/tool_list_core.rs),
+[`a_core_read_still_takes_format`](../../tools/vimma-ctl/tests/mcp.rs),
+[`core instructions keep each safety statement`](../../packages/vimma-core/test/agent-tools-core.test.ts),
+[`an argument core lists keeps the full schema but for its description`](../../packages/vimma-core/test/agent-tools-core.test.ts)
+
 [mcp-session-grants](../specs/mcp-session-grants.md) makes a bare `a` last the agent's whole
 session by default (`[mcp] grant_minutes = 0`): the grant has no time limit and ends when the
 agent's connection closes, on `ctrl+b shift+a`, `:mcp revoke` or `:mcp off`, or when Vimma quits.
