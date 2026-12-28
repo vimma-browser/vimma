@@ -7950,7 +7950,12 @@ you press the key.
 
 Your downloads are one key away, without the mouse and without Firefox's downloads panel
 dropping the toolbar over the page. While a download runs, the [status bar](#status-bar) shows
-`↓ 42%`; when it ends, `↓ done` for a few seconds, or `↓ failed` or `↓ blocked` until you look.
+how far it is and how long it has left, so you can follow a long download without opening
+anything: `↓ report.iso 42% · 3:10 left` for one, `↓ 3 · 42% · 3:10 left` for several, with the
+time the last of them needs. On a narrow bar the file's name is shortened, then left out, then
+the time, before the page's title loses room; a download of unknown size shows its name alone.
+When it ends, the bar shows `↓ done` for a few seconds, or `↓ failed` or `↓ blocked` until you
+look.
 
 **When a download ends**, a notice at the foot of the window names it, so you can act on it
 without opening the picker:

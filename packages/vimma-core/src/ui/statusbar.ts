@@ -48,6 +48,13 @@ export type Segment = {
   cut: "end" | "middle" | "url" | "none";
   /** for `cut: "url"` */
   origin?: UrlOrigin | null;
+  /**
+   * A part of `text` (UTF-16 offsets) cut in the middle, down to `min` columns, before the rest
+   * gives way: a file's name, whose end (its type) tells most.
+   */
+  part?: { start: number; end: number; min: number };
+  /** Shorter texts tried in order once `part` is cut as far as it goes, before it gives way. */
+  shorter?: readonly string[];
   /** the accessible text, when the shown text leans on a glyph (m7-a11y: no meaning by glyph alone) */
   label?: string;
   /** never dropped: cut to its `min` while others give way, and past it only as the last resort */
@@ -840,6 +847,8 @@ export function statusSegments(input: StatusInput): Segment[] {
         id: "downloads",
         text: downloads.text,
         label: downloads.label,
+        ...(downloads.part ? { part: downloads.part } : {}),
+        ...(downloads.shorter?.length ? { shorter: downloads.shorter } : {}),
         // A failed or blocked download waits to be seen and outlasts the title (5); progress
         // and `done` give way before it (docs/specs/downloads.md decision 9).
         fg: downloads.problem ? "--vimma-text-error" : "--vimma-fg-dim",
@@ -1036,7 +1045,9 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
       out[i] = room >= w ? s : { ...s, text: cutUrl(s, room) };
       continue;
     }
-    if (s.cut === "url" && w - Math.min(s.min, w) >= excess) {
+    if (s.part || s.shorter) {
+      out[i] = shorten(s, w - excess);
+    } else if (s.cut === "url" && w - Math.min(s.min, w) >= excess) {
       const text = truncateUrl(s.text, w - excess, s.origin);
       out[i] = text === null ? null : { ...s, text };
     } else if (s.cut !== "none" && w - Math.min(s.min, w) >= excess) {
@@ -1070,6 +1081,24 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
 }
 
 const left0 = (n: number) => Math.max(0, n);
+
+/**
+ * A segment with a `part` or `shorter` texts in `room` columns: its part cut in the middle as far
+ * as its `min`, else the first shorter text that fits, else null (it gives way).
+ */
+function shorten(s: Segment, room: number): Segment | null {
+  if (s.part) {
+    const { start, end, min } = s.part;
+    const part = s.text.slice(start, end);
+    const partRoom = room - (textWidth(s.text) - textWidth(part));
+    if (partRoom >= Math.min(min, textWidth(part))) {
+      const text = s.text.slice(0, start) + truncate(part, partRoom, "middle") + s.text.slice(end);
+      return { ...s, text };
+    }
+  }
+  const text = s.shorter?.find((t) => textWidth(t) <= room);
+  return text === undefined ? null : { ...s, text };
+}
 
 /**
  * Cuts the modes (priority 0) toward one column to free `excess` columns; returns how many.

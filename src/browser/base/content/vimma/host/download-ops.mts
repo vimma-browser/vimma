@@ -263,6 +263,9 @@ export class DownloadWatch {
   declare end: { state: DownloadEndState; at: number } | null;
   /** the timer that takes `↓ done` away */
   declare doneTimer: number | null;
+  /** when the segment last changed, and the timer that shows a later progress change */
+  declare emitted: number;
+  declare progressTimer: number | null;
 
   /**
    * @param emit  the segment changed
@@ -291,6 +294,8 @@ export class DownloadWatch {
     this.since = Infinity;
     this.end = null;
     this.doneTimer = null;
+    this.emitted = 0;
+    this.progressTimer = null;
     this.attach().catch(console.error);
   }
 
@@ -328,13 +333,29 @@ export class DownloadWatch {
     return [...this.downloads].map((d) => recordOf(d, full ? this.win : null));
   }
 
-  /** Progress fires on every chunk; the bar hears only of a change it shows. */
+  /**
+   * Progress fires on every chunk; the bar hears only of a change it shows, and of progress at
+   * most once a second, so that the time left does not flicker
+   * (docs/specs/download-notifications.md design 6).
+   */
   private changed() {
     if (this.view && this.since !== Infinity) this.ended();
-    this.current = this.compute();
-    const text = JSON.stringify(this.current);
+    const next = this.compute();
+    const text = JSON.stringify(next);
     if (text === this.text) return;
+    const wait = this.emitted + PROGRESS_MS - Date.now();
+    if (next?.kind === "progress" && this.current?.kind === "progress" && wait > 0) {
+      this.progressTimer ??= this.win.setTimeout(() => {
+        this.progressTimer = null;
+        this.changed();
+      }, wait);
+      return;
+    }
+    if (this.progressTimer !== null) this.win.clearTimeout(this.progressTimer);
+    this.progressTimer = null;
+    this.current = next;
     this.text = text;
+    this.emitted = Date.now();
     this.emit();
   }
 
@@ -402,12 +423,14 @@ export class DownloadWatch {
 
   private compute() {
     if (!this.view) return null;
-    return downloadSegment(downloadSummary(this.records()), this.end, Date.now());
+    // With the agent test, cached per state: an agent download is counted, never named.
+    return downloadSegment(downloadSummary(this.records(true)), this.end, Date.now());
   }
 
   destroy() {
     this.destroyed = true;
     if (this.doneTimer !== null) this.win.clearTimeout(this.doneTimer);
+    if (this.progressTimer !== null) this.win.clearTimeout(this.progressTimer);
     this.detach();
   }
 }

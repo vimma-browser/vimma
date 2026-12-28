@@ -1,6 +1,6 @@
 # Spec: download-notifications
 
-Status: accepted (delivery 1 of 3 implemented) · Area: `packages/vimma-core/src/ui/downloads.ts`,
+Status: accepted (deliveries 1 and 3 of 3 implemented) · Area: `packages/vimma-core/src/ui/downloads.ts`,
 `ui/statusbar.ts`, `config/defaults.ts`, `config/config.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/host/download-ops.mts`, `host/VimmaHost.sys.mts`,
 `ui/statusbar.mts`; `docs/security/21-downloads-picker.md`; generated `docs/config.md`,
@@ -291,6 +291,11 @@ left. The text of each is built in core, so that it is unit tested without a bro
     the bar. Rejected: a desktop notification that updates with the percentage, because the
     Linux backend replaces a notification by closing it and showing a new one (Research), which
     a notification server may draw as a new bubble at every step and which fills its history.
+    The name is cut in the middle, keeping its end, to at most 32 columns, and to no fewer than
+    8 before it is left out, because a long name would otherwise crowd out the title and a type
+    such as `.iso` tells the most. An agent workspace download is counted but never named here,
+    as decision 14 keeps it to the count. A private window's bar names its own download, which
+    stays inside the private session (decision 15).
     The taskbar and Dock progress Firefox already sets stays as it is and costs nothing: it
     works on macOS (the Dock icon, and the file's icon in Finder) and on X11 desktops whose
     panel reads `_NET_WM_XAPP_PROGRESS`, but not on Wayland, so it cannot be the answer on
