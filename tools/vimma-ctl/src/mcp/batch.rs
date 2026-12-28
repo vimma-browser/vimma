@@ -90,6 +90,11 @@ pub struct Batch {
     steps: Vec<Step>,
     /// Each step's result that ran, its content items and whether it was an error.
     done: Vec<(Vec<Value>, bool)>,
+    /// The labels each step that ran named by a match resolved to (agent-act-by-match
+    /// behaviour 16), for the line that stands for its result.
+    matched: Vec<Vec<String>>,
+    /// `return: "last"`: only the last step that ran keeps its result whole (behaviour 16).
+    last_only: bool,
     /// The tab the last step named or opened, for a step that leaves its tab out.
     tab: Option<String>,
     /// Bytes of results kept so far, as JSON.
@@ -112,7 +117,15 @@ impl Batch {
         era: Era,
         arguments: &BTreeMap<String, Value>,
     ) -> Result<Self, String> {
-        super::args::only(arguments, &["steps"])?;
+        super::args::only(arguments, &["steps", "return"])?;
+        // docs/specs/agent-act-by-match.md behaviour 16 and decision 14: every result unless
+        // the agent asks for the last only.
+        let last_only = match arguments.get("return") {
+            None => false,
+            Some(Value::String(r)) if r == "all" => false,
+            Some(Value::String(r)) if r == "last" => true,
+            Some(_) => return Err("return must be all or last".into()),
+        };
         let limit = || format!("steps must hold 1 to {MAX_BATCH_STEPS} steps");
         let Some(Value::Array(items)) = arguments.get("steps") else {
             return Err(limit());
@@ -133,6 +146,8 @@ impl Batch {
             era,
             steps,
             done: Vec::new(),
+            matched: Vec::new(),
+            last_only,
             tab: None,
             size: 0,
         })
@@ -192,6 +207,26 @@ impl Batch {
             };
         }
         self.size += content.iter().map(|c| c.to_string().len()).sum::<usize>();
+        // Only labels, which are hint characters: no page text reaches the line (behaviour 16).
+        let labels = match raw
+            .and_then(|r| r.get("matched"))
+            .and_then(|m| m.get("labels"))
+        {
+            Some(Value::Array(labels)) if !failed => labels
+                .iter()
+                .filter_map(|l| match l {
+                    Value::String(s)
+                        if (1..=3).contains(&s.len())
+                            && s.chars().all(|c| super::args::LABEL_CHARS.contains(c)) =>
+                    {
+                        Some(s.clone())
+                    }
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        self.matched.push(labels);
         self.done.push((content, failed));
         !failed && !self.too_large() && self.done.len() < self.steps.len()
     }
@@ -214,16 +249,32 @@ impl Batch {
     pub fn response(&self, stop: Stop) -> Value {
         let total = self.steps.len();
         let mut content = Vec::new();
+        let last = self.done.len().saturating_sub(1);
         for (i, (items, failed)) in self.done.iter().enumerate() {
+            let tool = &self.steps[i].tool;
+            // Behaviour 16: with "last", a step before the last that ran is one line of
+            // vimma-ctl's own words; it succeeded, since a failed step is the last that ran.
+            if self.last_only && i < last {
+                let labels = &self.matched[i];
+                let matched = if labels.is_empty() {
+                    String::new()
+                } else {
+                    format!(": matched {}", labels.join(", "))
+                };
+                content.push(text_item(&format!(
+                    "[step {} of {total}: {tool}, done{matched}]",
+                    i + 1
+                )));
+                continue;
+            }
             let which = if *failed {
                 ", which stopped the batch"
             } else {
                 ""
             };
             content.push(text_item(&format!(
-                "[step {} of {total}: {}{which}]",
-                i + 1,
-                self.steps[i].tool
+                "[step {} of {total}: {tool}{which}]",
+                i + 1
             )));
             content.extend(items.iter().cloned());
         }

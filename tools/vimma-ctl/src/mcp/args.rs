@@ -6,7 +6,7 @@
 
 use super::types::{
     ApiItem, ConsoleFilters, FillField, FillSubmit, FillValue, Format, JsonBody, JsonObject,
-    ListFilters, ReadPart, RecordAction, ToolCall,
+    ListFilters, Match, ReadPart, RecordAction, Target, ToolCall,
 };
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
@@ -27,6 +27,42 @@ fn match_text(q: &str) -> bool {
     !q.trim().is_empty()
         && q.chars().count() <= usize::from(MAX_LIST_QUERY)
         && !q.chars().any(|c| c == '\t' || keys_control(c))
+}
+
+/// The element a step names (docs/specs/agent-act-by-match.md behaviours 1 and 2): a label, or a
+/// match of `query`, one line of words, and `kind`, one of [`ELEMENT_KINDS`]; exactly one of the
+/// two. `who` names the call or the field in the refusal.
+fn target_arg(holder: &BTreeMap<String, Value>, who: &str) -> Result<Target, String> {
+    match (holder.get("label"), holder.get("match")) {
+        (Some(label), None) => label_arg(Some(label)).map(Target::Label),
+        (None, Some(m)) => match_arg(m).map(Target::Match),
+        _ => Err(format!("{who} takes a label or a match, not both")),
+    }
+}
+
+fn match_arg(m: &Value) -> Result<Match, String> {
+    let shape = || {
+        format!(
+            "match must be an object with query, 1 to {MAX_LIST_QUERY} characters of one line, \
+             and kind, one of {}",
+            ELEMENT_KINDS.join(", ")
+        )
+    };
+    let Value::Object(m) = m else {
+        return Err(shape());
+    };
+    only(m, &["query", "kind"])?;
+    match (m.get("query"), m.get("kind")) {
+        (Some(Value::String(query)), Some(Value::String(kind)))
+            if match_text(query) && ELEMENT_KINDS.contains(&kind.as_str()) =>
+        {
+            Ok(Match {
+                query: query.clone(),
+                kind: kind.clone(),
+            })
+        }
+        _ => Err(shape()),
+    }
 }
 
 /// `query` and `kinds`, checked as vimma-core checks them; the browser checks again.
@@ -151,11 +187,11 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     only(
         arguments,
         &[
-            "tab", "label", "elements", "query", "kinds", "hrefs", "read", "count",
+            "tab", "label", "match", "elements", "query", "kinds", "hrefs", "read", "count",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
-    let label = label_arg(arguments.get("label"))?;
+    let target = target_arg(arguments, "vimma_activate")?;
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;
@@ -169,7 +205,7 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     };
     Ok(ToolCall::Activate {
         tab,
-        label,
+        target,
         elements,
         filters,
         read,
@@ -301,13 +337,16 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
         let Value::Object(f) = item else {
             return Err(bad_list());
         };
-        only(f, &["label", "value"])?;
-        let label = label_arg(f.get("label"))?;
-        if fields.iter().any(|g| g.label == label) {
-            return Err(format!("fields must name each label once ({label} twice)"));
+        only(f, &["label", "match", "value"])?;
+        let target = target_arg(f, "each field")?;
+        if fields.iter().any(|g| g.target == target) {
+            return Err(match &target {
+                Target::Label(label) => format!("fields must name each label once ({label} twice)"),
+                Target::Match(_) => "fields must name each match once".to_string(),
+            });
         }
         let value = fill_value(f.get("value"))?;
-        fields.push(FillField { label, value });
+        fields.push(FillField { target, value });
     }
     let submit = match arguments.get("submit") {
         None => None,
@@ -1461,7 +1500,7 @@ mod tests {
             call,
             ToolCall::Activate {
                 tab: "3".into(),
-                label: "sd".into(),
+                target: Target::Label("sd".into()),
                 elements: false,
                 filters: ListFilters::default(),
                 read: false,

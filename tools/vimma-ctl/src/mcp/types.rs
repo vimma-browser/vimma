@@ -5,7 +5,7 @@
 //! The checked forms of what the client sends and of what is done with it: the revision, the
 //! client's label, a tool call and its arguments, and the outcome of a line.
 
-use super::text;
+use super::{object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -111,7 +111,7 @@ pub enum ToolCall {
     /// clicks and a dblclick when `double` (agent-browser-parity P17).
     Activate {
         tab: String,
-        label: String,
+        target: Target,
         elements: bool,
         filters: ListFilters,
         read: bool,
@@ -341,11 +341,44 @@ impl ConsoleFilters {
     }
 }
 
-/// One field of a `vimma_fill`: its label and what to set it to.
+/// One field of a `vimma_fill`: its label or match, and what to set it to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FillField {
-    pub label: String,
+    pub target: Target,
     pub value: FillValue,
+}
+
+/// The element a step acts on: a label from the agent's `vimma_elements` list, or words and a
+/// kind that Vimma resolves to exactly one element of the page (docs/specs/agent-act-by-match.md
+/// behaviours 1 and 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Label(String),
+    Match(Match),
+}
+
+/// A match's words and kind, checked as a list's query and kinds are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Match {
+    pub query: String,
+    pub kind: String,
+}
+
+impl Target {
+    /// The target as the command's argument: `label`, or `match` with its two fields.
+    pub fn insert_into(&self, args: &mut BTreeMap<String, Value>) {
+        match self {
+            Self::Label(label) => {
+                args.insert("label".into(), text(label));
+            }
+            Self::Match(m) => {
+                args.insert(
+                    "match".into(),
+                    object([("query", text(&m.query)), ("kind", text(&m.kind))]),
+                );
+            }
+        }
+    }
 }
 
 /// A text for a text field, a text area or a select; true or false for a checkbox or radio.

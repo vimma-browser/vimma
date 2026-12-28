@@ -20,6 +20,8 @@ mod batch;
 mod command;
 mod instructions;
 mod instructions_core;
+#[cfg(test)]
+mod match_tests;
 mod render;
 mod server;
 #[cfg(test)]
@@ -38,7 +40,7 @@ pub use tool_list::tools;
 pub use tool_list_core::{ToolProfile, core_tools, in_core};
 pub use types::{
     Action, Call, ClientLabel, ConsoleFilters, Era, Failure, FillField, FillSubmit, FillValue,
-    Format, ListFilters, ReadPart, RecordAction, ToolCall,
+    Format, ListFilters, Match, ReadPart, RecordAction, Target, ToolCall,
 };
 
 /// The modern revision (per-request `_meta`, `server/discover`).
