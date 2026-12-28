@@ -1,6 +1,6 @@
 # Spec: unbind-all
 
-Status: accepted · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
+Status: accepted, delivery 1 (the way-out rule) built · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
 `config/defaults.ts`, `ui/help.ts`), `ui/help-overlay.mts`, `tools/gen-docs.ts`, `docs/guide.md` ·
 Upstream patches: none · ADR: none
 
@@ -119,8 +119,15 @@ fixed is opened with `:config`.
 - `formatConfigTemplate` (`defaults.ts`) is what `:config` writes when `config.toml` does not
   exist: `defaults.toml` with every setting commented out. `:config` never rewrites an existing
   file (`ConfigHost.sys.mts`, `mode: "create"`).
-- Which surfaces name a default key without asking the keymap (behaviour 11) was not audited for
-  the spec; the first delivery lists them.
+- Surfaces that name a default key without asking the keymap (behaviour 11), found with the
+  first delivery and left for the second: the agent-request line and notices (`ctrl+b shift+a`
+  in `ui/statusbar.ts` and `agent/agent-prompt.ts`), the split notice (`ctrl+b b`,
+  `split/PaneView.mts`), the bookmarks toolbar notice (`ctrl+b shift+b`,
+  `ui/bookmarks-toolbar.ts`), the add-on notices (`ctrl+b e`, `ui/addon-run.ts`), the side
+  panel's header and footer (`ui/side-panel.mts`), the bookmarks panel's footer and empty text
+  (`ui/bookmarks-panel.mts`), the PDF outline's footer (`ui/pdf-outline.mts`) and the help
+  overlay's filter placeholder and empty-result line (`ui/help-overlay.mts`). The start page, the
+  tutor, the setup's step text and the overlay's prefix legend already ask the keymap.
 - Other tools, from their documentation and not checked against a version: Vim starts without its
   defaults file under `-u NONE`, tmux has `unbind-key -a`, and Vimium has `unmapAll`. All three
   remove everything and leave the way back to the user. Vimma keeps a way out instead, because

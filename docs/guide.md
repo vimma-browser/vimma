@@ -192,6 +192,10 @@ Firefox's own keys (`ctrl+t`, `alt+left`, `F5`, `ctrl+plus`, `F12`, …) are Vim
 with Firefox's meaning, so they are remapped the same way: `new_tab = ["prefix+c"]` under `[keys]`
 takes `ctrl+t` away from "New tab" ([Firefox's keys are Vimma bindings](#firefoxs-keys-are-vimma-bindings)).
 
+Every mode keeps at least one key that leaves it, so no file can leave you stuck in a mode: to
+take `Esc` from insert mode, first bind `normal_mode` to another key there
+([A way out](#configtoml) under config.toml).
+
 Save the file and the change applies within 2 seconds, without a restart. [config.toml](#configtoml) has the
 details, and [bindings.md](bindings.md) lists every action's config name with its default keys.
 
@@ -8299,6 +8303,23 @@ One plain file holds your settings and keys; every key, the prefix and the leade
   give that action a key again, or to keep the keys it has without the warning, list its keys
   under `[keys]` too (`next_tab = ["ctrl+tab", "ctrl+pagedown"]`). One key bound to two of your
   own actions is still an error.
+- **A way out:** every mode keeps at least one key that leaves it (`Esc` by default in insert,
+  visual, element, command, hint, help, side panel, index and resize mode), and normal mode and
+  the PDF viewer keep a key for the `:` line (`:`) and one for the key list (`ctrl+b ?`). A file
+  that takes the last of these keys, by `[unbind]`, by binding the key to another action or by an
+  empty `[keys]` list, is an error at that line, and the config in force keeps working. The status
+  bar names the key, the mode and the fix (`<Esc> is the only key that leaves insert mode; bind
+normal_mode to another key in [modal.insert] first`). Bind the other key and the same line
+  loads:
+
+  ```toml
+  [modal.insert]
+  "<C-c>" = "mode.normal"   # ctrl+c leaves insert mode
+
+  [unbind]
+  insert = ["<Esc>"]        # so Esc can go
+  ```
+
 - **Newer files:** a setting this version does not know, such as one a newer Vimma added, is
   skipped and named in the status bar (`unknown key "…"; skipped`), and the rest of the file
   applies. So is a binding to an action this version does not have, in `[keys]` or a
