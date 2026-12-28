@@ -734,7 +734,10 @@ export function downloadNoticeBatch(
     prev !== null &&
     shown &&
     (now - prev.at < NOTICE_JOIN_MS || prev.ends.some((e) => e.end !== "done"));
-  return { ends: joins ? [...prev.ends, ...own] : own, at: now };
+  if (!joins) return { ends: own, at: now };
+  // A download that ends again (retried after a failure) counts once, as it ended last.
+  const again = new Set(own.map((e) => e.id));
+  return { ends: [...prev.ends.filter((e) => !again.has(e.id)), ...own], at: now };
 }
 
 /**

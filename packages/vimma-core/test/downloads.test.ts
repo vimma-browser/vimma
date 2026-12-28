@@ -952,6 +952,16 @@ describe("download notices", () => {
     expect(downloadNoticeBatch(failedBatch, [end({ id: 2 })], 60_000, false)?.ends).toHaveLength(1);
   });
 
+  test("a download that ends again while its notice shows counts once, as it ended last", () => {
+    // Failed, then retried with `r` and finished while the failure is still on screen.
+    const failedBatch = downloadNoticeBatch(null, [end({ end: "failed" })], 0, false);
+    const next = downloadNoticeBatch(failedBatch, [end()], 500, true);
+    expect(next?.ends).toEqual([end()]);
+    expect(downloadEndNotice(next!.ends, keys)?.text).toBe(
+      "downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow",
+    );
+  });
+
   test("a canceled download raises no notice", () => {
     let out = downloadEnds(new Map(), [running()], { seed: true });
     out = downloadEnds(out.seen, [canceled()]);

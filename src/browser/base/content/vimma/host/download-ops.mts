@@ -243,6 +243,11 @@ export class DownloadWatch {
   declare emit: () => void;
   declare say: (text: string) => void;
   declare notices: DownloadNotices | null;
+  /**
+   * When each download was seen to end, by id: `endTime` is not Firefox's Download's own, but
+   * DownloadsCommon's data view's, set only once that view starts at idle (DownloadsData).
+   */
+  declare endedAt: Map<number, number>;
   /** the ends the window's last download notice shows, and its text */
   declare batch: { ends: DownloadEnd[]; at: number; text: string } | null;
   declare downloads: Set<DownloadListEntry>;
@@ -274,6 +279,7 @@ export class DownloadWatch {
     this.emit = emit;
     this.say = say;
     this.notices = notices;
+    this.endedAt = new Map();
     this.batch = null;
     this.downloads = new Set();
     this.list = null;
@@ -338,10 +344,11 @@ export class DownloadWatch {
       since: this.since,
     });
     this.seen = seen;
-    if (DownloadConfig.notice && this.notices) {
-      // The notice has live regions of its own: the bar's would say the same again (design 2).
-      if (ends.length) this.notice(this.notices, ends);
-    } else if (texts.length) {
+    const now = Date.now();
+    for (const e of ends) this.endedAt.set(e.id, now);
+    // The notice has live regions of its own: the bar's would say the same again (design 2).
+    const noticed = DownloadConfig.notice && this.notices && this.notice(this.notices, ends);
+    if (!noticed && texts.length) {
       // One announcement for every end at once: a second write to the region would cut the first.
       this.say(texts.join(". "));
     }
@@ -362,17 +369,23 @@ export class DownloadWatch {
    * The notice for downloads that ended, in the most recent window of this window's kind only
    * (design 4): each window keeps its own `:messages`, and a private download's name stays in
    * the private session's windows, whose list is the only one that holds it.
+   * @returns false when no window of this kind can show it (none is tracked), so that this one
+   *   announces the end in its status bar instead
    */
   private notice(notices: DownloadNotices, ends: DownloadEnd[]) {
+    if (!ends.length) return true;
     const priv = lazy.PrivateBrowsingUtils.isWindowPrivate(this.win);
-    if (lazy.BrowserWindowTracker.getTopWindow({ private: priv }) !== this.win) return;
+    const top = lazy.BrowserWindowTracker.getTopWindow({ private: priv, allowPopups: true });
+    if (!top) return false;
+    if (top !== this.win) return true;
     const prev = this.batch;
     const batch = downloadNoticeBatch(prev, ends, Date.now(), !!prev && notices.showing(prev.text));
-    if (!batch) return;
+    if (!batch) return true;
     const shown = downloadEndNotice(batch.ends, notices.keys());
-    if (!shown) return;
+    if (!shown) return true;
     this.batch = { ...batch, text: shown.text };
     notices.show(shown.text, shown.error);
+    return true;
   }
 
   /** The picker opened in this window: `failed`, `blocked` and `done` have been seen. */
@@ -739,10 +752,11 @@ export async function downloadLastKey(
   say: (text: string, error?: boolean) => void,
 ) {
   const entries = [...watch.downloads];
-  const last = downloadLast(
-    entries.map((d) => recordOf(d, win)),
-    STARTED,
-  );
+  const records = entries.map((d) => {
+    const r = recordOf(d, win);
+    return { ...r, endTime: watch.endedAt.get(r.id) ?? r.endTime };
+  });
+  const last = downloadLast(records, STARTED);
   const d = last && entries.find((e) => idOf(e) === last.id);
   if (!d) {
     say("no finished download", true);
