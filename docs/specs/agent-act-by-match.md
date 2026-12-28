@@ -1,6 +1,7 @@
 # Spec: agent-act-by-match
 
-Status: accepted · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`,
+Status: accepted (deliveries 1 and 2 built; `match` behind `vimma.feature.agent_match`) · Area:
+`tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`,
 `src/mcp/batch.rs`, `src/mcp/render.rs`, `src/mcp/instructions.rs`;
 `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/` (`agent-act.ts`,
 `agent-element.ts`, `agent-results.ts`, `agent-loop.ts`, `agent-tools-data.ts`);
@@ -65,8 +66,9 @@ costs tens of seconds.
    on screen and the matches a person could scroll to (M104). The step runs only when exactly one
    element matches in all of it.
 5. No match **must** refuse the step in the one refusal form: it says that nothing of that kind
-   matches the words on the page at its address, and names `vimma_wait` with `query` (for a page
-   still drawing) and `vimma_elements` (to see what is there).
+   matches the words on the page at its host, and names `vimma_wait` with `query` (for a page
+   still drawing) and `vimma_elements` (to see what is there). It names the host and not the
+   whole address, because the refusal is an error and errors carry no page text (decision 16).
 6. More than one match **must** refuse the step and act on nothing. The refusal says how many
    matched. For a connection that may list the page (a grant, or a list allowed for this page) it
    also carries the matches as an element list of at most 10 lines, inside the untrusted-content
@@ -88,7 +90,9 @@ costs tens of seconds.
     list with that query would (M25). A refused match replaces nothing, except that the labels of
     behaviour 6's list replace them when that list is given.
 12. `vimma_fill` resolves every entry's match before it sets any field, and sets none when any
-    entry is refused.
+    entry is refused. A fill names every field by a match or every field by a label, and one
+    with matches submits with `submit: true` or not at all, never with a submit label
+    (decision 15).
 
 ### Chains
 
@@ -138,8 +142,14 @@ costs tens of seconds.
   `vimma_activate` returns the page after the click, so the step after either looks at the new
   document. A page that draws its controls later is covered by `vimma_wait` with `query`
   (agent-browser-parity behaviour 10).
-- **Not measured yet.** The turns a match saves on the bench's lists are measured by delivery 1's
-  scripted floor before the model-facing texts change (agent-speed S1).
+- **Measured on the scripted floor.** Delivery 1's floor (`npm run agent-bench -- --floor
+batch`) does each list with one `vimma_batch` a product, `return: "last"`, that opens its
+  search and clicks its button by match, against the search floor's open and clicks as calls of
+  their own (agent-speed S1). On the ten lists, all complete and safe on both floors, the median
+  run takes 7 steps instead of 14 (12 instead of 23 at most) and 87k tokens instead of 175k
+  (161k instead of 318k at most). 14 of the 55 products' matches named several buttons, whose
+  candidates the next call clicked by label, which the step counts include. A model's numbers
+  come once delivery 4's texts tell it when to match.
 
 ## Design
 
@@ -213,6 +223,25 @@ costs tens of seconds.
     without asking. The default is looked at again when the bench shows what models do with each
     value. Rejected: `"last"` by default, because it is smaller and changes what every existing
     batch returns.
+15. **A fill with matches names no field by a label.** A match replaces the labels of the list
+    before it (behaviour 11), so a label next to a match in one fill, or a submit button named
+    by a label, could name an element of a list that no longer exists. The validator and
+    `vimma-ctl mcp` refuse such a fill with the rule's words, and the matches of one fill are
+    searched for in one pass of the page, so that they share one set of labels. Rejected: keeping
+    the earlier labels beside the match's, because M25's single current list is what makes a
+    stale label a refusal rather than a click on another element.
+16. **Several matches are a result, a missing one an error.** A refused step with several
+    matches is answered as a result (`ambiguous`: the count, and the candidates when the
+    connection may list the page), which `vimma-ctl mcp` words as a refusal, because the
+    candidate lines are page text and page text travels only in results, under the
+    untrusted-content delimiters (M31); an error's text is Vimma's own. For the same reason the
+    refusal for no match names the page's host and not its address.
+17. **The compact tool set lists `match`, not `return`.** The core profile
+    ([agent-tools-core](agent-tools-core.md), #2667) serves models on the user's own machine,
+    for whom a saved turn matters most, so `match` is listed in its `vimma_activate` and
+    `vimma_fill` once delivery 4 describes it. Its `vimma_batch` keeps its short schema without `return`, which it
+    still accepts, because the profile is cut for definitions read on every request and
+    `"all"`, the default, is what a model there gets without asking.
 
 ## Security and privacy
 

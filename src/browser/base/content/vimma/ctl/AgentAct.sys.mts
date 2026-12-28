@@ -37,6 +37,7 @@ import {
   actRefusal,
   agentElementList,
   filterAgentElements,
+  resolveAgentMatch,
   fillRefusal,
   fillSecret,
   pressRefusal,
@@ -60,7 +61,14 @@ import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import type { ListedField } from "../core/agent-site-notes.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
-import type { ActTarget, FillTarget, PressKey, PressTarget } from "../core/agent-act.mjs";
+import type {
+  ActTarget,
+  AgentMatch,
+  FillTarget,
+  PressKey,
+  PressTarget,
+} from "../core/agent-act.mjs";
+import { HINT_REPLY_MAX_TARGETS } from "../core/hints.mjs";
 import type { InspectFacts } from "../core/agent-inspect.mjs";
 import type { OffscreenCount } from "../core/hints.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
@@ -1401,14 +1409,21 @@ export const AgentAct = {
   async elements(
     tab: MozTabbrowserTab,
     {
-      query,
-      kinds,
+      query: listQuery,
+      kinds: listKinds,
+      matches,
       hrefs = true,
       seen,
       keep,
     }: {
       query?: string;
       kinds?: string[];
+      /**
+       * A step's matches (docs/specs/agent-act-by-match.md): in place of `query` and `kinds`,
+       * each searched for as a query is; the list gives each match's one element, or the
+       * candidates of the first that is not exactly one, and `resolved` says how each came out.
+       */
+      matches?: readonly AgentMatch[];
       hrefs?: boolean;
       seen?: (site: string) => Set<string> | undefined;
       keep?: number;
@@ -1427,10 +1442,19 @@ export const AgentAct = {
         answered: boolean;
         kept: boolean;
         topFields: ListedField[];
+        resolved?: {
+          verdict: "one" | "none" | "many";
+          count: number;
+          complete: boolean;
+          label?: string;
+        }[];
       }
     | { refused: string }
   > {
     const browser = tab.linkedBrowser;
+    const first = matches?.[0];
+    const query = first ? first.query : listQuery;
+    const kinds = first ? [first.kind] : listKinds;
     // Firefox's error page, named as such (issue #643): "not an http page" sent models back to
     // the same open.
     const failed = AgentAct.loadError(browser);
@@ -1456,10 +1480,13 @@ export const AgentAct = {
         ...(keep !== undefined ? { keep } : {}),
         held,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
-        hoverToo: !!kinds?.includes("hover"),
+        hoverToo: !!kinds?.includes("hover") || !!matches?.some((m) => m.kind === "hover"),
         // agent-browser-parity P14: a query reaches the whole page; each frame matches what it
         // finds off screen, and the list matches everything again below.
         ...(query !== undefined ? { query, ...(kinds ? { kinds } : {}) } : {}),
+        ...(matches && matches.length > 1
+          ? { also: matches.slice(1).map((m) => ({ query: m.query, kinds: [m.kind] })) }
+          : {}),
       }),
       late,
     ]);
@@ -1494,7 +1521,31 @@ export const AgentAct = {
         else offscreen.below++;
       }
     }
-    const elements = filterAgentElements(labelled.elements, { query, kinds });
+    // docs/specs/agent-act-by-match.md behaviours 4 to 7 and decision 3: each match counted here,
+    // on the checked copies, over everything the collection described; the search is whole only
+    // when the top frame answered, no frame's walk stopped at its limits, no match lay past the
+    // list's room and the collection did not reach its cap of targets.
+    const complete =
+      held.answered &&
+      !offscreen.capped &&
+      offscreen.above + offscreen.below === 0 &&
+      (collected as HintTarget[]).length < HINT_REPLY_MAX_TARGETS;
+    const resolved = matches?.map((m) =>
+      resolveAgentMatch(
+        items.map((i) => i.info),
+        labelled.elements,
+        m,
+        complete,
+      ),
+    );
+    const open = resolved?.find((r) => r.verdict !== "one");
+    const elements = resolved
+      ? open
+        ? open.verdict === "many"
+          ? open.candidates
+          : []
+        : resolved.map((r) => (r as Extract<typeof r, { verdict: "one" }>).element)
+      : filterAgentElements(labelled.elements, { query, kinds });
     // Only for the elements the list keeps: a page may have thousands of links.
     if (!hrefs) {
       for (const { target } of elements) {
@@ -1506,9 +1557,10 @@ export const AgentAct = {
     const origin = String(top?.documentPrincipal?.originNoSuffix ?? "");
     const listedAs = /^https?:\/\//.test(origin) ? origin : "";
     const list = agentElementList(
-      elements,
+      // Two matches of a fill that name one element give its line once.
+      [...new Set(elements)],
       AGENT_ELEMENTS.bytes,
-      listedAs ? seen?.(listedAs) : undefined,
+      listedAs && !matches ? seen?.(listedAs) : undefined,
       { hrefs },
     );
     // The reply is one line: elements past its room are left out, and their labels too.
@@ -1532,6 +1584,17 @@ export const AgentAct = {
       kept: held.kept,
       // docs/specs/agent-site-notes.md behaviour 4: the top document's fields with their forms,
       // whose search forms witness a search address; their kind, type, name and form only.
+      ...(resolved
+        ? {
+            resolved: resolved.map((r) =>
+              r.verdict === "one"
+                ? { verdict: r.verdict, count: 1, complete: true, label: r.element.label }
+                : r.verdict === "none"
+                  ? { verdict: r.verdict, count: 0, complete: true }
+                  : { verdict: r.verdict, count: r.count, complete: r.complete },
+            ),
+          }
+        : {}),
       topFields: targets
         .filter((t) => t.wg === top && t.info)
         .map((t) => ({

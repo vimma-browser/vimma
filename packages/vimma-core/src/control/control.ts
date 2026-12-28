@@ -766,7 +766,21 @@ function checkAgentFillArgs(args: Obj, errors: string[]) {
       `submit must be true or a label of 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`,
     );
   }
+  // docs/specs/agent-act-by-match.md decision 15: a match replaces the labels of the list before
+  // it (behaviour 11), so a fill with a match names nothing else by a label.
+  if (
+    Array.isArray(fields) &&
+    fields.some((f) => isObject(f) && "match" in f) &&
+    (fields.some((f) => isObject(f) && "label" in f && !("match" in f)) ||
+      typeof args.submit === "string")
+  ) {
+    errors.push(FILL_MATCH_ONLY);
+  }
 }
+
+/** docs/specs/agent-act-by-match.md decision 15. */
+const FILL_MATCH_ONLY =
+  "a fill with a match names every field by a match, and submits with submit: true or not at all";
 
 /** A service's name in apis/ (agent-apis behaviour 2). */
 const API_SERVICE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -1224,8 +1238,7 @@ export type AgentArgs = {
   "agent-elements": TabArgs & { query?: string; kinds?: string[]; hrefs?: boolean; full?: boolean };
   "agent-activate": TabArgs &
     StepListArgs & { read?: boolean; count?: 2 } & (
-      | { label: string; match?: undefined }
-      | { label?: undefined; match: AgentMatch }
+      { label: string; match?: undefined } | { label?: undefined; match: AgentMatch }
     );
   "agent-fill": TabArgs &
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
@@ -2178,7 +2191,9 @@ function checkAmbiguousResult(result: Obj, errors: string[], fill: boolean) {
   const a = result.ambiguous;
   const good =
     isObject(a) &&
-    Object.keys(a).every((k) => ["count", "complete", "elements", ...(fill ? ["field"] : [])].includes(k)) &&
+    Object.keys(a).every((k) =>
+      ["count", "complete", "elements", ...(fill ? ["field"] : [])].includes(k),
+    ) &&
     isCount(a.count) &&
     (!("complete" in a) || a.complete === false) &&
     (!("elements" in a) || insideDelimiters(a.elements)) &&

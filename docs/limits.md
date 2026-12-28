@@ -225,7 +225,15 @@ the [user guide](guide.md); planned work is on the
   once its results pass 4 MB: each step's result is as long as that tool's alone, so a batch of
   several whole-page reads can be longer than an agent tool takes in one result, and that tool
   may cut it. A step that names no tab works in the last tab an earlier step
-  named or opened, never in a tab that a click opened.
+  named or opened, never in a tab that a click opened. With `return: "last"` the steps before the last one
+  that ran come back as one line each, so a step whose page text the agent needs goes last or in
+  a call of its own.
+- A match (`match` on `vimma_activate` and `vimma_fill`, while `vimma.feature.agent_match` is on)
+  takes words of at most 200 characters and searches what `vimma_elements` with those words would
+  list, so it shares that list's 50 matches off screen and its per-frame limits: a page with more
+  matches, or whose search stopped early, is refused as several matches. Several matches give at
+  most 10 candidate lines, and none to a connection that may not list the page. Vimma's own
+  agent does not use matches yet.
 - `vimma_wait` looks at the page about every 250 ms for at most 30 s, so a text that shows for a
   shorter moment can be missed. Its text is the top document's rendered text (`innerText`), as a
   read of the page gives it: text drawn on a canvas or in an image, an SVG document's own text and

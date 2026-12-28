@@ -652,6 +652,10 @@ describe("parseArgs", () => {
     expect(parseArgs(["--floor", "parallel"])).toMatchObject({ floor: "parallel" });
   });
 
+  it("takes the batch path, a page change in one call (agent-act-by-match delivery 1)", () => {
+    expect(parseArgs(["--floor", "batch"])).toMatchObject({ floor: "batch" });
+  });
+
   it("takes how many results a request keeps whole, by default the provider's, as the agent", () => {
     expect(parseArgs([])).toMatchObject({ keepResults: null });
     expect(parseArgs(["--keep-results", "6"])).toMatchObject({ keepResults: 6 });

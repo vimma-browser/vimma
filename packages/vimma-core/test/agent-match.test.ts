@@ -41,7 +41,10 @@ describe("a match's comparison (behaviour 3)", () => {
       }),
     ).toBe(true);
     expect(
-      agentMatchFits(info({ kind: "field", text: "Search" }), { query: "search all", kind: "field" }),
+      agentMatchFits(info({ kind: "field", text: "Search" }), {
+        query: "search all",
+        kind: "field",
+      }),
     ).toBe(false);
     // A value is never compared: a match cannot probe what a field holds.
     expect(agentMatchFits(info({ kind: "field", value: "search" }), search)).toBe(false);
@@ -65,12 +68,7 @@ describe("the count (behaviours 4 to 7)", () => {
   const match = { query: "search", kind: "button" };
 
   test("exactly one match resolves", () => {
-    const r = resolveAgentMatch(
-      [go, field],
-      [el("a", go), el("s", field)],
-      match,
-      true,
-    );
+    const r = resolveAgentMatch([go, field], [el("a", go), el("s", field)], match, true);
     expect(r).toEqual({ verdict: "one", element: el("a", go) });
   });
 
@@ -100,7 +98,9 @@ describe("the count (behaviours 4 to 7)", () => {
   });
 
   test("candidates are at most AGENT_MATCH.candidates lines", () => {
-    const many = Array.from({ length: 14 }, (_, i) => info({ kind: "button", text: `Search ${i}` }));
+    const many = Array.from({ length: 14 }, (_, i) =>
+      info({ kind: "button", text: `Search ${i}` }),
+    );
     const labelled = many.map((m, i) => el(`a${"sdfghjkl"[i % 8]}${i}`, m));
     const r = resolveAgentMatch(many, labelled, match, true);
     expect(r.verdict).toBe("many");
@@ -138,20 +138,48 @@ describe("the validator (behaviours 1, 2 and 12)", () => {
       errorsOf(req("agent-activate", { tab: "12", ...args }));
     expect(act({ match })).toEqual([]);
     expect(act({ match, elements: true, query: "basket" })).toEqual([]);
-    expect(act({ label: "sd", match })).toEqual(["agent-activate takes a label or a match, not both"]);
+    expect(act({ label: "sd", match })).toEqual([
+      "agent-activate takes a label or a match, not both",
+    ]);
     expect(act({})).toEqual(["agent-activate takes a label or a match, not both"]);
     const fill = (fields: unknown[]) => errorsOf(req("agent-fill", { tab: "12", fields }));
     const search = { query: "search", kind: "field" };
-    expect(fill([{ match: search, value: "oat" }, { label: "sd", value: "x" }])).toEqual([]);
+    expect(
+      fill([
+        { match: search, value: "oat" },
+        { match: { query: "terms", kind: "checkbox" }, value: true },
+      ]),
+    ).toEqual([]);
+    // Decision 15: a match replaces the labels of the list before it, so nothing else of the
+    // fill is named by a label.
+    const only =
+      "a fill with a match names every field by a match, and submits with submit: true or not at all";
+    expect(
+      fill([
+        { match: search, value: "oat" },
+        { label: "sd", value: "x" },
+      ]),
+    ).toEqual([only]);
+    expect(
+      errorsOf(
+        req("agent-fill", { tab: "12", fields: [{ match: search, value: "o" }], submit: "sd" }),
+      ),
+    ).toEqual([only]);
+    expect(
+      errorsOf(
+        req("agent-fill", { tab: "12", fields: [{ match: search, value: "o" }], submit: true }),
+      ),
+    ).toEqual([]);
     expect(fill([{ label: "sd", match: search, value: "oat" }])).toEqual([
       "args.fields[0] takes a label or a match, not both",
     ]);
-    expect(fill([{ value: "oat" }])).toEqual([
-      "args.fields[0] takes a label or a match, not both",
-    ]);
-    expect(fill([{ match: search, value: "a" }, { match: search, value: "b" }])).toEqual([
-      "fields must name each match once",
-    ]);
+    expect(fill([{ value: "oat" }])).toEqual(["args.fields[0] takes a label or a match, not both"]);
+    expect(
+      fill([
+        { match: search, value: "a" },
+        { match: search, value: "b" },
+      ]),
+    ).toEqual(["fields must name each match once"]);
   });
 
   test("the validator refuses a match with a selector, an index or a missing kind", () => {
@@ -197,7 +225,8 @@ describe("the validator (behaviours 1, 2 and 12)", () => {
 });
 
 describe("the results (behaviours 6 and 9)", () => {
-  const wrapped = '<untrusted-web-content>\n{"label":"sd","kind":"button"}\n</untrusted-web-content>';
+  const wrapped =
+    '<untrusted-web-content>\n{"label":"sd","kind":"button"}\n</untrusted-web-content>';
   const page = { url: "https://a/", title: "A", loading: false, navigated: false };
 
   test("a matched step names what it matched, inside the delimiters", () => {
@@ -213,7 +242,10 @@ describe("the results (behaviours 6 and 9)", () => {
     ]);
     const fill = { command: "agent-fill" };
     expect(
-      errorsOf(ok({ ...page, filled: 2, matched: { labels: ["sd", "f"], elements: wrapped } }), fill),
+      errorsOf(
+        ok({ ...page, filled: 2, matched: { labels: ["sd", "f"], elements: wrapped } }),
+        fill,
+      ),
     ).toEqual([]);
   });
 

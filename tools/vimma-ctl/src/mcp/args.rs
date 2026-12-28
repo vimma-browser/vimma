@@ -362,6 +362,18 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
             );
         }
     };
+    // docs/specs/agent-act-by-match.md decision 15: a match replaces the labels of the list
+    // before it, so nothing else of the fill is named by a label.
+    if fields.iter().any(|f| matches!(f.target, Target::Match(_)))
+        && (fields.iter().any(|f| matches!(f.target, Target::Label(_)))
+            || matches!(submit, Some(FillSubmit::Button(_))))
+    {
+        return Err(
+            "a fill with a match names every field by a match, and submits with \
+                    submit: true or not at all"
+                .into(),
+        );
+    }
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;

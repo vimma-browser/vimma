@@ -2537,15 +2537,21 @@ fn ambiguous_result(tool: &ToolCall, result: &Value) -> Result<Value, String> {
     } else {
         String::new()
     };
+    // The tab, since a batch with return "last" names no earlier step's tab, and the candidates'
+    // labels are used in it.
+    let page = match tool.tab() {
+        Some(tab) => format!("on the page in tab {tab} of Vimma's agent workspace"),
+        None => "on the page".to_string(),
+    };
     let found = if complete {
         format!(
-            "{count} elements of kind {} match {} on the page{whose}",
+            "{count} elements of kind {} match {} {page}{whose}",
             m.kind,
             text(&m.query)
         )
     } else {
         format!(
-            "at least {count} elements of kind {} match {} on the page{whose}, which the search \
+            "at least {count} elements of kind {} match {} {page}{whose}, which the search \
              could not cover whole",
             m.kind,
             text(&m.query)

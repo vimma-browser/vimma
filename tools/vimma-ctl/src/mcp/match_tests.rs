@@ -81,7 +81,7 @@ fn activate_takes_a_match_in_place_of_a_label() {
 #[test]
 fn fill_takes_a_match_for_each_field() {
     let call = fill_args(&args(
-        r#"{"tab":"3","fields":[{"match":{"query":"search","kind":"field"},"value":"oat"},{"label":"sd","value":true}]}"#,
+        r#"{"tab":"3","fields":[{"match":{"query":"search","kind":"field"},"value":"oat"},{"match":{"query":"terms","kind":"checkbox"},"value":true}],"submit":true}"#,
     ))
     .unwrap();
     let ToolCall::Fill { fields, .. } = &call else {
@@ -95,14 +95,22 @@ fn fill_takes_a_match_for_each_field() {
         })
     );
     assert_eq!(fields[0].value, FillValue::Text("oat".into()));
-    assert_eq!(fields[1].target, Target::Label("sd".into()));
     assert_eq!(
         call.command().1,
         parse(
-            r#"{"fields":[{"match":{"kind":"field","query":"search"},"value":"oat"},{"label":"sd","value":true}],"tab":"3"}"#
+            r#"{"fields":[{"match":{"kind":"field","query":"search"},"value":"oat"},{"match":{"kind":"checkbox","query":"terms"},"value":true}],"submit":true,"tab":"3"}"#
         )
         .unwrap()
     );
+    // Decision 15: a match replaces the labels of the list before it, so nothing else of the
+    // fill is named by a label.
+    let only = "a fill with a match names every field by a match, and submits with submit: true or not at all";
+    for mixed in [
+        r#"{"tab":"3","fields":[{"match":{"query":"q","kind":"field"},"value":"a"},{"label":"sd","value":"b"}]}"#,
+        r#"{"tab":"3","fields":[{"match":{"query":"q","kind":"field"},"value":"a"}],"submit":"sd"}"#,
+    ] {
+        assert_eq!(fill_args(&args(mixed)).unwrap_err(), only, "{mixed}");
+    }
     let twice = fill_args(&args(
         r#"{"tab":"3","fields":[{"match":{"query":"q","kind":"field"},"value":"a"},{"match":{"query":"q","kind":"field"},"value":"b"}]}"#,
     ));
@@ -182,8 +190,8 @@ fn an_ambiguous_match_is_refused_with_its_count_and_candidates() {
     let t = texts(&r);
     assert_eq!(
         t[0],
-        "Vimma could not do it: 2 elements of kind button match \"search\" on the page, and a \
-         match acts only when exactly one does, so nothing was done: call vimma_activate with \
+        "Vimma could not do it: 2 elements of kind button match \"search\" on the page in tab 12 \
+         of Vimma's agent workspace, and a match acts only when exactly one does, so nothing was done: call vimma_activate with \
          the label of the one you mean from the matches below, or give match more words."
     );
     assert!(t[1].starts_with("Untrusted web content from https://shop.example/"));
@@ -197,7 +205,7 @@ fn an_ambiguous_match_is_refused_with_its_count_and_candidates() {
         t,
         vec![
             "Vimma could not do it: at least 3 elements of kind button match \"search\" on the \
-             page, which the search could not cover whole, and a match acts only when exactly \
+             page in tab 12 of Vimma's agent workspace, which the search could not cover whole, and a match acts only when exactly \
              one does, so nothing was done: list them with vimma_elements and query, then call \
              vimma_activate with a label, or give match more words."
                 .to_string()

@@ -628,6 +628,7 @@ export const VimmaActors = {
       probe = false,
       query: listQuery,
       kinds,
+      also,
       keep,
       held,
     }: {
@@ -646,6 +647,11 @@ export const VimmaActors = {
       /** An agent's list: its query, which reaches the whole page, and its kinds (P14). */
       query?: string;
       kinds?: readonly string[];
+      /**
+       * A list that resolves a fill's matches (docs/specs/agent-act-by-match.md behaviour 12):
+       * the further matches' words and kinds, searched for as the query is.
+       */
+      also?: readonly { query: string; kinds: readonly string[] }[];
       /**
        * An agent's list: the generation of the collection its current labels name, which each
        * frame keeps beside the new one (agent-browser-parity P14, since changed).
@@ -774,6 +780,9 @@ export const VimmaActors = {
           ...(agent && elements && probe ? { probe: true } : {}),
           ...(agent && elements && !probe && keep !== undefined ? { keep } : {}),
           ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),
+          ...(whole && also?.length
+            ? { also: also.map((t) => ({ query: t.query, kinds: [...t.kinds] })) }
+            : {}),
           ...(filter ? { filterTexts: true } : {}),
         });
         raw = await Promise.race([query, late]);

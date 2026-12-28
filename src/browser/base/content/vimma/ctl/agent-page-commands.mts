@@ -33,6 +33,7 @@ import {
 } from "../core/agent.mjs";
 import {
   ListedSites,
+  agentMatchNone,
   actDetail,
   doubleRefusal,
   fillDetail,
@@ -91,7 +92,7 @@ import { MAX_TABS, NOT_YOUR_TAB, tabCapRefusal } from "../core/agent-owners.mjs"
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
 import type { ShotCrop } from "./AgentShot.sys.mjs";
-import { AgentError, denied } from "./agent-errors.mjs";
+import { AgentError, AgentStepAnswer, denied } from "./agent-errors.mjs";
 import {
   agentPrincipal,
   agentTabs,
@@ -131,6 +132,7 @@ import type { AgentArgs } from "../core/control.mjs";
 import type { OffscreenCount } from "../core/hints.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
+import type { AgentMatch } from "../core/agent-act.mjs";
 import {
   allowanceKey,
   isConsequential,
@@ -654,6 +656,122 @@ function takeListSlot(conn: ConnId, tool: string, what: GateWhat) {
   if (elementCalls.take(conn, Date.now())) return;
   AgentGate.note(conn, tool, what, "busy");
   throw rateDenied(elementCalls, conn, "vimma_elements calls");
+}
+
+/** docs/specs/agent-act-by-match.md decision 12: `match` waits behind this until its last part. */
+const MATCH_PREF = "vimma.feature.agent_match";
+
+/**
+ * Refuses `match` as an unknown argument while its feature is off (decision 12), and from Vimma's
+ * own agent, whose loop stops a turn's later actions after a refused match only from the
+ * delivery that gives it `match` (behaviour 14).
+ */
+function refuseMatchOff(conn: ConnId) {
+  if (Services.prefs.getBoolPref(MATCH_PREF, false) && !isBuiltinConn(conn)) return;
+  throw new AgentError("invalid-args", 'unknown field "args.match"');
+}
+
+/** What the gate's log and question say of a step's matches before they are resolved. */
+/** A log row's detail: the labels, then the matches' words when the call named any. */
+function withWords(labels: string, words: string): string {
+  return labels && words ? `${labels} · ${words}` : labels || words;
+}
+
+const matchWords = (matches: readonly AgentMatch[]) =>
+  matches.map((m) => `match ${m.kind} ${JSON.stringify(m.query)}`).join(" ");
+
+/**
+ * The elements a step's matches name (docs/specs/agent-act-by-match.md behaviours 3 to 12): the
+ * page searched once, as a `vimma_elements` list with each match's words and kind would search
+ * it, and counted against the list rate as one (behaviour 10, M32). When every match is exactly
+ * one element, its labels replace the connection's on the tab, as a list's would (behaviour 11,
+ * M25), and the step goes on with them as if the agent had given them: the same checks,
+ * questions and log. No match is a refusal (behaviour 5). Several, or a count the search could
+ * not finish, is `ambiguous` (behaviours 6 and 7): nothing is done, and only a connection that
+ * may list the page (a grant, or its own list of this page) gets the candidates, whose labels
+ * then replace its own. `field` names a fill's field.
+ */
+async function resolveMatches(
+  conn: ConnId,
+  tool: string,
+  what: GateWhat,
+  tab: Tab,
+  matches: readonly AgentMatch[],
+  fill: boolean,
+): Promise<
+  | { labels: string[]; elements: string }
+  | {
+      url: string;
+      title: string;
+      ambiguous: { count: number; complete?: false; elements?: string; field?: number };
+    }
+> {
+  takeListSlot(conn, tool, what);
+  const browser = tab.linkedBrowser;
+  const fail = (why: string, message: string) => {
+    AgentGate.note(conn, tool, what, "failed", why);
+    return new AgentError("failed", message);
+  };
+  // Asked before the search: whether this connection may read the page's elements, which a
+  // refusal's candidates are (decision 8).
+  const mayList = granted(conn) || AgentDrive.current(conn, browser)?.source === "elements";
+  const scroll = await answered(VimmaActors.scrollPosition(browser), null);
+  const view = AgentDrive.viewOf(browser);
+  const url = tabUrl(tab);
+  let listed;
+  try {
+    listed = await AgentAct.elements(tab, { matches, hrefs: false });
+  } catch (e) {
+    // Fixed text: an error's message could carry the page's words past the untrusted header.
+    console.error(`vimma ${tool} match:`, e);
+    listed = {
+      refused:
+        "this page could not be searched for the match: try again in a moment, or list it " +
+        "with vimma_elements",
+    };
+  }
+  if ("refused" in listed) throw fail("unlisted", listed.refused);
+  if (tabUrl(tab) !== url) {
+    throw fail("changed", "the page changed while the match was searched for: call it again");
+  }
+  if (!listed.answered) throw fail("unlisted", "the page did not answer in time: try again");
+  const resolved = listed.resolved ?? [];
+  const open = resolved.findIndex((r) => r.verdict !== "one");
+  if (open === -1) {
+    const labels = resolved.map((r) => r.label ?? "");
+    if (new Set(labels).size !== labels.length) {
+      throw fail(
+        "ambiguous match",
+        "two of the fields' matches name the same element: give one of them more words",
+      );
+    }
+    AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view);
+    return { labels, elements: listed.elements };
+  }
+  const r = resolved[open]!;
+  const m = matches[open]!;
+  if (r.verdict === "none") {
+    let host = "";
+    try {
+      host = Services.io.newURI(url).host;
+    } catch {
+      // a page without a host is named "this tab"
+    }
+    throw fail("no match", agentMatchNone(m, wf(host)));
+  }
+  AgentGate.note(conn, tool, what, "failed", "ambiguous match");
+  const give = mayList && listed.labels.size > 0;
+  if (give) AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view);
+  return {
+    url: pageUrl(url),
+    title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+    ambiguous: {
+      count: r.count,
+      ...(r.complete ? {} : { complete: false as const }),
+      ...(give ? { elements: listed.elements } : {}),
+      ...(fill ? { field: open } : {}),
+    },
+  };
 }
 
 /**
@@ -2007,7 +2125,8 @@ const COMMANDS = {
     state: AgentConn,
     {
       tab: id,
-      label,
+      label: given,
+      match,
       elements = false,
       query,
       kinds,
@@ -2017,6 +2136,7 @@ const COMMANDS = {
     }: AgentArgs["agent-activate"],
     rid: number | undefined,
   ) {
+    if (match) refuseMatchOff(conn);
     // agent-browser-parity P17: the validator lets only 2 through, for a double-click.
     const double = count === 2;
     // The call's end for a read after the step (lean-page-reading Design 13).
@@ -2024,11 +2144,14 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
-    const base = {
+    // docs/specs/agent-act-by-match.md behaviour 9: the log row holds the match's words.
+    const words = match ? matchWords([match]) : "";
+    let label = given ?? "";
+    let base = {
       ...describeTab(asked.tab),
       index: asked.index,
       label,
-      detail: label,
+      detail: withWords(label, words),
       ...(elements ? { elements: true } : {}),
     };
     /** A refusal outside the gate goes into `:mcp log` too (M23, M32). */
@@ -2043,6 +2166,15 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, "vimma_activate", base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
     refuseHanded(conn, "vimma_activate", base, asked.tab);
+    // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
+    let matched: { labels: string[]; elements: string } | undefined;
+    if (match) {
+      const r = await resolveMatches(conn, "vimma_activate", base, asked.tab, [match], false);
+      if ("ambiguous" in r) throw new AgentStepAnswer(r);
+      matched = r;
+      label = r.labels[0]!;
+      base = { ...base, label, detail: withWords(label, words) };
+    }
     const found = AgentDrive.element(conn, browser, label);
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
@@ -2185,7 +2317,7 @@ const COMMANDS = {
       ...base,
       kind: element.kind,
       text: wf(element.text ?? ""),
-      detail: wf(actDetail(label, element, double ? 2 : 1)),
+      detail: wf(actDetail(label, element, double ? 2 : 1)) + words,
       ...(double ? { count: 2 } : {}),
       ...(submit ? { submit } : {}),
       // The marks of K2 decided whether it asks; the question and the log show what it sends.
@@ -2287,7 +2419,11 @@ const COMMANDS = {
           readBy,
         )
       : null;
-    return stepAnswer(tab, list, page, result);
+    const answer = stepAnswer(tab, list, page, result);
+    // docs/specs/agent-act-by-match.md behaviour 9: what a match acted on. Added to the answer
+    // rather than to its literal, which keeps the step's inferred result type as it was.
+    if (matched) Object.assign(answer, { matched });
+    return answer;
   },
 
   /**
@@ -2734,11 +2870,15 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
-    const labels = fields.map((f) => f.label).join(" ");
-    const base = {
+    const matches = fields.flatMap((f) => (f.match ? [f.match] : []));
+    if (matches.length) refuseMatchOff(conn);
+    // docs/specs/agent-act-by-match.md behaviour 9: the log row holds the matches' words.
+    const words = matches.length ? matchWords(matches) : "";
+    const labels = fields.flatMap((f) => (f.label ? [f.label] : [])).join(" ");
+    let base = {
       ...describeTab(asked.tab),
       index: asked.index,
-      detail: labels,
+      detail: withWords(labels, words),
       ...(elements ? { elements: true } : {}),
     };
     /** A refusal outside the gate goes into `:mcp log` too (M23, M32). */
@@ -2753,6 +2893,27 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, "vimma_fill", base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
     refuseHanded(conn, "vimma_fill", base, asked.tab);
+    // Behaviour 12: every match is resolved before any field is set, and one that is not
+    // exactly one element sets none.
+    let matched: { labels: string[]; elements: string } | undefined;
+    let resolvedLabels: string[] = [];
+    if (matches.length) {
+      const r = await resolveMatches(conn, "vimma_fill", base, asked.tab, matches, true);
+      if ("ambiguous" in r) {
+        // The field the refusal names, counted among all fields, not only the matched ones.
+        const at = r.ambiguous.field ?? 0;
+        const field = fields.findIndex((f) => f.match === matches[at]);
+        throw new AgentStepAnswer({ ...r, ambiguous: { ...r.ambiguous, field } });
+      }
+      matched = r;
+      resolvedLabels = r.labels;
+      base = { ...base, detail: withWords(resolvedLabels.join(" "), words) };
+    }
+    let nextMatched = 0;
+    const named = fields.map((f) => ({
+      label: f.label ?? resolvedLabels[nextMatched++]!,
+      value: f.value,
+    }));
     const steps: {
       label: string;
       target: HintTarget;
@@ -2760,7 +2921,7 @@ const COMMANDS = {
       name: string;
       field: import("../core/agent-act.mjs").FillTarget;
     }[] = [];
-    for (const { label, value } of fields) {
+    for (const { label, value } of named) {
       const found = AgentDrive.element(conn, browser, label);
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
@@ -3044,7 +3205,7 @@ const COMMANDS = {
           readBy,
         )
       : null;
-    return {
+    const answer = {
       url: pageUrl(tabUrl(tab)),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...list,
@@ -3057,6 +3218,9 @@ const COMMANDS = {
       ...(result.blocked ? { blocked: result.blocked } : {}),
       ...(result.stopped ? { stopped: result.stopped } : {}),
     };
+    // As a click's (stepAnswer's caller): what the matches acted on.
+    if (matched) Object.assign(answer, { matched });
+    return answer;
   },
 
   async "agent-close"(

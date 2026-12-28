@@ -1434,6 +1434,7 @@ export class VimmaChild extends JSWindowActorChild {
     probe?: boolean;
     query?: unknown;
     kinds?: unknown;
+    also?: unknown;
     keep?: unknown;
   }) {
     const gen = data?.gen;
@@ -1477,13 +1478,31 @@ export class VimmaChild extends JSWindowActorChild {
       Array.isArray(data.kinds) && data.kinds.every((k) => typeof k === "string")
         ? (data.kinds as string[])
         : undefined;
+    // docs/specs/agent-act-by-match.md behaviour 12: a fill's matches are found in one
+    // collection, so each further match's words and kinds are searched for too.
+    const tests: { query: string; kinds?: string[] }[] =
+      typeof data.query === "string"
+        ? [
+            { query: data.query, ...(kinds ? { kinds } : {}) },
+            ...(Array.isArray(data.also) ? (data.also as unknown[]) : []).flatMap((t) => {
+              const o = t as { query?: unknown; kinds?: unknown };
+              return typeof o?.query === "string" &&
+                Array.isArray(o.kinds) &&
+                o.kinds.every((k) => typeof k === "string")
+                ? [{ query: o.query, kinds: o.kinds as string[] }]
+                : [];
+            }),
+          ]
+        : [];
+    const fits = (info: Parameters<typeof agentElementMatches>[0]) =>
+      tests.some((t) => agentElementMatches(info, t));
     const whole =
       elements && !probe && typeof data.query === "string"
         ? findOffScreen(
             win,
             (el) => {
               try {
-                return agentElementMatches(matchInfoOf(el), { query: data.query as string, kinds });
+                return fits(matchInfoOf(el));
               } catch {
                 // An element the description cannot read is not matched, as a list leaves it out.
                 return false;
@@ -1513,8 +1532,7 @@ export class VimmaChild extends JSWindowActorChild {
       const places = described.places;
       const keep = targets.map(
         (_, i) =>
-          (places[i]?.n ?? 0) <= NAMELESS_RUN_MAX ||
-          (query !== undefined && agentElementMatches(infos[i]!, { query, kinds })),
+          (places[i]?.n ?? 0) <= NAMELESS_RUN_MAX || (query !== undefined && fits(infos[i]!)),
       );
       const left = keep.filter((k) => !k).length;
       if (left) {
