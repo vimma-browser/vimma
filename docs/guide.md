@@ -1994,6 +1994,20 @@ your system's high-contrast setting on it is drawn in the high-contrast text col
 icon and Firefox's About dialog keep the logo's own colours: the aqua mark and white lettering on
 teal-black.
 
+If the white lettering is too bright for you on a dark theme, give it a colour of your own in
+[config.toml](#configtoml); it applies with a light theme too, and removing the line brings back
+the theme's own colours:
+
+```toml
+[theme.colors]
+logo_text = "#8a8a8a"   # the logo's "imma" lettering
+```
+
+`[theme.colors]` takes one colour per key over your theme, Omarchy's or the built-in one: each
+colors.toml colour (`accent`, `foreground`, `background`, the terminal colours), `split_1` to
+`split_9` for the split colours, and `logo_text`. The [configuration reference](config.md) lists
+every key.
+
 **Dark, light or the system's: `:theme`.** The start page says it too:
 
 - `:theme dark` or `:theme light` keeps the built-in palette dark or light whatever the system
@@ -2010,7 +2024,8 @@ teal-black.
   while Vimma shows light (`prefers-color-scheme`). With `:theme system` they follow the system,
   as Vimma does. On Omarchy they follow your Omarchy theme's dark or light. Firefox's Settings →
   General → Website appearance, set to Dark or Light, wins over Vimma for web pages; Automatic
-  (the default) leaves them to Vimma.
+  (the default) leaves them to Vimma. A local folder (`file:///home`) lists its files in the same
+  dark or light.
 - An add-on's toolbar popup (a password manager's vault, uBlock Origin's panel) follows it as
   well: it opens in a panel with the theme's surface, edge and square corners, and the add-on is
   told whether Vimma shows dark or light, so an add-on with a dark mode shows it while Vimma is

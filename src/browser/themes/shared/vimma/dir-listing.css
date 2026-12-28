@@ -1,0 +1,18 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* A file: folder listing in the colour scheme web pages see (#2676). The listing
+ * (nsIndexedToHTML.cpp) links chrome://global/skin/dirListing/dirListing.css, which declares
+ * `color-scheme: light dark`, but Firefox 162 blocks that link from file: content ("may not load
+ * or link to chrome://"), so the listing declares no scheme and its canvas stays white on a dark
+ * system. Fixed upstream in Firefox 163 (bug 2104278, the sheet made content-accessible); this
+ * rule then only repeats what Firefox's sheet says. An agent sheet registered for every document
+ * by ui/theme-host.mts, matched only by a file: document that links the listing's sheet, so a
+ * local HTML file keeps the look its author gave it. */
+
+@-moz-document url-prefix("file:") {
+  :root:has(> head > link[href="chrome://global/skin/dirListing/dirListing.css"]) {
+    color-scheme: light dark;
+  }
+}
