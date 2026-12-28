@@ -30,6 +30,9 @@ const { McpHost, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
+const { parseConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/config.mjs",
+);
 const { questionLine, startNote } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
@@ -195,7 +198,11 @@ add_task(async function test_a_config_with_errors_is_the_mode_sends() {
   const before = McpHost.config;
   McpHost._askForTests = null;
   try {
-    Assert.equal(McpHost.askMode, before?.ask ?? "start", "the file's mode, start by default");
+    // A file of its own: a test before this one in the same run may leave no [mcp] in force.
+    McpHost.configure(parseConfig("[mcp]\nmax_tabs = 30\n").config?.mcp ?? null);
+    Assert.equal(McpHost.askMode, "start", "a file that leaves the key out: start");
+    McpHost.configure(parseConfig('[mcp]\nask = "sends"\n').config?.mcp ?? null);
+    Assert.equal(McpHost.askMode, "sends", "the file's mode");
     McpHost.configure(null);
     Assert.equal(McpHost.askMode, "sends", "no [mcp] in force: sends");
   } finally {
