@@ -6,7 +6,7 @@
 // element list gives each part of a board that listens for a click of its own a line, where it
 // gave the board one: a nameless part is described by its element name, its place in its run of
 // alike nameless parts and its size. A run longer than the cap is listed up to it, the result
-// counts the rest as `alike`, and a query with a place lists one of them.
+// counts the rest as `alike`, and a query with a place lists one of them, however far along.
 
 "use strict";
 
@@ -151,16 +151,17 @@ addTidyTask(async function a_long_run_is_cut_at_the_cap_and_a_query_reaches_past
   Assert.equal(dots[119]?.caption, "div 120 of 300, 10×10 px", "the first 120 in reading order");
   Assert.equal(r.result.alike, 180, "the rest of the run is counted");
 
-  const q = await c.call("agent-elements", { tab: idOf(tab), query: "div 121 of 300" });
+  // Past the list's 200 elements on screen too: the 261st in reading order.
+  const q = await c.call("agent-elements", { tab: idOf(tab), query: "div 250 of 300" });
   Assert.ok(q.ok, `the query runs: ${q.error?.message}`);
   const found = entriesOf(q.result.elements);
   Assert.deepEqual(
     found.map((e) => e.caption),
-    ["div 121 of 300, 10×10 px"],
+    ["div 250 of 300, 10×10 px"],
     "a query with its place lists a part past the cap",
   );
-  Assert.equal(q.result.alike, undefined, "a query cuts no run");
+  Assert.equal(q.result.alike, undefined, "a query's list counts no run");
   const a = await c.call("agent-activate", { tab: idOf(tab), label: found[0]?.label });
   Assert.ok(a.ok, `the click runs: ${a.error?.message}`);
-  await waitUntil(async () => (await clicks(tab, "big-121")) === 1, "that part was clicked");
+  await waitUntil(async () => (await clicks(tab, "big-250")) === 1, "that part was clicked");
 });

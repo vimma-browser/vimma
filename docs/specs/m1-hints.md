@@ -99,7 +99,7 @@ reverted.
     markup declares (a role, `label`, `onclick` or `onmousedown`), and gets no label of its own
     when it holds a menu, list, tree or tab entry, so a menu's item list with a click listener
     no longer swallows its entries, and a row that opens on click keeps its label next to its
-    checkbox's (#329); described in `actors/hint-collect.mjs`.)
+    checkbox's (#329); described in `actors/hint-collect.mjs`. Since changed again: an element that is a target only by inference gives up its label to a shown part with a click or mousedown listener of its own; see "Follow-up: parts of a listening container".)
   - Not used: `cursor: pointer`. It needs a computed style for every element on screen, which
     is a large share of the budget with 2,000 on screen; left out of the prototype, so
     delegated click handlers without a role stay unhinted (Limits).
@@ -469,3 +469,99 @@ under the rules of [mcp-forms](mcp-forms.md); a click on one still gets the ques
 or sending. A row that holds a rich text editor shows the start of its text in its label, as a
 row with a listener of its own already did, and the agent can read that text from the page
 anyway (security M31).
+
+## Follow-up: parts of a listening container
+
+Issue [#2681](https://github.com/vimma-browser/vimma/issues/2681).
+
+### Problem
+
+Visual editors draw a board as a container that listens for the mouse itself (`pointerdown`,
+`mousedown`, `click` and `wheel` listeners for panning, zooming and a selection box), holding
+parts with no name, often SVG shapes with no text, title or label, each with a `click` listener
+of its own. A target inside another target was dropped, so the outermost listener won: `f` gave
+the whole board one label, and an agent's element list one line, whose text was every mark on
+the board. A label sends its events to its own element, so that label reached the container's
+handlers and never a part: no part of the board could be clicked by a label.
+
+### Research
+
+- **Firefox.** An area hit test reports an SVG shape only when it holds the area's centre, as it
+  does for an element under a `clip-path`: `DisplaySVGItem::HitTest` asks the frame for the
+  point at the queried rect's centre (`layout/svg/DisplaySVGItem.cpp`). The shapes inside an
+  `svg` on screen were never in the viewport's collection, whatever their listeners.
+- **The pattern.** A board's container listens so that dragging pans and the wheel zooms; the
+  parts listen so that a click picks one. A click on a part bubbles to the container's listeners
+  too, so a label on the part does what a click on it does.
+
+### Behaviour
+
+1. **Each part that listens gets a label.** An element that is a target only by inference (a
+   listener or a `tabindex`) gives up its label when it holds a shown element with a `click` or
+   `mousedown` listener of its own, as it does for a delegated row (behaviour 2 above); the
+   innermost listener wins. A part inside a link or button is dropped as before, and a container
+   whose content has no listener of its own keeps its one label.
+2. **SVG shapes are walked.** The shapes inside an `svg` on screen are added to what is on
+   screen as a clipped element's children are ("Follow-up: controls under a clip-path"), within
+   the same cap of 10,000 boxes read, and the occlusion check decides which show.
+3. **An agent's list describes a nameless element.** An element listed with no text and no
+   caption gets a caption of its role (letters only), else its element name, its place among
+   the alike nameless elements on screen in its frame (its run: the same kind, element name, role
+   and class), in reading order, and its size in whole CSS pixels: `rect 3 of 68, 54×54 px`. An
+   element alone in its run has no place, and one off screen (a query's match) no place either.
+4. **A long run is cut.** An unfiltered list gives a run's first 120 elements; the reply's
+   `alike` counts the rest of the page's frames together, and the list ends with how many were
+   left out and how a query of a place (`rect 121 of 300`) lists one. A list with a `query` keeps
+   the run's matches past the cap, so a place is found however far along the run it is, also past
+   the list's 200 elements on screen, and says nothing of what it left out.
+
+### Decisions
+
+1. **The innermost listener, not both,** because a container's own label only reaches its own
+   handlers (pan, zoom, focus tracking), which a click on a part reaches too by bubbling; keeping
+   both would also label each pane of an app whose panes listen for focus. Rejected: a rule that
+   keeps the container when its centre is not on a part, because the label's events go to the
+   container whatever its centre holds. Cost: a card whose click handler matters and whose part
+   stops the event from bubbling loses its own label.
+2. **Only a part that shows,** so that a container never gives up its label to a part covered or
+   off screen, which would leave its area with none.
+3. **A place and a size, never coordinates,** because a model can order nameless parts by their
+   places and tell a wide key by its size, while no tool takes a point as input
+   ([agent-browser-parity](agent-browser-parity.md), decision 3).
+4. **Runs by kind, element name, role and class,** because those are what alike parts share and
+   different groups on one page differ in; a part whose page adds a state class (selected) is a
+   run of its own.
+5. **A cap of 120,** because it is more than a full-size keyboard's keys and leaves room in the
+   list's 200 for the page's other controls; the place in each caption keeps every part reachable
+   by a query.
+
+### Tests
+
+- `tests/browser/browser_vimma_hints.js`, with `file_vimma_hints_board.html` (an SVG board of six
+  keys under a listening `div` and `svg`, an HTML grid of four cells under a listening `div`, a
+  listening card with no listener inside, and with `?many` 300 cells):
+  `the_clickable_parts_of_a_listening_board_get_labels`: each key and cell gets a label, the board,
+  its `svg` and the grid none, the card one, and labels click a key, a cell and the card. It failed
+  before the change (`key-1 has a label of its own`, `3 == 11` labels).
+- `tests/browser/browser_vimma_agent_board.js`: the list gives each key and cell a described line
+  in reading order and the card one line, and a click by a key's label reaches it; with `?many`
+  the run is listed up to 120, `alike` is 180, and a query of a place lists and clicks the 250th,
+  the 261st element on screen. It failed before the change (one line for the board, `0 == 120`).
+- `packages/vimma-core/test/agent-runs.test.ts`, and `render.rs`'
+  `elements_list_says_how_many_nameless_elements_it_left_out`: the places, the caption, the
+  note, and the hint reply's, the protocol's and the renderer's checks of `alike`.
+
+### Docs and changelog
+
+- `docs/guide.md`, "Link hints": the parts of a board.
+- `CHANGELOG.md`: from the commit.
+
+### Security and privacy
+
+More of a page is labelled and listed, all of it elements a person can click, found by the same
+hit tests and checks as any target; a label's click is the same press. The caption Vimma writes
+holds only an element name or a role cut at 32, two whole numbers and a size, inside the
+untrusted-content delimiters with the page's other strings. `alike` is one whole number a frame,
+checked by `parseHintReply`, the validator and `vimma-ctl mcp`, and the note around it is Vimma's
+own words ([security M31](../security/12-agents-mcp.md)). The cap bounds what one run adds to the
+list.

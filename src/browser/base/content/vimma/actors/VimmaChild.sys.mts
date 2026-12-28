@@ -23,6 +23,7 @@ import {
 } from "./hint-collect.mjs";
 import { describeAgentElements, matchInfoOf } from "./agent-fields.mjs";
 import { agentElementMatches } from "../core/agent-act.mjs";
+import { NAMELESS_RUN_MAX } from "../core/agent-runs.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
 import { BlockFocus } from "./block.mjs";
@@ -1492,7 +1493,36 @@ export class VimmaChild extends JSWindowActorChild {
             shown.length,
           )
         : null;
-    const targets = whole ? [...shown, ...whole.found] : shown;
+    let targets = whole ? [...shown, ...whole.found] : shown;
+    let described = elements
+      ? describeAgentElements(
+          targets.map((t) => t.el),
+          new Set(targets.filter((t) => t.hoverOnly).map((t) => t.el)),
+          targets.map((t) => (t.offscreen ? null : t.rect)),
+        )
+      : null;
+    // A long run of alike nameless elements (a large grid) is listed up to NAMELESS_RUN_MAX
+    // (m1-hints, "Follow-up: parts of a listening container"): each one's caption gives its
+    // place, and a query's matches past the cap are kept, so that none is out of reach. Only a
+    // list without a query says how many it left out: a query's list leaves out what it does not
+    // match anyway.
+    let alike = 0;
+    if (described && !probe) {
+      const query = typeof data.query === "string" ? data.query : undefined;
+      const infos = described.elements;
+      const places = described.places;
+      const keep = targets.map(
+        (_, i) =>
+          (places[i]?.n ?? 0) <= NAMELESS_RUN_MAX ||
+          (query !== undefined && agentElementMatches(infos[i]!, { query, kinds })),
+      );
+      const left = keep.filter((k) => !k).length;
+      if (left) {
+        targets = targets.filter((_, i) => keep[i]);
+        described = { ...described, elements: infos.filter((_, i) => keep[i]) };
+        if (query === undefined) alike = left;
+      }
+    }
     // An agent's collection is never followed through the user's targets: the user's targets of
     // this frame stay as they were, and an agent's elements are kept apart.
     let kept = false;
@@ -1514,12 +1544,6 @@ export class VimmaChild extends JSWindowActorChild {
     // agent-browser-parity behaviour 8: how many more there are above and below the list; with a
     // query, how many more matches (P14).
     const offscreen = whole ? whole.more : elements && !probe ? countOffScreen(win) : null;
-    const described = elements
-      ? describeAgentElements(
-          targets.map((t) => t.el),
-          new Set(targets.filter((t) => t.hoverOnly).map((t) => t.el)),
-        )
-      : null;
     return {
       targets: targets.map((t, id) => ({
         id,
@@ -1538,7 +1562,13 @@ export class VimmaChild extends JSWindowActorChild {
         ...(t.offscreen ? { offscreen: true } : {}),
       })),
       frames: frames.map((f) => ({ id: f.bc.id, rect: f.rect })),
-      ...(described ? { forms: described.forms, ...(offscreen ? { offscreen } : {}) } : {}),
+      ...(described
+        ? {
+            forms: described.forms,
+            ...(offscreen ? { offscreen } : {}),
+            ...(alike ? { alike } : {}),
+          }
+        : {}),
       // agent-browser-parity P14, since changed: the parent says the agent's labels stand only
       // when every frame that answered still holds them.
       ...(kept ? { kept: true } : {}),

@@ -36,6 +36,8 @@ import {
 import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
 
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
+import { namelessCaption, placeInRuns } from "../core/agent-runs.mjs";
+import type { RunPlace } from "../core/agent-runs.mjs";
 
 type LazyName = "AutofillFormFactory" | "FormAutofillHeuristics" | "FormAutofillUtils";
 const lazy = {} as Lazy<LazyName>;
@@ -442,11 +444,15 @@ export function matchInfoOf(el: Element): AgentElementInfo {
  * Each element as `vimma_elements` lists it, in the same order, and the forms they belong to,
  * each once, by index (F5). A sensitive field's value and selected option are never read.
  * @param hoverOnly  those listed as kind hover (docs/specs/hover.md decision 10)
+ * @param boxes  each element's box on screen, null for one off screen: with them, a nameless
+ *   element is described by its place and size (describeNameless), and `places` gives each
+ *   one's place in its run
  */
 export function describeAgentElements(
   els: Element[],
   hoverOnly: Set<Element> = new Set(),
-): { elements: AgentElementInfo[]; forms: AgentForm[] } {
+  boxes?: readonly ({ x: number; y: number; width: number; height: number } | null)[],
+): { elements: AgentElementInfo[]; forms: AgentForm[]; places: (RunPlace | null)[] } {
   const fields = els.filter((el) => ["input", "select", "textarea"].includes(el.localName));
   const cards = fields.length ? cardFields(fields) : new Set();
   const formIndex: Map<Element, number> = new Map();
@@ -520,8 +526,51 @@ export function describeAgentElements(
     }
     return info;
   });
+  const places = boxes ? describeNameless(els, elements, boxes) : [];
   nameRepeats(els, elements);
-  return { elements, forms };
+  return { elements, forms, places };
+}
+
+/** How long a nameless element's role or element name may be in its caption. */
+const WHAT = 32;
+
+/**
+ * Give each nameless element of `infos` (no text and no caption: a board's key drawn as a shape,
+ * an empty grid cell) a caption from what the page gives: its role, else its element name, its
+ * place among the alike nameless elements on screen (its run: the same kind, element name, role
+ * and class) and its size (docs/specs/m1-hints.md, "Follow-up: parts of a listening container").
+ * Read only: no list takes a place or a size as input.
+ * @param boxes  each element's box on screen, in the same order; null for one off screen, which
+ *   has no place
+ * @returns each element's place in its run, null for one that is named or off screen
+ */
+function describeNameless(
+  els: Element[],
+  infos: AgentElementInfo[],
+  boxes: readonly ({ x: number; y: number; width: number; height: number } | null)[],
+): (RunPlace | null)[] {
+  const nameless = infos.map(
+    (info) => info.kind !== "field" && info.kind !== "select" && info.text === "" && !info.caption,
+  );
+  const whatOf = (el: Element) => {
+    const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    return cap(/^[a-z]+$/.test(role) ? role : el.localName, WHAT);
+  };
+  const places = placeInRuns(
+    els.map((el, i) => {
+      const box = boxes[i];
+      if (!nameless[i] || !box) return null;
+      const cls = oneLine(el.getAttribute("class") ?? "");
+      return { key: `${infos[i]?.kind}\n${whatOf(el)}\n${cls}`, rect: box };
+    }),
+  );
+  els.forEach((el, i) => {
+    const info = infos[i];
+    if (!nameless[i] || !info) return;
+    const b = el.getBoundingClientRect();
+    info.caption = cap(namelessCaption(whatOf(el), places[i] ?? null, b), TEXT);
+  });
+  return places;
 }
 
 /**
