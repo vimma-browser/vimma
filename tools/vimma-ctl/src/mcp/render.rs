@@ -3622,7 +3622,10 @@ mod tests {
             "a".repeat(61)
         );
         let r = tool_result(&call, Ok(&result(&wrap(&[good[0], &long]))));
-        assert!(tool_error_text(&r).contains("protocol"), "65 characters: {r}");
+        assert!(
+            tool_error_text(&r).contains("protocol"),
+            "65 characters: {r}"
+        );
         let described = description_of("vimma_elements");
         assert!(described.contains("file name"), "{described}");
     }
