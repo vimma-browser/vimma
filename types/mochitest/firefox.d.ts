@@ -107,6 +107,8 @@ interface nsIDOMWindowUtils {
   readonly refreshDriverHasPendingTick: boolean;
   /** Whether the document's first paint is still held back (PresShell::IsPaintingSuppressed). */
   readonly paintingSuppressed: boolean;
+  /** The colour the page's canvas is painted, as `rgb(...)` (browser_vimma_dir_listing_scheme). */
+  readonly canvasBackgroundColor: string;
 }
 
 // XPCOM (types/firefox.d.ts types the interfaces and classes the product uses): the tests name

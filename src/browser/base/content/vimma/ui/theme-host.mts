@@ -209,6 +209,17 @@ const PREVIEW_RULES = `
 :root { scrollbar-color: var(--vimma-muted) var(--vimma-bg) !important; }`;
 /** the registered print preview sheet */
 let previewSheet: nsIURI | null = null;
+/** file: folder listings in the colour scheme pages see, for every document (#2676). */
+const DIR_LISTING_SHEET = "chrome://browser/skin/vimma/dir-listing.css";
+let dirListingRegistered = false;
+
+function registerDirListingSheet() {
+  const service = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
+    Ci.nsIStyleSheetService,
+  );
+  service.loadAndRegisterSheet(Services.io.newURI(DIR_LISTING_SHEET), service.AGENT_SHEET);
+  dirListingRegistered = true;
+}
 
 function registerPreviewSheet() {
   const service = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
@@ -688,7 +699,8 @@ export const ThemeHost = {
    * firefox-toolbar.css, which gives them to its toolbar and the panels hanging from it; and
    * firefox-chrome.css, to its find bar, menu bar and menus. Every document the sidebar's browser
    * loads gets the tokens too (spec firefox-sidebar-theme), and so do Firefox's own pages and
-   * dialogs (spec firefox-surfaces-theme).
+   * dialogs (spec firefox-surfaces-theme). Once for all windows: the print preview's sheet, and
+   * dir-listing.css, which puts file: folder listings in the colour scheme pages see.
    */
   init(win: BrowserWindow) {
     if (windows.has(win)) return;
@@ -700,6 +712,7 @@ export const ThemeHost = {
     win.windowUtils.loadSheetUsingURIString(CHROME_SHEET, win.windowUtils.AUTHOR_SHEET);
     windows.set(win, uri);
     if (!previewSheet) registerPreviewSheet();
+    if (!dirListingRegistered) registerDirListingSheet();
     win.addEventListener(
       "unload",
       () => {

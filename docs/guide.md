@@ -2010,7 +2010,8 @@ teal-black.
   while Vimma shows light (`prefers-color-scheme`). With `:theme system` they follow the system,
   as Vimma does. On Omarchy they follow your Omarchy theme's dark or light. Firefox's Settings →
   General → Website appearance, set to Dark or Light, wins over Vimma for web pages; Automatic
-  (the default) leaves them to Vimma.
+  (the default) leaves them to Vimma. A local folder (`file:///home`) lists its files in the same
+  dark or light.
 - An add-on's toolbar popup (a password manager's vault, uBlock Origin's panel) follows it as
   well: it opens in a panel with the theme's surface, edge and square corners, and the add-on is
   told whether Vimma shows dark or light, so an add-on with a dark mode shows it while Vimma is
