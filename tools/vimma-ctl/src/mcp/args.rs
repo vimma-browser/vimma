@@ -224,8 +224,8 @@ pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let release = flag_arg(arguments, "release")?;
-    let named = usize::from(arguments.contains_key("label"))
-        + usize::from(arguments.contains_key("match"));
+    let named =
+        usize::from(arguments.contains_key("label")) + usize::from(arguments.contains_key("match"));
     if named + usize::from(release) != 1 {
         return Err("vimma_hover takes a label, a match or release: true, one of them".into());
     }

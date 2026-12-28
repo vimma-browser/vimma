@@ -5,8 +5,8 @@
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
 use super::args::{
-    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_PLAN_SITES,
-    MAX_LIST_QUERY, MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
+    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_LIST_QUERY,
+    MAX_PLAN_SITES, MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
 };
 use super::batch::{BATCH_TOOLS, limits_text};
 use super::{MAX_BATCH_STEPS, MAX_URL, object, text};
@@ -1047,7 +1047,9 @@ fn hover_tool() -> Value {
                         ("type", text("boolean")),
                         (
                             "description",
-                            text("True to end your hover in the tab, in place of a label or match."),
+                            text(
+                                "True to end your hover in the tab, in place of a label or match.",
+                            ),
                         ),
                     ]),
                 ),

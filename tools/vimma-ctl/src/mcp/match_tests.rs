@@ -457,10 +457,17 @@ fn a_matched_press_or_hover_names_its_element_and_its_label() {
         assert_eq!(t[1], WRAPPED);
         assert!(t.iter().any(|x| x.contains(says)), "{t:?}");
     }
-    let ambiguous = parse(r#"{"url":"https://shop.example/","title":"Shop","ambiguous":{"count":2}}"#).unwrap();
-    for (call, name) in [(matched_press(), "vimma_press"), (matched_hover(), "vimma_hover")] {
+    let ambiguous =
+        parse(r#"{"url":"https://shop.example/","title":"Shop","ambiguous":{"count":2}}"#).unwrap();
+    for (call, name) in [
+        (matched_press(), "vimma_press"),
+        (matched_hover(), "vimma_hover"),
+    ] {
         let r = tool_result(&call, Ok(&ambiguous));
-        assert_eq!(r.get("result").unwrap().get("isError"), Some(&Value::Bool(true)));
+        assert_eq!(
+            r.get("result").unwrap().get("isError"),
+            Some(&Value::Bool(true))
+        );
         assert!(
             texts(&r)[0].contains(&format!("then call {name} with a label")),
             "{r}"
@@ -515,7 +522,10 @@ fn match_is_advertised_on_the_four_tools_that_act() {
         .and_then(|p| p.get("fields"))
         .and_then(|f| f.get("items"))
         .unwrap();
-    assert_match_schema(item.get("properties").and_then(|p| p.get("match")).unwrap(), "fill");
+    assert_match_schema(
+        item.get("properties").and_then(|p| p.get("match")).unwrap(),
+        "fill",
+    );
     assert_eq!(
         item.get("required"),
         Some(&Value::Array(vec![Value::String("value".into())])),
@@ -524,7 +534,11 @@ fn match_is_advertised_on_the_four_tools_that_act() {
 }
 
 fn assert_match_schema(m: &Value, who: &str) {
-    assert_eq!(m.get("type"), Some(&Value::String("object".into())), "{who}");
+    assert_eq!(
+        m.get("type"),
+        Some(&Value::String("object".into())),
+        "{who}"
+    );
     assert_eq!(
         m.get("additionalProperties"),
         Some(&Value::Bool(false)),
