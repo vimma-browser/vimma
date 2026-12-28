@@ -47,6 +47,7 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { OFFER_SETTLE_MS } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ui/agent-chat.mjs",
 );
+const { idleTab } = ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-tabs.mjs");
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
@@ -216,6 +217,14 @@ addTidyTask(async function test_n_leaves_the_tabs_to_no_one_and_removes_the_mark
   const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   const byName = (name: string) => found(ww.model.workspaces.find((w) => w.name === name)).id;
   ww.switchTo({ id: byName("agent") });
+  // The switch opens the workspace's start tab, which is idle only once its start page has
+  // loaded (agent-one-question behaviour 15). Until then the task's first open makes a tab of
+  // its own and a later one loads into the start tab, so the tab the user sees would be the
+  // one the agent used last, and the task's end would keep one tab, not two.
+  await waitUntil(
+    () => idleTab()?.tab === gBrowser.selectedTab,
+    "the start tab the user sees is idle",
+  );
   await ranTask([PAGE, OTHER]);
   ww.switchTo({ id: byName("main") });
   const tabs = agentTabs();
