@@ -87,7 +87,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [split-from-lone-tab](specs/split-from-lone-tab.md),
   [new-tab-in-split](specs/new-tab-in-split.md), [pane-order](specs/pane-order.md),
   [tiling-layouts](specs/tiling-layouts.md), [pane-focus-highlight](specs/pane-focus-highlight.md),
-  [zoom-next-pane](specs/zoom-next-pane.md),
+  [zoom-next-pane](specs/zoom-next-pane.md), [next-view](specs/next-view.md),
   [m4-side-panel-multiselect](specs/m4-side-panel-multiselect.md),
   [side-panel-counts](specs/side-panel-counts.md),
   [side-panel-unsplit](specs/side-panel-unsplit.md).
