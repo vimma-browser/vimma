@@ -53,6 +53,12 @@ const OPTIONS = 50;
 const SELECT_OPTIONS = 20;
 const FORMS = 64;
 const ACTION = 8192;
+/**
+ * An `action` attribute that names an absolute path or address: a relative or missing one
+ * resolves against the document's own address, which an agent may have chosen
+ * (docs/specs/agent-site-notes.md decision 28).
+ */
+const FIXED_ACTION = /^\s*(?:\/|https?:)/i;
 
 /** Inputs that are buttons. */
 const BUTTON_TYPES = new Set(["button", "submit", "reset", "image"]);
@@ -514,7 +520,11 @@ export function describeAgentElements(
       if (n === undefined && forms.length < FORMS) {
         n = forms.length;
         formIndex.set(form, n);
-        forms.push({ method: String(form.method), action: cap(form.action, ACTION) });
+        forms.push({
+          method: String(form.method),
+          action: cap(form.action, ACTION),
+          ...(FIXED_ACTION.test(form.getAttribute("action") ?? "") ? { fixed: true as const } : {}),
+        });
       }
       if (n !== undefined) info.form = n;
     }

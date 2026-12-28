@@ -36,6 +36,7 @@ import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentDownloads } from "./AgentDownloads.sys.mjs";
+import { AgentSiteNotes } from "../services/AgentSiteNotes.sys.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentHandoff } from "../host/agent-handoff.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
@@ -621,6 +622,7 @@ export function forgetAgentConnection(conn: ConnId) {
   // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
   ApiHost.endTriesOf(conn);
   apiHinted.delete(conn);
+  AgentSiteNotes.forget(conn);
   AgentDownloads.forgetSaves(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
@@ -927,7 +929,7 @@ export async function runAgentCommand(
       }
       throw e;
     }
-    return withApiHint(conn, request, result);
+    return await withSiteNotes(conn, request, withApiHint(conn, request, result));
   } finally {
     release?.();
     AgentTabMarks.ended(state, rid);
@@ -956,6 +958,31 @@ function withApiHint<T>(conn: ConnId, request: { command: string; args: object }
   if (!told) apiHinted.set(conn, (told = new Set()));
   const api = siteServices(on, url, told);
   return api.length ? { ...result, api } : result;
+}
+
+/**
+ * docs/specs/agent-site-notes.md behaviours 12 and 13: a page tool's result about a site that
+ * has notes carries them, the first time this connection reaches the site. The page is the one
+ * the result shows, as for the API hint; an open that waits for no page names its own address.
+ */
+async function withSiteNotes<T>(
+  conn: ConnId,
+  request: { command: string; args: object },
+  result: T,
+): Promise<T> {
+  if (!API_HINT_COMMANDS.includes(request.command) || !AgentSiteNotes.on) return result;
+  const shown = (result as { url?: unknown } | null)?.url;
+  const opened = (request.args as { url?: unknown }).url;
+  const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
+  if (typeof url !== "string") return result;
+  let notes;
+  try {
+    notes = await AgentSiteNotes.forResult(conn, url);
+  } catch (e) {
+    console.error("vimma site notes:", e);
+    return result;
+  }
+  return notes ? { ...result, notes } : result;
 }
 
 /** What this module lends the API commands (agent-api-commands.mts lendApiCommands). */

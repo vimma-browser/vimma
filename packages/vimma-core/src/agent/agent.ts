@@ -24,6 +24,9 @@ export const AGENT_GLYPH = "◇";
 export const MCP_FORGET_QUESTION =
   "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N";
 
+/** What `:mcp` takes, said for a word it does not. */
+export const MCP_USAGE = ":mcp takes on, off, revoke, forget, log [<text>], request or sites";
+
 export type McpCommand =
   | { kind: "status" }
   | { kind: "on" }
@@ -33,6 +36,7 @@ export type McpCommand =
   | { kind: "log"; filter?: string }
   | { kind: "request" }
   | { kind: "sites" }
+  | { kind: "notes"; clear?: true }
   | { kind: "refuse"; text: string };
 
 /**
@@ -53,13 +57,15 @@ export function parseMcpCommand(text: string | undefined): McpCommand {
   if (!word) return { kind: "status" };
   // docs/specs/agent-apis.md behaviour 62: the rest of the line is the filter, as typed.
   if (word === "log" && rest.length) return { kind: "log", filter: rest.join(" ") };
+  // docs/specs/agent-site-notes.md behaviour 11: the sites with notes, or all of them removed.
+  if (word === "notes" && !rest.length) return { kind: "notes" };
+  if (word === "notes" && rest.length === 1 && rest[0]!.toLowerCase() === "clear") {
+    return { kind: "notes", clear: true };
+  }
   if (!rest.length && ["on", "off", "forget", "revoke", "log", "request", "sites"].includes(word)) {
     return { kind: word as "on" | "off" | "forget" | "revoke" | "log" | "request" | "sites" };
   }
-  return {
-    kind: "refuse",
-    text: ":mcp takes on, off, revoke, forget, log [<text>], request or sites",
-  };
+  return { kind: "refuse", text: MCP_USAGE };
 }
 
 export type McpSwitchState = {

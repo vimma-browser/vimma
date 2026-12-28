@@ -841,6 +841,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
           ),
         s.private,
         () => s.mcpSites.open(),
+        () => s.mcpNotes.open(),
       );
       if (said) s.notice.show(said);
     },

@@ -21,6 +21,7 @@ import {
   parseInspectBox,
 } from "./agent-inspect.ts";
 import { REDACTED } from "./agent-redact.ts";
+import { siteNotesText } from "./agent-site-notes.ts";
 import { IDLE_TAB_LOADED, tabsOpenNote } from "./agent-owners.ts";
 import { SHOWN } from "./agent-handoff.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
@@ -446,7 +447,10 @@ export function toolResult(
         ? apiBatchResult(result as AgentResult)
         : apiCallResult(result as AgentResult);
     }
-    const content = withApiHint(result as AgentResult, success(name, args, result as AgentResult));
+    const content = withSiteNotes(
+      result as AgentResult,
+      withApiHint(result as AgentResult, success(name, args, result as AgentResult)),
+    );
     const failed = loadFailed(args, result as AgentResult);
     return failed ? { content: [item(failed), ...content], isError: true } : { content };
   } catch (e) {
@@ -483,6 +487,29 @@ function withApiHint(result: AgentResult, content: ToolContent[]): ToolContent[]
   const first = content[at]!;
   return content.map((c, i) =>
     i === at ? item((first as { type: "text"; text: string }).text + lines) : c,
+  );
+}
+
+/**
+ * docs/specs/agent-site-notes.md behaviours 12 to 14, decision 5 (mcp/render.rs,
+ * `with_site_notes`): a page tool's first result on a site that has notes carries them under its
+ * header, in Vimma's fixed sentences, the search pattern inside the untrusted-content delimiters.
+ * A note of any other shape breaks the result rather than reach the model.
+ */
+function withSiteNotes(result: AgentResult, content: ToolContent[]): ToolContent[] {
+  const notes = result?.notes;
+  if (notes === undefined) return content;
+  let said: string;
+  try {
+    said = siteNotesText(notes as Parameters<typeof siteNotesText>[0]);
+  } catch {
+    throw new Broken("Vimma's result has site notes that are not of the fixed shape");
+  }
+  const at = content.findIndex((c) => c.type === "text");
+  if (at === -1) return content;
+  const first = content[at]!;
+  return content.map((c, i) =>
+    i === at ? item(`${(first as { type: "text"; text: string }).text}\n\n${said}`) : c,
   );
 }
 

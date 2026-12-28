@@ -83,6 +83,7 @@ import {
 } from "../core/agent-save.mjs";
 import { downloadSavedNotice } from "../core/agent-downloads.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
+import { AgentSiteNotes } from "../services/AgentSiteNotes.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentHandoff } from "../host/agent-handoff.mjs";
 import { HANDED_TAB, payRefusal, secretRefusal } from "../core/agent-handoff.mjs";
@@ -291,6 +292,8 @@ function refusePayment(
 ) {
   AgentHandoff.hand(conn, tab, pay, index);
   AgentGate.note(conn, tool, { ...what, pay }, "payment");
+  // docs/specs/agent-site-notes.md behaviour 7: one refusal makes the site's hand-off line.
+  void AgentSiteNotes.refused(tab.linkedBrowser, "hand-off", AgentAct.payDoc(pay));
   return new AgentError(
     "failed",
     payRefusal({ ...step, site: pay.site, ...(pay.top ? { top: pay.top } : {}) }),
@@ -326,6 +329,26 @@ function refuseHanded(conn: ConnId, tool: string, what: GateWhat, tab: MozTabbro
   if (!AgentHandoff.locked(tab)) return;
   AgentGate.note(conn, tool, what, "handed");
   throw new AgentError("failed", HANDED_TAB);
+}
+
+/**
+ * docs/specs/agent-site-notes.md behaviour 4: an open's end, for the site's search line. Never
+ * fails the open: a note is a hint, and the open's result is the agent's.
+ */
+async function noteOpen(
+  browser: MozBrowser,
+  opened: string,
+  came: ReturnType<typeof AgentSiteNotes.before>,
+) {
+  try {
+    await AgentSiteNotes.opened(browser, {
+      opened,
+      came,
+      loadError: !!AgentAct.loadError(browser),
+    });
+  } catch (e) {
+    console.error("vimma site notes:", e);
+  }
 }
 
 /** What an open without a tab adds to its result (agent-one-question behaviours 15, 16). */
@@ -569,6 +592,9 @@ async function pageElements(
   }
   if ("refused" in listed) return listed;
   still();
+  // docs/specs/agent-site-notes.md behaviour 4: the page's search forms, a witness for an open
+  // from it.
+  AgentSiteNotes.listed(tab.linkedBrowser, listed.topFields);
   const common = {
     elements: listed.elements,
     dropped: listed.dropped,
@@ -1040,6 +1066,8 @@ const COMMANDS = {
      * @param watch  the window's loads, watched from before this one started
      * @param before  the top document it replaces
      */
+    /** The tab's last list before this open, its search forms a witness (site notes, behaviour 4). */
+    let came: ReturnType<typeof AgentSiteNotes.before> = null;
     const openedIn = async (
       watch: ReturnType<typeof watchLoads>,
       win: Win,
@@ -1135,6 +1163,7 @@ const COMMANDS = {
               "open that address with vimma_open to ask the user",
           );
         }
+        await noteOpen(browser, uri.spec, came);
         return { tab: tabId(tab), ...list, ...page, ...extra };
       } finally {
         unlisten();
@@ -1160,6 +1189,7 @@ const COMMANDS = {
       // Again after the question: a hand-off may have come meanwhile (M112).
       refuseHanded(conn, "vimma_open", what, tab);
       const before = docOf(tab.linkedBrowser);
+      came = AgentSiteNotes.before(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
       const watch = watchLoads(win, uri);
@@ -2707,6 +2737,7 @@ const COMMANDS = {
       const found = AgentDrive.element(conn, browser, label);
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
+      const doc = AgentSiteNotes.docOf(browser);
       try {
         checked = await AgentAct.fillable(browser, found.target, label, value);
       } catch (e) {
@@ -2714,7 +2745,14 @@ const COMMANDS = {
         console.error("vimma agent-fill:", e);
         checked = { refused: "this field could not be checked: call vimma_elements again" };
       }
-      if ("refused" in checked) throw refuse("failed", new AgentError("failed", checked.refused));
+      if ("refused" in checked) {
+        // docs/specs/agent-site-notes.md behaviour 7: a password or one-time code only the user
+        // has makes the site's sign-in line.
+        if ("secret" in checked && (checked.secret === "password" || checked.secret === "code")) {
+          void AgentSiteNotes.refused(browser, "sign-in", doc);
+        }
+        throw refuse("failed", new AgentError("failed", checked.refused));
+      }
       steps.push({ label, target: found.target, value, name: checked.name, field: checked.field });
     }
     let submitting: {

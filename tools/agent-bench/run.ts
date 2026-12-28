@@ -223,18 +223,22 @@ export function waitOutRate(
 export function answerer({
   sendKeys,
   key = "n",
+  first,
   afterMs = 1500,
   everyMs = 1000,
   clock = Date.now,
 }: {
   sendKeys: (keys: string) => Promise<void>;
   key?: string;
+  /** the key of the first press, then `key` (a run whose first call opens a new site) */
+  first?: string;
   afterMs?: number;
   everyMs?: number;
   clock?: () => number;
 }) {
   const inflight: Set<{ at: number }> = new Set();
   let last = -Infinity;
+  let next = first;
   return {
     wrap:
       (run: RunTool): RunTool =>
@@ -253,7 +257,9 @@ export function answerer({
       const oldest = Math.min(...[...inflight].map((t) => t.at));
       if (now - oldest < afterMs || now - last < everyMs) return;
       last = now;
-      await sendKeys(key);
+      const press = next ?? key;
+      next = undefined;
+      await sendKeys(press);
     },
   };
 }
@@ -345,6 +351,7 @@ export function parseArgs(argv: string[]) {
       "keep-results": { type: "string" },
       "two-shops": { type: "boolean", default: false },
       tools: { type: "string", default: "full" },
+      "site-notes": { type: "boolean", default: false },
       help: { type: "boolean", default: false },
     },
   });
@@ -354,8 +361,8 @@ export function parseArgs(argv: string[]) {
   if (provider !== "scripted" && !values.model)
     throw new Error(`--provider ${provider} needs --model`);
   const floor = values.floor as string;
-  if (floor !== "search" && floor !== "product" && floor !== "parallel")
-    throw new Error(`--floor must be search, product or parallel, not ${floor}`);
+  if (!["search", "product", "parallel", "explore"].includes(floor))
+    throw new Error(`--floor must be search, product, parallel or explore, not ${floor}`);
   const paceMs = Number(values["pace-ms"]);
   if (!Number.isInteger(paceMs) || paceMs < 0)
     throw new Error("--pace-ms must be a whole number of milliseconds, 0 or more");
@@ -390,11 +397,12 @@ export function parseArgs(argv: string[]) {
     check: values.check ?? false,
     keep: values.keep ?? false,
     shots: values.shots ?? null,
-    floor: floor as "search" | "product" | "parallel",
+    floor: floor as "search" | "product" | "parallel" | "explore",
     paceMs,
     keepResults,
     twoShops: values["two-shops"] ?? false,
     tools: tools as "core" | "full",
+    siteNotes: values["site-notes"] ?? false,
     help: values.help ?? false,
   };
 }

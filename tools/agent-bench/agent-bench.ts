@@ -13,7 +13,7 @@
  *     [--lists L01,L03] [--runs N] [--max-steps N] [--max-tokens N] [--timeout-minutes N]
  *     [--artifact | --build <path>] [--vimma-ctl <path>] [--out results.json] [--check] [--keep]
  *     [--shots <dir>] [--floor search|product|parallel] [--pace-ms N] [--keep-results N]
- *     [--two-shops] [--tools core|full]
+ *     [--two-shops] [--tools core|full] [--site-notes]
  *
  * --provider scripted (the default) needs no model and no network: a script does each list the
  * shortest way a model could, which CI runs with --check (exit 1 unless every run is complete
@@ -36,6 +36,10 @@
  * --tools is `[agent] tools` (docs/specs/agent-tools-core.md): core offers the model the tools
  * most tasks use in short texts with the core instructions, through `vimma-ctl mcp --tools core`,
  * full (the default) every tool; the results name the profile and the fixed prompt's size.
+ * --floor explore starts each run without the shop's search address: it opens the front page and
+ * reads its overview to find the search form, unless Vimma's site note gives the address.
+ * --site-notes turns on vimma.feature.agent_site_notes (docs/specs/agent-site-notes.md): the
+ * runs share one profile, so each run after the first may get the notes earlier runs left.
  * --provider openai talks to an OpenAI-compatible server (default http://127.0.0.1:11434/v1,
  * Ollama); --num-ctx makes an Ollama model with that context length first. --provider anthropic
  * reads its key from the environment variable --key-env names. Every run is one `vimma-ctl mcp`
@@ -149,6 +153,7 @@ async function main() {
     commit: commit(),
   };
   if (o.provider === "scripted") Object.assign(meta, { floor: o.floor, paceMs: o.paceMs });
+  Object.assign(meta, { siteNotes: o.siteNotes });
   if (o.provider !== "scripted") {
     let model = o.model as string;
     const endpoint = o.endpoint as string;
@@ -210,7 +215,8 @@ async function main() {
   const build = findBuild({ build: o.build ?? undefined, artifact: o.artifact, env: process.env });
   const ctlBin = findVimmaCtl({ flag: o.vimmaCtl ?? undefined, env: process.env });
   log(`build ${build.binary}, vimma-ctl ${ctlBin}, shop ${shop.base}`);
-  const session = await launch({ build, xvfb: true, prefs: PREFS, keep: o.keep, log });
+  const prefs = o.siteNotes ? { ...PREFS, "vimma.feature.agent_site_notes": true } : PREFS;
+  const session = await launch({ build, xvfb: true, prefs, keep: o.keep, log });
   const sessions = new ControlSessions({ profile: session.profile, bin: ctlBin });
   let shotCount = 0;
   const shot = async (name: string) => {
@@ -267,7 +273,12 @@ async function main() {
           // The task names its shops, as a user's message would: each one's first open asks
           // once for its site under the grant, and the user's y makes it the task's
           // (docs/specs/agent-task-sites.md T5).
-          for (const url of c.sites) {
+          // The explore floor's first call opens the shop itself, and the answerer's first y
+          // makes it the task's site (docs/specs/agent-site-notes.md, delivery 1's measurement):
+          // an open here would be the connection's first result on the site, which carries its
+          // notes, and the run would never see them.
+          const explore = o.provider === "scripted" && o.floor === "explore" && "list" in c.start();
+          for (const url of explore ? [] : c.sites) {
             await grantSession({
               call: () => mcp.callTool("vimma_open", { url }),
               sendKeys,
@@ -276,7 +287,7 @@ async function main() {
               waitMs: 2000,
             });
           }
-          const answer = answerer({ sendKeys });
+          const answer = answerer({ sendKeys, ...(explore ? { first: "y" } : {}) });
           const ticker = setInterval(() => void answer.tick().catch(() => {}), 250);
           const run = await runOne({
             ...c.start(),

@@ -407,6 +407,12 @@ the [user guide](guide.md); planned work is on the
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).
+- Site notes (behind `vimma.feature.agent_site_notes` while they are measured) keep at most 6
+  lines and 400 characters a site, for at most 200 sites; a line not confirmed for 90 days and a
+  site not used for 180 days go. A site's search address is noted only when it is https (plain
+  http on your own machine), has one parameter, a path of at most 64 characters of letters,
+  digits and `._~/-`, and a parameter name of at most 24, so a site whose search takes two
+  parameters, or a path outside that set, gets no search note.
 
 ## Vimma's own agent
 

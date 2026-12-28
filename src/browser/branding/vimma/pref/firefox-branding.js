@@ -290,3 +290,7 @@ pref("pdfjs.sidebarViewOnLoad", 0);
 // docs/specs/agent-tools-core.md decision 11: the built-in agent reads `[agent] tools` only with
 // this pref on, until the bench's results set the default for providers on this machine.
 pref("vimma.feature.agent_tools_core", false);
+
+// Agent site notes (docs/specs/agent-site-notes.md decision 12): off until the bench's
+// measurement is in and the last delivery removes the pref.
+pref("vimma.feature.agent_site_notes", false);

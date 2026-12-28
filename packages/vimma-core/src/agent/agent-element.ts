@@ -110,7 +110,12 @@ export type AgentElementInfo = {
   /** The index of its form in the frame's reply. */
   form?: number;
 };
-export type AgentForm = { method: string; action: string };
+/**
+ * A form as its frame's child reports it; `fixed` when its `action` attribute names an absolute
+ * path or address, so the action is the site's own and not the document's address (site notes'
+ * witness, docs/specs/agent-site-notes.md decision 28).
+ */
+export type AgentForm = { method: string; action: string; fixed?: true };
 
 /** A list of strings, whose `includes` takes any value and tells one of its strings. */
 type StringList = { includes(v: unknown): v is string } & readonly string[];
@@ -199,10 +204,11 @@ export function parseAgentForms(value: unknown): AgentForm[] | null {
       if (typeof f !== "object") return null;
       // Stryker disable next-line ConditionalExpression: the `false` case: null throws into the catch
       if (f === null) return null;
-      const { method, action } = f as Record<string, unknown>;
+      const { method, action, fixed } = f as Record<string, unknown>;
       if (!METHODS.has(method)) return null;
       if (!isText(action, ELEMENT_REPLY_CAPS.action)) return null;
-      out.push({ method: method as string, action: action });
+      if (fixed !== undefined && fixed !== true) return null;
+      out.push({ method: method as string, action, ...(fixed ? { fixed } : {}) });
     }
     return out;
   } catch {

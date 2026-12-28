@@ -38,6 +38,7 @@ import {
   agentElementList,
   filterAgentElements,
   fillRefusal,
+  fillSecret,
   pressRefusal,
   labelAgentElements,
   labelRefusal,
@@ -57,6 +58,7 @@ import { wrapUntrusted } from "../core/agent.mjs";
 import { NOT_LOADED, errorPageText, loadErrorOf } from "../core/load-errors.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
+import type { ListedField } from "../core/agent-site-notes.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { ActTarget, FillTarget, PressKey, PressTarget } from "../core/agent-act.mjs";
 import type { InspectFacts } from "../core/agent-inspect.mjs";
@@ -85,6 +87,8 @@ const LOAD_TIMEOUT_MS = 20000;
  * dialog it opened are seen within this, and a load's progress events wake it sooner.
  */
 const TICK_MS = 100;
+/** The document each payment step was checked on, for site notes (behaviour 6). */
+const payDocs: WeakMap<object, number> = new WeakMap();
 /**
  * How long after a step ran the submission its question allowed stays open when the step has
  * started no load (security.md M28): the second it always had.
@@ -458,6 +462,9 @@ export const AgentAct = {
       frame?: WindowGlobalParent | null;
     },
   ): Promise<{ text: string; site: string; top?: string; total?: string; keys?: string } | null> {
+    // The tab's document the step is checked on (site notes behaviour 6): a refusal is noted only
+    // while it still shows.
+    const doc = Number(browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0);
     const [cards, info] = await Promise.all([
       AgentActors.agentCards(browser, COLLECT_TIMEOUT_MS),
       target
@@ -488,13 +495,20 @@ export const AgentAct = {
     // A control in a frame of another site, such as a payment provider's hosted frame, pays that
     // site: the question names it, then the tab's (mcp-checkpoints Behaviour 3).
     const frameHost = otherSiteHost(target?.wg ?? frame, browser.currentURI);
-    return {
+    const payStep = {
       text: wf(cutTo(shownText, AGENT_ELEMENTS.text)),
       site: wf(frameHost || tabHost),
       ...(frameHost ? { top: wf(tabHost) } : {}),
       ...(total ? { total: wf(total) } : {}),
       ...(!shownText && keys ? { keys } : {}),
     };
+    payDocs.set(payStep, doc);
+    return payStep;
+  },
+
+  /** The tab's top document a payment step was checked on (site notes behaviour 6), or 0. */
+  payDoc(pay: object) {
+    return payDocs.get(pay) ?? 0;
   },
 
   /**
@@ -1142,7 +1156,7 @@ export const AgentAct = {
     target: HintTarget,
     label: string,
     value: string | boolean,
-  ): Promise<{ field: FillTarget; name: string } | { refused: string }> {
+  ): Promise<{ field: FillTarget; name: string } | { refused: string; secret?: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
       return {
         refused: "fields are filled only on http and https pages: open one with vimma_open",
@@ -1156,7 +1170,11 @@ export const AgentAct = {
     if (!field) return { refused: "the page did not answer in time: try again" };
     if (!field.alive) return { refused: labelRefusal(label, goneOf(target)) };
     const refused = fillRefusal(label, field, value);
-    if (refused) return { refused };
+    if (refused) {
+      // docs/specs/agent-site-notes.md behaviour 7: which secret stopped it, for the site's note.
+      const secret = field.alive && !field.hidden ? fillSecret(field) : undefined;
+      return { refused, ...(secret ? { secret } : {}) };
+    }
     // The field's name for the question, as the list shows page text (security.md M31).
     const name = cutTo(
       shown(field.caption || field.name || "")
@@ -1407,6 +1425,7 @@ export const AgentAct = {
         matched: number;
         answered: boolean;
         kept: boolean;
+        topFields: ListedField[];
       }
     | { refused: string }
   > {
@@ -1505,6 +1524,18 @@ export const AgentAct = {
       matched: elements.length,
       answered: held.answered,
       kept: held.kept,
+      // docs/specs/agent-site-notes.md behaviour 4: the top document's fields with their forms,
+      // whose search forms witness a search address; their kind, type, name and form only.
+      topFields: targets
+        .filter((t) => t.wg === top && t.info)
+        .map((t) => ({
+          kind: t.info!.kind,
+          type: t.info!.type,
+          name: t.info!.name,
+          form: t.form
+            ? { method: t.form.method, action: t.form.action, fixed: t.form.fixed === true }
+            : null,
+        })),
     };
   },
 };

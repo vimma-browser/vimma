@@ -1,8 +1,9 @@
 # Spec: agent-site-notes
 
-Status: accepted · Area: `packages/vimma-core/src/agent/` (a new `agent-site-notes.ts`; `agent.ts`,
+Status: accepted (deliveries 1 to 3 built, behind `vimma.feature.agent_site_notes`; delivery 4
+waits on a model's bench run) · Area: `packages/vimma-core/src/agent/` (a new `agent-site-notes.ts`; `agent.ts`,
 `agent-results.ts`, `agent-element.ts`); `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`,
-a new `ctl/AgentSiteNotes.sys.mts`, `ctl/agent-page-commands.mts`, the `:mcp` commands in `ui/`);
+a new `services/AgentSiteNotes.sys.mts` (decision 21), `ctl/agent-page-commands.mts`, the `:mcp` commands in `ui/`);
 `tools/vimma-ctl` (`src/mcp/render.rs`, `src/mcp/instructions.rs`);
 `packages/vimma-core/src/config/defaults.ts`; `tools/agent-bench/`; `docs/guide.md`,
 `docs/security/12-agents-mcp.md`, `docs/security/09-privacy-defaults.md`, `docs/limits.md` ·
@@ -59,7 +60,7 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
    - **hover**: a step here needed `vimma_hover`;
    - **keys**: a step here needed `vimma_press` on a widget;
    - **sign-in**: a step here was refused because it needed the user's password or one-time
-     code (M27, M116);
+     code (M27; decision 24);
    - **hand-off**: a payment step here was refused and the tab handed to the user (M111).
 
    The first deliveries write only **search**, **sign-in** and **hand-off** (decision 20);
@@ -72,15 +73,18 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
    values), any text a model wrote (a reply, a call's arguments, a `query`, the words of a
    search), any part of an address but what behaviour 4 allows, or anything about the task or
    the user.
-4. The **search** pattern is an https address on the note's own site: its host, a path of at most
+4. The **search** pattern is an https address without a port on the note's own site (plain
+   http, with a port,
+   only on `localhost` or `127.0.0.1`, decision 22): its host, a path of at most
    64 characters from letters, digits and `._~/-`, and one parameter name of at most 24
-   characters from letters, digits and `._-`, written as
+   characters from letters, digits and `._-`, at most 200 characters in all, written as
    `https://shop.example/search?q={words}`. Vimma records it only when both of these hold for
    one step: an agent's `vimma_open` loaded that path on the site with exactly that one
    parameter and the load ended on a page of the site that is not an error page; and that page,
    or the page the agent came from on the same site, holds a form that Firefox reports with
    method GET, whose action has that host and path and that has a text or search field of that
-   name. The parameter's value is never kept.
+   name, and whose `action` attribute names an absolute path or address (decision 28). The
+   parameter's value is never kept.
 
 ### How notes are written and kept
 
@@ -92,8 +96,8 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
    another.
 7. A line is kept when what it says was seen at least twice, in two tasks, except **search**,
    which one checked step makes, and **sign-in** and **hand-off**, which one refusal makes.
-8. A line that stops being true goes: a **search** address that twice loads an error page or a
-   page without the form is removed; any line not confirmed for 90 days is removed; a site's
+8. A line that stops being true goes: a **search** address that twice loads an error page is
+   removed (decision 29); any line not confirmed for 90 days is removed; a site's
    notes not used for 180 days are removed. At most 200 sites have notes; a new site replaces the
    one used longest ago.
 9. Notes are kept in the profile, in one JSON file (`vimma-site-notes.json`) that Vimma reads
@@ -104,15 +108,17 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
 
 ### What the user sees
 
-11. `:mcp notes` lists the sites that have notes, each with its number of lines and when it was
-    last used; `enter` on a row shows the site's lines as the agent gets them; `d` removes the
-    site's notes; `:mcp notes clear` removes all, after a `y/N`. `[mcp] site_notes = false` in
-    config.toml stops Vimma writing and giving notes, and keeps none.
+11. `:mcp notes` lists the sites that have notes, each under a heading with its number of lines
+    and when it was last used, and the site's lines as the agent gets them below it (decision
+    23); `d` removes the site's notes; `:mcp notes clear` removes all, after a `y/N`.
+    `[mcp] site_notes = false` in config.toml stops Vimma writing and giving notes, and keeps
+    none (with delivery 4, decision 25).
 
 ### What the agent gets
 
-12. The first result a connection gets on a site that has notes carries them under the result's
-    header, once for each connection and site: a line that says these are Vimma's own notes from
+12. The first result a connection gets on a site, when the site has notes, carries them under
+    the result's header, once for each connection and site (notes the connection's own later
+    steps write are no news to it): a line that says these are Vimma's own notes from
     earlier agent tasks on this site, that they are hints and may be out of date, then the
     lines. A **search** pattern is written inside the untrusted-content delimiters, as every
     address a result shows is; everything else is Vimma's words outside them.
@@ -235,6 +241,47 @@ gain is fewer exploring steps, which matters most to a model on the user's own m
     the kinds one step or one refusal makes, because they need no counting across tasks and are
     the ones a task can rely on at once. **late**, **hover** and **keys** follow once the bench
     shows they help.
+
+21. **The store is a service.** The notes' module is `services/AgentSiteNotes.sys.mts`, not in
+    `ctl/`, because `:mcp notes` and `:mcp forget` run in `host/`, which may not import `ctl/`
+    (ADR-026), and the store needs only core.
+22. **Plain http on the user's own machine.** A search pattern may be http with a port on
+    `localhost` or `127.0.0.1`, because those serve the user's own pages, where https
+    is rare, and the bench's shop is one; a note of such a site reaches only that site's results.
+23. **The lines under the site, not behind `enter`.** `:mcp notes` shows each site's lines below
+    its heading, because three short lines at most fit there, and a second view would hide what
+    the agent is told behind a key.
+24. **Sign-in from a refused fill.** A `sign-in` line is written when a fill is refused for a
+    password or one-time-code field (M27), not when a send of a form holding one is refused
+    (M116), because that refusal knows only that the form holds a secret, which may be a card
+    number, and a wrong sign-in line would mislead every later task.
+25. **The setting with the default.** `[mcp] site_notes` lands with delivery 4, when notes turn on
+    by default; until then the feature pref is the switch, because a config key for a feature
+    that does nothing while its pref is off would be a setting with no effect.
+26. **Clearing a time range of history clears every note.** Firefox tells observers that history
+    from a time was cleared, not which sites; a note records sites, not single steps, so the
+    notes of those sites cannot be told apart and all go.
+27. **What the bench measures.** The explore floor (`--floor explore`) opens the shop's front page
+    with its overview and lists it for the search form, unless a note gives the address. An agent
+    that opens the front page with `elements: true` already sees the form's action in the list
+    (`{"form":…,"method":"get","action":…}`), so a note saves it no step; the saving is for an
+    agent that reads first, and for a model that would otherwise type into the search field.
+    Measured with that floor (lists L01 to L03, three runs each, `--site-notes` against none):
+    6, 8 and 10 steps without notes, 5, 7 and 9 with them on every task after the one that
+    wrote the note, which is 13,000 to 15,000 tokens fewer each. No model run is in yet, so
+    notes stay off by default (decision 12).
+
+28. **A witness form names its own action.** A form counts only when its `action` attribute is an
+    absolute path or address, because a missing or relative action resolves against the
+    document's own address, and a site that serves one page at every path (a single-page app, a
+    page-not-found template) would then witness any path an agent opened, so a model could make
+    a path of its choosing the site's noted search address.
+29. **A page without the form does not remove the line.** Only Firefox's error page counts toward
+    a search line's removal, because a results page may hide its search box behind an icon or
+    below the screen, and a page could then remove a true line on purpose.
+30. **A refusal is noted for the document it was made on.** A sign-in or hand-off line is written
+    only while the tab still shows the document the step was checked on, because a page that
+    navigates the tab during the check would otherwise put the line on the next site.
 
 ## Security and privacy
 
