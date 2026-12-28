@@ -152,6 +152,8 @@ function elementObject(
   if (i.name !== undefined) o.name = line(i.name, max.text);
   if (i.autocomplete !== undefined) o.autocomplete = line(i.autocomplete, 64);
   if (i.caption) o.caption = line(i.caption, max.text);
+  // agent-browser-parity-2 behaviour 7: page text, prepared as every other (M31).
+  if (i.image) o.image = line(i.image, max.text);
   for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
     if (i[key]) o[key] = true;
   }
@@ -189,7 +191,7 @@ const words = (s: string) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? 
 
 /**
  * Whether an element passes a list's filters (builtin-agent B2, agent-speed Behaviour 4): with
- * `kinds`, it is of one of them; with `query`, its label, text, caption or name holds every word
+ * `kinds`, it is of one of them; with `query`, its label, text, caption, name or image holds every word
  * of it, NFKC and case-folded, as the list writes them (cut at AGENT_ELEMENTS.text). A value is
  * never matched, so a query cannot probe a field's contents, sensitive or not. A frame that
  * looks for matches off screen (agent-browser-parity P14) has no labels yet and gives none.
@@ -206,7 +208,7 @@ export function agentElementMatches(
   // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
   // list does not show.
   const max = AGENT_ELEMENTS.text;
-  const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
+  const hay = [label, ...[info.text, info.caption, info.name, info.image].map((s) => line(s, max))]
     .join("\n")
     .toLowerCase();
   return wanted.every((w) => hay.includes(w));

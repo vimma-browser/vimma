@@ -186,6 +186,10 @@ the [user guide](guide.md); planned work is on the
 - `vimma_read_page` leaves out the text of SVG graphics, an SVG link's own text included, as
   Firefox's page extractor does. A page with blocks of HTML inside an SVG link is read as plain
   text, without its links, in every format, because the extractor fails on such a link's markdown.
+- `vimma_elements` names an element that shows only images by at most its first 16 images, and
+  gives an image's file name (`image`) only for an `img` or an image button whose address is
+  `http` or `https`, cut at 64 characters; a CSS background image or an SVG `image` gives none.
+  An SVG shape is named by its own title or its nearest group's, never by `text` drawn beside it.
 - `vimma_elements`' count of the elements above and below the screen counts buttons, fields,
   links and the elements a page marks as clickable (a role, a `tabindex`, an `onclick`), but not
   those that only a script's listener or a pointer cursor makes clickable, nor elements in shadow

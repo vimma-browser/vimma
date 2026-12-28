@@ -4422,6 +4422,16 @@ focus and hint mode.
   every product card. The list gives such a button its accessible label as a caption (such as
   `Lisää Kaurajuoma 1 l ostoskoriin`), and when several buttons say the same, each one's
   product card heading, so the agent knows which product each button adds.
+- **Links and buttons that show only an image.** A logo link, a product photo or an icon
+  button is named by its images: their `alt` text, accessible label or title, an inline icon's
+  own title included, each image once (such as `Front view, Back view`). Such an element also
+  carries `image`, its first image's file name without the address's query (such as
+  `"image":"IMG_0412.jpg"`), so an agent that knows the file name from the page's text finds
+  the link with a `query` for it. Charts, seat maps and diagrams drawn in SVG are named the
+  same way: a bar or a seat that takes the click gets the title or accessible label it, or the
+  group around it, carries (such as `Q2: 57 sales`), never the whole drawing's title. The
+  payment and send checks read these names too, so an icon button whose image says "Place
+  order" is a payment step.
 - **Passwords, card numbers and one-time codes are never listed with their value.** A password
   field (also one a "show password" button turned into a text field), a one-time-code field and
   a payment card field are listed as sensitive, with no value, so the agent can tell you what to

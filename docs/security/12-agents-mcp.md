@@ -5489,3 +5489,27 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   as selected shows the agent that choice. A checkbox that form autofill counts as a card field
   is listed without its checked state. A field with no role attribute keeps the value F5 gives
   it, so a code in a plain text field that nothing marks as sensitive is listed as M105 says.
+- M135. An element that shows no text of its own (docs/specs/agent-browser-parity-2.md
+  behaviours 6, 7 and 18) **must** be named in an agent's element list only from its own
+  `aria-label` and `title`, a listed svg shape's own `title` child or its nearest group's
+  accessible label and title, and the `alt`, accessible label and title of at most 16 images
+  inside it, and **must** carry `image` only as the last path segment of an `http` or `https`
+  image address, never its query, fragment, host or path: percent-decoded unless that gives a
+  slash, at most 64 characters. The parent (`parseAgentElement`) and `vimma-ctl mcp` refuse a
+  line whose `image` is not such a name as a protocol error. These names are page text, prepared
+  and placed inside the untrusted-content delimiters as every string of the list (M31), and a
+  query matches them as it matches a text. The payment and send checks read a target's text from
+  the same function that names it (mcp-checkpoints C6), so an image-only button whose image says
+  "Place order" is a payment step. No action is added.
+  [`image_only_link_is_named_by_alt_title_and_svg_title`](../../tests/browser/browser_vimma_agent_parity2_images.ts),
+  [`query_finds_a_link_by_its_image_file`](../../tests/browser/browser_vimma_agent_parity2_images.ts),
+  [`svg_shape_is_named_by_its_own_or_its_group_title_and_label`](../../tests/browser/browser_vimma_agent_parity2_images.ts),
+  [`image_only_pay_button_is_asked_as_a_payment`](../../tests/browser/browser_vimma_agent_parity2_images.ts),
+  [`only the last path segment, no query, no fragment, 64 characters`](../../packages/vimma-core/test/agent-element-image.test.ts),
+  [`no file name for a data: or blob: address`](../../packages/vimma-core/test/agent-element-image.test.ts),
+  [`image is a string of at most 64 characters`](../../packages/vimma-core/test/agent-element-image.test.ts),
+  [`element_image_is_inside_the_delimiters_and_a_file_name`](../../tools/vimma-ctl/src/mcp/render.rs)
+  Not covered: a site that puts a token in the image's path segment itself gives it to the agent,
+  as `hrefs: true` would give a link's. An `alt` or a title may be a sentence written for an
+  agent; it reaches it only as untrusted page text. A page can name a shape or an image after
+  something it does not show, as it can label any button.
