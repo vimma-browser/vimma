@@ -239,7 +239,7 @@ fn with_site_notes(result: &Value, out: Value) -> Result<Value, String> {
             _ => return Err(bad()),
         }
     }
-    append_to_first_text(out, &said)
+    Ok(append_to_first_text(out, &said))
 }
 
 /// The longest file name, and outcome, a result may name (security.md M120).
@@ -295,13 +295,13 @@ fn with_downloads(result: &Value, out: Value) -> Result<Value, String> {
         lines.push_str(": ");
         lines.push_str(outcome);
     }
-    append_to_first_text(out, &lines)
+    Ok(append_to_first_text(out, &lines))
 }
 
 /// `out` with `add` after the text of its first text item.
-fn append_to_first_text(out: Value, add: &str) -> Result<Value, String> {
+fn append_to_first_text(out: Value, add: &str) -> Value {
     let Value::Object(mut map) = out else {
-        return Ok(out);
+        return out;
     };
     if let Some(Value::Array(content)) = map.get_mut("content") {
         let first_text = content.iter_mut().find_map(|item| match item {
@@ -315,7 +315,7 @@ fn append_to_first_text(out: Value, add: &str) -> Result<Value, String> {
             t.push_str(add);
         }
     }
-    Ok(Value::Object(map))
+    Value::Object(map)
 }
 
 /// A non-negative integer of Vimma's result.
