@@ -752,6 +752,8 @@ export type ConnState = {
   denials: number;
   mutedUntil: number;
   grant: number;
+  /** the number of the grant in force (grantInForce) */
+  grantGen?: number;
   session?: string;
   allowed?: Set<string>;
   sends?: Map<string, number>;
@@ -791,6 +793,9 @@ export type Admission =
   | { kind: "wait"; id: number; untimed?: true }
   | { kind: "deny"; reason: "busy" | "muted" | "ignored" };
 
+/** The grants made so far, so that each has its own number (grantInForce). */
+let grantGens = 0;
+
 /**
  * A connection's grant starts or ends: the allowances `a` made under the one before go with it
  * (docs/specs/mcp-consequence.md K5), and so do the write allowances `m` made.
@@ -798,6 +803,7 @@ export type Admission =
 function setGrant(
   c: {
     grant: number;
+    grantGen?: number;
     allowed?: Set<string>;
     sends?: Map<string, number>;
     writes?: Map<string, unknown>;
@@ -805,6 +811,9 @@ function setGrant(
   until: number,
 ): void {
   c.grant = until;
+  // agent-one-question decision 7: each grant made is told apart from the one before it, so that
+  // a write the one before let run stops when it ends, though the new one ends at the same time.
+  if (until > 0) c.grantGen = ++grantGens;
   delete c.allowed;
   delete c.sends;
   // docs/specs/agent-apis.md behaviour 41: a write allowance never outlasts the grant it was
@@ -904,7 +913,13 @@ export class AgentQueue {
    */
   connect(conn: ConnId, { session, now = 0 }: { session?: string; now?: number } = {}): void {
     if (this.conns.has(conn)) return;
-    const c: { denials: number; mutedUntil: number; grant: number; session?: string } = {
+    const c: {
+      denials: number;
+      mutedUntil: number;
+      grant: number;
+      grantGen?: number;
+      session?: string;
+    } = {
       denials: 0,
       mutedUntil: 0,
       grant: 0,
@@ -917,7 +932,10 @@ export class AgentQueue {
       const parked = this.parked.get(session);
       this.parked.delete(session);
       // An allowance is not parked: a reconnect asks again for the forms it covered.
-      if (parked && parked.parkedUntil >= now && parked.grant > now) c.grant = parked.grant;
+      if (parked && parked.parkedUntil >= now && parked.grant > now) {
+        c.grant = parked.grant;
+        c.grantGen = ++grantGens;
+      }
     }
     this.conns.set(conn, c);
   }
@@ -1463,6 +1481,17 @@ export class AgentQueue {
     }
     this.parked.clear();
     return n;
+  }
+
+  /**
+   * The number of `conn`'s grant while it is in force at `now` and the connection is not muted,
+   * else 0 (agent-one-question decision 7, security.md M124): a write or a batch that ran under
+   * the grant, not on an answer, is sent only while this stays the number it ran under.
+   */
+  grantInForce(conn: ConnId, now: number): number {
+    const c = this.conns.get(conn);
+    if (!c || !(c.grant > now) || c.mutedUntil > now) return 0;
+    return c.grantGen ?? 0;
   }
 
   /** The grants in force at `now`, the one that ends first first (the status bar's `◇ agent 14m`). */

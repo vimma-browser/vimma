@@ -292,6 +292,23 @@ addTidyTask(async function the_end_of_the_grant_stops_a_batch_it_let_run() {
     const r = await c.response(id);
     Assert.equal(await calls(), 1, "nothing more was sent after the grant ended");
     Assert.stringContains(JSON.stringify(r), "the grant ended");
+    // A batch that waited without a grant and ran when `a` on another question made one is
+    // under that grant too, and stops when it ends.
+    const d = await agentClient();
+    const batch = d.request("agent-api-call", {
+      service: "fixture",
+      calls: ["Ann", "Bob", "Cid"].map((name) => ({ operation: "addPet", body: { name } })),
+    });
+    await waitUntil(() => AgentGate.waiting.length === 1, "the batch waits");
+    const find = d.request("agent-api-find", {});
+    await waitUntil(() => AgentGate.waiting.length === 2, "the find waits");
+    const fq = AgentGate.waiting.find((q: { tool: string }) => q.tool !== "vimma_api_call");
+    AgentGate.answer(fq.id, { kind: "grant", minutes: null });
+    await d.response(find);
+    await waitUntil(async () => (await calls()) >= 2, "the batch's first item was sent");
+    AgentGate.revoke();
+    await d.response(batch);
+    Assert.equal(await calls(), 2, "the released batch stopped when the grant ended");
   });
 });
 
@@ -343,11 +360,30 @@ addTidyTask(async function a_token_services_write_runs_only_with_write_true_and_
     const s = ApiHost.service("fixture") as { origin: string };
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
     const c = await agentClient();
-    await grant(c);
+    const start = await grant(c);
+    // The start question names it as one the agent may change things through.
+    Assert.deepEqual(start.start?.writes, ["fixture"], "named as writing");
     const r = await callUnasked(c, ADD);
     Assert.equal(r.result?.status, 200, `runs under the grant: ${JSON.stringify(r.error)}`);
     Assert.equal(AgentGate.waiting.length, 0, "unasked");
     Assert.equal(await calls(), 1);
+  });
+  // A token stored after the start question: `a` on its first read, whose question says read,
+  // covers the reads alone, and a write still asks.
+  await withApis(token("write = true\n"), async () => {
+    const c = await agentClient();
+    await grant(c);
+    const s = ApiHost.service("fixture") as { origin: string };
+    Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
+    const read = c.request("agent-api-call", { service: "fixture", operation: "listPets" });
+    const q = await question();
+    AgentGate.answer(q.id, { kind: "grant", minutes: null });
+    Assert.equal((await c.response(read)).error, undefined, "the read ran");
+    const id = c.request("agent-api-call", ADD);
+    const w = await question();
+    AgentGate.answer(w.id, { kind: "deny" });
+    Assert.equal((await c.response(id)).error?.code, "denied", "the write asked");
+    Assert.equal(await calls(), 1, "only the read was sent");
   });
 });
 

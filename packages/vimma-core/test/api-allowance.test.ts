@@ -24,6 +24,7 @@ import {
   readsAsLasting,
   batchAsk,
   writeAsk,
+  writeCover,
   writeReading,
   writeShape,
 } from "../src/api/api-allowance.ts";
@@ -2132,10 +2133,16 @@ describe("a write under a grant in the mode start (agent-one-question decision 7
     expect(ask(labels(31), token)).toEqual(ASKS);
     const on = serviceOf('auth = "token"\nwrite = true\n');
     expect(on.writeOn).toBe(true);
+    // Its own cover, which only the start question gives, for a service it names as writing:
+    // `a` on a first read covers reads alone (the review of delivery 8).
     expect(ask(labels(31), on)).toEqual({
       always: true,
-      covered: "api:github:https://api.github.com:token",
+      covered: "api-write:github:https://api.github.com:token",
     });
+    expect(writeCover(on)).toBe("api-write:github:https://api.github.com:token");
+    expect(writeCover(token)).toBeNull();
+    expect(writeCover(gh)).toBeNull();
+    expect(writeCover({ ...on, proposed: true })).toBeNull();
     expect(ask(merge, on)).toEqual(ASKS);
     expect(ask(labels(31), on, "sends")).toEqual(ASKS);
     // The base's own path is the user's, and is not read.
@@ -2209,8 +2216,20 @@ describe("a write under a grant in the mode start (agent-one-question decision 7
     expect(reading("update", "POST", `${API}/items/1`, { action: "deleteall" })).toBe("asks");
     expect(reading("update", "POST", `${API}/items/1`, { action: "paynow" })).toBe("asks");
     expect(reading("update", "POST", `${API}/items/1`, { action: "pay\u200Border" })).toBe("pays");
+    // An invisible character beside a space is read as nothing too, so the value is read.
+    for (const pad of ["\u200B pay", "pay \u200B", "\u00AD pay"]) {
+      expect(reading("update", "POST", `${API}/items/1`, { action: pad })).toBe("pays");
+    }
+    expect(reading("update", "POST", `${API}/items/1`, { action: "\u2060 delete" })).toBe("asks");
+    // Each run of letters of a value or a segment is read, with the trade's words too.
+    expect(reading("update", "POST", `${API}/items/1`, { action: "cart:removeall" })).toBe("asks");
+    expect(reading("update", "POST", `${API}/items/bulk_deleteall`, {})).toBe("asks");
+    for (const v of ["chargenow", "subscribenow", "refundall", "capturenow", "1deleteall"]) {
+      expect(reading("update", "POST", `${API}/items/1`, { action: v }), v).toBe("asks");
+    }
+    expect(reading("update", "POST", `${API}/items/1`, { label: "multiple" })).toBe("runs");
     // A value of several words apart is free text's, read as before.
-    expect(reading("update", "POST", `${API}/items/1`, { color: "border-blue" })).toBe("runs");
+    expect(reading("update", "POST", `${API}/items/1`, { color: "dark-blue" })).toBe("runs");
   });
 
   test("a field's or a query's name is read too", () => {

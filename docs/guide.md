@@ -5252,9 +5252,9 @@ It asks you, also under a grant, when it reads as hard to undo or as reaching ot
 - the name of one of its fields or query parameters names any of these, or makes something
   public (`archived: true`, `?delete=true`, `visibility`, `private`);
 - the service still waits for `:api confirm`, since its description is the agent's;
-- the service uses your token and its file does not say `write = true` itself. Run
-  `:api set github write on` to let its writes run under a grant; the first question of a task
-  names the services whose token goes with the agent's calls.
+- the service uses your token, unless its file says `write = true` itself and you answered `a`
+  to a first question of the task that named it as one the agent may change things through.
+  Run `:api set github write on` to write that line.
 
 A batch of writes runs under the grant when each of its writes would, and otherwise asks once.
 Ending the grants (`ctrl+b shift+a`) stops a write or a batch that ran under them: what has
@@ -6304,9 +6304,11 @@ click, fill and send forms, open sites it has not used, take screenshots, read a
 download, save files to the agent download folder, start a recording of a site's API, and find,
 read and change things through the [APIs you set up](#apis-for-agents), but for a change that
 deletes, sends or is otherwise hard to undo ([What asks](#what-asks)). The last part of
-the line names the services whose token you stored, at most three; `a` lets the agent read
-through them, and write through those whose file says `write = true`, and a service that gets
-its token later asks at its first read. The notice after
+the line names the services whose token you stored, at most three, and among them those whose
+file says `write = true` (`It may read with your tokens: github, linear, and change things
+through github`); `a` lets the agent read through them and change things through those. A
+service that gets its token later asks at its first read, and its changes keep asking until
+the next task's first question names it. The notice after
 `a` repeats the line:
 `claude-code may use the agent workspace until it quits (ctrl+b shift+a ends it). It may then browse, …`
 

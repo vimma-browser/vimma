@@ -269,8 +269,15 @@ const TRADE_WORDS = Object.freeze([
 ]);
 /** A field that makes what was private seen by others (`visibility`, `private: false`). */
 const SHOWN_WORDS = Object.freeze(["visibility", "public", "private"]);
-/** The words read run together in one value (runTogether): an action, a payment or an order. */
-const RUN_WORDS = Object.freeze([...LASTING_WORDS, "pay", "buy", "order", "checkout", "purchase"]);
+/**
+ * The words read run together in one value (runTogether): an action, a payment, an order or a
+ * charge; not `tip`, which too many words hold (`multiple`).
+ */
+const RUN_WORDS = Object.freeze([
+  ...LASTING_WORDS,
+  ...["pay", "buy", "order", "checkout", "purchase", "charge", "payout", "subscribe"],
+  ...["refund", "capture", "donate"],
+]);
 
 /**
  * The words of `text` as wordsOf reads them, and those of its lower case besides, so that a value
@@ -283,14 +290,16 @@ function readWords(text: string) {
 }
 
 /**
- * Whether a value of letters alone, one word however its case runs, holds an action's, a
- * payment's or an order's word run together with others (`deleteall`, `paynow`): it asks, since
- * a server may read it as the action and a question costs less than a wrong guess.
+ * Whether a run of letters of a value or a segment, however its case runs, holds an action's, a
+ * payment's or an order's word run together with others (`deleteall`, `cart:removeall`,
+ * `paynow`): it asks, since a server may read it as the action and a question costs less than a
+ * wrong guess (`border` asks too).
  */
 function runTogether(text: string) {
   const plain = withoutInvisible(text.normalize("NFKC")).toLowerCase();
-  if (!/^\p{L}+$/u.test(plain)) return false;
-  return RUN_WORDS.some((w) => plain !== w && plain.includes(w));
+  return (plain.match(/\p{L}+/gu) ?? []).some((run) =>
+    RUN_WORDS.some((w) => run !== w && run.includes(w)),
+  );
 }
 
 /**
@@ -322,8 +331,27 @@ export function writeAsk(
   if (reading === "pays") return { pays: true };
   if (mode !== "start" || reading === "asks" || service.proposed) return { always: true };
   if (recorded || service.auth === "none") return { always: true, covered: true };
-  if (service.writeOn !== true) return { always: true };
-  return { always: true, covered: `api:${service.name}:${service.origin}:${service.auth}` };
+  const cover = writeCover(service);
+  return cover ? { always: true, covered: cover } : { always: true };
+}
+
+/**
+ * The cover under which a token service's writes run in the mode `start` (decision 7, M124), or
+ * null: a published service with a token whose file says `write = true` itself and is not
+ * `proposed`. Apart from its reads' cover, because only the start question gives it, for a
+ * service it names as one the agent may change things through; `a` on a first read, whose
+ * question says read, covers the reads alone.
+ */
+export function writeCover(
+  service: Pick<ApiService, "name" | "origin" | "auth" | "proposed"> & {
+    source?: string;
+    site?: string | null;
+    writeOn?: boolean;
+  },
+): string | null {
+  if (service.auth === "none" || service.proposed || service.writeOn !== true) return null;
+  if (service.source === "recorded" || service.site) return null;
+  return `api-write:${service.name}:${service.origin}:${service.auth}`;
 }
 
 /**
@@ -396,7 +424,12 @@ function shortValues(
       // The value as sent: wordsOf reads an invisible character both ways, as a break and as
       // nothing, so `pay\u200Border` is read as `pay order` too.
       const t = v.trim();
-      if (ACTION_VALUE.test(withoutInvisible(t))) values.push(t);
+      const bare = withoutInvisible(t).trim();
+      if (ACTION_VALUE.test(bare)) {
+        values.push(t);
+        // Without its invisible characters, so that one beside a space is read as nothing too.
+        if (bare !== t) values.push(bare);
+      }
     } else if (Array.isArray(v)) {
       for (const item of v) walk(item, depth + 1);
     } else if (isObj(v)) {

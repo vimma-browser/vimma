@@ -189,7 +189,11 @@ export type Asked = {
   start?: StartWhat;
 };
 /** What the start question's second line says (startNote). */
-export type StartWhat = { mode: AskMode; tokens: readonly string[] };
+/**
+ * `tokens`: the token services whose reads the start question covers; `writes`: those of them,
+ * among the first START_TOKENS, whose writes it lets run under the grant (decision 7)
+ */
+export type StartWhat = { mode: AskMode; tokens: readonly string[]; writes?: readonly string[] };
 /**
  * `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  * for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
@@ -2011,7 +2015,7 @@ export function questionLine(
 }
 
 /** At most this many token services are named in the start question (behaviour 2). */
-const START_TOKENS = 3;
+export const START_TOKENS = 3;
 
 /**
  * The start question's second line (docs/specs/agent-one-question.md behaviours 1 and 2,
@@ -2033,8 +2037,10 @@ export function startNote(start: StartWhat, grantMinutes: number): string {
         "form with text or personal details and each new site still ask.";
   const names = start.tokens.map((t) => clean(t)).filter(Boolean);
   const more = names.length > START_TOKENS ? ` + ${names.length - START_TOKENS} more` : "";
+  const writes = (start.writes ?? []).map((t) => clean(t)).filter(Boolean);
+  const change = writes.length ? `, and change things through ${writes.join(", ")}` : "";
   const tokens = names.length
-    ? ` It may read with your tokens: ${names.slice(0, START_TOKENS).join(", ")}${more}`
+    ? ` It may read with your tokens: ${names.slice(0, START_TOKENS).join(", ")}${more}${change}`
     : "";
   return `${may} ${never}${tokens}`;
 }

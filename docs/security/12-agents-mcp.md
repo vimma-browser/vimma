@@ -5104,7 +5104,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   JSON body's, a form's fields or a GraphQL operation's variables, at any depth) that is one
   token of at most 128 characters, each read as written and in lower case, so that a value in
   mixed case (`dElEtE`) reads as its word, and with an invisible character read both as a break
-  and as nothing. A write that holds a payment phrase of
+  and as nothing, also beside a space. A write that holds a payment phrase of
   [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 there (in the names and the address also
   `paid` and `bought`) reads as paying, and **must** be refused for every agent, MCP agents, the
   built-in agent's conversations and an agent CLI's ticket alike, in both modes of `[mcp] ask`,
@@ -5117,8 +5117,8 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   agent's grant as it was. It raises no hand-off, since no tab holds the step; the user pays on
   the site. For a recorded service and an agent without a grant the refusal is said after the
   question M1 asks every command, as RA8 says of every check of a recorded call, so that an agent
-  the user has not allowed learns nothing of the recording first. An agent without a grant, or
-  one the user has muted, makes no notice and no log row by such a refusal, so that it cannot
+  the user has not allowed learns nothing of the recording first. An agent without a grant in force,
+  or one the user has muted, makes no notice and no log row by such a refusal, so that it cannot
   fill the user's screen with them. In the mode `"start"` a write
   that reads neither as paying nor as irreversible **must** run under
   the connection's grant as a checkpoint the grant covers, logged `ran under a grant`. A write
@@ -5127,8 +5127,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   publish, invite, send); when its names, its address, its base's own path or such a value hold
   a word of an order, a charge or a subscription (order, checkout, purchase, payment, billing,
   charge, payout, subscribe, subscription, donate, donation, tip, capture, refund); when a value
-  of letters alone holds such a word or one of M86's run together with others (`deleteall`,
-  `paynow`); when the name of a field at any depth or of a query parameter holds a word of
+  of letters, in a value or a segment of the address, holds one of M86's words or pay, buy,
+  order, checkout, purchase, charge, payout, subscribe, refund, capture or donate run together
+  with others (`deleteall`, `cart:removeall`, `paynow`); when the name of a field at any depth or of a query parameter holds a word of
   either list, a payment phrase, or `visibility`, `public` or `private` (`archived: true`,
   `?delete=true`, `visibility: "public"`); when a query or top-level body name is a method
   override; when its body is not JSON or a form, or is deeper or larger than Vimma reads value by
@@ -5138,12 +5139,16 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   under the grant: a service still marked `proposed`; a token service (`auth` other than
   `none`) whose file does not say `write = true` itself, which Vimma never writes for a token
   service but on the user's `:api set <name> write on`; and a token service's write while the
-  connection does not hold the cover of that token, which the start question's `a` gives for the
-  services it named (M117) and `a` on a first read gives for one (M70); a write that waits while
-  the user answers `a` on that service's first read then runs, as the waiting reads do. A batch
+  connection does not hold that service's write cover, which only the start question's `a` gives,
+  for each of the services it shows (three at most, M117) whose file says `write = true` and which
+  its line names as ones the agent may change things through (`and change things through
+github`); `a` on a first read, whose question says read, covers the service's reads alone
+  (M70). A batch
   runs under the
   grant only when every item would, and otherwise asks once as M85 says. A write or a batch that
-  runs under the grant **must** stop when the grant ends: a single write that waits for its turn
+  runs under the grant, not on the user's answer to its own question (one a grant released while
+  it waited included), **must** stop when that grant is no longer in force: it ended, the user
+  muted the agent, or it ended and another was made: a single write that waits for its turn
   of the pace, and each item of a batch not yet sent, is then not sent. Every other rule of
   M69 to M72 and M85 to M90 holds in both modes: the frozen request is what is sent, `write =
 false` refuses before anything, the write rate, the pace of one a second for a service, the
@@ -5152,7 +5157,8 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   and M89 say. Why this is safe: a recorded write is the request the site's own form would send,
   and that form runs under the grant in the mode `"start"` (M117); a published service without a
   token reaches no account; a token service's writes run so only when the user both entered the
-  token, saw it named at the start of the task and wrote `write = true`; a payment is refused
+  token, wrote `write = true` and answered `a` to a start question that named the service as one
+  the agent may change things through; a payment is refused
   in every mode; and a deleting, sending, ordering or otherwise lasting write still asks. The
   questions of a recorded proposal, of `:api confirm`, of a widening and of the keep picker say
   in this mode that a kept change asks only when it deletes, sends or the like, so that a keep is
@@ -5162,8 +5168,8 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   button does (M117); free text with spaces, such as a message's body or a list of scopes, is not
   read, so a write that posts a message runs under the grant when its operation names no send;
   and a `write = true` line a token service's file held before this rule now lets its writes run
-  under the cover of its token, as the user who wrote it is told by the start question that
-  names the service.
+  under a grant whose start question named the service as one the agent may change things
+  through.
   [`a write that reads as irreversible asks under a grant; another runs`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a write that reads as paying is refused`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a batch runs under the grant only when every item would, and one payment refuses it`](../../packages/vimma-core/test/api-allowance.test.ts),

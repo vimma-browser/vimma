@@ -488,9 +488,8 @@ user's own action, not an agent's.
    names, the path of its address and each short value of its body and query, and free text with
    spaces is not read, so that an issue titled `Pay the invoice` is not a payment; a write that
    pays has no tab to hand over, so its refusal tells the user by a notice and a `:mcp log` row
-   instead of a hand-off; a token service's write runs only while the connection holds that
-   token's cover, which the start question or `a` on its first read gives, so that the user has
-   seen the token named; `:api set <name> write on` writes `write = true` also where the file
+   instead of a hand-off; a token service's write runs only under the cover the start question
+   gives it (below), so that the user has seen the service named; `:api set <name> write on` writes `write = true` also where the file
    has no `write` line, since that line is what lets a token service's writes run; a service
    still marked `proposed` asks; a batch runs under the grant only when each of its writes
    would; and the notices of a keep and of `write on` say what becomes of a write in the mode
@@ -500,7 +499,11 @@ user's own action, not an agent's.
    words; values are read in any case and run together; the end of the grant stops a write or
    a batch that ran under it; the questions of a proposal, a confirmation and a keep say which
    kept changes still ask, so that a keep is not agreed to on a promise of questions; and an
-   agent without a grant makes no notice by a refused payment. Security.md M124.)
+   agent without a grant makes no notice by a refused payment. A token service's writes run
+   under a grant only when the start question named the service as one the agent may change
+   things through (`and change things through github`), since `a` on a first read answers a
+   question that says read; and a write or a batch that ran under a grant stops when that grant
+   ends, is muted or is made again. Security.md M124.)
 
 8. **A new public site does not ask in the default mode; the user's own hosts do.** An address
    the agent wrote, a fill and a service description on a public site outside the task run

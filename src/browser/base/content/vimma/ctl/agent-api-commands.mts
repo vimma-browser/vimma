@@ -574,7 +574,7 @@ function refusePaidWrite(
   const text = paidRefusalText(service, operation, item);
   // An agent the user has not allowed, or has muted, makes no notice and no log row (M1), so
   // that it cannot fill the user's screen with them.
-  if (!granted(conn)) return new AgentError("failed", nextStep(text, TELL_OR_SITE));
+  if (!AgentGate.grantInForce(conn)) return new AgentError("failed", nextStep(text, TELL_OR_SITE));
   AgentGate.note(conn, "vimma_api_call", what, "paid-write");
   AgentGate.notify(
     paidWriteNotice({
@@ -1108,8 +1108,8 @@ async function recordedSend(
   // A withdrawal while the write waits for its turn (MCP's notifications/cancelled, the stop of
   // Vimma's own agent) stops it before it is sent, as a batch's next request is stopped.
   let withdrawn = false;
-  /** A write that ran under the grant: the end of the grant stops it while it waits its turn. */
-  let underGrant = false;
+  /** The grant a write ran under (ranUnder), whose end stops it while it waits its turn. */
+  let underGrant = 0;
   let sent: Awaited<ReturnType<typeof ApiHost.call>>;
   try {
     if (covered) {
@@ -1124,12 +1124,12 @@ async function recordedSend(
         allowanceNotice(request, covered.used, covered.of, writeOf(what)),
       );
     } else {
-      underGrant = !request.read && how.covered !== undefined && granted(conn);
-      await ask(conn, "agent-api-call", what, state, rid, {
+      const outcome = await ask(conn, "agent-api-call", what, state, rid, {
         always: how.always ?? false,
         covered: how.covered,
         grants: how.grants ?? false,
       });
+      if (!request.read) underGrant = ranUnder(conn, how, outcome);
     }
     allowed = true;
     if (rid !== undefined && !request.read) {
@@ -1182,7 +1182,9 @@ async function recordedSend(
               if (covered && key && !AgentGate.holdsWrite(conn, key, covered.gen)) {
                 return ENDED_ALLOWANCE;
               }
-              if (underGrant && !granted(conn)) return GRANT_ENDED;
+              if (underGrant && AgentGate.grantInForce(conn) !== underGrant) {
+                return GRANT_ENDED_ONE;
+              }
               // recorded-apis decision 50: a pay question that came while this covered write
               // waited holds it, as busy, its count given back, so that the question's count is
               // the count when the user answers.
@@ -1749,7 +1751,26 @@ const WITHDRAWN_ONE = "the agent withdrew the call; nothing was sent";
  * A write that ran under the grant, not on the user's answer, held by the end of the grant while
  * it waited for its turn (agent-one-question decision 7): the user's stop reaches it.
  */
-const GRANT_ENDED = "the grant ended before it was sent; nothing more was sent";
+const GRANT_ENDED =
+  "the grant ended, or the user muted the agent, before this request was sent; it and the " +
+  "rest were not sent: tell the user, who allows the agent again if they mean to";
+/**
+ * The grant a write or a batch ran under without a question (AgentGate.grantInForce), or 0 when
+ * it ran on the user's answer or is not covered: a call a grant released while it waited counts
+ * as run under it, since no one looked at it.
+ */
+function ranUnder(
+  conn: ConnId,
+  how: { covered?: true | string },
+  outcome: { answered?: true } | undefined,
+): number {
+  return how.covered !== undefined && outcome?.answered !== true ? AgentGate.grantInForce(conn) : 0;
+}
+
+/** A single write held by the end of the grant (GRANT_ENDED). */
+const GRANT_ENDED_ONE =
+  "the grant ended, or the user muted the agent, before this write was sent; nothing was sent: " +
+  "tell the user, who allows the agent again if they mean to";
 /** A covered write held while a pay question waits (recorded-apis decision 50). */
 const PAY_WAITING =
   "a payment question waits for the user's answer; this write was not sent, and the standing " +
@@ -2051,8 +2072,8 @@ async function apiBatch(
   // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
   // no grant, and one no counts once towards the mute; the mode `start` as above. A batch the
   // grant covers stops when the grant ends.
-  const underGrant = how.covered !== undefined && granted(conn);
-  await ask(conn, "agent-api-call", what, state, rid, how);
+  const outcome = await ask(conn, "agent-api-call", what, state, rid, how);
+  const underGrant = ranUnder(conn, how, outcome);
   return sendAsked(conn, state, rid, {
     service,
     requests,
@@ -2277,8 +2298,8 @@ async function recordedBatch(
   }
   // Decision 34 of agent-apis: every time, under any grant (a checkpoint), with y and n only;
   // the mode `start` as above. A batch the grant covers stops when the grant ends.
-  const underGrant = how.covered !== undefined && granted(conn);
-  await ask(conn, "agent-api-call", what, state, rid, how);
+  const outcome = await ask(conn, "agent-api-call", what, state, rid, how);
+  const underGrant = ranUnder(conn, how, outcome);
   const late = apiRates.paused(conn, service, Date.now());
   if (late) throw busy(late);
   // Behaviour 24, step 5: the container read again after the wait; ApiHost.call reads the file,
@@ -2332,8 +2353,11 @@ async function sendBatch(
     number: number;
     maxChars: number;
     recorded?: RecordedBatch;
-    /** it ran under the grant without a question, so the grant's end stops what is left */
-    underGrant?: boolean;
+    /**
+     * the number of the grant it ran under without a question (AgentGate.grantInForce), whose
+     * end, or a mute, stops what is left; 0 when the user answered its question
+     */
+    underGrant?: number;
   },
   fields: string[] | undefined,
   withdrawn: () => boolean,
@@ -2365,7 +2389,7 @@ async function sendBatch(
     !AgentGate.isConnected(conn) ||
     (rid !== undefined && !!state.withdrawn?.has(rid));
   /** A batch that ran under the grant, whose grant the user ended meanwhile. */
-  const ended = () => underGrant === true && !granted(conn);
+  const ended = () => !!underGrant && AgentGate.grantInForce(conn) !== underGrant;
   const items: import("../core/api-batch.mjs").BatchItem[] = [];
   for (const [i, request] of requests.entries()) {
     const row = rows[i] as (typeof rows)[number];
