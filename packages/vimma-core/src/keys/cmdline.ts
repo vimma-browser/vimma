@@ -171,9 +171,11 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     { aliases: ["ws"], textAction: "workspace.switch" },
   ),
   cmd("workspaces", "none", "workspace.picker", "Workspace picker (as :ls lists buffers)"),
-  // m3-workspaces 4a/4b. Without text, new / rename / move ask on the command line.
-  cmd("wsnew", "optional", "workspace.new", "New workspace (and switch to it)", {
+  // m3-workspaces 4a/4b. Without text, rename / move ask on the command line; new names the
+  // workspace itself, ws-1, ws-2, … (issue #2674), so Enter on the key's `wsnew ` is enough.
+  cmd("wsnew", "optional", "workspace.new_unnamed", "New workspace (and switch to it)", {
     aliases: ["wa"],
+    textAction: "workspace.new",
   }),
   cmd("wsrename", "optional", "workspace.rename", "Rename this workspace"),
   cmd("wsdelete", "optional", "workspace.close", "Close this (or the named) workspace; asks", {

@@ -155,6 +155,8 @@ group("Workspaces", [
   ["switch_workspace", "workspace.switch", "Switch to a workspace by name or number"],
   ["workspace_picker", "workspace.picker", "Workspace picker"],
   ["new_workspace", "workspace.new", "New workspace"],
+  // Issue #2674: no default key; `:wsnew` without a name.
+  ["new_workspace_unnamed", "workspace.new_unnamed", "New workspace named ws-1, ws-2, …"],
   ["rename_workspace", "workspace.rename", "Rename workspace"],
   ["close_workspace", "workspace.close", "Close workspace"],
   [

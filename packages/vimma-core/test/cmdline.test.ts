@@ -61,7 +61,9 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":workspace work", run("workspace", "workspace.switch", { text: "work" })],
     // Sub-specs 4a/4b (m3-workspace-lifecycle, m3-workspace-move).
     [":wsnew shop", run("wsnew", "workspace.new", { text: "shop" })],
-    [":wsnew", run("wsnew", "workspace.new")],
+    // Issue #2674: without a name, `:wsnew` names the workspace itself (ws-1, ws-2, ...).
+    [":wsnew", run("wsnew", "workspace.new_unnamed")],
+    [":wa", run("wsnew", "workspace.new_unnamed")],
     [":wsrename market", run("wsrename", "workspace.rename", { text: "market" })],
     [":wsrename", run("wsrename", "workspace.rename")],
     [":wsdelete", run("wsdelete", "workspace.close")],
@@ -1262,7 +1264,8 @@ describe(":wake, :wake all and :wake N", () => {
   });
 
   test("the abbreviations of the workspace commands stay theirs", () => {
-    expect(parseCommandLine(":wa")).toMatchObject({ action: { id: "workspace.new" } });
+    expect(parseCommandLine(":wa")).toMatchObject({ command: "wsnew" });
+    expect(parseCommandLine(":wa shop")).toMatchObject({ action: { id: "workspace.new" } });
   });
 });
 
