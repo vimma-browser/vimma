@@ -2721,6 +2721,10 @@ workspace: `:b work` searches your tabs for `work`.
 
 - The keys open the command line with the command typed for you (`ctrl+b shift+w` with the
   current name to edit).
+- **A workspace without a name:** press `Enter` on the empty `:wsnew ` that `ctrl+b shift+n`
+  opens, or run `:wsnew` alone, and the new workspace is named `ws-1`, `ws-2` and so on (the
+  first number free). It is a workspace like any other: rename it later with `ctrl+b shift+w`.
+  To get one with a single key, bind `new_workspace_unnamed` under `[keys]` in `config.toml`.
 - **Closing asks first**, at the foot of the window: `y` closes, any other key (`n`, `Esc`,
   `Enter`) keeps it. Closing a workspace you made **deletes its container, and with it its
   cookies, logins and site data**; the question says so. A workspace from `[workspaces]` in

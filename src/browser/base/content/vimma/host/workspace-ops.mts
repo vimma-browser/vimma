@@ -16,6 +16,7 @@ import {
   closeWorkspaceQuestion,
   deleteBookmarksQuestion,
   moveTabQuestion,
+  unnamedWorkspaceName,
 } from "../core/workspacedefs.mjs";
 import { findWorkspace, workspaceRefFor } from "../core/workspaces.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -173,6 +174,12 @@ export function newWorkspace(win: BrowserWindow, name: string): string | null {
   } catch (e) {
     return `new workspace: ${reason(e)}`;
   }
+}
+
+/** `:wsnew` without a name: the first free `ws-N` (issue #2674), shown at once. */
+export function newUnnamedWorkspace(win: BrowserWindow): string | null {
+  const names = WorkspaceStore.definitions.workspaces.map((d) => d.name);
+  return newWorkspace(win, unnamedWorkspaceName(names));
 }
 
 /** The active workspace's name, for `prefix+shift+w` to put on the command line. */

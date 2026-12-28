@@ -77,6 +77,7 @@ Workspaces
   switch_workspace          (unbound)                                            Switch to a workspace by name or number
   workspace_picker          ctrl+b w                                             Workspace picker
   new_workspace             ctrl+b shift+n                                       New workspace
+  new_workspace_unnamed     (unbound)                                            New workspace named ws-1, ws-2, …
   rename_workspace          ctrl+b shift+w                                       Rename workspace
   close_workspace           ctrl+b shift+d                                       Close workspace
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)
@@ -437,6 +438,7 @@ Workspaces
   switch_workspace          (unbound)                                            Switch to a workspace by name or number
   workspace_picker          ctrl+b w                                             Workspace picker
   new_workspace             ctrl+b shift+n                                       New workspace
+  new_workspace_unnamed     (unbound)                                            New workspace named ws-1, ws-2, …
   rename_workspace          ctrl+b shift+w                                       Rename workspace
   close_workspace           ctrl+b shift+d                                       Close workspace
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)

@@ -96,6 +96,7 @@ import {
   activeWorkspaceName,
   closeWorkspace,
   moveTabToWorkspace,
+  newUnnamedWorkspace,
   newWorkspace,
   openTemporaryPane,
   openTemporaryTab,
@@ -493,6 +494,12 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "workspace.switch": (s: WindowState, _a, text: string | undefined) => switchWorkspace(s, text),
     // m3-workspaces 4a/4b: new, rename, close (asks y/N), move the tab (workspace-ops.mts).
     "workspace.new": workspaceRunner(newWorkspace, () => "wsnew ", emit),
+    // Issue #2674: `:wsnew` without a name, so Enter on the key's empty `wsnew ` makes one.
+    "workspace.new_unnamed": (s: WindowState) => {
+      const refused = newUnnamedWorkspace(s.win);
+      if (refused) s.notice.show(refused, { error: true });
+      emit(s);
+    },
     "workspace.rename": workspaceRunner(
       renameWorkspace,
       (win) => `wsrename ${activeWorkspaceName(win) ?? ""}`,

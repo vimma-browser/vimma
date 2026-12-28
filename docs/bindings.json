@@ -851,6 +851,11 @@
           ]
         },
         {
+          "name": "new_workspace_unnamed",
+          "description": "New workspace named ws-1, ws-2, …",
+          "keys": []
+        },
+        {
           "name": "rename_workspace",
           "description": "Rename workspace",
           "keys": [
