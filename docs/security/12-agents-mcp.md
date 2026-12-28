@@ -5459,3 +5459,31 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`user_hints_give_a_list_wrapper_no_label`](../../tests/browser/browser_vimma_agent_parity2_widgets.ts)
   Not covered: a page chooses its roles, so it chooses which of its elements list as widgets, as
   it already chooses which list as buttons.
+- M133. An element's state in an agent's element list (docs/specs/agent-browser-parity-2.md
+  behaviours 3 to 5) **must** come from a fixed set of fields, each of a fixed shape, read in the
+  element's frame from the named ARIA attributes only and only when the page states them:
+  `selected`, `expanded` (`true` or `false`), `pressed` and `checked` (also `"mixed"`), `active`
+  (only `true`, for the entry an `aria-activedescendant` names), `disabled` (also for
+  `aria-disabled="true"`), and a `slider`'s `value`, `min` and `max` as finite numbers from
+  `aria-valuenow`, `aria-valuemin` and `aria-valuemax`, never `aria-valuetext`. An entry or a
+  widget lists with the kind `option`, `tab`, `menuitem`, `slider` or `widget` and a `role` from
+  that kind's fixed list. The parent (`parseAgentElement`) refuses a reply with a kind, a role
+  or a state of any other shape or on any other kind (a number `value`, `min` or `max` on
+  anything but a slider; a select's `selected` stays its chosen value), and `vimma-ctl mcp`
+  refuses a list whose lines break the same rules as a protocol error, so a page writes no words
+  into these fields. A sensitive field (M27) carries no state at all and is refused with one,
+  and an element with the role `spinbutton`, `textbox` or `searchbox`, native fields included,
+  is listed with no value, since such a widget may hold a one-time code or a card number that
+  no field type marks. The fields are inside the untrusted-content delimiters, in the list's
+  byte cap, and add no action.
+  [`option_lists_selected_and_active`](../../tests/browser/browser_vimma_agent_parity2_state.ts),
+  [`menu_button_lists_expanded`](../../tests/browser/browser_vimma_agent_parity2_state.ts),
+  [`slider_lists_value_min_max`](../../tests/browser/browser_vimma_agent_parity2_state.ts),
+  [`spinbutton_and_sensitive_field_list_no_state`](../../tests/browser/browser_vimma_agent_parity2_state.ts),
+  [`state is a boolean, "mixed" or a finite number`](../../packages/vimma-core/test/agent-element-state.test.ts),
+  [`a sensitive field carries no state`](../../packages/vimma-core/test/agent-element-state.test.ts),
+  [`element_state_is_inside_the_delimiters_and_of_its_shape`](../../tools/vimma-ctl/src/mcp/render.rs)
+  Not covered: a page chooses its roles and ARIA values, so it chooses what state its elements
+  show, as a screenshot would show it; a page that marks the user's choice (an account, a plan)
+  as selected shows the agent that choice. A checkbox that form autofill counts as a card field
+  is listed without its checked state.

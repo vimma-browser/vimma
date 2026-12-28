@@ -4379,8 +4379,8 @@ links and other clickable elements on screen, each with a hint label. The questi
 agent gets the list. Nothing on the page is touched, and your window keeps its workspace, tab,
 focus and hint mode.
 
-- **What it lists.** Each element's label, kind (link, button, field, checkbox, radio, select or
-  other clickable element) and text; a field's type, name, label and current value; a checkbox's
+- **What it lists.** Each element's label, kind (link, button, field, checkbox, radio, select,
+  an entry or a widget, below, or other clickable element) and text; a field's type, name, label and current value; a checkbox's
   state; a select's options; and the forms they belong to, with where each sends its data.
   Disabled controls are listed as disabled. Without a `query`, only what is on screen is
   listed, up to 200 elements, as your own hints would show; the agent scrolls with `vimma_keys`
@@ -4407,6 +4407,16 @@ focus and hint mode.
   entries or a field has no text in its line, so the options are not given twice and nothing
   you typed into an editor inside it is given as its name. Your own hints are
   unchanged: a list's wrapper still gets no hint there, since a click on it does nothing.
+- **A widget's state in the same list.** An option, a tab, a menu item and a slider are listed
+  with a kind of their own (`option`, `tab`, `menuitem`, `slider`), and a list box, menu, tab
+  list, tree, radio group or combobox as `widget`, each with its `role`, so `kinds: ["option"]`
+  lists a list box's options alone. Each line carries the state the page states: `selected`,
+  `expanded`, `pressed`, `checked` (also `"mixed"`), `active` for the entry its widget is on,
+  `disabled`, and a slider's `value`, `min` and `max` as numbers, never its value text. After
+  each arrow key, the agent reads which option is selected from one list instead of asking for
+  every option in turn; a list that leaves out unchanged lines gives the lines whose state
+  changed. A sensitive field carries no state, and a spin button or text box no value, since
+  either may hold a code you typed.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
   every product card. The list gives such a button its accessible label as a caption (such as
   `Lisää Kaurajuoma 1 l ostoskoriin`), and when several buttons say the same, each one's
