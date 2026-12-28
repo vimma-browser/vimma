@@ -4399,6 +4399,13 @@ focus and hint mode.
   `rect 3 of 68, 54×54 px`. A run of more than 120 alike parts, such as a large grid, is listed
   up to its first 120, and the list says how many it left out; a `query` with a place, such as
   `rect 121 of 300`, lists one of the rest.
+- **Widgets that take keys.** A list box, a menu, a tab list, a radio group, a tree or a slider
+  that the page moves with the arrow keys is listed as an element of its own, captioned by its
+  accessible label (such as `Transuranium elements:`), next to its entries. It stays in the list
+  after each key, however the page redraws its options, so the agent keeps one label to send
+  its keys to and finds the widget again with a `query` for its caption. When its entries are
+  listed, the widget's line has no text, so the options are not given twice. Your own hints are
+  unchanged: a list's wrapper still gets no hint there, since a click on it does nothing.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
   every product card. The list gives such a button its accessible label as a caption (such as
   `Lisää Kaurajuoma 1 l ostoskoriin`), and when several buttons say the same, each one's
@@ -4585,7 +4592,8 @@ element, as a click's does:
 Some controls react only to keys: a search or chat box that sends on `Enter`, a list box or a
 menu moved with the arrows, a slider, a pop-up that closes on `Escape`. `vimma_press` lets an
 agent press one of `Enter`, `Escape`, `Tab`, `Space` and the arrows on an element of its
-`vimma_elements` list, in the background. The question names the element and the key:
+`vimma_elements` list, in the background. A list box, menu or slider is listed itself, so the
+agent sends its keys to the widget rather than to one of its entries. The question names the element and the key:
 `◇ claude-code wants vimma_press: 2 "Shop" shop.example  sd field "Search"  key Enter`.
 
 - **Asked as a click.** The first key asks unless you allowed the session, a grant covers it,

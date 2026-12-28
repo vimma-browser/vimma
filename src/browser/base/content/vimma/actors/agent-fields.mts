@@ -33,7 +33,7 @@ import {
   INSPECT_SECRET_ARIA,
   INSPECT_STYLES,
 } from "../core/agent-inspect.mjs";
-import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
+import { isHTML, isHTMLElement, isKeyWidget, isListEntry, linkText } from "./hint-collect.mjs";
 
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
 import { namelessCaption, placeInRuns } from "../core/agent-runs.mjs";
@@ -438,12 +438,32 @@ function captionFor(el: Element, kind: string, text: string): string | undefined
  */
 export function matchInfoOf(el: Element): AgentElementInfo {
   const kind = kindOf(el);
-  const info: AgentElementInfo = { kind, text: cap(textOf(el, kind), TEXT) };
+  // A widget's entries are matched by their own lines, as the list gives them (widgetsWithEntries).
+  const text = isKeyWidget(el) && holdsEntry(el) ? "" : textOf(el, kind);
+  const info: AgentElementInfo = { kind, text: cap(text, TEXT) };
   const control = fieldElementOf(el) ?? (isHTML(el, "button") ? el : null);
   if (control?.name) info.name = cap(control.name, TEXT);
   const caption = captionFor(el, kind, info.text);
   if (caption) info.caption = caption;
   return info;
+}
+
+/** Whether `el` holds an entry of a menu, a list, a tree or a tab list. */
+function holdsEntry(el: Element) {
+  for (const d of el.querySelectorAll("[role]")) if (isListEntry(d)) return true;
+  return false;
+}
+
+/**
+ * The widgets that take keys among `els` that hold another of `els` that is an entry
+ * (docs/specs/agent-browser-parity-2.md behaviour 1): such a widget is listed with no text, so
+ * that a list box does not repeat each of its options' text, which their own lines give.
+ */
+function widgetsWithEntries(els: Element[]): Set<Element> {
+  const widgets = els.filter(isKeyWidget);
+  if (!widgets.length) return new Set();
+  const entries = els.filter(isListEntry);
+  return new Set(widgets.filter((w) => entries.some((e) => e !== w && w.contains(e))));
 }
 
 /**
@@ -463,10 +483,12 @@ export function describeAgentElements(
   const cards = fields.length ? cardFields(fields) : new Set();
   const formIndex: Map<Element, number> = new Map();
   const forms: AgentForm[] = [];
+  const textless = widgetsWithEntries(els);
   const elements = els.map((el) => {
     // docs/specs/hover.md decision 10: what only hovering does something with.
     const kind = hoverOnly.has(el) ? "hover" : kindOf(el);
-    const info: AgentElementInfo = { kind, text: cap(textOf(el, kind), TEXT) };
+    const text = textless.has(el) ? "" : textOf(el, kind);
+    const info: AgentElementInfo = { kind, text: cap(text, TEXT) };
     const field = fieldElementOf(el);
     const control = field ?? (isHTML(el, "button") ? el : null);
     if (isHTML(el, "input") || isHTML(el, "button")) info.type = cap(el.type, 32);

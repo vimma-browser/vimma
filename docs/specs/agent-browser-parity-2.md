@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity-2
 
-Status: accepted · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+Status: accepted (delivery 1 built: widgets listed and staying listed) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
 `src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,

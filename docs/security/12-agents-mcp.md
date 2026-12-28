@@ -5439,3 +5439,21 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   later searches on that site to that host, is inside the untrusted delimiters, and is shown in
   `:mcp notes`. Notes are shared by every agent (decision 18), so a connection given a site's
   notes learns that an earlier task searched, signed in or paid there.
+- M129. A widget that takes keys (docs/specs/agent-browser-parity-2.md behaviours 1 and 2) **must**
+  be added only to an agent's element list, never to the user's own hints, and only as a line of
+  the list's existing shape: one of the roles `listbox`, `menu`, `menubar`, `tablist`, `tree`,
+  `radiogroup`, `combobox` or `slider`, in the tab order or naming an active descendant, shown on
+  screen by the list's own hit test, or, for a list asked with a `query`, found off screen by the
+  off-screen search's rules (nothing hidden, inert, behind a modal dialog or out of reach of
+  scrolling). Its caption is its accessible label, read as every target's (M31: prepared, inside
+  the delimiters, capped), and it has no text when an entry inside it is listed, so a page cannot
+  use a list box to repeat its options' text. The widget gets a label of the agent's list, which
+  every tool checks at each use (M25), and adds no action: a click or a key sent to it is the
+  click (M26) or the key (M108) any listed element gets, asked and limited as such. A page that
+  marks many elements as widgets is bounded by the list's caps (200 lines, 50 off-screen
+  matches).
+  [`listbox_is_listed_with_its_caption`](../../tests/browser/browser_vimma_agent_parity2_widgets.ts),
+  [`listbox_stays_listed_after_each_key`](../../tests/browser/browser_vimma_agent_parity2_widgets.ts),
+  [`user_hints_give_a_list_wrapper_no_label`](../../tests/browser/browser_vimma_agent_parity2_widgets.ts)
+  Not covered: a page chooses its roles, so it chooses which of its elements list as widgets, as
+  it already chooses which list as buttons.

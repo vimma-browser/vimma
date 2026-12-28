@@ -416,6 +416,9 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_parity2_widgets.js"]
+support-files = ["file_vimma_agent_parity2_widgets.html", "head_vimma_control.js"]
+
 ["browser_vimma_agent_parity_offscreen.js"]
 support-files = [
   "file_vimma_agent_parity.html",

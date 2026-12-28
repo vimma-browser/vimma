@@ -118,7 +118,42 @@ const ENTRIES = ["menuitem", "menuitemcheckbox", "menuitemradio", "option", "tre
   .map((r) => `[role=${r}]`)
   .join(",");
 
+/** Whether `el` is an entry of a menu, a list, a tree or a tab list (ENTRIES). */
+export const isListEntry = (el: Element): boolean => el.matches(ENTRIES);
+
 const LINKS = "a[href]";
+
+/**
+ * The roles of a widget that takes keys (docs/specs/agent-browser-parity-2.md behaviour 1): an
+ * agent sends its keys to the widget, so an agent's list gives it a line of its own even when its
+ * entries make it yield above (decision 1).
+ */
+const KEY_WIDGETS = [
+  "listbox",
+  "menu",
+  "menubar",
+  "tablist",
+  "tree",
+  "radiogroup",
+  "combobox",
+  "slider",
+]
+  .map((r) => `[role=${r}]`)
+  .join(",");
+
+/**
+ * Whether `el` is a widget that takes keys (agent-browser-parity-2 behaviour 1): one of
+ * KEY_WIDGETS' roles, in the tab order or naming an active descendant. Decided by its role and
+ * attributes only, never by its entries or its text (decision 2), so that a key that rewrites
+ * its options or moves its active one cannot take it out of the list.
+ */
+export function isKeyWidget(el: Element): boolean {
+  if (!el.matches(KEY_WIDGETS)) return false;
+  const tabIndex = (el as HTMLElement).tabIndex;
+  return (
+    (typeof tabIndex === "number" && tabIndex >= 0) || el.hasAttribute("aria-activedescendant")
+  );
+}
 
 /** Listener types that make an element clickable (Tridactyl watches addEventListener for these). */
 const LISTENER_TYPES = ["click", "mousedown"];
@@ -471,7 +506,10 @@ export function viewportSize(win: Window): { vw: number; vh: number } {
  *   focus); `disabled` keeps disabled controls (an agent's `vimma_elements`,
  *   docs/specs/mcp-forms.md F5); `hover` hints what can be hovered (docs/specs/hover.md);
  *   `hoverToo` adds to what can be clicked what only hovering does something with (an agent's
- *   list asked with the kind hover, hover.md decision 10)
+ *   list asked with the kind hover, hover.md decision 10); `widgets` adds each widget that takes
+ *   keys (isKeyWidget) that is not a target already, wherever it is (an agent's list,
+ *   docs/specs/agent-browser-parity-2.md behaviours 1 and 2; the user's hints stay as they are,
+ *   decision 1)
  */
 export function collectTargets(
   win: Window,
@@ -481,16 +519,20 @@ export function collectTargets(
     disabled = false,
     hover = false,
     hoverToo = false,
+    widgets = false,
   }: {
     linksOnly: boolean;
     blocks?: boolean;
     disabled?: boolean;
     hover?: boolean;
     hoverToo?: boolean;
+    widgets?: boolean;
   },
 ): { targets: Found[]; frames: FoundFrame[] } {
   if (hover) return collectHover(win);
-  if (hoverToo) return withHoverOnly(win, collectTargets(win, { linksOnly: false, disabled }));
+  if (hoverToo) {
+    return withHoverOnly(win, collectTargets(win, { linksOnly: false, disabled, widgets }));
+  }
   const { vw, vh } = viewportSize(win);
   if (blocks) {
     const onScreen = onScreenElements(win, vw, vh);
@@ -506,9 +548,12 @@ export function collectTargets(
   const frameEls: Element[] = [];
   /** On screen and none of the above: looked at for a delegated handler. */
   const rest: Element[] = [];
+  /** Widgets that take keys, for an agent's list (`widgets`). */
+  const keyWidgets: Element[] = [];
   const strongSelector = linksOnly ? LINKS : STRONG;
   for (const el of onScreenElements(win, vw, vh)) {
     const name = el.localName;
+    if (widgets && !linksOnly && !NEVER.has(name) && isKeyWidget(el)) keyWidgets.push(el);
     if (name === "iframe" || name === "frame") {
       frameEls.push(el);
     } else if (el.matches(strongSelector)) {
@@ -614,6 +659,15 @@ export function collectTargets(
     }),
   );
   const kept = dropped.size ? targets.filter((t) => !dropped.has(t.el)) : targets;
+  // agent-browser-parity-2 behaviour 2: a widget that takes keys is listed whatever its entries
+  // or the targets around it made of it above, so long as it shows.
+  for (const el of keyWidgets) {
+    if (kept.length >= MAX_TARGETS) break;
+    if (shown.has(el) && !dropped.has(el)) continue;
+    if (!disabled && (el as HTMLInputElement).disabled) continue;
+    const rect = shownRect(el);
+    if (rect) kept.push({ el, rect, kind: kindOf(el) });
+  }
 
   return { targets: kept, frames: visibleFrames(win, frameEls) };
 }
@@ -621,6 +675,8 @@ export function collectTargets(
 /** What the off-screen count reads: the targets by what they are and by declared behaviour. */
 const NAMED = [STRONG, DECLARED].join(",");
 const COUNTED = [NAMED, FOCUSABLE].join(",");
+/** What the off-screen walk reads: COUNTED, and the widgets that take keys (isKeyWidget). */
+const WALKED = [COUNTED, KEY_WIDGETS].join(",");
 /**
  * The longest the off-screen count may take in one frame, in ms: well inside the list's own
  * time limit, whatever the page's elements cost to read.
@@ -638,6 +694,8 @@ const OFFSCREEN_MAX_MS = 50;
  * is not counted, nor a target inside another (the list keeps the outer one), a label of a
  * field (the list keeps the field), an editable region's inner elements, or a frame (its own
  * elements are counted against its own viewport by its own frame, when the list reaches it).
+ * A widget that takes keys (isKeyWidget) is counted wherever it is, as the list keeps it
+ * (docs/specs/agent-browser-parity-2.md behaviour 2).
  * Targets only a listener or a pointer cursor makes, and those only hovering does something
  * with, are not counted: finding them reads every element of the page, which the list does only
  * on screen. Nor are elements in shadow trees. An element in the viewport's band, but left out
@@ -921,16 +979,18 @@ function walkOffScreen(
   const memo: ReachMemo = { movers: new Map(), boxes: new Map() };
   const until = ChromeUtils.now() + limits.ms;
   let reads = 0;
-  for (const el of win.document.querySelectorAll(COUNTED)) {
+  for (const el of win.document.querySelectorAll(WALKED)) {
     if (++reads > limits.reads || ChromeUtils.now() > until) return true;
     const name = el.localName;
     if (NEVER.has(name) || FRAMES_SET.has(name)) continue;
+    const widget = isKeyWidget(el);
+    if (!widget && !el.matches(COUNTED)) continue;
     if (name === "label" && (el as HTMLLabelElement).control) continue;
     // Only the editing host of a contenteditable region, as the list.
     if (name !== "a" && (parentOf(el) as HTMLElement | null)?.isContentEditable) continue;
     // As the list: a strong target is never inside another, a declared one only inside a strong
-    // or declared one, and one only focusable inside any.
-    if (!el.matches(STRONG)) {
+    // or declared one, one only focusable inside any, and a widget that takes keys inside none.
+    if (!widget && !el.matches(STRONG)) {
       const outer = el.matches(DECLARED) ? NAMED : COUNTED;
       if (parentOf(el)?.closest(outer)) continue;
     }
