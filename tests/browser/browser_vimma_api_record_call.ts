@@ -17,7 +17,7 @@
 
 "use strict";
 
-/* global waitUntil, runCommandLine -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global connectAgent -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
@@ -52,6 +52,7 @@ const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
 const { questionLine, ranNotice } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
+const { McpHost } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs");
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
@@ -1112,6 +1113,141 @@ addShopTask(async function sibling_endpoints_with_list_replies_are_separate_oper
       ApiHost.rates.clear();
       await ApiHost.forgetRecordedForTests();
       clearDenies();
+    }
+  });
+});
+
+/**
+ * `agent-api-call` with `args`, expected to run without a question: a question that comes is
+ * answered no and fails the check, so that a test of a call that should not ask never hangs.
+ */
+async function callUnasked(c: Client, args: Record<string, unknown>) {
+  const id = c.request("agent-api-call", args);
+  let done = false;
+  const response = c.response(id).finally(() => {
+    done = true;
+  });
+  await waitUntil(() => done || AgentGate.waiting.length > 0, "the call ran or asked");
+  const q = AgentGate.waiting[0];
+  Assert.ok(done || !q, "it ran without a question");
+  if (!done && q) AgentGate.answer(q.id, { kind: "deny" });
+  return response;
+}
+
+/** A conversation's call, expected to run without a question, as callUnasked checks. */
+async function conversationUnasked(
+  one: ReturnType<typeof conversation>,
+  args: Record<string, unknown>,
+) {
+  let done = false;
+  const pending = one.call(args).finally(() => {
+    done = true;
+  });
+  await waitUntil(
+    () => done || AgentGate.waiting.some((q) => q.conn === one.conn),
+    "the call ran or asked",
+  );
+  const q = AgentGate.waiting.find((x) => x.conn === one.conn);
+  Assert.ok(done || !q, "it ran without a question");
+  if (!done && q) AgentGate.answer(q.id, { kind: "deny" });
+  return pending;
+}
+
+// docs/specs/agent-one-question.md decision 7 (security.md M89, M124): in the mode `start` a
+// recorded write that does not read as irreversible runs under the grant, for an MCP agent and a
+// conversation alike, and a batch of such writes too; one whose address or a short value reads
+// as removing asks; one that reads as paying is refused in both modes before anything is asked.
+addShopTask(async function in_the_mode_start_a_recorded_write_runs_under_a_grant() {
+  await withKeptShop({ keep: LIST }, async () => {
+    McpHost._askForTests = "start";
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const c = await agentClient();
+      await grant(c);
+      const r = await callUnasked(c, { service: "shop", ...listWrite(1, 2) });
+      Assert.equal(r.result?.status, 200, `the write ran: ${JSON.stringify(r.error)}`);
+      Assert.equal(AgentGate.waiting.length, 0, "unasked under the grant");
+      Assert.deepEqual(await usersSeen(), ["ann"], "with the agent workspace's session");
+      const b = await callUnasked(c, {
+        service: "shop",
+        calls: [listWrite(2), listWrite(3)],
+      });
+      Assert.equal(b.error, undefined, "a batch of such writes runs too");
+      Assert.deepEqual(await usersSeen(), ["ann", "ann", "ann"]);
+      // A path argument that names a removal asks under the grant.
+      const id = c.request("agent-api-call", {
+        service: "shop",
+        operation: LIST_PATCH,
+        args: { p1: "remove-3" },
+        body: { quantity: 1 },
+      });
+      await waitUntil(() => AgentGate.waiting.length > 0, "the removal asks");
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "deny" });
+      Assert.equal((await c.response(id)).error?.code, "denied");
+      Assert.equal((await usersSeen()).length, 3, "nothing more sent");
+      c.close();
+      // A conversation of the built-in agent, under its own grant (decision 13).
+      const one = conversation("start");
+      try {
+        await signInShop(one.userContextId, "bob");
+        const got = (await conversationUnasked(one, listWrite(4))) as { status: number };
+        Assert.equal(got.status, 200, "the conversation's write runs under its grant");
+        Assert.equal(AgentGate.waiting.length, 0);
+      } finally {
+        await one.close();
+      }
+    } finally {
+      McpHost._askForTests = "sends";
+    }
+  });
+});
+
+addShopTask(async function a_recorded_write_that_pays_is_refused_in_both_modes() {
+  await withKeptShop({ keep: LIST }, async () => {
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      for (const mode of ["start", "sends"] as const) {
+        McpHost._askForTests = mode;
+        const c = await agentClient();
+        await grant(c);
+        const r = await callUnasked(c, {
+          service: "shop",
+          operation: LIST_WRITE,
+          body: { product: "buy", quantity: 1 },
+        });
+        Assert.stringContains(
+          r.error?.message ?? "",
+          `shop's operation "${LIST_WRITE}" reads as a payment`,
+          `${mode}: refused`,
+        );
+        Assert.equal(AgentGate.waiting.length, 0, `${mode}: nothing asked`);
+        await waitUntil(
+          () => shownNoticeText().includes("stopped before paying through shop (example.com)"),
+          `${mode}: the user is told`,
+        );
+        c.close();
+        AgentGate.revoke();
+      }
+      Assert.deepEqual(await usersSeen(), [], "nothing sent");
+      const one = conversation("pays");
+      try {
+        await signInShop(one.userContextId, "bob");
+        let refused = "";
+        try {
+          await conversationUnasked(one, {
+            operation: LIST_WRITE,
+            body: { product: "osta", quantity: 1 },
+          });
+        } catch (e) {
+          refused = String((e as Error).message);
+        }
+        Assert.stringContains(refused, "reads as a payment", "a conversation is refused too");
+        Assert.deepEqual(await usersSeen(), [], "nothing sent");
+      } finally {
+        await one.close();
+      }
+    } finally {
+      McpHost._askForTests = "sends";
     }
   });
 });

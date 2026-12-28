@@ -12,6 +12,7 @@ import {
   recordedKeepNotice,
   recordedProposeWhat,
   recordedWriteOnNotice,
+  writeOnNotice,
 } from "../src/api/recorded-propose.ts";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.ts";
 import { keptFor } from "../src/api/recorded-constants.ts";
@@ -486,6 +487,27 @@ describe("recordedWriteOnNotice (behaviour 26)", () => {
         "(:api set shop write_allowance off)",
     );
     expect(recordedWriteOnNotice("shop", false)).toBe("shop: write on; each write asks");
+  });
+});
+
+// docs/specs/agent-one-question.md decision 7: in the mode `start` a recorded write that reads as
+// neither paying nor irreversible runs under an agent's grant, so the notices of a keep and of
+// `write on` say so, and do not offer `m`, which only the mode `sends` offers.
+describe("the write notices in the mode start (agent-one-question decision 7)", () => {
+  test("a keep and write on say that writes run under the grant and which still ask", () => {
+    const keep = { name: "shop", reads: 3, writes: 2, write: true, writeAllowance: true };
+    expect(recordedKeepNotice({ ...keep, mode: "start" })).toBe(
+      "kept shop: 3 reads, 2 writes · its writes run under an agent's grant, and one that " +
+        "deletes, sends or the like asks (:api set shop write off)",
+    );
+    expect(recordedKeepNotice({ ...keep, mode: "sends" })).toBe(recordedKeepNotice(keep));
+    expect(recordedWriteOnNotice("shop", true, "start")).toBe(
+      "shop: write on; its writes run under an agent's grant, and one that deletes, sends or " +
+        "the like asks",
+    );
+    expect(recordedWriteOnNotice("shop", false, "sends")).toBe("shop: write on; each write asks");
+    expect(writeOnNotice("api", "start")).toBe(recordedWriteOnNotice("api", true, "start"));
+    expect(writeOnNotice("api", "sends")).toBe("api: write on; each write still asks");
   });
 });
 

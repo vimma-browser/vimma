@@ -41,6 +41,7 @@ import { isCheckoutBasket, relabelRefusal } from "./recorded-index.ts";
 import { readsAsPaying } from "./recorded-shape.ts";
 
 import type { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.ts";
+import type { AskMode } from "../agent/agent.ts";
 
 export { MAX_ONLY_IDS };
 
@@ -679,7 +680,17 @@ type KeptCounts = {
   writeAllowance: boolean;
   values?: number;
   searches?: number;
+  /** `[mcp] ask` in force; the mode `sends` when not given */
+  mode?: AskMode;
 };
+
+/**
+ * What becomes of a write in the mode `start` (docs/specs/agent-one-question.md decision 7): it
+ * runs under an agent's grant unless it reads as irreversible, and `m` is offered in the mode
+ * `sends` only.
+ */
+const UNDER_GRANT =
+  "its writes run under an agent's grant, and one that deletes, sends or the like asks";
 
 /**
  * The notice of a keep of a recorded service (behaviours 18 and 19, decision 27): what was kept
@@ -699,6 +710,7 @@ export function recordedKeepNotice({
   writeAllowance,
   values = 0,
   searches = 0,
+  mode = "sends",
 }: KeptCounts) {
   // Behaviour 68: the reads `r` labelled are named, and `:api` shows which they are.
   const of = searches
@@ -715,6 +727,7 @@ export function recordedKeepNotice({
     `${values ? ` · ${counted(values, "value")} (:api shows them)` : ""}`;
   if (!writes) return head;
   if (!write) return `${head} · write is off, so each is refused (:api set ${name} write on)`;
+  if (mode === "start") return `${head} · ${UNDER_GRANT} (:api set ${name} write off)`;
   return writeAllowance
     ? `${head} · each write asks, and m on its question allows ${RECORDED_ALLOWANCE_WRITES} more of ` +
         `its operation (:api set ${name} write off · :api set ${name} write_allowance off)`
@@ -727,8 +740,24 @@ export function recordedKeepNotice({
  * the command that turns `m` off; with `write_allowance = false`, only that each write asks.
  * @param writeAllowance  the file's `write_allowance`
  */
-export const recordedWriteOnNotice = (name: string, writeAllowance: boolean) =>
-  writeAllowance
-    ? `${name}: write on; each write asks, and m on its question allows ` +
-      `${RECORDED_ALLOWANCE_WRITES} more of its operation (:api set ${name} write_allowance off)`
-    : `${name}: write on; each write asks`;
+export const recordedWriteOnNotice = (
+  name: string,
+  writeAllowance: boolean,
+  mode: AskMode = "sends",
+) =>
+  mode === "start"
+    ? `${name}: write on; ${UNDER_GRANT}`
+    : writeAllowance
+      ? `${name}: write on; each write asks, and m on its question allows ` +
+        `${RECORDED_ALLOWANCE_WRITES} more of its operation (:api set ${name} write_allowance off)`
+      : `${name}: write on; each write asks`;
+
+/**
+ * The notice of `:api set <name> write on` on a published service: each write asks in the mode
+ * `sends`; in the mode `start` writes run under an agent's grant, a token service's because this
+ * command wrote `write = true` (docs/specs/agent-one-question.md decision 7).
+ */
+export const writeOnNotice = (name: string, mode: AskMode) =>
+  mode === "start"
+    ? `${name}: write on; ${UNDER_GRANT}`
+    : `${name}: write on; each write still asks`;

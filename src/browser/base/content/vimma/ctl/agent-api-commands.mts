@@ -63,8 +63,11 @@ import {
   allowanceOutcome,
   coveredBy,
   allowancePath,
+  batchAsk,
+  writeAsk,
   writeKey,
 } from "../core/api-allowance.mjs";
+import { paidWriteNotice, paidWriteRefusal } from "../core/agent-handoff.mjs";
 import { isRead, shownPath } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -104,6 +107,7 @@ import type { ApiService } from "../core/apis-file.mjs";
 import type { FindOutcome, FindRow } from "../core/api-agent.mjs";
 import type { AgentArgs } from "../core/control.mjs";
 import type { AgentConn, ApiLent } from "./agent-commands.mjs";
+import type { GateWhat } from "../host/AgentGate.sys.mjs";
 
 type LazyName = "clearTimeout" | "setTimeout";
 const lazy = {} as Lazy<LazyName>;
@@ -547,6 +551,75 @@ function recordedRefusal(
   };
 }
 
+/** Why a refused write that pays was not called, as a recorded call's refusal says (M124). */
+const PAID_WHY = "it reads as a payment, and Vimma never lets an agent pay";
+
+/**
+ * A write through a service that reads as paying (docs/specs/agent-one-question.md decision 7;
+ * security.md M124): refused for every agent, in both modes, with or without a grant, before
+ * anything is asked or sent; the grant stays as it was. It has no tab to hand over, so the user
+ * is told by a notice that names the agent and the service, and `:mcp log` has its row. Named
+ * by the service's name and the operation id the agent passed, never the description's words.
+ * @param item  the place of the paying item of a batch, which is refused whole
+ * @returns the error to throw
+ */
+function refusePaidWrite(
+  conn: ConnId,
+  state: AgentConn,
+  what: GateWhat,
+  service: ApiService,
+  operation: string,
+  item?: number,
+) {
+  AgentGate.note(conn, "vimma_api_call", what, "paid-write");
+  AgentGate.notify(
+    paidWriteNotice({
+      who: clientName(state.agent ?? { client: "" }),
+      service: service.name,
+      site: service.site ?? "",
+    }),
+  );
+  return new AgentError(
+    "failed",
+    nextStep(paidRefusalText(service, operation, item), TELL_OR_SITE),
+  );
+}
+
+/**
+ * The text of a refused write that pays (refusePaidWrite, and a recorded call's refusal after
+ * M1's question), which ends in its own next step; nextStep keeps it.
+ */
+function paidRefusalText(service: ApiService, operation: string, item?: number) {
+  const text = paidWriteRefusal({
+    service: service.name,
+    operation,
+    ...(item === undefined ? {} : { item }),
+  });
+  return text;
+}
+
+/** What `:mcp log` names of a refused write before its question was made: service and host. */
+const paidWhat = (
+  service: ApiService,
+  request: Readonly<import("../core/api-request.mjs").ApiRequest> | undefined,
+): GateWhat => ({
+  service: service.name,
+  detail: service.name,
+  host: service.site ?? (request ? new URL(request.url).host : ""),
+});
+
+/** Each request of a published batch with its operation, as batchAsk reads them. */
+const itemsOf = (
+  index: import("../core/openapi-index.mjs").ApiIndex,
+  requests: readonly Readonly<import("../core/api-request.mjs").ApiRequest>[],
+) =>
+  requests.map((request) => ({
+    op: index.operations.find(
+      (o) => o.id === request.operation,
+    ) as import("../core/openapi-index.mjs").Operation,
+    request,
+  }));
+
 /**
  * A call of a recorded service, a read or a single write (docs/specs/recorded-apis.md behaviours
  * 22 to 29, 31, 33 and 36 to 40, decisions 9, 11, 14, 21 to 24 and 26; security RA9 to RA11, M87
@@ -645,6 +718,15 @@ async function recordedCall(
   const entry = op as import("../core/openapi-index.mjs").Operation;
   // agent-apis behaviour 47: a write has its own count.
   const rate = request.read ? rated : rateAsWrite(conn, service, rated, 1, busy);
+  // agent-one-question decision 7 (M124): a write that reads as paying is refused before the
+  // sign-in question or any other; for an agent without a grant after M1's question, as every
+  // check of a recorded call is (RA8), so that it learns nothing of the recording first.
+  if (!request.read && "pays" in writeAsk(service, entry, request, { mode: McpHost.askMode })) {
+    if (!granted(conn)) {
+      return refuse("failed", nextStep(paidRefusalText(service, entry.id), TELL_OR_SITE), PAID_WHY);
+    }
+    throw refusePaidWrite(conn, state, paidWhat(service, request), service, entry.id);
+  }
   // Behaviour 29, RA11: a stale operation is refused before anything is asked or sent, and a
   // standing allowance for it ends (behaviour 39), whoever's call marked it.
   if (ApiHost.isStale(name, rc.description, entry.id)) {
@@ -960,7 +1042,17 @@ async function recordedSend(
     throw e;
   }
   const here = !!proposedHere.get(conn)?.has(`${name} ${service.origin}`);
-  const how = callAsk(service, request, { proposedHere: here });
+  // agent-one-question decision 7: a write asks by how it reads, and in the mode `start` one that
+  // reads as neither paying nor irreversible runs under the grant; read again here, since a
+  // derived value Vimma fetched is part of what is sent.
+  let how: { always?: true; covered?: true | string; grants?: true } = callAsk(service, request, {
+    proposedHere: here,
+  });
+  if (!request.read) {
+    const write = writeAsk(service, entry, request, { mode: McpHost.askMode });
+    if ("pays" in write) throw refusePaidWrite(conn, state, what, service, entry.id);
+    how = write;
+  }
   // Behaviours 36 to 40: a single write of an operation the user allowed with `m` runs without a
   // question while the service's file is as it was, the operation is as it was recorded, it is
   // shaped like the write that was asked and goes from the same container, and the allowance has
@@ -1936,9 +2028,17 @@ async function apiBatch(
   // Behaviour 51: a batch of one operation is summed up when the summary leaves nothing out.
   const summary = batchSummary(service, indexed.index, args.calls, requests) ?? undefined;
   const what = batchWhat(requests, { ...marks, batch: number, summary });
+  // agent-one-question decision 7 (M124): one item that reads as paying refuses the whole batch
+  // before anything is asked; in the mode `start` a batch whose every item would run under the
+  // grant runs, and any other asks once.
+  const how = batchAsk(service, itemsOf(indexed.index, requests), { mode: McpHost.askMode });
+  if ("pays" in how) {
+    const op = (requests[how.pays] as (typeof requests)[number]).operation;
+    throw refusePaidWrite(conn, state, what, service, op, how.pays);
+  }
   // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
-  // no grant, and one no counts once towards the mute.
-  await ask(conn, "agent-api-call", what, state, rid, { always: true });
+  // no grant, and one no counts once towards the mute; the mode `start` as above.
+  await ask(conn, "agent-api-call", what, state, rid, how);
   return sendAsked(conn, state, rid, {
     service,
     requests,
@@ -2075,6 +2175,21 @@ async function recordedBatch(
     return refuse("invalid-args", pendingRefusal(pendingOne), PENDING_WHY);
   }
   const rate = rateAsWrite(conn, service, rated, requests.length, busy);
+  // agent-one-question decision 7 (M124): one item that reads as paying refuses the batch before
+  // the sign-in question or any other; without a grant after M1's question (RA8).
+  const early = batchAsk(
+    service,
+    requests.map((request, i) => ({ op: entries[i] as (typeof entries)[number], request })),
+    { mode: McpHost.askMode },
+  );
+  if ("pays" in early) {
+    const id = (entries[early.pays] as (typeof entries)[number]).id;
+    if (!granted(conn)) {
+      const text = paidRefusalText(service, id, early.pays);
+      return refuse("failed", nextStep(text, TELL_OR_SITE), PAID_WHY);
+    }
+    throw refusePaidWrite(conn, state, paidWhat(service, requests[0]), service, id, early.pays);
+  }
   const stale = entries.find((e) => ApiHost.isStale(name, rc.description, e.id));
   if (stale) {
     return refuse("failed", staleError(name, stale.id), staleWhy(name, stale.method, stale.path));
@@ -2134,8 +2249,20 @@ async function recordedBatch(
   const number = ++batches;
   const marks = { token: false, session: site, signIn };
   const what = batchWhat(requests, { ...marks, age: rc.age, batch: number });
-  // Decision 34 of agent-apis: every time, under any grant (a checkpoint), with y and n only.
-  await ask(conn, "agent-api-call", what, state, rid, { always: true });
+  // agent-one-question decision 7: read again with the values Vimma fetched; in the mode `start`
+  // a batch whose every item would run under the grant runs.
+  const how = batchAsk(
+    service,
+    requests.map((request, i) => ({ op: entries[i] as (typeof entries)[number], request })),
+    { mode: McpHost.askMode },
+  );
+  if ("pays" in how) {
+    const id = (entries[how.pays] as (typeof entries)[number]).id;
+    throw refusePaidWrite(conn, state, what, service, id, how.pays);
+  }
+  // Decision 34 of agent-apis: every time, under any grant (a checkpoint), with y and n only;
+  // the mode `start` as above.
+  await ask(conn, "agent-api-call", what, state, rid, how);
   const late = apiRates.paused(conn, service, Date.now());
   if (late) throw busy(late);
   // Behaviour 24, step 5: the container read again after the wait; ApiHost.call reads the file,
@@ -2623,7 +2750,17 @@ const COMMANDS = {
     // write it, ask under a grant too, until `a` there covers the service for this connection;
     // the key is the service's name and its base's origin, so a cover is never another
     // service's, nor this one's after its base moved to another origin.
-    const how = callAsk(service, request, { proposedHere: here });
+    let how: { always?: true; covered?: true | string; grants?: true } = callAsk(service, request, {
+      proposedHere: here,
+    });
+    // agent-one-question decision 7 (M124): a write that reads as paying is refused before
+    // anything is asked, in both modes; in the mode `start` one that reads as neither paying nor
+    // irreversible runs under the grant, and without one asks with `y` and `n`.
+    if (op && !request.read) {
+      const write = writeAsk(service, op, request, { mode: McpHost.askMode });
+      if ("pays" in write) throw refusePaidWrite(conn, state, what, service, op.id);
+      how = write;
+    }
     // agent-apis behaviours 39 to 42 and 50 (Delivery 13): a single write of an operation the
     // user allowed with `m` runs without a question while its service's file and token are as
     // they were, it is shaped like the write that was asked (decision 42), and the allowance

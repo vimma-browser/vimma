@@ -516,6 +516,7 @@ export type LogOutcome =
   | "more"
   | "allowance"
   | "payment"
+  | "paid-write"
   | "secret"
   | "handed"
   | "not-yours"

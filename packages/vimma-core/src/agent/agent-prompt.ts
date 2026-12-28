@@ -2649,6 +2649,8 @@ const OUTCOMES = Object.freeze({
   payment: "refused (a payment, handed to you)",
   secret: "refused (a form only you can send, handed to you)",
   handed: "refused (the tab is handed to you)",
+  // docs/specs/agent-one-question.md decision 7: a service's write has no tab to hand over.
+  "paid-write": "refused (a payment, left to you)",
   // docs/specs/agent-one-question.md behaviours 16 and 18.
   "not-yours": "refused (not a tab the agent opened)",
   "tab-cap": "refused (too many tabs open)",

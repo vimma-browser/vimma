@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: accepted (delivery 1, the payment refusal and the hand-off, delivery 2, the tabs, delivery 3, the secret sends, delivery 4, `vimma_show` as a hand-off, delivery 5, saves, scan results and recordings without a question, delivery 6, downloads after the agent's step, and delivery 7, `[mcp] ask` and the start question, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: implemented (deliveries 1 to 8) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,
@@ -484,7 +484,17 @@ user's own action, not an agent's.
    question names the service (decision 2), and an irreversible write still asks. Rejected:
    asking for every write of a token service, because the user already chose twice to let
    agents write there, and a question on each write is the habit-forming question this spec
-   removes.
+   removes. (Since changed, at delivery 8: a write is read from its method, its operation's
+   names, the path of its address and each short value of its body and query, and free text with
+   spaces is not read, so that an issue titled `Pay the invoice` is not a payment; a write that
+   pays has no tab to hand over, so its refusal tells the user by a notice and a `:mcp log` row
+   instead of a hand-off; a token service's write runs only while the connection holds that
+   token's cover, which the start question or `a` on its first read gives, so that the user has
+   seen the token named; `:api set <name> write on` writes `write = true` also where the file
+   has no `write` line, since that line is what lets a token service's writes run; a service
+   still marked `proposed` asks; a batch runs under the grant only when each of its writes
+   would; and the notices of a keep and of `write on` say what becomes of a write in the mode
+   in force. Security.md M124.)
 
 8. **A new public site does not ask in the default mode; the user's own hosts do.** An address
    the agent wrote, a fill and a service description on a public site outside the task run

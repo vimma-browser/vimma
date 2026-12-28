@@ -22,6 +22,9 @@ import {
   allowanceStatus,
   fitsAllowance,
   readsAsLasting,
+  batchAsk,
+  writeAsk,
+  writeReading,
   writeShape,
 } from "../src/api/api-allowance.ts";
 import { callWhat } from "../src/api/api-agent.ts";
@@ -1896,6 +1899,32 @@ describe("a recorded service", () => {
     // A checkout in a path argument is refused before anything is asked.
     expect(() => send(CART.id, { args: { p1: "checkout" } })).toThrow(/order or payment word/);
   });
+
+  test("a recorded write that reads as irreversible asks under a grant; another runs (agent-one-question decision 7)", () => {
+    const ask = (request: ReturnType<typeof send>, mode: "start" | "sends" = "start") =>
+      writeAsk(SHOP, entry(request.operation), request, { mode });
+    expect(ask(lines("1001"))).toEqual({ always: true, covered: true });
+    expect(ask(send(ADD.id, { body: { productId: "1", quantity: 2 } }))).toEqual({
+      always: true,
+      covered: true,
+    });
+    expect(ask(lines("1001"), "sends")).toEqual({ always: true });
+    expect(ask(send(LINE_DELETE.id, { args: { p1: "771" } }))).toEqual({ always: true });
+    expect(ask(send(ARCHIVE_PATH.id, { body: {} }))).toEqual({ always: true });
+    expect(ask(send(INVITE.id, { body: { productId: "1" } }))).toEqual({ always: true });
+    expect(ask(line("remove-771"))).toEqual({ always: true });
+    // The account's own sign-in keeps the question, as it withholds m.
+    expect(ask(send(ME.id, { body: { email: "a@example.com" } }))).toEqual({ always: true });
+  });
+
+  test("a recorded write that reads as paying is refused, by a value or its address", () => {
+    const ask = (request: ReturnType<typeof send>) =>
+      writeAsk(SHOP, entry(request.operation), request, { mode: "start" });
+    expect(ask(lines("buy"))).toEqual({ pays: true });
+    expect(ask(send(ADD.id, { body: { productId: "osta", quantity: 1 } }))).toEqual({ pays: true });
+    const built = line("771");
+    expect(ask({ ...built, url: built.url.replace("/771", "/pay-771") })).toEqual({ pays: true });
+  });
 });
 
 describe("a published write's body (recorded-apis decision 56)", () => {
@@ -2055,5 +2084,98 @@ describe("a covered write's notice names its fields", () => {
     expect(allowanceNotice(request, 1, 50, { fields, more: 0 })).toBe(
       "shop POST https://shop.example/api/basket/items quantity 1 (allowed, 1 of 50)",
     );
+  });
+});
+
+describe("a write under a grant in the mode start (agent-one-question decision 7, M124)", () => {
+  const ask = (
+    request: ReturnType<typeof buildRequest>,
+    service = gh,
+    mode: "start" | "sends" = "start",
+  ) => writeAsk(service, opOf(request.operation), request, { mode });
+  const RUNS = { always: true, covered: true };
+  const ASKS = { always: true };
+  const create = (body: unknown, draft?: string) =>
+    buildRequest(gh, index, "issues/create", {
+      args: { owner: "o", repo: "r", ...(draft === undefined ? {} : { draft }) },
+      body,
+    });
+
+  test("a write that reads as irreversible asks under a grant; another runs", () => {
+    // Runs under the grant: a checkpoint the grant covers, which without one asks with y and n.
+    expect(ask(labels(31))).toEqual(RUNS);
+    expect(ask(create({ title: "Delete the old docs and send a note" }))).toEqual(RUNS);
+    // DELETE by its method, and a word of the list in the id, path or summary.
+    const del = buildRequest(gh, index, "issues/remove-all-labels", {
+      args: { owner: "o", repo: "r", issue_number: 1 },
+    });
+    expect(ask(del)).toEqual(ASKS);
+    const merge = buildRequest(gh, index, "pulls/merge", {
+      args: { owner: "o", repo: "r", pull_number: "1" },
+    });
+    expect(ask(merge)).toEqual(ASKS);
+    // A word of the list in the address's arguments, a short value of the body or a query value.
+    expect(ask(labels(31, { labels: ["triage"] }, "archived"))).toEqual(ASKS);
+    expect(ask(labels(31, { labels: ["triage"], action: "remove" }))).toEqual(ASKS);
+    expect(ask(labels(31, { labels: ["triage"], nested: [{ op: "cancelled" }] }))).toEqual(ASKS);
+    expect(ask(create({ title: "t" }, "send"))).toEqual(ASKS);
+    // A method override asks, as a doubt keeps the question.
+    expect(ask(labels(31, { labels: ["triage"], _method: "PATCH" }))).toEqual(ASKS);
+    // The mode sends keeps every write's question.
+    expect(ask(labels(31), gh, "sends")).toEqual(ASKS);
+    // A proposed service's description is the agent's until :api confirm.
+    expect(ask(labels(31), { ...gh, proposed: true })).toEqual(ASKS);
+    // A token service runs only when its file says write = true, under the token's cover.
+    const token = serviceOf('auth = "token"\n');
+    expect(token.writeOn).toBeUndefined();
+    expect(gh.writeOn).toBeUndefined();
+    expect(ask(labels(31), token)).toEqual(ASKS);
+    const on = serviceOf('auth = "token"\nwrite = true\n');
+    expect(on.writeOn).toBe(true);
+    expect(ask(labels(31), on)).toEqual({
+      always: true,
+      covered: "api:github:https://api.github.com:token",
+    });
+    expect(ask(merge, on)).toEqual(ASKS);
+    expect(ask(labels(31), on, "sends")).toEqual(ASKS);
+    // The base's own path is the user's, and is not read.
+    const based = serviceOf().base;
+    expect(writeReading(opOf("issues/add-labels"), labels(31), based)).toBe("runs");
+  });
+
+  test("a write that reads as paying is refused", () => {
+    const settle = buildRequest(gh, index, "settleInvoice", { args: { id: "7" } });
+    for (const mode of ["start", "sends"] as const) {
+      expect(ask(settle, gh, mode)).toEqual({ pays: true });
+      expect(ask(settle, serviceOf('auth = "token"\nwrite = true\n'), mode)).toEqual({
+        pays: true,
+      });
+      expect(ask(settle, { ...gh, proposed: true }, mode)).toEqual({ pays: true });
+    }
+    // A payment phrase in an argument of the address, a short value or a query value.
+    expect(ask(labels(31, { labels: ["triage"] }, "pay"))).toEqual({ pays: true });
+    expect(ask(labels(31, { labels: ["triage"], intent: "buy" }))).toEqual({ pays: true });
+    expect(ask(labels(31, { labels: ["triage"], how: "place_order" }))).toEqual({ pays: true });
+    // A value is read by phrase only, as readsAsLasting reads one: `paid` is a common state.
+    expect(ask(create({ title: "t" }, "paid"))).toEqual(RUNS);
+    expect(ask(create({ title: "t" }, "pay"))).toEqual({ pays: true });
+    // Free text with spaces is not a payment: an issue titled so is an issue.
+    expect(ask(create({ title: "Pay the invoice before Friday" }))).toEqual(RUNS);
+  });
+
+  test("a batch runs under the grant only when every item would, and one payment refuses it", () => {
+    const item = (request: ReturnType<typeof buildRequest>) => ({
+      op: opOf(request.operation),
+      request,
+    });
+    const merge = buildRequest(gh, index, "pulls/merge", {
+      args: { owner: "o", repo: "r", pull_number: "1" },
+    });
+    const settle = buildRequest(gh, index, "settleInvoice", { args: { id: "7" } });
+    expect(batchAsk(gh, [item(labels(1)), item(labels(2))], { mode: "start" })).toEqual(RUNS);
+    expect(batchAsk(gh, [item(labels(1)), item(merge)], { mode: "start" })).toEqual(ASKS);
+    expect(batchAsk(gh, [item(labels(1)), item(labels(2))], { mode: "sends" })).toEqual(ASKS);
+    expect(batchAsk(gh, [item(labels(1)), item(settle)], { mode: "start" })).toEqual({ pays: 1 });
+    expect(batchAsk(gh, [item(merge), item(settle)], { mode: "sends" })).toEqual({ pays: 1 });
   });
 });

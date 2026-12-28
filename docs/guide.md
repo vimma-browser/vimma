@@ -147,8 +147,9 @@ What works today. Each line links to the section that explains it.
   through its pages, with only the fields it needs. Add a service with `:api add` and the
   address of its OpenAPI description (JSON, OpenAPI 3.0 or 3.1, or Swagger 2.0), write its file in
   `~/.config/vimma/apis/`, or try one an agent proposes for that agent alone before keeping it.
-  Vimma holds the token. Every change asks you, unless you allowed more writes like it on an
-  earlier question, and `:mcp request` shows the whole request.
+  Vimma holds the token. Under the agent's grant a change runs, and one that deletes, sends or
+  is otherwise hard to undo asks you, with the whole request in `:mcp request`; an agent never
+  pays through an API either.
 - **[Recording a site's API](#recording-a-sites-api):** for a site that publishes no API, such
   as a grocery shop, `:api record shop` records the shapes of the requests its own pages make
   while you use it in the agent workspace, and of their values only the few the site sends
@@ -4799,8 +4800,9 @@ You decide which services an agent may call, and Vimma stands between the two:
 - **One file per service.** It names the OpenAPI description the service publishes and the one
   address its requests may go to.
 - **Vimma holds the token**, so the agent never sees it.
-- **Reads run under the agent's grant**, as a page read does. Every call that changes something
-  asks you first, unless you allowed more writes like it.
+- **Reads run under the agent's grant**, as a page read does, and so do changes, but for one
+  that deletes, sends or is otherwise hard to undo, which asks you first
+  ([What asks](#what-asks)). A change that would pay is refused.
 
 The agent gets three tools: `vimma_api_find` finds an operation, `vimma_api_call` calls it, and
 `vimma_api_propose` asks you to add a service. Vimma reads a service's description when an agent
@@ -5066,7 +5068,7 @@ services after the ones that take a name.
 | `:api keep <name>`                  | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
 | `:api drop <name>`                  | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
 | `:api confirm <name>`               | Asks about a proposed service (base and description whole); marks new operations under `only` seen.    |
-| `:api set <name> write on`          | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
+| `:api set <name> write on`          | Allows the service's writes ([What asks](#what-asks) says which ask); `write off` refuses them.        |
 | `:api set <name> off`               | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
 | `:api set <name> <key> …`           | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base`.                |
 | `:api set <name> shared_sign_in on` | For a recorded service: every conversation's calls use the agent workspace's sign-in; `off` ends it.   |
@@ -5216,13 +5218,14 @@ profile, never in the service's file.
 
 ##### What asks
 
-| The agent wants to                   | What happens                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------- |
-| Find an operation, or read           | Runs under the agent's grant, as a page read does.                        |
-| Read with your token, the first time | Asks, even under a grant; `a` covers the service until the grant ends.    |
-| Change something                     | Asks every time, under any grant, unless you allowed more writes like it. |
-| Save a whole reply to a file         | Runs under the grant; asks without one ([below](#saving-a-whole-reply)).  |
-| Add or widen a service               | Asks every time ([below](#services-an-agent-proposes)).                   |
+| The agent wants to                   | What happens                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| Find an operation, or read           | Runs under the agent's grant, as a page read does.                       |
+| Read with your token, the first time | Asks, even under a grant; `a` covers the service until the grant ends.   |
+| Change something                     | Runs under the grant; asks when it deletes, sends or the like.           |
+| Pay                                  | Refused, in every mode and under any grant.                              |
+| Save a whole reply to a file         | Runs under the grant; asks without one ([below](#saving-a-whole-reply)). |
+| Add or widen a service               | Asks every time ([below](#services-an-agent-proposes)).                  |
 
 **Reads.** Finding operations and reading are in `:mcp log` with the address. The log keeps the
 last 500 requests of the API tools (finding, calls and proposals) apart from the last 100 other
@@ -5233,10 +5236,33 @@ The first read with your token on a connection asks even under a grant:
 `◇ claude-code wants to read github with your token: GET api.github.com/user/repos`. `a` there
 covers that service until the grant ends.
 
-**Writes.** Every call that changes something asks, under any grant, unless you allowed more
-writes like it on an earlier question
-([`m`](#allowing-more-writes-of-one-operation)). The question shows the method, the whole
-address and each top-level field of the body, cut at 40 columns:
+**Writes.** A call that changes something runs under the agent's grant, as sending a form does.
+It asks you, also under a grant, when it reads as hard to undo or as reaching other people:
+
+- its method is `DELETE`;
+- its operation, its address or a short value of its body names deleting, removing,
+  destroying, cancelling, revoking, transferring, archiving, merging, publishing, inviting or
+  sending (`DELETE /repos/o/r`, `archiveProject`, `{"action": "remove"}`); free text with spaces,
+  such as an issue's title, is not read;
+- the service still waits for `:api confirm`, since its description is the agent's;
+- the service uses your token and its file does not say `write = true` itself. Run
+  `:api set github write on` to let its writes run under a grant; the first question of a task
+  names the services whose token goes with the agent's calls.
+
+A batch of writes runs under the grant when each of its writes would, and otherwise asks once.
+Without a grant every write asks with `y` and `n`, and your yes makes no grant. With
+[`[mcp] ask = "sends"`](#when-to-be-asked-at-each-send) every write asks under any grant, unless
+you allowed more writes like it on an earlier question
+([`m`](#allowing-more-writes-of-one-operation)).
+
+**Paying.** A write that reads as paying, by the same reading with the pay words of a checkout
+(`pay`, `buy`, `place order`, `osta`, `maksa` and others), is refused in every mode, with or
+without a grant: nothing is sent, the agent is told to tell you the items and the total, and a
+notice says `claude-code stopped before paying through shop (shop.example): Vimma never lets an
+agent pay · pay on the site yourself`. You pay on the site.
+
+The question shows the method, the whole address and each top-level field of the body, cut at
+40 columns:
 
 ```text
 ▲ claude-code wants to send a request with your token: github → POST https://api.github.com/repos/o/r/issues  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]   y send it · n stop · :mcp request shows it whole
@@ -6260,10 +6286,12 @@ It may then browse, click, fill and send forms, open new sites, download and sav
 Answer `a`, and that agent may use every tool until it quits, without asking: read pages, list
 tabs, open and close tabs, press keys and follow links, list a page's buttons and fields,
 click, fill and send forms, open sites it has not used, take screenshots, read a page's errors,
-download, save files to the agent download folder, start a recording of a site's API, and find
-and read through the [APIs you set up](#apis-for-agents). The last part of
+download, save files to the agent download folder, start a recording of a site's API, and find,
+read and change things through the [APIs you set up](#apis-for-agents), but for a change that
+deletes, sends or is otherwise hard to undo ([What asks](#what-asks)). The last part of
 the line names the services whose token you stored, at most three; `a` lets the agent read
-through them, and a service that gets its token later asks at its first read. The notice after
+through them, and write through those whose file says `write = true`, and a service that gets
+its token later asks at its first read. The notice after
 `a` repeats the line:
 `claude-code may use the agent workspace until it quits (ctrl+b shift+a ends it). It may then browse, …`
 
@@ -6300,6 +6328,8 @@ under it, and your yes allows that one step without making a grant or ending the
   stopped; the agent may open that address, which asks.
 - **A plan** ([An agent's plan](#an-agents-plan)), every time.
 - **A read with your token**, the first one of each service.
+- **A write through an API** ([What asks](#what-asks)), every time, unless you allowed more
+  writes like it on an earlier question.
 
 The default, `ask = "start"`, trades those questions for one at the start. Each of these still
 stands in it: everything the agent does stays in the agent workspace's own cookies and logins,
@@ -6335,9 +6365,10 @@ in both modes:
   ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)). A file ClamAV
   could not fully scan, or scanned with outdated definitions, is kept without a question, and
   its notice says so, as it is for a user without ClamAV, where nothing is scanned.
-- **Changing something through an API** ([What asks](#what-asks)): every write asks, unless you
-  allowed more writes like it on an earlier question. So does a proposal to add a service.
-  Saving a whole reply to a file runs under the grant.
+- **Changing something through an API** ([What asks](#what-asks)): a write that deletes,
+  sends or is otherwise hard to undo asks; with `ask = "sends"` every write does, unless you
+  allowed more writes like it on an earlier question. A write that would pay is refused. A
+  proposal to add a service asks too. Saving a whole reply to a file runs under the grant.
 - **Saving a file** ([A file the agent makes](#saving-to-a-file)): each file Vimma's own agent
   saves asks first.
 

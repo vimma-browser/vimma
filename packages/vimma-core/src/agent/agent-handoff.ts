@@ -77,6 +77,56 @@ export function payRefusal({
   );
 }
 
+/** An operation id as a paid write's refusal quotes it. */
+const OPERATION_COLUMNS = 60;
+
+/**
+ * The refusal of a write through a service that reads as paying (decision 7; security.md M124),
+ * refused as a payment step is, with no tab to hand over. Named by the service's name, which is
+ * the user's, and the operation id the agent passed, never by the description's words, which may
+ * be a site's.
+ * @param item  the place of the item that pays in a batch, which is refused whole
+ */
+export function paidWriteRefusal({
+  service,
+  operation,
+  item,
+}: {
+  service: string;
+  operation: string;
+  item?: number;
+}): string {
+  const id = truncate(clean(operation), OPERATION_COLUMNS, "end");
+  const place = item === undefined ? "" : `calls[${item}]: `;
+  const sent = item === undefined ? "nothing was sent" : "the whole batch was not sent";
+  return (
+    `${place}${clean(service)}'s operation "${id}" reads as a payment, and Vimma never lets an ` +
+    `agent pay; ${sent}, and the user has been told: tell the user the items and the total, ` +
+    "who pays on the site themselves, do not look for another way to pay, and go on with other " +
+    "work or end the task"
+  );
+}
+
+/**
+ * The user's notice of a refused write that pays (decision 7): the agent as the tab mark names
+ * it, the service by its file's name, and its site when it was recorded from one.
+ */
+export function paidWriteNotice({
+  who,
+  service,
+  site,
+}: {
+  who: string;
+  service: string;
+  site: string;
+}): string {
+  const where = clean(site) ? ` (${clean(site)})` : "";
+  return (
+    `${cut(who)} stopped before paying through ${clean(service)}${where}: Vimma never lets an ` +
+    "agent pay · pay on the site yourself"
+  );
+}
+
 /**
  * What a hand-off leaves to the user: a payment (behaviour 5), a form that holds a password,
  * card number or one-time code (`secret`) or a file (`file`) the user entered (behaviour 6), or a
