@@ -55,6 +55,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "modal.hint_chars",
         "modal.hint_filter",
         "modal.insert_editing",
+        "unbind.all",
         "unbind.normal",
         "firefox.disable",
         "firefox.enable",

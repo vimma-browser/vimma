@@ -113,6 +113,8 @@ export interface Adoption {
   busy: () => boolean;
   /** The status-bar notice. */
   notify: (text: string) => void;
+  /** How a notice names the side panel: its key, else `:sidebar`. */
+  sidebarKey?: () => string | null;
   /** The tab's uuid, a split's id for a tab with no panel. */
   idOf?: (tab: MozTabbrowserTab) => string;
   /** The tab of a uuid. */
@@ -140,7 +142,9 @@ export const SPANS_WORKSPACES = "split undone: its tabs are in different workspa
  * splits from its own keys and the side panel's marks only (docs/specs/multiple-splits.md
  * decision 5, docs/specs/split-from-lone-tab.md), so the notice names a way.
  */
-export const SECOND_SPLIT = "split undone: mark tabs in ctrl+b b for another split";
+export function secondSplitText(how: string | null): string {
+  return `split undone: mark tabs in ${how ?? "the side panel"} for another split`;
+}
 
 /** Firefox's split-view events that may mean a split made or changed outside Vimma. */
 const SPLIT_EVENTS = ["SplitViewCreated", "SplitViewTabChange", "SplitViewRemoved"];
@@ -691,7 +695,8 @@ export class PaneView {
       const hasTree = shownHere ? !!this.#panes : this.#parked.has(ws);
       if (hasTree) {
         wrapper.unsplitTabs();
-        notify(SECOND_SPLIT);
+        // The side panel's key in force (docs/specs/unbind-all.md behaviour 11).
+        notify(secondSplitText(this.adoption?.sidebarKey?.() ?? null));
         continue;
       }
       const selected = gBrowser.selectedTab;

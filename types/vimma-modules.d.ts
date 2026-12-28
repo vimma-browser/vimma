@@ -123,6 +123,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/imports.mjs": typeof import("../src/browser/base/content/vimma/core/imports.mjs");
   "chrome://browser/content/vimma/core/index-memory.mjs": typeof import("../src/browser/base/content/vimma/core/index-memory.mjs");
   "chrome://browser/content/vimma/core/index.mjs": typeof import("../src/browser/base/content/vimma/core/index.mjs");
+  "chrome://browser/content/vimma/core/key-hints.mjs": typeof import("../src/browser/base/content/vimma/core/key-hints.mjs");
   "chrome://browser/content/vimma/core/keymap.mjs": typeof import("../src/browser/base/content/vimma/core/keymap.mjs");
   "chrome://browser/content/vimma/core/keys.mjs": typeof import("../src/browser/base/content/vimma/core/keys.mjs");
   "chrome://browser/content/vimma/core/layouts.mjs": typeof import("../src/browser/base/content/vimma/core/layouts.mjs");

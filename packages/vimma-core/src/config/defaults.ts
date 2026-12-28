@@ -40,10 +40,16 @@ export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always"
 /** `[ui] tabline_width`, the columns of one tab's name (docs/specs/tab-line.md decision 4). */
 export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
 
+export type UnbindTable = { all?: boolean } & Record<string, string[] | "all" | boolean>;
+
 export type UserConfig = {
   keys?: Record<string, string | string[]>;
   modal?: { leader?: string; timeout_ms?: number } & Record<string, unknown>;
-  unbind?: Record<string, string[]>;
+  /**
+   * `[unbind]`: per mode, default keys removed, or `"all"` for every default of that mode; `all`
+   * removes every default in every mode (docs/specs/unbind-all.md)
+   */
+  unbind?: UnbindTable;
   /**
    * `[addons.keys]`: keys for an add-on's popup or one of its commands, by `<id>` or
    * `<id>/<command>` (docs/specs/keyboard-logins.md behaviour 12)
@@ -990,7 +996,13 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         ]),
         "[unbind]",
         ...annotate([
-          set("normal", [], "default bindings removed in normal mode; one such line per mode"),
+          // docs/specs/unbind-all.md behaviours 1 and 2.
+          set("all", false, "true removes every default binding: the keys are the file's"),
+          set(
+            "normal",
+            [],
+            'default bindings removed in normal mode, or "all"; one such line per mode',
+          ),
         ]),
       ],
     },

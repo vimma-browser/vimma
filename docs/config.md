@@ -48,9 +48,10 @@ element, help, panel, index, resize and pdf (the PDF viewer).
 Each mode keeps a key that leaves it, and normal mode one for the : line and one for the key list:
 removing the last is an error until another key has that action.
 
-| Key      | Default | What it does                                                    |
-| -------- | ------- | --------------------------------------------------------------- |
-| `normal` | `[]`    | default bindings removed in normal mode; one such line per mode |
+| Key      | Default | What it does                                                              |
+| -------- | ------- | ------------------------------------------------------------------------- |
+| `all`    | `false` | true removes every default binding: the keys are the file's               |
+| `normal` | `[]`    | default bindings removed in normal mode, or "all"; one such line per mode |
 
 ### `[commands]`
 

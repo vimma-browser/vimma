@@ -838,7 +838,7 @@ describe("the m of a write's question (agent-apis behaviours 39, 42 and 50)", ()
       `y send it · m this and 10 more issues/add in ${fixed}, any n · n stop · ` +
         ":mcp request shows it whole",
     );
-    expect(moreNotice(write)).toBe(
+    expect(moreNotice(write, "ctrl+b shift+a")).toBe(
       `allowed gh POST https://api.github.com/x and 10 more issues/add in ${fixed}, any n ` +
         "without asking, until the grant ends (ctrl+b shift+a ends it)",
     );
@@ -899,7 +899,7 @@ describe("keys, notices and the log for questions of every kind", () => {
       label: { client: "c" },
       what: { session: "s.example", service: "x" },
     };
-    expect(grantNotice(q as never, null)).toBe(
+    expect(grantNotice(q as never, null, 0, "ctrl+b shift+a")).toBe(
       "c may go on until its grant ends (ctrl+b shift+a ends it)",
     );
   });

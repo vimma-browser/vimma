@@ -1,0 +1,147 @@
+{
+  "name": "issue-2656-unbind-all-omarchy",
+  "issue": 2656,
+  "description": "Spec unbind-all, e2e: config.toml's [unbind] all = true with bindings of its own (tests/e2e/fixtures/unbind-all.toml). With fixture:article.html and fixture:long.html open, ctrl+t, a default key, opens no tab; n and x, the file's keys, select the tab before and close it; : and esc, kept ways out, open and close the command line; and ctrl+b ? opens the key list, which says the default keys are off, marks the kept ways out (kept) and stars only the file's actions (unbind-all-help-omarchy). In a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme).",
+  "timeoutSeconds": 60,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/unbind-all.toml",
+    "vimma.theme.source": "omarchy",
+    "vimma.theme.omarchyPath": "checkout:tests/e2e/fixtures/omarchy-theme"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:article.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "article",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "open": "fixture:long.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "article"
+          },
+          {
+            "title": "long top navigate",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "ctrl+t"
+    },
+    {
+      "keys": ":"
+    },
+    {
+      "wait-for-state": {
+        "mode": "command"
+      }
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "article"
+          },
+          {
+            "title": "long top navigate",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "n"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "article",
+            "selected": true
+          },
+          {
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "x"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "ctrl+b ?"
+    },
+    {
+      "wait-for-state": {
+        "mode": "help"
+      }
+    },
+    {
+      "screenshot": "unbind-all-help-omarchy"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    }
+  ]
+}

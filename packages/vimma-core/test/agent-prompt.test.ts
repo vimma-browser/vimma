@@ -287,28 +287,28 @@ describe("the keys (decisions 13 and 20)", () => {
 
 describe("notices and notifications (decisions 15, 16 and 23)", () => {
   test("a grant names the waiting calls it let run, which the user did not see asked", () => {
-    expect(grantNotice(read, { minutes: 15, capped: false }, 2)).toBe(
+    expect(grantNotice(read, { minutes: 15, capped: false }, 2, "ctrl+b shift+a")).toBe(
       "example-agent may use the agent workspace for 15 min; sending text or personal details " +
         "still asks, and an agent never pays (ctrl+b shift+a ends it) · it also ran 2 waiting calls (:mcp log)",
     );
-    expect(grantNotice(read, { minutes: 15, capped: false }, 1)).toMatch(
+    expect(grantNotice(read, { minutes: 15, capped: false }, 1, "ctrl+b shift+a")).toMatch(
       / · it also ran 1 waiting call \(:mcp log\)$/,
     );
   });
 
   test("a grant names its scope, its length, the cap, and the key that ends it", () => {
-    expect(grantNotice(read, { minutes: 15, capped: false })).toBe(
+    expect(grantNotice(read, { minutes: 15, capped: false }, 0, "ctrl+b shift+a")).toBe(
       "example-agent may use the agent workspace for 15 min; sending text or personal details " +
         "still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
-    expect(grantNotice(read, { minutes: 480, capped: true })).toBe(
+    expect(grantNotice(read, { minutes: 480, capped: true }, 0, "ctrl+b shift+a")).toBe(
       "example-agent may use the agent workspace for 480 min, the most [mcp] grant_max_minutes " +
         "allows; sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
   });
 
   test("a grant for the whole connection says it lasts until the agent quits", () => {
-    expect(grantNotice(read, { minutes: Infinity, capped: false })).toBe(
+    expect(grantNotice(read, { minutes: Infinity, capped: false }, 0, "ctrl+b shift+a")).toBe(
       "example-agent may use the agent workspace until it quits; sending text or " +
         "personal details still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
@@ -485,10 +485,10 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
       "y once · a until it quits · n deny · x mute",
     );
     // `a` there under a grant covers the service until that grant ends; without one it makes it.
-    expect(grantNotice(withToken, null)).toBe(
+    expect(grantNotice(withToken, null, 0, "ctrl+b shift+a")).toBe(
       "claude-code may read github with your token until its grant ends (ctrl+b shift+a ends it)",
     );
-    expect(grantNotice(withToken, { minutes: Infinity, capped: false })).toBe(
+    expect(grantNotice(withToken, { minutes: Infinity, capped: false }, 0, "ctrl+b shift+a")).toBe(
       "claude-code may use the agent workspace until it quits and read github with your token; " +
         "sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it)",
     );
@@ -2175,7 +2175,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
       "◇ claude-code wants to read petstore, an entry an agent proposed (requests go to " +
         "https://petstore3.swagger.io/api/v3): GET petstore3.swagger.io/api/v3/pet/findByStatus",
     );
-    expect(grantNotice(call, null)).toBe(
+    expect(grantNotice(call, null, 0, "ctrl+b shift+a")).toBe(
       "claude-code may read petstore, which an agent proposed, until its grant ends " +
         "(ctrl+b shift+a ends it)",
     );
@@ -2388,14 +2388,19 @@ describe("the API questions at their edges (mutation-tested)", () => {
 
   test("a's notice names the token or the proposal only for an API call that has them", () => {
     expect(
-      grantNotice({ tool: "vimma_api_call", label: who, what: { service: "github" } }, null),
+      grantNotice(
+        { tool: "vimma_api_call", label: who, what: { service: "github" } },
+        null,
+        0,
+        "ctrl+b shift+a",
+      ),
     ).toBe("claude-code may go on until its grant ends (ctrl+b shift+a ends it)");
     const page = {
       tool: "vimma_read_page",
       label: who,
       what: { service: "github", token: true, proposed: true },
     };
-    expect(grantNotice(page, null)).toBe(
+    expect(grantNotice(page, null, 0, "ctrl+b shift+a")).toBe(
       "claude-code may go on until its grant ends (ctrl+b shift+a ends it)",
     );
   });
@@ -2496,7 +2501,11 @@ describe("a conversation's notices name the program, the title apart", () => {
 
   test("a grant's notices and the show's", () => {
     const open = { ...conv, tool: "vimma_open", what: { url: "https://example.com/" } };
-    expect(grantNotice(open, null).startsWith(`${who} may go on until its grant ends`)).toBe(true);
+    expect(
+      grantNotice(open, null, 0, "ctrl+b shift+a").startsWith(
+        `${who} may go on until its grant ends`,
+      ),
+    ).toBe(true);
     expect(ranNotice(open, Infinity, 0).startsWith(`${who} `)).toBe(true);
     const show = { ...conv, tool: "vimma_show", what: {} };
     expect(shownNotice(show, { otherWindow: false })).toBe(
@@ -2914,7 +2923,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
       "GET",
       "shop.example",
     ]);
-    expect(grantNotice(call({}), null)).toBe(
+    expect(grantNotice(call({}), null, 0, "ctrl+b shift+a")).toBe(
       "claude-code may read shop with the agent workspace's sign-in on shop.example until its " +
         "grant ends (ctrl+b shift+a ends it)",
     );
@@ -3064,7 +3073,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
   });
 
   test("the notice after m names the sign-in", () => {
-    expect(moreNotice(putLine)).toBe(
+    expect(moreNotice(putLine, "ctrl+b shift+a")).toBe(
       "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more to this address " +
         "with any last id, any values, with the agent workspace's sign-in on shop.example, " +
         "without asking, " +
@@ -3082,7 +3091,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         more: { count: 10, op: "issues/add-labels", fixed: [], free: "issue_number" },
       },
     };
-    expect(moreNotice(published)).toBe(
+    expect(moreNotice(published, "ctrl+b shift+a")).toBe(
       "allowed github POST https://api.github.com/repos/o/r/issues/31/labels and 10 more " +
         "issues/add-labels, any issue_number without asking, until the grant ends " +
         "(ctrl+b shift+a ends it)",
@@ -3116,7 +3125,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
       "◇ claude-code wants to read shop with this conversation's sign-in on shop.example: " +
         "GET shop.example/api/products/42",
     );
-    expect(grantNotice(call(own), null)).toBe(
+    expect(grantNotice(call(own), null, 0, "ctrl+b shift+a")).toBe(
       "claude-code may read shop with this conversation's sign-in on shop.example until its " +
         "grant ends (ctrl+b shift+a ends it)",
     );
@@ -3135,7 +3144,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
       "▲ claude-code wants to send a request with this conversation's sign-in on " +
         "shop.example: shop → PUT https://shop.example/api/basket/lines/771",
     );
-    expect(moreNotice(write)).toBe(
+    expect(moreNotice(write, "ctrl+b shift+a")).toBe(
       "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more to this address " +
         "with any last id, any values, with this conversation's sign-in on shop.example, " +
         "without asking, " +
@@ -3146,9 +3155,9 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(text(questionLine(shared, { grantMinutes: 0 }))).toContain(
       " wants to read shop with the agent workspace's sign-in on shop.example: ",
     );
-    expect(moreNotice({ ...write, what: { ...write.what, signIn: "workspace" } })).toContain(
-      " with the agent workspace's sign-in on shop.example, ",
-    );
+    expect(
+      moreNotice({ ...write, what: { ...write.what, signIn: "workspace" } }, "ctrl+b shift+a"),
+    ).toContain(" with the agent workspace's sign-in on shop.example, ");
     // A hand-written proposed = true on a recorded file names the entry as proposed.
     expect(
       text(
@@ -3509,7 +3518,7 @@ describe("a recorded service's questions in the user's words", () => {
     expect(moreAnswerText(write({}))).toBe(
       "→ you allowed this and 50 more to this address, any values",
     );
-    expect(moreNotice(write({}))).toBe(
+    expect(moreNotice(write({}), "ctrl+b shift+a")).toBe(
       "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more to this address, " +
         "any values, with the " +
         "agent workspace's sign-in on shop.example, without asking, until the grant ends " +
