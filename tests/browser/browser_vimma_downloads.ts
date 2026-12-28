@@ -56,8 +56,10 @@ const saveDir = PathUtils.join(PathUtils.tempDir, `vimma-downloads-${RUN}`);
  * The segment of one download held half way: its name, and the time left when Firefox measured
  * a speed before the hold (docs/specs/download-notifications.md behaviour 10).
  */
-const halfWay = (name: string) =>
-  new RegExp(String.raw`^↓ ${name.replace(/\./g, "\\.")} 50%(?: · \d+:\d\d left)?$`);
+const halfWay = (name: string) => {
+  const escaped = name.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+  return new RegExp(String.raw`^↓ ${escaped} 50%(?: · \d+:\d\d left)?$`);
+};
 /** The same for several downloads, which names none. */
 const halfWayOf = (count: number) =>
   new RegExp(String.raw`^↓ ${count} · 50%(?: · \d+:\d\d left)?$`);
