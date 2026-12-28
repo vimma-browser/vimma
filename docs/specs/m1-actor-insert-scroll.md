@@ -150,7 +150,12 @@ actions that are not implemented yet (parallel spec).
   press (`UrlbarChildController`, `DOM_VK_ESCAPE`), so getting back took two or three presses;
   one press matches Vim's `Esc` on its `:` line. Only `Esc` changes: another chord bound to
   `normal_mode` is still not runnable there and stays the field's, and the find bar and Vimma's
-  own prompts keep their `Esc`. A click on the page still keeps the typed text.)
+  own prompts keep their `Esc`. A click on the page still keeps the typed text.) (Since changed:
+  when `Esc` is not bound to `mode.normal` in insert mode, a chord bound to `mode.normal` there
+  leaves the URL bar as `Esc` does, issue #2699. The way-out rule (`unbind-all.md` behaviours 5
+  and 6) promises that the bound key leaves insert mode, and with `Esc` unbound that promise
+  takes no key from the field that the field would otherwise keep. With `Esc` bound, as by
+  default, other chords stay the field's as above.)
 
 - **Hardening (PR #32).**
   - **designMode and editable roots.** Clicking into a `designMode` document (or one whose

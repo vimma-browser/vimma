@@ -2299,7 +2299,8 @@ export const VimmaHost = {
         // Esc while the user fills a login, or in an extension's frame, goes to the page first
         // (keyboard-logins behaviour 17).
         if (first && this._escapeToPage(state, e, mode, chord, result.action.id)) return;
-        // Esc in the address bar leaves it in one press (m1-actor-insert-scroll, issue #1846).
+        // Esc in the address bar leaves it in one press (m1-actor-insert-scroll, issue #1846), or
+        // the way out bound in Esc's place (issue #2699).
         if (first && this._escapeUrlbar(state, e, chord, result.action.id)) {
           consume(e);
           return;
@@ -2473,13 +2474,18 @@ export const VimmaHost = {
    * Esc (bound to `mode.normal`) with focus in the address bar's field: closes its results,
    * reverts an unsent edit and focuses the selected tab's page (in a split, the focused pane's)
    * in normal mode, in one press, as Vim's Esc leaves its `:` line (issue #1846). Firefox's own
-   * Esc does one of these per press (UrlbarChildController, DOM_VK_ESCAPE, Firefox 161). Only
-   * Esc: another chord bound to `mode.normal` stays the field's. Returns whether it left.
+   * Esc does one of these per press (UrlbarChildController, DOM_VK_ESCAPE, Firefox 161). Another
+   * chord bound to `mode.normal` stays the field's while Esc leaves insert mode; once Esc does
+   * not, the chord the user made the way out leaves as Esc does (unbind-all behaviours 5 and 6,
+   * issue #2699). Returns whether it left.
    * @param id  the action the chord runs
    */
   _escapeUrlbar(state: WindowState, e: KeyboardEvent, chord: Chord, id: string) {
-    if (id !== "mode.normal" || chord.key !== "esc") return false;
-    if (chord.ctrl || chord.alt || chord.meta || chord.shift) return false;
+    if (id !== "mode.normal") return false;
+    const esc = chord.key === "esc" && !chord.ctrl && !chord.alt && !chord.meta && !chord.shift;
+    if (!esc && state.keymap.trie("insert").children.get("esc")?.action?.id === "mode.normal") {
+      return false;
+    }
     // An IME's Esc cancels its composition first.
     if (e.isComposing) return false;
     const win = state.win;
