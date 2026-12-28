@@ -1,6 +1,6 @@
 # Spec: next-view
 
-Status: draft · Area: core (`packages/vimma-core/src/workspaces/views.ts` new,
+Status: accepted · Area: core (`packages/vimma-core/src/workspaces/views.ts` new,
 `keys/actions.ts`, `ui/statusbar.ts`, `agent/agent-keys.ts`), host (`host/tab-ops.mts`,
 `host/pane-ops.mts`, `host/runners.mts`) · Upstream patches: none · ADR: none
 
@@ -58,8 +58,8 @@ are numbered from 1. In the example the views are `p1`, `p2` and `p3 | p4`, numb
    `next_tab`, `previous_tab` and `select_tab_N` do.
 10. While the workspace has at least one split and a key is bound to a view action, the status
     bar shows `view 3/4` before `tab 5/9`: the view on screen and how many the workspace has.
-    Otherwise the segment is absent. (Open question 4.)
-11. The view actions have no default key (open question 1). `config.toml` binds them under
+    Otherwise the segment is absent.
+11. The view actions have no default key (decision 11). `config.toml` binds them under
     `[keys]`, and each is a `:` command by its name (`:next_view`), as every action is. The
     guide shows the binding that makes the prefix keys work as in tmux:
 
@@ -75,7 +75,14 @@ are numbered from 1. In the example the views are `p1`, `p2` and `p3 | p4`, numb
     ```
 
     Listing `next_tab`'s other keys keeps them without the warning that a default's key was
-    taken (`docs/guide.md`, "A default's key").
+    taken (`docs/guide.md`, "A default's key"). The guide also shows the binding that gives `gt`
+    and `gT` Vim's meaning, with the count of behaviours 6 and 7:
+
+    ```toml
+    [modal.normal]
+    "gt" = "tab.next_view"
+    "gT" = "tab.previous_view"
+    ```
 
 12. `ctrl+b ?` lists the view actions in the Tabs group after `select_tab_9`, as `(unbound)`
     until a key is bound.
@@ -89,9 +96,9 @@ are numbered from 1. In the example the views are `p1`, `p2` and `p3 | p4`, numb
 
 15. `next_tab`, `previous_tab`, `select_tab_N`, `select_last_tab`, `gt`, `gT`, `{N}gt`,
     `:tab N`, `alt+1` to `alt+9`, `ctrl+tab`, the tab line and the side panel keep counting a
-    pane as a tab (open questions 1 and 3).
+    pane as a tab (decisions 11 and 13).
 16. `alternate_tab` (`ctrl+b ;`) still goes to the tab used before, which inside a split is the
-    pane used before (open question 5).
+    pane used before (decision 15).
 17. `]s`, `[s` and `ctrl+b shift+s` still move between splits only, and a split's number (`S2`)
     stays the number it was given, which is not its view number.
 18. The pane keys do not leave a view: `next_pane`, `zoom_next` and the focus keys stay inside
@@ -191,13 +198,48 @@ make, so nothing in the engine was read for this spec.
    view action cannot leave the window in a state the tab keys and `]s` cannot.
 9. **The tutorial keeps teaching the default keys.** Lesson 6 and the tmux table of decision 26
    in [tutor](tutor.md) describe the keys in force and show the tmux lines only while the keys
-   are the defaults. With no default changed, their text stays, and the Window row's "Different"
-   column gains one sentence: a split's panes each count as a tab, and `next_view` can be bound
-   to step over a split as one. The lesson's checks do not change, because they read tab
-   selections, not key names.
+   are the defaults. Until delivery 3 changes the defaults, their text stays, and the Window
+   row's "Different" column gains one sentence: a split's panes each count as a tab, and
+   `next_view` can be bound to step over a split as one. The lesson's checks do not change,
+   because they read tab selections, not key names.
 10. **No control-protocol change.** `state` already lists the tabs in order with the selected
     one and every split with its tabs, so a test or a script can work out the view on screen
     without a new field.
+
+11. **No default key now; the prefix keys move to views later.** The view actions ship unbound,
+    and the guide shows the opt-in binding (behaviour 11), because the actions can then be tried
+    and corrected without touching a key anyone uses. Moving `ctrl+b n`, `ctrl+b p` and
+    `ctrl+b 1` to `9` to views is delivery 3, a keymap pull request of its own once the actions
+    have been in a release, so that the default change is a small, separate step with real use
+    behind it. `ctrl+tab`, `alt+N`, `gt` and `{N}gt` stay on tabs then too. Rejected: moving the
+    prefix keys with the actions, because `ctrl+b 4` would change meaning for every user with a
+    split before anyone has used a view action. Rejected: never moving them, because the prefix
+    would then never work as in tmux without a config edit.
+12. **The name is "view".** The actions are `next_view`, `previous_view` and `select_view_N`,
+    because the specs already call a split kept out of sight a hidden view, and the word is free
+    in the guide. Rejected: "window", tmux's word, because Vimma's `close_window` and `window.*`
+    actions mean the browser window, and one word would mean two things. Rejected: "screen",
+    because it also means the monitor, and fullscreen.
+13. **`gt`, `gT` and `{N}gt` stay on tabs.** `{N}gt`, `:tab N`, `alt+N`, `:tabmove N` and the tab
+    line keep one number per tab, so that a number read from the tab line is the number `{N}gt`
+    takes. The guide shows `"gt" = "tab.next_view"` and `"gT" = "tab.previous_view"` under
+    `[modal.normal]` for a user who wants Vim's meaning, which costs nothing, since the count of
+    `next_view` already works as `{N}gt`'s does (decision 5). Rejected: `gt` following views by
+    default, as Vim's, because the tab line's numbers would then no longer match `{N}gt`, or the
+    tab line would have to number views.
+14. **The status bar shows `view n/m` only to users of views.** The segment shows while the
+    workspace has a split and a key is bound to a view action (behaviour 10), so that a user can
+    see which number `select_view_N` needs and users who do not use views see no change.
+    Rejected: no segment, because the view number could then only be counted by hand. Rejected:
+    the segment whenever the workspace has a split, because it is one more segment for everyone
+    who uses splits and has no view key. Rejected for now: the tab line also separating views,
+    because that is a visual design of its own; it can follow if view numbers prove hard to read
+    from the bar alone.
+15. **No `alternate_view`.** `alternate_tab` (`ctrl+b ;`) already returns to the view left
+    whenever the last move was between views, so no action is added. Rejected for now: an
+    `alternate_view` for the view shown before this one whatever happened inside the split
+    since, tmux's `l`, because it needs a most-recently-used order per view that nothing keeps
+    today. It can be added when the view actions are in use and the gap is felt.
 
 ## Security and privacy
 
@@ -243,6 +285,8 @@ view actions bound in the test's config:
 - `views_stay_in_the_workspace`: a second workspace's split is never a stop (13).
 - `the_tab_keys_still_walk_the_panes`: `ctrl+b n` from `p3` selects `p4` (15).
 - `the_status_bar_counts_views` (10).
+- `gt_bound_to_next_view_takes_a_count`: with `"gt" = "tab.next_view"` under `[modal.normal]`,
+  `gt` steps over the split and `3gt` shows view 3 (11).
 
 e2e, `tests/e2e/scenarios/issue-2687-next-view.json`: fixture pages as above with the opt-in
 binding of behaviour 11 in the scenario's config, `ctrl+b n` four times with `state`
@@ -250,8 +294,9 @@ assertions, `ctrl+b 3`, and one screenshot of the status bar on the split.
 
 ## Docs and changelog
 
-- `docs/guide.md`: a row for the view actions in the tab keys table, the opt-in binding of
-  behaviour 11 under "Split panes", and the `view n/m` segment in the status bar's description.
+- `docs/guide.md`: a row for the view actions in the tab keys table, the opt-in bindings of
+  behaviour 11 (the prefix keys, and `gt` and `gT`) under "Split panes", and the `view n/m`
+  segment in the status bar's description.
 - `docs/bindings.md`, `docs/bindings.json`, `docs/config.md` and `defaults.toml` regenerated
   (`npm run gen-docs`), and the `ctrl+b ?` overlay's snapshot.
 - [tutor](tutor.md): a `(Since changed: …)` note at decision 26 for the added sentence.
@@ -265,65 +310,9 @@ assertions, `ctrl+b 3`, and one screenshot of the status bar on the split.
    change (new actions), so it goes alone, with a screenshot of the `ctrl+b ?` overlay.
 2. The status bar's `view n/m` segment and the tutorial's sentence, with their tests and
    screenshots in the Omarchy theme and a stock theme.
+3. The default keys (decision 11), once the view actions have been in a release: `prefix+n`,
+   `prefix+p` and `prefix+1` to `prefix+9` move from the tab actions to the view actions in
+   `defaults.ts`, with the regenerated bindings docs, the guide's tables, the tutorial's lesson 6
+   and tmux table, and the `ctrl+b ?` overlay's screenshot. A keymap change, so it goes alone.
 
-Each is complete by itself, so no `vimma.feature.*` flag is needed. A change of default keys, if
-open question 1 is answered that way, is a third pull request and a keymap decision of its own.
-
-## Open questions
-
-1. **Do the default keys move to views?** `ctrl+b n`, `ctrl+b p` and `ctrl+b 1` to `9` are
-   `next_tab`, `previous_tab` and `select_tab_N` today.
-   - (a) No default key; the guide shows the opt-in binding (behaviour 11). Nothing a user has
-     learned changes, and the feature is found only by reading.
-   - (b) The prefix keys move to views now; `ctrl+tab`, `alt+N`, `gt` and `{N}gt` stay on tabs.
-     The prefix then works as in tmux, but `ctrl+b 4` changes meaning for every user with a
-     split, and the tutorial's lesson 6 and the guide's tables change with it.
-   - (c) As (a) now, and (b) later as a keymap pull request of its own, once the actions have
-     been in a release.
-
-   Recommendation: (c). The actions can be tried and corrected without touching a key anyone
-   uses, and the default change is then a small, separate decision with real use behind it.
-
-2. **What are a view and its actions called?**
-   - (a) "view": `next_view`, `previous_view`, `select_view_N`. The specs already call a split
-     kept out of sight a hidden view, and the word is free in the guide.
-   - (b) "window", as tmux: `next_window`. Vimma's `close_window` and `window.*` actions mean
-     the browser window, so one word would mean two things.
-   - (c) "screen": `next_screen`. Plain, but it also means the monitor, and fullscreen.
-
-   Recommendation: (a).
-
-3. **Do `gt`, `gT` and `{N}gt` follow tabs or views?** In Vim a tab page holds windows, so `gt`
-   steps over a split as one stop, which is a view here (Research).
-   - (a) They stay on tabs. `{N}gt`, `:tab N`, `alt+N`, `:tabmove N` and the tab line keep one
-     number per tab.
-   - (b) They follow views, as Vim's. The tab line's numbers then no longer match `{N}gt`, or
-     the tab line has to number views.
-   - (c) They stay on tabs by default, and the guide shows `"gt" = "tab.next_view"` under
-     `[modal.normal]` for a user who wants Vim's meaning.
-
-   Recommendation: (c). It costs nothing, and the count of `next_view` already works as
-   `{N}gt`'s does (decision 5).
-
-4. **How does the status bar show the view?**
-   - (a) Nothing new: `tab 5/9` and `S2 pane 1/2` only. A user cannot see which number
-     `select_view_N` needs.
-   - (b) `view 3/4`, only while the workspace has a split and a key is bound to a view action
-     (behaviour 10). Users who do not use views see no change.
-   - (c) `view 3/4` whenever the workspace has a split. Simpler, and one more segment for
-     everyone who uses splits.
-   - (d) (b), and the tab line also separates views, for example with a bar between them.
-
-   Recommendation: (b). The tab line change of (d) is a visual design of its own and can follow
-   if view numbers prove hard to read from the bar alone.
-
-5. **Is there an `alternate_view`?** tmux has `l` for the previously selected window beside `;`
-   for the previously active pane. `alternate_tab` (`ctrl+b ;`) covers both today: inside a
-   split it toggles two panes, and across views it returns to the tab left.
-   - (a) Not now. `alternate_tab` already returns to the view left whenever the last move was
-     between views.
-   - (b) Add `alternate_view`, without a default key: the view shown before this one, whatever
-     happened inside the split since.
-
-   Recommendation: (a), and (b) when someone who binds the view actions asks for it, because it
-   needs a most-recently-used order per view that nothing keeps today.
+Each is complete by itself, so no `vimma.feature.*` flag is needed.
