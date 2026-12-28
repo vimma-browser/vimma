@@ -37,7 +37,7 @@ export type ThemeToken = {
   badge?: boolean;
   /**
    * the `[theme.colors]` key that sets this token alone (`split_N`, `logo_text`), over `from`;
-   * adjusted like `from` would be
+   * adjusted as `from` would be (a split's 3:1), and as given for a token with no adjustment
    */
   override?: string;
   /** `[theme] font_size` as a factor of the default size */

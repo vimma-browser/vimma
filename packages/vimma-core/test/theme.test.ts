@@ -718,13 +718,17 @@ describe("tokens", () => {
     expect(dark.tokens["--vimma-logo-text"]).toBe("#ffffff");
     const light = resolveTheme({ theme: themeCfg({ name: "vimma", appearance: "light" }) });
     expect(light.tokens["--vimma-logo-text"]).toBe(light.tokens["--vimma-fg"]);
-    const omarchy = resolveTheme({
-      theme: themeCfg({ source: "omarchy" }),
-      omarchy: fixture("mono.colors.toml"),
-    });
-    expect(omarchy.tokens["--vimma-logo-text"]).toBe(
-      omarchy.mode === "light" ? omarchy.tokens["--vimma-fg"] : "#ffffff",
-    );
+    // An Omarchy theme: dark as it comes, light with [theme.colors] mode.
+    const omarchy = (colors: Record<string, string>) =>
+      resolveTheme({
+        theme: themeCfg({ source: "omarchy", colors }),
+        omarchy: fixture("mono.colors.toml"),
+      });
+    expect(omarchy({}).mode).toBe("dark");
+    expect(omarchy({}).tokens["--vimma-logo-text"]).toBe("#ffffff");
+    const omarchyLight = omarchy({ mode: "light", foreground: "#1a1c2a" });
+    expect(omarchyLight.mode).toBe("light");
+    expect(omarchyLight.tokens["--vimma-logo-text"]).toBe("#1a1c2a");
   });
 
   test("[theme.colors] logo_text sets the logo's letters as given, in either mode", () => {

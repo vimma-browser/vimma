@@ -1996,7 +1996,7 @@ teal-black.
 
 If the white lettering is too bright for you on a dark theme, give it a colour of your own in
 [config.toml](#configtoml); it applies with a light theme too, and removing the line brings back
-the white:
+the theme's own colours:
 
 ```toml
 [theme.colors]
