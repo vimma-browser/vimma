@@ -26,6 +26,7 @@ import {
   MAX_MINUTES,
   besideBinary,
   cliEnvironment,
+  cliRunEnvironment,
   dispatcherOf,
   dispatcherProblem,
   cliEndText,
@@ -93,6 +94,11 @@ const SERVERS_LIST_CHARS = 256 * 1024;
 const TICK_MS = 30_000;
 /** How long a CLI has to exit after its work is done, and its output to drain after that. */
 const EXIT_GRACE_MS = 2000;
+
+/** The most of one of a CLI's own configuration files read for its server names (D7). */
+const USER_CONFIG_BYTES = 1024 * 1024;
+/** The most of those files read in one folder, so a folder of thousands holds no run. */
+const USER_CONFIG_FILES = 64;
 
 /** How often, and how many times, a run waits for Gemini CLI's lock on its registry. */
 const LOCK_WAIT_MS = 100;
@@ -576,6 +582,51 @@ async function deadRun(dir: string) {
   }
 }
 
+/**
+ * A regular file's text, else null: null too past `limit` bytes, or with `cut` its first
+ * `limit` + 1 bytes, so that the reader can tell a file over its limit.
+ */
+async function readSmall(path: string, limit: number, cut = false): Promise<string | null> {
+  try {
+    const stat = await IOUtils.stat(path);
+    if (stat.type !== "regular" || (!cut && stat.size > limit)) return null;
+    const bytes = await IOUtils.read(path, { maxBytes: limit + 1 });
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The MCP servers of a CLI's own configuration files (builtin-agent-cli-vibe D7), for one with
+ * neither a flag that leaves them out nor a command that lists them: its `config.toml` and
+ * `config.d/*.toml`, only read, never written. A file that is missing, too large or unreadable
+ * adds no names, and the run goes on: the stream's check ends it if such a server runs.
+ */
+async function userServers(cli: CliInfo): Promise<string[]> {
+  if (!cli.userServers) return [];
+  const env: Record<string, string> = {};
+  for (const name of ["VIBE_HOME"]) {
+    if (Services.env.exists(name)) env[name] = Services.env.get(name);
+  }
+  const home = cli.userServers.home(env, Services.dirsvc.get("Home", Ci.nsIFile).path);
+  if (!home) return [];
+  const paths = [PathUtils.join(home, "config.toml")];
+  const fragments = await IOUtils.getChildren(PathUtils.join(home, "config.d")).catch(() => []);
+  paths.push(
+    ...fragments
+      .filter((f) => f.endsWith(".toml"))
+      .sort()
+      .slice(0, USER_CONFIG_FILES),
+  );
+  const names: Set<string> = new Set();
+  for (const path of paths) {
+    const text = await readSmall(path, USER_CONFIG_BYTES);
+    if (text !== null) for (const name of cli.userServers.parse(text)) names.add(name);
+  }
+  return [...names];
+}
+
 /** Reads a pipe to its end, keeping its last `keep` characters. */
 async function tail(pipe: SubprocessInputPipe, keep: number = CLI_STREAM_LIMITS.stderr) {
   let text = "";
@@ -984,6 +1035,7 @@ export const AgentCli = {
           }
           others = parsed;
         }
+        if (cli.userServers) others = await userServers(cli);
         if (stopped) return { outcome: "stopped", by: "you", messages: [] };
         const issued = await lazy.VimmaControl.issueTicket({
           conn: o.conn,
@@ -1017,6 +1069,7 @@ export const AgentCli = {
           vimmaCtl: ctl.path,
           ticket: issued.ticket,
           port: issued.port,
+          others,
         });
         const file = config ? PathUtils.join(dir, ...cli.configFile.split("/")) : "";
         if (config) {
@@ -1027,17 +1080,28 @@ export const AgentCli = {
           // 0600 before the ticket is written into it; the folder is 0700 already.
           await IOUtils.writeUTF8(file, "", { mode: "create" });
           await IOUtils.setPermissions(file, 0o600);
-          await IOUtils.writeUTF8(file, JSON.stringify(config), { mode: "overwrite" });
+          const text = typeof config === "string" ? config : JSON.stringify(config);
+          await IOUtils.writeUTF8(file, text, { mode: "overwrite" });
+        }
+        // Vimma's own files for the CLI to read in its folder (D8), 0600 as the configuration.
+        for (const [name, text] of Object.entries(cli.runFiles())) {
+          const path = PathUtils.join(dir, name);
+          await IOUtils.writeUTF8(path, "", { mode: "create" });
+          await IOUtils.setPermissions(path, 0o600);
+          await IOUtils.writeUTF8(path, text, { mode: "overwrite" });
         }
         const run = { mcpConfig: file, vimmaCtl: ctl.path, dir, model: o.provider.model, others };
         proc = await lazy.Subprocess.call({
           command: checked.path,
           arguments: cli.args(run),
-          // A CLI whose server takes no file has the ticket in its own environment (C3).
-          environment: {
-            ...(await runEnvironment()),
-            ...cli.env({ ticket: issued.ticket, port: issued.port, dir }),
-          },
+          // A CLI whose server takes no file has the ticket in its own environment (C3); Vibe's
+          // own settings the run turns off are set there too, over the user's VIBE_ variables.
+          environment: cliRunEnvironment(cli, await runEnvironment(), {
+            ticket: issued.ticket,
+            port: issued.port,
+            dir,
+            others,
+          }),
           workdir: dir,
           stderr: "pipe",
         });
@@ -1154,6 +1218,16 @@ export const AgentCli = {
         proc.stdout.close().catch(() => {});
         proc.stderr.close().catch(() => {});
         for (const e of stream.end()) handle(e);
+        // A CLI that writes its result to a file (Vibe's report, D3): read once it exited,
+        // before its folder goes. A stop kills it first, so a stopped run has none.
+        if (cli.report && stream.report) {
+          const text = await readSmall(
+            PathUtils.join(dir, ...cli.report.split("/")),
+            CLI_STREAM_LIMITS.line,
+            true,
+          );
+          for (const e of stream.report(text)) handle(e);
+        }
         const errText = await Promise.race([stderr, delay(EXIT_GRACE_MS).then(() => "")]);
         const r = result as Extract<CliEvent, { type: "result" }> | null;
         if (exceeded) return { outcome: "budget", exceeded, messages: [] };

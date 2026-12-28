@@ -196,7 +196,8 @@ deletes it.
   of output. `agent-ping`, vimma-ctl's keep-alive
   while a call waits, **must not** count as a step. `vimma-ctl mcp` run with a ticket, and the
   CLI with its call limit set to about 23 days, wait as long; the CLI's turn may still end on
-  its own, taking the task, and its checkpoint, with it.
+  its own, taking the task, and its checkpoint, with it. (Since changed: a conversation whose
+  CLI ends a call sooner, Mistral Vibe, has every question end at 50 s, M119.)
   [`a conversation's checkpoint has no time limit`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`an MCP client's questions keep the timeout, checkpoints included`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation's per-step questions under ctrl+Enter keep the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -809,7 +810,12 @@ own process, not a process group.
   the admin group, which the checks refuse for a CLI found there but not for an interpreter. A run **must** end, and
   revoke its ticket, when the CLI's work is done even if a child of it keeps its output open.
   A CLI that records its runs **must** be asked not to (`--no-session-persistence`,
-  `--ephemeral`); Gemini CLI, which cannot be asked, **must** have what it recorded of a run
+  `--ephemeral`, for Mistral Vibe `[session_logging] enabled = false` in the run folder's
+  configuration and `VIBE_SESSION_LOGGING__ENABLED=false` in its environment, which outranks
+  that file and `$VIBE_HOME/.env`; a Vibe run whose report says session logging was on all the
+  same, as an agent profile, a managed file or an administrator's configuration ranks above both,
+  **must** fail its task with an error that says the session may be in Vibe's logs, and one whose
+  report does not say **must** fail too); Gemini CLI, which cannot be asked, **must** have what it recorded of a run
   removed when the run ends, a stop included: the project folders in its `tmp/` and `history/`
   whose `.project_root` marker names the run's folder (its session files, the whole
   conversation with the page text, among them) and the registry entry in `projects.json`,
@@ -890,6 +896,27 @@ own process, not a process group.
   server that ran ending the run, as does a call to one that has no id to match its result by,
   one still unanswered at the run's `result` or the stream's end, and a call that reuses the id
   of one still open (its result could be either's);
+  for Mistral Vibe its server in the run folder's `.vibe/config.toml` (0600, in a 0700 `.vibe`
+  folder), read because `--trust` trusts that folder for the run only, beside an `AGENTS.md`
+  (0600), under the name `vimma_chat`, whose entry replaces
+  a user's entry of that name whole; each of the user's own servers, whose names Vimma reads
+  from Vibe's `config.toml` and `config.d/*.toml` (`VIBE_HOME`, else `~/.vibe`; regular files of
+  at most 1 MiB, 64 fragments; only read, **never** written), turned off by name in that file
+  (a name Vibe would make `vimma_chat` excepted, so Vimma's entry stays); Mistral's hosted
+  connectors off (`enable_connectors = false`); every `VIBE_*` variable of Vimma's own environment
+  but `VIBE_HOME` left out of the run's, and `VIBE_ENABLE_CONNECTORS=false` and
+  `VIBE_MCP_SERVERS` (the same entries turned off by name) set in it, since a variable outranks
+  the file and a `.env` line, while the ticket stays out of Vibe's environment (Vibe merges the
+  variable's servers with the file's by name); a run whose report says connectors or a server
+  other than `vimma_chat` were on failing its task; only Vimma's tools allowed unasked
+  (`[tools.vimma_chat_<tool>] permission = "always"`, one table for each tool of Vimma's list,
+  and no other); no approval policy or tool filter passed; and a call of any other MCP server
+  that the stream shows was not refused (`tool_denied`) ending the run, a server's tools being
+  told by the exact prefix `mcp_vimma_chat.` (a server name holds no `.`), which catches a server
+  a plugin, an agent profile or an administrator's file adds, and a call of a hosted connector
+  (`connector_<alias>.<tool>`) that ran ending it alike (Vibe keys a tool's permission table by
+  `<server>_<tool>`, so a server such a file adds, named to share a key with one of Vimma's
+  tables, would have one call run unasked before the stream ends the run);
   or for Codex each server its own list names
   turned off by name, its apps, plugins and a skill's MCP server installs off with
   `--disable` (which fails on a feature name the version does not know), its server named apart from any the user may
@@ -930,7 +957,23 @@ own process, not a process group.
   [`a call to another mcp server left unanswered ends the run (M56)`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`an id reused while its call is open ends the run (M56)`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`only the prefix mcp_vimma_chat_ marks vimma's tools (M56)`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`each of vimma's tools keeps its name through gemini's tool names`](../../packages/vimma-core/test/agent-cli.test.ts)
+  [`each of vimma's tools keeps its name through gemini's tool names`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`vibe arguments are fixed and carry no ticket`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`vibe's run configuration names one server, allows only Vimma's tools and keeps no session`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`each of the user's other servers is turned off by name (D7)`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`the user's servers are read from vibe's files, vimma's own left out`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`a file vimma cannot read adds no names, and a name out of shape is skipped`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`another server's call that ran ends the run; a refused one is an own line`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`a server named like vimma's but longer is another server`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`test_vibe_task_runs_through_the_gate`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
+  [`test_vibe_run_folder_config_is_private_and_removed`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
+  [`test_vibe_user_servers_are_turned_off`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
+  [`test_vibe_other_server_call_ends_the_run`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
+  [`a VIBE_ variable cannot turn back on what the run turns off`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`a hosted connector's call that ran ends the run; a refused one is an own line`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`a run whose own settings turned back on what the run turns off fails (D9)`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`test_vibe_settings_hold_against_the_users_vibe_variables`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
+  [`test_a_managed_setting_that_keeps_vibe_sessions_fails_the_task`](../../tests/browser/browser_vimma_agent_cli_vibe.ts)
 - M57. A CLI's steps in the browser **must** be the conversation's: asked and granted as its
   own (the `Enter` grant covers them, checkpoints still ask, and `vimma_show` is a hand-off, M19),
   and shown from the gate's record, never from the CLI's account of them. A CLI's output **must** be rendered as
@@ -956,7 +999,11 @@ own process, not a process group.
   any other MCP server included, and each use of those is a `◆` line; for a CLI that reports
   no tool list (Codex), it **must** say `as its configuration allows`, never a list. That shell
   can read the control socket's token, so while a CLI's ticket is live a new `full` connection
-  **must** ask the user first, MCP on or off (S13).
+  **must** ask the user first, MCP on or off (S13). A CLI whose model is not given the MCP
+  server's instructions (Mistral Vibe) **must** be given them in the run folder's `AGENTS.md`,
+  with the rules on untrusted page text, so that they reach its model as they reach the others'.
+  [`the run folder carries Vimma's instructions for the model (D8)`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`test_vibe_run_folder_has_vimma_instructions`](../../tests/browser/browser_vimma_agent_cli_vibe.ts)
   [`test_first_task_notice_says_the_clis_own_tools_are_not_confined`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_header_lists_the_clis_own_tools_from_its_init`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`an agent CLI: its name, the model it reported, and that it decides where data goes`](../../packages/vimma-core/test/agent-chat.test.ts),
@@ -973,7 +1020,14 @@ own process, not a process group.
   else in full) count toward `max_tokens` at each model call, so
   that limit **must** stop a turn still running, not only end it. `max_cost` is not
   enforced for a CLI, whose reported cost is shown as its own estimate (`≈`), and the first task
-  says so. A stream line over 1 MiB, or more than 64 MiB of output, **must** end the run.
+  says so. A stream line over 1 MiB, or more than 64 MiB of output, **must** end the run; so
+  **must** a report file over 1 MiB (Mistral Vibe, whose tokens come only from it, at the run's
+  end, and whose report naming `vimma_chat` as not connected **must** fail the task).
+  [`vibe's report gives tokens with the cached part, cost and outcome`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`a report that names vimma_chat as not connected fails the task`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`no report, one out of shape or one too long gives no result`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`test_vibe_tokens_come_from_its_report`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
+  [`test_vibe_without_vimmas_server_fails_the_task`](../../tests/browser/browser_vimma_agent_cli_vibe.ts)
   [`test_max_steps_counted_by_the_gate`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_max_minutes_stops_the_task`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_max_tokens_stops_a_turn_before_it_ends`](../../tests/browser/browser_vimma_agent_cli_run.ts),
@@ -995,7 +1049,9 @@ own process, not a process group.
   [`an agent cli is written by name, kind, cli and model, never its path`](../../packages/vimma-core/test/agent-config.test.ts)
 - M61. A stop (`s`, `:agent stop`, `ctrl+b shift+a`), a task's budget and its end **must**
   revoke the ticket, closing its connection, before the CLI is signalled; then `SIGTERM`, and
-  `SIGKILL` after 3 s.
+  `SIGKILL` after 3 s, also for a CLI that takes longer to exit on `SIGTERM` (Mistral Vibe, about
+  7 s): the stopped run counts no tokens rather than wait for its report.
+  [`test_a_stopped_vibe_run_is_killed_and_counts_no_tokens`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
   [`test_stop_closes_the_connection_before_the_signal`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_cli_that_ignores_sigterm_is_killed_and_takes_no_step`](../../tests/browser/browser_vimma_agent_cli_run.ts)
 - M76. The `vimma_read_page` results a CLI's run received ([agent-chat-v2](../specs/agent-chat-v2.md)
@@ -1022,3 +1078,19 @@ own process, not a process group.
   [`the task text carries them after the stored conversation, marked as untrusted`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`at most 100,000 characters of page text in all, however many reads are given`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`the newest read of each tab, newest first, and a tab no longer owned is dropped`](../../packages/vimma-core/test/agent-cli.test.ts)
+  <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+  <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+
+- M119. While a conversation's task runs with a CLI that ends a call to an MCP server sooner
+  than a question may wait (Mistral Vibe, at the end of its code tool program's 60 s, with no
+  setting), every question of that
+  conversation, a checkpoint (M74) and a step's question under `ctrl+Enter` alike, **must** end
+  unanswered at that CLI's limit (50 s), as at `[mcp] ask_timeout`: the step does not run and the
+  model reads Vimma's refusal, so that no step runs after the CLI gave up on its call. The limit
+  **must** be the provider's, passed to the gate when the task starts and dropped when it ends,
+  so that no other conversation's question changes; a question still waiting at the task's end
+  gets the ask timeout from then, its earlier timer cleared. The budget is the program's, so a
+  question in a program whose earlier calls used part of it can still outlast it; vimma-ctl
+  withdraws a question whose call its client cancels.
+  [`a vibe conversation's questions end at 50 s; the other clis' wait`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
+  [`test_vibe_question_ends_unanswered_at_50s`](../../tests/browser/browser_vimma_agent_cli_vibe.ts)

@@ -279,7 +279,7 @@ describe("[[agent.providers]] of kind cli (docs/specs/builtin-agent-cli.md C4, C
         path: "agent.providers[0].cli",
         message:
           'unknown agent CLI "claude-cod": this provider is skipped ' +
-          '(this version knows "claude-code", "codex" or "gemini")',
+          '(this version knows "claude-code", "codex", "gemini" or "vibe")',
         suggestion: "claude-code",
       },
     ]);

@@ -361,13 +361,13 @@ A model behind an API, one table each; never its key.
 
 ### `[[agent.providers]]` for an agent CLI
 
-An agent CLI (Claude Code, Codex, Gemini CLI) on its own login.
+An agent CLI (named by cli below) on its own login.
 
 | Key           | Example         | What it does                                                 |
 | ------------- | --------------- | ------------------------------------------------------------ |
 | `name`        | `"claude"`      | the provider's name                                          |
 | `kind`        | `"cli"`         | an agent CLI: no endpoint, the CLI decides where requests go |
-| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex" or "gemini"                |
+| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex", "gemini" or "vibe"        |
 | `model`       | `"sonnet"`      | the CLI's own model option; unset, its default               |
 | `max_minutes` | `30`            | the longest one task may run, in minutes (1–1440)            |
 

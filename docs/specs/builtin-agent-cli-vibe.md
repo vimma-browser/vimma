@@ -1,8 +1,10 @@
 # Spec: builtin-agent-cli-vibe
 
-Status: accepted · Area: `packages/vimma-core/src/agent/agent-cli.ts` (a `CLIS` entry: arguments,
-the run folder's configuration, the stream reader); `src/browser/base/content/vimma/agent/`
-(`AgentCli.sys.mts`: the run's report file); `tests/browser/` (a scripted `vibe`);
+Status: implemented · Area: `packages/vimma-core/src/agent/agent-cli.ts` (a `CLIS` entry:
+arguments, the run folder's configuration, the stream reader); `src/browser/base/content/vimma/agent/`
+(`AgentCli.sys.mts`: the run's report file, the user's server names; `AgentChat.sys.mts`: the
+question limit passed to the gate); `src/browser/base/content/vimma/host/AgentGate.sys.mts` (the
+question limit, D6); `tests/browser/` (a scripted `vibe`);
 `docs/guide.md`, `docs/limits.md`, `docs/security/12-agents-mcp-built-in-agent.md` · Upstream
 patches: none · ADR: none. No new dependency.
 
@@ -158,7 +160,10 @@ model catalog, the keyring login) was read but not run.
   after 60 s with `state.error.code` `tool_timeout` and the message
   `mcp_vimma_chat.vimma_open ran for the program's whole time budget of 60000 ms and was
 cancelled.`, although its entry's `tool_timeout_sec` was 2,000,000. `vibe config schema`
-  has no key for the budget. Whether Vibe tells the server that it cancelled was not checked.
+  has no key for the budget. When it cancels, Vibe sends the server `notifications/cancelled`
+  with the call's request id (seen by a stand-in server that logged each message as it
+  arrived, about 65 s after the call), which vimma-ctl passes on as `agent-cancel`, so a
+  question still waiting is withdrawn.
 - **Approvals.** A headless run uses the user's `default_approval_policy` (`accept-edits`
   unless changed): `read_file` runs, an edit inside the working directory runs, and a call
   that would ask (`bash` outside its allowlist, every MCP tool) is refused with
@@ -218,12 +223,15 @@ cancelled.`, although its entry's `tool_timeout_sec` was 2,000,000. `vibe config
    uses or what Vibe's telemetry sends (C11); a model of the user's own is reached through
    the window's own provider kinds instead.
 6. **Under Vibe, Vimma ends a question to the user at 50 s, as not answered** (D6), because
-   Vibe cancels a call to an MCP server at 60 s with no setting for it (Research), and a step
+   Vibe cancels a call to an MCP server at the end of its program's 60 s budget, with no setting
+   for it (Research), and a step
    that ran after Vibe gave up would leave a result no one reads and a model that may repeat
    it. The step does not run, the transcript says so, and the model reads Vimma's own refusal;
    a slow answer is asked again. The limit is the provider's, passed to the question with the
    conversation, so the other CLIs keep their questions open as long as the user takes. A step
-   that itself takes close to a minute can still be cut off by Vibe; questions are rare once a
+   that itself takes close to a minute can still be cut off by Vibe, and so can a question in a
+   program whose earlier calls used part of its 60 s, since the budget is the program's and not
+   the call's; questions are rare once a
    task's start is the one time Vimma asks ([agent-one-question](agent-one-question.md)).
    Rejected: no limit, because a step could run twice; not offering Vibe, because the limit
    is Vibe's and a 50-second question covers the common case.
@@ -247,6 +255,27 @@ cancelled.`, although its entry's `tool_timeout_sec` was 2,000,000. `vibe config
    two of searching in each task. Rejected: the task's note alone, because the rules about
    untrusted page text would reach the model only as far as the note repeats them.
    <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+9. **What the run turns off is also set in Vibe's environment, and the report must agree**
+   (D9), because Vibe ranks its `VIBE_*` variables, an agent profile, a managed file and an
+   administrator's configuration above the run folder's file, and reads `VIBE_*` lines of
+   `$VIBE_HOME/.env` into its environment (Vibe 3.2.9's configuration layers). The run's
+   environment drops every `VIBE_*` variable of Vimma's own but `VIBE_HOME`, and sets
+   `VIBE_ENABLE_CONNECTORS=false`, `VIBE_SESSION_LOGGING__ENABLED=false` and `VIBE_MCP_SERVERS`
+   with the same disabled entries as the file. A variable that is set wins over a `.env` line,
+   and Vibe merges a variable's servers with the file's by name, so Vimma's entry stays and its
+   ticket stays out of Vibe's environment; a run with a `.env` that turns all three back on kept
+   them off. An agent profile (even one named `default`, which replaces Vibe's own), a managed
+   file and an administrator's configuration still rank above the environment, so the report's
+   `config`, the settings Vibe ran with, is checked when the run ends: session logging,
+   connectors or a server other than `vimma_chat` left on fails the task with an error that
+   names them and says the session may be in Vibe's logs, its tokens still counted, and a
+   report that does not say fails it too. A connector's call (`connector_<alias>.<tool>`) that
+   the stream shows ran ends the run, as another server's does. Rejected: `--agent default` or
+   `VIBE_DEFAULT_AGENT`, because a user's file can replace the `default` agent and a
+   `default_agent` naming an approval policy would lose that policy; a list of Vibe's own tool
+   groups with every other group ending the run, because Vibe's own groups change between
+   versions (`browser.`, `subagent.`, `skill.` in 3.2.9) and a server reaches the stream only as
+   `mcp_` or `connector_`.
 
 ## Security and privacy
 
@@ -256,8 +285,9 @@ cancelled.`, although its entry's `tool_timeout_sec` was 2,000,000. `vibe config
   process that holds it reaches only what the conversation reaches (C3).
 - Vibe's own tools stay as the user's configuration allows (C7). In a headless run that is
   narrower than in a terminal: what would ask is refused.
-- What is new is the three differences D6 to D8 settle: another server's tools, a question
-  that outlives Vibe's limit, and Vimma's instructions reaching the model. Each becomes a rule
+- What is new is the four differences D6 to D9 settle: another server's tools, a question
+  that outlives Vibe's limit, Vimma's instructions reaching the model, and Vibe's own settings
+  that rank above the run's. Each becomes a rule
   of `docs/security/12-agents-mcp-built-in-agent.md` with the implementation, which gets a
   fresh security review before it merges.
 - A run with a real model sends the task and every page it reads to the provider Vibe is set
@@ -281,7 +311,14 @@ vimma_chat as not connected fails the task`; the `CLIS` entry check covers `vibe
   `test_vibe_run_folder_config_is_private_and_removed`,
   `test_vibe_other_server_call_ends_the_run`, `test_vibe_question_ends_unanswered_at_50s`
   (D6), `test_vibe_user_servers_are_turned_off` (D7) and
-  `test_vibe_run_folder_has_vimma_instructions` (D8).
+  `test_vibe_run_folder_has_vimma_instructions` (D8),
+  `test_vibe_settings_hold_against_the_users_vibe_variables` and
+  `test_a_managed_setting_that_keeps_vibe_sessions_fails_the_task` (D9).
+- Vitest for D9 (`packages/vimma-core/test/agent-cli-vibe.test.ts`): `a VIBE_ variable cannot
+turn back on what the run turns off`; `a hosted connector's call that ran ends the run; a
+refused one is an own line`; `a run whose own settings turned back on what the run turns off
+fails (D9)`, over two runs of the real Vibe 3.2.9 with Vimma's run folder and a `.env` that
+  turns all three back on, one with Vimma's variables and one without.
 - Manual, by the maintainer: one task with a real Vibe login, since no test may use a key.
 
 ## Docs and changelog

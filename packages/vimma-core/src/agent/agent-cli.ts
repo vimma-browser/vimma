@@ -12,13 +12,18 @@
 
 import { hasControl } from "../text/strings.ts";
 import { asLines } from "../text/unsafe-chars.ts";
-import { tomlLiteral } from "../config/toml.ts";
+import { parseToml, tomlLiteral } from "../config/toml.ts";
+import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import type { Exceeded } from "./agent-budget.ts";
 import type { CallToolResult } from "./agent-results.ts";
 
 /** A CLI's stdout read as the transcript's events (C8). */
-export type CliStream = { push(chunk: string): CliEvent[]; end(): CliEvent[] };
+export type CliStream = {
+  push(chunk: string): CliEvent[];
+  end(): CliEvent[];
+  report?(text: string | null): CliEvent[];
+};
 
 /**
  * A supported CLI, with every fact about it that differs from another's, so that the window,
@@ -42,6 +47,13 @@ export type CliStream = { push(chunk: string): CliEvent[]; end(): CliEvent[] };
  * closes after the task, so that such a message waits for a run of its own (Behaviour 10);
  * `stream` reads its output, with its usage, cost and own tools (C7, C8, C13). `note` opens
  * every task's text (Behaviour 12): `TOOLS_NOTE`, unless a CLI needs its own words.
+ * `userServers`, for a CLI with neither such a flag nor a command that lists its servers (Vibe),
+ * is where its own configuration files are and the reader of their server names, each then turned
+ * off by name in `mcpConfig`'s file (builtin-agent-cli-vibe D7); `runFiles` are more files the
+ * run's folder gets, by name (D8); `report`, the file in the run's folder the CLI writes its
+ * result to rather than print it, read when it exits ("" when it prints it, D3);
+ * `questionMs`, how long a question of the conversation may wait for the user while a task
+ * runs, null for as long as the user takes (agent-chat-v2 V1; D6).
  */
 export type CliInfo = {
   id: string;
@@ -52,10 +64,15 @@ export type CliInfo = {
   versionArgs: readonly string[];
   note: string;
   args: (o: RunArgs) => string[];
-  mcpConfig: (o: McpTicket) => object | null;
+  mcpConfig: (o: McpTicket) => object | string | null;
   configFile: string;
   sessions: "none" | "gemini-projects";
-  env: (o: { ticket: string; port: number; dir: string }) => Record<string, string>;
+  env: (o: RunEnv) => Record<string, string>;
+  /**
+   * The variables of Vimma's own environment the CLI's run must not inherit, null for none: for
+   * Vibe each `VIBE_` variable but `VIBE_HOME`, since a variable outranks the run folder's file.
+   */
+  drop: RegExp | null;
   servers: {
     args: readonly string[];
     parse: (stdout: string) => string[] | { problem: string };
@@ -63,6 +80,13 @@ export type CliInfo = {
   input: (text: string) => string;
   live: boolean;
   stream: (o?: { model?: string }) => CliStream;
+  userServers: {
+    home: (env: Record<string, string>, home: string) => string | null;
+    parse: (text: string) => string[];
+  } | null;
+  runFiles: () => Record<string, string>;
+  report: string;
+  questionMs: number | null;
 };
 /**
  * `mcpConfig`: the configuration file's path, when the CLI has one; `dir`: the run's folder;
@@ -75,8 +99,11 @@ export type RunArgs = {
   model: string;
   others: string[];
 };
-/** What a CLI's MCP configuration needs to start `vimma-ctl mcp` with the run's ticket. */
-type McpTicket = { vimmaCtl: string; ticket: string; port: number };
+/**
+ * What a CLI's MCP configuration needs to start `vimma-ctl mcp` with the run's ticket; `others`:
+ * the user's servers `userServers` read, for a file that turns them off.
+ */
+type McpTicket = { vimmaCtl: string; ticket: string; port: number; others?: string[] };
 
 /**
  * The sentence a CLI's task starts with (Behaviour 12). A CLI runs headless with only Vimma's
@@ -88,6 +115,33 @@ export const TOOLS_NOTE =
   "Vimma's note: search the web and read pages with Vimma's tools in the agent workspace " +
   "(for example, open a search engine's results page with vimma_open and read it with " +
   "vimma_read_page); tools of your own that this run was not allowed in advance are refused.";
+
+/**
+ * Vibe's model reaches MCP tools only by searching for them and calling them from a program of
+ * its code tool (builtin-agent-cli-vibe, Research), so the note says how, besides TOOLS_NOTE's.
+ */
+export const VIBE_NOTE =
+  "Vimma's note: Vimma's browser tools are the mcp_vimma_chat group: find them with " +
+  "search_tool_functions and call them from run_typescript as tools.mcp_vimma_chat.<tool>(...). " +
+  "Search the web and read pages with them in the agent workspace (for example, open a search " +
+  "engine's results page with vimma_open and read it with vimma_read_page); tools of your own " +
+  "that this run was not allowed in advance are refused.";
+
+/**
+ * How long a question of a Vibe conversation waits for the user (builtin-agent-cli-vibe D6):
+ * Vibe cancels a call to an MCP server at 60 s, with no setting for it, so a question still open
+ * then would let a step run after Vibe gave up on it.
+ */
+export const VIBE_QUESTION_MS = 50_000;
+
+/** The CLI fields every entry but Vibe's leaves at their defaults. */
+const PLAIN = Object.freeze({
+  drop: null,
+  userServers: null,
+  runFiles: () => ({}),
+  report: "",
+  questionMs: null,
+});
 
 export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
   "claude-code": Object.freeze({
@@ -112,6 +166,7 @@ export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
     live: true,
     // Called only once the module has run, after the class is defined.
     stream: () => new ClaudeStream(),
+    ...PLAIN,
   }),
   codex: Object.freeze({
     id: "codex",
@@ -142,6 +197,7 @@ export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
     input: (text: string) => `${text}\n`,
     live: false,
     stream: (o: { model?: string } = {}) => new CodexStream(o),
+    ...PLAIN,
   }),
   gemini: Object.freeze({
     id: "gemini",
@@ -172,8 +228,50 @@ export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
     input: (text: string) => `${text}\n`,
     live: false,
     stream: (o: { model?: string } = {}) => new GeminiStream(o),
+    ...PLAIN,
+  }),
+  vibe: Object.freeze({
+    id: "vibe",
+    bin: "vibe",
+    title: "Mistral Vibe",
+    // Its active model: the user's own configuration and Mistral's catalog name its models,
+    // neither of which Vimma reads.
+    model: "",
+    models: Object.freeze([""]),
+    versionArgs: Object.freeze(["--version"]),
+    note: VIBE_NOTE,
+    args: (o: RunArgs) => vibeArguments(o),
+    mcpConfig: (o: McpTicket) => vibeSettings(o),
+    // Read from the working directory once --trust trusts it: no argument names it.
+    configFile: ".vibe/config.toml",
+    // `[session_logging] enabled = false` in that file.
+    sessions: "none",
+    // The ticket is in the file, for vimma-ctl only: Vibe gives a server only its entry's env.
+    // Its own settings the run turns off are set here too, as a variable outranks the file (D9).
+    env: ({ others = [] }: RunEnv) => vibeEnvironment(others),
+    drop: /^VIBE_(?!HOME$)/i,
+    servers: null,
+    input: (text: string) => `${text}\n`,
+    live: false,
+    stream: (o: { model?: string } = {}) => new VibeStream(o),
+    userServers: Object.freeze({
+      home: (env: Record<string, string>, home: string) => vibeHome(env, home),
+      parse: (text: string) => vibeServers(text),
+    }),
+    runFiles: () => ({ "AGENTS.md": VIBE_AGENTS }),
+    report: "out/export.json",
+    questionMs: VIBE_QUESTION_MS,
   }),
 });
+/**
+ * How long a question of a conversation with `provider` may wait while its task runs
+ * (builtin-agent-cli-vibe D6): its CLI's `questionMs`, null for any other provider.
+ */
+export function cliQuestionMs(provider: { kind?: string; cli?: string }): number | null {
+  const id = provider.cli ?? "";
+  if (provider.kind !== "cli" || !Object.hasOwn(CLIS, id)) return null;
+  return CLIS[id]!.questionMs;
+}
 /** The CLIs a provider may name, in the order setup lists them (C12). */
 export const CLI_IDS = Object.freeze(Object.keys(CLIS));
 /** The one MCP server a CLI is given: `vimma-ctl mcp` (C7). */
@@ -190,6 +288,14 @@ export const CODEX_SERVER = "vimma_chat";
  * reach the model as `mcp_vimma_chat_<tool>`.
  */
 export const GEMINI_SERVER = "vimma_chat";
+/**
+ * Vimma's server in a Vibe run, named apart from a `vimma` of the user's configuration for the
+ * same reason as Codex's: the run folder's entry replaces a user's entry of the same name whole,
+ * and the model reaches its tools as `mcp_vimma_chat.<tool>`.
+ */
+export const VIBE_SERVER = "vimma_chat";
+/** The most of Vibe's report Vimma reads (D3). */
+export const VIBE_REPORT_LIMIT = 1024 * 1024;
 /** Codex's features that add MCP servers outside its list, off for each run (C7). */
 const CODEX_FEATURES_OFF = Object.freeze(["apps", "plugins", "skill_mcp_dependency_install"]);
 /** A server name Codex's list may hold that goes into a `-c` key unquoted. */
@@ -432,6 +538,145 @@ export function geminiSettings({ vimmaCtl, ticket, port }: McpTicket) {
   };
 }
 
+/**
+ * Vibe's arguments (builtin-agent-cli-vibe D1): headless, JSON lines out, its report written to
+ * the run's folder however the run ends, and that folder trusted for this run only, so that it
+ * reads the folder's `.vibe/config.toml` and `AGENTS.md`, which Vimma wrote into the empty folder
+ * it made a moment before. The task goes to stdin. No approval policy and no tool filter: Vibe's
+ * own tools stay its configuration's (C7). (process-wording: names the file Vibe reads.)
+ */
+export function vibeArguments({ dir, model }: { dir: string; model: string }): string[] {
+  const problem = modelProblem(model);
+  if (problem) throw new Error(problem);
+  return [
+    "-p",
+    "--output",
+    "streaming",
+    "--output-dir",
+    `${dir}/out`,
+    "--trust",
+    ...(model ? ["--model", model] : []),
+  ];
+}
+
+/**
+ * The `.vibe/config.toml` of a Vibe run's folder (D2, D7): `vimma-ctl mcp` with the ticket in
+ * its entry's `env`, which is all of the environment Vibe gives a server; each of Vimma's tools
+ * allowed unasked by the name Vibe's settings give it (`<server>_<tool>`), since a headless run
+ * refuses a tool that would ask and the gate decides Vimma's steps; no session kept, since a
+ * session file holds every page the task read (C5); Mistral's hosted connectors off, being tool
+ * servers outside the gate (C7); and each of the user's own servers turned off by name, in the
+ * entry shape a recorded run turned one off with.
+ */
+export function vibeSettings({ vimmaCtl, ticket, port, others = [] }: McpTicket) {
+  const env = `{ VIMMA_AGENT_TICKET = ${tomlLiteral(ticket)}, VIMMA_AGENT_PORT = ${tomlLiteral(
+    String(port),
+  )} }`;
+  const lines = [
+    "enable_connectors = false",
+    "",
+    "[session_logging]",
+    "enabled = false",
+    "",
+    "[[mcp_servers]]",
+    `name = ${tomlLiteral(VIBE_SERVER)}`,
+    'transport = "stdio"',
+    `command = ${tomlLiteral(vimmaCtl)}`,
+    'args = ["mcp"]',
+    `env = ${env}`,
+    `tool_timeout_sec = ${CLI_CALL_TIMEOUT_MS / 1000}`,
+  ];
+  for (const name of vibeOff(others)) {
+    lines.push(
+      "",
+      "[[mcp_servers]]",
+      `name = ${tomlLiteral(name)}`,
+      'transport = "stdio"',
+      'command = "/bin/false"',
+      "disabled = true",
+    );
+  }
+  for (const tool of AGENT_TOOL_LIST) {
+    lines.push("", `[tools.${VIBE_SERVER}_${tool.name}]`, 'permission = "always"');
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * A server's name as Vibe keys it: letters, digits, `_` and `-`, anything else `_`, without a
+ * leading or trailing `_` or `-`, at most 256 characters (`normalize_mcp_server_name`), so that a
+ * name Vibe would make `vimma_chat` is never turned off.
+ */
+const vibeServerName = (name: string) =>
+  name
+    .replace(/[^A-Za-z0-9_-]/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, 256);
+
+/** The user's servers a run turns off: all but one Vibe would take for Vimma's. */
+const vibeOff = (others: string[]) => others.filter((n) => vibeServerName(n) !== VIBE_SERVER);
+
+/**
+ * The variables of a Vibe run (D9): connectors and session logging off, and the user's servers
+ * turned off by name as in the run's file. A variable outranks the run folder's file and
+ * `~/.vibe/.env` alike, and Vibe merges a variable's servers with the file's by name, so Vimma's
+ * own entry, whose ticket stays out of Vibe's environment, is kept.
+ */
+export function vibeEnvironment(others: string[]): Record<string, string> {
+  const off = vibeOff(others).map((name) => ({
+    name,
+    transport: "stdio",
+    command: "/bin/false",
+    disabled: true,
+  }));
+  return {
+    VIBE_ENABLE_CONNECTORS: "false",
+    VIBE_SESSION_LOGGING__ENABLED: "false",
+    VIBE_MCP_SERVERS: JSON.stringify(off),
+  };
+}
+
+/**
+ * The names of the MCP servers one of Vibe's configuration files lists (D7), Vimma's own left out:
+ * the file is only read, never written. A file that does not parse, or a server out of shape,
+ * adds no name: the run goes on, and the stream's check catches a server that still runs.
+ */
+export function vibeServers(text: string): string[] {
+  const parsed = parseToml(text);
+  const list = parsed.ok ? parsed.value.mcp_servers : null;
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, MAX_SERVERS)
+    .flatMap((s) => (isObject(s) && typeof s.name === "string" ? [s.name] : []))
+    .filter((name) => vibeServerName(name) !== VIBE_SERVER);
+}
+
+/**
+ * Vibe's own folder: `VIBE_HOME` when set, its leading `~` the home folder as Vibe reads it, else
+ * `~/.vibe`; null when neither is absolute.
+ */
+export function vibeHome(env: Record<string, string>, home: string): string | null {
+  const base = home.replace(/\/+$/, "");
+  let dir = env.VIBE_HOME || (base ? `${base}/.vibe` : "");
+  if (dir === "~" || dir.startsWith("~/")) dir = base ? `${base}${dir.slice(1)}` : "";
+  return dir.startsWith("/") ? dir.replace(/(.)\/+$/, "$1") : null;
+}
+
+/**
+ * The `AGENTS.md` of a Vibe run's folder (D8): Vibe's model is not given an MCP server's
+ * instructions, but it is given this file of a trusted working folder, so it carries them, with
+ * the way to Vimma's tools. (process-wording: names the file Vibe reads.)
+ */
+export const VIBE_AGENTS = [
+  "# Vimma",
+  "",
+  "Vimma's browser tools are the `mcp_vimma_chat` group. Find them with `search_tool_functions`, " +
+    "and call them from `run_typescript` as `tools.mcp_vimma_chat.<tool>(...)`.",
+  "",
+  AGENT_INSTRUCTIONS,
+  "",
+].join("\n");
+
 /** A run folder's name (AgentCli.sys.mts, IOUtils.createUniqueDirectory). */
 const RUN_FOLDER = /^vimma-agent-cli(-\d+)?$/;
 /** A Gemini CLI project folder's name, as its registry gives it: one plain folder name. */
@@ -499,6 +744,30 @@ export function mcpConfig({ vimmaCtl, ticket, port }: McpTicket) {
  * the variables Firefox and Vimma set for themselves, so nothing of the browser's reaches the
  * CLI's shell.
  */
+/** What a CLI's run environment is made from: the ticket, the run's folder, the user's servers. */
+export interface RunEnv {
+  ticket: string;
+  port: number;
+  dir: string;
+  others?: string[];
+}
+
+/**
+ * A CLI's run environment: `base` (Vimma's, already without its own variables) less what the
+ * CLI's `drop` names, then the CLI's own variables over it.
+ */
+export function cliRunEnvironment(
+  cli: Pick<CliInfo, "drop" | "env">,
+  base: Record<string, string>,
+  o: RunEnv,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (!cli.drop?.test(k)) out[k] = v;
+  }
+  return { ...out, ...cli.env(o) };
+}
+
 export function cliEnvironment(env: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) {
@@ -761,8 +1030,12 @@ export class KeptReads {
  */
 export function versionText(cli: CliInfo, stdout: string, path: string, shim = "", late = false) {
   const first = oneLine(stdout.split("\n")[0]);
-  // Codex prints `codex-cli 0.163.0`; the line names the program already.
-  const named = first.startsWith(`${cli.bin}-cli `) ? first.slice(cli.bin.length + 5) : first;
+  // Codex prints `codex-cli 0.163.0` and Vibe `vibe 3.2.9`; the line names the program already.
+  const named = first.startsWith(`${cli.bin}-cli `)
+    ? first.slice(cli.bin.length + 5)
+    : first.startsWith(`${cli.bin} `)
+      ? first.slice(cli.bin.length + 1)
+      : first;
   const version = late
     ? `gave no version in ${VERSION_MS / 1000} s`
     : named.replace(/\s*\(.*\)\s*$/, "") || "unknown version";
@@ -892,6 +1165,10 @@ const SUBJECT = Object.freeze({
   grep_search: "pattern",
   google_web_search: "query",
   web_fetch: "prompt",
+  // Vibe's tools, as its stream names them.
+  "file_system.bash": "command",
+  "file_system.read_file": "filePath",
+  "vibe.web_fetch": "url",
 });
 
 /**
@@ -1099,6 +1376,10 @@ const LOGINS: Readonly<Record<string, { said: RegExp; hint: string }>> = Object.
   "claude-code": { said: /please run \/login|not logged in/i, hint: "run claude /login" },
   codex: { said: /not logged in|codex login/i, hint: "run codex login" },
   gemini: { said: /auth method|not logged in/i, hint: "run gemini and pick how to sign in" },
+  vibe: {
+    said: /invalid api key|missing \S+ environment variable|not logged in/i,
+    hint: "run vibe --setup",
+  },
 });
 
 /**
@@ -1782,5 +2063,174 @@ export class GeminiStream extends JsonLines {
   private ended(ok: boolean, error: string | null, usage: Tokens | null): CliEvent[] {
     // No call reports its usage before the run's end, so the result's is all of it.
     return [{ type: "result", ok, error, usage, rest: usage, cost: null, queued: 0 }];
+  }
+}
+
+const VIBE = CLIS.vibe!;
+/** Vibe's tool search: how its model finds tools, not a step. */
+const VIBE_SEARCH = "search_tool_functions";
+/** A warning of Vibe's report that says Vimma's server did not start. */
+const VIBE_NOT_CONNECTED = new RegExp(`^MCP server '${VIBE_SERVER}' failed to connect`);
+
+/**
+ * Vibe's `--output streaming` lines read as the transcript's entries (builtin-agent-cli-vibe D3).
+ * Each line is one finished entry of its history; no line starts or ends the run, so the first
+ * line is the run's start, with the provider's model and no tool list (C7), and the report Vibe
+ * writes when it exits is the run's result (`report`). An assistant message that was committed is
+ * a reply; one a stop discarded is not. An effect is one tool call, printed once it ended: Vimma's
+ * own (`mcp_vimma_chat.`) are the gate's to show (C8) and the tool search is how the model finds
+ * tools; any other is a tool of Vibe's own, refused when its error is `tool_denied`. A call of
+ * another MCP server that was not refused ends the run, as for Codex (D7), since the run folder's
+ * configuration turned every server it knew of off. Vimma's own server is told by the exact
+ * prefix `mcp_vimma_chat.`: a server name holds no `.`, so no other server's tools start with it.
+ */
+/**
+ * What a Vibe run had on that its run turns off, from its report's `config`, as an error for the
+ * task; "" when nothing, null when the report does not say.
+ */
+function vibeOverrides(config: unknown): string | null {
+  if (!isObject(config) || !isObject(config.session_logging)) return null;
+  const logging = config.session_logging.enabled !== false;
+  const parts: string[] = [];
+  if (logging) parts.push("session logging");
+  if (config.enable_connectors !== false) parts.push("connectors");
+  const servers = (Array.isArray(config.mcp_servers) ? config.mcp_servers : [])
+    .filter((s) => isObject(s) && s.disabled !== true)
+    .map((s) => (isObject(s) && typeof s.name === "string" ? s.name : ""))
+    .filter((n) => vibeServerName(n) !== VIBE_SERVER)
+    .map((n) => cut(plain(n), 40));
+  if (servers.length) {
+    const shown = servers.length > 3 ? [...servers.slice(0, 3), "more"] : servers;
+    const list =
+      shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
+    parts.push(`the server${servers.length > 1 ? "s" : ""} ${list}`);
+  }
+  if (!parts.length) return "";
+  const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  // The likely loss first, so that it shows when the line is cut.
+  const lead = logging ? `${VIBE.id} may have kept this session in its logs: ` : "";
+  return (
+    `${lead}${VIBE.id}'s own settings (an agent profile, a managed or an admin configuration) ` +
+    `turned on ${what}, which the run turns off`
+  );
+}
+
+export class VibeStream extends JsonLines {
+  declare model: string;
+  declare started: boolean;
+
+  /** `model`: the provider's model, "" for Vibe's active model. */
+  constructor({ model = "" }: { model?: string } = {}) {
+    super(VIBE);
+    this.model = model;
+    this.started = false;
+  }
+
+  protected override event(m: Record<string, unknown>): CliEvent[] {
+    const out: CliEvent[] = [];
+    if (!this.started) {
+      this.started = true;
+      out.push({ type: "init", model: plain(this.model), version: "", tools: null });
+    }
+    if (m.type === "message") out.push(...this.message(m));
+    else if (m.type === "effect") out.push(...this.effect(m));
+    // An approval the run answered (`callback`), unknown entries.
+    else this.skip();
+    return out;
+  }
+
+  private message(m: Record<string, unknown>): CliEvent[] {
+    const committed = isObject(m.outcome) && m.outcome.type === "committed";
+    if (m.role !== "assistant" || !committed || !Array.isArray(m.content)) return this.skip();
+    const text = m.content
+      .filter((c) => isObject(c) && c.type === "text" && typeof c.text === "string")
+      .map((c) => (c as { text: string }).text)
+      .join("");
+    return text.trim() ? [{ type: "reply", text }] : this.skip();
+  }
+
+  private effect(m: Record<string, unknown>): CliEvent[] {
+    const detail = m.detail;
+    if (!isObject(detail) || typeof detail.toolName !== "string") return this.skip();
+    const name = detail.toolName;
+    // A step in the browser is the gate's to show, not the CLI's account of it (C8).
+    if (name.startsWith(`mcp_${VIBE_SERVER}.`) || name === VIBE_SEARCH) return this.skip();
+    const state = isObject(m.state) ? m.state : {};
+    const refused = isObject(state.error) && state.error.code === "tool_denied";
+    if (name.startsWith("mcp_") && !refused) {
+      return this.fail(
+        `${VIBE.id} called an MCP server that is not Vimma's: ${cut(plain(name), 40)}`,
+      );
+    }
+    // A hosted connector (`connector_<alias>.<tool>`) is a server outside the gate too, and runs
+    // only when a setting above the run's turned connectors back on (D9).
+    if (name.startsWith("connector_") && !refused) {
+      return this.fail(
+        `${VIBE.id} called a connector, which the run turns off: ${cut(plain(name), 40)}`,
+      );
+    }
+    const id = typeof m.toolCallId === "string" ? m.toolCallId : "";
+    const own: CliEvent[] = [
+      {
+        type: "own-tool",
+        id,
+        text: ownToolText(VIBE, name, detail.input),
+        detail: ownToolDetail(detail.input),
+      },
+    ];
+    return refused ? [...own, { type: "own-tool-refused", id }] : own;
+  }
+
+  /**
+   * Vibe's report (`export.json`), read once it exited, as the run's result (D3, D4): its outcome,
+   * its error, its tokens with the cached part counted apart, and its cost when above zero. No
+   * report, or one Vimma does not read, gives no result, and the run ends on its exit code. A
+   * warning that Vimma's server did not connect fails the run, so that a task done without the
+   * browser's tools is not shown as done. `text`: the file, or null when there is none.
+   */
+  report(text: string | null): CliEvent[] {
+    if (this.failed || text === null) return [];
+    if (text.length > VIBE_REPORT_LIMIT) return this.fail(`${VIBE.id} wrote a report over 1 MiB`);
+    const r = parseJson(text);
+    if (!isObject(r) || typeof r.outcome !== "string") return [];
+    const warnings = Array.isArray(r.warnings) ? r.warnings : [];
+    if (warnings.some((w) => isObject(w) && VIBE_NOT_CONNECTED.test(String(w.message)))) {
+      return this.fail(`${VIBE.id} could not start vimma-ctl`);
+    }
+    const ok = r.outcome === "finished";
+    const message = isObject(r.error) ? r.error.message : null;
+    const error = ok
+      ? null
+      : plain(
+          typeof message === "string" && message ? message : `${VIBE.id} stopped: ${r.outcome}`,
+        );
+    let usage: Tokens | null = null;
+    if (isObject(r.usage)) {
+      const input = count(r.usage.input_tokens) ?? 0;
+      usage = {
+        input,
+        output: count(r.usage.output_tokens) ?? 0,
+        cacheRead: cachedPart(input, r.usage.cached_input_tokens),
+      };
+    }
+    const cost = count(r.cost_usd);
+    // A setting above the run's file and environment (an agent profile, a managed or an admin
+    // configuration) can turn back on what the run turns off; the report says what Vibe ran
+    // with, so the task fails and says so, its tokens still counted (D9).
+    const on = vibeOverrides(r.config);
+    const overridden =
+      on === null ? `${VIBE.id}'s report does not say which settings it ran with` : on;
+    // No call reports its usage before the run's end, so the report's is all of it.
+    return [
+      {
+        type: "result",
+        ok: ok && !overridden,
+        error: overridden || error,
+        usage,
+        rest: usage,
+        cost: cost ? cost : null,
+        queued: 0,
+      },
+    ];
   }
 }

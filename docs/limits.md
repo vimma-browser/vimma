@@ -450,9 +450,28 @@ the [user guide](guide.md); planned work is on the
   starts with `=` as a formula; Microsoft Excel may read such a file differently after it saves
   and reopens it. The `.xml` check is a scan of the text, so it refuses some harmless files, such
   as one that only mentions the XHTML namespace in a comment.
-- The window runs Claude Code, Codex and Gemini CLI (checked with Claude Code 2.1.303, Codex
-  0.163.0 and Gemini CLI 0.66.0); opencode is not offered: opencode 2.0.32 cannot be limited to
-  Vimma's tools alone.
+- The window runs Claude Code, Codex, Gemini CLI and Mistral Vibe (checked with Claude Code
+  2.1.303, Codex 0.163.0, Gemini CLI 0.66.0 and Mistral Vibe 3.2.9); opencode is not offered:
+  opencode 2.0.32 cannot be limited to Vimma's tools alone.
+- Mistral Vibe ends a call to an MCP server when the program that made it has run 60 seconds,
+  with no setting for it, so a question of a Vibe conversation, a checkpoint included, ends
+  unanswered after 50 seconds; the model may ask again. A step that itself takes close to a
+  minute (a long `vimma_keys`), or a question in a program whose earlier calls took part of the
+  minute, can still be cut off by Vibe.
+- Mistral Vibe has no option that leaves the user's MCP servers out of a run: Vimma reads their
+  names from `config.toml` and `config.d/*.toml` in Vibe's folder and turns each off by name. A
+  server that a plugin, an agent profile or an administrator's file adds is not in those files:
+  its first call that ran ends the task. A `VIBE_*` variable in Vimma's environment does not
+  reach the run (but `VIBE_HOME`); Vimma sets its own to keep connectors, session logging and
+  those servers off. An agent profile, a managed file or an administrator's configuration of
+  Vibe's ranks above them: a task whose report says one of them was on all the same fails, and
+  when it was session logging, the session may be in Vibe's own logs.
+- Vibe's model can write in the task's folder, where Vibe writes its report: a model that spoils
+  the report leaves the task without its tokens and cost, and the task fails.
+- Mistral Vibe's model reaches Vimma's tools only through its tool search and its code tool, so
+  each task spends a step or two finding them, and Vimma's instructions reach it from the task
+  folder's `AGENTS.md` rather than from the MCP server. Its tokens and cost are known only when
+  the task ends, and a stopped task counts none.
 - Gemini CLI saves each task's conversation, page text included, in its own folder
   (`~/.gemini/tmp`), with no setting to stop it. Vimma deletes it when the task ends, but until
   then it is on disk, unencrypted, and a crash or a power cut leaves it there until the next
@@ -498,6 +517,7 @@ the [user guide](guide.md); planned work is on the
   CLI no longer takes fails when a task starts, with the CLI's own error.
 - An agent CLI needs the `vimma-ctl` beside Vimma's binary, which every release has; a build
   from source names its own in `vimma.agent.cli.vimmaCtl`.
+  <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
 
 ## Compatibility and versions
 
