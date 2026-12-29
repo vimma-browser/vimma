@@ -1,6 +1,6 @@
 # Spec: release-pgo-lto
 
-Status: draft · Area: `configs/common/mozconfig`, `.github/workflows/release.yml`, a trial
+Status: accepted · Area: `configs/common/mozconfig`, `.github/workflows/release.yml`, a trial
 workflow (new), `tools/release/` (profile fetch and checks, new), `tools/test/`,
 `docs/security/14-build-and-release-supply-chain.md`, `docs/runbook/ci-full-builds.md`,
 `docs/runbook/ci-releases.md`, `docs/runbook/ci-macos-build.md`, `ARCHITECTURE.md` · Upstream
@@ -158,13 +158,13 @@ uses has not been checked.
 
 ## Design
 
-The decisions below hold whatever the open questions decide; the questions choose where the
-profile comes from, the LTO mode, how the optimised build is tested between releases, and macOS.
+Decisions 1 to 11 are the mechanism; decisions 12 to 17 choose the profile, the LTO mode, how
+the optimised build is tested between releases, security releases, macOS and the result that
+keeps the change.
 
 1. **The options are opt-in through `VIMMA_PGO`, read by `configs/common/mozconfig`.** Unset, the
    mozconfig adds nothing. `VIMMA_PGO=use` adds `--enable-profile-use=cross`,
-   `--enable-lto=cross` and `--with-pgo-profile-path="$VIMMA_PGO_PROFILE"`; `VIMMA_PGO=generate`
-   adds `--enable-profile-generate=cross`; any other value stops configure. This follows
+   `--enable-lto=cross` and `--with-pgo-profile-path="$VIMMA_PGO_PROFILE"`; any other value stops configure. This follows
    `VIMMA_UPDATES` in the same file, because the nightly, the pull-request lanes and local
    builds share these mozconfigs, and each would pay for an optimised build (a second compile,
    or a slow link) without shipping its result.
@@ -214,44 +214,84 @@ package`, the job starts the packaged build once under Xvfb with `MOZ_JAR_LOG_FI
     build for a change under `configs/`, and since a release is the wrong place to learn that
     the link does not fit in 16 GB.
 
+12. **The profile is Mozilla's published one for the pinned Firefox revision.** The job resolves
+    the revision in the source tarball's `sourcestamp.txt` to Mozilla's `linux64-profile` task
+    (R4), downloads `profdata.tar.xz`, checks it against the SHA-256 in the task's
+    chain-of-trust file and uses its `merged.profdata`; the jar log is Vimma's own (decision 4).
+    This is one compile, and the profile covers Firefox's compiled code, which is nearly all of
+    Vimma's, because almost all of Vimma's own code is chrome JavaScript that a compiler profile
+    does not touch. A function whose profile does not match a patched file is compiled without
+    one (R1). When a revision has no profile task, the job fails and the release is built with
+    the variable off (decision 6), so that a release is never optimised from a profile of
+    another revision. Rejected: Vimma's own three stages as Mozilla runs them (R2), because a
+    second compile makes a release about 2 hours longer, a second job runs an instrumented
+    browser, and two builds of a tag differ; it is reconsidered if Delivery 1 measures a gap to
+    Mozilla's binaries. Rejected: the three stages with Mozilla's profile as a fallback, because
+    it is two code paths to maintain.
+13. **Thin LTO on the standard runner.** `--enable-lto=cross` without a mode gives thin LTO
+    outside `MOZ_AUTOMATION` (R1), and Vimma does not name one, because thin LTO links in
+    parallel with less memory than full LTO and the standard runner has 16 GB. If the trial run
+    shows that the thin link does not fit the runner's memory or the job's time, `VIMMA_PGO=use`
+    drops `--enable-lto=cross` and keeps the profile and the jar log, since those two cost no
+    link memory. Rejected: full LTO as in Mozilla's Linux build, because it very likely needs a
+    larger runner, about $7.50 a release on 16 CPUs for three hours, and a paid plan (R5); it is
+    reconsidered only for a measured gap to Mozilla's binaries.
+14. **The trial workflow also runs weekly on `main`.** It builds with `VIMMA_PGO`, runs the full
+    mochitest suite and opens an issue when it fails, so that an optimiser or linker fault is
+    found within a week and not first in a release. Rejected: building the nightly with
+    `VIMMA_PGO`, because the nightly's margin under its 240-minute timeout is 73 minutes (R5)
+    and a failed LTO link would also cost the nightly's other checks. Rejected: release-time
+    checks only, because the smoke check and the package job's install-and-start run no test
+    suite.
+15. **Security releases are built the same way.** A release that only bumps Firefox uses
+    `VIMMA_PGO` like any other, because with decision 12 the added time is minutes against a
+    target of one to three days, and one build path is the one every week's trial run has
+    tested. `RELEASE_PGO_ENABLED` (decision 6) is the way out when such a build fails.
+    Rejected: skipping the optimised build for Firefox bumps, because it makes the urgent
+    release the one built by the less exercised path.
+16. **macOS follows after two Linux releases, with Mozilla's Apple Silicon profile.** Once two
+    Linux releases have shipped with the variable on, `macos-build` uses Mozilla's
+    `macosx64-aarch64-profile` (R4) and LTO, behind its own repository variable and without a
+    jar log at first, because the cross build cannot run its result and a log would need a job
+    on a Mac. A trial run of `macos.yml` settles the linker and `MOZ_LD64_KNOWN_GOOD` (R6)
+    before `release.yml`'s macOS jobs change, since neither has been checked for Vimma's cross
+    build. Rejected: Vimma's own profile from an instrumented build on a hosted `macos-15`
+    runner, as Zen does, because it adds a job on the scarcer macOS runners and an ad hoc signed
+    instrumented app for the same profile Mozilla already publishes.
+17. **A threshold keeps it on.** `RELEASE_PGO_ENABLED` is set, and stays set, only if the
+    measurement of "Proof" shows at least 5 % faster warm first paint or at least 5 % higher
+    Speedometer 3, with the `build` job under 4 hours, so that a longer and more complex release
+    build is kept only for a gain users can notice. Below the threshold the mozconfig branch and
+    the trial workflow are removed.
+
 ### CI time and limits
 
-The added cost depends on the first open question.
-
-| Path                                            | Compiles | Added to the 124 min job, estimated                                          |
-| ----------------------------------------------- | -------- | ---------------------------------------------------------------------------- |
-| Mozilla's profile (question 1, option A)        | 1        | the fetch (seconds), the slower LTO compile and link, about 5 min of jar log |
-| Vimma's own three stages (question 1, option B) | 2        | a whole second job of about 2 hours, plus up to 20 min of training           |
-
-The LTO share is not measured (R5); Floorp's 181 to 187 minutes for two stages on the same
-runner is the nearest figure. With option B the instrumented build and the training run are one
-job and the final build another, since both compiles in one job would approach GitHub's 6-hour
-limit; the profile and the jar log travel between them as a workflow artifact of the same run,
-never through the Actions cache. The `build` job's `timeout-minutes` rises from 230 to at most
-330, below the 6-hour limit so that a hung link still fails with its own log. The disk guard
-stays at 50 GB: LTO object files are larger, and the trial run's measured peak decides whether
-the guard or the free space must change. Standard runners cost nothing for a public repository,
-so the cost is time: a release, and a security release above all, is ready later by the added
-minutes.
+One compile, as today (decision 12). Added to the 124-minute job: the profile fetch (seconds),
+the slower LTO compile and link, and about 5 minutes for the jar log run and the second
+`./mach package`. The LTO share is not measured (R5); Floorp's 181 to 187 minutes for the two
+compiling stages of a profile-guided build on the same runner is the nearest figure, and
+decision 17 caps the job at 4 hours. The `build` job's `timeout-minutes` rises from 230 to at
+most 330, below GitHub's 6-hour limit so that a hung link still fails with its own log. The disk
+guard stays at 50 GB: LTO object files are larger, and the trial run's measured peak decides
+whether the guard or the free space must change. Standard runners cost nothing for a public
+repository, so the cost is time: a release is ready later by the added minutes.
 
 ### Reproducibility, signing and the update chain
 
 Vimma's releases are not bit-for-bit reproducible today, and do not claim to be (spec
 build-supply-chain, decision 20). This change does not alter that claim, but it changes what a
-rebuild depends on. With Mozilla's profile, the same tag and the same profile file give the
-compiler the same inputs as before plus one fixed, hashed file. With a profile from Vimma's own
-training run, the profile differs from run to run (timing decides which code runs), so two builds
-of one tag differ in their machine code; the profile and jar log are then kept as artifacts of
-the release run for 90 days, so that a build can be repeated with the profile it shipped with.
+rebuild depends on. With Mozilla's profile (decision 12), the same tag gives the compiler the same inputs as
+before plus one fixed, hashed file, which Mozilla's Taskcluster keeps for a year (R4). The jar
+log comes from a run of the build and can differ between two builds of a tag, in the order of
+`omni.ja`'s members only; it is kept as an artifact of the release run.
 
 What must not change, and why this design leaves it alone:
 
 - **B1, B2 and B5** (`docs/security/14-build-and-release-supply-chain.md`): the source is still
   the verified tarball, extracted in the job; the objdir and compiler cache are still fresh; every
   job is still on a standard hosted runner. The profile is never restored from the Actions cache.
-- **B6:** the Safe Browsing key stays in the `build` environment. An instrumented build and its
-  training run (option B) are keyless and run in a job outside that environment, with a
-  read-only token.
+- **B6:** the Safe Browsing key stays in the `build` environment. No job is added, and no
+  instrumented build exists (decision 12).
 - **The signing identity (B10) and the jobs that hold signing secrets:** unchanged, and they
   still run no program the build produced.
 - **The update chain:** the MAR is built from the same package, signed by the same job and
@@ -292,8 +332,8 @@ and that gets the separate review release changes require:
   `llvm-profdata` and clang. Mozilla's profile comes from the Taskcluster that already supplies
   the compiler, checked the way `mach` checks a toolchain: against the SHA-256 in the task's
   chain-of-trust file (R4). That is the trust the build already places in Mozilla's toolchains
-  (`docs/security/11-out-of-scope-and-trust-boundaries.md`), not a new party. A profile from
-  Vimma's own training run is made inside the release run from the verified source.
+  (`docs/security/11-out-of-scope-and-trust-boundaries.md`), not a new party. No profile
+  is made by a job of Vimma's (decision 12).
 - **Running the browser in a release job.** The jar log run starts the built browser in the
   `build` job, which holds the Safe Browsing key. That job already runs the build's own code
   (the build system, and `vimma --version` in the smoke check), so the run adds no party;
@@ -341,7 +381,7 @@ Delivery 1 and 3.
 
 ## Delivery
 
-1. **Mozconfig and trial workflow.** `VIMMA_PGO` in `configs/common/mozconfig` with its tests,
+1. **Mozconfig and trial workflow, by hand and weekly (decision 14).** `VIMMA_PGO` in `configs/common/mozconfig` with its tests,
    the profile step, the jar log run and the archive-order check, and the trial workflow. Proved
    by one green trial run on `main`, with its time, memory, disk and the figures of "Proof" in
    the pull request. Changes no release.
@@ -350,74 +390,8 @@ Delivery 1 and 3.
    variable stays unset, so the next release is unchanged.
 3. **Turn it on.** Set the variable, ship one release, repeat the measurement on the published
    package and record it in the runbook.
-4. **macOS**, as question 5 decides, behind its own repository variable.
+4. **macOS**, as decision 16 describes, behind its own repository variable.
 
 ## Open questions
 
-1. **Where does the profile come from?**
-   - A. Mozilla's published profile for the pinned Firefox revision (R4), plus Vimma's own jar
-     log (decision 4). One compile. The profile covers Firefox's compiled code, which is nearly
-     all of Vimma's: almost all of Vimma's own code is chrome JavaScript, which a compiler
-     profile does not touch. Its training is Mozilla's and is the same for every build of a Firefox version.
-     Risks: a release tarball whose revision has no profile task, and functions whose profile
-     does not match a patched file (compiled without one, R1).
-   - B. Vimma's own three stages, as Mozilla runs them (R2). The profile matches Vimma's tree
-     exactly. Two compiles, so a release takes about 2 hours longer, a second job runs an
-     instrumented browser, and two builds of a tag differ.
-   - C. B, falling back to A when a stage fails. Both code paths to maintain.
-
-   Recommendation: A. It gives the compiler the profile Mozilla ships Firefox with without a
-   second compile, keeps the release one compile, and leaves B open if the
-   measurement of Delivery 1 shows a gap to Mozilla's binaries. When a revision has no profile,
-   the job fails and the release is built with the variable off.
-
-2. **Which LTO mode, on which runner?**
-   - A. Thin LTO on the standard runner: what `--enable-lto=cross` gives outside
-     `MOZ_AUTOMATION` (R1). Lower memory, parallel, most of full LTO's gain.
-   - B. Full LTO, as Mozilla's Linux build. Needs `--enable-lto=cross,full` and, very likely, a
-     larger runner: about $7.50 a release on 16 CPUs for three hours, and a paid plan.
-   - C. No LTO: the profile and the jar log only.
-
-   Recommendation: A, and C if the trial run shows that the thin link does not fit the standard
-   runner's memory or the job's time. B only if a measured gap to Mozilla's binaries justifies
-   paying for runners.
-
-3. **Where is an optimised build tested between releases?** An optimiser or linker fault would
-   otherwise first appear in a release.
-   - A. The trial workflow also runs weekly on `main`, with the full mochitest suite, and opens
-     an issue when it fails; the nightly stays as it is.
-   - B. The nightly builds with `VIMMA_PGO`. Every night tests what ships, but the nightly's
-     margin under its 240-minute timeout is 73 minutes today (R5) and a failed LTO link would
-     also cost the nightly's other checks.
-   - C. Release-time checks only: the smoke check and the package job's install-and-start.
-
-   Recommendation: A.
-
-4. **Do security releases use it?** A Firefox security bump releases itself and should reach
-   users within one to three days.
-   - A. Yes, every release is built the same way; the variable is the way out when a build fails.
-   - B. No: a release whose commits are only a Firefox bump skips it, for the shortest path.
-
-   Recommendation: A if question 1 is A (the added time is minutes, not hours, against a
-   three-day target, and a security release should not be the slower build to run); B if
-   question 1 is B.
-
-5. **macOS: when, and with which profile?**
-   - A. After two Linux releases have shipped with the variable on: Mozilla's
-     `macosx64-aarch64-profile` (R4) and LTO, without a jar log at first, because the cross
-     build cannot run its result and the log would need a Mac job.
-   - B. Vimma's own profile, from an instrumented build run on a hosted `macos-15` runner, as
-     Zen does (R6). A new job on the scarcer macOS runners, and an ad hoc signed instrumented
-     app.
-   - C. Not now: macOS stays as it is until the Linux result is known.
-
-   Recommendation: A, with the linker and `MOZ_LD64_KNOWN_GOOD` (R6) settled by a trial run of
-   `macos.yml` first.
-
-6. **What result keeps it on?**
-   - A. A threshold: the variable stays on if the trial shows at least 5 % faster warm first
-     paint or at least 5 % higher Speedometer 3, with the `build` job under 4 hours.
-   - B. No threshold: any measured gain that fits the job limit.
-
-   Recommendation: A, so that a longer and more complex release build is kept only for a gain
-   users can notice.
+None.
