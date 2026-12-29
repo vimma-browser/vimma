@@ -636,34 +636,37 @@ function checkAgentActivateArgs(args: Obj, errors: string[]) {
 }
 
 /**
- * `agent-press` (agent-browser-parity P16): a label from the connection's list and one key of
+ * `agent-press` (agent-browser-parity P16): a label from the connection's list, or a match
+ * (docs/specs/agent-act-by-match.md delivery 3), and one key of
  * PRESS_KEYS, written as there: never text, a chord or a modifier; with the list and the read
  * after it as after a click.
  */
 function checkAgentPressArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "label", "key", ...STEP_LIST_ARGS, "read"], errors, "args.");
+  noExtraFields(args, ["tab", "label", "match", "key", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
   checkReadFlag(args, errors);
-  if (!isAgentLabel(args.label)) {
+  if (checkLabelOrMatch(args, "agent-press", "args.", errors) && !isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
   if (!isPressKey(args.key)) errors.push(`key must be one of ${PRESS_KEYS.join(", ")}`);
 }
 
 /**
- * `agent-hover` (docs/specs/hover.md decision 9): a label from the connection's list, with the
- * list after it as after a click, or `release: true` alone; one of the two, never both.
+ * `agent-hover` (docs/specs/hover.md decision 9): a label from the connection's list or a match
+ * (docs/specs/agent-act-by-match.md delivery 3), with the list after it as after a click, or
+ * `release: true` alone; exactly one of the three.
  */
 function checkAgentHoverArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "label", "release", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["tab", "label", "match", "release", ...STEP_LIST_ARGS], errors, "args.");
   checkTabArg(args, errors);
   if ("release" in args && args.release !== true) {
     errors.push("release must be true when present");
     return;
   }
-  if ("label" in args === (args.release === true)) {
-    errors.push("agent-hover takes a label or release: true, not both");
+  const named = Number("label" in args) + Number("match" in args);
+  if (named + Number(args.release === true) !== 1) {
+    errors.push(HOVER_ONE);
     return;
   }
   if (args.release === true) {
@@ -673,10 +676,12 @@ function checkAgentHoverArgs(args: Obj, errors: string[]) {
     return;
   }
   checkElementsFlag(args, errors);
-  if (!isAgentLabel(args.label)) {
+  if (checkLabelOrMatch(args, "agent-hover", "args.", errors) && !isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
 }
+
+const HOVER_ONE = "agent-hover takes a label, a match or release: true, one of them";
 
 /**
  * A match's shape (docs/specs/agent-act-by-match.md behaviour 2): `query`, words of one line as a
@@ -777,6 +782,9 @@ function checkAgentFillArgs(args: Obj, errors: string[]) {
     errors.push(FILL_MATCH_ONLY);
   }
 }
+
+/** The commands that take a match (docs/specs/agent-act-by-match.md decision 13). */
+const MATCH_COMMANDS = new Set(["agent-activate", "agent-fill", "agent-press", "agent-hover"]);
 
 /** docs/specs/agent-act-by-match.md decision 15. */
 const FILL_MATCH_ONLY =
@@ -1258,11 +1266,18 @@ export type AgentArgs = {
   "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
   "agent-inspect": TabArgs & { label: string };
   "agent-plan": { task: string; sites: string[] };
-  "agent-press": TabArgs & StepListArgs & { label: string; key: PressKey; read?: boolean };
+  "agent-press": TabArgs &
+    StepListArgs & { key: PressKey; read?: boolean } & (
+      { label: string; match?: undefined } | { label?: undefined; match: AgentMatch }
+    );
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
     StepListArgs &
-    ({ label: string; release?: undefined } | { release: true; label?: undefined });
+    (
+      | { label: string; match?: undefined; release?: undefined }
+      | { match: AgentMatch; label?: undefined; release?: undefined }
+      | { release: true; label?: undefined; match?: undefined }
+    );
   "agent-api-find": { service?: string; query?: string; operation?: string };
   "agent-api-call": { service: string; fields?: string[]; max_chars?: number } & (
     | {
@@ -1520,12 +1535,18 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
       : null;
   }
   if (command === "agent-press") {
-    return typeof args.label === "string" && isPressKey(args.key)
+    // Stryker disable next-line ConditionalExpression: checkRequest refused a press with another key
+    if (!isPressKey(args.key)) return null;
+    const match = matchOf(args.match);
+    if (match) return { command, args: { tab, match, key: args.key, ...list, ...read } };
+    return typeof args.label === "string"
       ? { command, args: { tab, label: args.label, key: args.key, ...list, ...read } }
       : null;
   }
   if (command === "agent-hover") {
     if (args.release === true) return { command, args: { tab, release: true } };
+    const match = matchOf(args.match);
+    if (match) return { command, args: { tab, match, ...list } };
     // Stryker disable next-line ConditionalExpression: checkRequest refused a hover without a label or release
     return typeof args.label === "string"
       ? { command, args: { tab, label: args.label, ...list } }
@@ -2135,8 +2156,9 @@ function checkHoverResult(result: Obj, errors: string[]) {
     checkFields(result, "result", { strings: ["url", "title"], flags: ["released"] }, errors);
     return;
   }
-  checkActivateResult(result, errors, ["hovered"]);
+  checkActivateResult(result, errors, ["hovered", "matched"]);
   checkFields(result, "result", { flags: ["hovered"] }, errors);
+  checkMatched(result, errors);
 }
 
 /**
@@ -2710,7 +2732,7 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkKeysResult(result, errors);
   } else if (command === "agent-elements") {
     checkElementsResult(result, errors);
-  } else if ((command === "agent-activate" || command === "agent-fill") && "ambiguous" in result) {
+  } else if (MATCH_COMMANDS.has(command ?? "") && "ambiguous" in result) {
     checkAmbiguousResult(result, errors, command === "agent-fill");
   } else if (command === "agent-activate") {
     // agent-browser-parity P17: a double-click whose second press did not run.
@@ -2721,7 +2743,8 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     }
   } else if (command === "agent-press") {
     // agent-browser-parity P16: a key's result is a click's.
-    checkActivateResult(result, errors, STEP_READ_FIELDS);
+    checkActivateResult(result, errors, [...STEP_READ_FIELDS, "matched"]);
+    checkMatched(result, errors);
   } else if (command === "agent-fill") {
     checkFillResult(result, errors);
   } else if (command === "agent-hover") {

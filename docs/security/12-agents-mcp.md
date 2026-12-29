@@ -5572,7 +5572,7 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   later searches on that site to that host, is inside the untrusted delimiters, and is shown in
   `:mcp notes`. Notes are shared by every agent (decision 18), so a connection given a site's
   notes learns that an earlier task searched, signed in or paid there.
-- M129. A match (`match` on `vimma_activate` and `vimma_fill`,
+- M129. A match (`match` on `vimma_activate`, `vimma_fill`, `vimma_press` and `vimma_hover`,
   [agent-act-by-match](../specs/agent-act-by-match.md) behaviours 1 to 12) **must** only name
   an element, never widen what a step may do: the browser resolves it to the one element a
   `vimma_elements` list with that query and kind would show, binds that element's label as a
@@ -5593,15 +5593,18 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   list goes, is not searched, as a list does not show it, so a match never reaches into it. A
   fill names every field by a match or none, and its matches are resolved together before any
   field is set; one that is not exactly one element sets no field. The search is a list: it
-  takes the connection's list slot and counts against `vimma_elements`'s rate. While
-  `vimma.feature.agent_match` is off, and always for Vimma's own agent until it has the loop
-  stop rule (delivery 3), `match` is refused as an unknown field.
+  takes the connection's list slot and counts against `vimma_elements`'s rate. A page still
+  loading may not hold its second match yet, so a match waits up to 10 s for the tab's document
+  to finish loading before it searches, and is refused when it has not; it waits for no element
+  to appear. A tab that leaves the agent workspace or closes, or a page whose address changes,
+  during the wait or the search ends the match with a refusal, so the question always names the
+  page the element was found on. A key or a hover by match is the labelled key or hover: a key on a page that pays
+  is refused, and Enter that sends a form is asked as that form.
   [`a match compares text, caption and name, never a value or a label`](../../packages/vimma-core/test/agent-match.test.ts),
   [`a search that stopped early is refused as ambiguous`](../../packages/vimma-core/test/agent-match.test.ts),
   [`an ambiguous match is a page, a count and, when allowed, the candidates`](../../packages/vimma-core/test/agent-match.test.ts),
   [`an_ambiguous_match_is_refused_with_its_count_and_candidates`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
   [`a_batch_step_with_match_is_sent_as_its_own_request`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
-  [`match_is_an_unknown_argument_while_the_feature_is_off`](../../tests/browser/browser_vimma_agent_match.ts),
   [`activate_by_match_clicks_the_one_button`](../../tests/browser/browser_vimma_agent_match.ts),
   [`ambiguous_match_without_a_grant_returns_no_lines`](../../tests/browser/browser_vimma_agent_match.ts),
   [`a_match_s_labels_do_not_let_an_unasked_connection_list_the_page`](../../tests/browser/browser_vimma_agent_match.ts),
@@ -5610,7 +5613,19 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   [`match_on_a_pay_button_is_refused_as_a_payment_step`](../../tests/browser/browser_vimma_agent_match.ts),
   [`match_on_a_submit_with_text_asks_under_a_grant`](../../tests/browser/browser_vimma_agent_match.ts),
   [`match_on_a_password_field_is_refused`](../../tests/browser/browser_vimma_agent_match.ts),
-  [`a_match_counts_against_the_list_rate`](../../tests/browser/browser_vimma_agent_match.ts)
+  [`a_match_counts_against_the_list_rate`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_match_after_an_open_waits_for_the_page_to_load`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_page_that_moves_during_the_wait_is_refused`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_tab_closed_during_the_wait_ends_it_at_once`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`press_by_match_sends_its_key_to_the_one_field`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`hover_by_match_hovers_the_one_button`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`an_ambiguous_press_or_hover_acts_on_nothing`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_press_by_match_on_a_page_that_pays_is_refused`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`press_and_hover_take_a_match_in_place_of_a_label`](../../tools/vimma-ctl/src/mcp/match_tests.rs)
   Not covered: a page chooses its own words, so it can give the button an agent will match the
   words of another; that is so for a label's line too, and the checkpoints above, not the words,
-  are what keep a matched step from paying or sending.
+  are what keep a matched step from paying or sending. The search runs before the step is
+  asked, so a connection the user has not allowed, or allows one call at a time, learns whether
+  the words name no element, one or several on a page of the agent workspace (a count, never
+  the elements' text), within the act and list rates; under a grant a filtered list shows as
+  much.

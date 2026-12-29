@@ -4893,6 +4893,25 @@ pixels); whether it is visible; and its computed `display`, `visibility`, `color
 - **A grant covers inspects:** each shows `claude-code inspected element sd of "Checkout · Example"
 (grant)`. At most 30 a minute.
 
+#### Naming a control by its words
+
+An agent can name a control it expects on any page, such as a search field, a next link or a
+consent button, by `match` (a few of its words and its kind) instead of a label, on
+`vimma_activate`, `vimma_fill`, `vimma_press` and `vimma_hover`. It need not list the page first,
+so one turn, or one `vimma_batch`, can open a page, fill its search field, press Search and read
+the results.
+
+- **Exactly one, or nothing.** Vimma acts only when exactly one element of that kind holds every
+  word in its text, caption or name, and tells the agent which element it was. When several do,
+  nothing is done and the agent gets their labels to choose from; when none does, it is told so.
+  A page still loading is waited for first, so a second match that arrives late is counted.
+- **The same questions as a label.** A matched step is the labelled step: paying is refused,
+  sending a form with text or personal details asks, and a password or card field is never
+  filled.
+- **Vimma's own agent stops on a failed match.** When a call that names its element by match is
+  refused, the agent's later clicks, fills and keys of the same turn are not run, so it never
+  presses Search on a field it did not fill. Its reads still run.
+
 #### Several steps in one call
 
 `vimma_batch` lets an agent send several steps of routine page work in one call, such as opening

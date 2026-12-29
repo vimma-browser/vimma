@@ -42,7 +42,14 @@ whole page, and vimma_activate and vimma_fill scroll a match off screen into vie
 click a button or a link on a page, call vimma_elements, then vimma_activate with its label; \
 sending a form with text or personal details may ask the user, and a step \
 that pays (a page with payment card fields, or a button that says pay, buy, place order or the \
-like on a page that states a total) is refused. To type into a page's fields and rich text editors (a mail, chat or comment box), call vimma_elements, then \
+like on a page that states a total) is refused. A control you can name before seeing the page, \
+such as a search field, a next link or a consent button, can be named by match in place of a \
+label: vimma_activate, vimma_fill, vimma_press and vimma_hover take match with a few of its words \
+as query and its kind, and act only when exactly one element of that kind holds every word; \
+when several do, nothing is done and the result counts them, with their labels once you may list \
+the page. So one turn of calls, or one vimma_batch, can open a page, fill its search field, press Search and read the results. To \
+choose among similar elements, such as one product's button in a listing, list the page first. \
+To type into a page's fields and rich text editors (a mail, chat or comment box), call vimma_elements, then \
 vimma_fill with their labels; it never fills passwords, payment card or one-time-code fields, \
 or file fields. To press Enter, Escape, Tab, Space or an arrow on an element that reacts only to \
 keys (a search or chat box, a list box, a menu, a slider), call vimma_press with its label; it \

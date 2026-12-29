@@ -240,7 +240,7 @@
     {
       "name": "vimma_activate",
       "title": "Vimma: click on a page",
-      "description": "Click an element by its label from vimma_elements. Sending a form with text or personal details asks the user; a click that pays is refused. Returns what changed.",
+      "description": "Click an element by its label from vimma_elements, or by match {query, kind}. Sending a form with text or personal details asks the user; a click that pays is refused. Returns what changed.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -263,7 +263,7 @@
             "description": "Also return the new page's overview."
           }
         },
-        "required": ["tab", "label"]
+        "required": ["tab"]
       },
       "annotations": {
         "readOnlyHint": false,
@@ -275,7 +275,7 @@
     {
       "name": "vimma_fill",
       "title": "Vimma: fill in a form",
-      "description": "Fill fields by their labels from vimma_elements: text, a select's option, true or false for a checkbox. Password, payment card, one-time-code and file fields are never filled: the user types those.",
+      "description": "Fill fields by their labels from vimma_elements, or matches: text, a select's option, true or false for a checkbox. Password, payment card, one-time-code and file fields are never filled: the user types those.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -301,8 +301,7 @@
                   "maxLength": 1024
                 }
               },
-              "additionalProperties": false,
-              "required": ["label", "value"]
+              "required": ["value"]
             }
           },
           "submit": {

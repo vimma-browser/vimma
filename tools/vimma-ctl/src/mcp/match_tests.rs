@@ -5,7 +5,7 @@
 //! docs/specs/agent-act-by-match.md: a step names its element by words and a kind (`match`),
 //! and `vimma_batch` keeps only the last step's result whole with `return: "last"`.
 
-use super::args::{activate_args, fill_args};
+use super::args::{activate_args, fill_args, hover_args, press_args};
 use super::batch::{Batch, Stop};
 use super::render::tool_result;
 use super::test_support::*;
@@ -338,5 +338,275 @@ fn return_last_keeps_a_step_vimma_stopped_part_of() {
         let t = texts(&b.response(Stop::Ran));
         assert_eq!(t[0], "[step 1 of 2: vimma_activate]", "{raw}");
         assert_eq!(t[1], "Vimma stopped the form's send.", "{raw}");
+    }
+}
+
+// Delivery 3: vimma_press and vimma_hover take a match in place of a label, as a click does.
+#[test]
+fn press_and_hover_take_a_match_in_place_of_a_label() {
+    let press = press_args(&args(
+        r#"{"tab":"3","match":{"query":"search","kind":"field"},"key":"Enter"}"#,
+    ))
+    .unwrap();
+    let ToolCall::Press { target, key, .. } = &press else {
+        panic!("{press:?}")
+    };
+    assert_eq!(
+        *target,
+        Target::Match(Match {
+            query: "search".into(),
+            kind: "field".into()
+        })
+    );
+    assert_eq!(key, "Enter");
+    assert_eq!(
+        press.command().1,
+        parse(r#"{"key":"Enter","match":{"kind":"field","query":"search"},"tab":"3"}"#).unwrap()
+    );
+    let refused = |json: &str| press_args(&args(json)).unwrap_err();
+    let one = "vimma_press takes a label or a match, not both";
+    assert_eq!(
+        refused(r#"{"tab":"3","label":"sd","match":{"query":"a","kind":"field"},"key":"Enter"}"#),
+        one
+    );
+    assert_eq!(refused(r#"{"tab":"3","key":"Enter"}"#), one);
+
+    let hover = hover_args(&args(
+        r#"{"tab":"3","match":{"query":"account","kind":"hover"}}"#,
+    ))
+    .unwrap();
+    let ToolCall::Hover { target, .. } = &hover else {
+        panic!("{hover:?}")
+    };
+    assert_eq!(
+        *target,
+        Some(Target::Match(Match {
+            query: "account".into(),
+            kind: "hover".into()
+        }))
+    );
+    assert_eq!(
+        hover.command().1,
+        parse(r#"{"match":{"kind":"hover","query":"account"},"tab":"3"}"#).unwrap()
+    );
+    let refused = |json: &str| hover_args(&args(json)).unwrap_err();
+    let one = "vimma_hover takes a label, a match or release: true, one of them";
+    for bad in [
+        r#"{"tab":"3"}"#,
+        r#"{"tab":"3","match":{"query":"a","kind":"hover"},"release":true}"#,
+        r#"{"tab":"3","label":"sd","match":{"query":"a","kind":"hover"}}"#,
+    ] {
+        assert_eq!(refused(bad), one, "{bad}");
+    }
+}
+
+fn matched_press() -> super::types::Call {
+    legacy_call(ToolCall::Press {
+        tab: "12".into(),
+        target: search_button(),
+        key: "Enter".into(),
+        elements: false,
+        filters: ListFilters::default(),
+        read: false,
+    })
+}
+
+fn matched_hover() -> super::types::Call {
+    legacy_call(ToolCall::Hover {
+        tab: "12".into(),
+        target: Some(search_button()),
+        elements: false,
+        filters: ListFilters::default(),
+    })
+}
+
+// Behaviour 9 for a key and a hover: the result names what was matched first, and the step by
+// the label it resolved to.
+#[test]
+fn a_matched_press_or_hover_names_its_element_and_its_label() {
+    let result = parse(&format!(
+        r#"{{"url":"https://shop.example/","title":"Shop","loading":false,"navigated":false,"hovered":true,
+        "matched":{{"labels":["sd"],"elements":{}}}}}"#,
+        Value::String(WRAPPED.into())
+    ))
+    .unwrap();
+    let mut press_result = result.clone();
+    if let Value::Object(m) = &mut press_result {
+        m.remove("hovered");
+    }
+    for (call, result, says) in [
+        (
+            matched_press(),
+            &press_result,
+            "Pressed Enter on sd in tab 12 of Vimma's agent workspace, in the background.",
+        ),
+        (
+            matched_hover(),
+            &result,
+            "Hovered sd in tab 12 of Vimma's agent workspace, in the background.",
+        ),
+    ] {
+        let r = tool_result(&call, Ok(result));
+        assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+        let t = texts(&r);
+        assert_eq!(
+            t[0],
+            "Vimma matched the button \"search\" to one element, sd, on the page before the \
+             step (its line, untrusted web content):"
+        );
+        assert_eq!(t[1], WRAPPED);
+        assert!(t.iter().any(|x| x.contains(says)), "{t:?}");
+    }
+    let ambiguous =
+        parse(r#"{"url":"https://shop.example/","title":"Shop","ambiguous":{"count":2}}"#).unwrap();
+    for (call, name) in [
+        (matched_press(), "vimma_press"),
+        (matched_hover(), "vimma_hover"),
+    ] {
+        let r = tool_result(&call, Ok(&ambiguous));
+        assert_eq!(
+            r.get("result").unwrap().get("isError"),
+            Some(&Value::Bool(true))
+        );
+        assert!(
+            texts(&r)[0].contains(&format!("then call {name} with a label")),
+            "{r}"
+        );
+    }
+}
+
+fn tool_named(list: &Value, name: &str) -> Value {
+    let Value::Array(tools) = list else {
+        panic!("not a list")
+    };
+    tools
+        .iter()
+        .find(|t| t.get("name") == Some(&Value::String(name.into())))
+        .unwrap_or_else(|| panic!("{name}"))
+        .clone()
+}
+
+fn schema_of(tool: &Value) -> &Value {
+    tool.get("inputSchema").expect("a schema")
+}
+
+fn required_of(tool: &Value) -> Vec<String> {
+    match schema_of(tool).get("required") {
+        Some(Value::Array(r)) => r.iter().map(ToString::to_string).collect(),
+        _ => Vec::new(),
+    }
+}
+
+// Delivery 4 (decision 13): the four tools that act advertise match, an object of query and kind
+// only, in place of a label, which is then no longer required.
+#[test]
+fn match_is_advertised_on_the_four_tools_that_act() {
+    let list = super::tools();
+    for name in ["vimma_activate", "vimma_press", "vimma_hover"] {
+        let tool = tool_named(&list, name);
+        let m = schema_of(&tool)
+            .get("properties")
+            .and_then(|p| p.get("match"))
+            .unwrap_or_else(|| panic!("{name} has no match"));
+        assert_match_schema(m, name);
+        assert!(
+            !required_of(&tool).contains(&"\"label\"".to_string()),
+            "{name}: label is not required"
+        );
+        let description = tool.get("description").unwrap().to_string();
+        assert!(description.contains("match"), "{name}: {description}");
+    }
+    let fill = tool_named(&list, "vimma_fill");
+    let item = schema_of(&fill)
+        .get("properties")
+        .and_then(|p| p.get("fields"))
+        .and_then(|f| f.get("items"))
+        .unwrap();
+    assert_match_schema(
+        item.get("properties").and_then(|p| p.get("match")).unwrap(),
+        "fill",
+    );
+    assert_eq!(
+        item.get("required"),
+        Some(&Value::Array(vec![Value::String("value".into())])),
+        "a field needs its value, and a label or a match"
+    );
+}
+
+fn assert_match_schema(m: &Value, who: &str) {
+    assert_eq!(
+        m.get("type"),
+        Some(&Value::String("object".into())),
+        "{who}"
+    );
+    assert_eq!(
+        m.get("additionalProperties"),
+        Some(&Value::Bool(false)),
+        "{who}: no selector, position or index"
+    );
+    let props = m.get("properties").unwrap();
+    let Some(Value::Object(props)) = Some(props) else {
+        panic!("{who}")
+    };
+    assert_eq!(
+        props.keys().cloned().collect::<Vec<_>>(),
+        vec!["kind".to_string(), "query".to_string()],
+        "{who}"
+    );
+    let kinds = props.get("kind").and_then(|k| k.get("enum")).unwrap();
+    assert_eq!(
+        kinds.to_string(),
+        r#"["link","button","field","checkbox","radio","select","click","hover"]"#,
+        "{who}"
+    );
+    assert_eq!(
+        props.get("query").and_then(|q| q.get("maxLength")),
+        Some(&Value::Number(200.0)),
+        "{who}"
+    );
+}
+
+// Decision 17: the core profile names match on its click and its fill in their descriptions,
+// and leaves its schema out, as it leaves out arguments (agent-tools-core behaviour 5), so that a
+// fill's match is still sent by a client that checks the schema. Its batch keeps its short
+// schema without return.
+#[test]
+fn core_lists_match_on_click_and_fill_and_not_return() {
+    let core = super::core_tools();
+    for name in ["vimma_activate", "vimma_fill"] {
+        let tool = tool_named(&core, name);
+        let d = tool.get("description").unwrap().to_string();
+        assert!(d.contains("match"), "{name}: {d}");
+        assert!(
+            schema_of(&tool).get("additionalProperties").is_none(),
+            "{name}: a match is still sent"
+        );
+    }
+    let fill = tool_named(&core, "vimma_fill");
+    let item = schema_of(&fill)
+        .get("properties")
+        .and_then(|p| p.get("fields"))
+        .and_then(|f| f.get("items"))
+        .unwrap();
+    assert!(item.get("additionalProperties").is_none(), "{item}");
+    let batch = tool_named(&core, "vimma_batch");
+    assert!(
+        schema_of(&batch)
+            .get("properties")
+            .and_then(|p| p.get("return"))
+            .is_none(),
+        "{batch}"
+    );
+    assert!(super::CORE_INSTRUCTIONS.contains("by match"));
+}
+
+// Behaviour 15: the instructions say when to match, and when to list the page first.
+#[test]
+fn the_instructions_say_when_to_match() {
+    for words in [
+        "a search field, a next link or a consent button",
+        "list the page first",
+    ] {
+        assert!(super::INSTRUCTIONS.contains(words), "{words}");
     }
 }

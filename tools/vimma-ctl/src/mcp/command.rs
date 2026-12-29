@@ -54,11 +54,16 @@ fn fill_command(
 
 /// `agent-hover`'s arguments (docs/specs/hover.md decision 9): the label and the list asked for,
 /// or `release: true` alone.
-fn hover_command(tab: &str, label: Option<&str>, elements: bool, filters: &ListFilters) -> Value {
+fn hover_command(
+    tab: &str,
+    target: Option<&Target>,
+    elements: bool,
+    filters: &ListFilters,
+) -> Value {
     let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
-    match label {
-        Some(label) => {
-            args.insert("label".into(), text(label));
+    match target {
+        Some(target) => {
+            target.insert_into(&mut args);
             list_into(&mut args, elements, filters);
         }
         None => flag_into(&mut args, "release", true),
@@ -414,12 +419,12 @@ impl ToolCall {
             ),
             ToolCall::Hover {
                 tab,
-                label,
+                target,
                 elements,
                 filters,
             } => (
                 "agent-hover",
-                hover_command(tab, label.as_deref(), *elements, filters),
+                hover_command(tab, target.as_ref(), *elements, filters),
             ),
             ToolCall::ApiFind { .. }
             | ToolCall::ApiCall { .. }
@@ -478,7 +483,7 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
         ),
         ToolCall::Press {
             tab,
-            label,
+            target,
             key,
             elements,
             filters,
@@ -486,7 +491,7 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
         } => (
             "agent-press",
             tab,
-            Target::Label(label.clone()),
+            target.clone(),
             Some(key),
             elements,
             filters,

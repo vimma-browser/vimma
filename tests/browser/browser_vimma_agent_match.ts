@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-act-by-match.md, delivery 2 (behaviours 1 to 12; security.md M129).
-// `agent-activate` and `agent-fill` take `match`, words and a kind, in place of a label: Vimma
-// searches the page as a `vimma_elements` list with that query and kind would, acts only when
-// exactly one element matches, and the matched step is then the labelled one, with every refusal
-// and question a label would get. Behind vimma.feature.agent_match.
+// Spec: docs/specs/agent-act-by-match.md, deliveries 2 and 3 (behaviours 1 to 12; security.md
+// M129). `agent-activate`, `agent-fill`, `agent-press` and `agent-hover` take `match`, words and a
+// kind, in place of a label: Vimma searches the page as a `vimma_elements` list with that query
+// and kind would, acts only when exactly one element matches, and the matched step is then the
+// labelled one, with every refusal and question a label would get.
 
 "use strict";
 
@@ -36,7 +36,6 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_match.html`;
-const FEATURE = "vimma.feature.agent_match";
 
 const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
@@ -57,7 +56,6 @@ async function putBack() {
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
-  Services.prefs.clearUserPref(FEATURE);
   await VimmaControl.settled();
 }
 
@@ -66,9 +64,8 @@ registerCleanupFunction(putBack);
 /** add_task, with putBack after the task however it ends. */
 const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
-/** MCP on, the feature as given, and a tab of the fixture in the agent workspace. */
-async function setUp(feature = true) {
-  Services.prefs.setBoolPref(FEATURE, feature);
+/** MCP on, and a tab of the fixture in the agent workspace. */
+async function setUp() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
   const tab = gBrowser.addTab(PAGE, {
@@ -123,16 +120,6 @@ const lines = (wrapped: string) =>
     .filter((e) => "label" in e);
 
 const button = (query: string) => ({ query, kind: "button" });
-
-addTidyTask(async function match_is_an_unknown_argument_while_the_feature_is_off() {
-  const tab = await setUp(false);
-  const { c, tab: id } = await granted(tab);
-  const r = await c.call("agent-activate", { tab: id, match: button("subscribe") });
-  Assert.ok(!r.ok, "refused");
-  Assert.equal(r.error?.code, "invalid-args");
-  Assert.equal(r.error?.message, 'unknown field "args.match"');
-  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
-});
 
 addTidyTask(async function activate_by_match_clicks_the_one_button() {
   const tab = await setUp();
@@ -352,4 +339,149 @@ addTidyTask(async function a_match_counts_against_the_list_rate() {
   Assert.equal(r.error?.reason, "busy", "as a list past its rate");
   Assert.ok(/vimma_elements calls/.test(r.error?.message ?? ""), r.error?.message);
   Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
+/** The keys the page saw, as `id:key`, and the buttons it saw hovered, in order. */
+const keysSeen = (tab: MozTabbrowserTab) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [], () => [...(content.wrappedJSObject.keys ?? [])]);
+const hoveredSeen = (tab: MozTabbrowserTab) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [], () => [...(content.wrappedJSObject.hovered ?? [])]);
+
+// Delivery 3: vimma_press and vimma_hover take a match as a click does (decision 13).
+addTidyTask(async function press_by_match_sends_its_key_to_the_one_field() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  const start = Date.now();
+  const r = await c.call("agent-press", {
+    tab: id,
+    match: { query: "search the shop", kind: "field" },
+    key: "ArrowDown",
+  });
+  Assert.ok(r.ok, `the match runs: ${r.error?.message}`);
+  const matched = resultOf(r).matched;
+  Assert.equal(
+    lines(matched.elements)[0].caption ?? lines(matched.elements)[0].text,
+    "Search the shop",
+  );
+  Assert.deepEqual(await keysSeen(tab), ["q:ArrowDown"], "the key reached the one field");
+  const row = AgentGate.log.find(
+    (e: GateLogRow) => e.at >= start && e.tool === "vimma_press" && e.outcome === "grant",
+  );
+  Assert.ok(
+    String(row?.detail).includes(`ArrowDown on ${matched.labels[0]}`) &&
+      String(row?.detail).includes('match field "search the shop"'),
+    `the row names the key, the element and the match's words: ${row?.detail}`,
+  );
+});
+
+addTidyTask(async function hover_by_match_hovers_the_one_button() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  const r = await c.call("agent-hover", { tab: id, match: button("subscribe") });
+  Assert.ok(r.ok, `the match runs: ${r.error?.message}`);
+  Assert.equal(lines(resultOf(r).matched.elements)[0].text, "Subscribe");
+  Assert.deepEqual(await hoveredSeen(tab), ["sub"], "the one visible Subscribe was hovered");
+  const released = await c.call("agent-hover", { tab: id, release: true });
+  Assert.ok(released.ok, `a release still takes no match: ${released.error?.message}`);
+});
+
+addTidyTask(async function an_ambiguous_press_or_hover_acts_on_nothing() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  const press = await c.call("agent-press", {
+    tab: id,
+    match: button("add to basket"),
+    key: "Enter",
+  });
+  Assert.ok(press.ok, "a result, which vimma-ctl words as a refusal");
+  Assert.equal(resultOf(press).ambiguous.count, 2, "two matched");
+  const hover = await c.call("agent-hover", { tab: id, match: button("add to basket") });
+  Assert.ok(hover.ok, "a result, which vimma-ctl words as a refusal");
+  Assert.equal(resultOf(hover).ambiguous.count, 2, "two matched");
+  Assert.deepEqual(await keysSeen(tab), [], "no key was sent");
+  Assert.deepEqual(await hoveredSeen(tab), [], "nothing was hovered");
+});
+
+addTidyTask(async function a_press_by_match_on_a_page_that_pays_is_refused() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const card = content.document.createElement("input");
+    card.autocomplete = "cc-number";
+    card.setAttribute("aria-label", "Card number");
+    content.document.getElementById("paynow")?.before(card);
+  });
+  const r = await c.call("agent-press", { tab: id, match: button("pay now"), key: "Enter" });
+  Assert.ok(!r.ok, "refused");
+  Assert.ok(
+    /is a payment step, and Vimma never lets an agent pay/.test(r.error?.message ?? ""),
+    r.error?.message,
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "refused before anything is asked");
+});
+
+// Decision 18: a page still loading may not hold its second match yet. A match right after an
+// open, which returns once the page is shown, waits for the load and then counts both buttons.
+addTidyTask(async function a_match_after_an_open_waits_for_the_page_to_load() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  // An address the agent writes on a site the task has not used asks once (M95).
+  const opening = c.request("agent-open", {
+    url: `${DIR}file_vimma_agent_match_slow.sjs`,
+    tab: id,
+  });
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const opened = await c.response(opening);
+  Assert.ok(opened.ok, `opened: ${opened.error?.message}`);
+  const r = await c.call("agent-activate", { tab: id, match: button("add to basket") });
+  Assert.ok(r.ok, `a result, which vimma-ctl words as a refusal: ${r.error?.message}`);
+  Assert.equal(resultOf(r).ambiguous?.count, 2, "both buttons, the late one too");
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
+/** The slow page, opened in the agent tab under the grant; the match's wait is then under way. */
+async function openSlow(c: Awaited<ReturnType<typeof granted>>["c"], id: string, query = "") {
+  const opening = c.request("agent-open", {
+    url: `${DIR}file_vimma_agent_match_slow.sjs${query}`,
+    tab: id,
+  });
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const opened = await c.response(opening);
+  Assert.ok(opened.ok, `opened: ${opened.error?.message}`);
+}
+
+// M8 and decision 18: the question names the page the call was made on, so a page that moved
+// during the wait is refused, never searched in its place.
+addTidyTask(async function a_page_that_moves_during_the_wait_is_refused() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  await openSlow(c, id, "?moves");
+  const r = await c.call("agent-activate", { tab: id, match: button("add to basket") });
+  Assert.ok(!r.ok, "refused");
+  Assert.ok(
+    /the page changed while the match was searched for/.test(r.error?.message ?? ""),
+    r.error?.message,
+  );
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
+// A tab closed during the wait ends it at once, with the wording of a tab that left.
+addTidyTask(async function a_tab_closed_during_the_wait_ends_it_at_once() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  await openSlow(c, id);
+  const started = Date.now();
+  const acting = c.request("agent-activate", { tab: id, match: button("add to basket") });
+  // A call answered after it has reached the server means the match's wait has begun.
+  Assert.ok((await c.call("agent-tabs", {})).ok, "the server took the match first");
+  BrowserTestUtils.removeTab(tab);
+  const r = await c.response(acting);
+  Assert.ok(!r.ok, "refused");
+  Assert.ok(
+    /the tab left the agent workspace while the match was searched for/.test(
+      r.error?.message ?? "",
+    ),
+    r.error?.message,
+  );
+  Assert.less(Date.now() - started, 5000, "without waiting out the 10 s");
 });

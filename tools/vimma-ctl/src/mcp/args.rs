@@ -19,7 +19,7 @@ pub(super) const ELEMENT_KINDS: [&str; 8] = [
 ];
 
 /// The longest `query` of an element list, in code points (builtin-agent B2).
-const MAX_LIST_QUERY: u16 = 200;
+pub(super) const MAX_LIST_QUERY: u16 = 200;
 
 /// Text of one line for Vimma to match (a list's `query`, a wait's `text`), as vimma-core's
 /// `isMatchText`: 1 to 200 characters, not blank, no tab, control or invisible character.
@@ -219,13 +219,15 @@ pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     only(
         arguments,
         &[
-            "tab", "label", "release", "elements", "query", "kinds", "hrefs",
+            "tab", "label", "match", "release", "elements", "query", "kinds", "hrefs",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let release = flag_arg(arguments, "release")?;
-    if arguments.contains_key("label") == release {
-        return Err("vimma_hover takes a label or release: true, not both".into());
+    let named =
+        usize::from(arguments.contains_key("label")) + usize::from(arguments.contains_key("match"));
+    if named + usize::from(release) != 1 {
+        return Err("vimma_hover takes a label, a match or release: true, one of them".into());
     }
     if release {
         if ["elements", "query", "kinds", "hrefs"]
@@ -236,17 +238,17 @@ pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
         }
         return Ok(ToolCall::Hover {
             tab,
-            label: None,
+            target: None,
             elements: false,
             filters: ListFilters::default(),
         });
     }
-    let label = label_arg(arguments.get("label"))?;
+    let target = target_arg(arguments, "vimma_hover")?;
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     Ok(ToolCall::Hover {
         tab,
-        label: Some(label),
+        target: Some(target),
         elements,
         filters,
     })
@@ -579,11 +581,11 @@ pub(super) fn press_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     only(
         arguments,
         &[
-            "tab", "label", "key", "elements", "query", "kinds", "hrefs", "read",
+            "tab", "label", "match", "key", "elements", "query", "kinds", "hrefs", "read",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
-    let label = label_arg(arguments.get("label"))?;
+    let target = target_arg(arguments, "vimma_press")?;
     let key = match arguments.get("key") {
         Some(Value::String(key)) if PRESS_KEYS.contains(&key.as_str()) => key.clone(),
         _ => return Err(format!("key must be one of {}", PRESS_KEYS.join(", "))),
@@ -593,7 +595,7 @@ pub(super) fn press_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Press {
         tab,
-        label,
+        target,
         key,
         elements,
         filters,
@@ -2431,7 +2433,7 @@ mod tests {
             ),
             (
                 r#"{"tab":"12","key":"Enter"}"#,
-                "label must be 1 to 3 of the characters",
+                "vimma_press takes a label or a match, not both",
             ),
             (r#"{"label":"sd","key":"Enter"}"#, "tab must be"),
         ] {
@@ -2835,7 +2837,7 @@ mod tests {
             assert_eq!(call.tool.command().0, "agent-hover");
             assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
         }
-        let one = "vimma_hover takes a label or release: true, not both";
+        let one = "vimma_hover takes a label, a match or release: true, one of them";
         for (arguments, says) in [
             (r#"{"tab":"12"}"#, one),
             (r#"{"tab":"12","release":false}"#, one),

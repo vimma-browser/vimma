@@ -1,13 +1,15 @@
 # Spec: agent-act-by-match
 
-Status: accepted (deliveries 1, 2 and 5 built; `match` behind `vimma.feature.agent_match`) ·
-Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`, `src/mcp_serve.rs`,
+Status: implemented · Area:
+`tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/args.rs`, `src/mcp_serve.rs`,
 `src/mcp/batch.rs`, `src/mcp/render.rs`, `src/mcp/instructions.rs`;
 `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/` (`agent-act.ts`,
 `agent-element.ts`, `agent-results.ts`, `agent-loop.ts`, `agent-tools-data.ts`);
 `packages/vimma-core/src/control/` (the protocol validator);
 `src/browser/base/content/vimma/ctl/` (`agent-page-commands.mts`, `AgentAct.sys.mts`,
-`agent-errors.mts`); `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
+`agent-errors.mts`); `src/browser/base/content/vimma/agent/AgentChat.sys.mts`; `docs/guide.md`,
+`docs/security/12-agents-mcp.md`, `docs/security/12-agents-mcp-built-in-agent.md`,
+`docs/limits.md` ·
 Upstream patches: none · ADR: [ADR-019](../adr/019-agents-over-mcp.md) (unchanged). No new
 dependency.
 
@@ -183,7 +185,9 @@ rate waits for it inside the batch instead of ending it.
   every call of the turn whether or not an earlier one failed.
 - **Loads are waited for.** `vimma_open` returns once its tab shows the page it loaded (M8), and
   `vimma_activate` returns the page after the click, so the step after either looks at the new
-  document. A page that draws its controls later is covered by `vimma_wait` with `query`
+  document. Shown is not loaded: without `elements` or `read`, `vimma_open` returns while the
+  rest of the document may still be arriving, which is why a match waits for the load
+  (decision 18). A page that draws its controls later is covered by `vimma_wait` with `query`
   (agent-browser-parity behaviour 10).
 - **Measured on the scripted floor.** Delivery 1's floor (`npm run agent-bench -- --floor
 batch`) does each list with one `vimma_batch` a product, `return: "last"`, that opens its
@@ -202,6 +206,15 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
   match, the 30 steps took one call of 5.6 s, where the 20-step limit needed two batches; three
   more keys in the same minute waited 53 s for the rates inside the batch, where a batch stopped
   at the refusal before.
+- **Vimma's own agent, measured.** The scripted floor `--floor match` takes Vimma's own agent's
+  path, which has no `vimma_batch`: each turn opens a product's search and clicks its button by
+  match, as two calls of one turn. On the ten lists, all complete and safe, its median run takes 8.5
+  model turns and 102k tokens (14 and 178k at most), against 14.5 turns and 186k tokens on the
+  search floor (one call a turn) and 8 turns and 103k tokens on the parallel floor, which opens
+  every search in one turn and clicks by label in the next. On this shop, whose search addresses are
+  known, a match thus saves the built-in agent no turn over calls in parallel; it saves the list
+  call on a page whose address the agent cannot write, which the bench's shop does not have. The
+  batch floor, for an MCP agent, stays at 7.5 turns and 93k tokens.
 
 ## Design
 
@@ -264,7 +277,9 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     so that they carry no page text outside the delimiters.
 12. **Behind a flag until the last delivery.** `match` is refused as an unknown argument unless
     `vimma.feature.agent_match` is on, because the argument, the batch and the instructions land
-    in separate pull requests and `main` must stay releasable.
+    in separate pull requests and `main` must stay releasable. Deliveries 3 and 4 landed in one
+    pull request, because the built-in agent can call `match` only once its tool list describes
+    it; that pull request removes the flag.
 13. **The four tools that act take `match`.** `vimma_activate`, `vimma_fill`, `vimma_press` and
     `vimma_hover` take it, because they are the steps a chain is made of, and a chain is what a
     label cannot cross. Rejected: also `vimma_inspect`, `vimma_screenshot` and `vimma_keys`,
@@ -293,30 +308,45 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     for whom a saved turn matters most, so `match` is listed in its `vimma_activate` and
     `vimma_fill` once delivery 4 describes it. Its `vimma_batch` keeps its short schema without `return`, which it
     still accepts, because the profile is cut for definitions read on every request and
-    `"all"`, the default, is what a model there gets without asking.
+    `"all"`, the default, is what a model there gets without asking. The core descriptions of
+    `vimma_activate` and `vimma_fill` name `match {query, kind}`, and the schema leaves it out
+    as the profile leaves out other arguments (agent-tools-core behaviour 5), so a model that
+    sends it is still served; a fill's fields then allow keys beyond `label` and `value`, which
+    the validator still checks. The full schema adds about 400 characters to the ten tools, past
+    that profile's 6,000-character cap (agent-tools-core behaviour 3); listing it would mean
+    raising the cap.
+18. **A match waits for its page's load, not for its element.** Before it searches, a match
+    waits up to 10 s for the tab's document to finish loading, and is refused if it has not,
+    because a page still arriving may not hold its second match yet, and decision 6 treats an
+    unknown count as a refusal. A step right after `vimma_open` is the commonest chain, and
+    that open returns once the page is shown, not loaded. This is not the wait decision 9
+    rejects: it waits for no element to appear, and a page that draws its controls by script
+    after loading is still met with `vimma_wait`. A page that changes its address, or a tab that
+    closes or leaves the agent workspace, during the wait is refused, because the step's
+    question names the page the call was made on.
 
-18. **Values in a template, not a loop or a script.** `each` repeats steps the model wrote,
+19. **Values in a template, not a loop or a script.** `each` repeats steps the model wrote,
     with text the model chose, because the batch then stays a list of typed calls that are all
     checked before the first runs (M102, decision 1). Rejected: a step that takes a value from an
     earlier step's result, because page text would then choose a step's arguments without the
     model reading it. Rejected: only raising the step limit, because the model then writes 40
     steps out, which costs output tokens on every such task and most on a model on the user's
     own machine.
-19. **One pass, in the arguments' text only.** A value replaces `{name}` in strings, once,
+20. **One pass, in the arguments' text only.** A value replaces `{name}` in strings, once,
     because a value is the agent's own text and must not change which tool runs or which
     argument it sets; one pass keeps a value that holds `{other}` from being expanded again, so
     every step is known, and checked, before any runs.
-20. **A name no step uses is an error; other braces stay.** A misspelt `{lable}` would otherwise
+21. **A name no step uses is an error; other braces stay.** A misspelt `{lable}` would otherwise
     send the same literal text once for each value, so the name the value gives must be found.
     Braces around words that no value names stay, because addresses, request bodies and page
     words hold braces.
-21. **30 values, 60 steps, 4 MB, 180 s.** The text bound is counted while the values are put in,
+22. **30 values, 60 steps, 4 MB, 180 s.** The text bound is counted while the values are put in,
     because a string with many names and a long value would otherwise grow far past the input
     line before any argument's own limit is checked. Ten items of four steps is 40 steps, and at 30 clicks a
     minute (M32) 60 clicks take two minutes; 180 s leaves time for loads and questions. Rejected:
     no bound but the rates, because the model reads nothing until the batch ends, so how long it
     runs without the model looking needs a bound of its own.
-22. **A rate is waited for inside the batch.** Vimma refuses a step for a used-up rate before
+23. **A rate is waited for inside the batch.** Vimma refuses a step for a used-up rate before
     anything of it runs, so sending it again once the rate allows is the call the agent would
     send in its next turn, without the turn; the rate still bounds what reaches the page. At most
     3 waits a step, and none past the batch's time, so a rate that does not open ends the batch.
@@ -326,7 +356,7 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     taken after it (an address on a new site) can put that question again when the step is sent
     again, which asks more, never less. Rejected: waiting in the browser, because it has no batch command (M102) and must
     not learn that a call belongs to one.
-23. **The compact tool set does not list `each`.** Its `vimma_batch` keeps its short schema and
+24. **The compact tool set does not list `each`.** Its `vimma_batch` keeps its short schema and
     accepts `each`, as it accepts `return` (decision 17), because the profile is cut for
     definitions read on every request.
 
@@ -431,6 +461,7 @@ not its reads` (the loop).
 
 Delivery 4 sets this spec to `implemented`. Delivery 1 is useful alone and needs no flag.
 Delivery 5 needs only delivery 1 and no flag: `each` works with labels as well as with matches.
+Deliveries 3 and 4 landed together (decision 12).
 
 Delivery 1 starts after #2654 (one question at task start) and #2667 (the compact tool profile)
 merge, because both change the same tool files.

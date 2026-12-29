@@ -494,7 +494,7 @@ describe("agent commands: args", () => {
     const hover = (args: Record<string, unknown>) => errorsOf(req("agent-hover", args));
     expect(hover({ tab: "12", label: "sd" })).toEqual([]);
     expect(hover({ tab: "12", release: true })).toEqual([]);
-    const one = "agent-hover takes a label or release: true, not both";
+    const one = "agent-hover takes a label, a match or release: true, one of them";
     expect(hover({ tab: "12" })).toEqual([one]);
     expect(hover({ tab: "12", label: "sd", release: true })).toEqual([one]);
     expect(hover({ tab: "12", release: false })).toEqual(["release must be true when present"]);

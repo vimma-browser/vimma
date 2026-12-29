@@ -9,7 +9,7 @@
    - typed text; a payment form, to which the payment test adds a card field (a card field on the
    - page makes every button a payment step); and, below a tall spacer, a button only scrolling
    - reaches.
-   - Clicks are recorded in `clicked`. -->
+   - Clicks are recorded in `clicked`, keys in `keys` and hovers in `hovered`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -58,9 +58,13 @@
     <button id="more" type="button">Load more results</button>
     <script>
       window.clicked = [];
+      window.keys = [];
+      window.hovered = [];
       for (const b of document.querySelectorAll("button[type=button]")) {
         b.addEventListener("click", () => window.clicked.push(b.id));
+        b.addEventListener("mouseover", () => window.hovered.push(b.id));
       }
+      document.addEventListener("keydown", (e) => window.keys.push(`${e.target.id}:${e.key}`));
     </script>
   </body>
 </html>

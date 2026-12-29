@@ -144,6 +144,16 @@ describe("agent tools: core", () => {
       for (const [arg, s] of Object.entries(t.inputSchema.properties ?? {})) {
         const short = bare(s);
         const whole = bare(long.inputSchema.properties![arg]);
+        if (t.name === "vimma_fill" && arg === "fields") {
+          // docs/specs/agent-act-by-match.md decision 17: a field's match is named by the short
+          // description and left out of the schema, which then lets it through.
+          const items = { ...(whole as any).items };
+          delete items.additionalProperties;
+          items.properties = { ...items.properties };
+          delete items.properties.match;
+          expect(short, `${t.name}.${arg}`).toEqual({ ...whole, items });
+          continue;
+        }
         expect(short, `${t.name}.${arg}`).toEqual(whole);
       }
     }
