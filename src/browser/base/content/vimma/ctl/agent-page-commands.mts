@@ -697,7 +697,7 @@ async function resolveMatches(
       ambiguous: { count: number; complete?: false; elements?: string; field?: number };
     }
 > {
-  // Decision 19, M128: a connection without a grant is asked, in the match's words, before the
+  // Decision 19, M129: a connection without a grant is asked, in the match's words, before the
   // page is searched, so that one the user has not allowed learns nothing of the page, not even
   // a count. A no throws the denial here; a grant leaves the step's own questions as they were.
   if (!granted(conn)) await allow();
@@ -752,7 +752,7 @@ async function resolveMatches(
   }
   // Asked before the search: whether this connection may read the page's elements, which a
   // refusal's candidates are (decision 8). Labels an earlier match bound do not count: no one
-  // asked the user for them, whatever became of that match's step (M128).
+  // asked the user for them, whatever became of that match's step (M129).
   const session = AgentDrive.current(conn, browser);
   const mayList = granted(conn) || (session?.source === "elements" && !session.matched);
   const scroll = await answered(VimmaActors.scrollPosition(browser), null);
