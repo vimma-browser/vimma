@@ -5439,7 +5439,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   later searches on that site to that host, is inside the untrusted delimiters, and is shown in
   `:mcp notes`. Notes are shared by every agent (decision 18), so a connection given a site's
   notes learns that an earlier task searched, signed in or paid there.
-- M129. A widget that takes keys (docs/specs/agent-browser-parity-2.md behaviours 1 and 2) **must**
+- M132. A widget that takes keys (docs/specs/agent-browser-parity-2.md behaviours 1 and 2) **must**
   be added only to an agent's element list, never to the user's own hints, and only as a line of
   the list's existing shape: one of the roles `listbox`, `menu`, `menubar`, `tablist`, `tree`,
   `radiogroup`, `combobox` or `slider`, in the tab order or naming an active descendant, shown on
