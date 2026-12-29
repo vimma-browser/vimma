@@ -3425,6 +3425,16 @@ describe("release.yml: the optimised build behind RELEASE_PGO_ENABLED", () => {
     expect(kept.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(kept.with?.name).toBe("pgo");
     expect(String(kept.with?.path)).not.toContain("release/");
-    expect(text).not.toMatch(/download-artifact@[^\n]*\n(?: {8}.*\n)*? {10}name: pgo\n/);
+    // Every download names one artifact, and none names this one: no pattern, no merge, no
+    // unnamed download that would fetch every artifact of the run into a signing job.
+    for (const [id, job] of Object.entries(doc.jobs)) {
+      for (const s of job.steps ?? []) {
+        if (!s.uses?.startsWith("actions/download-artifact@")) continue;
+        expect(typeof s.with?.name, `${id}: ${s.name}`).toBe("string");
+        expect(s.with?.name, id).not.toBe("pgo");
+        expect(s.with?.pattern, id).toBeUndefined();
+        expect(s.with?.["merge-multiple"], id).toBeUndefined();
+      }
+    }
   });
 });

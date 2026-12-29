@@ -202,7 +202,8 @@ after it was stopped:
 
 #### Optimised release builds (`RELEASE_PGO_ENABLED`)
 
-While the repository variable `RELEASE_PGO_ENABLED` is `true`, `release.yml`'s Linux `build` job
+While the repository variable `RELEASE_PGO_ENABLED` is `true` (in any case: GitHub compares
+without regard to case), `release.yml`'s Linux `build` job
 compiles the release as `release-pgo-trial.yml` does (spec
 [release-pgo-lto](../specs/release-pgo-lto.md)): Mozilla's published profile for the pinned
 Firefox revision, cross-language thin LTO with the Rust version Mozilla builds that Firefox with,
@@ -229,7 +230,9 @@ configure's `config.log` and `config.status` is the version the source's toolcha
 log's reads in their order (step "Check the optimised package"). The profile's Taskcluster task
 and SHA-256 are in the log of step "Mozilla's PGO profile for this Firefox revision" and in the
 release's SBOM (component `linux64-profile`); the run keeps that record and the jar log as its
-`pgo` artifact for 90 days.
+`pgo` artifact for 90 days. The checks prove the options and the order, not how much of
+Mozilla's profile matched Vimma's patched sources: clang compiles a function whose profile no
+longer matches without one, silently.
 
 **Rollback.** The variable is read when a run starts, so turning it off needs no pull request:
 

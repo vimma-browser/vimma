@@ -26,7 +26,8 @@
 # real control is the signature: it names release.yml at refs/heads/main, the one identity users
 # verify, which no other branch's workflow can obtain (tools/package/test/release-workflow.test.ts).
 #
-# Spec release-pgo-lto (delivery 2): while the repository variable RELEASE_PGO_ENABLED is `true`,
+# Spec release-pgo-lto (delivery 2): while the repository variable RELEASE_PGO_ENABLED is `true`
+# (GitHub compares it without regard to case),
 # the Linux build is optimised as release-pgo-trial.yml builds it: Mozilla's published profile
 # for the pinned Firefox revision, cross-language thin LTO with the Rust version Mozilla builds
 # that Firefox with, and a jar log from one offline start of the package. Unset or anything else,
@@ -180,6 +181,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pgo"
           profile=$(node tools/release/pgo-profile.ts --sourcestamp engine/sourcestamp.txt --out "$RUNNER_TEMP/pgo" \
             --record "$RUNNER_TEMP/pgo/profile.json")
+          [ -s "$profile" ] || { echo "::error::no profile at '$profile'"; exit 1; }
           echo "VIMMA_PGO_PROFILE=$profile" >> "$GITHUB_ENV"
 
       # Decision 18: cross-language LTO needs rustc's LLVM to read the bootstrapped clang's
