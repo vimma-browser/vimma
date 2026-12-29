@@ -135,7 +135,12 @@ Taskcluster index) and this repository. Nothing here runs code from a pull reque
   before this job pins the head. The pin is checked when auto-merge is set: a later push to
   `main` rebuilds the release PR, and auto-merge then merges the newest head once its required
   checks pass. A head that release-please pushed without the `firefox-notes` commit fails CI's
-  `changelog-lint` step (its `[Unreleased]` is not the first heading), so it cannot merge.
+  `changelog-lint` step (its `[Unreleased]` is not the first heading), so it cannot merge. The
+  job asks GitHub only for the fields it checks of a commit, a comparison, a release and the
+  check runs, so the reply for a large squash merge cannot overflow its read and fail the run
+  that should set the auto-merge.
+  [`asks for only the fields it reads of the replies that grow with a change`](../../tools/release/test/security-release.test.ts),
+  [`reads a reply larger than Node's default 1 MiB buffer`](../../tools/release/test/security-release.test.ts),
   [`fails when [Unreleased] is not the first version heading`](../../tools/release/test/changelog.test.ts),
   [`firefox-notes reads the release branch as data and does nothing without the token`](../../tools/package/test/release-workflow.test.ts),
   [`firefox-notes moves [Unreleased] into the new entry before naming the Firefox version`](../../tools/package/test/release-workflow.test.ts),
