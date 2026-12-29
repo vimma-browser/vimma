@@ -1,7 +1,8 @@
 {
   "name": "m0-mcp-batch",
-  "description": "docs/specs/agent-browser-parity.md behaviour 12, P10: the real vimma-ctl mcp runs vimma_batch on a real build, each step sent to Vimma as a call of its own. Under a grant, a batch opens form.html, lists it, fills its email and name fields and clicks its submit button, which asks the send-form question as a call alone would; n stops the batch there, with the earlier results kept and the step not run listed. A batch that lists form.html, then loads long.html and clicks a label of the list stops at the click, refused as a label of an earlier page. The same first batch answered y runs every step, its last listing the tab on form-sent.html. The window stays on main with its own page selected.",
+  "description": "docs/specs/agent-browser-parity.md behaviour 12, P10: the real vimma-ctl mcp runs vimma_batch on a real build, each step sent to Vimma as a call of its own. Under a grant, a batch opens form.html, lists it, fills its email and name fields and clicks its submit button, which asks the send-form question as a call alone would; n stops the batch there, with the earlier results kept and the step not run listed. A batch that lists form.html, then loads long.html and clicks a label of the list stops at the click, refused as a label of an earlier page. The same first batch answered y runs every step, its last listing the tab on form-sent.html. The window stays on main with its own page selected. With config.toml's `[mcp] ask = \"sends\"`, whose questions it shows.",
   "timeoutSeconds": 120,
+  "config": "tests/e2e/fixtures/ask-sends-config",
   "steps": [
     {
       "wait-for-state": {

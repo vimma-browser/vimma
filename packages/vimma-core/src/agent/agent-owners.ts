@@ -318,6 +318,63 @@ export class SessionTabs<T extends object> {
 }
 
 /**
+ * Each session's main tab, and each task's of a conversation (docs/specs/agent-main-tab.md
+ * behaviour 1): the tab a `vimma_open` without `tab` loads into. Held weakly, so that a closed
+ * tab is never kept alive by it; the browser checks that the tab is still the session's own and
+ * in the agent workspace before each load.
+ */
+export class MainTabs<T extends object> {
+  declare main: Map<string, WeakRef<T>>;
+
+  constructor() {
+    this.main = new Map();
+  }
+
+  /** `tab` is the main tab of session or task `key`. */
+  set(key: string, tab: T): void {
+    this.main.set(key, new WeakRef(tab));
+  }
+
+  /** The main tab of `key`, or null. */
+  get(key: string): T | null {
+    return this.main.get(key)?.deref() ?? null;
+  }
+
+  /** `key` has no main tab any longer. */
+  clear(key: string): void {
+    this.main.delete(key);
+  }
+
+  /** Session `session` ended: its main tab, and each of its tasks', are forgotten. */
+  forget(session: string): void {
+    for (const key of [...this.main.keys()]) {
+      if (sessionOfTabsKey(key) === session) this.main.delete(key);
+    }
+  }
+}
+
+/** Where an open loads (agent-main-tab behaviours 1 to 3). */
+export type OpenPlace = "tab" | "main" | "idle" | "new";
+
+/**
+ * Where `vimma_open` loads: the tab it names; else, without `new_tab`, the session's main tab;
+ * else the agent workspace's idle tab, which adds no tab; else a new tab.
+ */
+export function openPlace(a: {
+  tab: boolean;
+  newTab: boolean;
+  main: boolean;
+  idle: boolean;
+}): OpenPlace {
+  if (a.tab) return "tab";
+  if (a.main && !a.newTab) return "main";
+  return a.idle ? "idle" : "new";
+}
+
+/** The result's words for an open that loaded into the session's main tab (behaviour 5). */
+export const MAIN_TAB_LOADED = "loaded into your main tab";
+
+/**
  * The pages an idle tab may have shown (behaviour 15): Firefox's blank and new tab pages and
  * Vimma's start page, which is what a workspace's new tab shows.
  */

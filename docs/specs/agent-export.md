@@ -103,7 +103,9 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    allowed types. Only Vimma's own agent has the tool: it is not offered to MCP clients
    (decision 13).
 7. A save **must** ask every time, under any grant, the conversation's grant included, with
-   only `y` and `n`; its yes never makes or lengthens a grant. The question shows the name
+   only `y` and `n`; its yes never makes or lengthens a grant. (Since changed, at
+   [agent-one-question](agent-one-question.md) delivery 5: a grant, the conversation's included,
+   covers a save, which asks as written here only without one; security.md M122.) The question shows the name
    Vimma will use, the type, the size, the number of rows or lines and the folder, and
    `:mcp request` shows the file's text whole while the question waits:
 
@@ -178,7 +180,9 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     (agent-apis behaviour 38).
 14. The read is asked, granted and counted as any read (agent-apis behaviours 15, 16 and 20).
     When its reply has arrived, the save asks, every time and with only `y` and `n`, showing
-    the service, the name, the type, the size, the rows and the folder:
+    the service, the name, the type, the size, the rows and the folder (since changed, at
+    [agent-one-question](agent-one-question.md) delivery 5: only without a grant; under one it
+    is written without a question):
 
     ```text
     ▲ claude-code wants to save an API reply: petstore → "pets.csv" text/csv (.csv) 86 kB, 1,240 rows, to ~/Downloads/vimma-agent   y save it · n stop

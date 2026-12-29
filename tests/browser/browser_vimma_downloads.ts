@@ -220,6 +220,12 @@ add_task(async function setup() {
     ],
   });
   await clean();
+  // The window's segment keeps a failed or blocked end from an earlier test file, such as an
+  // agent's refused download, until the picker opens, and a later done never replaces it
+  // (download-ops.mts): opening the picker clears it, so this file starts with no end.
+  await openPicker();
+  await closePicker();
+  Assert.equal(segment(), null, "no end is left from an earlier file");
   Integration.downloads.register(recorder);
   registerCleanupFunction(async () => {
     Integration.downloads.unregister(recorder);

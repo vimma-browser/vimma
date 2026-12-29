@@ -158,9 +158,12 @@ async function grant(c: Client) {
   Assert.ok(r.ok, `the plan is allowed with a grant: ${JSON.stringify(r.error)}`);
 }
 
-/** An open without a tab under the grant, which must run; its result. */
+/**
+ * An open of a new tab under the grant, which must run; its result. Without `new_tab` an open
+ * loads into the session's main tab (agent-main-tab behaviour 1); the idle tab is still taken.
+ */
 async function openNew(c: Client, url: string) {
-  const r = await c.call("agent-open", { url });
+  const r = await c.call("agent-open", { url, new_tab: true });
   Assert.ok(r.ok, `the open of ${url} runs: ${JSON.stringify(r.error)}`);
   return r.result as { tab: string; idle?: true; count?: number };
 }
@@ -294,7 +297,7 @@ addTidyTask(async function test_an_open_past_max_tabs_is_refused_and_names_the_o
   const b = await openNew(c, `${PAGE}?b`);
   Assert.equal(b.count, 2, "two tabs, the most");
   const asked = AgentGate.log.length;
-  const r = await c.call("agent-open", { url: `${PAGE}?c` });
+  const r = await c.call("agent-open", { url: `${PAGE}?c`, new_tab: true });
   Assert.ok(!r.ok, "the third open is refused");
   Assert.equal(r.error?.code, "failed", "as a refusal with its next step");
   Assert.equal(r.error?.message, tabCapRefusal([a.tab, b.tab]), "naming the open tabs");
@@ -312,7 +315,7 @@ addTidyTask(async function test_an_open_past_max_tabs_is_refused_and_names_the_o
 
   // Without a grant too, the cap refuses before the question.
   AgentGate.revoke();
-  const after = await c.call("agent-open", { url: `${PAGE}?f` });
+  const after = await c.call("agent-open", { url: `${PAGE}?f`, new_tab: true });
   Assert.equal(after.error?.message, tabCapRefusal([a.tab, e.tab]), "refused");
   Assert.equal(AgentGate.waiting.length, 0, "and nothing was asked");
 });
@@ -529,7 +532,7 @@ addTidyTask(async function test_a_tasks_tabs_close_when_it_ends_but_the_one_used
     conv.id,
     script([
       { call: "vimma_open", args: { url: `${PAGE}?first` } },
-      { call: "vimma_open", args: { url: `${PAGE}?second` } },
+      { call: "vimma_open", args: { url: `${PAGE}?second`, new_tab: true } },
       { reply: "done" },
     ]),
   );
@@ -543,9 +546,13 @@ addTidyTask(async function test_a_tasks_tabs_close_when_it_ends_but_the_one_used
   Assert.ok(said().includes("closed 1 tab of this task"), `the transcript says so: ${said()}`);
 
   // The next task goes on in the kept tab: it is that task's, closed at its end unless last.
+  // Since agent-main-tab behaviour 4 its first open loads into it, so a second tab is asked for.
   await AgentChat.send(
     conv.id,
-    script([{ call: "vimma_open", args: { url: `${PAGE}?third` } }, { reply: "done" }]),
+    script([
+      { call: "vimma_open", args: { url: `${PAGE}?third`, new_tab: true } },
+      { reply: "done" },
+    ]),
   );
   await AgentChat.done(conv.id);
   await waitUntil(() => gone(kept), "the earlier kept tab closes with the next task");

@@ -59,6 +59,7 @@ export const ADDON_PICKER_ID = "vimma-addon-picker";
 export const COMMAND_PICKER_ID = "vimma-command-picker";
 export const MCP_LOG_ID = "vimma-mcp-log";
 export const MCP_SITES_ID = "vimma-mcp-sites";
+export const MCP_NOTES_ID = "vimma-mcp-notes";
 export const MESSAGES_ID = "vimma-messages";
 export const PERMISSION_PICKER_ID = "vimma-permission-picker";
 export const POPUP_PICKER_ID = "vimma-popup-picker";
@@ -304,6 +305,21 @@ export const MCP_SITES: PickerLook = {
   hint: "d end · j/k move · / search · Esc close",
   cells: (item: AllowanceItem) => [item.what, item.detail],
   empty: "No agent is connected.",
+  heading: (item: AllowanceItem) => item.heading,
+};
+
+/**
+ * `:mcp notes` (docs/specs/agent-site-notes.md behaviour 11): each site with notes under its
+ * name, its number of lines and last use, a row a line as the agent gets it; `d` removes the
+ * site's notes.
+ */
+export const MCP_NOTES: PickerLook = {
+  id: MCP_NOTES_ID,
+  title: "Agent site notes",
+  listLabel: "The notes Vimma keeps for agents, a site at a time, the one used last first",
+  hint: "d remove the site's notes · j/k move · / search · Esc close",
+  cells: (item: AllowanceItem) => [item.what, item.detail],
+  empty: "No site notes.",
   heading: (item: AllowanceItem) => item.heading,
 };
 

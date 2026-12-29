@@ -34,6 +34,7 @@
   "browser_vimma_agent_cli_codex.js": 6,
   "browser_vimma_agent_cli_gemini.js": 1,
   "browser_vimma_agent_cli_run.js": 5,
+  "browser_vimma_agent_cli_vibe.js": 6,
   "browser_vimma_agent_click_race.js": 5,
   "browser_vimma_agent_containers.js": 11,
   "browser_vimma_agent_conversations.js": 34,
@@ -60,6 +61,7 @@
   "browser_vimma_agent_parity_wait.js": 9,
   "browser_vimma_agent_picker_race.js": 2,
   "browser_vimma_agent_save.js": 4,
+  "browser_vimma_agent_site_notes.js": 7,
   "browser_vimma_agent_store.js": 21,
   "browser_vimma_agent_store_keyring.js": 1,
   "browser_vimma_agent_tab_sleep.js": 1,
@@ -96,6 +98,7 @@
   "browser_vimma_api_record_storage.js": 2,
   "browser_vimma_api_record_uncovered.js": 4,
   "browser_vimma_api_record_waiting.js": 2,
+  "browser_vimma_api_write_start.js": 4,
   "browser_vimma_app_launcher.js": 0,
   "browser_vimma_app_version.js": 1,
   "browser_vimma_bookmark_keywords_kept.js": 2,
@@ -185,6 +188,7 @@
   "browser_vimma_mcp_activate_changes.js": 10,
   "browser_vimma_mcp_agent.js": 43,
   "browser_vimma_mcp_agent_grants.js": 26,
+  "browser_vimma_mcp_ask_start.js": 8,
   "browser_vimma_mcp_agent_pages.js": 19,
   "browser_vimma_mcp_checkpoint.js": 12,
   "browser_vimma_mcp_console.js": 9,
@@ -335,5 +339,6 @@
   "browser_vimma_workspace_routes_windows.js": 7,
   "browser_vimma_workspace_routing.js": 8,
   "browser_vimma_workspace_store.js": 1,
-  "browser_vimma_workspace_switching.js": 5
+  "browser_vimma_workspace_switching.js": 5,
+  "browser_vimma_agent_tools_core.js": 2
 }

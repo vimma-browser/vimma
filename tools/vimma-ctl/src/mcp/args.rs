@@ -6,20 +6,51 @@
 
 use super::types::{
     ApiItem, ConsoleFilters, FillField, FillSubmit, FillValue, Format, JsonBody, JsonObject,
-    ListFilters, ReadPart, RecordAction, ToolCall,
+    ListFilters, Match, ReadPart, RecordAction, Target, ToolCall, WaitMore,
 };
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 
 /// vimma-core's `ELEMENT_KINDS`: what an element list says an element is (mcp-forms F5); `hover`
-/// only when a list's kinds ask for it (docs/specs/hover.md decision 10).
-pub(super) const ELEMENT_KINDS: [&str; 8] = [
-    "link", "button", "field", "checkbox", "radio", "select", "click", "hover",
+/// only when a list's kinds ask for it (docs/specs/hover.md decision 10); entries and widgets
+/// with their role (docs/specs/agent-browser-parity-2.md behaviour 4); `region` only when a
+/// list's kinds ask for it (behaviour 12).
+pub(super) const ELEMENT_KINDS: [&str; 14] = [
+    "link", "button", "field", "checkbox", "radio", "select", "click", "hover", "option", "tab",
+    "menuitem", "slider", "widget", "region",
 ];
 
+/// vimma-core's `MATCH_KINDS`: the kinds a match may name, every element kind but `region`, since
+/// nothing acts on a region (docs/specs/agent-act-by-match.md decision 26).
+pub(super) const MATCH_KINDS: [&str; 13] = [
+    "link", "button", "field", "checkbox", "radio", "select", "click", "hover", "option", "tab",
+    "menuitem", "slider", "widget",
+];
+
+/// vimma-core's `ELEMENT_ROLES`: the roles an entry's or a widget's line may name, by its kind
+/// (agent-browser-parity-2 decision 17); every other kind names none.
+pub(super) fn element_roles(kind: &str) -> Option<&'static [&'static str]> {
+    match kind {
+        "option" => Some(&["option", "treeitem"]),
+        "tab" => Some(&["tab"]),
+        "menuitem" => Some(&["menuitem"]),
+        "slider" => Some(&["slider"]),
+        "widget" => Some(&[
+            "listbox",
+            "menu",
+            "menubar",
+            "tablist",
+            "tree",
+            "radiogroup",
+            "combobox",
+        ]),
+        _ => None,
+    }
+}
+
 /// The longest `query` of an element list, in code points (builtin-agent B2).
-const MAX_LIST_QUERY: u16 = 200;
+pub(super) const MAX_LIST_QUERY: u16 = 200;
 
 /// Text of one line for Vimma to match (a list's `query`, a wait's `text`), as vimma-core's
 /// `isMatchText`: 1 to 200 characters, not blank, no tab, control or invisible character.
@@ -27,6 +58,49 @@ fn match_text(q: &str) -> bool {
     !q.trim().is_empty()
         && q.chars().count() <= usize::from(MAX_LIST_QUERY)
         && !q.chars().any(|c| c == '\t' || keys_control(c))
+}
+
+/// The element a step names (docs/specs/agent-act-by-match.md behaviours 1 and 2): a label, or a
+/// match of `query`, one line of words, and `kind`, one of [`MATCH_KINDS`]; exactly one of the
+/// two. `who` names the call or the field in the refusal.
+fn target_arg(holder: &BTreeMap<String, Value>, who: &str) -> Result<Target, String> {
+    match (holder.get("label"), holder.get("match")) {
+        (Some(label), None) => label_arg(Some(label)).map(Target::Label),
+        (None, Some(m)) => match_arg(m).map(Target::Match),
+        _ => Err(format!("{who} takes a label or a match, not both")),
+    }
+}
+
+fn match_arg(m: &Value) -> Result<Match, String> {
+    let shape = || {
+        format!(
+            "match must be an object with query, 1 to {MAX_LIST_QUERY} characters of one line, \
+             and kind, one of {}",
+            MATCH_KINDS.join(", ")
+        )
+    };
+    let Value::Object(m) = m else {
+        return Err(shape());
+    };
+    only(m, &["query", "kind"])?;
+    if m.get("kind") == Some(&Value::String("region".into())) {
+        return Err(format!(
+            "match kind region names a figure, a table or an image, which nothing acts on: give \
+             a kind of what can be acted on, one of {}",
+            MATCH_KINDS.join(", ")
+        ));
+    }
+    match (m.get("query"), m.get("kind")) {
+        (Some(Value::String(query)), Some(Value::String(kind)))
+            if match_text(query) && MATCH_KINDS.contains(&kind.as_str()) =>
+        {
+            Ok(Match {
+                query: query.clone(),
+                kind: kind.clone(),
+            })
+        }
+        _ => Err(shape()),
+    }
 }
 
 /// `query` and `kinds`, checked as vimma-core checks them; the browser checks again.
@@ -151,11 +225,11 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     only(
         arguments,
         &[
-            "tab", "label", "elements", "query", "kinds", "hrefs", "read", "count",
+            "tab", "label", "match", "elements", "query", "kinds", "hrefs", "read", "count",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
-    let label = label_arg(arguments.get("label"))?;
+    let target = target_arg(arguments, "vimma_activate")?;
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;
@@ -169,7 +243,7 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     };
     Ok(ToolCall::Activate {
         tab,
-        label,
+        target,
         elements,
         filters,
         read,
@@ -183,13 +257,15 @@ pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     only(
         arguments,
         &[
-            "tab", "label", "release", "elements", "query", "kinds", "hrefs",
+            "tab", "label", "match", "release", "elements", "query", "kinds", "hrefs",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let release = flag_arg(arguments, "release")?;
-    if arguments.contains_key("label") == release {
-        return Err("vimma_hover takes a label or release: true, not both".into());
+    let named =
+        usize::from(arguments.contains_key("label")) + usize::from(arguments.contains_key("match"));
+    if named + usize::from(release) != 1 {
+        return Err("vimma_hover takes a label, a match or release: true, one of them".into());
     }
     if release {
         if ["elements", "query", "kinds", "hrefs"]
@@ -200,17 +276,17 @@ pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
         }
         return Ok(ToolCall::Hover {
             tab,
-            label: None,
+            target: None,
             elements: false,
             filters: ListFilters::default(),
         });
     }
-    let label = label_arg(arguments.get("label"))?;
+    let target = target_arg(arguments, "vimma_hover")?;
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     Ok(ToolCall::Hover {
         tab,
-        label: Some(label),
+        target: Some(target),
         elements,
         filters,
     })
@@ -301,13 +377,16 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
         let Value::Object(f) = item else {
             return Err(bad_list());
         };
-        only(f, &["label", "value"])?;
-        let label = label_arg(f.get("label"))?;
-        if fields.iter().any(|g| g.label == label) {
-            return Err(format!("fields must name each label once ({label} twice)"));
+        only(f, &["label", "match", "value"])?;
+        let target = target_arg(f, "each field")?;
+        if fields.iter().any(|g| g.target == target) {
+            return Err(match &target {
+                Target::Label(label) => format!("fields must name each label once ({label} twice)"),
+                Target::Match(_) => "fields must name each match once".to_string(),
+            });
         }
         let value = fill_value(f.get("value"))?;
-        fields.push(FillField { label, value });
+        fields.push(FillField { target, value });
     }
     let submit = match arguments.get("submit") {
         None => None,
@@ -323,6 +402,18 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
             );
         }
     };
+    // docs/specs/agent-act-by-match.md decision 15: a match replaces the labels of the list
+    // before it, so nothing else of the fill is named by a label.
+    if fields.iter().any(|f| matches!(f.target, Target::Match(_)))
+        && (fields.iter().any(|f| matches!(f.target, Target::Label(_)))
+            || matches!(submit, Some(FillSubmit::Button(_))))
+    {
+        return Err(
+            "a fill with a match names every field by a match, and submits with \
+                    submit: true or not at all"
+                .into(),
+        );
+    }
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;
@@ -338,7 +429,8 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 
 /// mcp-forms F18, F20: a tab, whether to draw the labels of its last element list, and whether
 /// to take it at full size (issue #584); or a label of that list, whose element alone it shows
-/// (agent-browser-parity behaviour 9), never a selector or an area (P3).
+/// (agent-browser-parity behaviour 9), with labels those of the elements inside it
+/// (agent-browser-parity-2 behaviour 20), never a selector or an area (P3).
 pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(arguments, &["tab", "labels", "full", "label", "save_as"])?;
     let tab = tab_arg(arguments.get("tab"))?;
@@ -348,9 +440,6 @@ pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<Too
         None => None,
         some => Some(label_arg(some)?),
     };
-    if label.is_some() && labels {
-        return Err("vimma_screenshot takes label or labels: true, not both".into());
-    }
     let save_as = match arguments.get("save_as") {
         None => None,
         Some(value) => Some(png_name_arg(value)?),
@@ -454,31 +543,56 @@ pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCa
 /// vimma-core's `AGENT_WAIT_FOR.maxS`: the longest a wait lasts, in seconds.
 pub(super) const MAX_WAIT_S: u8 = 30;
 
-/// agent-browser-parity behaviour 10: a tab, a text, a list's query or both, and a timeout of 1
-/// to 30 s; never a selector or a script (P3, P8).
-pub(super) fn wait_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "text", "query", "timeout"])?;
+/// One line of text a wait matches (`text`, `query`, `text_gone`, `query_gone`), when given.
+fn wait_text_arg(
+    arguments: &BTreeMap<String, Value>,
+    name: &str,
+) -> Result<Option<String>, String> {
+    match arguments.get(name) {
+        None => Ok(None),
+        Some(Value::String(t)) if match_text(t) => Ok(Some(t.clone())),
+        Some(_) => Err(format!(
+            "{name} must be 1 to {MAX_LIST_QUERY} characters of one line"
+        )),
+    }
+}
+
+/// agent-browser-parity behaviour 10 and agent-browser-parity-2 behaviours 8 to 11: a tab, texts
+/// and list queries to appear or go, a label of the agent's list to watch, a timeout of 1 to
+/// 30 s, and the list and the read a step returns (decision 19); never a selector or a script
+/// (P3, P8). The wait's `query` is a condition, so its list takes `hrefs` alone.
+pub(crate) fn wait_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(
+        arguments,
+        &[
+            "tab",
+            "text",
+            "query",
+            "text_gone",
+            "query_gone",
+            "changes",
+            "timeout",
+            "elements",
+            "hrefs",
+            "read",
+        ],
+    )?;
     let tab = tab_arg(arguments.get("tab"))?;
-    let text = match arguments.get("text") {
+    let text = wait_text_arg(arguments, "text")?;
+    let query = wait_text_arg(arguments, "query")?;
+    let text_gone = wait_text_arg(arguments, "text_gone")?;
+    let query_gone = wait_text_arg(arguments, "query_gone")?;
+    let changes = match arguments.get("changes") {
         None => None,
-        Some(Value::String(t)) if match_text(t) => Some(t.clone()),
-        Some(_) => {
-            return Err(format!(
-                "text must be 1 to {MAX_LIST_QUERY} characters of one line"
-            ));
-        }
+        label => Some(label_arg(label)?),
     };
-    let query = match arguments.get("query") {
-        None => None,
-        Some(Value::String(q)) if match_text(q) => Some(q.clone()),
-        Some(_) => {
-            return Err(format!(
-                "query must be 1 to {MAX_LIST_QUERY} characters of one line"
-            ));
-        }
-    };
-    if text.is_none() && query.is_none() {
-        return Err("vimma_wait takes text, query or both".into());
+    if text.is_none()
+        && query.is_none()
+        && text_gone.is_none()
+        && query_gone.is_none()
+        && changes.is_none()
+    {
+        return Err("vimma_wait takes text, query, text_gone, query_gone or changes".into());
     }
     let timeout = match arguments.get("timeout") {
         None => None,
@@ -491,11 +605,25 @@ pub(super) fn wait_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
                 ))?,
         ),
     };
+    let elements = flag_arg(arguments, "elements")?;
+    if arguments.contains_key("hrefs") && !elements {
+        return Err("hrefs comes only with elements: true".into());
+    }
+    let hrefs = flag_arg(arguments, "hrefs")?;
+    let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Wait {
         tab,
         text,
         query,
         timeout,
+        more: WaitMore {
+            text_gone,
+            query_gone,
+            changes,
+            elements,
+            hrefs,
+            read,
+        },
     })
 }
 
@@ -528,11 +656,11 @@ pub(super) fn press_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     only(
         arguments,
         &[
-            "tab", "label", "key", "elements", "query", "kinds", "hrefs", "read",
+            "tab", "label", "match", "key", "elements", "query", "kinds", "hrefs", "read",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
-    let label = label_arg(arguments.get("label"))?;
+    let target = target_arg(arguments, "vimma_press")?;
     let key = match arguments.get("key") {
         Some(Value::String(key)) if PRESS_KEYS.contains(&key.as_str()) => key.clone(),
         _ => return Err(format!("key must be one of {}", PRESS_KEYS.join(", "))),
@@ -542,7 +670,7 @@ pub(super) fn press_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
     let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Press {
         tab,
-        label,
+        target,
         key,
         elements,
         filters,
@@ -1313,7 +1441,9 @@ pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["url", "tab", "elements", "query", "kinds", "hrefs", "read"],
+        &[
+            "url", "tab", "new_tab", "elements", "query", "kinds", "hrefs", "read",
+        ],
     )?;
     let Some(Value::String(url)) = arguments.get("url") else {
         return Err("url must be a string".into());
@@ -1334,12 +1464,21 @@ pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
         None => None,
         Some(tab) => Some(tab_arg(Some(tab))?),
     };
+    // agent-main-tab behaviour 2: a second tab beside the main one, never with a tab named.
+    let new_tab = flag_arg(arguments, "new_tab")?;
+    if new_tab && tab.is_some() {
+        return Err(
+            "tab and new_tab do not come together: tab loads into that tab, new_tab opens one"
+                .into(),
+        );
+    }
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Open {
         url: url.clone(),
         tab,
+        new_tab,
         elements,
         filters,
         read,
@@ -1461,7 +1600,7 @@ mod tests {
             call,
             ToolCall::Activate {
                 tab: "3".into(),
-                label: "sd".into(),
+                target: Target::Label("sd".into()),
                 elements: false,
                 filters: ListFilters::default(),
                 read: false,
@@ -2009,7 +2148,8 @@ mod tests {
     }
 
     // agent-browser-parity behaviour 9: vimma_screenshot takes a label of the last element list,
-    // alone or with full; a selector, an area or a label with labels never reaches Vimma.
+    // alone or with full, and (agent-browser-parity-2 behaviour 20) with labels, which draws the
+    // labels of the elements inside it; a selector or an area never reaches Vimma.
     #[test]
     fn screenshot_takes_a_label_of_the_list() {
         let mut p = Protocol::new();
@@ -2022,6 +2162,10 @@ mod tests {
             (
                 r#"{"tab":"12","label":"sd","full":true,"labels":false}"#,
                 r#"{"full":true,"label":"sd","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","label":"sd","labels":true}"#,
+                r#"{"label":"sd","labels":true,"tab":"12"}"#,
             ),
         ] {
             let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_screenshot", arguments))
@@ -2038,8 +2182,8 @@ mod tests {
             ),
             (r#"{"tab":"12","label":"sdfg"}"#, "label must be 1 to 3"),
             (
-                r#"{"tab":"12","label":"sd","labels":true}"#,
-                "vimma_screenshot takes label or labels: true, not both",
+                r#"{"tab":"12","label":"sd","labels":true,"at":[0,0,9,9]}"#,
+                "unknown argument \"at\"",
             ),
             (
                 r#"{"tab":"12","rect":[0,0,9,9]}"#,
@@ -2145,7 +2289,7 @@ mod tests {
         for (arguments, says) in [
             (
                 r#"{"tab":"12"}"#.to_string(),
-                "vimma_wait takes text, query or both",
+                "vimma_wait takes text, query, text_gone, query_gone or changes",
             ),
             (r#"{"text":"Done"}"#.to_string(), "tab must be"),
             (
@@ -2186,6 +2330,74 @@ mod tests {
             ),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_wait", &arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity-2 behaviours 8 to 11 and decision 19: vimma_wait also takes a text or
+    // a query to go, a label whose line to watch, and the list and the read a step returns; the
+    // list's own filters never, since the wait's query is a condition.
+    #[test]
+    fn wait_takes_gone_conditions_changes_and_a_read() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (arguments, sent) in [
+            (
+                r#"{"tab":"12","text_gone":"Saving"}"#,
+                r#"{"tab":"12","text_gone":"Saving"}"#,
+            ),
+            (
+                r#"{"tab":"12","query_gone":"spinner","changes":"hf"}"#,
+                r#"{"changes":"hf","query_gone":"spinner","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","text":"Done","elements":true,"read":true}"#,
+                r#"{"elements":true,"hrefs":false,"read":true,"tab":"12","text":"Done"}"#,
+            ),
+            (
+                r#"{"tab":"12","changes":"a","elements":true,"hrefs":true}"#,
+                r#"{"changes":"a","elements":true,"hrefs":true,"tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","text":"Done","elements":false,"read":false}"#,
+                r#"{"tab":"12","text":"Done"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_wait", arguments)) else {
+                panic!("{arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        for (arguments, says) in [
+            (
+                r#"{"tab":"12","elements":true}"#,
+                "vimma_wait takes text, query, text_gone, query_gone or changes",
+            ),
+            (
+                r#"{"tab":"12","text_gone":"a\nb"}"#,
+                "text_gone must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","query_gone":""}"#,
+                "query_gone must be 1 to 200 characters of one line",
+            ),
+            (
+                r##"{"tab":"12","changes":"#done"}"##,
+                "label must be 1 to 3",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","hrefs":false}"#,
+                "hrefs comes only with elements: true",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","elements":true,"kinds":["button"]}"#,
+                "unknown argument \"kinds\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_wait", arguments)) else {
                 panic!("{arguments}: reached Vimma");
             };
             let t = tool_error_text(&r);
@@ -2380,7 +2592,7 @@ mod tests {
             ),
             (
                 r#"{"tab":"12","key":"Enter"}"#,
-                "label must be 1 to 3 of the characters",
+                "vimma_press takes a label or a match, not both",
             ),
             (r#"{"label":"sd","key":"Enter"}"#, "tab must be"),
         ] {
@@ -2496,6 +2708,12 @@ mod tests {
                 r#"{"tab":"12","full":false}"#,
                 r#"{"hrefs":false,"tab":"12"}"#,
             ),
+            // agent-browser-parity-2 behaviour 4: the kinds of entries and widgets.
+            (
+                "vimma_elements",
+                r#"{"tab":"12","kinds":["option","tab","menuitem","slider","widget"]}"#,
+                r#"{"hrefs":false,"kinds":["option","tab","menuitem","slider","widget"],"tab":"12"}"#,
+            ),
             (
                 "vimma_open",
                 r#"{"url":"https://a/","elements":true,"query":"oat"}"#,
@@ -2519,7 +2737,7 @@ mod tests {
         }
         let query = "query must be 1 to 200 characters of one line";
         let kinds = "kinds must be distinct kinds of link, button, field, checkbox, radio, select, \
-                     click, hover";
+                     click, hover, option, tab, menuitem, slider, widget";
         let with = "query and kinds come only with elements: true";
         let long = format!(r#"{{"tab":"12","query":"{}"}}"#, "a".repeat(201));
         for (tool, arguments, says) in [
@@ -2529,6 +2747,11 @@ mod tests {
             ("vimma_elements", long.as_str(), query),
             ("vimma_elements", r#"{"tab":"12","kinds":[]}"#, kinds),
             ("vimma_elements", r#"{"tab":"12","kinds":["menu"]}"#, kinds),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","kinds":["listbox"]}"#,
+                kinds,
+            ),
             ("vimma_elements", r#"{"tab":"12","kinds":"button"}"#, kinds),
             (
                 "vimma_elements",
@@ -2784,7 +3007,7 @@ mod tests {
             assert_eq!(call.tool.command().0, "agent-hover");
             assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
         }
-        let one = "vimma_hover takes a label or release: true, not both";
+        let one = "vimma_hover takes a label, a match or release: true, one of them";
         for (arguments, says) in [
             (r#"{"tab":"12"}"#, one),
             (r#"{"tab":"12","release":false}"#, one),

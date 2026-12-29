@@ -11,6 +11,7 @@
 // holds are the gate's (T5): this module never imports the gate.
 
 import { hostsInText } from "../core/task-sites.mjs";
+import { isLocalName, isPrivateAddress } from "../core/agent-plan.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { McpHost, TASK_SITES_TOPIC } from "../host/mcp-ops.mjs";
@@ -32,6 +33,30 @@ export function siteOfHost(host: string) {
     return Services.eTLD.getBaseDomainFromHost(ascii);
   } catch {
     return ascii;
+  }
+}
+
+/**
+ * Sites whose page answered an agent's load from an address of the user's own machine or
+ * network (security.md M117): a router's own name, a wildcard DNS name or a rebinding has a
+ * public suffix, so only the address tells. For the life of the browser, as a name may resolve
+ * there again.
+ */
+const answeredFromHome: Set<string> = new Set();
+
+/**
+ * Whether `site` (siteOfHost's) is one of the user's own hosts, which reach their machine or
+ * network and trust whoever reaches them (docs/specs/agent-one-question.md behaviour 12,
+ * decision 8): `localhost`, a local name, an address, or a name under no known public suffix,
+ * the test a plan's sites pass (M109). "" is no site, so it is not one.
+ */
+export function isOwnSite(site: string) {
+  if (!site) return false;
+  if (isLocalName(site) || answeredFromHome.has(site)) return true;
+  try {
+    return !Services.eTLD.getKnownPublicSuffixFromHost(site);
+  } catch {
+    return true;
   }
 }
 
@@ -277,6 +302,23 @@ function onResponse(subject: unknown) {
     forget(id);
     return;
   }
+  // M117: a page that answers from the user's own machine or network is one of their hosts,
+  // whatever its name says; unless the task already has its site, the load stops before the
+  // page is read, and the agent's next open of it asks.
+  const from = homeSite(channel);
+  if (from) {
+    answeredFromHome.add(from);
+    if (!watch.taskSite(from)) {
+      let host: string;
+      try {
+        host = String(channel.URI.asciiHost);
+      } catch {
+        host = from;
+      }
+      stop(channel, watch, id, host, "address");
+      return;
+    }
+  }
   let status: number;
   let location: string;
   try {
@@ -294,14 +336,53 @@ function onResponse(subject: unknown) {
   }
   const site = siteOfHost(host);
   if (site && (site === watch.site || watch.taskSite(site))) return;
+  stop(channel, watch, id, host || "an address without a host", "redirect");
+}
+
+/** Cancels the watched load of the tab `id` at `host`, and says why. */
+function stop(
+  channel: nsIHttpChannel,
+  watch: Addressed,
+  id: number,
+  host: string,
+  why: "redirect" | "address",
+) {
   channel.cancel(Cr.NS_BINDING_ABORTED);
-  watch.stopped = host || "an address without a host";
+  watch.stopped = host;
+  stoppedWhy.set(id, why);
   watch.wake?.();
   try {
     watch.onStop(watch.stopped);
   } catch (e) {
     console.error("vimma agent sites:", e);
   }
+}
+
+/** Why the last watched load of each tab was stopped, by browserId. */
+const stoppedWhy: Map<number, "redirect" | "address"> = new Map();
+
+/**
+ * The site of a response that came straight from an address of the user's own machine or
+ * network (isPrivateAddress), or "": not through a proxy, whose address says nothing of the
+ * page's, and not from the cache, which has none. A name of the user's own already asks.
+ */
+function homeSite(channel: nsIHttpChannel): string {
+  try {
+    if (channel.QueryInterface(Ci.nsIProxiedChannel).proxyInfo) return "";
+  } catch {
+    // not a proxied channel: read the address
+  }
+  let addr: string;
+  let host: string;
+  try {
+    addr = String(channel.QueryInterface(Ci.nsIHttpChannelInternal).remoteAddress ?? "");
+    host = String(channel.URI.asciiHost);
+  } catch {
+    return "";
+  }
+  if (!addr || !isPrivateAddress(addr)) return "";
+  const site = siteOfHost(host);
+  return site && !isLocalName(site) ? site : "";
 }
 
 function forget(id: number) {
@@ -328,6 +409,7 @@ export const RedirectGuard = {
     const now = Date.now();
     for (const [other, w] of addressed) if (w.until < now) forget(other);
     forget(id);
+    stoppedWhy.delete(id);
     if (!observer) {
       observer = onResponse;
       for (const topic of TOPICS) Services.obs.addObserver(observer, topic);
@@ -360,6 +442,11 @@ export const RedirectGuard = {
         resolve(watch.stopped);
       };
     });
+  },
+
+  /** Whether the last load the guard stopped in `browser` answered from the user's network. */
+  stoppedAtHome(browser: MozBrowser): boolean {
+    return stoppedWhy.get(browser.browserId) === "address";
   },
 
   /** The tab's watch ends (its step is over). */

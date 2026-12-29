@@ -29,6 +29,9 @@ const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, pathPref } = ChromeUtils.imp
 const { endProcess } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/end-process.mjs",
 );
+const { AgentHandoff } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/agent-handoff.mjs",
+);
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -215,8 +218,9 @@ async function run(id: number, text: string) {
   return AgentChat.done(id);
 }
 
-const entries = (id: number) => AgentChat.transcript(id).entries;
-/** Steps the gate recorded for the conversation, as its transcript shows them. */
+/** The transcript's log: its steps run under the grant included, which have no line. */
+const entries = (id: number) => AgentChat.transcript(id).log;
+/** Steps the gate recorded for the conversation, as its transcript keeps them. */
 const stepCount = (id: number) =>
   entries(id).filter((e) => e.kind === "step" || e.kind === "checkpoint").length;
 const texts = (id: number) =>
@@ -292,7 +296,7 @@ addTidyTask(async function test_setup_lists_only_found_clis_and_stores_the_path(
     Assert.deepEqual(await AgentCli.find(), [], "none found, none listed");
     Assert.equal(
       AgentCli.noneFound(),
-      "no agent CLI found on PATH (looked for claude, codex, gemini); install one and log in to it first",
+      "no agent CLI found on PATH (looked for claude, codex, gemini, vibe); install one and log in to it first",
       "and setup says which names it looked for",
     );
   } finally {
@@ -356,7 +360,7 @@ async function pickFoundCli() {
   await waitUntil(
     () =>
       chatRows().some((r) =>
-        r.textContent.includes("add: agent CLI (Claude Code, Codex, Gemini CLI)"),
+        r.textContent.includes("add: agent CLI (Claude Code, Codex, Gemini CLI, Mistral Vibe)"),
       ),
     "the picker offers an agent CLI",
   );
@@ -1004,37 +1008,32 @@ addTidyTask(async function test_ticket_never_in_cmdline_prefs_or_log() {
   for (const line of texts(c.id)) Assert.ok(!/[0-9a-f]{64}/.test(line), "not in the transcript");
 });
 
-addTidyTask(async function test_enter_grant_covers_cli_steps_and_checkpoints_ask() {
+// agent-one-question behaviours 8 and 13: under the conversation's grant a show asks nothing
+// and hands the tab to the user, named after the CLI that asks.
+addTidyTask(async function test_enter_grant_covers_cli_steps_and_a_show_is_handed_over() {
   if (!(await needCtl())) return;
   const c = conversation();
   const sent = await AgentChat.send(c.id, `[[open ${PAGE}]] [[tabs]] [[show]]`);
   Assert.ok("started" in sent);
-  // waitForCondition resolves with the question it found.
-  const q = found(
-    await TestUtils.waitForCondition(
-      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_show"),
-      "vimma_show asks under the conversation grant",
-    ),
-  );
-  Assert.equal(
-    q.label.client,
-    `claude-code · ${AgentChat.get(c.id).title}`,
-    "asked as the conversation, named after the CLI that asks (builtin-agent-cli decision 1)",
-  );
-  AgentGate.answer(q.id, { kind: "deny" });
   const result = await AgentChat.done(c.id);
   Assert.equal(result.outcome, "done", `done: ${result.error}`);
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  const [tab] = AgentHandoff.waiting();
+  Assert.ok(tab, "the shown tab is marked for the user");
+  Assert.equal(
+    AgentHandoff.what(tab)?.who,
+    "claude-code",
+    "named as the tab mark names it, after the CLI that asks (builtin-agent-cli decision 1)",
+  );
   const lines = texts(c.id);
   Assert.ok(
     lines.some((l) => /^step: opened example\.com — ran under grant$/.test(l)),
     `the open ran under the grant, from the gate: ${lines.join(" | ")}`,
   );
-  Assert.ok(
-    lines.some((l) => /^step: .* — denied$/.test(l)),
-    `the show asked and was denied: ${lines.join(" | ")}`,
-  );
   const report = await readReport(fake.report);
-  Assert.ok(report.calls.at(-1)?.isError, "the CLI read the no");
+  const last = report.calls.at(-1);
+  Assert.ok(!last?.isError, "the show is no error");
+  Assert.stringContains(last?.text ?? "", "the tab is marked for them", "the CLI read it");
   Assert.equal(agentTabs().length, 1, "its tab is in the agent workspace");
 });
 
@@ -1472,6 +1471,27 @@ addTidyTask(async function test_cli_that_ignores_sigterm_is_killed_and_takes_no_
   Assert.ok(
     after.every((x) => x.isError),
     "and every call after the stop failed",
+  );
+});
+
+// docs/specs/builtin-agent-cli.md C8, decision 8: a tool's result the CLI echoes back over
+// 1 MiB, as a screenshot's image is, is skipped and the task goes on; a reply that long ends it,
+// saying what to do.
+addTidyTask(async function test_a_tool_result_over_a_mib_does_not_stop_the_task() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  const result = await run(c.id, "[[big-result 1500000]]");
+  Assert.equal(result.outcome, "done", `done: ${result.error}`);
+  Assert.ok(
+    texts(c.id).some((t) => t.includes("fake reply: done")),
+    `the reply after it is shown: ${texts(c.id)}`,
+  );
+  const long = await run(c.id, "[[big-reply 1100000]]");
+  Assert.equal(long.outcome, "error");
+  Assert.equal(
+    long.error,
+    "claude-code wrote a message over 1 MiB, more than Vimma reads: " +
+      "ask for a shorter answer or smaller steps",
   );
 });
 

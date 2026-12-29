@@ -53,7 +53,8 @@ export type AllowanceItem = {
   section: string;
   /** the section's heading: the agent as its questions name it */
   heading: string;
-  what: "grant" | "site" | "config" | "button";
+  /** `:mcp notes` lists a site note's kind here (docs/specs/agent-site-notes.md behaviour 11) */
+  what: "grant" | "site" | "config" | "button" | "search" | "sign-in" | "hand-off";
   display: string;
   detail: string;
   /** never */

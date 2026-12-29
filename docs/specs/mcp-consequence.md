@@ -8,6 +8,8 @@ instructions and `vimma_activate`'s description); `tools/agent-bench/` (the two-
 Upstream patches: none · ADR: [ADR-019](../adr/019-agents-over-mcp.md) (unchanged). No new
 dependency.
 
+Since changed: in the default mode `[mcp] ask = "start"` a consequential form runs under a grant, but for a form to one of the user's own hosts the task has not used; `ask = "sends"` keeps K1 to K5 as written ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Since changed: vimma-ctl's `src/mcp.rs` is now the `src/mcp/` module
 ([#934](https://github.com/vimma-browser/vimma/issues/934)), split with no change of behaviour:
 `INSTRUCTIONS` in `instructions.rs`, the tool list in `tool_list.rs`, the argument checks in

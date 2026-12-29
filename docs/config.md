@@ -329,6 +329,7 @@ AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent wo
 | `open_per_minute`         | `15`                        | new tabs an agent may open a minute (1–600)                                     |
 | `load_per_minute`         | `60`                        | pages an agent may load into its open tabs a minute (1–600)                     |
 | `max_tabs`                | `6`                         | tabs one agent may hold open; an open past it is refused (1–30)                 |
+| `ask`                     | `"start"`                   | "start" asks once a task; "sends" also at each form and site                    |
 | `api_per_minute`          | `120`                       | API reads (apis/) of one agent or service a minute (1–600)                      |
 | `api_propose`             | `"ask"`                     | "off" refuses an agent's proposal of an API for apis/                           |
 | `save_max_chars`          | `500000`                    | the most characters in a file the agent saves (1000–5000000)                    |
@@ -352,6 +353,7 @@ Vimma's own agent (ctrl+b i). A model you pick in its window is added here, neve
 | `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000)                      |
 | `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
 | `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
+| `tools`        | unset     | "core": the tools most tasks use, in short texts; unset, "full" (example: `"core"`)   |
 
 ### `[[agent.providers]]` for a model behind an API
 
@@ -366,16 +368,17 @@ A model behind an API, one table each; never its key.
 | `vision`    | `false`                       | true: the model reads images, so the agent gets screenshots      |
 | `price_in`  | `3`                           | the price per million input tokens, for max_cost; with price_out |
 | `price_out` | `15`                          | the price per million output tokens                              |
+| `tools`     | `"full"`                      | this model's tool texts, which win over [agent] tools            |
 
 ### `[[agent.providers]]` for an agent CLI
 
-An agent CLI (Claude Code, Codex, Gemini CLI) on its own login.
+An agent CLI (named by cli below) on its own login.
 
 | Key           | Example         | What it does                                                 |
 | ------------- | --------------- | ------------------------------------------------------------ |
 | `name`        | `"claude"`      | the provider's name                                          |
 | `kind`        | `"cli"`         | an agent CLI: no endpoint, the CLI decides where requests go |
-| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex" or "gemini"                |
+| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex", "gemini" or "vibe"        |
 | `model`       | `"sonnet"`      | the CLI's own model option; unset, its default               |
 | `max_minutes` | `30`            | the longest one task may run, in minutes (1–1440)            |
 

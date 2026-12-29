@@ -17,7 +17,10 @@ import {
   handoffNotice,
   handoffStatus,
   payRefusal,
+  paidWriteNotice,
+  paidWriteRefusal,
   secretRefusal,
+  SHOWN,
 } from "../src/agent/agent-handoff.ts";
 import { NEXT_STEPS, nextStep } from "../src/agent/agent-results.ts";
 import { logCells } from "../src/agent/agent-prompt.ts";
@@ -51,6 +54,43 @@ describe("the refusal the agent gets (behaviour 5)", () => {
       const verb = text.slice(text.lastIndexOf(": ") + 2).split(" ")[0];
       expect(NEXT_STEPS).toContain(verb);
     }
+  });
+});
+
+// Decision 7 (security.md M128): a write through a service that reads as paying is refused for
+// every agent in every mode, and the user is told; it has no tab to hand over.
+describe("the refusal of a write that pays (decision 7)", () => {
+  test("names the service and the agent's own operation id, never the description's words", () => {
+    const text = paidWriteRefusal({ service: "shop", operation: "post-api-pay" });
+    expect(text).toBe(
+      'shop\'s operation "post-api-pay" reads as a payment, and Vimma never lets an agent pay; ' +
+        "nothing was sent, and the user has been told: tell the user the items and the total, " +
+        "who pays on the site themselves, do not look for another way to pay, and go on with " +
+        "other work or end the task",
+    );
+    expect(paidWriteRefusal({ service: "shop", operation: "x", item: 3 })).toMatch(
+      /^calls\[3\]: shop's operation "x" reads as a payment, .* the whole batch was not sent/,
+    );
+    // An id the agent wrote is one line, cut, with nothing that draws differently.
+    expect(paidWriteRefusal({ service: "shop", operation: "a\u202Eb\nc".padEnd(90, "x") })).toMatch(
+      /^shop's operation "a b cx+…" reads/,
+    );
+    expect(nextStep(text, "unused")).toBe(text);
+    const verb = text.slice(text.lastIndexOf(": ") + 2).split(" ")[0];
+    expect(NEXT_STEPS).toContain(verb);
+  });
+
+  test("the user's notice names the agent and the service, and says nothing was sent", () => {
+    // It says what was refused and that nothing was sent, and asks nothing of the user: the
+    // payment was the agent's idea, which a page may have given it (the review of delivery 8).
+    expect(paidWriteNotice({ who: "claude-code", service: "shop", site: "shop.example" })).toBe(
+      "claude-code's write through shop (shop.example) reads as a payment, so nothing was " +
+        "sent: Vimma never lets an agent pay",
+    );
+    expect(paidWriteNotice({ who: "codex", service: "billing", site: "" })).toBe(
+      "codex's write through billing reads as a payment, so nothing was sent: Vimma never lets " +
+        "an agent pay",
+    );
   });
 });
 
@@ -323,6 +363,166 @@ describe("the hand-offs (behaviour 7, decision 10)", () => {
   });
 });
 
+// docs/specs/agent-one-question.md behaviour 8 (security.md M19): under a grant vimma_show is a
+// hand-off that marks the tab and offers its line, and locks nothing, since nothing was refused.
+describe("a page shown under a grant (behaviour 8)", () => {
+  const page = {
+    kind: "show" as const,
+    who: "claude-code",
+    index: 2,
+    title: "Pricing · Example",
+    host: "example.com",
+    site: "example.com",
+    url: "https://example.com/pricing?plan=team#top",
+  };
+  const shown = { conn: "c1", what: page };
+  const paid = { conn: "c1", what };
+  const granted = () => true;
+
+  test("the agent is told at once that the user was told and the tab is marked", () => {
+    expect(SHOWN).toBe("the user has been told; the tab is marked for them");
+  });
+
+  test("the line says the agent has a page, names the tab and its address, and offers y and n", () => {
+    const line = handoffLine(page);
+    expect(line.label).toBe(
+      '◇ claude-code has a page for you: 2 "Pricing · Example" example.com/pricing',
+    );
+    expect(line.hint).toBe(HANDOFF_HINT);
+    // Nothing was refused: no part in the warning colour.
+    expect(line.parts.filter((p) => p.warn)).toEqual([]);
+    expect(line.parts.filter((p) => p.isolate === "auto").map((p) => p.text)).toEqual([
+      "claude-code",
+      "Pricing · Example",
+    ]);
+    // As the show question did (security.md M96): a page on a site the task has not used, or
+    // that asks for a password or a card, says so in the warning colour.
+    const warned = handoffLine({
+      ...page,
+      offTask: true,
+      secrets: { password: true, card: false },
+    });
+    expect(warned.label).toBe(
+      '◇ claude-code has a page for you: 2 "Pricing · Example" example.com/pricing' +
+        " · a site this task has not used · asks for a password",
+    );
+    expect(warned.parts.filter((p) => p.warn).map((p) => p.text)).toEqual([
+      " · a site this task has not used",
+      " · asks for a password",
+    ]);
+    // An address the agent's page chose is cut to one line, with no unsafe character.
+    const long = handoffLine({ ...page, url: `https://example.com/${"a".repeat(300)}\u202E` });
+    expect(long.label.length).toBeLessThan(140);
+    expect(long.label).not.toContain("\u202E");
+  });
+
+  // Review of M19: a long host is never cut, so the domain it ends in stays on the line; only
+  // the path is.
+  test("the line keeps a long host whole and cuts only the path", () => {
+    const host = "accounts.bank.example.secure-session-verify-0123456789abcdef.attacker.net";
+    const line = handoffLine({ ...page, host, url: `https://${host}/sign-in/${"x".repeat(80)}` });
+    expect(line.label).toContain(`"Pricing · Example" ${host}/`);
+    expect(line.label.endsWith("…")).toBe(true);
+    const short = handoffLine({ ...page, url: `https://example.com/${"p".repeat(80)}` });
+    expect(short.label).toContain('"Pricing · Example" example.com/ppp');
+    expect(short.label.length).toBeLessThan(140);
+  });
+
+  test("the notice and the desktop notification say a page waits, the latter with no site", () => {
+    expect(handoffNotice(page)).toBe(
+      'claude-code has a page for you on example.com: "Pricing · Example" · the tab is marked',
+    );
+    expect(handoffAlert("claude-code", "show")).toBe(
+      "claude-code has a page for you; the tab waits for you",
+    );
+  });
+
+  test("it marks the tab, counts it and opens its line once, and locks nothing", () => {
+    const h = new Handoffs<string>();
+    expect(h.hand("t1", shown, 1, true)).toBe(true);
+    expect(h.marked("t1")).toBe(true);
+    expect(h.waiting()).toEqual(["t1"]);
+    expect(h.lines()).toEqual(["t1"]);
+    expect(h.locked("t1", granted)).toBe(false);
+    expect(h.hand("t1", shown, 2, true)).toBe(false);
+  });
+
+  test("the user's visit and leaving end it, with no load needed", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", shown, 1, true);
+    h.selected("t1");
+    expect(h.marked("t1")).toBe(false);
+    expect(h.get("t1")).not.toBe(null);
+    h.left("t1");
+    expect(h.get("t1")).toBe(null);
+  });
+
+  test("a payment step in a tab marked for a show hands it over and locks it", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", shown, 1, true);
+    expect(h.hand("t1", paid, 2, true)).toBe(true);
+    expect(h.locked("t1", granted)).toBe(true);
+    expect(h.get("t1")?.what).toEqual(what);
+  });
+
+  test("a show never takes the place of a hand-off that locks, visited or not", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", paid, 1, true);
+    expect(h.hand("t1", shown, 2, true)).toBe(false);
+    expect(h.locked("t1", granted)).toBe(true);
+    // The user is on the checkout, the bank's check still to load: the lock holds.
+    h.selected("t1");
+    expect(h.hand("t1", shown, 3, true)).toBe(false);
+    expect(h.locked("t1", granted)).toBe(true);
+    expect(h.get("t1")?.what).toEqual(what);
+  });
+
+  // Review of M19: the line names the page that was shown; a page loaded in the tab after it,
+  // before the user's visit, ends the hand-off, so `y` never goes to a page the line did not name.
+  test("a page loaded in the tab before the user's visit ends a show's hand-off", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", shown, 1, true);
+    h.loaded("t1");
+    expect(h.get("t1")).toBe(null);
+    expect(h.waiting()).toEqual([]);
+    // A payment's hand-off stays through the same load.
+    h.hand("t2", paid, 2, true);
+    h.loaded("t2");
+    expect(h.marked("t2")).toBe(true);
+  });
+
+  test("a show never takes the place of a payment the user has yet to visit, even unlocked", () => {
+    const h = new Handoffs<string>();
+    h.hand("t1", paid, 1, true);
+    expect(h.locked("t1", () => false)).toBe(false);
+    expect(h.hand("t1", shown, 2, true)).toBe(false);
+    expect(h.get("t1")?.what).toEqual(what);
+  });
+
+  test("property: a show never ends or weakens a lock", async () => {
+    const ev = fc.oneof(
+      fc.record({ k: fc.constantFrom("pay", "show"), t: fc.constantFrom("a", "b") }),
+      fc.record({
+        k: fc.constantFrom("later", "selected", "loaded", "left", "closed"),
+        t: fc.constantFrom("a", "b"),
+      }),
+    );
+    await fc.assert(
+      fc.property(fc.array(ev, { maxLength: 30 }), (events) => {
+        const h = new Handoffs<string>();
+        events.forEach((e, i) => {
+          if (e.k === "pay") h.hand(e.t, paid, i, true);
+          else if (e.k === "show") {
+            const before = h.locked(e.t, granted);
+            h.hand(e.t, shown, i, true);
+            if (before) expect(h.locked(e.t, granted)).toBe(true);
+          } else h[e.k as "later" | "selected" | "loaded" | "left" | "closed"](e.t);
+        });
+      }),
+    );
+  });
+});
+
 describe(":mcp log (mcp-drive D14)", () => {
   test("a refused payment or secret send, and a call refused in a handed tab, say so", () => {
     const row = (outcome: "payment" | "handed" | "secret") =>
@@ -337,6 +537,16 @@ describe(":mcp log (mcp-drive D14)", () => {
     expect(row("payment")).toBe("refused (a payment, handed to you)");
     expect(row("handed")).toBe("refused (the tab is handed to you)");
     expect(row("secret")).toBe("refused (a form only you can send, handed to you)");
+    // Decision 7: a service's write that pays has no tab to hand over.
+    const paid = logCells({
+      at: 0,
+      client: "claude-code",
+      tool: "vimma_api_call",
+      title: "",
+      detail: "",
+      outcome: "paid-write",
+    }).outcome;
+    expect(paid).toBe("refused (a payment, left to you)");
   });
 
   // docs/specs/agent-one-question.md behaviours 16 and 18.

@@ -72,7 +72,7 @@ export interface HintTarget {
    * an agent's `vimma_elements` only: the element's form; `key` tells forms of different frames
    * apart
    */
-  form?: { key: string; method: string; action: string };
+  form?: { key: string; method: string; action: string; fixed?: true };
   /**
    * an agent's `vimma_elements` asked with a `query` only: a match wholly above or below its
    * frame's viewport (docs/specs/agent-browser-parity.md P14); `rect` is its box, not clipped
@@ -605,7 +605,8 @@ export const VimmaActors = {
    *   with `elements`, an agent's `vimma_elements`
    *   (docs/specs/mcp-forms.md F2): every kind but blocks, disabled controls too, each
    *   described, kept apart from the user's; with `hoverToo` also what only hovering does
-   *   something with (docs/specs/hover.md decision 10); `extensionFrames`: the user's login key
+   *   something with (docs/specs/hover.md decision 10), and with `regionsToo` the regions on
+   *   screen (docs/specs/agent-browser-parity-2.md behaviour 12); `extensionFrames`: the user's login key
    *   on a password manager's list (docs/specs/keyboard-logins.md, behaviour 18, decision 24):
    *   the targets of these extension frames only (by browsing context id), each while it shows
    *   the document that was checked, none of the page's; `offscreen`, with `elements`: filled
@@ -621,25 +622,39 @@ export const VimmaActors = {
       agent = false,
       elements = false,
       hoverToo = false,
+      regionsToo = false,
       extensionFrames,
       filterTexts = false,
       offscreen,
+      alike,
       probe = false,
       query: listQuery,
       kinds,
+      also,
       keep,
       held,
     }: {
       agent?: boolean;
       elements?: boolean;
       hoverToo?: boolean;
+      regionsToo?: boolean;
       extensionFrames?: ReadonlyMap<number, WindowGlobalParent>;
       filterTexts?: boolean;
       offscreen?: OffscreenCount;
+      /**
+       * An agent's list: filled with how many nameless elements the listed frames left out past
+       * the cap of their run (m1-hints, "Follow-up: parts of a listening container").
+       */
+      alike?: { count: number };
       probe?: boolean;
       /** An agent's list: its query, which reaches the whole page, and its kinds (P14). */
       query?: string;
       kinds?: readonly string[];
+      /**
+       * A list that resolves a fill's matches (docs/specs/agent-act-by-match.md behaviour 12):
+       * the further matches' words and kinds, searched for as the query is.
+       */
+      also?: readonly { query: string; kinds: readonly string[] }[];
       /**
        * An agent's list: the generation of the collection its current labels name, which each
        * frame keeps beside the new one (agent-browser-parity P14, since changed).
@@ -647,9 +662,11 @@ export const VimmaActors = {
       keep?: number;
       /**
        * An agent's list: set to whether its top frame answered this collection, and whether
-       * every frame that answered still holds the collection of `keep` (P14, since changed).
+       * every frame that answered still holds the collection of `keep` (P14, since changed);
+       * `missed` once a frame below the top was asked and gave no usable answer, which leaves a
+       * match's search incomplete (docs/specs/agent-act-by-match.md behaviour 7).
        */
-      held?: { answered: boolean; kept: boolean };
+      held?: { answered: boolean; kept: boolean; missed?: boolean };
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
@@ -765,14 +782,19 @@ export const VimmaActors = {
           elements: agent && elements,
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
+          ...(agent && elements && !probe && regionsToo ? { regionsToo: true } : {}),
           ...(agent && elements && probe ? { probe: true } : {}),
           ...(agent && elements && !probe && keep !== undefined ? { keep } : {}),
           ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),
+          ...(whole && also?.length
+            ? { also: also.map((t) => ({ query: t.query, kinds: [...t.kinds] })) }
+            : {}),
           ...(filter ? { filterTexts: true } : {}),
         });
         raw = await Promise.race([query, late]);
       } catch {
         if (depth === 0) lastReasons.set(browser, "threw");
+        else if (held) held.missed = true;
         return; // the frame navigated or its process went away
       } finally {
         clearTimeout(timer);
@@ -790,7 +812,11 @@ export const VimmaActors = {
         lastReasons.set(browser, hintCollectReason({ queried, raw, reply, live: live() }));
       }
       // A reply came from the actor of `wg`'s document, so there is one.
-      if (!reply || !wg || !live()) return;
+      if (!reply || !wg || !live()) {
+        // A frame with no actor to ask (no Vimma document in it) is not one that failed to answer.
+        if (depth > 0 && held && queried) held.missed = true;
+        return;
+      }
       if (held) {
         if (depth === 0) held.answered = true;
         if (!reply.kept) held.kept = false;
@@ -801,6 +827,7 @@ export const VimmaActors = {
         offscreen.below += reply.offscreen.below;
         if (reply.offscreen.capped) offscreen.capped = true;
       }
+      if (alike && reply.alike) alike.count += reply.alike;
       // The login key's labels are the list's alone: the page is visited only for its frames.
       for (const t of extensionFrames ? [] : reply.targets) {
         if (out.length >= MAX_HINTS) break;

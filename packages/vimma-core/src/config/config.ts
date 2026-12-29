@@ -265,6 +265,8 @@ export type AgentProviderConfig = {
   priceOut?: number;
   cli?: string;
   maxMinutes?: number;
+  /** The provider's own tool profile, which wins over `[agent] tools` (agent-tools-core). */
+  tools?: "core" | "full";
 };
 /**
  * `[agent]` (docs/specs/builtin-agent.md Behaviour 8). `default` is a provider's name, or null.
@@ -279,6 +281,11 @@ export type AgentConfig = {
   maxCost: number;
   keepDays: number | null;
   keepResults: number | null;
+  /**
+   * `tools` (docs/specs/agent-tools-core.md behaviour 1): unset, null, and the provider decides.
+   * Optional so that a config made in code without it means unset.
+   */
+  tools?: "core" | "full" | null;
   providers: AgentProviderConfig[];
 };
 
@@ -301,6 +308,11 @@ export type McpConfig = {
   openPerMinute: number;
   loadPerMinute: number;
   maxTabs?: number;
+  /**
+   * When an agent is asked (docs/specs/agent-one-question.md decision 9): `start`, once when its
+   * task starts; `sends`, also before each form it sends and each new site.
+   */
+  ask?: "start" | "sends";
   apiPerMinute?: number;
   apiPropose?: "ask" | "off";
   saveMaxChars?: number;
@@ -497,6 +509,8 @@ const MCP_KEYS = [
   "load_per_minute",
   // docs/specs/agent-one-question.md behaviour 16: the tabs one agent session may hold open.
   "max_tabs",
+  // docs/specs/agent-one-question.md decision 9: when an agent is asked.
+  "ask",
   // docs/specs/agent-apis.md behaviour 4: the most API calls of one agent connection a minute.
   "api_per_minute",
   // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
@@ -568,6 +582,7 @@ const AGENT_KEYS = [
   "max_cost",
   "keep_days",
   "keep_results",
+  "tools",
   "providers",
 ];
 const AGENT_PROVIDER_KEYS = [
@@ -578,7 +593,10 @@ const AGENT_PROVIDER_KEYS = [
   "vision",
   "price_in",
   "price_out",
+  "tools",
 ];
+/** `tools`' values (docs/specs/agent-tools-core.md behaviour 1). */
+const TOOLS_PROFILES = ["core", "full"];
 /** An agent CLI provider's keys (docs/specs/builtin-agent-cli.md, Behaviour 2). */
 const AGENT_CLI_KEYS = ["name", "kind", "cli", "model", "max_minutes"];
 
@@ -1413,6 +1431,15 @@ function validateMcp(
       integer(path, v, min, top, " (per minute)");
     } else if (key === "max_tabs") {
       integer(path, v, MCP_BOUNDS.maxTabs.min, MCP_BOUNDS.maxTabs.max);
+    } else if (key === "ask") {
+      // docs/specs/agent-one-question.md, new rule D: any other value is the careful mode, and
+      // the rest of the file still applies, so a typo never leaves agents with fewer questions.
+      if (v !== "start" && v !== "sends") {
+        warnings.push({
+          path,
+          message: 'must be "start" or "sends": Vimma asks at each send until it is',
+        });
+      }
     } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
       const { field, unit } = RECORDED_CAP_KEYS[key as keyof typeof RECORDED_CAP_KEYS];
       const { min, max: top } = MCP_BOUNDS[field];
@@ -1483,6 +1510,12 @@ function validateAgent(
     else return true;
     return false;
   };
+  const toolsProfile = (path: Path, v: unknown) => {
+    if (typeof v !== "string") typeError(path, v, "a string");
+    else if (!TOOLS_PROFILES.includes(v)) {
+      fail(path, 'must be "core" or "full"', closest(v, TOOLS_PROFILES));
+    }
+  };
   const localOnly = agent.local_only === true;
   for (const [key, v] of Object.entries(agent)) {
     const path = ["agent", key];
@@ -1496,6 +1529,7 @@ function validateAgent(
     else if (key === "max_tokens") integer(path, v, 1000, 100_000_000);
     else if (key === "keep_days") integer(path, v, 1, 3650, " (days)");
     else if (key === "keep_results") integer(path, v, 0, 1000);
+    else if (key === "tools") toolsProfile(path, v);
     else if (key === "max_cost") {
       if (typeof v !== "number" && typeof v !== "bigint") typeError(path, v, "a number");
       else if (!(Number(v) > 0 && Number(v) <= 1000)) {
@@ -1553,7 +1587,8 @@ function validateAgent(
       } else if (key === "model") text(path, v, MAX_MODEL);
       else if (key === "vision") {
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
-      } else if (key === "price_in" || key === "price_out") {
+      } else if (key === "tools") toolsProfile(path, v);
+      else if (key === "price_in" || key === "price_out") {
         if (typeof v !== "number" && typeof v !== "bigint") typeError(path, v, "a number");
         else if (!(Number(v) >= 0 && Number(v) <= MAX_PRICE)) {
           fail(path, `must be a number from 0 to ${MAX_PRICE} (per million tokens)`);
@@ -1649,6 +1684,7 @@ export type AgentProviderInput = {
   vision?: boolean;
   price_in?: number;
   price_out?: number;
+  tools?: "core" | "full";
 };
 export type AgentCliProviderInput = {
   name: string;
@@ -1669,6 +1705,7 @@ export type AgentInput = {
   max_cost?: number;
   keep_days?: number;
   keep_results?: number;
+  tools?: "core" | "full";
   providers?: (AgentProviderInput | AgentCliProviderInput)[];
 };
 
@@ -1694,6 +1731,7 @@ function resolveAgent(agent: AgentInput | undefined): AgentConfig {
     maxCost: num(agent?.max_cost, AGENT_DEFAULTS.maxCost),
     keepDays: num(agent?.keep_days, null),
     keepResults: num(agent?.keep_results, null),
+    tools: agent?.tools ?? null,
     providers: providers.map((p) =>
       p.kind === "cli" ? resolveCliProvider(p) : resolveProvider(p),
     ),
@@ -1715,6 +1753,7 @@ function resolveProvider(p: AgentProviderInput): AgentProviderConfig {
     ...(p.price_in === undefined
       ? {}
       : { priceIn: Number(p.price_in), priceOut: Number(p.price_out) }),
+    ...(p.tools === undefined ? {} : { tools: p.tools }),
   };
 }
 
@@ -1786,6 +1825,8 @@ function resolveMcp(mcp: UserConfig["mcp"]): McpConfig {
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
     maxTabs: mcp?.max_tabs ?? d.max_tabs,
+    // New rule D: left out, the default; any value but the two, "sends" (validate warned).
+    ask: mcp?.ask === undefined ? "start" : mcp.ask === "start" ? "start" : "sends",
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,

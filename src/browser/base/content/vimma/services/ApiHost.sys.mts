@@ -94,6 +94,7 @@ import {
   MAX_DESCRIPTION_CHARS as MAX_RECORDED_CHARS,
   MAX_RECORDED_OPERATIONS,
   RECORDED_SUFFIX,
+  changesAsked,
   descriptionText,
   isOwnHost,
   needsCookie,
@@ -124,6 +125,7 @@ import {
   recordedFileText,
   recordedKeepNotice,
   recordedWriteOnNotice,
+  writeOnNotice,
 } from "../core/recorded-propose.mjs";
 import { keptFor } from "../core/recorded-constants.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
@@ -169,6 +171,7 @@ import type {
   ServicePartial,
 } from "../core/apis-file.mjs";
 import type { ConfigError } from "../core/config.mjs";
+import type { AskMode } from "../core/agent.mjs";
 import type { GraphqlShape, RecordedDescription } from "../core/recorded-description.mjs";
 import type { NotCovered } from "../core/recorded-uncovered.mjs";
 import type { RecordedProposal } from "../core/recorded-propose.mjs";
@@ -1201,11 +1204,17 @@ function registrable(host: string) {
 
 /**
  * What a service may do, in the words of a widening's question (behaviour 55): a widened kept
- * service keeps its file's writes and token.
+ * service keeps its file's writes and token. In the mode `start` its writes run under a grant
+ * unless they read as irreversible, a token service's only with `write = true` in its file
+ * (agent-one-question decision 7, api-allowance.ts writeAsk).
  */
-const accessText = (s: ApiService) =>
-  `${s.write ? "writes asked each time" : "reads only"}, ` +
-  `${signsIn(s) ? "with your token" : "no token"}`;
+const accessText = (s: ApiService) => {
+  const mode = askModeNow() === "start" && (!signsIn(s) || s.writeOn === true) ? "start" : "sends";
+  return (
+    `${s.write ? `writes ${changesAsked(2, mode)}` : "reads only"}, ` +
+    `${signsIn(s) ? "with your token" : "no token"}`
+  );
+};
 
 /**
  * Ends the tries `which` picks (behaviour 31): each stays until Vimma quits for `:api keep`, and
@@ -1693,6 +1702,7 @@ function keptNotice(
     write: service.write,
     writeAllowance: service.writeAllowance,
     values: service.headers.length + (service.defaults?.length ?? 0),
+    mode: askModeNow(),
   });
 }
 
@@ -2618,8 +2628,26 @@ const SENT_WORDS = {
   error: "network error",
 } as Record<string, string>;
 
+/**
+ * `[mcp] ask` in force, for the notices that say what becomes of a write
+ * (docs/specs/agent-one-question.md decision 7): handed in by host/mcp-ops.mts, which imports this
+ * module, so that this one imports nothing of the host; `sends`, whose notices say that each write
+ * asks, until it is.
+ */
+let askModeNow: () => AskMode = () => "sends";
+
 export const ApiHost = {
   rates,
+
+  /** Hands in how to read `[mcp] ask` (askModeNow); called once, by host/mcp-ops.mts. */
+  useAskMode(read: () => AskMode) {
+    askModeNow = read;
+  },
+
+  /** `[mcp] ask` as McpHost reads it, for the `:api` questions that say what a write does. */
+  askMode(): AskMode {
+    return askModeNow();
+  },
 
   /**
    * Test-only limits in place of the description's byte cap and the job's time, and of a reply's
@@ -5190,14 +5218,17 @@ export const ApiHost = {
         error: true,
       };
     }
-    if (service.write === on)
-      return { text: `${name}: write is ${on ? "on" : "off"} already`, error: false };
+    // agent-one-question decision 7: a published service's file without the line has writes on,
+    // but only `write = true` written in it lets a token service's writes run under a grant, so
+    // `write on` writes the line there.
+    const already = on && !isRecorded(service) ? service.writeOn === true : service.write === on;
+    if (already) return { text: `${name}: write is ${on ? "on" : "off"} already`, error: false };
     const r = await editKept(service, [{ key: "write", value: on }]);
     if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     // recorded-apis behaviour 26: a recorded service's notice says what `m` allows, as a keep's.
     const onText = isRecorded(service)
-      ? recordedWriteOnNotice(name, service.writeAllowance)
-      : `${name}: write on; each write still asks`;
+      ? recordedWriteOnNotice(name, service.writeAllowance, askModeNow())
+      : writeOnNotice(name, askModeNow());
     return { text: on ? onText : `${name}: write off; every write is refused`, error: false };
   },
 

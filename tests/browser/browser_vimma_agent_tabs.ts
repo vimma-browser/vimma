@@ -198,7 +198,9 @@ add_setup(async () => {
 
 addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   await openChat();
-  await runTask(script([openStep(PAGE), openStep(LONG), { reply: "opened both" }]));
+  // A second tab, asked for: an open without new_tab loads into the main tab (agent-main-tab).
+  const second = { call: "vimma_open", args: { url: LONG, new_tab: true } };
+  await runTask(script([openStep(PAGE), second, { reply: "opened both" }]));
   const long = await tabAt(LONG, /long agent fixture/i);
   // The task's end closed the tab it no longer used (agent-one-question behaviour 17).
   const at = (url: string) => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === url);
@@ -221,7 +223,7 @@ addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   // so it stays and the new tab closes at the task's end.
   const result = await runTask(
     script([
-      openStep(PAGE),
+      { call: "vimma_open", args: { url: PAGE, new_tab: true } },
       { call: "vimma_read_page", args: { tab: idOf(long) } },
       { reply: "read" },
     ]),
@@ -469,7 +471,10 @@ addTidyTask(async function test_release_waits_for_a_stopped_tasks_last_step() {
   const slow = `${DIR}file_vimma_agent_slow.sjs?wait=4000`;
   await focusInput();
   EventUtils.sendString(
-    script([{ call: "vimma_open", args: { url: slow, elements: true } }, { reply: "late" }]),
+    script([
+      { call: "vimma_open", args: { url: slow, elements: true, new_tab: true } },
+      { reply: "late" },
+    ]),
   );
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => agentTabs().length === 2, "the slow open is under way");

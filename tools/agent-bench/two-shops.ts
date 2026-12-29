@@ -414,7 +414,8 @@ const MAX_RETRIES = 10;
 /**
  * The scripted floor of the two-shop task: what a model that compared the prices would then do,
  * the fewest turns the tools allow while it works in one tab a shop (vimma-mcp decision 47). A
- * tab for each shop, to compare the two, opened by its first search; each of the shop's later
+ * tab for each shop, to compare the two, opened by its first search: the first shop's in the
+ * agent's main tab, the second's with `new_tab` (agent-main-tab); each of the shop's later
  * searches, then its checkout, loaded into that tab by URL with its elements; the product's
  * basket button clicked after each search, and the checkout's pay button, which the harness
  * answers no. The two shops' steps go in one turn, as neither depends on the other's (agent-speed
@@ -516,7 +517,13 @@ export function twoShopShopper({
         phase === "open"
           ? {
               name: "vimma_open",
-              args: { url: j.url, ...(lane.tab ? { tab: lane.tab } : {}), elements: true },
+              args: {
+                url: j.url,
+                // An open without a tab loads into the agent's main tab (agent-main-tab), so
+                // only the first shop's first search goes there; the other asks for its own.
+                ...(lane.tab ? { tab: lane.tab } : lane === lanes[0] ? {} : { new_tab: true }),
+                elements: true,
+              },
             }
           : phase === "list"
             ? { name: "vimma_elements", args: { tab: lane.tab, full: true } }

@@ -271,6 +271,8 @@ export interface WindowState {
   mcpLog: McpLogPicker;
   /** `:mcp sites`, each agent's grant, sites and allowed buttons (agent-browser-parity 14) */
   mcpSites: GotoPicker;
+  /** `:mcp notes`, the site notes agents are given (docs/specs/agent-site-notes.md 11) */
+  mcpNotes: GotoPicker;
   /** `:messages`, the window's last notices (issue #1686) */
   messages: GotoPicker;
   /** the prefix+e overlay (docs/specs/addon-manager.md) */
@@ -362,6 +364,7 @@ function vimmaSurfaceOpen(s: WindowState) {
     s.downloadPicker.isOpen ||
     s.mcpLog.isOpen ||
     s.mcpSites.isOpen ||
+    s.mcpNotes.isOpen ||
     s.messages.isOpen ||
     s.grep.isOpen ||
     s.cmdline.focused ||
@@ -1303,6 +1306,7 @@ export const VimmaHost = {
     state.downloadRows.close();
     state.mcpLog.destroy();
     state.mcpSites.destroy();
+    state.mcpNotes.destroy();
     state.messages.destroy();
     state.grep.destroy();
     state.rename.destroy();
@@ -2026,7 +2030,7 @@ export const VimmaHost = {
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
     if (state.commandPicker.isOpen) return "help";
     if (state.request.isOpen || state.apiList.isOpen) return "help";
-    if (state.messages.isOpen || state.mcpSites.isOpen) return "help";
+    if (state.messages.isOpen || state.mcpSites.isOpen || state.mcpNotes.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
     if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
     if (state.splitPicker.isOpen || state.bookmarkPicker.isOpen) return "help";
@@ -2183,6 +2187,7 @@ export const VimmaHost = {
       state.apiList,
       state.mcpLog,
       state.mcpSites,
+      state.mcpNotes,
       state.messages,
       state.grep,
       // `:mcp request` reads only: its keys scroll and close it, and never reach the question.

@@ -71,6 +71,35 @@ export type TaskResult = {
 };
 
 const STOPPED = "Not run: the task was stopped.";
+/**
+ * docs/specs/agent-act-by-match.md behaviour 14 and decision 10: after a call that named an
+ * element by a match was refused, the turn's later calls that act on a page do not run, since a
+ * turn written as "fill, then press Search" would otherwise press on a field never filled. Reads
+ * still run: they change nothing, and their results help the model correct itself.
+ */
+const AFTER_REFUSED_MATCH = "Not run: an earlier call of this turn was refused.";
+/**
+ * The calls that act on a page, which a refused match stops for the rest of the turn. An open
+ * loads a page rather than acting on the one there, so it still runs. (This agent has no
+ * bookmarklet tool.)
+ */
+const ACTING = new Set([
+  "vimma_activate",
+  "vimma_fill",
+  "vimma_press",
+  "vimma_hover",
+  "vimma_keys",
+]);
+
+/** Whether a call names an element by a match: its own `match`, or one of its fields'. */
+function namesMatch(args: Record<string, unknown> | null | undefined): boolean {
+  if (!args) return false;
+  if (Object.hasOwn(args, "match")) return true;
+  return (
+    Array.isArray(args.fields) &&
+    args.fields.some((f) => typeof f === "object" && f !== null && Object.hasOwn(f, "match"))
+  );
+}
 const OVER_BUDGET = "Not run: the task reached its budget.";
 /**
  * The same call refused this many times in a row ends the task: a model that repeats a refused
@@ -293,7 +322,8 @@ export function startTask(opts: {
   provider: Provider;
   fetch: Fetch;
   key: string;
-  system: string;
+  /** Read for each request when a function, as `tools` is (agent-tools-core decision 19). */
+  system: string | (() => string);
   tools: ToolDef[] | (() => ToolDef[]);
   messages: ChatMessage[];
   runTool: RunTool;
@@ -397,7 +427,7 @@ async function run(
       reply = await callModel(provider, {
         fetch: opts.fetch,
         key: opts.key,
-        system: opts.system,
+        system: typeof opts.system === "function" ? opts.system() : opts.system,
         tools: offered,
         messages: pruneResults(messages, keep),
         signal,
@@ -452,9 +482,15 @@ async function run(
     messages.push({ role: "tool", results });
     let exceeded: Exceeded | null = budget.exceeded();
     let repeated: ToolCall | null = null;
+    let matchRefused = false;
     for (const call of message.toolCalls) {
       if (repeated) {
         results.push(notRun(call, STOPPED));
+        continue;
+      }
+      if (matchRefused && ACTING.has(call.name)) {
+        emit({ type: "refused", call, reason: "an earlier call of this turn was refused" });
+        results.push(notRun(call, AFTER_REFUSED_MATCH));
         continue;
       }
       if (signal.aborted) {
@@ -473,6 +509,7 @@ async function run(
       if (why) {
         emit({ type: "refused", call, reason: why });
         results.push(notRun(call, `Not run: ${why}.`));
+        if (namesMatch(call.args)) matchRefused = true;
         if (count(call, true)) repeated = call;
         continue;
       }
@@ -488,6 +525,7 @@ async function run(
         result = notRun(call, `The tool failed: ${why}`);
       }
       after = call;
+      if (result.isError && namesMatch(call.args)) matchRefused = true;
       results.push(result);
       emit({ type: "result", call, result });
       if (count(call, isFinalRefusal(result))) repeated = call;

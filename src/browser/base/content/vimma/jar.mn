@@ -114,6 +114,7 @@ browser.jar:
         content/browser/vimma/services/WakeLock.sys.mjs (erased/services/WakeLock.sys.mjs)
         content/browser/vimma/services/StartupSnapshot.sys.mjs (erased/services/StartupSnapshot.sys.mjs)
         content/browser/vimma/services/AppLauncher.sys.mjs (erased/services/AppLauncher.sys.mjs)
+        content/browser/vimma/services/AgentSiteNotes.sys.mjs (erased/services/AgentSiteNotes.sys.mjs)
 % category browser-before-ui-startup chrome://browser/content/vimma/services/AppLauncher.sys.mjs AppLauncher.beforeUIStartup
         content/browser/vimma/services/ViewedDownloads.sys.mjs (erased/services/ViewedDownloads.sys.mjs)
         content/browser/vimma/services/TabSleep.sys.mjs (erased/services/TabSleep.sys.mjs)
