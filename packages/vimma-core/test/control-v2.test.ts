@@ -1159,9 +1159,9 @@ describe("element list filters and compact lists (agent-speed S4)", () => {
       "query must be 1 to 200 characters of one line",
     ]);
     expect(els({ query: "oat\ndrink" })).toEqual(["query must be 1 to 200 characters of one line"]);
-    for (const kinds of [[], ["menu"], "button", ["button", "button"], [1]]) {
+    for (const kinds of [[], ["menu"], ["listbox"], "button", ["button", "button"], [1]]) {
       expect(els({ kinds }), JSON.stringify(kinds)).toEqual([
-        "kinds must be distinct kinds of link, button, field, checkbox, radio, select, click, hover",
+        "kinds must be distinct kinds of link, button, field, checkbox, radio, select, click, hover, option, tab, menuitem, slider, widget",
       ]);
     }
   });

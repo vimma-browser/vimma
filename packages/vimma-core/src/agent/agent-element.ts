@@ -24,7 +24,34 @@ export const ELEMENT_KINDS = Object.freeze([
   "select",
   "click",
   "hover",
+  // docs/specs/agent-browser-parity-2.md behaviour 4: entries and widgets, each with its role.
+  "option",
+  "tab",
+  "menuitem",
+  "slider",
+  "widget",
 ]);
+
+/**
+ * The roles each kind of an entry or a widget is listed with (agent-browser-parity-2 behaviour
+ * 4, decision 17): the line's `role`, from this fixed list only, so that a page names no role
+ * of its own words. Every other kind carries no role.
+ */
+export const ELEMENT_ROLES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  option: Object.freeze(["option", "treeitem"]),
+  tab: Object.freeze(["tab"]),
+  menuitem: Object.freeze(["menuitem"]),
+  slider: Object.freeze(["slider"]),
+  widget: Object.freeze([
+    "listbox",
+    "menu",
+    "menubar",
+    "tablist",
+    "tree",
+    "radiogroup",
+    "combobox",
+  ]),
+});
 
 /** Caps on what a child may send, in UTF-16 code units: the list cuts them further (F5). */
 export const ELEMENT_REPLY_CAPS = Object.freeze({
@@ -97,16 +124,31 @@ export type AgentElementInfo = {
   required?: boolean;
   disabled?: boolean;
   readonly?: boolean;
-  /** Checkboxes and radios. */
-  checked?: boolean;
+  /** Checkboxes and radios; `"mixed"` for `aria-checked="mixed"` (agent-browser-parity-2). */
+  checked?: boolean | "mixed";
   /** F6: listed without a value. */
   sensitive?: boolean;
-  /** Never for a sensitive field. */
-  value?: string;
+  /** Never for a sensitive field; a slider's `aria-valuenow` as a number. */
+  value?: string | number;
   /** A select's, at most 50. */
   options?: ElementOption[];
-  /** A select's selected value, never for a sensitive one. */
-  selected?: string;
+  /**
+   * A select's selected value, never for a sensitive one; another element's `aria-selected`
+   * (agent-browser-parity-2 behaviour 3).
+   */
+  selected?: string | boolean;
+  /** An entry's or a widget's role, of ELEMENT_ROLES (agent-browser-parity-2 behaviour 4). */
+  role?: string;
+  /** `aria-expanded` (agent-browser-parity-2 behaviour 3; the same for the fields below). */
+  expanded?: boolean;
+  /** `aria-pressed`. */
+  pressed?: boolean | "mixed";
+  /** The entry its widget's `aria-activedescendant` names. */
+  active?: true;
+  /** A slider's `aria-valuemin`. */
+  min?: number;
+  /** A slider's `aria-valuemax`. */
+  max?: number;
   /** The index of its form in the frame's reply. */
   form?: number;
 };
@@ -123,6 +165,10 @@ type StringList = { includes(v: unknown): v is string } & readonly string[];
 type SafeIntegerTest = { isSafeInteger(n: unknown): n is number } & NumberConstructor;
 
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+const isBool = (v: unknown) => typeof v === "boolean";
+/** `aria-checked` and `aria-pressed`: a boolean, or "mixed". */
+const isMixed = (v: unknown) => typeof v === "boolean" || v === "mixed";
+const isFiniteNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 
 /**
  * A child's description of one element, or null when anything is wrong. An autocomplete name
@@ -141,6 +187,13 @@ export function parseAgentElement(value: unknown, forms: number): AgentElementIn
     if (!(ELEMENT_KINDS as StringList).includes(v.kind)) return null;
     if (!isText(v.text, caps.text)) return null;
     const out: AgentElementInfo = { kind: v.kind, text: v.text };
+    // agent-browser-parity-2 decision 17: an entry or a widget names its role from its kind's
+    // list, and no other element names one.
+    const roles = Object.hasOwn(ELEMENT_ROLES, v.kind) ? ELEMENT_ROLES[v.kind] : undefined;
+    if (roles || v.role !== undefined) {
+      if (!roles || !(roles as StringList).includes(v.role)) return null;
+      out.role = v.role;
+    }
     for (const key of ["type", "name", "autocomplete", "caption"] satisfies (keyof typeof caps &
       keyof AgentElementInfo)[]) {
       if (v[key] === undefined) continue;
@@ -151,7 +204,6 @@ export function parseAgentElement(value: unknown, forms: number): AgentElementIn
       "required",
       "disabled",
       "readonly",
-      "checked",
       "sensitive",
     ] satisfies (keyof AgentElementInfo)[]) {
       if (v[key] === undefined) continue;
@@ -160,7 +212,25 @@ export function parseAgentElement(value: unknown, forms: number): AgentElementIn
     }
     // A password input is sensitive whatever the child says, as is a sensitive autocomplete name.
     if (isSensitiveAutocomplete(out.autocomplete) || out.type === "password") out.sensitive = true;
-    if (v.value !== undefined) {
+    // agent-browser-parity-2 behaviours 3 and 5, decision 3: each state a boolean, "mixed" or a
+    // finite number, so that a page writes no words there; none for a sensitive field.
+    const slider = out.kind === "slider";
+    const states: [string, (x: unknown) => boolean][] = [
+      ["checked", isMixed],
+      ["expanded", isBool],
+      ["pressed", isMixed],
+      ["active", (x) => x === true],
+    ];
+    // A select's `selected` is its chosen value, below.
+    if (out.kind !== "select") states.push(["selected", isBool]);
+    if (slider) for (const key of ["value", "min", "max"]) states.push([key, isFiniteNumber]);
+    for (const [key, ok] of states) {
+      if (v[key] === undefined) continue;
+      if (!ok(v[key]) || out.sensitive) return null;
+      (out as Record<string, unknown>)[key] = v[key];
+    }
+    if (!slider && (v.min !== undefined || v.max !== undefined)) return null;
+    if (!slider && v.value !== undefined) {
       if (!isText(v.value, caps.value) || out.sensitive) return null;
       out.value = v.value;
     }
@@ -177,7 +247,7 @@ export function parseAgentElement(value: unknown, forms: number): AgentElementIn
       }
       out.options = options;
     }
-    if (v.selected !== undefined) {
+    if (out.kind === "select" && v.selected !== undefined) {
       if (!isText(v.selected, caps.text) || out.sensitive) return null;
       out.selected = v.selected;
     }

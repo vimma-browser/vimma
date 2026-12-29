@@ -192,6 +192,12 @@ const KIND_NAMES = {
   select: "a select",
   click: "a clickable element",
   link: "a link without an address",
+  // docs/specs/agent-browser-parity-2.md behaviour 4.
+  option: "an option",
+  tab: "a tab",
+  menuitem: "a menu item",
+  slider: "a slider",
+  widget: "a widget that takes keys",
 } as Record<string, string>;
 
 /** How long one query to the page's child may take: a hung content process must not hold a call. */

@@ -141,7 +141,10 @@ function elementObject(
 ): Record<string, unknown> {
   const i = t.info;
   const max = AGENT_ELEMENTS;
-  const o: Record<string, unknown> = { label, kind: i.kind, text: line(i.text, max.text) };
+  const o: Record<string, unknown> = { label, kind: i.kind };
+  // agent-browser-parity-2 decision 17: an entry's or a widget's role, from the fixed list.
+  if (i.role !== undefined) o.role = i.role;
+  o.text = line(i.text, max.text);
   if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
   else if (t.href && t.site) o.site = line(t.site, 253);
   if (t.frame) o.frame = line(t.frame, 253);
@@ -156,17 +159,26 @@ function elementObject(
   // `offscreen` is written when there is none.
   o.checked = i.checked;
   if (i.sensitive) {
-    // F6: never a value or which option is chosen.
+    // F6: never a value or which option is chosen; agent-browser-parity-2 behaviour 5: no state.
     o.sensitive = true;
-  } else if (i.value !== undefined) {
-    o.value = valueText(i.value, max.value);
+  } else {
+    // agent-browser-parity-2 behaviour 3: the state the page states, as the parent checked it.
+    if (typeof i.selected === "boolean") o.selected = i.selected;
+    o.expanded = i.expanded;
+    o.pressed = i.pressed;
+    o.active = i.active;
+    // A slider's value is its number (decision 5); its minimum and maximum are a slider's alone.
+    if (typeof i.value === "number") o.value = i.value;
+    else if (i.value !== undefined) o.value = valueText(i.value, max.value);
+    o.min = i.min;
+    o.max = i.max;
   }
   if (i.options) {
     o.options = i.options
       .slice(0, max.options)
       .map((op) => ({ value: line(op.value, max.text), text: line(op.text, max.text) }));
   }
-  if (!i.sensitive && i.selected !== undefined) o.selected = line(i.selected, max.text);
+  if (!i.sensitive && typeof i.selected === "string") o.selected = line(i.selected, max.text);
   o.form = form;
   o.offscreen = t.offscreen ? true : undefined;
   return o;

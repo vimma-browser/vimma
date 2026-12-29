@@ -13,10 +13,33 @@ use crate::json::Value;
 use std::collections::BTreeMap;
 
 /// vimma-core's `ELEMENT_KINDS`: what an element list says an element is (mcp-forms F5); `hover`
-/// only when a list's kinds ask for it (docs/specs/hover.md decision 10).
-pub(super) const ELEMENT_KINDS: [&str; 8] = [
-    "link", "button", "field", "checkbox", "radio", "select", "click", "hover",
+/// only when a list's kinds ask for it (docs/specs/hover.md decision 10); entries and widgets
+/// with their role (docs/specs/agent-browser-parity-2.md behaviour 4).
+pub(super) const ELEMENT_KINDS: [&str; 13] = [
+    "link", "button", "field", "checkbox", "radio", "select", "click", "hover", "option", "tab",
+    "menuitem", "slider", "widget",
 ];
+
+/// vimma-core's `ELEMENT_ROLES`: the roles an entry's or a widget's line may name, by its kind
+/// (agent-browser-parity-2 decision 17); every other kind names none.
+pub(super) fn element_roles(kind: &str) -> Option<&'static [&'static str]> {
+    match kind {
+        "option" => Some(&["option", "treeitem"]),
+        "tab" => Some(&["tab"]),
+        "menuitem" => Some(&["menuitem"]),
+        "slider" => Some(&["slider"]),
+        "widget" => Some(&[
+            "listbox",
+            "menu",
+            "menubar",
+            "tablist",
+            "tree",
+            "radiogroup",
+            "combobox",
+        ]),
+        _ => None,
+    }
+}
 
 /// The longest `query` of an element list, in code points (builtin-agent B2).
 pub(super) const MAX_LIST_QUERY: u16 = 200;
@@ -2656,6 +2679,12 @@ mod tests {
                 r#"{"tab":"12","full":false}"#,
                 r#"{"hrefs":false,"tab":"12"}"#,
             ),
+            // agent-browser-parity-2 behaviour 4: the kinds of entries and widgets.
+            (
+                "vimma_elements",
+                r#"{"tab":"12","kinds":["option","tab","menuitem","slider","widget"]}"#,
+                r#"{"hrefs":false,"kinds":["option","tab","menuitem","slider","widget"],"tab":"12"}"#,
+            ),
             (
                 "vimma_open",
                 r#"{"url":"https://a/","elements":true,"query":"oat"}"#,
@@ -2679,7 +2708,7 @@ mod tests {
         }
         let query = "query must be 1 to 200 characters of one line";
         let kinds = "kinds must be distinct kinds of link, button, field, checkbox, radio, select, \
-                     click, hover";
+                     click, hover, option, tab, menuitem, slider, widget";
         let with = "query and kinds come only with elements: true";
         let long = format!(r#"{{"tab":"12","query":"{}"}}"#, "a".repeat(201));
         for (tool, arguments, says) in [
@@ -2689,6 +2718,11 @@ mod tests {
             ("vimma_elements", long.as_str(), query),
             ("vimma_elements", r#"{"tab":"12","kinds":[]}"#, kinds),
             ("vimma_elements", r#"{"tab":"12","kinds":["menu"]}"#, kinds),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","kinds":["listbox"]}"#,
+                kinds,
+            ),
             ("vimma_elements", r#"{"tab":"12","kinds":"button"}"#, kinds),
             (
                 "vimma_elements",

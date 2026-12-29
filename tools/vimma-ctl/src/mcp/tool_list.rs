@@ -458,8 +458,12 @@ fn elements_tool() -> Value {
          be denied. Nothing on the page is touched and the tab stays in the background. The list \
          is one JSON object a line, each element with a label, its kind and its text, each field \
          with its type, name, caption and current value, each link without its URL (hrefs: true \
-         adds them) and with its site when it leaves the page's site. The forms come first; an element in a \
-         form names its number. Fields marked sensitive (passwords, payment cards, one-time \
+         adds them) and with its site when it leaves the page's site. An option, a tab, a menu \
+         item, a slider and a widget that takes keys (a list box, a menu, a tree and the like) \
+         have a kind of their own and a role. An element's state comes as the page states it: \
+         selected, expanded, pressed, active (the entry its widget is on), checked (also \
+         \"mixed\") and disabled, and a slider's value, min and max as numbers. The forms come \
+         first; an element in a form names its number. Fields marked sensitive (passwords, payment cards, one-time \
          codes) show no value: ask the user to type them themselves. Without a query, only what \
          is on screen is listed, at most 200 elements, and the list ends with how many more are \
          above and below the screen, if any, which scrolling with vimma_keys reaches. An \
