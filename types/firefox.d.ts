@@ -360,6 +360,8 @@ interface XPCComponentsUtils {
   /** A function of the target's scope that calls `fn`, with the same parameters and result. */
   exportFunction<F extends (...args: unknown[]) => unknown>(fn: F, target: object): F;
   cloneInto<T>(obj: T, target: object, options?: { cloneFunctions?: boolean }): T;
+  /** The URLs of the ES modules loaded so far, for startup tests (services/StartupSnapshot). */
+  readonly loadedESModules: string[];
 }
 declare const Cu: XPCComponentsUtils;
 
@@ -2829,6 +2831,8 @@ interface XPCOMInterfaces {
   nsIHttpChannel: nsIJSIID<nsIHttpChannel>;
   nsIHttpChannelInternal: nsIJSIID<nsIHttpChannelInternal>;
   nsIInterfaceRequestor: nsIJSIID<nsIInterfaceRequestor>;
+  /** engine/dom/interfaces/base/nsIDOMWindow.idl: an app window's DOM window (getInterface). */
+  nsIDOMWindow: nsIJSIID<Window>;
   nsILoadContext: nsIJSIID<nsILoadContext>;
   nsILoadInfo: nsIJSIID<nsILoadInfo> & {
     readonly Public: number;

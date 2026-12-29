@@ -1,6 +1,6 @@
 # Spec: startup-lazy-modules
 
-Status: accepted · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
+Status: accepted (delivery 1 of 7, the ratchet, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
 `host/VimmaHost.sys.mts`, `host/host-services.mts`, `ctl/VimmaControl.sys.mts`,
 `host/control-ops.mts`, `workspaces/WorkspaceRouter.sys.mts`, `updates/`, `tutor/`, `setup/`,
 `agent/`, `services/ApiHost.sys.mts`, `services/ApiRecorder.sys.mts`,

@@ -206,6 +206,12 @@ export default [
     languageOptions: { globals: { ChromeWorker: "readonly", Cu: "readonly" } },
   },
   {
+    // The startup test's snapshot (docs/specs/startup-lazy-modules.md, decision 7):
+    // Cu.loadedESModules at the first window's first paint.
+    files: ["src/**/vimma/services/StartupSnapshot.sys.{mjs,mts}"],
+    languageOptions: { globals: { Cu: "readonly" } },
+  },
+  {
     // Recorded site APIs (docs/specs/recorded-apis.md): a seen list seeded without a recording,
     // only under a harness (Cu.isInAutomation).
     files: ["src/**/vimma/services/ApiRecorder.sys.{mjs,mts}"],

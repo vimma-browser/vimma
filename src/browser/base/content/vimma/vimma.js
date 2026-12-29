@@ -12,6 +12,16 @@
   // browser.xhtml's window, which the type check otherwise knows only as a DOM Window.
   const win = /** @type {BrowserWindow} */ (/** @type {unknown} */ (window));
 
+  // The modules loaded before this window's first paint, for the startup test
+  // (docs/specs/startup-lazy-modules.md, decision 7): only under the pref its manifest sets. It
+  // registers an observer and loads nothing that starts the shell service, so it may come first.
+  if (Services.prefs.getBoolPref("browser.startup.record", false)) {
+    const { StartupSnapshot } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/services/StartupSnapshot.sys.mjs",
+    );
+    StartupSnapshot.init(win);
+  }
+
   // First: nothing may start Firefox's shell service before it knows its launcher (#855).
   // browser-before-ui-startup has normally done it already (jar.mn): then this is a no-op.
   const { AppLauncher } = ChromeUtils.importESModule(
