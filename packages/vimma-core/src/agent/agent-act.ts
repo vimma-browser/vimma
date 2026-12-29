@@ -141,6 +141,25 @@ export const jsonLine = (o: unknown) =>
     .replaceAll("\u2029", "\\u2029");
 
 /**
+ * The most characters of a region's text, its caption or first heading
+ * (agent-browser-parity-2 behaviour 12, decision 14): more than a control's, since a figure's
+ * caption is often a sentence, and never its body.
+ */
+export const REGION_TEXT_MAX = 200;
+
+/** How many characters of an element's text its line shows. */
+const textMax = (i: AgentElementInfo) =>
+  i.kind === "region" ? REGION_TEXT_MAX : AGENT_ELEMENTS.text;
+
+/**
+ * A nameless element's box on screen as its line gives it (agent-browser-parity-2 behaviour 19):
+ * x, y, width and height in whole CSS pixels of the top frame's viewport. Read only: no tool
+ * takes a coordinate (agent-browser-parity decision 3).
+ */
+const boxAt = ({ x, y, width, height }: AgentElementTarget["rect"]) =>
+  [x, y, width, height].map((n) => Math.round(n) || 0);
+
+/**
  * One element's JSON object, keys in a fixed order: the label, kind and text; for a link its
  * href, or without `hrefs` the site it leaves for (lean-page-reading Design 12); the frame of
  * another site; a field's details; its state; its form's number.
@@ -156,7 +175,7 @@ function elementObject(
   const o: Record<string, unknown> = { label, kind: i.kind };
   // agent-browser-parity-2 decision 17: an entry's or a widget's role, from the fixed list.
   if (i.role !== undefined) o.role = i.role;
-  o.text = line(i.text, max.text);
+  o.text = line(i.text, textMax(i));
   if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
   else if (t.href && t.site) o.site = line(t.site, 253);
   if (t.frame) o.frame = line(t.frame, 253);
@@ -164,6 +183,8 @@ function elementObject(
   if (i.name !== undefined) o.name = line(i.name, max.text);
   if (i.autocomplete !== undefined) o.autocomplete = line(i.autocomplete, 64);
   if (i.caption) o.caption = line(i.caption, max.text);
+  // agent-browser-parity-2 behaviour 19: what tells nameless elements apart besides their place.
+  if (i.nameless) o.at = boxAt(t.rect);
   // agent-browser-parity-2 behaviour 7: page text, prepared as every other (M31).
   o.image = imageShown(i.image);
   for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
@@ -222,7 +243,8 @@ export function agentElementMatches(
   const max = AGENT_ELEMENTS.text;
   const hay = [
     label,
-    ...[info.text, info.caption, info.name].map((s) => line(s, max)),
+    line(info.text, textMax(info)),
+    ...[info.caption, info.name].map((s) => line(s, max)),
     imageShown(info.image) ?? "",
   ]
     .join("\n")
@@ -553,6 +575,18 @@ const LABEL_NEXT: Readonly<Partial<Record<LabelCause, string>>> = Object.freeze(
  */
 export function labelRefusal(label: string, cause: LabelCause): string {
   return `label "${label}" ${LABEL_CAUSES[cause]}: ${LABEL_NEXT[cause] ?? "call vimma_elements again"}`;
+}
+
+/**
+ * The refusal of a region's label by a tool that acts (agent-browser-parity-2 behaviour 14,
+ * decision 12), in the one refusal form: a region is listed for its image, and a click in the
+ * middle of a table is a click on whatever lies there.
+ */
+export function regionRefusal(label: string): string {
+  return (
+    `label "${label}" names a region (a figure, a table or an image), which nothing acts on: ` +
+    "call vimma_elements without region in kinds to list what can be acted on"
+  );
 }
 
 /**
@@ -1104,6 +1138,38 @@ export function screenshotLabels(
     out.push({ label, x: Math.max(0, x), y: Math.max(0, y) });
   }
   return out;
+}
+
+/**
+ * Where each label of the elements inside `container` is drawn on an image of it
+ * (agent-browser-parity-2 behaviour 20, decision 24): the labels whose element's centre is
+ * inside the container's box, the container's own left out, moved into the crop `area` and
+ * placed as screenshotLabels places them.
+ * @param container  the label asked for and its box, both from the list
+ * @param area  the part of the viewport the image shows, in the same CSS pixels
+ * @param scale  the image's pixels per CSS pixel
+ * @param size  the image's, in pixels
+ */
+export function screenshotLabelsIn(
+  labels: Map<string, { rect: { x: number; y: number; width: number; height: number } }>,
+  container: { label: string; rect: { x: number; y: number; width: number; height: number } },
+  area: { x: number; y: number },
+  scale: number,
+  size: { width: number; height: number },
+): { label: string; x: number; y: number }[] {
+  const c = container.rect;
+  const inside = new Map<
+    string,
+    { rect: { x: number; y: number; width: number; height: number } }
+  >();
+  for (const [label, { rect }] of labels) {
+    if (label === container.label) continue;
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    if (!(cx >= c.x && cx < c.x + c.width && cy >= c.y && cy < c.y + c.height)) continue;
+    inside.set(label, { rect: { ...rect, x: rect.x - area.x, y: rect.y - area.y } });
+  }
+  return screenshotLabels(inside, scale, size);
 }
 
 /**

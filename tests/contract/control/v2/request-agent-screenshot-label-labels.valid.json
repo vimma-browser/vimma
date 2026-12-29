@@ -1,0 +1,14 @@
+{
+  "description": "A label of the list with labels: the box of that element with the labels of the elements inside it (agent-browser-parity-2 behaviour 20)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 14,
+    "command": "agent-screenshot",
+    "args": {
+      "tab": "12",
+      "label": "sd",
+      "labels": true
+    }
+  }
+}

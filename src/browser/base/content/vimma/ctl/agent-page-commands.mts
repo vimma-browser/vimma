@@ -522,6 +522,9 @@ const KEYS_CALL_MS = 60000;
  */
 const STEP_READ_MS = 330000;
 
+/** An agent's last element list of a page, as a screenshot draws its labels. */
+type ElementLabels = NonNullable<ReturnType<typeof AgentDrive.elementLabels>>;
+
 /**
  * The element `label` names for an image of it (agent-browser-parity behaviour 9): its box as
  * the connection's current `vimma_elements` list of the page gave it, while the page has not
@@ -534,10 +537,13 @@ async function labelCrop(
   conn: ConnId,
   browser: MozTabBrowser,
   label: string,
+  /** Set to the list whose checks the crop passed, so that its labels are the ones drawn. */
+  checked: { list?: ElementLabels } = {},
 ): Promise<ShotCrop | string> {
   const found = AgentDrive.element(conn, browser, label);
   if ("refused" in found) return found.refused;
   const list = AgentDrive.elementLabels(conn, browser);
+  checked.list = list ?? undefined;
   const now = list?.scroll ? await answered(VimmaActors.scrollPosition(browser), null) : null;
   if (!list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y) {
     return labelRefusal(label, "moved");
@@ -550,7 +556,15 @@ async function labelCrop(
   // agent-browser-parity P14: a query's match off screen is on no image until it is scrolled in.
   if (found.target.offscreen) return labelRefusal(label, "elsewhere");
   const refused = await AgentAct.shown(found.target, label);
-  return refused ?? { label, rect: found.target.rect, scroll: now };
+  return (
+    refused ?? {
+      label,
+      rect: found.target.rect,
+      scroll: now,
+      // agent-browser-parity-2 behaviour 15: a region larger than its frame's viewport.
+      ...(found.target.info?.clipped ? { clipped: true } : {}),
+    }
+  );
 }
 
 /**
@@ -1887,18 +1901,24 @@ const COMMANDS = {
     const browser = tab.linkedBrowser;
     let drawn: Map<string, HintTarget> | null = null;
     let stale = false;
-    if (labels) {
+    // Checked again after the question: the page may have moved or hidden it meanwhile.
+    const checked: { list?: ElementLabels } = {};
+    const crop = label === undefined ? null : await labelCrop(conn, browser, label, checked);
+    if (typeof crop === "string") {
+      AgentGate.note(conn, "vimma_screenshot", what, "failed");
+      throw new AgentError("failed", crop);
+    }
+    if (labels && crop) {
+      // agent-browser-parity-2 behaviour 20: the labels of the very list whose scroll, view and
+      // age the crop passed, never a list another call made meanwhile.
+      drawn = checked.list?.byLabel ?? null;
+      if (!drawn) throw new AgentError("failed", labelRefusal(label as string, "moved"));
+    } else if (labels) {
       const list = AgentDrive.elementLabels(conn, browser);
       const now = list ? await answered(VimmaActors.scrollPosition(browser), null) : null;
       const moved = !list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y;
       if (list && !moved) drawn = list.byLabel;
       else stale = true;
-    }
-    // Checked again after the question: the page may have moved or hidden it meanwhile.
-    const crop = label === undefined ? null : await labelCrop(conn, browser, label);
-    if (typeof crop === "string") {
-      AgentGate.note(conn, "vimma_screenshot", what, "failed");
-      throw new AgentError("failed", crop);
     }
     let shot;
     try {
@@ -1926,7 +1946,11 @@ const COMMANDS = {
         width: shot.width,
         height: shot.height,
         site: new URL(what.url).host,
-        ...(crop ? { part: `element ${label}` } : drawn ? { part: "with labels" } : {}),
+        ...(crop
+          ? { part: `element ${label}${drawn ? " with labels" : ""}` }
+          : drawn
+            ? { part: "with labels" }
+            : {}),
       });
       return {
         url: pageUrl(what.url),
@@ -1937,6 +1961,7 @@ const COMMANDS = {
         ...(labels ? { labels: shot.drawn } : {}),
         ...(stale ? { stale: true } : {}),
         ...(crop ? { crop: true } : {}),
+        ...(shot.clipped ? { clipped: true } : {}),
       };
     }
     return {
@@ -1949,6 +1974,7 @@ const COMMANDS = {
       ...(labels ? { labels: shot.drawn } : {}),
       ...(stale ? { stale: true } : {}),
       ...(crop ? { crop: true } : {}),
+      ...(shot.clipped ? { clipped: true } : {}),
     };
   },
 
@@ -2359,7 +2385,7 @@ const COMMANDS = {
       label = r.labels[0]!;
       base = { ...base, label, detail: withWords(label, words) };
     }
-    const found = AgentDrive.element(conn, browser, label);
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2685,7 +2711,7 @@ const COMMANDS = {
       label = r.labels[0]!;
       base = { ...base, label, detail: withWords(`${key} on ${label}`, words) };
     }
-    const found = AgentDrive.element(conn, browser, label);
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2967,7 +2993,7 @@ const COMMANDS = {
       label = r.labels[0]!;
       base = { ...base, label, detail: withWords(label, words) };
     }
-    const found = AgentDrive.element(conn, browser, label);
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -3157,7 +3183,7 @@ const COMMANDS = {
       field: import("../core/agent-act.mjs").FillTarget;
     }[] = [];
     for (const { label, value } of named) {
-      const found = AgentDrive.element(conn, browser, label);
+      const found = AgentDrive.element(conn, browser, label, { acts: true });
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
       const doc = AgentSiteNotes.docOf(browser);
@@ -3184,7 +3210,7 @@ const COMMANDS = {
       submit: { method: string; action: string; fields: number };
     } | null = null;
     if (typeof submitArg === "string") {
-      const found = AgentDrive.element(conn, browser, submitArg);
+      const found = AgentDrive.element(conn, browser, submitArg, { acts: true });
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
       try {

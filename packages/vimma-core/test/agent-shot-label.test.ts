@@ -116,15 +116,14 @@ describe("agent-screenshot's label on the control socket", () => {
     });
   });
 
-  test("never a selector, an area, or a label with labels", () => {
+  test("never a selector or an area", () => {
     expect(request({ tab: "3", label: "#pay" }).errors).toEqual([
       "label must be 1 to 3 of the hint characters asdfghjkl",
     ]);
     expect(request({ tab: "3", label: "sdfg" }).errors.length).toBe(1);
-    expect(request({ tab: "3", label: "sd", labels: true }).errors).toEqual([
-      "agent-screenshot takes label or labels: true, not both",
-    ]);
-    // labels: false is no labels, so it goes with a label.
+    // agent-browser-parity-2 behaviour 20 (since changed): a label goes with labels, which draws
+    // the labels of the elements inside it.
+    expect(request({ tab: "3", label: "sd", labels: true }).errors).toEqual([]);
     expect(request({ tab: "3", label: "sd", labels: false }).errors).toEqual([]);
   });
 
@@ -146,8 +145,10 @@ describe("agent-screenshot's label on the control socket", () => {
     expect(response({ ...result, crop: false }).errors).toEqual([
       "result.crop must be true when present",
     ]);
-    expect(response({ ...result, crop: true, labels: 2 }).errors).toEqual([
-      "result.crop comes without result.labels",
+    // agent-browser-parity-2 behaviour 20: the labels inside it, never stale ones.
+    expect(response({ ...result, crop: true, labels: 2 }).errors).toEqual([]);
+    expect(response({ ...result, crop: true, labels: 2, stale: true }).errors).toEqual([
+      "result.crop comes without result.stale",
     ]);
   });
 });

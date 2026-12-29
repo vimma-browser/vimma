@@ -2079,7 +2079,7 @@ within the moment of the drawing, between the two checks, is not seen by either.
 [`screenshot_of_label_checks_again_after_the_question`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
 [`cut to the viewport: nothing beyond the screen is drawn`](../../packages/vimma-core/test/agent-shot-label.test.ts),
 [`the whole viewport drawn first stays within the largest image`](../../packages/vimma-core/test/agent-shot-label.test.ts),
-[`never a selector, an area, or a label with labels`](../../packages/vimma-core/test/agent-shot-label.test.ts),
+[`never a selector or an area`](../../packages/vimma-core/test/agent-shot-label.test.ts),
 [`screenshot_takes_a_label_of_the_list`](../../tools/vimma-ctl/src/mcp/args.rs),
 [`a_screenshot_of_a_label_says_it_is_of_that_element`](../../tools/vimma-ctl/src/mcp/render.rs),
 [`the scale: at most 1,280 pixels wide, at most the device pixel ratio`](../../packages/vimma-core/test/agent-act.test.ts),
@@ -5760,3 +5760,47 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   as `hrefs: true` would give a link's. An `alt` or a title may be a sentence written for an
   agent; it reaches it only as untrusted page text. A page can name a shape or an image after
   something it does not show, as it can label any button.
+- M135. Regions, boxes and the labels inside a crop (docs/specs/agent-browser-parity-2.md
+  behaviours 12 to 15 and 19 to 21) **must** add no way into a page and no way past a
+  screenshot's refusals. A region is listed only when `kinds` holds `region`, with the kind
+  `region`, the text that names it (its accessible label, a figure's or a table's caption, an
+  image's `alt` or an svg's own `title`, else its first heading) cut at 200 characters, and a
+  caption Vimma writes; the parent (`parseAgentElement`) refuses a region carrying a role, a
+  state, a value, a name, a file name or a form, and `vimma-ctl mcp` refuses a region line with
+  any key but its label, kind, text, caption, box, `offscreen` and the `frame` of another site
+  it is in. `vimma_activate`, `vimma_press`, `vimma_hover` and `vimma_fill` refuse a region's
+  label before reaching the page, and `f` with it follows nothing, so a region is never a
+  second label for a control. An element listed as a control that is also a region is listed
+  twice, the region's entry described as a region only, so the control's own entry keeps its
+  checks. A nameless element's `at` is its
+  box on screen in four whole numbers, written from the list's own box and checked by
+  `vimma-ctl mcp` as such; no tool takes a box, a coordinate or an area as input: a crop is
+  only ever of a label of the agent's own last list. `vimma_screenshot` with `label` and
+  `labels` is the label's crop (F21's refusals for a sensitive value, an extension's frame and
+  a frame Vimma cannot check, the scroll check around the drawing, and the label's checks for
+  a scroll, zoom or resize since the list, a list over 2 minutes old, and an element hidden or
+  removed) with the labels of that same list whose element's centre is inside the crop's
+  element drawn on it; a list too old to draw labels from refuses the call rather than giving
+  an image without them. A region taller than the screen is drawn only as its part on screen,
+  and the result says so.
+  [`regions_are_listed_only_on_request`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`listed_container_is_also_a_region_apart`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`nameless_element_carries_its_box`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`screenshot_of_a_region_is_cropped`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`table_region_holds_its_caption`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`labelled_crop_draws_the_labels_inside`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`region_crop_is_refused_beside_a_password`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`tall_region_is_clipped_and_says_so`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`activate_refuses_a_region`](../../tests/browser/browser_vimma_agent_parity2_regions.ts),
+  [`a region with a role, a state, a value, a name, a file name or a form is a malformed reply`](../../packages/vimma-core/test/agent-regions.test.ts),
+  [`every action tool refuses a region's label in the one refusal form`](../../packages/vimma-core/test/agent-regions.test.ts),
+  [`only the labels of elements whose centre is inside the container, moved into the crop`](../../packages/vimma-core/test/agent-regions.test.ts),
+  [`a box is four whole numbers whatever the rect`](../../packages/vimma-core/test/agent-regions.test.ts),
+  [`region_and_box_lines_are_of_their_shapes`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_labelled_or_clipped_crop_says_so`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`screenshot_takes_a_label_of_the_list`](../../tools/vimma-ctl/src/mcp/args.rs)
+  Not covered: a page decides what its figures and tables are, so it can mark its whole body
+  as a region, or a container of listed parts, and have it cropped as the viewport would be. A
+  region's caption is page text, inside the untrusted-content delimiters as every string of the
+  list (M31). An element's box tells the agent where it is drawn, which the image of the page
+  already shows.

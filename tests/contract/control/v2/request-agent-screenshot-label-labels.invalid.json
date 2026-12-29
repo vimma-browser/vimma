@@ -1,0 +1,14 @@
+{
+  "description": "A crop with labels is still named by a label of the list, never by a selector or an area",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 14,
+    "command": "agent-screenshot",
+    "args": {
+      "tab": "12",
+      "label": "#keyboard",
+      "labels": true
+    }
+  }
+}

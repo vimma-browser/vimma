@@ -99,6 +99,7 @@ describe("the child's description of an element (F5)", () => {
       "menuitem",
       "slider",
       "widget",
+      "region",
     ]);
     const copy = parseAgentElement({ ...field, extra: "dropped" }, 1);
     expect(copy).toEqual(field);

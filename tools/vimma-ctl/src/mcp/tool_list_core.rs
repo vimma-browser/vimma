@@ -111,7 +111,7 @@ const CORE: &[CoreTool] = &[
     ),
     (
         "vimma_keys",
-        "Run Vimma's page keys in a tab: j k scroll, d u half a page, gg G top and bottom, H L \
+        "Run Vimma's keys in a tab: j k scroll, d u half a page, gg G top and bottom, H L \
          back and forward, /text<CR> finds, f lists links with labels, f and a label follows \
          one. Nothing is typed.",
         &[

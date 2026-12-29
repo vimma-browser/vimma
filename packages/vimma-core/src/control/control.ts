@@ -1098,12 +1098,9 @@ function checkRequest(m: Obj, errors: string[]) {
     if ("labels" in args && typeof args.labels !== "boolean") {
       errors.push("labels must be a boolean");
     }
-    if ("label" in args) {
-      if (!isAgentLabel(args.label)) {
-        errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
-      } else if (args.labels === true) {
-        errors.push("agent-screenshot takes label or labels: true, not both");
-      }
+    // agent-browser-parity-2 behaviour 20: with labels too, the labels of the elements inside it.
+    if ("label" in args && !isAgentLabel(args.label)) {
+      errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
     }
     // Full size (issue #584): the default image is smaller.
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
@@ -2082,12 +2079,26 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
  * `agent-screenshot`'s result (mcp-forms F19, F20; security.md M31): the page, a PNG or JPEG in
  * base64 that fits the reply line, its size in pixels, and with labels asked how many were drawn
  * and whether the element list was stale; `crop` when it is the box of one element
- * (agent-browser-parity behaviour 9), which draws no labels.
+ * (agent-browser-parity behaviour 9), whose labels are those of the elements inside it and never
+ * stale, since the crop itself is refused for a stale list (agent-browser-parity-2 behaviour 20);
+ * `clipped` when that box reaches past the screen (agent-browser-parity-2 behaviour 15).
  */
 function checkScreenshotResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale", "crop", "saved"],
+    [
+      "url",
+      "title",
+      "mimeType",
+      "data",
+      "width",
+      "height",
+      "labels",
+      "stale",
+      "crop",
+      "clipped",
+      "saved",
+    ],
     errors,
     "result.",
   );
@@ -2136,7 +2147,11 @@ function checkScreenshotResult(result: Obj, errors: string[]) {
   }
   if ("crop" in result) {
     if (result.crop !== true) errors.push("result.crop must be true when present");
-    else if ("labels" in result) errors.push("result.crop comes without result.labels");
+    else if ("stale" in result) errors.push("result.crop comes without result.stale");
+  }
+  if ("clipped" in result) {
+    if (!("crop" in result)) errors.push("result.clipped comes only with result.crop");
+    else if (result.clipped !== true) errors.push("result.clipped must be true when present");
   }
 }
 
