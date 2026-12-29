@@ -213,6 +213,69 @@ export function filterAgentElements<
 }
 
 /**
+ * Acting by match (docs/specs/agent-act-by-match.md): the longest query, in code points, as a
+ * list's (behaviour 2), and the most candidate lines a refused match gives (behaviour 6, decision
+ * 8).
+ */
+export const AGENT_MATCH = Object.freeze({ query: 200, candidates: 10 });
+
+/** An element named by words and a kind, in place of a label (behaviour 2). */
+export type AgentMatch = Readonly<{ query: string; kind: string }>;
+
+/**
+ * Whether an element fits a match (behaviour 3): of its kind, and its text, caption or name, as
+ * the list writes them, holds every word of the query, as agentElementMatches compares a list's
+ * query. Never its value, and never a label: a label is the list's, and a match is made before
+ * any list reaches the agent.
+ */
+export function agentMatchFits(info: AgentElementInfo, match: AgentMatch): boolean {
+  return agentElementMatches(info, { query: match.query, kinds: [match.kind] });
+}
+
+/**
+ * The count of a match (behaviours 4 to 7, decision 3), made from the checked copies: `all` is
+ * every element the collection described, labelled or not, and `labelled` the list's elements
+ * with their labels. `complete` is false when the search could not cover the whole page (the
+ * off-screen walk's limits, matches past its room, a page that did not answer); a match the list
+ * could not label is a match all the same, so it makes the count incomplete too. Exactly one
+ * match of a complete search is `one`; none of a complete search `none`; anything else `many`,
+ * with how many were found and at most AGENT_MATCH.candidates of them, in the list's order.
+ */
+export function resolveAgentMatch<E extends { label: string; target: { info: AgentElementInfo } }>(
+  all: readonly AgentElementInfo[],
+  labelled: readonly E[],
+  match: AgentMatch,
+  complete: boolean,
+):
+  | { verdict: "one"; element: E }
+  | { verdict: "none" }
+  | { verdict: "many"; count: number; complete: boolean; candidates: E[] } {
+  const found = labelled.filter((e) => agentMatchFits(e.target.info, match));
+  const count = all.filter((i) => agentMatchFits(i, match)).length;
+  const whole = complete && count === found.length;
+  if (whole && count === 1) return { verdict: "one", element: found[0]! };
+  if (whole && count === 0) return { verdict: "none" };
+  return {
+    verdict: "many",
+    count: Math.max(count, found.length),
+    complete: whole,
+    candidates: found.slice(0, AGENT_MATCH.candidates),
+  };
+}
+
+/**
+ * The refusal of a match that nothing on the page fits (behaviour 5), in the one refusal form:
+ * the words are the agent's own, and the page is named by its host only, since a path and a
+ * query are the page's text and an error carries no page text outside the delimiters.
+ */
+export function agentMatchNone(match: AgentMatch, host: string): string {
+  return (
+    `no ${match.kind} matches ${JSON.stringify(match.query)} on the page at ${host || "this tab"}: ` +
+    "call vimma_wait with query if the page is still drawing, or vimma_elements to see what is there"
+  );
+}
+
+/**
  * The list's text (F5, security.md M31): the forms its elements name, numbered from 1 in the
  * order first named, then one element a line, each a JSON object. Without `hrefs`, a link is
  * written without its href, and with its site when it leaves the page's (lean-page-reading

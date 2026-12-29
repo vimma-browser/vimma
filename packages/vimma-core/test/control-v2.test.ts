@@ -469,8 +469,10 @@ describe("agent commands: args", () => {
   // docs/specs/mcp-forms.md F8: a click names one tab and one label from vimma_elements.
   test("agent-activate: a tab and a label of hint characters, nothing else", () => {
     expect(errorsOf(req("agent-activate", { tab: "12", label: "sd" }))).toEqual([]);
+    // docs/specs/agent-act-by-match.md behaviour 1: a click names its element by a label or a
+    // match.
     expect(errorsOf(req("agent-activate", { tab: "12" }))).toEqual([
-      "label must be 1 to 3 of the hint characters asdfghjkl",
+      "agent-activate takes a label or a match, not both",
     ]);
     for (const label of ["", "x", "SD", "asdf", 3]) {
       expect(errorsOf(req("agent-activate", { tab: "12", label })), String(label)).toEqual([

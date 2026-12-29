@@ -294,3 +294,7 @@ pref("vimma.feature.agent_tools_core", false);
 // Agent site notes (docs/specs/agent-site-notes.md decision 12): off until the bench's
 // measurement is in and the last delivery removes the pref.
 pref("vimma.feature.agent_site_notes", false);
+
+// Acting by match (docs/specs/agent-act-by-match.md decision 12): an agent tool's `match` is
+// refused as an unknown argument until the delivery that gives agents its instructions.
+pref("vimma.feature.agent_match", false);

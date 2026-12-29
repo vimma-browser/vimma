@@ -628,6 +628,7 @@ export const VimmaActors = {
       probe = false,
       query: listQuery,
       kinds,
+      also,
       keep,
       held,
     }: {
@@ -647,15 +648,22 @@ export const VimmaActors = {
       query?: string;
       kinds?: readonly string[];
       /**
+       * A list that resolves a fill's matches (docs/specs/agent-act-by-match.md behaviour 12):
+       * the further matches' words and kinds, searched for as the query is.
+       */
+      also?: readonly { query: string; kinds: readonly string[] }[];
+      /**
        * An agent's list: the generation of the collection its current labels name, which each
        * frame keeps beside the new one (agent-browser-parity P14, since changed).
        */
       keep?: number;
       /**
        * An agent's list: set to whether its top frame answered this collection, and whether
-       * every frame that answered still holds the collection of `keep` (P14, since changed).
+       * every frame that answered still holds the collection of `keep` (P14, since changed);
+       * `missed` once a frame below the top was asked and gave no usable answer, which leaves a
+       * match's search incomplete (docs/specs/agent-act-by-match.md behaviour 7).
        */
-      held?: { answered: boolean; kept: boolean };
+      held?: { answered: boolean; kept: boolean; missed?: boolean };
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
@@ -774,11 +782,15 @@ export const VimmaActors = {
           ...(agent && elements && probe ? { probe: true } : {}),
           ...(agent && elements && !probe && keep !== undefined ? { keep } : {}),
           ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),
+          ...(whole && also?.length
+            ? { also: also.map((t) => ({ query: t.query, kinds: [...t.kinds] })) }
+            : {}),
           ...(filter ? { filterTexts: true } : {}),
         });
         raw = await Promise.race([query, late]);
       } catch {
         if (depth === 0) lastReasons.set(browser, "threw");
+        else if (held) held.missed = true;
         return; // the frame navigated or its process went away
       } finally {
         clearTimeout(timer);
@@ -796,7 +808,11 @@ export const VimmaActors = {
         lastReasons.set(browser, hintCollectReason({ queried, raw, reply, live: live() }));
       }
       // A reply came from the actor of `wg`'s document, so there is one.
-      if (!reply || !wg || !live()) return;
+      if (!reply || !wg || !live()) {
+        // A frame with no actor to ask (no Vimma document in it) is not one that failed to answer.
+        if (depth > 0 && held && queried) held.missed = true;
+        return;
+      }
       if (held) {
         if (depth === 0) held.answered = true;
         if (!reply.kept) held.kept = false;

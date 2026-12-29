@@ -1237,54 +1237,73 @@ fn batch_tool() -> Value {
              names the step that stopped it and lists the steps not run. A step that leaves out \
              tab works in the tab the step before it named or opened, and labels from a \
              vimma_elements step serve later steps while the page stays. Use it for steps that \
-             need only the one before to succeed, not its text: {}. vimma_plan, vimma_show, \
-             vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
+             need only the one before to succeed, not its text: {}. With return: \"last\", \
+             only the last step that ran keeps its result whole, and each step before it is one \
+             line that says it was done. vimma_plan, vimma_show, vimma_bookmarklet, \
+             vimma_api_propose and vimma_api_record are called alone.",
             limits_text()
         ),
         schema(
-            object([(
-                "steps",
-                object([
-                    ("type", text("array")),
-                    ("minItems", Value::Number(1.0)),
-                    ("maxItems", Value::Number(max)),
-                    ("description", text("The steps, run in this order.")),
-                    (
-                        "items",
-                        schema(
-                            object([
-                                (
-                                    "tool",
-                                    object([
-                                        ("type", text("string")),
-                                        (
-                                            "enum",
-                                            Value::Array(
-                                                BATCH_TOOLS.iter().map(|t| text(t)).collect(),
+            object([
+                (
+                    "steps",
+                    object([
+                        ("type", text("array")),
+                        ("minItems", Value::Number(1.0)),
+                        ("maxItems", Value::Number(max)),
+                        ("description", text("The steps, run in this order.")),
+                        (
+                            "items",
+                            schema(
+                                object([
+                                    (
+                                        "tool",
+                                        object([
+                                            ("type", text("string")),
+                                            (
+                                                "enum",
+                                                Value::Array(
+                                                    BATCH_TOOLS.iter().map(|t| text(t)).collect(),
+                                                ),
                                             ),
-                                        ),
-                                    ]),
-                                ),
-                                (
-                                    "args",
-                                    object([
-                                        ("type", text("object")),
-                                        (
-                                            "description",
-                                            text(
-                                                "The tool's arguments, as it takes them alone. \
+                                        ]),
+                                    ),
+                                    (
+                                        "args",
+                                        object([
+                                            ("type", text("object")),
+                                            (
+                                                "description",
+                                                text(
+                                                    "The tool's arguments, as it takes them alone. \
                                                  Leave out tab to use the tab of the step \
                                                  before.",
+                                                ),
                                             ),
-                                        ),
-                                    ]),
-                                ),
-                            ]),
-                            &["tool"],
+                                        ]),
+                                    ),
+                                ]),
+                                &["tool"],
+                            ),
                         ),
-                    ),
-                ]),
-            )]),
+                    ]),
+                ),
+                (
+                    "return",
+                    object([
+                        ("type", text("string")),
+                        ("enum", Value::Array(vec![text("all"), text("last")])),
+                        (
+                            "description",
+                            text(
+                                "\"all\" (the default) keeps every step's result; \"last\" keeps \
+                             only the last step that ran whole, the step that stopped the batch \
+                             when one did.",
+                            ),
+                        ),
+                    ]),
+                ),
+            ]),
             &["steps"],
         ),
         hints([

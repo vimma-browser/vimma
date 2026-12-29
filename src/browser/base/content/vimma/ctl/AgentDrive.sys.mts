@@ -86,6 +86,11 @@ type LinkSession = {
    * elements without a scroll (agent-browser-parity behaviour 9)
    */
   view?: { zoom: number; width: number; height: number } | null;
+  /**
+   * bound by a match (docs/specs/agent-act-by-match.md), not by a list the connection asked for:
+   * no list the user allowed, so it does not let the connection see the page's candidates (M129)
+   */
+  matched?: boolean;
 };
 type DriveContext = {
   /** the agent connection: its labels are its own */
@@ -308,6 +313,7 @@ export const AgentDrive = {
    * (D12; mcp-forms F3).
    * @param scroll the top frame's scroll position when they were collected
    * @param view the page zoom and viewport size then
+   * @param matched bound by a match rather than by a list the connection asked for
    */
   remember(
     conn: unknown,
@@ -316,6 +322,7 @@ export const AgentDrive = {
     source: "links" | "elements",
     scroll: { x: number; y: number } | null = null,
     view: { zoom: number; width: number; height: number } | null = null,
+    matched = false,
   ) {
     let labels = sessions.get(conn);
     if (!labels) sessions.set(conn, (labels = new WeakMap()));
@@ -326,6 +333,7 @@ export const AgentDrive = {
       byLabel,
       scroll,
       view,
+      ...(matched ? { matched } : {}),
     });
   },
 

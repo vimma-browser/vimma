@@ -4390,7 +4390,12 @@ agent` when nothing visible is left, a built-in conversation by its program with
   a label from a page the tab has left is refused by the step that uses it (M25). Cancelling the
   batch withdraws the question of the step it waits on and sends no further step. The result
   keeps every result that ran whole, each under a line naming its step, and says which step
-  stopped the batch and which were not run. Not covered: a page that misleads an agent now gets
+  stopped the batch and which were not run; with `return: "last"`
+  ([agent-act-by-match](../specs/agent-act-by-match.md) delivery 1) each step before the last
+  that ran is one line naming its tool and that it was done, except one whose result says Vimma
+  did only part of it (a form send it stopped, a tab the user took over, a second click not
+  run), which keeps its result whole, and the step that stopped the batch keeps its refusal
+  whole, so the option drops only page text, never a refusal, a notice or a question. Not covered: a page that misleads an agent now gets
   up to 20 steps per model turn, so what bounds it is the per-call gate, the checkpoints and the
   rates, as it was for 20 calls sent one after another.
   [`a_batch_runs_each_step_as_its_own_call_in_order`](../../tools/vimma-ctl/tests/mcp.rs),
@@ -4402,6 +4407,9 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`a_cancelled_batch_withdraws_its_step_and_runs_no_more`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_held_step_is_not_sent_after_the_batch_s_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_batch_stops_once_its_results_pass_their_cap`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`return_last_keeps_one_line_a_step_and_no_page_text`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
+  [`return_last_keeps_the_refusal_of_the_step_that_stopped`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
+  [`return_last_keeps_a_step_vimma_stopped_part_of`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
   [`every_tool_is_either_a_step_or_refused`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`vimma_batch is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts)
 - M103. A console read's `requests: "all"` (`agent-console`, `vimma_console`,
@@ -5543,3 +5551,45 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   later searches on that site to that host, is inside the untrusted delimiters, and is shown in
   `:mcp notes`. Notes are shared by every agent (decision 18), so a connection given a site's
   notes learns that an earlier task searched, signed in or paid there.
+- M129. A match (`match` on `vimma_activate` and `vimma_fill`,
+  [agent-act-by-match](../specs/agent-act-by-match.md) behaviours 1 to 12) **must** only name
+  an element, never widen what a step may do: the browser resolves it to the one element a
+  `vimma_elements` list with that query and kind would show, binds that element's label as a
+  list would, and then runs the labelled step, so the pay and send-form checkpoints (M28, M33),
+  the password, card and one-time-code refusals of a fill, the question for a site the task has
+  not used (M95), the tab's document check (M8), the rates (M32) and the log row (M100) apply to
+  the matched element exactly as to its label. A match compares an element's text, caption and
+  name, never a field's value or a label, and counts only elements a list could show, so a
+  hidden twin is no second match. A match acts only when exactly one element matches; none is
+  refused with the page's host and the next steps only, and two or more act on nothing and
+  answer the count, as a result under the untrusted-content delimiters, with up to 10 candidate
+  lines only when the connection may list the page (it holds a grant, or its current list is a
+  `vimma_elements` list of that page), so a connection asked one call at a time learns no page
+  text from a refusal; the labels a match binds are no such list, so they never make a
+  connection one that may list the page. A search the browser could not finish (the top frame,
+  or a frame below it that was asked, did not answer; a walk past its limits; more matches than
+  the list has room for) is ambiguous, never one. A frame wholly out of view, or deeper than a
+  list goes, is not searched, as a list does not show it, so a match never reaches into it. A
+  fill names every field by a match or none, and its matches are resolved together before any
+  field is set; one that is not exactly one element sets no field. The search is a list: it
+  takes the connection's list slot and counts against `vimma_elements`'s rate. While
+  `vimma.feature.agent_match` is off, and always for Vimma's own agent until it has the loop
+  stop rule (delivery 3), `match` is refused as an unknown field.
+  [`a match compares text, caption and name, never a value or a label`](../../packages/vimma-core/test/agent-match.test.ts),
+  [`a search that stopped early is refused as ambiguous`](../../packages/vimma-core/test/agent-match.test.ts),
+  [`an ambiguous match is a page, a count and, when allowed, the candidates`](../../packages/vimma-core/test/agent-match.test.ts),
+  [`an_ambiguous_match_is_refused_with_its_count_and_candidates`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
+  [`a_batch_step_with_match_is_sent_as_its_own_request`](../../tools/vimma-ctl/src/mcp/match_tests.rs),
+  [`match_is_an_unknown_argument_while_the_feature_is_off`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`activate_by_match_clicks_the_one_button`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`ambiguous_match_without_a_grant_returns_no_lines`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_match_s_labels_do_not_let_an_unasked_connection_list_the_page`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`fill_by_match_sets_no_field_when_one_is_ambiguous`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`match_never_reads_a_value`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`match_on_a_pay_button_is_refused_as_a_payment_step`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`match_on_a_submit_with_text_asks_under_a_grant`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`match_on_a_password_field_is_refused`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`a_match_counts_against_the_list_rate`](../../tests/browser/browser_vimma_agent_match.ts)
+  Not covered: a page chooses its own words, so it can give the button an agent will match the
+  words of another; that is so for a label's line too, and the checkpoints above, not the words,
+  are what keep a matched step from paying or sending.

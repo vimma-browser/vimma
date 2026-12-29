@@ -843,7 +843,7 @@ export const AGENT_TOOL_LIST: ReadonlyArray<{
     name: "vimma_batch",
     title: "Vimma: run several steps in one call",
     description:
-      "Run several steps in one call, in order: each a tool of this server with its arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill and vimma_activate on one page. Each step is asked, limited and logged as if it came alone, and a step that asks the user waits for their answer. The batch stops at the first step that fails or is denied: the result keeps every earlier step's result, names the step that stopped it and lists the steps not run. A step that leaves out tab works in the tab the step before it named or opened, and labels from a vimma_elements step serve later steps while the page stays. Use it for steps that need only the one before to succeed, not its text: at most 20 steps, and no step starts once the batch has run 60 s. vimma_plan, vimma_show, vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
+      'Run several steps in one call, in order: each a tool of this server with its arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill and vimma_activate on one page. Each step is asked, limited and logged as if it came alone, and a step that asks the user waits for their answer. The batch stops at the first step that fails or is denied: the result keeps every earlier step\'s result, names the step that stopped it and lists the steps not run. A step that leaves out tab works in the tab the step before it named or opened, and labels from a vimma_elements step serve later steps while the page stays. Use it for steps that need only the one before to succeed, not its text: at most 20 steps, and no step starts once the batch has run 60 s. With return: "last", only the last step that ran keeps its result whole, and each step before it is one line that says it was done. vimma_plan, vimma_show, vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.',
     inputSchema: {
       type: "object",
       properties: {
@@ -885,6 +885,12 @@ export const AGENT_TOOL_LIST: ReadonlyArray<{
             required: ["tool"],
             additionalProperties: false,
           },
+        },
+        return: {
+          type: "string",
+          enum: ["all", "last"],
+          description:
+            '"all" (the default) keeps every step\'s result; "last" keeps only the last step that ran whole, the step that stopped the batch when one did.',
         },
       },
       required: ["steps"],

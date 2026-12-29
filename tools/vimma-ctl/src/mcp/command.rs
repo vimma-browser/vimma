@@ -7,7 +7,7 @@
 use super::args::exact_f64;
 use super::types::{
     ConsoleFilters, FillField, FillSubmit, FillValue, Filter, Format, ListFilters, ReadPart,
-    RecordAction, ToolCall,
+    RecordAction, Target, ToolCall,
 };
 use super::{object, text};
 use crate::json::Value;
@@ -29,7 +29,9 @@ fn fill_command(
                 FillValue::Text(t) => text(t),
                 FillValue::Flag(b) => Value::Bool(*b),
             };
-            object([("label", text(&f.label)), ("value", value)])
+            let mut field = BTreeMap::from([("value".to_string(), value)]);
+            f.target.insert_into(&mut field);
+            Value::Object(field)
         })
         .collect();
     let mut args = BTreeMap::from([
@@ -456,10 +458,10 @@ fn list_into(args: &mut BTreeMap<String, Value>, elements: bool, filters: &ListF
 /// A click's command (mcp-forms F8) and a key's (agent-browser-parity P16): the tab, the label
 /// and a key's key, then the list and the read after it, and a double-click's count (P17).
 fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
-    let (command, tab, label, key, elements, filters, read, double) = match call {
+    let (command, tab, target, key, elements, filters, read, double) = match call {
         ToolCall::Activate {
             tab,
-            label,
+            target,
             elements,
             filters,
             read,
@@ -467,7 +469,7 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
         } => (
             "agent-activate",
             tab,
-            label,
+            target.clone(),
             None,
             elements,
             filters,
@@ -484,7 +486,7 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
         } => (
             "agent-press",
             tab,
-            label,
+            Target::Label(label.clone()),
             Some(key),
             elements,
             filters,
@@ -493,10 +495,8 @@ fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
         ),
         _ => unreachable!("element_step_command is called for a click or a key only"),
     };
-    let mut args = BTreeMap::from([
-        ("tab".to_string(), text(tab)),
-        ("label".into(), text(label)),
-    ]);
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    target.insert_into(&mut args);
     if let Some(key) = key {
         args.insert("key".into(), text(key));
     }
@@ -633,7 +633,7 @@ mod tests {
             (
                 ToolCall::Activate {
                     tab: tab(),
-                    label: "sd".into(),
+                    target: Target::Label("sd".into()),
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
@@ -828,7 +828,7 @@ mod tests {
                 "vimma_activate",
                 ToolCall::Activate {
                     tab: "3".into(),
-                    label: "sdf".into(),
+                    target: Target::Label("sdf".into()),
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
@@ -1009,7 +1009,7 @@ mod tests {
         let call = ToolCall::Fill {
             tab: tab(),
             fields: vec![FillField {
-                label: "sd".into(),
+                target: Target::Label("sd".into()),
                 value: FillValue::Text("x".into()),
             }],
             submit: None,
@@ -1024,11 +1024,11 @@ mod tests {
                 tab: tab(),
                 fields: vec![
                     FillField {
-                        label: "sd".into(),
+                        target: Target::Label("sd".into()),
                         value: FillValue::Text("ada@example.com".into()),
                     },
                     FillField {
-                        label: "sf".into(),
+                        target: Target::Label("sf".into()),
                         value: FillValue::Flag(false),
                     },
                 ],
@@ -1046,7 +1046,7 @@ mod tests {
             ToolCall::Fill {
                 tab: tab(),
                 fields: vec![FillField {
-                    label: "sd".into(),
+                    target: Target::Label("sd".into()),
                     value: FillValue::Flag(true),
                 }],
                 submit: Some(FillSubmit::Form),
@@ -1073,11 +1073,11 @@ mod tests {
                     tab: "3".into(),
                     fields: vec![
                         FillField {
-                            label: "sd".into(),
+                            target: Target::Label("sd".into()),
                             value: FillValue::Text("two\nlines".into()),
                         },
                         FillField {
-                            label: "f".into(),
+                            target: Target::Label("f".into()),
                             value: FillValue::Flag(true),
                         },
                     ],
@@ -1093,7 +1093,7 @@ mod tests {
                 ToolCall::Fill {
                     tab: "3".into(),
                     fields: vec![FillField {
-                        label: "sd".into(),
+                        target: Target::Label("sd".into()),
                         value: FillValue::Text(String::new()),
                     }],
                     submit: Some(FillSubmit::Button("kl".into())),

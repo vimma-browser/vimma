@@ -7,7 +7,7 @@
 
 use super::args::{LABEL_CHARS, label_arg};
 use super::server::{modern_result, respond};
-use super::types::{Call, Era, Failure, Filter, ToolCall};
+use super::types::{Call, Era, Failure, Filter, Match, Target, ToolCall};
 use super::{object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -966,6 +966,9 @@ fn show_text(tab: &str, result: &Value) -> Result<String, String> {
 /// which Claude Code shows the model in place of the text when both are there.
 fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
     let ok = |items: Vec<Value>| BTreeMap::from([("content".to_string(), Value::Array(items))]);
+    if result.get("ambiguous").is_some() {
+        return ambiguous_result(tool, result);
+    }
     let out = match tool {
         ToolCall::Tabs => {
             let Some(Value::Array(tabs)) = result.get("tabs") else {
@@ -1029,13 +1032,18 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         ToolCall::Elements { tab, .. } => ok(elements_text(tab, tool.filtered(), result)?),
         ToolCall::Activate { .. } => ok(activate_text(tool, result)?),
         ToolCall::Press { .. } => ok(press_text(tool, result)?),
-        ToolCall::Fill { tab, fields, .. } => ok(fill_text(
-            tab,
-            fields.len(),
-            tool.step_asked(),
-            tool.filtered(),
-            result,
-        )?),
+        ToolCall::Fill { tab, fields, .. } => {
+            let targets: Vec<Target> = fields.iter().map(|f| f.target.clone()).collect();
+            let (_, mut items) = matched_items(&targets, result)?;
+            items.extend(fill_text(
+                tab,
+                fields.len(),
+                tool.step_asked(),
+                tool.filtered(),
+                result,
+            )?);
+            ok(items)
+        }
         ToolCall::Hover { .. } => ok(hover_items(tool, result)?),
         ToolCall::Screenshot { .. } => ok(screenshot_items(tool, result)?),
         ToolCall::Console { .. } => ok(console_text(tool, result)?),
@@ -2394,10 +2402,18 @@ fn wrapped_text(v: Option<&Value>) -> Option<&str> {
 /// wrapped it, and a form submission Vimma stopped.
 fn activate_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
     let ToolCall::Activate {
-        tab, label, double, ..
+        tab,
+        target,
+        double,
+        ..
     } = tool
     else {
         return Err("not a click".into());
+    };
+    let (labels, mut items) = matched_items(std::slice::from_ref(target), result)?;
+    let label = match target {
+        Target::Label(label) => label.as_str(),
+        Target::Match(_) => labels[0],
     };
     let double = *double;
     let at = format!("in tab {tab} of Vimma's agent workspace");
@@ -2413,7 +2429,164 @@ fn activate_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> 
         ),
         Some(_) => return Err("Vimma's result has a bad once".into()),
     };
-    after_step(tab, tool.step_asked(), tool.filtered(), result, vec![line])
+    items.extend(after_step(
+        tab,
+        tool.step_asked(),
+        tool.filtered(),
+        result,
+        vec![line],
+    )?);
+    Ok(items)
+}
+
+/// What a step's matches resolved to (docs/specs/agent-act-by-match.md behaviour 9): the label of
+/// each target named by a match, in order, and the line that says so with the elements' lines
+/// inside the delimiters, before the step's usual text. Nothing for a step named by labels; a
+/// step with a match whose result names no element, or another number of them, is a broken
+/// protocol, since the model must learn what it acted on.
+fn matched_items<'a>(
+    targets: &[Target],
+    result: &'a Value,
+) -> Result<(Vec<&'a str>, Vec<Value>), String> {
+    let matches: Vec<&Match> = targets
+        .iter()
+        .filter_map(|t| match t {
+            Target::Match(m) => Some(m),
+            Target::Label(_) => None,
+        })
+        .collect();
+    let given = result.get("matched");
+    if matches.is_empty() {
+        return match given {
+            None => Ok((Vec::new(), Vec::new())),
+            Some(_) => Err("Vimma's result has matched for a step named by labels".into()),
+        };
+    }
+    let bad = || "Vimma's result does not say what the match acted on".to_string();
+    let given = given.ok_or_else(bad)?;
+    let labels: Vec<&str> = match given.get("labels") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|l| match l {
+                Value::String(s) if is_label_text(s) => Ok(s.as_str()),
+                _ => Err(bad()),
+            })
+            .collect::<Result<_, _>>()?,
+        _ => return Err(bad()),
+    };
+    if labels.len() != matches.len() {
+        return Err(bad());
+    }
+    let wrapped = wrapped_text(given.get("elements")).ok_or_else(bad)?;
+    let line = if let ([m], [label]) = (matches.as_slice(), labels.as_slice()) {
+        format!(
+            "Vimma matched the {} {} to one element, {label}, on the page before the step (its \
+             line, untrusted web content):",
+            m.kind,
+            text(&m.query)
+        )
+    } else {
+        let each: Vec<String> = matches
+            .iter()
+            .zip(&labels)
+            .map(|(m, label)| format!("the {} {} to {label}", m.kind, text(&m.query)))
+            .collect();
+        format!(
+            "Vimma matched {}, on the page before the step (their lines, untrusted web content):",
+            and_list(&each.iter().map(String::as_str).collect::<Vec<_>>())
+        )
+    };
+    Ok((labels, vec![text_item(&line), text_item(wrapped)]))
+}
+
+/// A label as Vimma gives one: 1 to 3 hint characters.
+fn is_label_text(s: &str) -> bool {
+    (1..=3).contains(&s.len()) && s.chars().all(|c| LABEL_CHARS.contains(c))
+}
+
+/// A step refused because its match was not exactly one element (docs/specs/agent-act-by-match.md
+/// behaviours 6 and 7): how many matched, whether the search covered the page, and, when Vimma
+/// gave them, the candidates under the untrusted header, whose labels the next call can use. An
+/// error, so a batch stops at it (behaviour 13).
+fn ambiguous_result(tool: &ToolCall, result: &Value) -> Result<Value, String> {
+    let (targets, name): (Vec<&Target>, &str) = match tool {
+        ToolCall::Activate { target, .. } => (vec![target], "vimma_activate"),
+        ToolCall::Fill { fields, .. } => (fields.iter().map(|f| &f.target).collect(), "vimma_fill"),
+        _ => return Err("Vimma's result has ambiguous for a step that takes no match".into()),
+    };
+    let bad = || "Vimma's result has a bad ambiguous".to_string();
+    let a = result.get("ambiguous").ok_or_else(bad)?;
+    let count = a.get("count").and_then(Value::as_u64).ok_or_else(bad)?;
+    let complete = match a.get("complete") {
+        None => true,
+        Some(Value::Bool(false)) => false,
+        Some(_) => return Err(bad()),
+    };
+    let index = match (a.get("field"), tool) {
+        (None, _) => 0,
+        (Some(n), ToolCall::Fill { .. }) => {
+            usize::try_from(n.as_u64().ok_or_else(bad)?).map_err(|_| bad())?
+        }
+        _ => return Err(bad()),
+    };
+    let Some(Target::Match(m)) = targets.get(index) else {
+        return Err(bad());
+    };
+    let whose = if name == "vimma_fill" {
+        format!(" (field {}'s match)", index + 1)
+    } else {
+        String::new()
+    };
+    // The tab, since a batch with return "last" names no earlier step's tab, and the candidates'
+    // labels are used in it.
+    let page = match tool.tab() {
+        Some(tab) => format!("on the page in tab {tab} of Vimma's agent workspace"),
+        None => "on the page".to_string(),
+    };
+    let found = if complete {
+        format!(
+            "{count} elements of kind {} match {} {page}{whose}",
+            m.kind,
+            text(&m.query)
+        )
+    } else {
+        format!(
+            "at least {count} elements of kind {} match {} {page}{whose}, which the search \
+             could not cover whole",
+            m.kind,
+            text(&m.query)
+        )
+    };
+    let wrapped = match a.get("elements") {
+        None => None,
+        Some(v) => Some(wrapped_text(Some(v)).ok_or_else(bad)?),
+    };
+    let next = if wrapped.is_some() {
+        format!(
+            "call {name} with the label of the one you mean from the matches below, or give \
+             match more words"
+        )
+    } else {
+        format!(
+            "list them with vimma_elements and query, then call {name} with a label, or give \
+             match more words"
+        )
+    };
+    let mut items = vec![text_item(&format!(
+        "{COULD_NOT}{found}, and a match acts only when exactly one does, so nothing was done: \
+         {next}."
+    ))];
+    if let Some(wrapped) = wrapped {
+        items.push(text_item(&untrusted_header(
+            field(result, "url")?,
+            field(result, "title")?,
+        )));
+        items.push(text_item(wrapped));
+    }
+    Ok(Value::Object(BTreeMap::from([
+        ("content".to_string(), Value::Array(items)),
+        ("isError".to_string(), Value::Bool(true)),
+    ])))
 }
 
 /// `vimma_press`'s result (agent-browser-parity P16): the page after the key, as after a click.
@@ -4192,7 +4365,7 @@ mod tests {
     fn activate_says_what_the_click_did() {
         let call = legacy_call(ToolCall::Activate {
             tab: "12".into(),
-            label: "sd".into(),
+            target: Target::Label("sd".into()),
             elements: false,
             filters: ListFilters::default(),
             read: false,
@@ -4272,7 +4445,7 @@ mod tests {
         let call = |double: bool| {
             legacy_call(ToolCall::Activate {
                 tab: "12".into(),
-                label: "sd".into(),
+                target: Target::Label("sd".into()),
                 elements: false,
                 filters: ListFilters::default(),
                 read: false,
@@ -4540,7 +4713,7 @@ mod tests {
     fn activate_says_what_changed_in_place() {
         let call = legacy_call(ToolCall::Activate {
             tab: "12".into(),
-            label: "sd".into(),
+            target: Target::Label("sd".into()),
             elements: false,
             filters: ListFilters::default(),
             read: false,
@@ -4604,11 +4777,11 @@ mod tests {
             tab: "12".into(),
             fields: vec![
                 FillField {
-                    label: "sd".into(),
+                    target: Target::Label("sd".into()),
                     value: FillValue::Text("ada@example.com".into()),
                 },
                 FillField {
-                    label: "sf".into(),
+                    target: Target::Label("sf".into()),
                     value: FillValue::Text("Ada".into()),
                 },
             ],

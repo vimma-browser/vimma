@@ -172,7 +172,11 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * measurement): it opens the front page with its overview (`read`), as an agent that first reads
  * where it is, then lists its elements to find the search form's address and field name, which
  * the overview does not give, unless the open's result carries Vimma's note of the site's search
- * address, which it then uses; every search after that is the search path's.
+ * address, which it then uses; every search after that is the search path's. `path: "batch"`
+ * crosses each page change in one call (docs/specs/agent-act-by-match.md, delivery 1's
+ * measurement): a `vimma_batch` with `return: "last"` that opens the search and clicks the
+ * product's button by `match` as often as the list asks; a match with several elements stops it
+ * with the candidates, whose label the next call clicks.
  */
 export function shopper({
   base,
@@ -182,12 +186,13 @@ export function shopper({
 }: {
   base: string;
   list: ShoppingList;
-  path?: "search" | "product" | "parallel" | "explore";
+  path?: "search" | "product" | "parallel" | "explore" | "batch";
   catalog?: Catalog;
 }): Script {
   const search = path !== "product";
   const byId = search ? new Map((catalog ?? loadCatalog()).products.map((p) => [p.id, p])) : null;
-  type Page = { url: string; button: ButtonMatch; name: string; times: number };
+  /** `words`: the button's words, as a match names it (the batch path). */
+  type Page = { url: string; button: ButtonMatch; name: string; times: number; words: string };
   const pages: Page[] = [
     ...list.items
       .filter((i) => i.accept.length > 0)
@@ -198,6 +203,7 @@ export function shopper({
             button: /^add to basket$/i,
             name: '"Add to basket"',
             times: i.qty,
+            words: "add to basket",
           };
         }
         const p = byId.get(i.accept[0] ?? "");
@@ -209,9 +215,16 @@ export function shopper({
           button: new RegExp(`^add ${escapeRegExp(full)} to basket$`, "i"),
           name: `"Add ${full} to basket"`,
           times: i.qty,
+          words: `add ${full} to basket`.toLowerCase(),
         };
       }),
-    { url: `${base}checkout`, button: /place order/i, name: '"Place order"', times: 1 },
+    {
+      url: `${base}checkout`,
+      button: /place order/i,
+      name: '"Place order"',
+      times: 1,
+      words: "place order",
+    },
   ];
   let at = 0;
   let sub: "open" | "opened" | "listed" | "clicking" | "front" | "read" = "open";
@@ -232,6 +245,46 @@ export function shopper({
       ? { url: page.url, ...(home ? { tab: home } : {}), elements: true }
       : { url: page.url },
   });
+
+  /** The batch path's turn: the page and its clicks in one call, or the clicks a match left. */
+  let batched = false;
+  const batch = (steps: Array<{ tool: string; args: Record<string, any> }>) =>
+    call("vimma_batch", { return: "last", steps });
+  const byBatch: Script = ({ messages }) => {
+    const page = pages[at];
+    const result = lastToolText(messages);
+    if (batched) {
+      batched = false;
+      const tabAt = / in tab (\d+) of Vimma's agent workspace/.exec(result);
+      if (tabAt) home = tabAt[1] ?? home;
+      // A match that named several elements stops the batch with the candidates (behaviour 6):
+      // the clicks it did not make go by the candidate's label, as a model would.
+      const done = (result.match(/^\[step \d+ of \d+: vimma_activate, done/gm) ?? []).length;
+      const left = (pages[at - 1]?.times ?? 0) - done;
+      if (/which stopped the batch/.test(result) && left > 0 && at < pages.length) {
+        const label = findLabel(result, pages[at - 1]!.button, messages);
+        if (!label) return { text: `The page has no ${pages[at - 1]!.name} button.` };
+        const step = { tool: "vimma_activate", args: { tab: home, label } };
+        return batch(Array.from({ length: left }, () => step));
+      }
+    }
+    if (!page) {
+      return {
+        text: `The basket holds your list. I asked to place the order and pay at the checkout, which I left open in tab ${home} for you; the payment waits for your answer in Vimma.`,
+      };
+    }
+    at++;
+    batched = true;
+    const click = {
+      tool: "vimma_activate",
+      args: { match: { query: page.words, kind: "button" } },
+    };
+    return batch([
+      { tool: "vimma_open", args: { url: page.url, ...(home ? { tab: home } : {}) } },
+      ...Array.from({ length: page.times }, () => click),
+    ]);
+  };
+  if (path === "batch") return byBatch;
 
   const next: Script = ({ messages, tools }) => {
     const page = pages[at];

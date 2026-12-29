@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_match.ts (docs/specs/agent-act-by-match.md): a search form
+   - whose field and button an agent names by words; two "Add to basket" buttons, which a match
+   - cannot tell apart; a "Subscribe" button with a hidden twin; a field whose value, never its
+   - caption, holds a word; a password field; two name fields; a contact form whose send carries
+   - typed text; a payment form, to which the payment test adds a card field (a card field on the
+   - page makes every button a payment step); and, below a tall spacer, a button only scrolling
+   - reaches.
+   - Clicks are recorded in `clicked`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Match agent fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 11px sans-serif;
+      }
+      form,
+      p {
+        margin: 1px 0;
+      }
+      input,
+      textarea {
+        font: 11px sans-serif;
+        width: 90px;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="search" method="get" action="file_vimma_agent_match.html">
+      <input id="q" name="q" aria-label="Search the shop" />
+      <button id="go" type="submit">Search</button>
+    </form>
+    <p>
+      <button id="add1" type="button">Add to basket</button>
+      <button id="add2" type="button">Add to basket</button>
+      <button id="sub" type="button">Subscribe</button>
+      <button id="sub-hidden" type="button" style="display: none">Subscribe</button>
+    </p>
+    <p>
+      <input id="notes" aria-label="Notes" value="marmalade" />
+      <input id="pw" type="password" aria-label="Password" />
+      <input id="first" aria-label="First name" />
+      <input id="last" aria-label="Last name" />
+    </p>
+    <form id="contact" method="post" action="file_vimma_agent_page.html?contact">
+      <textarea id="message" name="message" rows="1" aria-label="Message"></textarea>
+      <button id="send" type="submit">Send message</button>
+    </form>
+    <form id="pay" method="post" action="file_vimma_agent_page.html?paid">
+      <button id="paynow" type="submit">Pay now</button>
+    </form>
+    <div style="height: 4000px"></div>
+    <button id="more" type="button">Load more results</button>
+    <script>
+      window.clicked = [];
+      for (const b of document.querySelectorAll("button[type=button]")) {
+        b.addEventListener("click", () => window.clicked.push(b.id));
+      }
+    </script>
+  </body>
+</html>
