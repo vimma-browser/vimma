@@ -222,7 +222,7 @@ export class AgentPage {
   /**
    * The last settle's watch here: when it began and the page's last change it saw, so that a
    * step's list settles on from the step's own changes (docs/specs/agent-browser-parity-2.md
-   * behaviour 18) instead of from nothing.
+   * behaviour 22) instead of from nothing.
    */
   #lastSettle: { doc: Document; start: number; last: number | null; end: number } | null = null;
   /**
@@ -1177,7 +1177,7 @@ export class AgentPage {
     const step = !data?.ready && this.#stepWatch?.doc === doc ? this.#stepWatch : null;
     this.#endStepWatch();
     // `after`: a step's list goes on from the step's own settle of this document, its start and
-    // its last change, with `max` counted from now (behaviour 18).
+    // its last change, with `max` counted from now (behaviour 22).
     // Only a settle that just ended: what the page did since an older one was not watched.
     const kept = this.#lastSettle;
     const prior = data?.after && kept?.doc === doc && Date.now() - kept.end < 1000 ? kept : null;

@@ -23,7 +23,7 @@ export const AGENT_WAITS = Object.freeze({
   /** The most that wait after DOMContentLoaded lasts. */
   readyBusy: 1000,
   /**
-   * docs/specs/agent-browser-parity-2.md behaviour 18 (decision 22): before a step's element
+   * docs/specs/agent-browser-parity-2.md behaviour 22 (decision 28): before a step's element
    * list, how long after its last change the page must stay unchanged, with no request open
    * that the step started. Just over a hidden tab's timer interval (`still`), so that a view a
    * script swaps in from a timer after the step's own change, which a step's settle (`quiet`)

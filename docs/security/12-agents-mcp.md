@@ -5652,7 +5652,7 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   agent nothing that the next call would not. A wait that ran out of time **must** return
   neither. The control protocol's check, `vimma-ctl` and the built-in agent's renderer each refuse
   a result with an unknown field, a `changed` name outside the fixed set, `absent` with another
-  condition, or a list or read after a wait that ran out of time. Behaviour 18: a step's list
+  condition, or a list or read after a wait that ran out of time. Behaviour 22: a step's list
   waits for its page to settle (at most 2.5 s, AGENT_WAITS `listBusy`) before it is made, which
   changes when the same list is made, not what it holds or who may ask for it. A look's part
   that does not answer is `null`, never `removed` while the frame shows the same document. The

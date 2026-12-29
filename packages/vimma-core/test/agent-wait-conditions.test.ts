@@ -1,7 +1,7 @@
 // docs/specs/agent-browser-parity-2.md, delivery 4 (behaviours 8 to 11, decisions 8 to 10 and
 // 19): `vimma_wait` also waits for a text or a query to go and for a labelled element to change,
 // names which condition held, and returns the page's overview or element list when asked; and
-// behaviour 18 (decision 22): a step's element list waits for the page to settle first.
+// behaviour 22 (decision 28): a step's element list waits for the page to settle first.
 import { describe, expect, test } from "vitest";
 import {
   AGENT_WAITS,
@@ -242,7 +242,7 @@ describe("when a wait ends (behaviour 11, decision 10)", () => {
   });
 });
 
-describe("a step's list waits for its page to settle (behaviour 18, decision 22)", () => {
+describe("a step's list waits for its page to settle (behaviour 22, decision 28)", () => {
   test("a hidden tab's timer interval after a change, a moment without one, at most 2.5 s", () => {
     expect(AGENT_WAITS.listQuiet).toBe(1100);
     expect(AGENT_WAITS.listQuiet).toBeGreaterThan(1000);

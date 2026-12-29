@@ -2,7 +2,7 @@
 
 Status: accepted (deliveries 1, 2 and 4 built, delivery 4 but for behaviour 17: widgets listed
 and staying listed, state fields and kinds; the wait's conditions, its list and read, and
-behaviour 18) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+behaviour 22) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
 `src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,
@@ -164,14 +164,14 @@ What an agent, and the user reading its questions, can observe once the deliveri
 
 ### A list that waits for the page
 
-18. A step asked for its element list (`vimma_open`, `vimma_activate` and `vimma_press` with
+22. A step asked for its element list (`vimma_open`, `vimma_activate` and `vimma_press` with
     `elements: true`) **must** make the list only once the page has settled after the step: no
     change for `listQuiet` (1.1 s) since its last change, counted from the step's own wait for
     the page when there was one, or none at all for `listStill` (0.3 s), and no request open
     that it started since the step began; at most `listBusy` (2.5 s) more than the step took
     before. A page that is still changing then is listed as it is. The list, its question, its
     rate and its result are otherwise unchanged. (Since changed: added after acceptance, with
-    delivery 4; decision 22.)
+    delivery 4; decision 28.)
 
 ## Research
 
@@ -377,7 +377,7 @@ What an agent, and the user reading its questions, can observe once the deliveri
     asking Vimma afterwards whether the step ran, because the answer was lost on the same
     connection, and `:mcp log` is for the user, not a tool.
 
-22. **A step's list waits for the page to settle, within 2.5 s.** Behaviour 18 makes the list
+28. **A step's list waits for the page to settle, within 2.5 s.** Behaviour 22 makes the list
     of a step asked with `elements` wait until the page has stopped changing, because a
     measured run on a single-page app editor got a list of the view before the one the step
     brought twice: once after a `vimma_open`, whose page drew its controls after it had loaded,
@@ -451,7 +451,7 @@ read under a grant.
   - _Prompt injection._ Text in an image is untrusted web content, as the tool says today; a
     region's caption is page text inside the delimiters.
   - _No action._ Decision 12.
-- **A list that waits (behaviour 18).** No surface: the list is the same list, made the same
+- **A list that waits (behaviour 22).** No surface: the list is the same list, made the same
   way under the same question and rate, a moment later and at most 2.5 s later. It reads no more
   of the page; whether the page changed is kept only as a time.
 - **The guide note (behaviour 16).** No surface. It must not promise more than the tests show
@@ -497,7 +497,7 @@ Written first and seen to fail, by layer.
   decision 19); `regions_are_listed_only_on_request`, `screenshot_of_a_region_is_cropped`,
   `region_crop_is_refused_beside_a_password`, `tall_region_is_clipped_and_says_so` and
   `activate_refuses_a_region` (behaviours 12 to 15).
-- Behaviour 18: vitest for the bounds (`a hidden tab's timer interval after a change, a moment
+- Behaviour 22: vitest for the bounds (`a hidden tab's timer interval after a change, a moment
 without one, at most 2.5 s`) and mochitests `open_list_waits_for_the_page_to_settle` and
   `click_list_waits_for_the_page_to_settle`, on a fixture that draws its view after a request and
   swaps it from a timer after a click.
@@ -535,7 +535,7 @@ the others can be built in any order after delivery 4.
 | 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                                                                                                                                          | A key-only widget keeps its label                                                            | Medium | Yes: more of the page listed |
 | 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                                                                       | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
 | 3   | Image names and `image` (behaviours 6 and 7)                                                                                                                                                                     | Image-only links and buttons found by query                                                  | Small  | Yes: names the checks read   |
-| 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), a step's list after the page settled (behaviour 18), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
+| 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), a step's list after the page settled (behaviour 22), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
 | 5   | Regions and their images (behaviours 12 to 15)                                                                                                                                                                   | An image of a figure or a table                                                              | Medium | Yes: a new way to an image   |
 | 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                                                                                   | A reader knows the tab need not be shown                                                     | Small  | No                           |
 

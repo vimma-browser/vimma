@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-browser-parity-2.md, delivery 4 (behaviours 8 to 11, decisions 8 to 10
-// and 19; security.md M98, M131) and behaviour 18 (decision 22). vimma_wait also ends when a
+// and 19; security.md M98, M131) and behaviour 22 (decision 28). vimma_wait also ends when a
 // text goes, when no element matches a query any more, or when a labelled element's line
 // changes, and names which; a text that was never there ends it at once and says so. A wait
 // never watches a sensitive field. With elements or read, a wait whose condition held returns

@@ -890,7 +890,7 @@ async function stepList(
     };
   };
   if (!(await ready())) return { ...page(), unlisted: "loading" };
-  // agent-browser-parity-2 behaviour 18: after a step that opened or changed the page, the
+  // agent-browser-parity-2 behaviour 22: after a step that opened or changed the page, the
   // list waits for it to settle, so that a view drawn after the step's own wait is listed.
   if (settle) await AgentAct.listSettle(tab.linkedBrowser);
   const before = page();

@@ -1086,7 +1086,7 @@ export const AgentAct = {
    * Resolves once the page of `browser` has gone AGENT_WAITS.listQuiet since its last change,
    * counted from the step's own settle of the page when there was one, with no request open that
    * it started since the step began; or listStill when it has not changed at all; for at most
-   * listBusy (docs/specs/agent-browser-parity-2.md behaviour 18, decision 22). A step's element
+   * listBusy (docs/specs/agent-browser-parity-2.md behaviour 22, decision 28). A step's element
    * list is made only then, so that a view a script draws after a request or a timer is the one
    * listed, not the one before it. A frame that cannot say gives no wait of its own; the bound
    * holds in the parent too, as for settle.
