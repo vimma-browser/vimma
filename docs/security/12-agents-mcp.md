@@ -5447,7 +5447,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   later searches on that site to that host, is inside the untrusted delimiters, and is shown in
   `:mcp notes`. Notes are shared by every agent (decision 18), so a connection given a site's
   notes learns that an earlier task searched, signed in or paid there.
-- M128. A match (`match` on `vimma_activate` and `vimma_fill`,
+- M129. A match (`match` on `vimma_activate` and `vimma_fill`,
   [agent-act-by-match](../specs/agent-act-by-match.md) behaviours 1 to 12) **must** only name
   an element, never widen what a step may do: the browser resolves it to the one element a
   `vimma_elements` list with that query and kind would show, binds that element's label as a

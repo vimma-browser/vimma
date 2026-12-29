@@ -714,7 +714,7 @@ async function resolveMatches(
   };
   // Asked before the search: whether this connection may read the page's elements, which a
   // refusal's candidates are (decision 8). Labels an earlier match bound do not count: no one
-  // asked the user for them, whatever became of that match's step (M128).
+  // asked the user for them, whatever became of that match's step (M129).
   const session = AgentDrive.current(conn, browser);
   const mayList = granted(conn) || (session?.source === "elements" && !session.matched);
   const scroll = await answered(VimmaActors.scrollPosition(browser), null);
