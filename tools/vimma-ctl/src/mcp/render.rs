@@ -1298,8 +1298,8 @@ fn list_items(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>,
 }
 
 /// Whether each line of an element list, inside its delimiters, is a JSON object, and each
-/// element's kind, role and state are of their shapes (agent-browser-parity-2 decisions 3 and
-/// 17, security.md M133): a kind and a role from the fixed lists, a state a boolean, "mixed" or
+/// element's kind, role, state and image file name are of their shapes (agent-browser-parity-2
+/// decisions 3, 7 and 17, security.md M133 and M134): a kind and a role from the fixed lists, a state a boolean, "mixed" or
 /// a number, a select's `selected` and a field's `value` text, and no state on a sensitive
 /// field. vimma-core checked the child's reply; this keeps a page's words out of those fields
 /// whatever reaches the socket.
@@ -1335,10 +1335,19 @@ fn element_line_ok(line: &Value) -> bool {
     // F6 and behaviour 5: a sensitive field has no value and no state.
     let sensitive = line.get("sensitive").is_some();
     role_ok
+        && line.get("image").is_none_or(image_name_ok)
         && STATE_KEYS.iter().all(|key| {
             line.get(key)
                 .is_none_or(|v| !sensitive && state_ok(key, v, kind))
         })
+}
+
+/// Whether an element's `image` is a file name as vimma-core's `imageFileName` gives one
+/// (agent-browser-parity-2 behaviour 7, security.md M134): text, not empty, no slash, at most 64
+/// characters.
+fn image_name_ok(v: &Value) -> bool {
+    matches!(v, Value::String(name)
+        if !name.is_empty() && !name.contains(['/', '\\']) && name.chars().count() <= 64)
 }
 
 /// The fields of a line that state an element's state or value (`state_ok`).
@@ -3962,6 +3971,55 @@ mod tests {
             let r = tool_result(&call, Ok(&result(&wrap(&[good[1], bad]))));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
+    }
+
+    // agent-browser-parity-2 behaviour 7 (security.md M134): an image's file name comes inside
+    // the delimiters as Vimma wrote it, and is a file name: text, never a path or empty, so that
+    // a line of another shape is a protocol error. The tool says a query matches it.
+    #[test]
+    fn element_image_is_inside_the_delimiters_and_a_file_name() {
+        let call = legacy_call(elements_of("12"));
+        let wrap = |lines: &[&str]| {
+            format!(
+                "<untrusted-web-content>\n{}\n</untrusted-web-content>",
+                lines.join("\n")
+            )
+        };
+        let result = |list: &str| {
+            parse(&format!(
+                r#"{{"url":"https://example.com/","title":"Photos","elements":{},"dropped":0}}"#,
+                Value::String(list.into())
+            ))
+            .unwrap()
+        };
+        let good = [
+            r#"{"label":"a","kind":"link","text":"Oat drink","image":"oat-drink.jpg"}"#,
+            r#"{"label":"s","kind":"link","text":"","caption":"a 1 of 1, 24×24 px","image":"IMG_0412.jpg"}"#,
+        ];
+        let list = wrap(&good);
+        let r = tool_result(&call, Ok(&result(&list)));
+        assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+        assert_eq!(texts(&r).last().unwrap(), &list);
+        for bad in [
+            r#"{"label":"s","kind":"link","text":"","image":5}"#,
+            r#"{"label":"s","kind":"link","text":"","image":""}"#,
+            r#"{"label":"s","kind":"link","text":"","image":"img/IMG_0412.jpg"}"#,
+            r#"{"label":"s","kind":"link","text":"","image":["IMG_0412.jpg"]}"#,
+        ] {
+            let r = tool_result(&call, Ok(&result(&wrap(&[good[0], bad]))));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+        let long = format!(
+            r#"{{"label":"s","kind":"link","text":"","image":"{}.png"}}"#,
+            "a".repeat(61)
+        );
+        let r = tool_result(&call, Ok(&result(&wrap(&[good[0], &long]))));
+        assert!(
+            tool_error_text(&r).contains("protocol"),
+            "65 characters: {r}"
+        );
+        let described = description_of("vimma_elements");
+        assert!(described.contains("file name"), "{described}");
     }
 
     // mcp-forms F5 (security.md M31): the elements come under the untrusted header, inside their

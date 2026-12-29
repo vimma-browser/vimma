@@ -82,8 +82,8 @@ fn query_property() -> Value {
         (
             "description",
             text(
-                "Only the elements whose label, text, caption or name holds every word of this, \
-                 ignoring case.",
+                "Only the elements whose label, text, caption, name or image holds every word of \
+                 this, ignoring case.",
             ),
         ),
     ])
@@ -460,7 +460,8 @@ fn elements_tool() -> Value {
          with its type, name, caption and current value, each link without its URL (hrefs: true \
          adds them) and with its site when it leaves the page's site. An option, a tab, a menu \
          item, a slider and a widget that takes keys (a list box, a menu, a tree and the like) \
-         have a kind of their own and a role. An element's state comes as the page states it: \
+         have a kind of their own and a role. A link or a button that shows only images has \
+         their names as its text, and its first image's file name as image. An element's state comes as the page states it: \
          selected, expanded, pressed, active (the entry its widget is on), checked (also \
          \"mixed\") and disabled, and a slider's value, min and max as numbers. The forms come \
          first; an element in a form names its number. Fields marked sensitive (passwords, payment cards, one-time \
@@ -490,8 +491,8 @@ fn elements_tool() -> Value {
                         (
                             "description",
                             text(
-                                "Only the elements whose label, text, caption or name holds \
-                                 every word of this, ignoring case, anywhere on the page.",
+                                "Only the elements whose label, text, caption, name or image \
+                                 holds every word of this, ignoring case, anywhere on the page.",
                             ),
                         ),
                     ]),

@@ -38,6 +38,7 @@ export {
   parseAgentForms,
 } from "./agent-element.ts";
 
+import { IMAGE_NAME_MAX } from "./agent-element.ts";
 import type { AgentElementInfo, ElementOption } from "./agent-element.ts";
 
 /**
@@ -113,6 +114,17 @@ const line = (s: unknown, max: number) =>
     max,
   );
 
+/**
+ * An image's file name as the list shows it (agent-browser-parity-2 behaviour 7, M134): shown as
+ * page text and cut at IMAGE_NAME_MAX, or undefined when that leaves nothing or a slash, which a
+ * compatibility character (a fullwidth solidus) can become. vimma-ctl refuses a list with such a
+ * name, so it is left off its line rather than failing the list.
+ */
+const imageShown = (s: string | undefined) => {
+  const name = s === undefined ? "" : line(s, IMAGE_NAME_MAX);
+  return name && !/[/\\]/.test(name) ? name : undefined;
+};
+
 /** @param max  a value: its line breaks kept as \n in JSON */
 const valueText = (s: unknown, max: number) => cutTo(shown(String(s ?? "")), max);
 
@@ -152,6 +164,8 @@ function elementObject(
   if (i.name !== undefined) o.name = line(i.name, max.text);
   if (i.autocomplete !== undefined) o.autocomplete = line(i.autocomplete, 64);
   if (i.caption) o.caption = line(i.caption, max.text);
+  // agent-browser-parity-2 behaviour 7: page text, prepared as every other (M31).
+  o.image = imageShown(i.image);
   for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
     if (i[key]) o[key] = true;
   }
@@ -189,7 +203,7 @@ const words = (s: string) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? 
 
 /**
  * Whether an element passes a list's filters (builtin-agent B2, agent-speed Behaviour 4): with
- * `kinds`, it is of one of them; with `query`, its label, text, caption or name holds every word
+ * `kinds`, it is of one of them; with `query`, its label, text, caption, name or image holds every word
  * of it, NFKC and case-folded, as the list writes them (cut at AGENT_ELEMENTS.text). A value is
  * never matched, so a query cannot probe a field's contents, sensitive or not. A frame that
  * looks for matches off screen (agent-browser-parity P14) has no labels yet and gives none.
@@ -206,7 +220,11 @@ export function agentElementMatches(
   // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
   // list does not show.
   const max = AGENT_ELEMENTS.text;
-  const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
+  const hay = [
+    label,
+    ...[info.text, info.caption, info.name].map((s) => line(s, max)),
+    imageShown(info.image) ?? "",
+  ]
     .join("\n")
     .toLowerCase();
   return wanted.every((w) => hay.includes(w));

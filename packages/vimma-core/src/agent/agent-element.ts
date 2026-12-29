@@ -66,6 +66,40 @@ export const ELEMENT_REPLY_CAPS = Object.freeze({
   action: 8192,
 });
 
+/** The most characters (code points) of an image's file name (agent-browser-parity-2 behaviour 7). */
+export const IMAGE_NAME_MAX = 64;
+
+/**
+ * An image's file name, as an element list gives it (agent-browser-parity-2 behaviour 7,
+ * decision 7): the last segment of an http or https address's path, without its query and
+ * fragment, which may carry a signed token, percent-decoded, at most IMAGE_NAME_MAX code points.
+ * A segment whose decoding fails, or would hold a slash, is given as written, so that a name is
+ * never a path. Undefined for any other scheme (`data:`, `blob:`, `file:`) and for a path that
+ * ends in a slash.
+ */
+export function imageFileName(address: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  const segment = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
+  let name = segment;
+  try {
+    const decoded = decodeURIComponent(segment);
+    if (!/[/\\]/.test(decoded)) name = decoded;
+  } catch {
+    // A bad escape: the segment as written.
+  }
+  return [...name].slice(0, IMAGE_NAME_MAX).join("") || undefined;
+}
+
+/** Whether `v` is a file name as imageFileName gives one: not empty, no slash, capped. */
+const isImageName = (v: unknown): v is string =>
+  typeof v === "string" && v !== "" && !/[/\\]/.test(v) && [...v].length <= IMAGE_NAME_MAX;
+
 /**
  * Form methods, as `HTMLFormElement.method` reports them; a set of anything, so that `has` takes
  * a value of any type, which is in it only as one of these strings.
@@ -149,6 +183,11 @@ export type AgentElementInfo = {
   min?: number;
   /** A slider's `aria-valuemax`. */
   max?: number;
+  /**
+   * The file name of its first image, for an element that shows no text of its own
+   * (agent-browser-parity-2 behaviour 7; imageFileName).
+   */
+  image?: string;
   /** The index of its form in the frame's reply. */
   form?: number;
 };
@@ -199,6 +238,10 @@ export function parseAgentElement(value: unknown, forms: number): AgentElementIn
       if (v[key] === undefined) continue;
       if (!isText(v[key], caps[key])) return null;
       out[key] = v[key];
+    }
+    if (v.image !== undefined) {
+      if (!isImageName(v.image)) return null;
+      out.image = v.image;
     }
     for (const key of [
       "required",

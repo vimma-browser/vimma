@@ -1,8 +1,8 @@
 # Spec: agent-browser-parity-2
 
-Status: accepted (deliveries 1, 2 and 4 built, delivery 4 but for behaviour 17: widgets listed
-and staying listed, state fields and kinds; the wait's conditions, its list and read, and
-behaviour 22) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+Status: accepted (deliveries 1 to 4 built, delivery 4 but for behaviour 17: widgets listed and
+staying listed, state fields and kinds, image names and `image`; the wait's conditions, its list
+and read, and behaviour 22) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
 `src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,
@@ -105,6 +105,8 @@ What an agent, and the user reading its questions, can observe once the deliveri
    characters, and only for an `http` or `https` address. A `query` matches `image` as it
    matches `text`, `caption` and `name`.
 
+Behaviour 18 belongs with these two; it is numbered last because the numbers are cited.
+
 ### Waiting for a change
 
 8. `vimma_wait` takes `text_gone`: the wait ends when the text is not on the page, by the same
@@ -161,6 +163,13 @@ What an agent, and the user reading its questions, can observe once the deliveri
     the check, `vimma_elements` or `vimma_read_page` on that tab, and **must not** say that the
     call was denied or tell the agent to try again. A call that was never sent keeps its wording,
     which says that nothing ran.
+
+### Names of svg shapes
+
+18. A listed svg element that shows no text of its own and has no `aria-label` or `title`
+    attribute **must** have a `text` from its own `title` child, else from the accessible label,
+    `title` attribute or `title` child of the nearest `g` it is in, within the same drawing, and
+    never from a group further up or from the drawing's own `title`.
 
 ### A list that waits for the page
 
@@ -267,7 +276,10 @@ What an agent, and the user reading its questions, can observe once the deliveri
    behaviour 6 adds is read by the payment check and the send check from the same function, so
    that an image-only button whose `alt` says "Place order" is asked as a payment, because a
    name shown to the model and not to the checkpoint is a way past it
-   ([mcp-checkpoints](mcp-checkpoints.md) C6).
+   ([mcp-checkpoints](mcp-checkpoints.md) C6). The payment check reads an element's `image` as well, since the
+   list shows it to the model. An accessible label that `aria-labelledby` gives stays the
+   line's `caption`, as for every other target, where the query and the checks already read
+   it, so that a line does not change shape for elements that were listed before.
 7. **A file name is a fallback of its own field.** The file name goes in `image`, not in `text`,
    because `text` is what the page says the element is, and a file name such as `IMG_0412.jpg`
    says nothing; kept apart, an agent can weigh it. It is only the last path segment, without
@@ -377,6 +389,18 @@ What an agent, and the user reading its questions, can observe once the deliveri
     asking Vimma afterwards whether the step ran, because the answer was lost on the same
     connection, and `:mcp log` is for the user, not a tool.
 
+22. **An svg shape is named by itself or its nearest group, and by nothing further up.** A bar
+    of a chart, a seat of a seat map or a node of a diagram is often a `rect` or a `path` that
+    takes the clicks while its name sits on the `g` that holds it with its label, so behaviour
+    18 reads that group, as behaviour 6 reads the images inside a link: the shape becomes one an
+    agent can find by `query` instead of a "rect 3 of 12" caption. Only the nearest group is
+    read, because a group further up, or the drawing's `title`, names the whole chart, and every
+    bar would then list with the same name. The text comes from the same function that the
+    payment and send checks read (decision 6). Rejected: the text of `text` elements beside the
+    shape, because which label belongs to which shape is a guess of layout, where a group's
+    `title` or label is the page's own statement. Rejected: listing the group instead of the
+    shape, because the shape is what the hit test finds and what takes the click.
+
 28. **A step's list waits for the page to settle, within 2.5 s.** Behaviour 22 makes the list
     of a step asked with `elements` wait until the page has stopped changing, because a
     measured run on a single-page app editor got a list of the view before the one the step
@@ -427,6 +451,9 @@ read under a grant.
   - _Leak through a file name._ Only the last path segment is given, without query and
     fragment. Not covered: a site that puts a token in the path segment itself, which
     `hrefs: true` would show as well.
+  - _Svg shapes (behaviour 18)._ A group's label and title are page text as an image's `alt`
+    is, read under the same rules and by the same checks. A page can give a shape a name that
+    is not what it draws, as it can give any button a label.
 - **Wait conditions (behaviours 8 to 11).**
   - _A wait is a read_ (M98): asked, granted, logged and counted as today, at most 30 s, one at
     a time. The new conditions answer one bit a look about the page the agent may already read.
@@ -489,7 +516,8 @@ Written first and seen to fail, by layer.
   and `spinbutton_and_sensitive_field_list_no_state` (behaviours 3 to 5);
   `user_hints_give_a_list_wrapper_no_label` (decision 1);
   `image_only_link_is_named_by_alt_title_and_svg_title` and `query_finds_a_link_by_its_image_file`
-  (behaviours 6 and 7); `image_only_pay_button_is_asked_as_a_payment` (decision 6);
+  (behaviours 6 and 7); `svg_shape_is_named_by_its_own_or_its_group_title_and_label`
+  (behaviour 18, decision 22); `image_only_pay_button_is_asked_as_a_payment` (decision 6);
   `wait_ends_when_text_goes`, `wait_ends_when_no_element_matches`,
   `wait_ends_when_a_labelled_element_changes` and `wait_changes_refuses_a_sensitive_field`
   (behaviours 8 to 11); `wait_with_read_returns_the_overview`,
@@ -534,7 +562,7 @@ the others can be built in any order after delivery 4.
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ | ---------------------------- |
 | 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                                                                                                                                          | A key-only widget keeps its label                                                            | Medium | Yes: more of the page listed |
 | 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                                                                       | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
-| 3   | Image names and `image` (behaviours 6 and 7)                                                                                                                                                                     | Image-only links and buttons found by query                                                  | Small  | Yes: names the checks read   |
+| 3   | Image names and `image` (behaviours 6, 7 and 18)                                                                                                                                                                 | Image-only links and buttons, and named svg shapes, found by query                           | Small  | Yes: names the checks read   |
 | 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), a step's list after the page settled (behaviour 22), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
 | 5   | Regions and their images (behaviours 12 to 15)                                                                                                                                                                   | An image of a figure or a table                                                              | Medium | Yes: a new way to an image   |
 | 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                                                                                   | A reader knows the tab need not be shown                                                     | Small  | No                           |

@@ -23,6 +23,7 @@ import { IDENTITY_FIELDS, isStatedTotal } from "../core/agent-checkpoint.mjs";
 import {
   ELEMENT_ROLES,
   editorSecretOf,
+  imageFileName,
   isSensitiveAutocomplete,
   isSubmitControl,
 } from "../core/agent-element.mjs";
@@ -34,13 +35,7 @@ import {
   INSPECT_SECRET_ARIA,
   INSPECT_STYLES,
 } from "../core/agent-inspect.mjs";
-import {
-  holdsEntryOrField,
-  isHTML,
-  isHTMLElement,
-  isKeyWidget,
-  linkText,
-} from "./hint-collect.mjs";
+import { holdsEntryOrField, isHTML, isHTMLElement, isKeyWidget } from "./hint-collect.mjs";
 
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
 import { namelessCaption, placeInRuns } from "../core/agent-runs.mjs";
@@ -240,9 +235,118 @@ const isControl = (el: Element, kind: string) =>
   (kind === "field" || kind === "select" || kind === "checkbox" || kind === "radio") &&
   ["input", "select", "textarea"].includes(el.localName);
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * What names an image inside a target (docs/specs/agent-browser-parity-2.md behaviour 6). An
+ * `svg` counts only with a title child or an accessible label (isImage).
+ */
+const IMAGES = 'img, input[type="image" i], svg, [role~="img"]';
+
+/** The most images read for one target's name: a gallery link's, bounded for a page's wrapper. */
+const IMAGES_READ = 16;
+
+/** What `el` renders as text: an HTML element's innerText, another's (svg) text content. */
+function renderedTextOf(el: Element) {
+  const html = el as HTMLElement;
+  return oneLine((typeof html.innerText === "string" ? html.innerText : el.textContent) ?? "");
+}
+
+/** The text of an svg element's own `title` child, its name in SVG. */
+function svgTitleOf(el: Element) {
+  for (const child of el.children) {
+    if (child.localName === "title" && child.namespaceURI === SVG_NS) {
+      return oneLine(child.textContent ?? "");
+    }
+  }
+  return "";
+}
+
+/** Whether `el` is an image of behaviour 6: an svg only when something names it. */
+function isImage(el: Element) {
+  if (!el.matches(IMAGES)) return false;
+  if (el.localName !== "svg" || el.namespaceURI !== SVG_NS) return true;
+  return !!svgTitleOf(el) || !!ariaLabelOf(el);
+}
+
+/**
+ * `el` when it is an image itself, else the images inside it in document order, each once: an
+ * image inside another (an svg in an element with the img role) is read as the outer one.
+ */
+function imagesOf(el: Element): Element[] {
+  if (isImage(el)) return [el];
+  const out: Element[] = [];
+  for (const img of el.querySelectorAll(IMAGES)) {
+    if (out.length >= IMAGES_READ) break;
+    if (isImage(img) && !out.some((o) => o.contains(img))) out.push(img);
+  }
+  return out;
+}
+
+/** What one image says: its alt, else its accessible label, its title, an svg's title child. */
+function imageNameOf(img: Element) {
+  const alt = isHTML(img, "img") || isHTML(img, "input") ? img.getAttribute("alt") : null;
+  return (
+    oneLine(alt ?? "") ||
+    ariaLabelOf(img) ||
+    oneLine(img.getAttribute("title") ?? "") ||
+    (img.namespaceURI === SVG_NS ? svgTitleOf(img) : "")
+  );
+}
+
+/**
+ * A listed svg shape's name (agent-browser-parity-2 behaviour 18, decision 22): its own title
+ * child, else the accessible label, title or title child of the nearest group (`g`) it is in,
+ * never a group further up, which names the whole drawing rather than this shape.
+ */
+function svgShapeNameOf(el: Element) {
+  if (el.namespaceURI !== SVG_NS) return "";
+  const own = svgTitleOf(el);
+  if (own || el.localName === "svg") return own;
+  const group = el.parentElement?.closest("g");
+  const root = (el as SVGGraphicsElement).ownerSVGElement;
+  if (!group || group.namespaceURI !== SVG_NS || !root?.contains(group)) return "";
+  return ariaLabelOf(group) || oneLine(group.getAttribute("title") ?? "") || svgTitleOf(group);
+}
+
+/**
+ * What a target that is no form control says (agent-browser-parity-2 behaviours 6 and 18): its
+ * rendered text, else its `aria-label`, its title, an svg shape's own or group's name, else the
+ * names of its images joined, each image once in document order. Every check that reads a
+ * target's text reads this (decision 6).
+ */
+function targetNameOf(el: Element) {
+  return (
+    renderedTextOf(el) ||
+    oneLine(el.getAttribute("aria-label") ?? "") ||
+    oneLine(el.getAttribute("title") ?? "") ||
+    svgShapeNameOf(el) ||
+    oneLine([...new Set(imagesOf(el).map(imageNameOf).filter(Boolean))].join(", "))
+  );
+}
+
+/**
+ * The file name of the first image of a target that shows no text of its own
+ * (agent-browser-parity-2 behaviour 7), as core's imageFileName gives it, or undefined: none for
+ * a form control, a widget listed without text, or a target with text.
+ */
+function imageOf(el: Element, kind: string): string | undefined {
+  if (isControl(el, kind) || textlessWidget(el) || renderedTextOf(el)) return undefined;
+  for (const img of imagesOf(el)) {
+    const src = isHTML(img, "img")
+      ? img.currentSrc || img.src
+      : isHTML(img, "input")
+        ? img.src
+        : "";
+    const name = src ? imageFileName(src) : undefined;
+    if (name) return name;
+  }
+  return undefined;
+}
+
 /**
  * What the element says: a button input's value, a control's accessible label or title, else
- * the rendered text as for an agent's link list.
+ * what a target says (targetNameOf).
  */
 function textOf(el: Element, kind: string) {
   if (isHTML(el, "input") && BUTTON_TYPES.has(el.type)) {
@@ -252,7 +356,7 @@ function textOf(el: Element, kind: string) {
     // A rich text editor's text is what the user wrote: never read as its name.
     return oneLine(el.getAttribute("aria-label") || el.getAttribute("title") || "");
   }
-  return linkText(el);
+  return targetNameOf(el);
 }
 
 /**
@@ -566,6 +670,8 @@ export function matchInfoOf(el: Element): AgentElementInfo {
   if (control?.name) info.name = cap(control.name, TEXT);
   const caption = captionFor(el, kind, info.text);
   if (caption) info.caption = caption;
+  const image = imageOf(el, kind);
+  if (image) info.image = image;
   return info;
 }
 
@@ -630,6 +736,9 @@ export function describeAgentElements(
       const caption = captionFor(el, kind, info.text);
       if (caption) info.caption = caption;
     }
+    // agent-browser-parity-2 behaviour 7: a file name, for an element that shows no text.
+    const image = imageOf(el, kind);
+    if (image) info.image = image;
     if (el.matches(":disabled")) info.disabled = true;
     if (isHTML(el, "input") && (el.type === "checkbox" || el.type === "radio")) {
       info.checked = el.checked;
@@ -2076,6 +2185,9 @@ export function payInfoOf(
       control.getAttribute("title"),
       isHTML(control, "input") || isHTML(control, "button") ? control.value : "",
     ];
+    // agent-browser-parity-2 decision 6: the image file name the list shows the model too, read
+    // second, since only four texts are sent; a target with text has none.
+    words.splice(1, 0, imageOf(control, kindOf(control)) ?? "");
     for (const w of words) {
       const t = cap(oneLine(String(w ?? "")), TEXT);
       if (t && !texts.includes(t)) texts.push(t);
