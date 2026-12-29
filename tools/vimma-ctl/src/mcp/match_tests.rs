@@ -58,7 +58,7 @@ fn activate_takes_a_match_in_place_of_a_label() {
     assert_eq!(refused(r#"{"tab":"3"}"#), one);
     let shape = "match must be an object with query, 1 to 200 characters of one line, and \
                  kind, one of link, button, field, checkbox, radio, select, click, hover, option, tab, \
-                 menuitem, slider, widget, region";
+                 menuitem, slider, widget";
     for bad in [
         r#"{"query":"search"}"#,
         r#"{"query":"search","kind":"menu"}"#,
@@ -75,6 +75,22 @@ fn activate_takes_a_match_in_place_of_a_label() {
     assert!(
         refused(r##"{"tab":"3","match":{"query":"a","kind":"button","selector":"#go"}}"##)
             .contains("selector"),
+    );
+    // Decision 26: a region is listed for its image, and nothing acts on one, so a match never
+    // names one; the refusal says why and which kinds to give.
+    let region = "match kind region names a figure, a table or an image, which nothing acts on: \
+                  give a kind of what can be acted on, one of link, button, field, checkbox, \
+                  radio, select, click, hover, option, tab, menuitem, slider, widget";
+    assert_eq!(
+        refused(r#"{"tab":"3","match":{"query":"sales","kind":"region"}}"#),
+        region
+    );
+    assert_eq!(
+        fill_args(&args(
+            r#"{"tab":"3","fields":[{"match":{"query":"sales","kind":"region"},"value":"a"}]}"#
+        ))
+        .unwrap_err(),
+        region
     );
 }
 
@@ -557,8 +573,8 @@ fn assert_match_schema(m: &Value, who: &str) {
     let kinds = props.get("kind").and_then(|k| k.get("enum")).unwrap();
     assert_eq!(
         kinds.to_string(),
-        r#"["link","button","field","checkbox","radio","select","click","hover","option","tab","menuitem","slider","widget","region"]"#,
-        "{who}"
+        r#"["link","button","field","checkbox","radio","select","click","hover","option","tab","menuitem","slider","widget"]"#,
+        "{who}: never region (decision 26)"
     );
     assert_eq!(
         props.get("query").and_then(|q| q.get("maxLength")),

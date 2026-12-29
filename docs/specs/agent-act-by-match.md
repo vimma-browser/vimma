@@ -66,7 +66,8 @@ rate waits for it inside the batch instead of ending it.
    with both, or with neither, is refused before it reaches the page.
 2. `match` is an object with `query` (1 to 200 characters of one line, no control or invisible
    character, as M98's are) and `kind` (one value of `vimma_elements`' `kinds`). Nothing else:
-   no selector, no position, no index.
+   no selector, no position, no index. (Since changed: every kind but `region`, and a match of
+   kind `region` is refused with the kinds to give instead, decision 26.)
 3. An element matches when it is of that kind and its text, caption or name holds every word of
    the query, compared as `vimma_elements`' `query` is (NFKC, case-folded;
    `agentElementMatches`, `packages/vimma-core/src/agent/agent-act.ts`). A field's value is never
@@ -367,6 +368,17 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     searching first and answering a refusal without its count to a connection that may not list
     the page, because the step's own refusals before its question (a payment, a hidden element)
     would still tell one match from none.
+26. **A match never names a region.** `kind` takes every kind of `vimma_elements`' `kinds` but
+    `region`, because a match names an element an agent acts on, and a region (a figure, a
+    table or an image, [agent-browser-parity-2](agent-browser-parity-2.md) behaviour 12) is
+    listed for its image only: every tool that acts refuses it (behaviour 14 there), and a list
+    holds regions only when asked, so a match of that kind could never act. A match of kind
+    `region` is refused before the page is searched or the user is asked, in the one refusal
+    form, with the kinds to give instead, because the plain "no region matches" a search would
+    answer sends the agent to wait or list the page again for an element it could never use.
+    Regions stay for `vimma_elements` with `region` in `kinds` and for `vimma_screenshot`.
+    Rejected: accepting the kind and refusing the element found, because it asks the user and
+    searches the page for a step that cannot run.
 
 ## Security and privacy
 
@@ -416,6 +428,7 @@ Written first and seen to fail, by layer.
 label`; `exactly one match resolves`; `no match is refused with the wait and list steps`;
   `two matches are refused and nothing is chosen`; `a search that stopped early is refused as
 ambiguous`; `the validator refuses a match with a selector, an index or a missing kind`;
+  `the validator refuses a match of kind region, saying which kinds act`;
   `label and match together are refused`; `a refused match stops the turn's later actions and
 not its reads` (the loop).
 - `tools/vimma-ctl` (`cargo test`): the fixture `tools-list.json` for `match` and `return`;
@@ -426,7 +439,7 @@ not its reads` (the loop).
 - mochitest (`tests/browser/browser_vimma_agent_match_*.ts`), on fixture pages:
   `activate_by_match_clicks_the_one_button`; `fill_by_match_sets_no_field_when_one_is_ambiguous`;
   `match_reaches_an_offscreen_element_and_scrolls_to_it`; `match_ignores_a_hidden_duplicate`;
-  `match_never_reads_a_value`; `match_on_a_pay_button_is_refused_as_a_payment_step`;
+  `match_never_reads_a_value`; `a_match_of_kind_region_is_refused_with_the_kinds_that_act`; `match_on_a_pay_button_is_refused_as_a_payment_step`;
   `match_on_a_submit_with_text_asks_under_a_grant`; `match_on_a_password_field_is_refused`;
   `ambiguous_match_without_a_grant_returns_no_lines`; `a_match_is_a_row_in_the_log_with_its_words`;
   `a_match_counts_against_the_list_rate`.
