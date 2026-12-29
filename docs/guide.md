@@ -3033,7 +3033,8 @@ normal window, with its input focused. It stays open while you switch workspaces
 closes it; a private window has no agent. With no model set up, the window says how to add one.
 With a model and no message yet, it shows three example tasks and the keys a first task needs.
 The examples are text to write in your own words: no key sends one, since sending a task is your
-grant. `ctrl+b i` can be remapped in [config.toml](#configtoml) like every binding; the keys
+grant. They show only until you send your first task; after that, a new conversation shows the
+keys alone, also after a restart or once you have deleted every conversation. `ctrl+b i` can be remapped in [config.toml](#configtoml) like every binding; the keys
 inside the window are its own and fixed, as a picker's are, so that its question slot can rely
 on them.
 

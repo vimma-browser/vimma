@@ -175,6 +175,8 @@ async function tidy() {
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
   requests.length = 0;
+  // Each test starts from a profile in which no task was sent (agent-chat-v2 Behaviour 28).
+  Services.prefs.clearUserPref(SENT_PREF);
 }
 
 const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
@@ -752,12 +754,23 @@ addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   EventUtils.synthesizeKey("n");
   await waitUntil(() => AgentChat.list().length === 2, "n started a new conversation");
   Assert.equal(entries().length, 0, "with an empty transcript");
-  Assert.ok(logText().startsWith(INTRO_LEAD), "which shows the starter tasks (Behaviour 28)");
+  Assert.ok(logText().startsWith(LATER_LEAD), "which shows the keys (Behaviour 28)");
+  Assert.ok(!logText().includes("oat drink"), "and no starter task after the first one sent");
 });
 
 /** The transcript's entries: the empty transcript's lines are none of them. */
 const entries = () => log().querySelectorAll(".vimma-agent-chat-entry");
 const INTRO_LEAD = "Write a task in the input below, such as:";
+/** The empty transcript's lead once a task has been sent, from any conversation. */
+const LATER_LEAD = "Write a task in the input below.";
+const SENT_PREF = "vimma.agent.sentTask";
+const KEY_LINES = [
+  "Enter sends",
+  "ctrl+Enter sends and asks at every step",
+  "Esc then s stops",
+  "Esc then P gives the agent the selected tab",
+  "Esc then m changes the model",
+];
 
 // agent-chat-v2 Behaviour 28, V21: with a model and no message, the transcript shows three
 // starter tasks as text and five keys; no key sends a task, and they go with the first message.
@@ -771,11 +784,7 @@ addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys
       "Compare the price of oat drink in three shops",
       "Summarise the page I gave you",
       "Find the opening hours of the nearest library",
-      "Enter sends",
-      "ctrl+Enter sends and asks at every step",
-      "Esc then s stops",
-      "Esc then P gives the agent the selected tab",
-      "Esc then m changes the model",
+      ...KEY_LINES,
     ],
     "the starter tasks, then the keys",
   );
