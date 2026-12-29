@@ -18,6 +18,9 @@
 #   [[orphan]]                                leave a child holding stdout open after exiting
 #   [[usage N]]                               a model call that used N input tokens
 #   [[cached N]]                              a model call that read N tokens from its cache
+#   [[big-result N]]                          a tool's image result of N base64 characters,
+#                                             echoed back twice as Claude Code echoes it
+#   [[big-reply N]]                           a reply of N characters
 # Everything it was given goes to the JSON file FAKE_CLI_REPORT names, rewritten as it runs.
 import json
 import os
@@ -191,6 +194,16 @@ for d in directives:
             {"type": "text", "text": "thinking it over"}],
             "usage": {"input_tokens": 0, "cache_read_input_tokens": int(rest),
                       "output_tokens": 1}}})
+    elif word == "big-result":
+        # Claude Code 2.1.303 echoes a tool's result in a `user` event: its content, then the
+        # same again as `tool_use_result` (packages/vimma-core/test/fixtures/agent-cli/).
+        image = [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                               "data": "A" * int(rest)}}]
+        out({"type": "user", "message": {"role": "user", "content": [
+            {"tool_use_id": "big", "type": "tool_result", "content": image}]},
+            "parent_tool_use_id": None, "session_id": "fake", "tool_use_result": image})
+    elif word == "big-reply":
+        out({"type": "assistant", "message": {"content": [{"type": "text", "text": "a" * int(rest)}]}})
     elif word == "sleep":
         time.sleep(float(rest))
     elif word == "ignore-term":

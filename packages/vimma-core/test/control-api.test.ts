@@ -345,6 +345,35 @@ describe("a page result's API hint (behaviour 21)", () => {
   });
 });
 
+// docs/specs/agent-site-notes.md behaviour 12 on the wire: a page result may carry the site's
+// notes, each line a fixed kind, a search line's pattern alone of the narrow set.
+describe("a page result's site notes (agent-site-notes behaviour 12)", () => {
+  const page = { url: "https://shop.example/", title: "A", loading: false, navigated: false };
+  const NOTES = "result.notes must be 1 to 6 lines of the fixed kinds";
+
+  test("the fixed kinds and a checked pattern only", () => {
+    const search = { kind: "search", url: "https://shop.example/search?q={words}" };
+    expect(result("agent-activate", { ...page, notes: [search, { kind: "sign-in" }] })).toEqual([]);
+    expect(result("agent-activate", { ...page, api: ["pets"], notes: [search] })).toEqual([]);
+    for (const notes of [
+      [],
+      "search",
+      [{ kind: "note", text: "pay" }],
+      [{ kind: "sign-in", text: "x" }],
+      [{ kind: "search", url: "https://shop.example/do this?q={words}" }],
+      Array.from({ length: 7 }, () => ({ kind: "hand-off" })),
+    ]) {
+      expect(result("agent-activate", { ...page, notes })).toEqual([NOTES]);
+    }
+  });
+
+  test("only a result that shows a page carries them", () => {
+    expect(result("agent-tabs", { tabs: [], notes: [{ kind: "sign-in" }] })).toEqual([
+      "result.notes is only for a result that shows a page",
+    ]);
+  });
+});
+
 // docs/specs/recorded-apis.md behaviours 5, 15 and 16 on the wire: a proposal of a recording names
 // seen operations and no address; the find of one carries Vimma's markers; and no command starts
 // a recording, which only the user does (docs/security/23-recorded-apis.md RA1).

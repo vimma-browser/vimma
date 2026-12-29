@@ -352,7 +352,7 @@ describe("[agent]", () => {
     const r = parseConfig(cfg(...cli().map((l) => l.replace("claude-code", "nope"))));
     expect(r.errors).toEqual([]);
     expect(r.warnings.map((w) => w.message)).toEqual([
-      'unknown agent CLI "nope": this provider is skipped (this version knows "claude-code", "codex" or "gemini")',
+      'unknown agent CLI "nope": this provider is skipped (this version knows "claude-code", "codex", "gemini" or "vibe")',
     ]);
   });
 });

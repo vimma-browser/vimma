@@ -6,6 +6,7 @@ import {
 import {
   answerer,
   grantSession,
+  fixedPrompt,
   parseArgs,
   runOne,
   tabIds,
@@ -651,11 +652,22 @@ describe("parseArgs", () => {
     expect(parseArgs(["--floor", "parallel"])).toMatchObject({ floor: "parallel" });
   });
 
+  it("takes the batch path, a page change in one call (agent-act-by-match delivery 1)", () => {
+    expect(parseArgs(["--floor", "batch"])).toMatchObject({ floor: "batch" });
+  });
+
   it("takes how many results a request keeps whole, by default the provider's, as the agent", () => {
     expect(parseArgs([])).toMatchObject({ keepResults: null });
     expect(parseArgs(["--keep-results", "6"])).toMatchObject({ keepResults: 6 });
     expect(parseArgs(["--keep-results", "0"])).toMatchObject({ keepResults: 0 });
     expect(() => parseArgs(["--keep-results", "-1"])).toThrow(/--keep-results/);
+  });
+
+  // docs/specs/agent-tools-core.md behaviour 11: the profile the model is offered.
+  it("takes the tool profile, full by default", () => {
+    expect(parseArgs([])).toMatchObject({ tools: "full" });
+    expect(parseArgs(["--tools", "core"])).toMatchObject({ tools: "core" });
+    expect(() => parseArgs(["--tools", "small"])).toThrow(/--tools must be core or full/);
   });
 
   it("takes the two-shop scenario, alone or after the lists named", () => {
@@ -670,5 +682,42 @@ describe("parseArgs", () => {
   it("refuses a provider it does not know and a model-less real provider", () => {
     expect(() => parseArgs(["--provider", "magic"])).toThrow(/provider/);
     expect(() => parseArgs(["--provider", "openai"])).toThrow(/--model/);
+  });
+
+  // docs/specs/agent-site-notes.md, delivery 1's measurement: a run whose first call opens the
+  // shop answers that call's new-site question y, as the task's text naming the shop would.
+  it("presses `first` for the first call it answers, then its key", async () => {
+    let now = 0;
+    const pressed: string[] = [];
+    const a = answerer({
+      sendKeys: async (k) => void pressed.push(k),
+      first: "y",
+      clock: () => now,
+    });
+    let finish: (v: any) => void = () => {};
+    const run = a.wrap(() => new Promise((r) => (finish = r)));
+    const call = run("vimma_open", {}, { signal: new AbortController().signal });
+    now = 1600;
+    await a.tick();
+    now = 2700;
+    await a.tick();
+    finish(text("ok"));
+    await call;
+    expect(pressed).toEqual(["y", "n"]);
+  });
+});
+
+// docs/specs/agent-tools-core.md behaviour 11: the fixed prompt a profile sends with every
+// request, in characters and in the bench's tokens (four characters each).
+describe("fixedPrompt", () => {
+  it("counts the tool definitions as JSON and the system text", () => {
+    const tools = [{ name: "t", description: "d", inputSchema: { type: "object" } }];
+    const json = JSON.stringify(tools).length;
+    expect(fixedPrompt(tools, "abcd")).toEqual({
+      toolChars: json,
+      instructionChars: 4,
+      chars: json + 4,
+      tokens: Math.round((json + 4) / 4),
+    });
   });
 });

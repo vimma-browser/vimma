@@ -165,6 +165,7 @@ export type UserConfig = {
     open_per_minute?: number;
     load_per_minute?: number;
     max_tabs?: number;
+    ask?: string;
     api_per_minute?: number;
     api_propose?: string;
     save_max_chars?: number;
@@ -741,6 +742,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     load_per_minute: LOAD_RATE.max,
     // docs/specs/agent-one-question.md decision 16: the tabs one agent session may hold open.
     max_tabs: MAX_TABS.default,
+    // docs/specs/agent-one-question.md decision 9: one question when a task starts.
+    ask: "start",
     // docs/specs/agent-apis.md decision 17 and behaviour 22.
     api_per_minute: API_RATE.max,
     api_propose: "ask",
@@ -1428,6 +1431,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             m.max_tabs,
             "tabs one agent may hold open; an open past it is refused (1–30)",
           ),
+          set("ask", m.ask, '"start" asks once a task; "sends" also at each form and site'),
           set(
             "api_per_minute",
             m.api_per_minute,
@@ -1491,6 +1495,10 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           "delete conversations unused this long (1–3650 days); unset, kept",
         ),
         example("keep_results = 6", "tool results kept whole (0: all); unset, 20 local, 6 hosted"),
+        example(
+          'tools = "core"',
+          '"core": the tools most tasks use, in short texts; unset, "full"',
+        ),
         example("[[agent.providers]]", "a model behind an API, one table each; never its key"),
         example('name = "local"', "what default and the model picker call it (1–32 characters)"),
         example(
@@ -1502,13 +1510,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         example("vision = false", "true: the model reads images, so the agent gets screenshots"),
         example("price_in = 3", "the price per million input tokens, for max_cost; with price_out"),
         example("price_out = 15", "the price per million output tokens"),
-        example(
-          "[[agent.providers]]",
-          "an agent CLI (Claude Code, Codex, Gemini CLI) on its own login",
-        ),
+        example('tools = "full"', "this model's tool texts, which win over [agent] tools"),
+        example("[[agent.providers]]", "an agent CLI (named by cli below) on its own login"),
         example('name = "claude"', "the provider's name"),
         example('kind = "cli"', "an agent CLI: no endpoint, the CLI decides where requests go"),
-        example('cli = "claude-code"', 'which CLI: "claude-code", "codex" or "gemini"'),
+        example('cli = "claude-code"', 'which CLI: "claude-code", "codex", "gemini" or "vibe"'),
         example('model = "sonnet"', "the CLI's own model option; unset, its default"),
         example("max_minutes = 30", "the longest one task may run, in minutes (1–1440)"),
       ]),

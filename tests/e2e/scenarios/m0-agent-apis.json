@@ -1,6 +1,6 @@
 {
   "name": "m0-agent-apis",
-  "description": "docs/specs/agent-apis.md, Tests, End to end (Delivery 14): Vimma's own agent with a scripted model (tools/e2e/model.ts) uses two fixture services served at https://api.shop.example and https://api.notes.example for this profile alone, through a proxy only this profile uses and a CA only it trusts (tools/e2e/api-host.ts), so behaviour 4's rules hold as for any user behind a proxy. The config folder holds apis/shop.toml and apis/broken.toml, whose base is http (an error at its line 3). The first task lists the APIs (shop in force, broken left out), finds listItems and reads it with fields: the result has the names and prices and neither owner nor email, and the service saw one GET. The second asks to create an item: the write stops at its question in the chat window's slot, n refuses it, the model gets the denial and the service sees nothing more. The third sends three writes as one batch: one question, y, and the service sees the three POSTs in order, with the summary in the result. The fourth asks one write of createItem and gets m: that write and three more of the same shape are sent with no other question, under the standing allowance (Delivery 13). The fifth, whose message names the notes service's host (so its description's site is the task's, docs/specs/agent-task-sites.md T2), proposes the notes service: t tries it, read-only, and a read with fields gets the titles alone. Esc and q leave the chat window, and :api keep notes writes apis/notes.toml. Each step waits for what state reports (the transcript's entries and the question slot), what the service saw or what the model was sent, never for a time. The entry counts hold on any machine: the harness gives the browser a Secret Service of its own, so a machine with libsecret stores the conversation with the keyring as CI's runners do, and the chat draws no line about the saved passwords' key.",
+  "description": "docs/specs/agent-apis.md, Tests, End to end (Delivery 14): Vimma's own agent with a scripted model (tools/e2e/model.ts) uses two fixture services served at https://api.shop.example and https://api.notes.example for this profile alone, through a proxy only this profile uses and a CA only it trusts (tools/e2e/api-host.ts), so behaviour 4's rules hold as for any user behind a proxy. The config folder sets [mcp] ask = \"sends\", where every write asks (agent-one-question decision 7; the default mode's writes are the mochitest browser_vimma_api_write_start.ts's), and holds apis/shop.toml and apis/broken.toml, whose base is http (an error at its line 3). The first task lists the APIs (shop in force, broken left out), finds listItems and reads it with fields: the result has the names and prices and neither owner nor email, and the service saw one GET. The second asks to create an item: the write stops at its question in the chat window's slot, n refuses it, the model gets the denial and the service sees nothing more. The third sends three writes as one batch: one question, y, and the service sees the three POSTs in order, with the summary in the result. The fourth asks one write of createItem and gets m: that write and three more of the same shape are sent with no other question, under the standing allowance (Delivery 13). The fifth, whose message names the notes service's host (so its description's site is the task's, docs/specs/agent-task-sites.md T2), proposes the notes service: t tries it, read-only, and a read with fields gets the titles alone. Esc and q leave the chat window, and :api keep notes writes apis/notes.toml. Each step waits for what state reports (the transcript's entries and the question slot), what the service saw or what the model was sent, never for a time. The entry counts hold on any machine: the harness gives the browser a Secret Service of its own, so a machine with libsecret stores the conversation with the keyring as CI's runners do, and the chat draws no line about the saved passwords' key.",
   "timeoutSeconds": 90,
   "apis": {
     "api.shop.example": "apis/shop.json",
@@ -220,7 +220,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 8,
+          "entries": 5,
           "question": null
         }
       }
@@ -234,7 +234,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 11,
+          "entries": 9,
           "question": {
             "armed": true
           }
@@ -255,7 +255,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 14,
+          "entries": 11,
           "question": null
         }
       }
@@ -277,7 +277,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 17,
+          "entries": 15,
           "question": {
             "armed": true
           }
@@ -328,7 +328,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 20,
+          "entries": 17,
           "question": null
         }
       }
@@ -342,7 +342,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 23,
+          "entries": 21,
           "question": {
             "armed": true
           }
@@ -409,7 +409,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 29,
+          "entries": 23,
           "question": null
         },
         "agent": {
@@ -426,7 +426,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 32,
+          "entries": 27,
           "question": {
             "armed": true
           }
@@ -487,7 +487,7 @@
     {
       "wait-for-state": {
         "chat": {
-          "entries": 36,
+          "entries": 29,
           "question": null
         }
       }

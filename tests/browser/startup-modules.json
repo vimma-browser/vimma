@@ -1,6 +1,6 @@
 {
   "firstPaint": {
-    "limit": 315,
+    "limit": 318,
     "modules": [
       "about/AboutVimma.sys.mjs",
       "about/AboutWhatsNew.sys.mjs",
@@ -51,8 +51,10 @@
       "core/agent-providers.mjs",
       "core/agent-redact.mjs",
       "core/agent-results.mjs",
+      "core/agent-runs.mjs",
       "core/agent-save.mjs",
       "core/agent-setup.mjs",
+      "core/agent-site-notes.mjs",
       "core/agent-store.mjs",
       "core/agent-tools-data.mjs",
       "core/agent-tools.mjs",
@@ -266,6 +268,7 @@
       "omarchy/OmarchyHook.sys.mjs",
       "search/SearchHost.sys.mjs",
       "search/UrlbarRows.sys.mjs",
+      "services/AgentSiteNotes.sys.mjs",
       "services/ApiHost.sys.mjs",
       "services/ApiKeys.sys.mjs",
       "services/ApiRecorder.sys.mjs",
@@ -320,7 +323,7 @@
     ]
   },
   "eager": {
-    "limit": 315,
+    "limit": 318,
     "modules": [
       "about/AboutVimma.sys.mjs",
       "about/AboutWhatsNew.sys.mjs",
@@ -371,8 +374,10 @@
       "core/agent-providers.mjs",
       "core/agent-redact.mjs",
       "core/agent-results.mjs",
+      "core/agent-runs.mjs",
       "core/agent-save.mjs",
       "core/agent-setup.mjs",
+      "core/agent-site-notes.mjs",
       "core/agent-store.mjs",
       "core/agent-tools-data.mjs",
       "core/agent-tools.mjs",
@@ -586,6 +591,7 @@
       "omarchy/OmarchyHook.sys.mjs",
       "search/SearchHost.sys.mjs",
       "search/UrlbarRows.sys.mjs",
+      "services/AgentSiteNotes.sys.mjs",
       "services/ApiHost.sys.mjs",
       "services/ApiKeys.sys.mjs",
       "services/ApiRecorder.sys.mjs",

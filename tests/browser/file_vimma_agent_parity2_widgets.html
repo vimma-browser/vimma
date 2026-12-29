@@ -1,0 +1,109 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity2_widgets.ts (agent-browser-parity-2 behaviours 1
+   - and 2): widgets that take keys, each written the general way. On screen: a list box in the
+   - tab order whose options a key moves, a slider, a menu that names its active item, a tab list
+   - and a radio group; a tree that holds an editor; widgets that are not listed (a list box
+   - neither in the tab order nor naming an active option, a hidden one, one inside an editor); and a list box inside a container that listens for
+   - the mouse. Far below, a scrollable list box captioned by a label element, whose script
+   - rewrites every option's text and state and moves its active option on each arrow key, as
+   - the measured page's does. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Widgets fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      [role="option"][aria-selected="true"] {
+        background: #cce;
+      }
+      #elements {
+        height: 60px;
+        overflow-y: auto;
+        border: 1px solid #888;
+      }
+      #spacer {
+        height: 3000px;
+      }
+    </style>
+  </head>
+  <body>
+    <ul id="fruit" role="listbox" tabindex="0" aria-label="Fruit">
+      <li id="apple" role="option" aria-selected="true">Apple</li>
+      <li id="pear" role="option">Pear</li>
+    </ul>
+    <div id="volume" role="slider" tabindex="0" aria-label="Volume" aria-valuenow="5">5</div>
+    <div id="edit" role="menu" tabindex="-1" aria-label="Edit" aria-activedescendant="copy">
+      <div id="copy" role="menuitem">Copy</div>
+      <div id="paste" role="menuitem">Paste</div>
+    </div>
+    <div id="views" role="tablist" tabindex="0" aria-label="Views">
+      <span role="tab" aria-selected="true">Grid</span>
+      <span role="tab" aria-selected="false">Rows</span>
+    </div>
+    <div id="size" role="radiogroup" tabindex="0" aria-label="Size">
+      <span role="radio" aria-checked="true">Small</span>
+      <span role="radio" aria-checked="false">Large</span>
+    </div>
+    <ul id="inert-list" role="listbox" aria-label="Not a key target">
+      <li role="option">Plain</li>
+    </ul>
+    <ul id="hidden-list" role="listbox" tabindex="0" aria-label="Hidden" style="display: none">
+      <li role="option">Gone</li>
+    </ul>
+    <div id="outline" role="tree" tabindex="-1" aria-label="Outline" aria-activedescendant="note">
+      <div id="note" contenteditable="true" aria-label="Note">typed by the user</div>
+    </div>
+    <div id="editor" contenteditable="true" aria-label="Editor">
+      <ul id="mentions" role="listbox" tabindex="0" aria-label="Mentions">
+        <li role="option">Ada</li>
+      </ul>
+    </div>
+    <div id="board">
+      <ul id="colours" role="listbox" tabindex="0" aria-label="Colours">
+        <li role="option">Red</li>
+        <li role="option">Blue</li>
+      </ul>
+    </div>
+    <div id="spacer"></div>
+    <span id="elements-caption">Transuranium elements:</span>
+    <ul id="elements" role="listbox" tabindex="0" aria-labelledby="elements-caption"></ul>
+    <script>
+      window.seen = [];
+      document.getElementById("board").addEventListener("mousedown", () => seen.push("board"));
+      const NAMES = ["Neptunium", "Plutonium", "Americium", "Curium", "Berkelium", "Californium"];
+      const list = document.getElementById("elements");
+      let active = -1;
+      // Every key rebuilds the options, as a framework's list does: no option element lives
+      // from one key to the next, and the active one moves.
+      const draw = () => {
+        list.replaceChildren(
+          ...NAMES.map((name, i) => {
+            const li = document.createElement("li");
+            li.id = `el-${i}-${Date.now()}`;
+            li.setAttribute("role", "option");
+            li.setAttribute("aria-selected", String(i === active));
+            li.textContent = i === active ? `${name} (chosen)` : name;
+            return li;
+          }),
+        );
+        if (active >= 0) list.setAttribute("aria-activedescendant", list.children[active].id);
+        else list.removeAttribute("aria-activedescendant");
+      };
+      draw();
+      list.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") active = Math.min(active + 1, NAMES.length - 1);
+        else if (e.key === "ArrowUp") active = Math.max(active - 1, 0);
+        else return;
+        e.preventDefault();
+        seen.push(`${e.key} ${active}`);
+        draw();
+      });
+    </script>
+  </body>
+</html>

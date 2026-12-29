@@ -39,6 +39,7 @@ import {
 } from "../core/recorded-derive.mjs";
 import {
   actTargetOf,
+  changeLineOf,
   inspectFactsOf,
   cardFieldShown,
   passwordFieldShown,
@@ -218,6 +219,12 @@ export class AgentPage {
    * The changes to this document since the agent's last step here began (`#startStepWatch`).
    */
   #stepWatch: StepWatch | null = null;
+  /**
+   * The last settle's watch here: when it began and the page's last change it saw, so that a
+   * step's list settles on from the step's own changes (docs/specs/agent-browser-parity-2.md
+   * behaviour 22) instead of from nothing.
+   */
+  #lastSettle: { doc: Document; start: number; last: number | null; end: number } | null = null;
   /**
    * The listener that names the agent's own submission to the parent (`#claimSubmission`), kept
    * here while it listens: a docshell holds its progress listeners only weakly.
@@ -485,6 +492,11 @@ export class AgentPage {
       case "facts":
         // agent-browser-parity P22: the fixed facts of an agent's vimma_inspect, nothing more.
         return inspectFactsOf(el);
+      case "line":
+        // agent-browser-parity-2 behaviour 10: a watched element's line, or that the page
+        // removed it; nothing when the list is no longer this frame's, which tells nothing.
+        if (!known) return null;
+        return el ? changeLineOf(el) : { removed: true };
       case "activate":
         return this.#agentActivate(el, data);
       case "hover":
@@ -1127,6 +1139,7 @@ export class AgentPage {
    */
   async quiet(data: {
     ready?: unknown;
+    after?: unknown;
     net?: unknown;
     quiet?: unknown;
     still?: unknown;
@@ -1163,8 +1176,14 @@ export class AgentPage {
     // After a step, its own watch saw what the page did as it was pressed, before this call.
     const step = !data?.ready && this.#stepWatch?.doc === doc ? this.#stepWatch : null;
     this.#endStepWatch();
-    const start = step?.at ?? Date.now();
-    let last: number | null = data?.ready ? start : (step?.last ?? null);
+    // `after`: a step's list goes on from the step's own settle of this document, its start and
+    // its last change, with `max` counted from now (behaviour 22).
+    // Only a settle that just ended: what the page did since an older one was not watched.
+    const kept = this.#lastSettle;
+    const prior = data?.after && kept?.doc === doc && Date.now() - kept.end < 1000 ? kept : null;
+    const start = prior?.start ?? step?.at ?? Date.now();
+    let last: number | null = data?.ready ? start : prior ? prior.last : (step?.last ?? null);
+    if (prior) limits.max += Date.now() - start;
     const observer = new win.MutationObserver(() => {
       last = Date.now();
     });
@@ -1187,6 +1206,7 @@ export class AgentPage {
       }
     } finally {
       observer.disconnect();
+      this.#lastSettle = { doc, start, last, end: Date.now() };
     }
   }
 

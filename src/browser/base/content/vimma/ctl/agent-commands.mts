@@ -26,7 +26,8 @@ import {
 } from "../core/agent.mjs";
 import { planTabsEnd, tabsEndNotice } from "../core/agent-owners.mjs";
 import { PLAN_TOOL, planSiteHost, planTaskProblem } from "../core/agent-plan.mjs";
-import { siteServices } from "../core/api-agent.mjs";
+import { siteServices, startCover } from "../core/api-agent.mjs";
+import { writeCover } from "../core/api-allowance.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
@@ -36,6 +37,7 @@ import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentDownloads } from "./AgentDownloads.sys.mjs";
+import { AgentSiteNotes } from "../services/AgentSiteNotes.sys.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentHandoff } from "../host/agent-handoff.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
@@ -73,6 +75,7 @@ import { raisePriority } from "./agent-waits.mjs";
 import {
   forgetUserSites,
   isAnsweredSite,
+  isOwnSite,
   isPlannedSite,
   noteAnsweredSite,
   notePlannedSites,
@@ -217,10 +220,17 @@ async function ask(
     if (until !== undefined) timer = lazy.setTimeout(cancel, Math.max(0, until - Date.now()));
   };
   try {
+    // agent-one-question behaviour 2: the start question names the token services its `a`
+    // covers, in the mode `start` only; `sends` keeps each service's first read asking (M70).
+    const tokens =
+      McpHost.askMode === "start" && AgentGate.wouldStart(conn)
+        ? await startTokens(conn)
+        : undefined;
     const outcome = await AgentGate.request(conn, tool as string, what, {
       always,
       ...(covered === undefined ? {} : { covered }),
       ...(grants ? { grants } : {}),
+      ...(tokens?.length ? { tokens } : {}),
       onCancel,
     });
     if (!outcome.allow) {
@@ -247,14 +257,41 @@ async function ask(
   }
 }
 
+/**
+ * The token services in force for `conn` whose reads the start question names, with the cover
+ * of each (docs/specs/agent-one-question.md behaviour 2): one with a stored token, checked without
+ * decrypting it, so that no agent makes Vimma ask for the primary password (agent-apis behaviour
+ * 9). A failure names none, so their first reads ask.
+ */
+async function startTokens(conn: ConnId): Promise<{ name: string; key: string; write?: string }[]> {
+  try {
+    const named: { name: string; key: string; write?: string }[] = [];
+    for (const { service, tried } of ApiHost.servicesFor(conn)) {
+      const key = tried ? null : startCover(service);
+      if (key && (await ApiHost.mayHaveToken(service.name, conn))) {
+        // agent-one-question decision 7: named as writing when its file says `write = true`.
+        const write = writeCover(service);
+        named.push({ name: service.name, key, ...(write ? { write } : {}) });
+      }
+    }
+    return named;
+  } catch (e) {
+    console.error("vimma agent: the start question's services", e);
+    return [];
+  }
+}
+
 /** Whether `conn` has a grant in force. */
 const granted = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn);
 
 /**
  * Whether `site` is one of the sites of `conn`'s task (docs/specs/agent-task-sites.md T2-T4): one
- * every task of it starts with, or one its grant in force holds.
+ * every task of it starts with, or one its grant in force holds. In the mode `start` every public
+ * site is (docs/specs/agent-one-question.md behaviour 12, decision 8), so the site question and
+ * the redirect guard are left for the user's own hosts.
  */
 const isTaskSite = (conn: ConnId, site: string) =>
+  (McpHost.askMode === "start" && !!site && !isOwnSite(site)) ||
   startsWith(conn, site) ||
   isAnsweredSite(conn, site) ||
   isPlannedSite(conn, site) ||
@@ -588,6 +625,7 @@ export function forgetAgentConnection(conn: ConnId) {
   // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
   ApiHost.endTriesOf(conn);
   apiHinted.delete(conn);
+  AgentSiteNotes.forget(conn);
   AgentDownloads.forgetSaves(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
@@ -696,6 +734,8 @@ export const AgentTabOwners = {
   /**
    * A task of conversation `conn` begins (docs/specs/agent-one-question.md behaviour 17): the tabs
    * its agent opens from now on are this task's, and so is the tab the last task used last.
+   * The tab selected where the user started it is its main tab when it is the conversation's
+   * own (docs/specs/agent-main-tab.md behaviour 4).
    */
   taskStarted(conn: ConnId) {
     startTask(conn, this.lastTab(conn));
@@ -735,7 +775,11 @@ export const AgentTabOwners = {
 };
 
 /** Each command's result, as its handler gives it. */
-export type AgentResults = { [C in AgentCommand]: Awaited<ReturnType<(typeof COMMANDS)[C]>> };
+/** What became of the connection's downloads, which any result may name (withDownloads). */
+type Downloads = { downloads?: { name: string; outcome: string }[] };
+export type AgentResults = {
+  [C in AgentCommand]: Awaited<ReturnType<(typeof COMMANDS)[C]>> & Downloads;
+};
 
 /** The handlers by command, each with its own arguments (core AgentArgs) and result. */
 type Handlers = {
@@ -874,6 +918,7 @@ export async function runAgentCommand(
   const hold = request.command === "agent-hello" ? null : loginHold(conn, request.command, tab);
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
   if (rid !== undefined) (state.running ??= new Set()).add(rid);
+  const began = Date.now();
   try {
     let result;
     try {
@@ -894,7 +939,11 @@ export async function runAgentCommand(
       }
       throw e;
     }
-    return withApiHint(conn, request, result);
+    return await withSiteNotes(
+      conn,
+      request,
+      await withDownloads(conn, request.command, began, withApiHint(conn, request, result)),
+    );
   } finally {
     release?.();
     AgentTabMarks.ended(state, rid);
@@ -903,6 +952,38 @@ export async function runAgentCommand(
       state.withdrawn?.delete(rid);
     }
   }
+}
+
+/** The steps whose result waits a moment for the outcome of a download they started. */
+const STEP_COMMANDS: readonly string[] = [
+  "agent-open",
+  "agent-activate",
+  "agent-press",
+  "agent-keys",
+  "agent-fill",
+];
+/** How long a step's result waits for its download's outcome (security.md M120). */
+const STEP_DOWNLOAD_WAIT_MS = 5_000;
+
+/**
+ * docs/specs/agent-one-question.md behaviour 10 (security.md M120): a result names what became
+ * of the connection's downloads since its last result: a step's waits a moment for a download
+ * that started since the step began; a download not done by then is named in a later result too.
+ */
+async function withDownloads<T>(
+  conn: ConnId,
+  command: string,
+  began: number,
+  result: T,
+): Promise<T> {
+  // A ping's or a hello's reply reaches no model (vimma-ctl drops it): it tells nothing.
+  if (command === "agent-ping" || command === "agent-hello") return result;
+  const wait = STEP_COMMANDS.includes(command) ? STEP_DOWNLOAD_WAIT_MS : 0;
+  const downloads = await AgentDownloads.told(conn, wait, began);
+  if (!downloads.length || !result || typeof result !== "object" || Array.isArray(result)) {
+    return result;
+  }
+  return { ...result, downloads };
 }
 
 /**
@@ -923,6 +1004,31 @@ function withApiHint<T>(conn: ConnId, request: { command: string; args: object }
   if (!told) apiHinted.set(conn, (told = new Set()));
   const api = siteServices(on, url, told);
   return api.length ? { ...result, api } : result;
+}
+
+/**
+ * docs/specs/agent-site-notes.md behaviours 12 and 13: a page tool's result about a site that
+ * has notes carries them, the first time this connection reaches the site. The page is the one
+ * the result shows, as for the API hint; an open that waits for no page names its own address.
+ */
+async function withSiteNotes<T>(
+  conn: ConnId,
+  request: { command: string; args: object },
+  result: T,
+): Promise<T> {
+  if (!API_HINT_COMMANDS.includes(request.command) || !AgentSiteNotes.on) return result;
+  const shown = (result as { url?: unknown } | null)?.url;
+  const opened = (request.args as { url?: unknown }).url;
+  const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
+  if (typeof url !== "string") return result;
+  let notes;
+  try {
+    notes = await AgentSiteNotes.forResult(conn, url);
+  } catch (e) {
+    console.error("vimma site notes:", e);
+    return result;
+  }
+  return notes ? { ...result, notes } : result;
 }
 
 /** What this module lends the API commands (agent-api-commands.mts lendApiCommands). */

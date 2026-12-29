@@ -73,7 +73,9 @@ describe("the built-in agent's tool", () => {
     expect(AGENT_TOOL_LIST.map((t) => t.name)).not.toContain("vimma_save");
     expect(agentTools({ vision: false }).map((t) => t.name)).toContain("vimma_save");
     expect(SAVE_TOOL_DEF.inputSchema.required).toEqual(["name", "content"]);
-    expect(SAVE_TOOL_DEF.description).toMatch(/asked every time/);
+    expect(SAVE_TOOL_DEF.description).toMatch(
+      /Enter saves it without a question; otherwise the user is asked/,
+    );
     expect(TOOL_COMMANDS.vimma_save).toBe("agent-save");
     expect(toolCommand("vimma_save", { name: "a.md", content: "x" })).toEqual({
       command: "agent-save",
@@ -136,10 +138,6 @@ describe("the question", () => {
     const slot = questionLine(save, { grantMinutes: 0, slot: true });
     expect(slot.hint).toBe("y save it · n stop · : shows the text");
     expect(text(slot)).toBe(text(questionLine(save, { grantMinutes: 0 })));
-    const unscanned = { ...save, what: { ...save.what, unscanned: "ClamAV failed" } };
-    expect(questionLine(unscanned, { grantMinutes: 0, slot: true }).hint).toBe(
-      "y keep it unscanned · n delete",
-    );
   });
 
   test("a save's question takes only y and n", () => {
@@ -158,13 +156,6 @@ describe("the question", () => {
       kind: "answer",
       answer: { kind: "deny" },
     });
-  });
-
-  test("an unscanned file asks to keep it, as a download's does", () => {
-    const unscanned = { ...save, what: { ...save.what, unscanned: "ClamAV failed" } };
-    const line = questionLine(unscanned, { grantMinutes: 0 });
-    expect(text(line)).toMatch(/— ⚠ not scanned: ClamAV failed; keep it\?$/);
-    expect(line.hint).toBe("y keep it unscanned · n delete");
   });
 
   test("the notices, the transcript's line and the desktop notification; never the text", () => {

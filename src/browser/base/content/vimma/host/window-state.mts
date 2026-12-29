@@ -27,6 +27,7 @@ import {
   CommandPicker,
   DownloadPicker,
   GotoPicker,
+  MCP_NOTES,
   MCP_SITES,
   MESSAGES,
   PermissionPicker,
@@ -227,6 +228,7 @@ export function newWindowState(
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
       state.mcpSites.close({ tabChanged: true });
+      state.mcpNotes.close({ tabChanged: true });
       state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
@@ -462,6 +464,24 @@ export function newWindowState(
         },
       },
       MCP_SITES,
+    ),
+    // `:mcp notes` (docs/specs/agent-site-notes.md behaviour 11): read when it opens and again
+    // whenever the notes change; `d` removes the selected row's site and stays open.
+    mcpNotes: new GotoPicker(
+      win,
+      {
+        items: () => McpHost.notesItems(),
+        activeId: () => null,
+        select: () => {},
+        watch: (changed) => McpHost.watchNotes(changed),
+        allowance: (id) => {
+          void McpHost.endNotesRow(id).then((said) => {
+            state.notice.show(said);
+            state.mcpNotes.relist();
+          });
+        },
+      },
+      MCP_NOTES,
     ),
     // `:messages` (issue #1686): read only, as `:mcp log`.
     messages: new GotoPicker(

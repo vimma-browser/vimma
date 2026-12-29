@@ -7,6 +7,7 @@
 use crate::client::Client;
 pub use crate::client::MAX_TIMEOUT;
 use crate::discovery::{Env, find_profile, read_discovery};
+use crate::mcp::ToolProfile;
 use crate::protocol::{Command, CommandResult, PROTOCOL, State, Where};
 use std::io::Write;
 use std::path::PathBuf;
@@ -29,9 +30,11 @@ Commands:
   state [--json]      print mode, workspace and tabs (--json: the raw result)
   open URL            open an http(s), file or about URL in a new tab
   reload-theme        re-read the Omarchy theme now (prints changed or unchanged)
-  mcp                 serve MCP on stdin and stdout for an AI agent tool, through Vimma's
+  mcp [--tools core|full]
+                      serve MCP on stdin and stdout for an AI agent tool, through Vimma's
                       agent workspace; each call waits for your yes in Vimma or runs under a
-                      grant you gave there (:mcp on first)
+                      grant you gave there (:mcp on first). --tools core lists the tools most
+                      tasks use, with short texts, for a model on this machine
 
 Options:
   --profile DIR       the Vimma profile (default: VIMMA_PROFILE, else profiles.ini's default)
@@ -60,6 +63,8 @@ pub enum Parsed {
     /// `vimma-ctl mcp`: the MCP server over stdio (docs/specs/vimma-mcp.md, decision 1).
     Mcp {
         profile: Option<PathBuf>,
+        /// `--tools` (docs/specs/agent-tools-core.md behaviour 8).
+        tools: ToolProfile,
     },
     Help,
     Version,
@@ -74,6 +79,7 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
     let mut timeout = DEFAULT_TIMEOUT;
     let mut json = false;
     let mut timeout_given = false;
+    let mut tools = None;
     let mut positional: Vec<String> = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -96,6 +102,7 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
             "-V" | "--version" => return Ok(Parsed::Version),
             "--json" => json = true,
             "--profile" => profile = Some(PathBuf::from(value("--profile")?)),
+            "--tools" => tools = Some(ToolProfile::parse(&value("--tools")?)?),
             "--timeout" => {
                 timeout_given = true;
                 timeout = value("--timeout")?
@@ -130,7 +137,13 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
                     .to_string(),
             );
         }
-        return Ok(Parsed::Mcp { profile });
+        return Ok(Parsed::Mcp {
+            profile,
+            tools: tools.unwrap_or_default(),
+        });
+    }
+    if tools.is_some() {
+        return Err("--tools is for mcp only".to_string());
     }
     let command = match name.as_str() {
         "send-keys" if rest.is_empty() => return Err("send-keys needs KEYS".to_string()),
@@ -207,15 +220,18 @@ pub fn run_with_input(
     // Output errors (a closed pipe) cannot be reported anywhere better; the exit code stands.
     let options = match parse_args(args) {
         Ok(Parsed::Run(options)) => options,
-        Ok(Parsed::Mcp { profile }) => {
+        Ok(Parsed::Mcp { profile, tools }) => {
             // The token comes from the discovery file only, read again at each connect so a
             // restarted Vimma is found (decision 1). An agent CLI Vimma runs gets a one-time
             // ticket instead, and then the discovery file is never read, so that process never
             // holds the token (docs/specs/builtin-agent-cli.md C3).
-            let settings = if env.agent.is_some() {
-                crate::mcp_serve::Settings::for_task()
-            } else {
-                crate::mcp_serve::Settings::default()
+            let settings = crate::mcp_serve::Settings {
+                tools,
+                ..if env.agent.is_some() {
+                    crate::mcp_serve::Settings::for_task()
+                } else {
+                    crate::mcp_serve::Settings::default()
+                }
             };
             let env = env.clone();
             let find = move || match &env.agent {

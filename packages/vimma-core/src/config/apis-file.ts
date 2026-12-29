@@ -204,6 +204,12 @@ export type ApiService = {
   only: string[];
   readOps: string[];
   write: boolean;
+  /**
+   * a published service's file says `write = true` itself: a token service's writes then run
+   * under a grant in the mode `start` (docs/specs/agent-one-question.md decision 7), since Vimma
+   * never writes that line for a token service. Left out otherwise.
+   */
+  writeOn?: true;
   maxChars: number;
   /** lower-case host names */
   sites: string[];
@@ -757,6 +763,7 @@ function readService(raw: Record<string, unknown>, name: string): ServiceRead {
       // Stryker disable next-line ArrayDeclaration: readCommon sets each list of a service with no problem
       readOps: lists.read_ops ?? [],
       write: own(raw, "write") !== false,
+      ...(own(raw, "write") === true ? { writeOn: true as const } : {}),
       maxChars: rawMax === undefined ? DEFAULT_MAX_CHARS : Number(rawMax),
       // Stryker disable next-line ArrayDeclaration: readCommon sets each list of a service with no problem
       sites: lists.sites ?? [],

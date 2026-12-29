@@ -20,6 +20,12 @@
 
 "use strict";
 
+// docs/specs/agent-one-question.md decision 9: the agent tests were written for the questions of
+// `[mcp] ask = "sends"`, which the mode keeps; a test of the default mode `start` sets it for its
+// own run and puts it back.
+ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs").McpHost._askForTests =
+  "sends";
+
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
@@ -430,6 +436,20 @@ registerCleanupFunction(() =>
     }
   }),
 );
+
+// The built-in agent remembers in this pref that a task was sent (docs/specs/agent-chat-v2.md
+// Behaviour 28), so every file that sends one sets it, as the product does in a profile. Put back
+// as the file found it, before the leak guard below reads the prefs, so that the next file starts
+// from a profile in which no task was sent and the guard still reports every pref a test sets.
+{
+  const SENT_PREF = "vimma.agent.sentTask";
+  const sentAtStart = Services.prefs.getBoolPref(SENT_PREF, false);
+  const hadValue = Services.prefs.prefHasUserValue(SENT_PREF);
+  registerCleanupFunction(() => {
+    if (hadValue) Services.prefs.setBoolPref(SENT_PREF, sentAtStart);
+    else Services.prefs.clearUserPref(SENT_PREF);
+  });
+}
 
 // Leak guard: Vimma's state outlives a test file in the browser that runs the next one, so a
 // file that ends with a workspace shown, a split open, a question waiting or a pref changed

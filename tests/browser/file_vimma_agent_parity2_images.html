@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity2_images.ts (agent-browser-parity-2 behaviours 6, 7
+   - and 18): links and buttons that show only images, named in each of the general ways a page names
+   - an image (an alt, an image's own title, an inline svg's title or label, an element with the
+   - img role), an image-only link whose image has no name at all, a link with text beside its
+   - image, and a bar chart drawn in svg whose bars take clicks and are named by their own or
+   - their group's title and label. The images' files do not exist: only their addresses are
+   - read, and each image has a size of its own. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Image names fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      img {
+        display: inline-block;
+        width: 24px;
+        height: 24px;
+      }
+      a,
+      button {
+        display: inline-block;
+        margin: 2px;
+      }
+      .icon {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        background: #888;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Images</h1>
+    <p>
+      <a id="alt" href="#oat"><img src="/products/oat-drink.jpg?sig=s3cret#x" alt="Oat drink" /></a>
+      <a id="img-title" href="#home"><img src="/brand/logo.png" alt="" title="Home page" /></a>
+      <a id="svg-title" href="#search"
+        ><svg width="16" height="16" viewBox="0 0 16 16">
+          <title>Search</title>
+          <circle cx="7" cy="7" r="5" fill="none" stroke="black" /></svg
+      ></a>
+      <a id="role-img" href="#rating"
+        ><span class="icon" role="img" aria-label="Rated 4 of 5"></span
+      ></a>
+      <a id="two" href="#sides"
+        ><img src="/products/front.jpg" alt="Front view" /><img
+          src="/products/back.jpg"
+          alt="Back view"
+      /></a>
+      <a id="nameless" href="#photo"><img src="/photos/IMG_0412.jpg" alt="" /></a>
+      <a id="worded" href="#shop"><img src="/brand/cart.png" alt="Cart" /> Shop</a>
+      <button id="close" type="button">
+        <svg width="16" height="16" role="img" aria-label="Close dialog">
+          <path d="M2 2 L14 14 M14 2 L2 14" stroke="black" />
+        </svg>
+      </button>
+    </p>
+    <h2>Sales</h2>
+    <svg id="chart" width="240" height="80" viewBox="0 0 240 80">
+      <title>Sales by quarter</title>
+      <g aria-label="Q1: 42 sales"><rect class="bar" x="10" y="38" width="40" height="42" /></g>
+      <g>
+        <title>Q2: 57 sales</title>
+        <rect class="bar" x="60" y="23" width="40" height="57" />
+      </g>
+      <rect class="bar" x="110" y="19" width="40" height="61"><title>Q3: 61 sales</title></rect>
+      <rect class="bar" x="160" y="10" width="40" height="70" aria-label="Q4: 70 sales" />
+    </svg>
+    <ol id="log"></ol>
+    <script>
+      for (const bar of document.querySelectorAll(".bar")) {
+        bar.addEventListener("click", () => {
+          const li = document.createElement("li");
+          li.textContent = bar.parentNode.getAttribute("aria-label") ?? "bar";
+          document.getElementById("log").append(li);
+        });
+      }
+    </script>
+  </body>
+</html>

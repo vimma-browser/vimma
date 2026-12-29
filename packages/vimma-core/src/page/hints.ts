@@ -651,6 +651,11 @@ export type HintReply = {
   forms?: AgentForm[];
   offscreen?: OffscreenCount;
   /**
+   * An agent's list: how many nameless elements the frame left out past the cap of their run
+   * (agent-runs NAMELESS_RUN_MAX; m1-hints, "Follow-up: parts of a listening container").
+   */
+  alike?: number;
+  /**
    * An agent's list: the frame still holds the collection the agent's labels name, beside this
    * one (agent-browser-parity P14, since changed).
    */
@@ -778,6 +783,17 @@ export function parseHintReply(
     if (offscreen === null || (offscreen && !elements)) return null;
     const kept = (value as Record<string, unknown>).kept;
     if (kept !== undefined && (kept !== true || !elements)) return null;
+    // Only an agent's element collection cuts runs, and never more than a frame may send.
+    const alike = (value as Record<string, unknown>).alike;
+    if (
+      alike !== undefined &&
+      (!elements ||
+        !isIndex(alike) ||
+        (alike as number) < 1 ||
+        (alike as number) > HINT_REPLY_MAX_TARGETS)
+    ) {
+      return null;
+    }
     if (!Array.isArray(targets) || targets.length > HINT_REPLY_MAX_TARGETS) return null;
     if (!Array.isArray(frames) || frames.length > HINT_REPLY_MAX_FRAMES) return null;
     const outTargets: ReplyTarget[] = [];
@@ -890,6 +906,7 @@ export function parseHintReply(
     if (forms) reply.forms = forms;
     if (offscreen) reply.offscreen = offscreen;
     if (kept) reply.kept = true;
+    if (alike !== undefined) reply.alike = alike as number;
     return reply;
   } catch {
     return null;

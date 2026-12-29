@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The hand-off (docs/specs/agent-one-question.md behaviours 5 to 7, decision 10; security.md
-// M111, M112, M116): a payment step, or a send of a secret the user entered, that an agent tried
-// is refused and its tab handed to the user. This
+// The hand-off (docs/specs/agent-one-question.md behaviours 5 to 8, decision 10; security.md
+// M19, M111, M112, M116): a payment step, or a send of a secret the user entered, that an agent
+// tried is refused and its tab handed to the user, and a page an agent shows under a grant is
+// offered to the user the same way, with no lock. This
 // keeps core's Handoffs for the tabs of every window: the tab line's `▲`, the status bar's count,
 // the line agent-ui opens, and the lock ctl/ checks before an agent acts in a tab. A hand-off
 // changes no grant and blocks no call: the agent's call has been refused already.
@@ -100,11 +101,12 @@ function watch(tab: Tab) {
 export const AgentHandoff = {
   /**
    * A payment step of `conn` in `tab`, or a send of a secret the user entered (behaviour 6), was
-   * refused: the tab is handed to the user. A tab already handed over announces nothing again
-   * (behaviour 7).
+   * refused, or `conn` showed the tab under a grant (`kind` show, behaviour 8): the tab is handed
+   * to the user. A tab already handed over announces nothing again (behaviour 7).
    * @param pay  what core's payment check found: the control's words or the keys, its frame's
    *   site, the tab's when that frame is of another site, and the total the page states; `kind`:
-   *   what the user is left, a payment when not given
+   *   what the user is left, a payment when not given; `url`, `offTask` and `secrets`: a shown
+   *   page's address and what its question would have warned of
    * @param index  the tab's place in the agent workspace, as the call's question would show it
    */
   hand(
@@ -117,6 +119,9 @@ export const AgentHandoff = {
       total?: string;
       keys?: string;
       kind?: HandoffKind;
+      url?: string;
+      offTask?: true;
+      secrets?: { password: boolean; card: boolean };
     },
     index?: number,
   ) {
@@ -139,11 +144,23 @@ export const AgentHandoff = {
       ...(pay.text ? { text: pay.text } : {}),
       ...(pay.keys ? { keys: pay.keys } : {}),
       ...(pay.total ? { total: pay.total } : {}),
+      ...(pay.url ? { url: pay.url } : {}),
+      ...(pay.offTask === true ? { offTask: true as const } : {}),
+      ...(pay.secrets
+        ? { secrets: { password: !!pay.secrets.password, card: !!pay.secrets.card } }
+        : {}),
     };
     if (!book.hand(tab, { conn, what }, Date.now(), hasGrant(conn))) return;
     watch(tab);
     // The user is on the tab already: nothing to go to, but the notice still says why it stopped.
-    if (inView(tab)) book.selected(tab);
+    // A page shown there needs no word: the user sees it.
+    if (inView(tab)) {
+      book.selected(tab);
+      if (what.kind === "show") {
+        changed();
+        return;
+      }
+    }
     changed({ kind: "handed", tab, what });
   },
 
@@ -170,6 +187,11 @@ export const AgentHandoff = {
   /** The tab that has waited longest, for `ctrl+b shift+a`, or null. */
   oldest(): Tab | null {
     return this.waiting()[0] ?? null;
+  },
+
+  /** The connection that handed `tab` over, or null. */
+  conn(tab: Tab): ConnId | null {
+    return book.get(tab)?.conn ?? null;
   },
 
   /** What was handed over in `tab`, or null. */

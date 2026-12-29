@@ -755,7 +755,11 @@ describe("claude-code's stream (C7, C8)", () => {
     const big = "x".repeat(CLI_STREAM_LIMITS.line + 1);
     expect(s.push(big.slice(0, 600_000))).toEqual([]);
     expect(s.push(big.slice(600_000))).toEqual([
-      { type: "fail", error: "claude-code wrote a line over 1 MiB" },
+      {
+        type: "fail",
+        error:
+          "claude-code wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
     ]);
     // Nothing after the failure is read.
     expect(s.push('{"type":"assistant"}\n')).toEqual([]);
@@ -1082,9 +1086,16 @@ describe("every CLIS entry supplies the whole interface", () => {
       expect(typeof cli.configFile).toBe("string");
       expect(Boolean(config)).toBe(Boolean(cli.configFile));
       if (config) expect(cli.configFile).toMatch(/^[\w.-]+(\/[\w.-]+)*$/);
-      if (config && args.some((a) => a.startsWith("/run/x/"))) {
-        expect(args).toContain(`/run/x/${cli.configFile}`);
+      // An argument in the run's folder names the configuration file or the report's folder.
+      const report = cli.report ? `/run/x/${cli.report.split("/")[0]}` : null;
+      for (const a of args.filter((a) => a.startsWith("/run/x/"))) {
+        expect([config ? `/run/x/${cli.configFile}` : null, report]).toContain(a);
       }
+      expect(typeof cli.report).toBe("string");
+      if (cli.report) expect(cli.report).toMatch(/^[\w.-]+(\/[\w.-]+)*$/);
+      expect(cli.questionMs === null || cli.questionMs > 0).toBe(true);
+      for (const name of Object.keys(cli.runFiles())) expect(name).toMatch(/^[\w.-]+$/);
+      if (cli.userServers) expect(typeof cli.userServers.parse).toBe("function");
       expect(["none", "gemini-projects"]).toContain(cli.sessions);
       expect(`${JSON.stringify(config)} ${args.join(" ")}`).toContain("/opt/vimma/vimma-ctl");
       // The ticket reaches it through the file or the CLI's environment, never an argument.
@@ -1421,7 +1432,11 @@ describe("codex's stream (C7, C8)", () => {
     expect(stream.ignored).toBe(1);
     const s = new CodexStream({ model: "" });
     expect(s.push(`{"x":"${"a".repeat(CLI_STREAM_LIMITS.line)}"}\n`)).toEqual([
-      { type: "fail", error: "codex wrote a line over 1 MiB" },
+      {
+        type: "fail",
+        error:
+          "codex wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
     ]);
   });
 });
@@ -2424,7 +2439,11 @@ describe("gemini's stream, event by event", () => {
     const s = new GeminiStream({ model: "" });
     s.push(`${lines({ type: "message", role: "assistant", content: "Half a reply" })}\n`);
     expect(s.push("x".repeat(CLI_STREAM_LIMITS.line + 1))).toEqual([
-      { type: "fail", error: "gemini wrote a line over 1 MiB" },
+      {
+        type: "fail",
+        error:
+          "gemini wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
     ]);
     expect(s.end()).toEqual([]);
   });

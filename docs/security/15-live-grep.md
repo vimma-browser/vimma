@@ -44,7 +44,7 @@ Rules:
 - L3. Rows, the preview and its title **must** show page text, titles and URLs, recently closed
   ones included, as text nodes and `<mark>` elements made in chrome, **never** parsed as HTML
   (C1).
-  [`page_text_with_markup_stays_text`](../../tests/browser/browser_vimma_live_grep.ts),
+  [`page_text_with_markup_stays_text`](../../tests/browser/browser_vimma_live_grep_frames.ts),
   [`never parses strings as HTML: page titles, add-on and bookmark names stay text`](../../tools/security/test/chrome-source.test.ts)
 - L4. The agent workspace's tabs **must** be searched only when the scope includes them, and
   their results **must** be marked as the agent's, so an agent's page is never taken for yours;
@@ -63,11 +63,11 @@ Rules:
   which tells it to drop its text when it closes. A picker that opens while Enter's jump is
   under way tells each frame it stops tracking, those the grep list does not hold, to drop its
   text at once.
-  [`closing_tells_every_searched_frame_to_drop_its_text`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`grep_reopened_during_enters_jump_ends_the_frames_it_drops`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`a_step_that_ends_after_grep_reopens_leaves_the_new_search_alone`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`a_step_whose_tab_switch_ends_after_grep_reopens_stops_there`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`a_reply_held_past_close_still_gets_grep_end`](../../tests/browser/browser_vimma_live_grep.ts),
+  [`closing_tells_every_searched_frame_to_drop_its_text`](../../tests/browser/browser_vimma_live_grep_frames.ts),
+  [`grep_reopened_during_enters_jump_ends_the_frames_it_drops`](../../tests/browser/browser_vimma_live_grep_races.ts),
+  [`a_step_that_ends_after_grep_reopens_leaves_the_new_search_alone`](../../tests/browser/browser_vimma_live_grep_races.ts),
+  [`a_step_whose_tab_switch_ends_after_grep_reopens_stops_there`](../../tests/browser/browser_vimma_live_grep_races.ts),
+  [`a_reply_held_past_close_still_gets_grep_end`](../../tests/browser/browser_vimma_live_grep_frames.ts),
   [`the_grep_list_steps_with_bracket_q_and_grep_resumes`](../../tests/browser/browser_vimma_live_grep.ts),
   [`pruneGrepList drops a closed tab's rows and keeps its place`](../../packages/vimma-core/test/grep.test.ts),
   [`the_grep_list_drops_a_closed_windows_lines`](../../tests/browser/browser_vimma_live_grep_windows.ts),
@@ -80,12 +80,12 @@ Rules:
   query older than one it has seen in this picker session. A backtracking pattern therefore
   costs at most a second of one worker thread a query, and neither the page nor the browser's
   own window stops responding. A query over 1,000 characters is not sent.
-  [`a_frame_answers_timed_out_within_its_budget`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`a_catastrophic_pattern_never_freezes_the_page`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`a_frame_drops_an_older_query`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`grep_end_resets_the_frames_generation`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`one_worker_a_process_and_none_for_a_blank_frame`](../../tests/browser/browser_vimma_live_grep.ts),
-  [`an_over_long_query_says_so_and_is_not_sent`](../../tests/browser/browser_vimma_live_grep.ts),
+  [`a_frame_answers_timed_out_within_its_budget`](../../tests/browser/browser_vimma_live_grep_frames.ts),
+  [`a_catastrophic_pattern_never_freezes_the_page`](../../tests/browser/browser_vimma_live_grep_frames.ts),
+  [`a_frame_drops_an_older_query`](../../tests/browser/browser_vimma_live_grep_frames.ts),
+  [`grep_end_resets_the_frames_generation`](../../tests/browser/browser_vimma_live_grep_frames.ts),
+  [`one_worker_a_process_and_none_for_a_blank_frame`](../../tests/browser/browser_vimma_live_grep_frames.ts),
+  [`an_over_long_query_says_so_and_is_not_sent`](../../tests/browser/browser_vimma_live_grep_frames.ts),
   [`a_catastrophic_pattern_on_closed_titles_never_freezes_the_browser`](../../tests/browser/browser_vimma_live_grep_windows.ts),
   [`a match never spans two lines`](../../packages/vimma-core/test/grep.test.ts)
 - L7. A page **must not** be able to make the parent hold an unbounded search: at most 100
@@ -95,7 +95,7 @@ Rules:
   cut to 1,000 characters, are matched, one match a title or URL so that no entry can use up
   the count for the rest. A row's host is cut to 64 characters, and a URL without a host gives
   none, never the URL; a tab's title is cut to 300 characters.
-  [`frames_past_the_cap_are_not_searched`](../../tests/browser/browser_vimma_live_grep.ts),
+  [`frames_past_the_cap_are_not_searched`](../../tests/browser/browser_vimma_live_grep_frames.ts),
   [`matches are kept until 2,000 are held; past that only counts`](../../packages/vimma-core/test/grep.test.ts),
   [`the last reply that fits only in part is cut, so exactly 2,000 are held`](../../packages/vimma-core/test/grep.test.ts),
   [`newest first, at most 25 tabs and 5 windows, as Firefox keeps`](../../packages/vimma-core/test/grep.test.ts),
@@ -105,4 +105,4 @@ Rules:
   [`a better-ranked reply that arrives last still keeps its matches`](../../packages/vimma-core/test/grep.test.ts)
 - L8. A jump, from the picker or `]q` / `[q`, **must** go only to the document that was searched:
   a frame that has navigated since gets nothing, and the notice says the match is gone.
-  [`a_jump_never_reaches_a_document_the_frame_navigated_to`](../../tests/browser/browser_vimma_live_grep.ts)
+  [`a_jump_never_reaches_a_document_the_frame_navigated_to`](../../tests/browser/browser_vimma_live_grep_frames.ts)
