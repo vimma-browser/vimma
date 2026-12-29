@@ -9,6 +9,7 @@ import {
   TASKCLUSTER,
   checkEntries,
   fetchProfile,
+  profileRecord,
   profileSha256,
   sourceRevision,
 } from "../pgo-profile.ts";
@@ -231,5 +232,19 @@ describe("tools/release/pgo-profile.ts", () => {
     await expect(
       fetchProfile({ revision: "0".repeat(40), out, fetch, log: quiet }),
     ).rejects.toThrow(/no profile task/);
+  });
+
+  it("writes the record the release's SBOM names the profile by", async () => {
+    // Decision 9: the task, the revision and the archive's SHA-256, from the checked fetch.
+    const data = GOOD();
+    const out = tempDir("vimma-pgo-out-");
+    const { fetch } = taskcluster(data, cot(data));
+    const r = await fetchProfile({ revision: REVISION, out, fetch, log: quiet });
+    expect(profileRecord(r, REVISION)).toEqual({
+      taskId: TASK,
+      revision: REVISION,
+      artifact: PROFILE_ARTIFACT,
+      sha256: sha256(data),
+    });
   });
 });

@@ -1410,8 +1410,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
   [`only the macOS builds fetch the macOS SDK`](../../tools/test/full-build-workflows.test.ts)
-- B29. A build with `VIMMA_PGO=use` (spec [release-pgo-lto](../specs/release-pgo-lto.md); today
-  only `release-pgo-trial.yml`) **must** take its compiler profile only from
+- B29. A build with `VIMMA_PGO=use` (spec [release-pgo-lto](../specs/release-pgo-lto.md):
+  `release-pgo-trial.yml`, and `release.yml`'s Linux `build` job while the repository variable
+  `RELEASE_PGO_ENABLED` is `true`) **must** take its compiler profile only from
   `tools/release/pgo-profile.ts`, run after `firefox-source.sh` and before the build. The script
   reads the Firefox revision from the verified source's `sourcestamp.txt` (B1), asks Mozilla's
   Taskcluster index for that revision's `linux64-profile` task, and accepts the task's
@@ -1427,8 +1428,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   `VIMMA_PGO_PROFILE` naming a non-empty file by an absolute path of letters, digits, `.`, `_`,
   `-` and `/` (mach's loader echoes each option unquoted, so configure gets the path that was
   checked), and stops configure for any other value, so a missing profile never becomes configure's default path in the objdir, and an
-  unset `VIMMA_PGO` (the nightly, pull requests, local builds, `release.yml` today) changes
-  nothing. A profile steers the optimiser (which code is inlined, laid out or specialised) and
+  unset `VIMMA_PGO` (the nightly, pull requests, local builds, `release.yml` with the variable
+  off) changes nothing. A profile steers the optimiser (which code is inlined, laid out or specialised) and
   cannot change what the code does; it is parsed by `llvm-profdata`
   and clang, which come from the same Taskcluster through `--enable-bootstrap` with the same
   check, so it adds no party the build does not already trust
@@ -1449,6 +1450,21 @@ of the same commit read it too, so a tree without it could not be released anywa
   holds no secret and no environment, has a read-only token and checks out without credentials,
   and signs and publishes nothing; only its `report` job, which runs nothing from the
   repository and quotes no log, may write an issue.
+  In `release.yml`, `VIMMA_PGO` is set in the `build` job alone, from the variable, and every
+  step it adds runs only while it is `use`: with the variable off, the job runs the steps and
+  uploads the files it did before, under its old 230-minute timeout (300 minutes with it on).
+  The optimised release changes no other job, no published file name, the build ID rule (one
+  `MOZ_BUILD_DATE`, and `build-id.ts` checks the second package as the first), the signing
+  identity (B10) or the update chain. Before its tarball is uploaded the job **must** fail
+  unless configure's `config.log` and `config.status` name the pinned Rust, `about:buildconfig`
+  in that tarball lists `--enable-profile-use=cross` and `--enable-lto=cross`, and each
+  `omni.ja` starts with the jar log's reads (`tools/release/pgo-checks.ts`); the release's SBOM
+  names the profile by its task, revision and SHA-256 (`tools/package/sbom.ts`, which checks
+  the record's form), and the run keeps that record and the jar log as an artifact no other job
+  downloads. The jar log run starts the build in the job that holds the Safe Browsing key file,
+  before `mach package` needs that file for the last time: the browser gets only `PATH`, the
+  display and locale variables, not the file's path, and the key is compiled into the binary
+  it runs anyway, so the run reaches nothing the job's own build code could not.
   ⚠ limit: the chain-of-trust file's own signature (`chain-of-trust.json.sig`) is not checked,
   as `mach` does not check it for a toolchain: the file and the archive come over HTTPS from
   Mozilla's Taskcluster, so the check catches a damaged or swapped download, not a compromise of
@@ -1479,4 +1495,17 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`the build job holds no secret, no environment and only a read-only token`](../../tools/test/release-pgo-trial-workflow.test.ts),
   [`fetches the profile from the verified source's revision before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
   [`only a scheduled run that did not succeed reports, from a job that runs nothing from the repository`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`sets VIMMA_PGO for the build job only while RELEASE_PGO_ENABLED is true`](../../tools/package/test/release-workflow.test.ts),
+  [`every step this spec adds is conditional on RELEASE_PGO_ENABLED`](../../tools/package/test/release-workflow.test.ts),
+  [`with RELEASE_PGO_ENABLED off, a release runs the steps it ran before`](../../tools/package/test/release-workflow.test.ts),
+  [`stops at 230 minutes as before, and at 300 for the optimised build`](../../tools/package/test/release-workflow.test.ts),
+  [`fetches the profile and pins Rust from the verified source, before any mach call`](../../tools/package/test/release-workflow.test.ts),
+  [`fails unless configure itself took the pinned Rust`](../../tools/package/test/release-workflow.test.ts),
+  [`the Rust check reads configure's answer from %s`](../../tools/package/test/release-workflow.test.ts),
+  [`records the jar log from the package, packages again and checks it while the key is there`](../../tools/package/test/release-workflow.test.ts),
+  [`MOZ_BUILD_DATE is set before the first mach call and never again`](../../tools/package/test/release-workflow.test.ts),
+  [`the build job's uploads are unchanged`](../../tools/package/test/release-workflow.test.ts),
+  [`names the profile by its task, revision and SHA-256, and the SBOM stays valid`](../../tools/package/test/sbom.test.ts),
+  [`refuses a record with %s`](../../tools/package/test/sbom.test.ts),
+  [`writes the record the release's SBOM names the profile by`](../../tools/release/test/pgo-profile.test.ts),
   [`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts)

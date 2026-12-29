@@ -6,7 +6,11 @@
  * the tree vendors, a superset of what the binary links. No dependency: scanners such as syft
  * read installed package metadata, which a Firefox build does not have.
  *
- * Usage: node tools/package/sbom.ts [--engine engine] [--repo vimma-browser/vimma] --out <file>
+ * Usage: node tools/package/sbom.ts [--engine engine] [--repo vimma-browser/vimma]
+ *          [--pgo-profile <profile.json>] --out <file>
+ *
+ * --pgo-profile: the record tools/release/pgo-profile.ts --record wrote for an optimised build
+ * (docs/specs/release-pgo-lto.md, decision 9); the SBOM then names that compiler profile too.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -337,25 +341,103 @@ export function addCtlComponent<T extends ReturnType<typeof buildSbom>>(bom: T, 
   };
 }
 
+/**
+ * What tools/release/pgo-profile.ts fetches, repeated here rather than imported: tools/package
+ * runs in the browser jobs and tools/release does not (tools/ci/docs-only.ts); sbom.test.ts
+ * checks that the two agree.
+ */
+export const PGO = {
+  taskcluster: "https://firefox-ci-tc.services.mozilla.com",
+  artifact: "public/build/profdata.tar.xz",
+  revision: /^[0-9a-f]{40}$/,
+  taskId: /^[A-Za-z0-9_-]{22}$/,
+} as const;
+
+/**
+ * The release SBOM with the compiler profile an optimised build used (spec release-pgo-lto,
+ * decision 9): Mozilla's profile for the pinned Firefox revision, by its Taskcluster task and the
+ * SHA-256 that task's chain-of-trust file lists, so the release names every input it was built
+ * from. `record` is what pgo-profile.ts --record wrote; it is checked, not trusted.
+ * @returns a new SBOM; `bom` is unchanged
+ */
+export function addPgoProfile<T extends ReturnType<typeof buildSbom>>(bom: T, record: unknown): T {
+  const r = (record ?? {}) as Record<string, unknown>;
+  const field = (name: string, pattern: RegExp) => {
+    const value = r[name];
+    if (typeof value !== "string" || !pattern.test(value)) {
+      throw new Error(`the profile record's ${name} is not valid: ${JSON.stringify(value)}`);
+    }
+    return value;
+  };
+  const taskId = field("taskId", PGO.taskId);
+  const revision = field("revision", PGO.revision);
+  if (r.artifact !== PGO.artifact) {
+    throw new Error(`the profile record's artifact is not ${PGO.artifact}`);
+  }
+  const sha256 = field("sha256", /^[0-9a-f]{64}$/);
+  if (bom.components.some((c) => c["bom-ref"] === "mozilla:linux64-profile")) {
+    throw new Error("the SBOM already lists a PGO profile");
+  }
+  const profile: Component = {
+    type: "data",
+    "bom-ref": "mozilla:linux64-profile",
+    group: "mozilla",
+    name: "linux64-profile",
+    version: revision,
+    hashes: [{ alg: "SHA-256", content: sha256 }],
+    externalReferences: [
+      {
+        type: "distribution",
+        url: `${PGO.taskcluster}/api/queue/v1/task/${taskId}/artifacts/${PGO.artifact}`,
+      },
+    ],
+    properties: [
+      { name: "vimma:pgo:task", value: taskId },
+      {
+        name: "vimma:pgo:use",
+        value: "Compiler profile (--enable-profile-use=cross): steers the optimiser, adds no code.",
+      },
+    ],
+  };
+  const properties = bom.metadata.properties.map((p) =>
+    p.name === "vimma:sbom:scope"
+      ? {
+          ...p,
+          value: `${p.value} Also the compiler profile the build was optimised with.`,
+        }
+      : p,
+  );
+  return {
+    ...bom,
+    metadata: { ...bom.metadata, properties },
+    components: [...bom.components, profile],
+  };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values } = parseArgs({
     options: {
       engine: { type: "string", default: "engine" },
       repo: { type: "string", default: REPO },
       out: { type: "string" },
+      "pgo-profile": { type: "string" },
     },
   });
   if (!values.out) {
-    console.error("usage: sbom.ts [--engine engine] [--repo owner/name] --out <file>");
+    console.error(
+      "usage: sbom.ts [--engine engine] [--repo owner/name] [--pgo-profile <profile.json>] --out <file>",
+    );
     process.exit(2);
   }
   const root = new URL("../../", import.meta.url);
-  const bom = buildSbom({
+  const built = buildSbom({
     engineDir: values.engine ?? "engine",
     repo: values.repo ?? REPO,
     vimmaRoot: fileURLToPath(root),
     config: JSON.parse(readFileSync(new URL("surfer.json", root), "utf8")),
   });
+  const pgo = values["pgo-profile"];
+  const bom = pgo ? addPgoProfile(built, JSON.parse(readFileSync(pgo, "utf8"))) : built;
   writeFileSync(values.out, `${JSON.stringify(bom, null, 2)}\n`);
   console.log(`sbom: ${bom.components.length} components -> ${values.out}`);
 }
