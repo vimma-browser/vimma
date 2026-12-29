@@ -6,8 +6,10 @@ import {
   AGENT_MATCH,
   agentMatchFits,
   agentMatchNone,
+  MATCH_KINDS,
   resolveAgentMatch,
 } from "../src/agent/agent-act.ts";
+import { ELEMENT_KINDS } from "../src/agent/agent-element.ts";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 import type { AgentElementInfo } from "../src/agent/agent-element.ts";
 
@@ -187,7 +189,7 @@ describe("the validator (behaviours 1, 2 and 12)", () => {
     const shape =
       "match must be an object with query, 1 to 200 characters of one line, and kind, one of " +
       "link, button, field, checkbox, radio, select, click, hover, option, tab, menuitem, slider, " +
-      "widget, region";
+      "widget";
     expect(act({ query: "search" })).toEqual([shape]);
     expect(act({ query: "search", kind: "menu" })).toEqual([shape]);
     expect(act({ query: "", kind: "button" })).toEqual([shape]);
@@ -206,6 +208,23 @@ describe("the validator (behaviours 1, 2 and 12)", () => {
       req("agent-fill", { tab: "12", fields: [{ match: { query: "q" }, value: "x" }] }),
     );
     expect(fill).toEqual([`args.fields[0].${shape}`]);
+  });
+
+  // Decision 26: a region is listed for its image and nothing acts on one, so a match never
+  // names one; the refusal says why and which kinds to give.
+  test("the validator refuses a match of kind region, saying which kinds act", () => {
+    const region =
+      "match kind region names a figure, a table or an image, which nothing acts on: give a " +
+      "kind of what can be acted on, one of link, button, field, checkbox, radio, select, " +
+      "click, hover, option, tab, menuitem, slider, widget";
+    const m = { query: "sales", kind: "region" };
+    expect(errorsOf(req("agent-activate", { tab: "12", match: m }))).toEqual([region]);
+    expect(errorsOf(req("agent-press", { tab: "12", match: m, key: "Enter" }))).toEqual([region]);
+    expect(errorsOf(req("agent-hover", { tab: "12", match: m }))).toEqual([region]);
+    expect(errorsOf(req("agent-fill", { tab: "12", fields: [{ match: m, value: "x" }] }))).toEqual([
+      `args.fields[0].${region}`,
+    ]);
+    expect(MATCH_KINDS).toEqual(ELEMENT_KINDS.filter((k) => k !== "region"));
   });
 
   test("a parsed request keeps the match's two fields and nothing else", () => {

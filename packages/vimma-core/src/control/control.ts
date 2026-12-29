@@ -16,6 +16,8 @@ import {
   AGENT_SCREENSHOT,
   ELEMENT_KINDS,
   hasInvisible,
+  MATCH_KINDS,
+  MATCH_REGION,
   isAgentLabel,
   CONSOLE_LIMIT_MAX,
   isConsoleLevel,
@@ -685,12 +687,12 @@ const HOVER_ONE = "agent-hover takes a label, a match or release: true, one of t
 
 /**
  * A match's shape (docs/specs/agent-act-by-match.md behaviour 2): `query`, words of one line as a
- * list's query, and `kind`, one of ELEMENT_KINDS; nothing else, so no selector, position or index
- * ever reaches the page.
+ * list's query, and `kind`, one of MATCH_KINDS (decision 26); nothing else, so no selector,
+ * position or index ever reaches the page.
  */
 const MATCH_SHAPE =
   `match must be an object with query, 1 to ${AGENT_MATCH.query} characters of one line, and ` +
-  `kind, one of ${ELEMENT_KINDS.join(", ")}`;
+  `kind, one of ${MATCH_KINDS.join(", ")}`;
 
 /**
  * Whether `holder` names its element by a label or by a match, exactly one of them (behaviour 1),
@@ -711,8 +713,10 @@ function checkLabelOrMatch(holder: Obj, who: string, at: string, errors: string[
   const before = errors.length;
   noExtraFields(match, ["query", "kind"], errors, `${at}match.`);
   if (errors.length > before) return false;
-  if (!isMatchText(match.query) || !ELEMENT_KINDS.includes(match.kind as string)) {
-    errors.push(`${at === "args." ? "" : at}${MATCH_SHAPE}`);
+  const where = at === "args." ? "" : at;
+  if (match.kind === "region") errors.push(`${where}${MATCH_REGION}`);
+  else if (!isMatchText(match.query) || !MATCH_KINDS.includes(match.kind as string)) {
+    errors.push(`${where}${MATCH_SHAPE}`);
   }
   return false;
 }
