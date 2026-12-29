@@ -183,16 +183,39 @@ addTidyTask(async function an_ambiguous_match_acts_on_nothing_and_gives_the_cand
   Assert.deepEqual(await clicked(tab), ["add2"], "the second one");
 });
 
+// M128, decision 19: a connection the user has not allowed is asked before the page is searched,
+// in the match's own words, and a no tells it nothing of the page: no count, no candidates.
+addTidyTask(async function an_unallowed_match_is_asked_before_the_search() {
+  const tab = await setUp();
+  const c = await connectAgent("example-agent", { track: clients });
+  const click = c.request("agent-activate", { tab: idOf(tab), match: button("add to basket") });
+  const q = await question();
+  const shown = JSON.stringify(q.what);
+  Assert.ok(shown.includes('match button \\"add to basket\\"'), `the words are asked: ${shown}`);
+  Assert.ok(!/"label"\s*:\s*"[a-z]/.test(shown), `no element is named yet: ${shown}`);
+  AgentGate.answer(q.id, { kind: "deny" });
+  const r = await c.response(click);
+  Assert.ok(!r.ok, "denied");
+  Assert.ok(!("result" in r) || r.result === undefined, "no result, so no count");
+  Assert.ok(
+    !/\b2\b|match|basket/i.test(r.error?.message ?? ""),
+    `nothing of the page: ${r.error?.message}`,
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "one question");
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
+// Behaviour 6: a connection allowed one call at a time gets the count after its yes, and no
+// candidate lines, since no list of the page was allowed.
 addTidyTask(async function ambiguous_match_without_a_grant_returns_no_lines() {
   const tab = await setUp();
   const c = await connectAgent("example-agent", { track: clients });
-  const r = await c.call("agent-activate", {
-    tab: idOf(tab),
-    match: button("add to basket"),
-  });
+  const click = c.request("agent-activate", { tab: idOf(tab), match: button("add to basket") });
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const r = await c.response(click);
   Assert.ok(r.ok, `answered: ${r.error?.message}`);
   Assert.deepEqual(resultOf(r).ambiguous, { count: 2 }, "the count and no candidate lines");
-  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing more was asked");
   Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
 });
 
@@ -203,10 +226,20 @@ addTidyTask(async function a_match_s_labels_do_not_let_an_unasked_connection_lis
   const tab = await setUp();
   const c = await connectAgent("example-agent", { track: clients });
   const click = c.request("agent-activate", { tab: idOf(tab), match: button("subscribe") });
+  // The search is allowed, then the click on what it found is not.
+  AgentGate.answer((await question()).id, { kind: "once" });
+  await waitUntil(
+    () =>
+      AgentGate.waiting.length > 0 &&
+      JSON.stringify(AgentGate.waiting[0].what).includes("Subscribe"),
+    "the click is asked with its element",
+  );
   AgentGate.answer((await question()).id, { kind: "deny" });
   const denied = await c.response(click);
   Assert.ok(!denied.ok, "the click was denied");
-  const r = await c.call("agent-activate", { tab: idOf(tab), match: button("add to basket") });
+  const again = c.request("agent-activate", { tab: idOf(tab), match: button("add to basket") });
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const r = await c.response(again);
   Assert.ok(r.ok, `answered: ${r.error?.message}`);
   Assert.deepEqual(resultOf(r).ambiguous, { count: 2 }, "the count and no candidate lines");
   Assert.deepEqual(await clicked(tab), [], "nothing was clicked");

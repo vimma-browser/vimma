@@ -4828,6 +4828,8 @@ the results.
 - **The same questions as a label.** A matched step is the labelled step: paying is refused,
   sending a form with text or personal details asks, and a password or card field is never
   filled.
+- **Nothing is searched before you allow it.** An agent you have not allowed for the session is
+  asked first, with the words it looks for, and learns nothing of the page if you say no.
 - **Vimma's own agent stops on a failed match.** When a call that names its element by match is
   refused, the agent's later clicks, fills and keys of the same turn are not run, so it never
   presses Search on a field it did not fill. Its reads still run.
