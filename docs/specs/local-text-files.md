@@ -1,9 +1,8 @@
 # Spec: local-text-files
 
-Status: draft · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config validator), a
-new host module under `src/browser/base/content/vimma/` that applies the list, `docs/guide.md`,
-`docs/security/` · Upstream patches: none planned; open question 1 names the one alternative that
-needs a patch · ADR: none
+Status: accepted · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config
+validator, the command line), a new host module under `src/browser/base/content/vimma/` that
+applies the list, `docs/guide.md`, `docs/security/` · Upstream patches: none · ADR: none
 
 Issue: [#2744](https://github.com/vimma-browser/vimma/issues/2744)
 
@@ -39,7 +38,7 @@ local file.
 
 1. A top-level `file://` load of a regular file whose extension is on the list **must** show the
    file in the tab as a `text/plain` document, however Firefox or the desktop would have typed
-   it. Opening it by `:open`, `:tabnew`, the address bar, a link in a folder listing, the command
+   it, unless behaviour 10 declines it. Opening it by `:open`, `:tabnew`, the address bar, a link in a folder listing, the command
    line or `vimma-ctl open` makes no difference.
 2. The extension is the part of the file name after its last dot, compared without regard to
    case: `Cargo.TOML` and `a.b.toml` match `toml`. A name without a dot, and a name that ends in
@@ -52,7 +51,7 @@ local file.
    (`view-source:`, `data:`, `blob:`, `about:`, `moz-extension:`).
 5. A file picked for upload on a web page **must** report the same type to the page as it does
    without the feature.
-6. The list is a key in `config.toml` (open question 4 settles its name and table). A list in
+6. The list is `text_extensions` in a new `[files]` table of `config.toml` (decision 11). A list in
    the file replaces the default list as a whole. An empty list turns the feature off. A changed
    list applies to the next load after the config is reloaded, without a restart.
 7. An entry **must** be 1 to 20 characters of ASCII letters, digits, `_`, `+` and `-`, written
@@ -63,6 +62,11 @@ local file.
    `ts`, `mts`, `cts`, `tsx`, `jsx`, `dart`, `srt`.
 9. A page shown this way is an ordinary text page: hints, find, copy mode, zoom, `y` and
    `gf` work as on a `.txt` file, and the address stays the `file://` address.
+10. A listed file whose first bytes, as Firefox hands them to the sniffer, hold a NUL byte
+    **must** be declined: it opens exactly as it would without the feature (usually the save
+    prompt). There is no size limit: a large text file with a listed extension shows as text.
+11. `:viewsource <path>` **must** open the local file at `<path>` under `view-source:`, whatever
+    its extension, with path completion (delivery 2). It has no default key.
 
 ## Research
 
@@ -160,15 +164,44 @@ was run in a build; the first delivery verifies it with a failing test before an
 7. **No restart.** A changed list applies to the next load, because the list is looked up at
    each load and has no state to migrate, so nothing is gained by waiting for a restart.
 
-How the list reaches Firefox's type decision is open question 1. Its recommended answer is a
-content sniffer in the parent process: a small component in `net-content-sniffers` that returns
-`text/plain` for a top-level document load of a `file:` address with a listed extension, and an
-empty answer, at once, for everything else.
+8. **A content sniffer in the parent process.** A small component in the
+   `net-content-sniffers` category returns `text/plain` for a top-level document load of a
+   `file:` address with a listed extension, and an empty answer, at once, for everything else
+   (Research 7), the route Firefox's JSON viewer takes for local `.json` files. Because it is
+   the only option that meets every behaviour on Linux and macOS without an upstream patch: it
+   is confined to `file:` document loads by its own check, so uploads keep their type
+   (behaviour 5), and it sees the first bytes that decision 10 needs. Its cost is a call on
+   every document load, so the early return must be cheap, and new parent-process code, which
+   gets the security review. The mechanism was read in the source, not run, so delivery 1
+   starts with a mochitest that proves or refutes it in a build. If it is refuted, the fallback
+   is a generated mime.types file named by `helpers.private_mime_types_file` (Research 3), on
+   Linux only, with behaviour 5 dropped and macOS left to a later change. Rejected: reloading
+   the address under `view-source:` when a listed file opens, because the address changes and
+   the reload must race Firefox's save prompt; and an upstream patch to Firefox's built-in type
+   table, because its rows are fixed at build time, so the list could not be a setting, and it
+   changes the type of uploaded files as the mime.types file does.
+9. **Any other file as text through a command.** `:viewsource <path>` opens a local path under
+   `view-source:` (behaviour 11), in a small pull request of its own, because a command is a
+   deliberate act for one file. It is named after the scheme it opens, and kept apart from
+   `:source`, which loads a config file. Rejected: a wildcard entry (`"*"`) in the list, because
+   it would turn every archive and image opened from a folder listing into a page of bytes; and
+   documenting `view-source:file:///…` alone, because it leaves the user typing a prefix the
+   browser can type for them. The guide still mentions the prefix.
+10. **A NUL byte declines, with no size limit.** The sniffer declines a listed file whose first
+    bytes hold a NUL byte (behaviour 10), because the check is nearly free where the bytes are
+    already at hand, and it keeps a video named `.ts`, or a binary `.lock`, out of a text page.
+    Rejected: a size limit, because it would be an arbitrary number that Firefox does not apply
+    to `.txt` or `.log` files, and a user who opens a large log expects to see it; and no check
+    at all, because `.ts` is also a video container.
+11. **`[files] text_extensions`.** The key is `text_extensions` in a new `[files]` table, because
+    the name states what an entry is, and a table about how local files open leaves room for
+    later keys about them. Rejected: `[files] text`, which says less about what the list holds;
+    and `[firefox] text_extensions`, because `[firefox]` is about Firefox's own shortcuts.
 
 ## Security and privacy
 
-The feature changes how a local file is typed, and with the recommended mechanism it adds
-parent-process code that Firefox calls on every document load, web pages included, with the
+The feature changes how a local file is typed, and it adds
+parent-process code (decision 8) that Firefox calls on every document load, web pages included, with the
 first bytes of the response. `docs/security/` has no page for local file loads today; the
 nearest are `04-opening-urls-from-untrusted-text.md` (what may open a `file:` address) and
 `09-privacy-defaults.md`. The implementation therefore adds rules to `docs/security/` and gets
@@ -177,6 +210,8 @@ the separate security review before it merges. The rules it must state and test:
 - The component answers only for a `file:` scheme, a top-level document load and a listed
   extension; for anything else it returns the empty answer without reading the bytes.
 - Its only non-empty answer is `text/plain` (decision 3).
+- It reads the bytes Firefox hands it only to look for a NUL byte (decision 10), and keeps none
+  of them.
 - It never throws into the load: an exception leaves the type as Firefox set it.
 - It does not log, store or send the address or the bytes.
 - A page cannot change the list: it is read from `config.toml` alone, and no control-socket or
@@ -197,12 +232,14 @@ Written first and seen to fail.
   - `entries are lower-cased`
   - `the extension of a file name is the text after its last dot, without regard to case`
   - `a name without a dot or ending in a dot has no extension`
+  - `first bytes that hold a NUL byte are declined, and text of any length is not`
 - mochitest (`tests/browser/browser_vimma_local_text_files.ts`), with temporary files:
   - `a .toml file opens as a text/plain document at its file:// address` (behaviours 1 and 9)
   - `a .mts file opens as text, not as media`
   - `an upper-case extension matches`
   - `a .txt, .html and .json file open as they do without the list` (behaviour 3)
   - `an extension that is not listed is still offered for saving`
+  - `a listed file whose first bytes hold a NUL byte is offered for saving` (behaviour 10)
   - `an http page whose address ends in .toml with type application/toml is not shown as text`
     (behaviour 4, with an `.sjs` handler)
   - `an http page with no Content-Type whose address ends in .toml is typed as before`
@@ -210,14 +247,16 @@ Written first and seen to fail.
   - `a listed file in a frame of a local page is not retyped` (decision 4)
   - `an empty list turns the feature off, and a reloaded list applies to the next load`
     (behaviour 6)
+- delivery 2: vitest for `:viewsource` parsing and path completion, and a mochitest that
+  `:viewsource <path>` of a `.bin` file opens `view-source:file://<path>` (behaviour 11).
 - e2e (`tests/e2e/`): `local-text-file`, which opens a fixture `.toml` by `:open`, finds a word
   with `/` and yanks a line in copy mode.
 
 ## Docs and changelog
 
 - `docs/guide.md`: a short section on reading local files (what opens as text, the key, how to
-  add an extension, `view-source:` for a file of any other kind), and a line in "Features at a
-  glance".
+  add an extension, `:viewsource` and the `view-source:` prefix for a file of any other kind),
+  and a line in "Features at a glance".
 - `docs/config.md` and `defaults.toml`, regenerated by `npm run gen-docs`.
 - `docs/security/`: the rules listed above.
 - Changelog, from the commit subject: `feat(files): local TOML, YAML and other text files open
@@ -227,59 +266,7 @@ as text`.
 
 1. The config key, the mechanism, its tests, the guide section and the security rules, in one
    pull request with the `security` label. It starts with the mochitest that proves or refutes
-   Research 7 in a build; if it is refuted, open question 1 is reopened before any more code.
-2. The command of open question 2, if its answer is yes: a small pull request of its own.
+   Research 7 in a build; if it is refuted, it takes the mime.types fallback of decision 8.
+2. `:viewsource <path>` (decision 9): a small pull request of its own.
 
 Neither delivery changes a default key. No feature flag: delivery 1 is complete on its own.
-
-## Open questions
-
-1. **The mechanism.** How does the list reach Firefox's decision?
-   - (a) A content sniffer in the parent process (Research 7). No upstream patch; the same code
-     on Linux and macOS; confined to `file:` document loads by its own check, so uploads keep
-     their type (behaviour 5); it sees the first bytes, which question 3 needs. Cost: it is
-     called on every document load, so its early return must be cheap, and it is new
-     parent-process code that needs the security review. Read in the source, not yet run.
-   - (b) A generated mime.types file, named by `helpers.private_mime_types_file` (Research 3).
-     No patch and no code on the load path. Linux only: macOS would stay as it is. The pref
-     takes one file, so the generated file must copy the user's own `~/.mime.types` into itself
-     and goes stale when that file changes. It changes the extension lookup itself, so a picked
-     `.toml` is reported to web pages as `text/plain` (Research 8), which breaks behaviour 5,
-     and it cannot look at the bytes.
-   - (c) Reload the address under `view-source:` when a listed local file is opened. No patch,
-     both platforms. The address changes, the page is the source viewer rather than a text
-     page, and the reload must win a race against Firefox's save prompt.
-   - (d) An upstream patch: more rows in Firefox's built-in table (`defaultMimeEntries`), or a
-     hook in `nsFileChannel`. The table is asked first, so it works on both platforms, but its
-     rows are fixed at build time, so the list could not be a setting, it has the upload side
-     effect of (b), and the patch needs a line in ADR-003's register and care at every Firefox
-     bump.
-   - Recommendation: (a), because it is the only option that meets every behaviour on both
-     platforms without a patch. If delivery 1's first test refutes it, (b) on Linux with
-     behaviour 5 dropped, and macOS left to a later change.
-2. **Any file as text.** Should there be a way to open a file of any extension as text?
-   - (a) No new feature: the guide documents `view-source:file:///…`.
-   - (b) A `:` command that opens a local path under `view-source:` (the name, for example
-     `:viewsource <path>`, is settled with the answer), with path completion. No default key.
-   - (c) A wildcard entry (`"*"`) in the list, so every local file shows as text.
-   - Recommendation: (b), in delivery 2. A command is a deliberate act for one file, where (c)
-     would turn every archive and image opened from a folder listing into a page of bytes, and
-     (a) leaves the user typing a prefix the browser could type for them.
-3. **A large or binary file with a listed extension.** `.ts` is also a video container and
-   `.lock` can be anything.
-   - (a) No check: a listed extension always shows as text, as `.txt` does today whatever it
-     holds.
-   - (b) Decline when the first bytes hold a NUL byte, so the file falls back to what Firefox
-     would have done (usually the save prompt). Possible with mechanism (a) only.
-   - (c) As (b), plus a size limit above which the file is offered for saving.
-   - Recommendation: (b), with no size limit. The byte check is nearly free where the bytes
-     are already at hand, and it keeps a video named `.ts` out of a text page. A size limit
-     would be an arbitrary number that Firefox does not apply to `.txt` or `.log` files, and a
-     user who opens a large log expects to see it.
-4. **The key's name and table.**
-   - (a) `[files] text_extensions = ["toml", …]`: a new table for how local files open.
-   - (b) `[files] text = […]`: shorter; says less about what the list holds.
-   - (c) `[firefox] text_extensions`: no new table, but `[firefox]` is about Firefox's own
-     shortcuts today.
-   - Recommendation: (a). The name states what an entry is, and a `[files]` table leaves room
-     for later keys about local files without stretching a table meant for something else.
