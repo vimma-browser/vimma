@@ -334,3 +334,50 @@ addTidyTask(async function test_a_task_started_from_an_idle_agent_tab_works_ther
   Assert.ok(gone(kept) || urlOf(kept).endsWith("?kept"), "the earlier tab was not loaded over");
   Assert.ok(agentTabs().length <= count, "no tab was added");
 });
+
+addTidyTask(async function test_a_new_conversation_started_on_the_agent_home_tab_works_there() {
+  // The user looks at the agent workspace's own tab, the start page it opens when empty, and
+  // starts a new conversation there: the agent's pages show in that tab, without a switch.
+  const home = await showAgentWorkspace();
+  const ws = ww().model.active;
+  const conv = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(
+    conv.id,
+    script([
+      { call: "vimma_open", args: { url: `${PAGE}?one` } },
+      { call: "vimma_open", args: { url: `${PAGE}?two` } },
+      { reply: "done" },
+    ]),
+  );
+  await AgentChat.done(conv.id);
+  Assert.equal(agentTabs().length, 1, "one tab, the home tab's");
+  const tab = gBrowser.selectedTab;
+  Assert.ok(urlOf(tab).endsWith("?two"), `the selected tab shows the page: ${urlOf(tab)}`);
+  Assert.equal(AgentChat.lastTab(conv.id), tab, "it is the conversation's tab");
+  Assert.equal(ww().model.active, ws, "the agent workspace stays shown");
+  Assert.ok(gone(home) || home === tab, "the home tab became the agent's tab");
+});
+
+addTidyTask(async function test_an_mcp_agent_works_in_the_agent_home_tab_the_user_watches() {
+  await mcp(true);
+  const home = await showAgentWorkspace();
+  const ws = ww().model.active;
+  const c = await agentClient();
+  await grant(c);
+  await openTab(c, `${PAGE}?one`);
+  await openTab(c, `${PAGE}?two`);
+  Assert.equal(agentTabs().length, 1, "one tab");
+  Assert.equal(gBrowser.selectedTab, home, "the home tab stays selected");
+  await waitUntil(() => urlOf(home).endsWith("?two"), "and shows the page");
+  Assert.equal(ww().model.active, ws, "the agent workspace stays shown");
+  // A second tab, then the session's end: Vimma closes that one and keeps the tab the user is
+  // watching, now an agent tab, in the workspace that stays shown.
+  const second = tabOf((await openTab(c, `${PAGE}?three`, { new_tab: true })).tab);
+  AgentTabEnds._windowMsForTests = 0;
+  c.close();
+  await waitUntil(() => gone(second), "the session's other tab is closed at its end");
+  Assert.ok(!gone(home), "the watched tab stays");
+  Assert.equal(gBrowser.selectedTab, home, "selected");
+  Assert.ok(urlOf(home).endsWith("?two"), "with the agent's page");
+  Assert.equal(ww().model.active, ws, "and the agent workspace stays shown");
+});
