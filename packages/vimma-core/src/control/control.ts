@@ -12,6 +12,7 @@
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../agent/agent.ts";
 import {
   AGENT_FILL,
+  AGENT_MATCH,
   AGENT_SCREENSHOT,
   ELEMENT_KINDS,
   hasInvisible,
@@ -24,7 +25,7 @@ import {
 import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
-import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
+import { AGENT_WAIT_FOR, CHANGE_FIELDS, CHANGE_GONE, WAIT_FOUND } from "../agent/agent-wait.ts";
 import { siteNotesText } from "../agent/agent-site-notes.ts";
 import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
 import { MAX_PLAN_HOST, MAX_PLAN_SITES, MAX_PLAN_TASK } from "../agent/agent-plan.ts";
@@ -32,7 +33,7 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
 import { MODES } from "../keys/modes.ts";
-import type { ConsoleLevel, PressKey } from "../agent/agent-act.ts";
+import type { AgentMatch, ConsoleLevel, PressKey } from "../agent/agent-act.ts";
 import { STEPS } from "../system/setup-steps.ts";
 import { LESSONS } from "../system/tutor.ts";
 
@@ -616,11 +617,16 @@ function checkAgentKeysArgs(args: Obj, errors: string[]) {
 }
 
 function checkAgentActivateArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read", "count"], errors, "args.");
+  noExtraFields(
+    args,
+    ["tab", "label", "match", ...STEP_LIST_ARGS, "read", "count"],
+    errors,
+    "args.",
+  );
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
   checkReadFlag(args, errors);
-  if (!isAgentLabel(args.label)) {
+  if (checkLabelOrMatch(args, "agent-activate", "args.", errors) && !isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
   // agent-browser-parity P17: a double-click, and no other number of clicks.
@@ -630,34 +636,37 @@ function checkAgentActivateArgs(args: Obj, errors: string[]) {
 }
 
 /**
- * `agent-press` (agent-browser-parity P16): a label from the connection's list and one key of
+ * `agent-press` (agent-browser-parity P16): a label from the connection's list, or a match
+ * (docs/specs/agent-act-by-match.md delivery 3), and one key of
  * PRESS_KEYS, written as there: never text, a chord or a modifier; with the list and the read
  * after it as after a click.
  */
 function checkAgentPressArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "label", "key", ...STEP_LIST_ARGS, "read"], errors, "args.");
+  noExtraFields(args, ["tab", "label", "match", "key", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
   checkReadFlag(args, errors);
-  if (!isAgentLabel(args.label)) {
+  if (checkLabelOrMatch(args, "agent-press", "args.", errors) && !isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
   if (!isPressKey(args.key)) errors.push(`key must be one of ${PRESS_KEYS.join(", ")}`);
 }
 
 /**
- * `agent-hover` (docs/specs/hover.md decision 9): a label from the connection's list, with the
- * list after it as after a click, or `release: true` alone; one of the two, never both.
+ * `agent-hover` (docs/specs/hover.md decision 9): a label from the connection's list or a match
+ * (docs/specs/agent-act-by-match.md delivery 3), with the list after it as after a click, or
+ * `release: true` alone; exactly one of the three.
  */
 function checkAgentHoverArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "label", "release", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["tab", "label", "match", "release", ...STEP_LIST_ARGS], errors, "args.");
   checkTabArg(args, errors);
   if ("release" in args && args.release !== true) {
     errors.push("release must be true when present");
     return;
   }
-  if ("label" in args === (args.release === true)) {
-    errors.push("agent-hover takes a label or release: true, not both");
+  const named = Number("label" in args) + Number("match" in args);
+  if (named + Number(args.release === true) !== 1) {
+    errors.push(HOVER_ONE);
     return;
   }
   if (args.release === true) {
@@ -667,9 +676,45 @@ function checkAgentHoverArgs(args: Obj, errors: string[]) {
     return;
   }
   checkElementsFlag(args, errors);
-  if (!isAgentLabel(args.label)) {
+  if (checkLabelOrMatch(args, "agent-hover", "args.", errors) && !isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
+}
+
+const HOVER_ONE = "agent-hover takes a label, a match or release: true, one of them";
+
+/**
+ * A match's shape (docs/specs/agent-act-by-match.md behaviour 2): `query`, words of one line as a
+ * list's query, and `kind`, one of ELEMENT_KINDS; nothing else, so no selector, position or index
+ * ever reaches the page.
+ */
+const MATCH_SHAPE =
+  `match must be an object with query, 1 to ${AGENT_MATCH.query} characters of one line, and ` +
+  `kind, one of ${ELEMENT_KINDS.join(", ")}`;
+
+/**
+ * Whether `holder` names its element by a label or by a match, exactly one of them (behaviour 1),
+ * checking the match's shape; true when it names it by a label, which its caller checks.
+ * @param who  the call or the field, as the error names it
+ */
+function checkLabelOrMatch(holder: Obj, who: string, at: string, errors: string[]): boolean {
+  if ("label" in holder === "match" in holder) {
+    errors.push(`${who} takes a label or a match, not both`);
+    return false;
+  }
+  if (!("match" in holder)) return true;
+  const { match } = holder;
+  if (!isObject(match)) {
+    errors.push(`${at === "args." ? "" : at}${MATCH_SHAPE}`);
+    return false;
+  }
+  const before = errors.length;
+  noExtraFields(match, ["query", "kind"], errors, `${at}match.`);
+  if (errors.length > before) return false;
+  if (!isMatchText(match.query) || !ELEMENT_KINDS.includes(match.kind as string)) {
+    errors.push(`${at === "args." ? "" : at}${MATCH_SHAPE}`);
+  }
+  return false;
 }
 
 /** Control characters a fill's value must not hold: all but the line break (mcp-forms F14). */
@@ -694,14 +739,21 @@ function checkAgentFillArgs(args: Obj, errors: string[]) {
     errors.push(`fields must be a list of 1 to ${AGENT_FILL.fields} fields`);
   } else {
     const seen = new Set();
+    const matches = new Set<string>();
     fields.forEach((f, i) => {
       const at = `args.fields[${i}]`;
       if (!isObject(f)) {
         errors.push(`${at} must be an object`);
         return;
       }
-      noExtraFields(f, ["label", "value"], errors, `${at}.`);
-      if (!isAgentLabel(f.label)) {
+      noExtraFields(f, ["label", "match", "value"], errors, `${at}.`);
+      if (!checkLabelOrMatch(f, at, `${at}.`, errors)) {
+        // A match names its element by words: two entries with the same words would fill one
+        // field twice.
+        const key = isObject(f.match) ? JSON.stringify([f.match.query, f.match.kind]) : null;
+        if (key !== null && matches.has(key)) errors.push("fields must name each match once");
+        else if (key !== null) matches.add(key);
+      } else if (!isAgentLabel(f.label)) {
         errors.push(`${at}.label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
       } else if (seen.has(f.label)) {
         errors.push("fields must name each label once");
@@ -719,7 +771,24 @@ function checkAgentFillArgs(args: Obj, errors: string[]) {
       `submit must be true or a label of 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`,
     );
   }
+  // docs/specs/agent-act-by-match.md decision 15: a match replaces the labels of the list before
+  // it (behaviour 11), so a fill with a match names nothing else by a label.
+  if (
+    Array.isArray(fields) &&
+    fields.some((f) => isObject(f) && "match" in f) &&
+    (fields.some((f) => isObject(f) && "label" in f && !("match" in f)) ||
+      typeof args.submit === "string")
+  ) {
+    errors.push(FILL_MATCH_ONLY);
+  }
 }
+
+/** The commands that take a match (docs/specs/agent-act-by-match.md decision 13). */
+const MATCH_COMMANDS = new Set(["agent-activate", "agent-fill", "agent-press", "agent-hover"]);
+
+/** docs/specs/agent-act-by-match.md decision 15. */
+const FILL_MATCH_ONLY =
+  "a fill with a match names every field by a match, and submits with submit: true or not at all";
 
 /** A service's name in apis/ (agent-apis behaviour 2). */
 const API_SERVICE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -1029,12 +1098,9 @@ function checkRequest(m: Obj, errors: string[]) {
     if ("labels" in args && typeof args.labels !== "boolean") {
       errors.push("labels must be a boolean");
     }
-    if ("label" in args) {
-      if (!isAgentLabel(args.label)) {
-        errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
-      } else if (args.labels === true) {
-        errors.push("agent-screenshot takes label or labels: true, not both");
-      }
+    // agent-browser-parity-2 behaviour 20: with labels too, the labels of the elements inside it.
+    if ("label" in args && !isAgentLabel(args.label)) {
+      errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
     }
     // Full size (issue #584): the default image is smaller.
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
@@ -1078,19 +1144,48 @@ function checkRequest(m: Obj, errors: string[]) {
     }
     if (!isPlanSites(args.sites)) errors.push(PLAN_SITES_SHAPE);
   } else if (command === "agent-wait") {
-    // A text, a list's query or both, never a selector or a script (agent-browser-parity
-    // behaviour 10, P3, P8), and a time within the wait's bound.
-    noExtraFields(args, ["tab", "text", "query", "timeout"], errors, "args.");
+    // Texts, list queries and a label of the agent's list, never a selector or a script
+    // (agent-browser-parity behaviour 10, P3, P8; agent-browser-parity-2 behaviours 8 to 11), a
+    // time within the wait's bound, and the read and list a step returns (decision 19). The
+    // wait's `query` is a condition, so its list takes no filter but `hrefs`.
+    noExtraFields(
+      args,
+      [
+        "tab",
+        "text",
+        "query",
+        "text_gone",
+        "query_gone",
+        "changes",
+        "timeout",
+        "elements",
+        "hrefs",
+        "read",
+      ],
+      errors,
+      "args.",
+    );
     checkTabArg(args, errors);
-    if (!("text" in args) && !("query" in args)) {
-      errors.push("agent-wait takes text, query or both");
+    if (!WAIT_ARGS.some((k) => k in args)) {
+      errors.push("agent-wait takes text, query, text_gone, query_gone or changes");
     }
-    if ("text" in args && !isMatchText(args.text)) {
-      errors.push(`text must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    for (const key of ["text", "query", "text_gone", "query_gone"]) {
+      if (key in args && !isMatchText(args[key])) {
+        errors.push(`${key} must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+      }
     }
-    if ("query" in args && !isMatchText(args.query)) {
-      errors.push(`query must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    if ("changes" in args && !isAgentLabel(args.changes)) {
+      errors.push(`changes must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
     }
+    if ("elements" in args && typeof args.elements !== "boolean") {
+      errors.push("elements must be a boolean");
+    }
+    if ("hrefs" in args && args.elements !== true) {
+      errors.push("hrefs comes only with elements: true");
+    } else if ("hrefs" in args && typeof args.hrefs !== "boolean") {
+      errors.push("hrefs must be a boolean");
+    }
+    checkReadFlag(args, errors);
     if ("timeout" in args && !isInt(args.timeout, 1, AGENT_WAIT_FOR.maxS)) {
       errors.push(`timeout must be a whole number of seconds from 1 to ${AGENT_WAIT_FOR.maxS}`);
     }
@@ -1130,7 +1225,16 @@ export type StepListArgs = {
   hrefs?: boolean;
 };
 export type TabArgs = { tab: string };
-export type FillField = { label: string; value: string | boolean };
+export type FillField =
+  | { label: string; match?: undefined; value: string | boolean }
+  | { label?: undefined; match: AgentMatch; value: string | boolean };
+
+/** A checked match's own copy (docs/specs/agent-act-by-match.md behaviour 2), or null. */
+function matchOf(v: unknown): AgentMatch | null {
+  return isObject(v) && typeof v.query === "string" && typeof v.kind === "string"
+    ? { query: v.query, kind: v.kind }
+    : null;
+}
 /** A plan's task as the message carries it; the browser checks its characters (planTaskProblem). */
 const isPlanTask = (v: unknown) =>
   typeof v === "string" && v.length > 0 && [...v].length <= MAX_PLAN_TASK;
@@ -1166,7 +1270,10 @@ export type AgentArgs = {
   "agent-keys": TabArgs & { keys?: string; label?: string };
   "agent-show": TabArgs;
   "agent-elements": TabArgs & { query?: string; kinds?: string[]; hrefs?: boolean; full?: boolean };
-  "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean; count?: 2 };
+  "agent-activate": TabArgs &
+    StepListArgs & { read?: boolean; count?: 2 } & (
+      { label: string; match?: undefined } | { label?: undefined; match: AgentMatch }
+    );
   "agent-fill": TabArgs &
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
   "agent-screenshot": TabArgs & {
@@ -1182,14 +1289,31 @@ export type AgentArgs = {
     levels?: ConsoleLevel[];
     requests?: "all";
   };
-  "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
+  "agent-wait": TabArgs & {
+    text?: string;
+    query?: string;
+    text_gone?: string;
+    query_gone?: string;
+    changes?: string;
+    timeout?: number;
+    elements?: boolean;
+    hrefs?: boolean;
+    read?: boolean;
+  };
   "agent-inspect": TabArgs & { label: string };
   "agent-plan": { task: string; sites: string[] };
-  "agent-press": TabArgs & StepListArgs & { label: string; key: PressKey; read?: boolean };
+  "agent-press": TabArgs &
+    StepListArgs & { key: PressKey; read?: boolean } & (
+      { label: string; match?: undefined } | { label?: undefined; match: AgentMatch }
+    );
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
     StepListArgs &
-    ({ label: string; release?: undefined } | { release: true; label?: undefined });
+    (
+      | { label: string; match?: undefined; release?: undefined }
+      | { match: AgentMatch; label?: undefined; release?: undefined }
+      | { release: true; label?: undefined; match?: undefined }
+    );
   "agent-api-find": { service?: string; query?: string; operation?: string };
   "agent-api-call": { service: string; fields?: string[]; max_chars?: number } & (
     | {
@@ -1439,17 +1563,26 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   }
   if (command === "agent-activate") {
     const count = args.count === 2 ? { count: 2 as const } : {};
+    // docs/specs/agent-act-by-match.md behaviour 2: a match's two fields, copied, nothing else.
+    const match = matchOf(args.match);
+    if (match) return { command, args: { tab, match, ...list, ...read, ...count } };
     return typeof args.label === "string"
       ? { command, args: { tab, label: args.label, ...list, ...read, ...count } }
       : null;
   }
   if (command === "agent-press") {
-    return typeof args.label === "string" && isPressKey(args.key)
+    // Stryker disable next-line ConditionalExpression: checkRequest refused a press with another key
+    if (!isPressKey(args.key)) return null;
+    const match = matchOf(args.match);
+    if (match) return { command, args: { tab, match, key: args.key, ...list, ...read } };
+    return typeof args.label === "string"
       ? { command, args: { tab, label: args.label, key: args.key, ...list, ...read } }
       : null;
   }
   if (command === "agent-hover") {
     if (args.release === true) return { command, args: { tab, release: true } };
+    const match = matchOf(args.match);
+    if (match) return { command, args: { tab, match, ...list } };
     // Stryker disable next-line ConditionalExpression: checkRequest refused a hover without a label or release
     return typeof args.label === "string"
       ? { command, args: { tab, label: args.label, ...list } }
@@ -1461,7 +1594,9 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     if (!Array.isArray(fields)) return null;
     const copied: FillField[] = [];
     for (const f of fields) {
-      if (!isObject(f) || typeof f.label !== "string") return null;
+      if (!isObject(f)) return null;
+      const match = matchOf(f.match);
+      if (!match && typeof f.label !== "string") return null;
       const { value } = f;
       if (
         // Stryker disable next-line ConditionalExpression: isFillValue refused a value that is no string or boolean
@@ -1469,7 +1604,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
         typeof value !== "boolean"
       )
         return null;
-      copied.push({ label: f.label, value });
+      copied.push(match ? { match, value } : { label: f.label as string, value });
     }
     if (submit !== undefined && submit !== true && typeof submit !== "string") return null;
     return {
@@ -1502,14 +1637,20 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     return typeof args.label === "string" ? { command, args: { tab, label: args.label } } : null;
   }
   if (command === "agent-wait") {
-    const { text, timeout } = args;
+    const { text, timeout, text_gone, query_gone, changes } = args;
     return {
       command,
       args: {
         tab,
         ...(typeof text === "string" ? { text } : {}),
         ...(typeof query === "string" ? { query } : {}),
+        ...(typeof text_gone === "string" ? { text_gone } : {}),
+        ...(typeof query_gone === "string" ? { query_gone } : {}),
+        ...(typeof changes === "string" ? { changes } : {}),
         ...(typeof timeout === "number" ? { timeout } : {}),
+        ...(typeof elements === "boolean" ? { elements } : {}),
+        ...(typeof hrefs === "boolean" ? { hrefs } : {}),
+        ...read,
       },
     };
   }
@@ -1858,15 +1999,71 @@ function checkInspectResult(result: Obj, errors: string[]) {
  * bound; nothing of the page's text.
  */
 function checkWaitResult(result: Obj, errors: string[]) {
-  noExtraFields(result, ["url", "title", "found", "waited"], errors, "result.");
+  noExtraFields(
+    result,
+    [
+      "url",
+      "title",
+      "found",
+      "waited",
+      "absent",
+      "changed",
+      ...WAIT_LIST_FIELDS,
+      ...STEP_READ_FIELDS,
+    ],
+    errors,
+    "result.",
+  );
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
-  if (!(result.found === "text" || result.found === "element" || result.found === null)) {
-    errors.push('result.found must be "text", "element" or null');
+  const found = result.found;
+  if (!(found === null || (WAIT_FOUND as readonly unknown[]).includes(found))) {
+    errors.push(`result.found must be one of ${WAIT_FOUND.join(", ")}, or null`);
   }
   if (!isInt(result.waited, 0, MAX_WAITED_MS)) {
     errors.push(`result.waited must be a whole number of ms from 0 to ${MAX_WAITED_MS}`);
   }
+  // agent-browser-parity-2 decision 10: "was never there" only for a condition that can go.
+  if (
+    "absent" in result &&
+    !(result.absent === true && (found === "text_gone" || found === "query_gone"))
+  ) {
+    errors.push("result.absent comes only with found text_gone or query_gone, and is true");
+  }
+  // Decision 9: the names of the fields that changed, from Vimma's fixed list, never their values.
+  const names: readonly unknown[] = [...CHANGE_FIELDS, ...CHANGE_GONE];
+  const changed = result.changed;
+  const named =
+    Array.isArray(changed) &&
+    changed.length > 0 &&
+    new Set(changed).size === changed.length &&
+    changed.every((c) => names.includes(c));
+  if (("changed" in result || found === "changes") && !(named && found === "changes")) {
+    errors.push(
+      "result.changed must name the fields that changed, and comes only with found changes",
+    );
+  }
+  // Behaviour 11: a wait that ran out of time returns neither a list nor a read.
+  if (found === null && [...WAIT_LIST_FIELDS, ...STEP_READ_FIELDS].some((k) => k in result)) {
+    errors.push("a wait that ran out of time returns no element list and no read");
+    return;
+  }
+  checkStepList(result, errors);
+  checkStepRead(result, errors);
 }
+
+/** A wait's result fields of its element list, as a step's (decision 19). */
+const WAIT_LIST_FIELDS = [
+  "elements",
+  "dropped",
+  "repeated",
+  "offscreen",
+  "alike",
+  "kept",
+  "unlisted",
+  "loadError",
+];
+/** The conditions a wait takes (agent-browser-parity-2 behaviour 11). */
+const WAIT_ARGS = ["text", "query", "text_gone", "query_gone", "changes"];
 
 /** The image types a screenshot comes in (mcp-forms F19). */
 const SCREENSHOT_TYPES = Object.freeze(["image/png", "image/jpeg"]);
@@ -1882,12 +2079,26 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
  * `agent-screenshot`'s result (mcp-forms F19, F20; security.md M31): the page, a PNG or JPEG in
  * base64 that fits the reply line, its size in pixels, and with labels asked how many were drawn
  * and whether the element list was stale; `crop` when it is the box of one element
- * (agent-browser-parity behaviour 9), which draws no labels.
+ * (agent-browser-parity behaviour 9), whose labels are those of the elements inside it and never
+ * stale, since the crop itself is refused for a stale list (agent-browser-parity-2 behaviour 20);
+ * `clipped` when that box reaches past the screen (agent-browser-parity-2 behaviour 15).
  */
 function checkScreenshotResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale", "crop", "saved"],
+    [
+      "url",
+      "title",
+      "mimeType",
+      "data",
+      "width",
+      "height",
+      "labels",
+      "stale",
+      "crop",
+      "clipped",
+      "saved",
+    ],
     errors,
     "result.",
   );
@@ -1936,7 +2147,11 @@ function checkScreenshotResult(result: Obj, errors: string[]) {
   }
   if ("crop" in result) {
     if (result.crop !== true) errors.push("result.crop must be true when present");
-    else if ("labels" in result) errors.push("result.crop comes without result.labels");
+    else if ("stale" in result) errors.push("result.crop comes without result.stale");
+  }
+  if ("clipped" in result) {
+    if (!("crop" in result)) errors.push("result.clipped comes only with result.crop");
+    else if (result.clipped !== true) errors.push("result.clipped must be true when present");
   }
 }
 
@@ -2057,8 +2272,9 @@ function checkHoverResult(result: Obj, errors: string[]) {
     checkFields(result, "result", { strings: ["url", "title"], flags: ["released"] }, errors);
     return;
   }
-  checkActivateResult(result, errors, ["hovered"]);
+  checkActivateResult(result, errors, ["hovered", "matched"]);
   checkFields(result, "result", { flags: ["hovered"] }, errors);
+  checkMatched(result, errors);
 }
 
 /**
@@ -2066,13 +2282,65 @@ function checkHoverResult(result: Obj, errors: string[]) {
  * value the page put back, then the page as after a click (F11, F16).
  */
 function checkFillResult(result: Obj, errors: string[]) {
-  checkActivateResult(result, errors, ["filled", "reset", ...STEP_READ_FIELDS]);
+  checkActivateResult(result, errors, ["filled", "reset", "matched", ...STEP_READ_FIELDS]);
+  checkMatched(result, errors);
   if (!isCount(result.filled)) errors.push("result.filled must be a non-negative integer");
   if (
     "reset" in result &&
     !(Array.isArray(result.reset) && result.reset.every((l) => isAgentLabel(l)))
   ) {
     errors.push("result.reset must be a list of labels");
+  }
+}
+
+/**
+ * What a step that named its element by a match acted on (docs/specs/agent-act-by-match.md
+ * behaviour 9): the label of each element, in the order the call named them, and their lines as
+ * a list's, inside the untrusted-content delimiters.
+ */
+function checkMatched(result: Obj, errors: string[]) {
+  if (!("matched" in result)) return;
+  const m = result.matched;
+  const good =
+    isObject(m) &&
+    Object.keys(m).every((k) => k === "labels" || k === "elements") &&
+    Array.isArray(m.labels) &&
+    m.labels.length >= 1 &&
+    m.labels.length <= AGENT_FILL.fields &&
+    m.labels.every((l) => isAgentLabel(l)) &&
+    insideDelimiters(m.elements);
+  if (!good) {
+    errors.push(
+      `result.matched must have labels, 1 to ${AGENT_FILL.fields} labels, and elements inside ` +
+        "the untrusted-content delimiters",
+    );
+  }
+}
+
+/**
+ * A step refused because its match was not exactly one element (behaviours 6 and 7): the page,
+ * how many matched, `complete: false` when the search could not cover the page, and, for a
+ * connection that may list the page, the candidates as a list inside the delimiters; for a fill,
+ * which of its fields it was. Nothing of the step, which did not run.
+ */
+function checkAmbiguousResult(result: Obj, errors: string[], fill: boolean) {
+  noExtraFields(result, ["url", "title", "ambiguous"], errors, "result.");
+  checkFields(result, "result", { strings: ["url", "title"] }, errors);
+  const a = result.ambiguous;
+  const good =
+    isObject(a) &&
+    Object.keys(a).every((k) =>
+      ["count", "complete", "elements", ...(fill ? ["field"] : [])].includes(k),
+    ) &&
+    isCount(a.count) &&
+    (!("complete" in a) || a.complete === false) &&
+    (!("elements" in a) || insideDelimiters(a.elements)) &&
+    (!("field" in a) || (isCount(a.field) && (a.field as number) < AGENT_FILL.fields));
+  if (!good) {
+    errors.push(
+      "result.ambiguous must have count, a non-negative integer, and may have complete: false " +
+        "and elements inside the untrusted-content delimiters",
+    );
   }
 }
 
@@ -2580,15 +2848,19 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkKeysResult(result, errors);
   } else if (command === "agent-elements") {
     checkElementsResult(result, errors);
+  } else if (MATCH_COMMANDS.has(command ?? "") && "ambiguous" in result) {
+    checkAmbiguousResult(result, errors, command === "agent-fill");
   } else if (command === "agent-activate") {
     // agent-browser-parity P17: a double-click whose second press did not run.
-    checkActivateResult(result, errors, [...STEP_READ_FIELDS, "once"]);
+    checkActivateResult(result, errors, [...STEP_READ_FIELDS, "once", "matched"]);
+    checkMatched(result, errors);
     if ("once" in result && result.once !== true) {
       errors.push("result.once must be true when present");
     }
   } else if (command === "agent-press") {
     // agent-browser-parity P16: a key's result is a click's.
-    checkActivateResult(result, errors, STEP_READ_FIELDS);
+    checkActivateResult(result, errors, [...STEP_READ_FIELDS, "matched"]);
+    checkMatched(result, errors);
   } else if (command === "agent-fill") {
     checkFillResult(result, errors);
   } else if (command === "agent-hover") {

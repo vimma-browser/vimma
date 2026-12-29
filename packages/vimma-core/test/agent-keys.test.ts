@@ -117,6 +117,15 @@ describe("the whitelist (D9)", () => {
     }
   });
 
+  // docs/specs/next-view.md behaviour 14, decision 7: refused by the tab. prefix.
+  test("the view actions are not agent key actions", () => {
+    for (const id of ["tab.next_view", "tab.previous_view", "tab.goto_view"]) {
+      expect(ACTIONS.some((a) => a.id === id)).toBe(true);
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+      expect(refusalReason(id)).toBe("the tabs, workspaces, windows and layout are the user's");
+    }
+  });
+
   // docs/specs/zoom-next-pane.md, Security and privacy.
   test("pane.zoom_next and pane.zoom_previous are actions, and not agent key actions", () => {
     for (const id of ["pane.zoom_next", "pane.zoom_previous"]) {
@@ -145,6 +154,14 @@ describe("the whitelist (D9)", () => {
   test("downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)", () => {
     expect(AGENT_KEY_ACTIONS.has("downloads.picker")).toBe(false);
     expect(refusal("ctrl+b d")).toContain("the prefix");
+  });
+
+  test("download_open_last and download_show_last are not agent key actions", () => {
+    // docs/specs/download-notifications.md decision 7: Vimma never opens an agent's download.
+    expect(AGENT_KEY_ACTIONS.has("downloads.open_last")).toBe(false);
+    expect(AGENT_KEY_ACTIONS.has("downloads.show_last")).toBe(false);
+    expect(ACTIONS.some((a) => a.id === "downloads.open_last")).toBe(true);
+    expect(ACTIONS.some((a) => a.id === "downloads.show_last")).toBe(true);
   });
 
   test("counts, sequences and whitespace between keys", () => {

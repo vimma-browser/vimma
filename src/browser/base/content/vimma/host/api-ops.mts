@@ -272,7 +272,7 @@ export function askKeepPicked(
 ) {
   const fallback = pickDefaultPurpose(pick);
   ui.prompt({
-    label: pickKeepLabel(pick),
+    label: pickKeepLabel(pick, ApiHost.askMode()),
     // Behaviour 60: no question follows, so the values the keep writes are listed here.
     above: pickKeptValues(pick),
     value,
@@ -622,7 +622,12 @@ function askConfirm(
       }
       const { service, operations, ids } = plan;
       const asked = ask?.(
-        confirmQuestion({ ...service, operations, recorded: plan.recorded }),
+        confirmQuestion({
+          ...service,
+          operations,
+          recorded: plan.recorded,
+          mode: ApiHost.askMode(),
+        }),
         () => {
           ApiHost.confirm(service, ids).then(tell, (e) => {
             console.error("vimma: :api confirm failed", e);

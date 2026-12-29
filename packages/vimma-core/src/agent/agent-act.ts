@@ -38,6 +38,7 @@ export {
   parseAgentForms,
 } from "./agent-element.ts";
 
+import { IMAGE_NAME_MAX } from "./agent-element.ts";
 import type { AgentElementInfo, ElementOption } from "./agent-element.ts";
 
 /**
@@ -113,6 +114,17 @@ const line = (s: unknown, max: number) =>
     max,
   );
 
+/**
+ * An image's file name as the list shows it (agent-browser-parity-2 behaviour 7, M134): shown as
+ * page text and cut at IMAGE_NAME_MAX, or undefined when that leaves nothing or a slash, which a
+ * compatibility character (a fullwidth solidus) can become. vimma-ctl refuses a list with such a
+ * name, so it is left off its line rather than failing the list.
+ */
+const imageShown = (s: string | undefined) => {
+  const name = s === undefined ? "" : line(s, IMAGE_NAME_MAX);
+  return name && !/[/\\]/.test(name) ? name : undefined;
+};
+
 /** @param max  a value: its line breaks kept as \n in JSON */
 const valueText = (s: unknown, max: number) => cutTo(shown(String(s ?? "")), max);
 
@@ -129,6 +141,25 @@ export const jsonLine = (o: unknown) =>
     .replaceAll("\u2029", "\\u2029");
 
 /**
+ * The most characters of a region's text, its caption or first heading
+ * (agent-browser-parity-2 behaviour 12, decision 14): more than a control's, since a figure's
+ * caption is often a sentence, and never its body.
+ */
+export const REGION_TEXT_MAX = 200;
+
+/** How many characters of an element's text its line shows. */
+const textMax = (i: AgentElementInfo) =>
+  i.kind === "region" ? REGION_TEXT_MAX : AGENT_ELEMENTS.text;
+
+/**
+ * A nameless element's box on screen as its line gives it (agent-browser-parity-2 behaviour 19):
+ * x, y, width and height in whole CSS pixels of the top frame's viewport. Read only: no tool
+ * takes a coordinate (agent-browser-parity decision 3).
+ */
+const boxAt = ({ x, y, width, height }: AgentElementTarget["rect"]) =>
+  [x, y, width, height].map((n) => Math.round(n) || 0);
+
+/**
  * One element's JSON object, keys in a fixed order: the label, kind and text; for a link its
  * href, or without `hrefs` the site it leaves for (lean-page-reading Design 12); the frame of
  * another site; a field's details; its state; its form's number.
@@ -141,7 +172,10 @@ function elementObject(
 ): Record<string, unknown> {
   const i = t.info;
   const max = AGENT_ELEMENTS;
-  const o: Record<string, unknown> = { label, kind: i.kind, text: line(i.text, max.text) };
+  const o: Record<string, unknown> = { label, kind: i.kind };
+  // agent-browser-parity-2 decision 17: an entry's or a widget's role, from the fixed list.
+  if (i.role !== undefined) o.role = i.role;
+  o.text = line(i.text, textMax(i));
   if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
   else if (t.href && t.site) o.site = line(t.site, 253);
   if (t.frame) o.frame = line(t.frame, 253);
@@ -149,6 +183,10 @@ function elementObject(
   if (i.name !== undefined) o.name = line(i.name, max.text);
   if (i.autocomplete !== undefined) o.autocomplete = line(i.autocomplete, 64);
   if (i.caption) o.caption = line(i.caption, max.text);
+  // agent-browser-parity-2 behaviour 19: what tells nameless elements apart besides their place.
+  if (i.nameless) o.at = boxAt(t.rect);
+  // agent-browser-parity-2 behaviour 7: page text, prepared as every other (M31).
+  o.image = imageShown(i.image);
   for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
     if (i[key]) o[key] = true;
   }
@@ -156,17 +194,26 @@ function elementObject(
   // `offscreen` is written when there is none.
   o.checked = i.checked;
   if (i.sensitive) {
-    // F6: never a value or which option is chosen.
+    // F6: never a value or which option is chosen; agent-browser-parity-2 behaviour 5: no state.
     o.sensitive = true;
-  } else if (i.value !== undefined) {
-    o.value = valueText(i.value, max.value);
+  } else {
+    // agent-browser-parity-2 behaviour 3: the state the page states, as the parent checked it.
+    if (typeof i.selected === "boolean") o.selected = i.selected;
+    o.expanded = i.expanded;
+    o.pressed = i.pressed;
+    o.active = i.active;
+    // A slider's value is its number (decision 5); its minimum and maximum are a slider's alone.
+    if (typeof i.value === "number") o.value = i.value;
+    else if (i.value !== undefined) o.value = valueText(i.value, max.value);
+    o.min = i.min;
+    o.max = i.max;
   }
   if (i.options) {
     o.options = i.options
       .slice(0, max.options)
       .map((op) => ({ value: line(op.value, max.text), text: line(op.text, max.text) }));
   }
-  if (!i.sensitive && i.selected !== undefined) o.selected = line(i.selected, max.text);
+  if (!i.sensitive && typeof i.selected === "string") o.selected = line(i.selected, max.text);
   o.form = form;
   o.offscreen = t.offscreen ? true : undefined;
   return o;
@@ -177,7 +224,7 @@ const words = (s: string) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? 
 
 /**
  * Whether an element passes a list's filters (builtin-agent B2, agent-speed Behaviour 4): with
- * `kinds`, it is of one of them; with `query`, its label, text, caption or name holds every word
+ * `kinds`, it is of one of them; with `query`, its label, text, caption, name or image holds every word
  * of it, NFKC and case-folded, as the list writes them (cut at AGENT_ELEMENTS.text). A value is
  * never matched, so a query cannot probe a field's contents, sensitive or not. A frame that
  * looks for matches off screen (agent-browser-parity P14) has no labels yet and gives none.
@@ -194,7 +241,12 @@ export function agentElementMatches(
   // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
   // list does not show.
   const max = AGENT_ELEMENTS.text;
-  const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
+  const hay = [
+    label,
+    line(info.text, textMax(info)),
+    ...[info.caption, info.name].map((s) => line(s, max)),
+    imageShown(info.image) ?? "",
+  ]
     .join("\n")
     .toLowerCase();
   return wanted.every((w) => hay.includes(w));
@@ -209,6 +261,69 @@ export function filterAgentElements<
 >(elements: readonly E[], filters: { query?: string; kinds?: readonly string[] }): E[] {
   return elements.filter(({ label, target: { info } }) =>
     agentElementMatches(info, filters, label),
+  );
+}
+
+/**
+ * Acting by match (docs/specs/agent-act-by-match.md): the longest query, in code points, as a
+ * list's (behaviour 2), and the most candidate lines a refused match gives (behaviour 6, decision
+ * 8).
+ */
+export const AGENT_MATCH = Object.freeze({ query: 200, candidates: 10 });
+
+/** An element named by words and a kind, in place of a label (behaviour 2). */
+export type AgentMatch = Readonly<{ query: string; kind: string }>;
+
+/**
+ * Whether an element fits a match (behaviour 3): of its kind, and its text, caption or name, as
+ * the list writes them, holds every word of the query, as agentElementMatches compares a list's
+ * query. Never its value, and never a label: a label is the list's, and a match is made before
+ * any list reaches the agent.
+ */
+export function agentMatchFits(info: AgentElementInfo, match: AgentMatch): boolean {
+  return agentElementMatches(info, { query: match.query, kinds: [match.kind] });
+}
+
+/**
+ * The count of a match (behaviours 4 to 7, decision 3), made from the checked copies: `all` is
+ * every element the collection described, labelled or not, and `labelled` the list's elements
+ * with their labels. `complete` is false when the search could not cover the whole page (the
+ * off-screen walk's limits, matches past its room, a page that did not answer); a match the list
+ * could not label is a match all the same, so it makes the count incomplete too. Exactly one
+ * match of a complete search is `one`; none of a complete search `none`; anything else `many`,
+ * with how many were found and at most AGENT_MATCH.candidates of them, in the list's order.
+ */
+export function resolveAgentMatch<E extends { label: string; target: { info: AgentElementInfo } }>(
+  all: readonly AgentElementInfo[],
+  labelled: readonly E[],
+  match: AgentMatch,
+  complete: boolean,
+):
+  | { verdict: "one"; element: E }
+  | { verdict: "none" }
+  | { verdict: "many"; count: number; complete: boolean; candidates: E[] } {
+  const found = labelled.filter((e) => agentMatchFits(e.target.info, match));
+  const count = all.filter((i) => agentMatchFits(i, match)).length;
+  const whole = complete && count === found.length;
+  if (whole && count === 1) return { verdict: "one", element: found[0]! };
+  if (whole && count === 0) return { verdict: "none" };
+  return {
+    verdict: "many",
+    count: Math.max(count, found.length),
+    complete: whole,
+    candidates: found.slice(0, AGENT_MATCH.candidates),
+  };
+}
+
+/**
+ * The refusal of a match that nothing on the page fits (behaviour 5), in the one refusal form:
+ * the words are the agent's own, and the page is named by its host only, since a path and a
+ * query are the page's text and an error carries no page text outside the delimiters.
+ */
+export function agentMatchNone(match: AgentMatch, host: string): string {
+  return (
+    `no ${match.kind} matches ${JSON.stringify(match.query)} on the page at ${host || "this tab"}: ` +
+    "call vimma_wait with query if the page is still drawing, or vimma_elements to see what is there"
   );
 }
 
@@ -460,6 +575,18 @@ const LABEL_NEXT: Readonly<Partial<Record<LabelCause, string>>> = Object.freeze(
  */
 export function labelRefusal(label: string, cause: LabelCause): string {
   return `label "${label}" ${LABEL_CAUSES[cause]}: ${LABEL_NEXT[cause] ?? "call vimma_elements again"}`;
+}
+
+/**
+ * The refusal of a region's label by a tool that acts (agent-browser-parity-2 behaviour 14,
+ * decision 12), in the one refusal form: a region is listed for its image, and a click in the
+ * middle of a table is a click on whatever lies there.
+ */
+export function regionRefusal(label: string): string {
+  return (
+    `label "${label}" names a region (a figure, a table or an image), which nothing acts on: ` +
+    "call vimma_elements without region in kinds to list what can be acted on"
+  );
 }
 
 /**
@@ -1011,6 +1138,38 @@ export function screenshotLabels(
     out.push({ label, x: Math.max(0, x), y: Math.max(0, y) });
   }
   return out;
+}
+
+/**
+ * Where each label of the elements inside `container` is drawn on an image of it
+ * (agent-browser-parity-2 behaviour 20, decision 24): the labels whose element's centre is
+ * inside the container's box, the container's own left out, moved into the crop `area` and
+ * placed as screenshotLabels places them.
+ * @param container  the label asked for and its box, both from the list
+ * @param area  the part of the viewport the image shows, in the same CSS pixels
+ * @param scale  the image's pixels per CSS pixel
+ * @param size  the image's, in pixels
+ */
+export function screenshotLabelsIn(
+  labels: Map<string, { rect: { x: number; y: number; width: number; height: number } }>,
+  container: { label: string; rect: { x: number; y: number; width: number; height: number } },
+  area: { x: number; y: number },
+  scale: number,
+  size: { width: number; height: number },
+): { label: string; x: number; y: number }[] {
+  const c = container.rect;
+  const inside = new Map<
+    string,
+    { rect: { x: number; y: number; width: number; height: number } }
+  >();
+  for (const [label, { rect }] of labels) {
+    if (label === container.label) continue;
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    if (!(cx >= c.x && cx < c.x + c.width && cy >= c.y && cy < c.y + c.height)) continue;
+    inside.set(label, { rect: { ...rect, x: rect.x - area.x, y: rect.y - area.y } });
+  }
+  return screenshotLabels(inside, scale, size);
 }
 
 /**

@@ -40,10 +40,16 @@ export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always"
 /** `[ui] tabline_width`, the columns of one tab's name (docs/specs/tab-line.md decision 4). */
 export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
 
+export type UnbindTable = { all?: boolean } & Record<string, string[] | "all" | boolean>;
+
 export type UserConfig = {
   keys?: Record<string, string | string[]>;
   modal?: { leader?: string; timeout_ms?: number } & Record<string, unknown>;
-  unbind?: Record<string, string[]>;
+  /**
+   * `[unbind]`: per mode, default keys removed, or `"all"` for every default of that mode; `all`
+   * removes every default in every mode (docs/specs/unbind-all.md)
+   */
+  unbind?: UnbindTable;
   /**
    * `[addons.keys]`: keys for an add-on's popup or one of its commands, by `<id>` or
    * `<id>/<command>` (docs/specs/keyboard-logins.md behaviour 12)
@@ -138,6 +144,8 @@ export type UserConfig = {
    * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
   statusbar?: { tab?: boolean; progress?: ProgressSetting };
+  /** the notice when a download ends (docs/specs/download-notifications.md decision 8) */
+  downloads?: { notice?: boolean };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -566,7 +574,9 @@ const modal = {
   panel: {
     // A digit is a count (docs/specs/side-panel-counts.md decision 1): `4j`, `12G`, `4 Enter`.
     j: "panel.down",
+    "<Down>": "panel.down",
     k: "panel.up",
+    "<Up>": "panel.up",
     gg: "panel.first",
     G: "panel.last",
     "<C-d>": "panel.half_down",
@@ -704,6 +714,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true, progress: "off" },
+  downloads: { notice: true },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -991,7 +1002,13 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         ]),
         "[unbind]",
         ...annotate([
-          set("normal", [], "default bindings removed in normal mode; one such line per mode"),
+          // docs/specs/unbind-all.md behaviours 1 and 2.
+          set("all", false, "true removes every default binding: the keys are the file's"),
+          set(
+            "normal",
+            [],
+            'default bindings removed in normal mode, or "all"; one such line per mode',
+          ),
         ]),
       ],
     },
@@ -1242,6 +1259,19 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "progress",
             c.statusbar.progress,
             'page load progress: "off", "line", "percent" or "both" (Firefox\'s estimate)',
+          ),
+        ]),
+      ],
+    },
+    {
+      name: "downloads",
+      lines: [
+        "[downloads]",
+        ...annotate([
+          set(
+            "notice",
+            c.downloads.notice,
+            "false: no notice when a download ends; the status bar still shows it",
           ),
         ]),
       ],

@@ -205,13 +205,11 @@ addTidyTask(async function screenshot_of_label_is_cropped() {
   Assert.lessOrEqual(Math.abs(big.width - 2 * wide), 3, `twice as wide zoomed: ${big.width}`);
   Assert.ok(near(big.at(big.width / 2, big.height / 2), [255, 0, 0]), "the button, zoomed");
   await listed(tab, c);
-  // A label with labels is refused before it reaches the browser's handler.
+  // agent-browser-parity-2 behaviour 20 (since changed): a label with labels draws the labels of
+  // the elements inside it, and a button holds none.
   const both = await shot(c, tab, { label: go, labels: true });
-  Assert.equal(both.error?.code, "invalid-args", "label and labels together are refused");
-  Assert.ok(
-    both.error?.message.includes("agent-screenshot takes label or labels: true, not both"),
-    both.error?.message,
-  );
+  Assert.ok(both.ok && both.result.crop, `label and labels together: ${both.error?.message}`);
+  Assert.equal(both.result.labels, 0, "no element is inside the button");
 });
 
 addTidyTask(async function screenshot_of_label_refused_beside_password() {

@@ -369,7 +369,7 @@ describe("keymap errors name the action as written", () => {
 
   test("unbind takes a list", () => {
     expect(problems('[unbind]\nnormal = "x"\n')).toEqual([
-      [2, "unbind.normal", "expected a list of key strings, got a string"],
+      [2, "unbind.normal", 'expected a list of keys or "all", got a string'],
     ]);
   });
 });

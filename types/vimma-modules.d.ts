@@ -95,6 +95,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/apis-file.mjs": typeof import("../src/browser/base/content/vimma/core/apis-file.mjs");
   "chrome://browser/content/vimma/core/appimage-update.mjs": typeof import("../src/browser/base/content/vimma/core/appimage-update.mjs");
   "chrome://browser/content/vimma/core/blocks.mjs": typeof import("../src/browser/base/content/vimma/core/blocks.mjs");
+  "chrome://browser/content/vimma/core/bookmark-folder.mjs": typeof import("../src/browser/base/content/vimma/core/bookmark-folder.mjs");
   "chrome://browser/content/vimma/core/bookmark-open.mjs": typeof import("../src/browser/base/content/vimma/core/bookmark-open.mjs");
   "chrome://browser/content/vimma/core/bookmarks-edit.mjs": typeof import("../src/browser/base/content/vimma/core/bookmarks-edit.mjs");
   "chrome://browser/content/vimma/core/bookmarks-export.mjs": typeof import("../src/browser/base/content/vimma/core/bookmarks-export.mjs");
@@ -125,6 +126,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/imports.mjs": typeof import("../src/browser/base/content/vimma/core/imports.mjs");
   "chrome://browser/content/vimma/core/index-memory.mjs": typeof import("../src/browser/base/content/vimma/core/index-memory.mjs");
   "chrome://browser/content/vimma/core/index.mjs": typeof import("../src/browser/base/content/vimma/core/index.mjs");
+  "chrome://browser/content/vimma/core/key-hints.mjs": typeof import("../src/browser/base/content/vimma/core/key-hints.mjs");
   "chrome://browser/content/vimma/core/keymap.mjs": typeof import("../src/browser/base/content/vimma/core/keymap.mjs");
   "chrome://browser/content/vimma/core/keys.mjs": typeof import("../src/browser/base/content/vimma/core/keys.mjs");
   "chrome://browser/content/vimma/core/layouts.mjs": typeof import("../src/browser/base/content/vimma/core/layouts.mjs");
@@ -203,6 +205,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/update-notices.mjs": typeof import("../src/browser/base/content/vimma/core/update-notices.mjs");
   "chrome://browser/content/vimma/core/updates.mjs": typeof import("../src/browser/base/content/vimma/core/updates.mjs");
   "chrome://browser/content/vimma/core/vendor/smol-toml/smol-toml.mjs": typeof import("../src/browser/base/content/vimma/core/vendor/smol-toml/smol-toml.mjs");
+  "chrome://browser/content/vimma/core/views.mjs": typeof import("../src/browser/base/content/vimma/core/views.mjs");
   "chrome://browser/content/vimma/core/whats-new.mjs": typeof import("../src/browser/base/content/vimma/core/whats-new.mjs");
   "chrome://browser/content/vimma/core/workspacedefs.mjs": typeof import("../src/browser/base/content/vimma/core/workspacedefs.mjs");
   "chrome://browser/content/vimma/core/workspaces.mjs": typeof import("../src/browser/base/content/vimma/core/workspaces.mjs");

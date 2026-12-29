@@ -29,6 +29,7 @@ Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_ap
 // Every write of the shop is sent a second after the one before (behaviour 28).
 requestLongerTimeout(4);
 
+const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
@@ -49,6 +50,9 @@ const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
 const { questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
+const { failureText, PAY_WAITING } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-results.mjs",
 );
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
@@ -121,10 +125,15 @@ async function withListShop(
  * An agent connection after its hello, under a grant made on a find answered `a`.
  * @param session its `vimma-ctl mcp` process's, for a grant kept across a reconnect
  */
-async function grantedAgent(session?: string) {
+async function grantedAgent(session?: string, { ctl = false } = {}) {
   const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "shop-agent" }, ...(session ? { session } : {}) });
+  await c.call("agent-hello", {
+    client: { name: "shop-agent" },
+    ...(session ? { session } : {}),
+    // A vimma-ctl of this version, which is told a busy denial's retryAfter.
+    ...(ctl ? { via: "example", ctl: AppConstants.MOZ_APP_VERSION_DISPLAY } : {}),
+  });
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
@@ -407,18 +416,21 @@ addShopTask(async function a_write_while_the_pay_question_waits_asks() {
 addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_question() {
   await withListShop({}, async () => {
     await signInShop(shopAgentContainer(), "ann");
-    const agent = await grantedAgent();
+    const agent = await grantedAgent(undefined, { ctl: true });
     const conn = agent.conn();
     await answered(conn, agent.call(add(1)), "more");
     // Two covered writes at once: both take their count, and wait for the pace's turn.
-    const two = agent.call(add(2)).then(
-      () => "sent",
-      (e) => e.reason ?? e.message,
-    );
-    const three = agent.call(add(3)).then(
-      () => "sent",
-      (e) => e.reason ?? e.message,
-    );
+    const waits: unknown[] = [];
+    const messages: string[] = [];
+    const outcome = (e: { reason?: string; message: string; retryAfter?: unknown }) => {
+      if (e.reason === "busy") {
+        waits.push(e.retryAfter);
+        messages.push(e.message);
+      }
+      return e.reason ?? e.message;
+    };
+    const two = agent.call(add(2)).then(() => "sent", outcome);
+    const three = agent.call(add(3)).then(() => "sent", outcome);
     await waitUntil(() => allowances()[0] === "shop post-api-list-items 48 left", "both taken");
     const pay = { text: "Pay", site: "www.example.com" };
     const paying = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
@@ -426,6 +438,16 @@ addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_
     const outcomes = await Promise.all([two, three]);
     Assert.ok(outcomes.includes("busy"), `a write waiting at the pace was held: ${outcomes}`);
     const held = outcomes.filter((o) => o === "busy").length;
+    // retryAfter is in milliseconds: the held write is called back in about five seconds.
+    Assert.deepEqual(waits, Array(held).fill(5000), "the held write waits five seconds");
+    // The hold is known by its message, in both agents' words: a question waits, not a rate.
+    Assert.deepEqual(messages, Array(held).fill(PAY_WAITING), "held by the pay question");
+    Assert.equal(
+      failureText({ kind: "denied", reason: "busy", message: messages[0], retryAfterMs: 5000 }),
+      "The user is answering a payment question in Vimma, so this write was not sent (the " +
+        "standing allowance still covers it): call it again in 5 s.",
+      "the agent is told the user is answering a payment question",
+    );
     Assert.equal(
       (q.what as { pay: { underM?: number } }).pay.underM,
       outcomes.length - held || undefined,

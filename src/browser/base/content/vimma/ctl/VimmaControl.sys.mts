@@ -46,6 +46,7 @@ import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mj
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentError, forgetAgentConnection, runAgentCommand } from "./agent-commands.mjs";
+import { AgentStepAnswer } from "./agent-errors.mjs";
 
 import type { Chord } from "../core/keys.mjs";
 import type { Axis, Leaf, PaneNode, Panes } from "../core/panes.mjs";
@@ -1182,7 +1183,9 @@ class Connection {
         : await runAgentCommand(this.id, this.agentState, command, args, rid);
       this.respond(id, { result });
     } catch (e) {
-      if (e instanceof AgentError) {
+      if (e instanceof AgentStepAnswer) {
+        this.respond(id, { result: e.result });
+      } else if (e instanceof AgentError) {
         const error = {
           code: e.code,
           message: e.message,

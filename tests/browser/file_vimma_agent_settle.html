@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity2_wait.ts (docs/specs/agent-browser-parity-2.md
+   - behaviour 22): a page that draws its view only after it has loaded, as an app that fetches
+   - its data first does, and a button that swaps the view a moment after its click, as an app
+   - with a short transition does. The click's own change (the button disabled) comes at once. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Settle agent fixture</title>
+  </head>
+  <body>
+    <h1>Settle fixture</h1>
+    <div id="app"><p>Loading…</p></div>
+    <script>
+      const app = document.getElementById("app");
+      addEventListener("load", () => {
+        // The data comes 700 ms after the page has loaded.
+        fetch("file_vimma_agent_slow.sjs?wait=700")
+          .then((r) => r.text())
+          .then(() => {
+            app.innerHTML =
+              '<button id="start" type="button">Start designing</button>' +
+              '<button type="button">Pick a layout</button>';
+            document.getElementById("start").addEventListener("click", (e) => {
+              e.target.disabled = true;
+              // The editor replaces the wizard 600 ms after the click, with no request.
+              setTimeout(() => {
+                app.innerHTML = '<button type="button">Editor tool</button>';
+              }, 600);
+            });
+          });
+      });
+    </script>
+  </body>
+</html>

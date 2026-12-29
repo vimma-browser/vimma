@@ -72,6 +72,7 @@ import {
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentStepAnswer } from "../ctl/agent-errors.mjs";
 import { noteUserSite, noteUserText, siteOfUrl } from "../ctl/agent-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
@@ -671,6 +672,9 @@ async function runOnce(
     const result = await runAgentCommand(c.conn, c.state, mapped.command, mapped.args, rid);
     return toolResult(name, args, result);
   } catch (e) {
+    // A step that did not run but answers with a result, as a match that named several elements
+    // does (docs/specs/agent-act-by-match.md decision 16): the socket's reply is that result too.
+    if (e instanceof AgentStepAnswer) return toolResult(name, args, e.result);
     if (!(e instanceof AgentError)) throw e;
     return e.code === "denied"
       ? {

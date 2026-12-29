@@ -12,7 +12,8 @@
  *     [--endpoint <url>] [--key-env <VAR>] [--vision] [--num-ctx <tokens>]
  *     [--lists L01,L03] [--runs N] [--max-steps N] [--max-tokens N] [--timeout-minutes N]
  *     [--artifact | --build <path>] [--vimma-ctl <path>] [--out results.json] [--check] [--keep]
- *     [--shots <dir>] [--floor search|product|parallel] [--pace-ms N] [--keep-results N]
+ *     [--shots <dir>] [--floor search|product|parallel|explore|batch|each|match] [--pace-ms N]
+ *     [--keep-results N]
  *     [--two-shops] [--tools core|full] [--site-notes]
  *
  * --provider scripted (the default) needs no model and no network: a script does each list the
@@ -38,6 +39,14 @@
  * full (the default) every tool; the results name the profile and the fixed prompt's size.
  * --floor explore starts each run without the shop's search address: it opens the front page and
  * reads its overview to find the search form, unless Vimma's site note gives the address.
+ * --floor batch (docs/specs/agent-act-by-match.md, delivery 1's measurement) crosses each page
+ * change in one call: a `vimma_batch` with `return: "last"` that opens the search and clicks the
+ * product's button by `match`. The model is offered `vimma_batch` from vimma-ctl's tool list, which
+ * Vimma's own agent does not have.
+ * --floor each (delivery 5's measurement) does the whole list in one such batch, its two steps
+ * given once and each press a value of `each`, after one open that names the tab.
+ * --floor match (deliveries 3 and 4) is Vimma's own agent's crossing: the page's open and its
+ * clicks by `match` as calls of one turn, with its tools only.
  * --site-notes turns on vimma.feature.agent_site_notes (docs/specs/agent-site-notes.md): the
  * runs share one profile, so each run after the first may get the notes earlier runs left.
  * --provider openai talks to an OpenAI-compatible server (default http://127.0.0.1:11434/v1,
@@ -78,6 +87,18 @@ import {
 import { formatSummary, passes } from "./score.ts";
 import { SCRIPTED_PROVIDER, scriptedFetch, shopper } from "./scripted.ts";
 import { OFFLINE_PREFS } from "../sites/sites.ts";
+import type { ToolDef } from "../../packages/vimma-core/src/agent/agent-providers.ts";
+
+/** `vimma_batch` as `vimma-ctl mcp` offers it, from its tool list fixture. */
+function batchTool(): ToolDef {
+  const file = fileURLToPath(
+    new URL("../vimma-ctl/tests/fixtures/mcp/tools-list.json", import.meta.url),
+  );
+  const list = JSON.parse(readFileSync(file, "utf8")) as { tools: ToolDef[] };
+  const tool = list.tools.find((t) => t.name === "vimma_batch");
+  if (!tool) throw new Error("vimma-ctl's tool list has no vimma_batch");
+  return { name: tool.name, description: tool.description, inputSchema: tool.inputSchema };
+}
 import { startShop } from "./shop.ts";
 import { loadTwoShops, startTwoShops, twoShopShopper, twoShopsScenario } from "./two-shops.ts";
 import type { Provider } from "../../packages/vimma-core/src/agent/agent-providers.ts";
@@ -175,6 +196,9 @@ async function main() {
   }
   meta.keepResults = keepResultsFor(provider, o.keepResults);
   const tools = agentTools({ vision: provider.vision ?? false, profile: o.tools });
+  // The batch floor's one tool beyond the built-in agent's, as vimma-ctl offers it.
+  const batching = o.provider === "scripted" && (o.floor === "batch" || o.floor === "each");
+  if (batching) tools.push(batchTool());
   const system = agentInstructions(o.tools, { apis: false });
   meta.tools = o.tools;
   meta.fixedPrompt = fixedPrompt(tools, system);
@@ -215,7 +239,8 @@ async function main() {
   const build = findBuild({ build: o.build ?? undefined, artifact: o.artifact, env: process.env });
   const ctlBin = findVimmaCtl({ flag: o.vimmaCtl ?? undefined, env: process.env });
   log(`build ${build.binary}, vimma-ctl ${ctlBin}, shop ${shop.base}`);
-  const prefs = o.siteNotes ? { ...PREFS, "vimma.feature.agent_site_notes": true } : PREFS;
+  const prefs: Record<string, boolean | number | string> = { ...PREFS };
+  if (o.siteNotes) prefs["vimma.feature.agent_site_notes"] = true;
   const session = await launch({ build, xvfb: true, prefs, keep: o.keep, log });
   const sessions = new ControlSessions({ profile: session.profile, bin: ctlBin });
   let shotCount = 0;

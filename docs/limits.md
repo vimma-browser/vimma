@@ -186,6 +186,10 @@ the [user guide](guide.md); planned work is on the
 - `vimma_read_page` leaves out the text of SVG graphics, an SVG link's own text included, as
   Firefox's page extractor does. A page with blocks of HTML inside an SVG link is read as plain
   text, without its links, in every format, because the extractor fails on such a link's markdown.
+- `vimma_elements` names an element that shows only images by at most its first 16 images, and
+  gives an image's file name (`image`) only for an `img` or an image button whose address is
+  `http` or `https`, cut at 64 characters; a CSS background image or an SVG `image` gives none.
+  An SVG shape is named by its own title or its nearest group's, never by `text` drawn beside it.
 - `vimma_elements`' count of the elements above and below the screen counts buttons, fields,
   links and the elements a page marks as clickable (a role, a `tabindex`, an `onclick`), but not
   those that only a script's listener or a pointer cursor makes clickable, nor elements in shadow
@@ -225,7 +229,23 @@ the [user guide](guide.md); planned work is on the
   once its results pass 4 MB: each step's result is as long as that tool's alone, so a batch of
   several whole-page reads can be longer than an agent tool takes in one result, and that tool
   may cut it. A step that names no tab works in the last tab an earlier step
-  named or opened, never in a tab that a click opened.
+  named or opened, never in a tab that a click opened. With `return: "last"` the steps before the last one
+  that ran come back as one line each, so a step whose page text the agent needs goes last or in
+  a call of its own. With `each`, the steps run once for each of at most 30 values, 60 steps in
+  all, within 180 s and at most 4 MB of argument text once the values are put in; a value fills
+  in only the `{name}` places of the steps' text, never a tool
+  or an argument's name, and a step that waits out a per-minute limit spends the batch's time,
+  so a batch that meets a limit twice may stop before its last value. A step waits for a limit
+  at most 3 times, and only a page tool's step: a `vimma_api_call` step that a service's pause or
+  the loop breaker refuses stops the batch, so the agent reads why.
+- A match (`match` on `vimma_activate`, `vimma_fill`, `vimma_press` and `vimma_hover`)
+  takes words of at most 200 characters and searches what `vimma_elements` with those words would
+  list, so it shares that list's 50 matches off screen and its per-frame limits: a page with more
+  matches, or whose search stopped early, is refused as several matches. Several matches give at
+  most 10 candidate lines, and none to a connection that may not list the page. A match waits at
+  most 10 s for its page to finish loading, and is refused on a page still loading after that. An
+  agent tool's short tool list (`tools = "core"`) names `match` in the click and fill
+  descriptions but leaves its schema out, to stay within that list's size.
 - `vimma_wait` looks at the page about every 250 ms for at most 30 s, so a text that shows for a
   shorter moment can be missed. Its text is the top document's rendered text (`innerText`), as a
   read of the page gives it: text drawn on a canvas or in an image, an SVG document's own text and
@@ -239,6 +259,12 @@ the [user guide](guide.md); planned work is on the
   characters and a link's address at 2,048. It knows a sensitive field as `vimma_fill` does
   (below), so it gives every `aria-` attribute of a custom widget that is no form field, such as
   a `div` with `role="textbox"`, even one that holds a value the page typed there.
+- `vimma_elements` with `region` in `kinds` lists a region only when its box is at least 48 by
+  48 CSS pixels and it shows on screen, at most 200 regions a frame, and gives its caption or
+  first heading cut at 200 characters, never its body. A region's image is the part on screen;
+  a taller one is taken a screen at a time, scrolling with `vimma_keys` in between. A nameless
+  element's `at` is its box on screen, cut to the viewport, in whole CSS pixels of the top
+  frame.
 - `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
   at most 6 times a minute for each agent. Each site is a public host name: a plan that names
   `localhost`, a single-label name, a common local suffix, a name under no public domain, a
@@ -392,7 +418,8 @@ the [user guide](guide.md); planned work is on the
   - A `GET` that changes something, on a site that misuses the method, runs as a read under the
     grant. The words that keep ordering and paying out of a recording, and those that withhold
     `m`, are lists, mostly English, and never complete: an order request worded otherwise is
-    recorded as a write, which asks before it is sent.
+    recorded as a write, which runs under the agent's grant as other writes do, and asks before
+    it is sent only with `[mcp] ask = "sends"`.
   - A part of a path made of letters only that the recording saw with fewer than three values,
     such as a search word or a user name in an address, is kept in the description, and in
     the operation's id, as it is.

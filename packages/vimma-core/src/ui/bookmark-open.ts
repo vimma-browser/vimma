@@ -66,20 +66,26 @@ function what(url: string) {
 /**
  * Every bookmark of `tree` (core fromPlaces of the whole of Places, `"all"`), in the tree's
  * order, folders left out. The Menu's own bookmarks and folders have paths from `menu`.
+ * `below`: `tree` is one folder (docs/specs/bookmark-folder-open.md), so a path is the subfolder
+ * below it and a bookmark directly in it has none.
  */
-export function bookmarkOpenItems(tree: Folder): BookmarkItem[] {
+export function bookmarkOpenItems(
+  tree: Folder,
+  { below = false }: { below?: boolean } = {},
+): BookmarkItem[] {
   const out: BookmarkItem[] = [];
   const walk = (f: Folder, names: string[]) => {
     for (const node of f.children) {
       if (node.kind === "folder") {
         // The Menu's own folders are under `menu/`, so one named `toolbar` is not taken for
         // the toolbar root, which fromPlaces puts in the Menu too.
-        const top = !names.length && tree.root === "menu" && !node.root ? ["menu"] : names;
+        const top =
+          !below && !names.length && tree.root === "menu" && !node.root ? ["menu"] : names;
         walk(node, [...top, node.title]);
         continue;
       }
       const script = bookmarkKind(node.url) === "bookmarklet";
-      const path = formatBookmarkPath(names.length ? names : ["menu"]);
+      const path = formatBookmarkPath(names.length || below ? names : ["menu"]);
       const kind = what(node.url);
       out.push(
         Object.freeze({
@@ -91,7 +97,7 @@ export function bookmarkOpenItems(tree: Folder): BookmarkItem[] {
             node.title || (script ? "(untitled bookmarklet)" : cut(node.url, UNTITLED_URL_MAX)),
           host: script ? "" : hostOf(node.url),
           path,
-          detail: kind ? `${path} · ${kind}` : path,
+          detail: [path, kind].filter(Boolean).join(" · "),
           active: false,
         }),
       );

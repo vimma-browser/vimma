@@ -1,7 +1,10 @@
 # Spec: agent-browser-parity-2
 
-Status: accepted · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
-results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
+Status: accepted (deliveries 1 to 6 built, delivery 4 but for behaviour 17: widgets listed and
+staying listed, state fields and kinds, image names and `image`, regions and their images; the
+wait's conditions, its list and read, and behaviour 22; the guide's paragraph) · Area:
+`tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the results and `INSTRUCTIONS`;
+`tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
 `src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,
 `actors/hint-collect.mts`, `ctl/agent-page-commands.mts`, `ctl/AgentShot.sys.mts`,
@@ -103,6 +106,8 @@ What an agent, and the user reading its questions, can observe once the deliveri
    characters, and only for an `http` or `https` address. A `query` matches `image` as it
    matches `text`, `caption` and `name`.
 
+Behaviour 18 belongs with these two; it is numbered last because the numbers are cited.
+
 ### Waiting for a change
 
 8. `vimma_wait` takes `text_gone`: the wait ends when the text is not on the page, by the same
@@ -129,8 +134,8 @@ What an agent, and the user reading its questions, can observe once the deliveri
 
 12. `vimma_elements` with `kinds` holding `region` also lists the regions on screen, each with a
     label and the kind `region`: a `figure`, a `table`, an `img`, `svg`, `canvas` or `video`
-    that is not inside a listed element, and an element with the role `figure`, `img`, `table`
-    or `region`, when its box is at least 48 by 48 CSS pixels. A region's `text` is its caption
+    that is not inside a listed element (behaviour 21 narrows this), and an element with the
+    role `figure`, `img`, `table` or `region`, when its box is at least 48 by 48 CSS pixels. A region's `text` is its caption
     (a `figcaption`, a table's `caption`, an `alt` or its accessible label), else its first
     heading or header cell, at most 200 characters; never its body text. A list without `region`
     in `kinds` holds no region, and a `query` finds a region only when `kinds` holds `region`.
@@ -144,6 +149,28 @@ What an agent, and the user reading its questions, can observe once the deliveri
 15. A region larger than the viewport is drawn as the part of it that is on screen, and the
     result says so in one bracketed line that names `vimma_keys` with the label as the way to
     see the rest (parity behaviour 6).
+
+### Telling nameless elements apart
+
+These three belong with the region images; they are numbered after 18 because the numbers are
+cited.
+
+19. A listed element that shows no name, whose caption is Vimma's description of it (its role or
+    element name, its place among the alike ones and its size), **must** also carry `at`, its
+    box on screen: four whole numbers, x, y, width and height in CSS pixels of the top frame's
+    viewport, as `vimma_inspect` gives a box. No tool takes `at`, or any coordinate, as input.
+20. `vimma_screenshot` **must** take `label` together with `labels: true`: the image of that
+    element's box, as behaviour 13 gives it, with the labels of the listed elements whose
+    centre is inside that box drawn at their top left corners, at least at the size of the
+    user's hints, and no other label. The result says how many it drew. It is refused whenever
+    the crop alone would be, and a list that is stale for drawing labels (the page scrolled
+    since, or the list is over 2 minutes old) refuses it rather than drawing none.
+21. A graphic inside a listed element **must** be a region when that element holds another
+    listed element: a board, a canvas wrapper or a list box drawn as a picture, whose parts are
+    listed. A graphic inside a listed element that holds no other listed element, such as an
+    image inside a link or a button, stays out of the list of regions, and so does a graphic or a
+    table inside a `figure`, a `table` or another graphic that is a region. A table's region box
+    holds its caption.
 
 ### The guide
 
@@ -159,6 +186,24 @@ What an agent, and the user reading its questions, can observe once the deliveri
     the check, `vimma_elements` or `vimma_read_page` on that tab, and **must not** say that the
     call was denied or tell the agent to try again. A call that was never sent keeps its wording,
     which says that nothing ran.
+
+### Names of svg shapes
+
+18. A listed svg element that shows no text of its own and has no `aria-label` or `title`
+    attribute **must** have a `text` from its own `title` child, else from the accessible label,
+    `title` attribute or `title` child of the nearest `g` it is in, within the same drawing, and
+    never from a group further up or from the drawing's own `title`.
+
+### A list that waits for the page
+
+22. A step asked for its element list (`vimma_open`, `vimma_activate` and `vimma_press` with
+    `elements: true`) **must** make the list only once the page has settled after the step: no
+    change for `listQuiet` (1.1 s) since its last change, counted from the step's own wait for
+    the page when there was one, or none at all for `listStill` (0.3 s), and no request open
+    that it started since the step began; at most `listBusy` (2.5 s) more than the step took
+    before. A page that is still changing then is listed as it is. The list, its question, its
+    rate and its result are otherwise unchanged. (Since changed: added after acceptance, with
+    delivery 4; decision 28.)
 
 ## Research
 
@@ -216,6 +261,14 @@ What an agent, and the user reading its questions, can observe once the deliveri
   ([builtin-agent](builtin-agent.md)), with no socket to lose an answer on; the 5 s limit for a
   page's process (`answered`, `ctl/agent-waits.mts`) is used by reads only
   (`ctl/agent-page-commands.mts`). Checked at commit `3f122cdc`.
+- **A visual editor's board.** In December 2026 a keycap design tool was read through Vimma's
+  agent tools: its board is one inline `svg` of 68 keys with no text, title or label, each a
+  shape with a click listener of its own, under a container that listens for panning and
+  zooming. Once the keys were listed ([m1-hints](m1-hints.md), "Follow-up: parts of a listening
+  container"), the model still had to tell 68 lines of `rect 3 of 68, 54×54 px` apart, and the
+  whole-viewport screenshot, shrunk to 1,024 pixels wide, drew 68 labels too small to read.
+  Under behaviour 12 as first written, the board's `svg` could not be a region while its
+  container was listed.
 - **Not checked.** Whether the agent tools work while Vimma's window is minimised or wholly
   covered by another window: the measurement ran Vimma under Xvfb with its window shown. No
   claim about Firefox's engine is made here; each delivery that depends on one (how a region
@@ -254,7 +307,10 @@ What an agent, and the user reading its questions, can observe once the deliveri
    behaviour 6 adds is read by the payment check and the send check from the same function, so
    that an image-only button whose `alt` says "Place order" is asked as a payment, because a
    name shown to the model and not to the checkpoint is a way past it
-   ([mcp-checkpoints](mcp-checkpoints.md) C6).
+   ([mcp-checkpoints](mcp-checkpoints.md) C6). The payment check reads an element's `image` as well, since the
+   list shows it to the model. An accessible label that `aria-labelledby` gives stays the
+   line's `caption`, as for every other target, where the query and the checks already read
+   it, so that a line does not change shape for elements that were listed before.
 7. **A file name is a fallback of its own field.** The file name goes in `image`, not in `text`,
    because `text` is what the page says the element is, and a file name such as `IMG_0412.jpg`
    says nothing; kept apart, an agent can weigh it. It is only the last path segment, without
@@ -364,6 +420,87 @@ What an agent, and the user reading its questions, can observe once the deliveri
     asking Vimma afterwards whether the step ran, because the answer was lost on the same
     connection, and `:mcp log` is for the user, not a tool.
 
+22. **An svg shape is named by itself or its nearest group, and by nothing further up.** A bar
+    of a chart, a seat of a seat map or a node of a diagram is often a `rect` or a `path` that
+    takes the clicks while its name sits on the `g` that holds it with its label, so behaviour
+    18 reads that group, as behaviour 6 reads the images inside a link: the shape becomes one an
+    agent can find by `query` instead of a "rect 3 of 12" caption. Only the nearest group is
+    read, because a group further up, or the drawing's `title`, names the whole chart, and every
+    bar would then list with the same name. The text comes from the same function that the
+    payment and send checks read (decision 6). Rejected: the text of `text` elements beside the
+    shape, because which label belongs to which shape is a guess of layout, where a group's
+    `title` or label is the page's own statement. Rejected: listing the group instead of the
+    shape, because the shape is what the hit test finds and what takes the click.
+
+23. **A nameless element's box goes out with its line, never in.** `at` gives each nameless
+    element its box on screen, so that a model can order a board's keys by row and column and
+    tell a wide key from a narrow one without an image, because a caption's place in reading
+    order says nothing of where a row breaks. It is a read: no tool takes a coordinate, and a
+    key is still clicked by its label (agent-browser-parity decision 3). Only nameless elements
+    carry it, because a named element is found by its name, and a box on every line would grow
+    the list by about a fifth. Rejected: a row and column number, because Vimma would have to
+    guess the grid from boxes that a page lays out freely; the box lets the model judge.
+24. **A labelled crop draws the labels inside it, at full size.** `vimma_screenshot` with
+    `label` and `labels` draws the labels of the listed elements whose centre is in the crop's
+    element, because one call then maps every key of a board to its label: a whole-viewport
+    image shrinks the labels with the page to 1,024 pixels, and a crop is drawn at the device's
+    pixels. The centre decides, because an element half inside belongs to its neighbour as much
+    as to the container. The labels are never drawn smaller than the user's hints, because they
+    are what the model must read. The crop keeps every refusal of a screenshot and the list's
+    staleness rule (no scroll since the list, 2 minutes), because the boxes are the list's. A
+    stale list refuses the call rather than returning an image without labels, because the
+    agent asked for the labels and would otherwise read an unlabelled board as having none.
+    Rejected: a new argument for the labels inside, because `labels` already means "draw my
+    list's labels", and inside a crop no other label can be on the image.
+25. **A listed container's graphic is a region; a control's is not.** A graphic inside a listed
+    element is left out of the regions only when that element holds no other listed element,
+    because an image inside a link or a button is that control, whose own label gives its image,
+    while a graphic inside a listed container whose parts are listed (a board, a list box drawn
+    as a picture) is the picture of those parts, which an agent wants as one image. A graphic or
+    a table inside a figure, a table or another graphic region is not listed apart, because the
+    outer region's image shows it and its caption names it; a landmark (`role="region"`) is not
+    such a holder, because a page's section holds figures an agent wants alone. Rejected:
+    listing every graphic, because each image of a shop's product links would then be a region
+    beside its link. A listed container that is itself such a graphic (a drawn map with zoom
+    buttons on it) is listed twice, as the control it is and as a region, each entry described
+    as what it is, because its click and its image are both useful and a label must not be
+    both.
+26. **A region's box is its whole box, its table caption included.** A region's crop starts from
+    the element's bounding box, cut to the screen, rather than its first drawn box, because
+    Gecko draws a table's caption outside the table's own box, and the crop would cut off the
+    words that name the table.
+27. **The core tool profile names regions in its kinds, and nothing more.** `--tools core` keeps
+    `region` among `vimma_elements`' `kinds`, because the core profile changes no argument's
+    checks ([agent-tools-core](agent-tools-core.md) behaviour 5) and a core task with vision gets
+    `vimma_screenshot` to take a region's image. Its ten tools stood at 5,996 of the 6,000
+    characters that profile allows them; the kind's nine characters are paid for by dropping
+    "page" from `vimma_keys`' short text, which says the same thing, so they stand at 6,000. The
+    short text of `vimma_elements` does not mention regions or `at`, which the full texts and
+    the results explain.
+
+28. **A step's list waits for the page to settle, within 2.5 s.** Behaviour 22 makes the list
+    of a step asked with `elements` wait until the page has stopped changing, because a
+    measured run on a single-page app editor got a list of the view before the one the step
+    brought twice: once after a `vimma_open`, whose page drew its controls after it had loaded,
+    and once after a click, whose page disabled the button at once and swapped the view a moment
+    later. Each cost a second `vimma_elements` call, and a list of the old view invites an agent
+    to act on labels that are about to go. The quiet period after a change is 1.1 s, because an
+    agent's tab is hidden and a hidden tab's page timers fire at most once a second
+    (`dom.min_background_timeout_value`, `TimeoutManager::MinSchedulingDelay` in
+    `dom/base/TimeoutManager.cpp`, Firefox 162), so a view swapped in from a timer after the
+    step's own change comes within that. It counts from the step's own last change, so a click
+    that changed nothing, whose wait already lasted 1.3 s, adds nothing, and a page that does not
+    change at all after an open adds 0.3 s. A request the step started keeps the list waiting,
+    because a view drawn from fetched data changes the page only once the data came. The bound,
+    2.5 s, keeps a page that never stops (a ticker, an animation) from holding the call. The
+    cost is accepted: a step on a page that changes adds up to 2.5 s to its call, which is less
+    than one more model turn. Only the steps that return a list wait; a step without `elements`,
+    `vimma_fill`, `vimma_hover` and `vimma_wait` keep their timing, because a fill or a hover
+    rarely swaps a view, and a wait's own condition says when its page is ready. Rejected: a
+    fixed extra delay, because it costs every page the same and still misses a slower one.
+    Rejected: waiting until the page's network is idle, because a page with a long-lived
+    request (a chat, a live score) would always take the whole bound.
+
 ## Security and privacy
 
 No delivery adds an action: nothing here clicks, types, sends or opens anything that the tools
@@ -391,12 +528,17 @@ read under a grant.
   - _Leak through a file name._ Only the last path segment is given, without query and
     fragment. Not covered: a site that puts a token in the path segment itself, which
     `hrefs: true` would show as well.
+  - _Svg shapes (behaviour 18)._ A group's label and title are page text as an image's `alt`
+    is, read under the same rules and by the same checks. A page can give a shape a name that
+    is not what it draws, as it can give any button a label.
 - **Wait conditions (behaviours 8 to 11).**
   - _A wait is a read_ (M98): asked, granted, logged and counted as today, at most 30 s, one at
     a time. The new conditions answer one bit a look about the page the agent may already read.
   - _A timing channel._ `changes` on a field could tell an agent when the user types. Decision
     9 compares no value and refuses a sensitive field, and a wait already ends when the user
-    presses the login key on the tab (M93).
+    presses the login key on the tab (M93). Not closed: another element that follows a sensitive
+    field (a sign-in button enabled once a password is typed, a strength meter) can still be
+    watched, at a look's pace rather than a list's; the login key is the answer for a sign-in.
   - _No page text in the wait's own result._ Field names only, from Vimma's fixed list.
   - _A read with the wait._ `read: true` and `elements: true` add the overview or the element
     list that `vimma_read_page` or `vimma_elements` would give in the next call, made by the
@@ -413,6 +555,16 @@ read under a grant.
   - _Prompt injection._ Text in an image is untrusted web content, as the tool says today; a
     region's caption is page text inside the delimiters.
   - _No action._ Decision 12.
+  - _Boxes and labels inside a crop (behaviours 19 to 21)._ `at` is four whole numbers from the
+    list's own box, a fact about an element the agent may already list and inspect; no tool
+    takes it back. A labelled crop draws only labels of the agent's own current list, inside a
+    box the list gave, under every refusal of the crop. A page that marks its whole body as a
+    container of listed parts gains a region it could already be cropped as through its
+    viewport. Graphics inside a control stay out of the regions, so a region's label is never a
+    second name for a link or a button.
+- **A list that waits (behaviour 22).** No surface: the list is the same list, made the same
+  way under the same question and rate, a moment later and at most 2.5 s later. It reads no more
+  of the page; whether the page changed is kept only as a time.
 - **The guide note (behaviour 16).** No surface. It must not promise more than the tests show
   (decision 15), because a reader may rely on it when deciding what to leave an agent to do
   unwatched.
@@ -448,14 +600,25 @@ Written first and seen to fail, by layer.
   and `spinbutton_and_sensitive_field_list_no_state` (behaviours 3 to 5);
   `user_hints_give_a_list_wrapper_no_label` (decision 1);
   `image_only_link_is_named_by_alt_title_and_svg_title` and `query_finds_a_link_by_its_image_file`
-  (behaviours 6 and 7); `image_only_pay_button_is_asked_as_a_payment` (decision 6);
+  (behaviours 6 and 7); `svg_shape_is_named_by_its_own_or_its_group_title_and_label`
+  (behaviour 18, decision 22); `image_only_pay_button_is_asked_as_a_payment` (decision 6);
   `wait_ends_when_text_goes`, `wait_ends_when_no_element_matches`,
   `wait_ends_when_a_labelled_element_changes` and `wait_changes_refuses_a_sensitive_field`
   (behaviours 8 to 11); `wait_with_read_returns_the_overview`,
   `wait_with_elements_returns_the_new_list` and `wait_read_is_asked_as_a_read` (behaviour 11,
   decision 19); `regions_are_listed_only_on_request`, `screenshot_of_a_region_is_cropped`,
   `region_crop_is_refused_beside_a_password`, `tall_region_is_clipped_and_says_so` and
-  `activate_refuses_a_region` (behaviours 12 to 15).
+  `activate_refuses_a_region` (behaviours 12 to 15); `nameless_element_carries_its_box`,
+  `labelled_crop_draws_the_labels_inside`, `table_region_holds_its_caption` and
+  `listed_container_is_also_a_region_apart` (behaviours 19 to 21, decisions 23 to 26).
+- vitest and `cargo test`, behaviours 19 to 21: `a nameless element's line carries at, its box
+on screen in whole CSS pixels`, `only the labels of elements whose centre is inside the
+container, moved into the crop`, `a_labelled_or_clipped_crop_says_so` and
+  `region_and_box_lines_are_of_their_shapes`.
+- Behaviour 22: vitest for the bounds (`a hidden tab's timer interval after a change, a moment
+without one, at most 2.5 s`) and mochitests `open_list_waits_for_the_page_to_settle` and
+  `click_list_waits_for_the_page_to_settle`, on a fixture that draws its view after a request and
+  swaps it from a timer after a click.
 - e2e (`tests/e2e`): one scenario that works the list box fixture through `vimma-ctl mcp` with
   the real gate, from the first list to the selected option, and counts its calls.
 - `tools/vimma-ctl` (`cargo test`), behaviour 17:
@@ -485,14 +648,14 @@ fresh session. Delivery 4 is built first (decision 20); the numbers are kept, si
 and behaviours cite them. Deliveries 1 and 2 change the same files and run one after the other;
 the others can be built in any order after delivery 4.
 
-| #   | Delivery                                                                                                                                                    | Gain                                                                                         | Effort | Security-sensitive           |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ | ---------------------------- |
-| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                                                                                     | A key-only widget keeps its label                                                            | Medium | Yes: more of the page listed |
-| 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                  | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
-| 3   | Image names and `image` (behaviours 6 and 7)                                                                                                                | Image-only links and buttons found by query                                                  | Small  | Yes: names the checks read   |
-| 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
-| 5   | Regions and their images (behaviours 12 to 15)                                                                                                              | An image of a figure or a table                                                              | Medium | Yes: a new way to an image   |
-| 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                              | A reader knows the tab need not be shown                                                     | Small  | No                           |
+| #   | Delivery                                                                                                                                                                                                         | Gain                                                                                         | Effort | Security-sensitive           |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ | ---------------------------- |
+| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                                                                                                                                          | A key-only widget keeps its label                                                            | Medium | Yes: more of the page listed |
+| 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                                                                       | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
+| 3   | Image names and `image` (behaviours 6, 7 and 18)                                                                                                                                                                 | Image-only links and buttons, and named svg shapes, found by query                           | Small  | Yes: names the checks read   |
+| 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), a step's list after the page settled (behaviour 22), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
+| 5   | Regions and their images (behaviours 12 to 15 and 19 to 21)                                                                                                                                                      | An image of a figure or a table; a board's keys told apart                                   | Medium | Yes: a new way to an image   |
+| 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                                                                                   | A reader knows the tab need not be shown                                                     | Small  | No                           |
 
 The last delivery to merge sets this spec to `implemented`.
 

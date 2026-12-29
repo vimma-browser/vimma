@@ -1,0 +1,15 @@
+# docs/specs/unbind-all.md: every default key off, and a few of the file's own
+# (tests/e2e/scenarios/issue-2656-unbind-all.json). ctrl+q, which the harness quits with, is bound
+# again as a user would.
+[unbind]
+all = true
+
+[keys]
+quit = ["ctrl+q"]
+
+[modal.normal]
+n = "tab.previous"
+x = "tab.close"
+
+[modal.insert]
+"<C-c>" = "mode.normal"

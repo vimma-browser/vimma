@@ -18,6 +18,7 @@ import { SAVE_TOOL, saveMeasure } from "./agent-save.ts";
 import { displayUrl, truncate } from "../ui/statusbar.ts";
 import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
+import { changesAsked } from "../api/recorded-description.ts";
 import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";
@@ -150,6 +151,8 @@ export type What = {
   keepWrites?: unknown;
   keeps?: unknown;
   writesOff?: unknown;
+  /** `[mcp] ask` when a recorded proposal was asked in the mode `start` (changesAsked) */
+  mode?: unknown;
   shareSignIn?: unknown;
   record?: unknown;
   stop?: unknown;
@@ -186,7 +189,11 @@ export type Asked = {
   start?: StartWhat;
 };
 /** What the start question's second line says (startNote). */
-export type StartWhat = { mode: AskMode; tokens: readonly string[] };
+/**
+ * `tokens`: the token services whose reads the start question covers; `writes`: those of them,
+ * among the first START_TOKENS, whose writes it lets run under the grant (decision 7)
+ */
+export type StartWhat = { mode: AskMode; tokens: readonly string[]; writes?: readonly string[] };
 /**
  * `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  * for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
@@ -757,10 +764,10 @@ function recordedParts(w: What): { parts: Part[]; cut: boolean } {
       writes,
       w.writesOff === true
         ? `${count(writes.length)} change${writes.length === 1 ? "" : "s"}, off until :api set ${clean(w.name)} write on`
-        : changesText(writes.length),
+        : changesText(writes.length, w.mode === "start" ? "start" : "sends"),
     ),
     // Behaviour 68: `r` keeps these as reads, so the user sees what it labels.
-    group(searchIds, searchesText(searchIds.length)),
+    group(searchIds, searchesText(searchIds.length, w.mode === "start" ? "start" : "sends")),
   ].filter((parts) => parts.length);
   const purpose = shownPurpose(w.purpose);
   cut ||= purpose.cut;
@@ -815,16 +822,23 @@ function recordedParts(w: What): { parts: Part[]; cut: boolean } {
   };
 }
 
-/** What a recorded proposal's question says of its writes (behaviour 26). */
-const changesText = (n: number) => `${count(n)} change${n === 1 ? "" : "s"}, asked each time`;
+/**
+ * What a recorded proposal's question says of its writes (behaviour 26), in the words of
+ * changesWord for the mode the question was asked in (agent-one-question decision 7).
+ */
+const changesText = (n: number, mode: AskMode) =>
+  `${count(n)} change${n === 1 ? "" : "s"}, ${changesAsked(n, mode)}`;
 
 /**
- * What a question says of its searches sent by `POST` (recorded-apis behaviour 68).
+ * What a question says of its searches sent by `POST` (recorded-apis behaviour 68), in the words
+ * of searchesWord for the mode the question was asked in.
  */
-const searchesText = (n: number) =>
-  n === 1
-    ? "1 search sent by POST, asked each time unless r keeps it as a read"
-    : `${count(n)} searches sent by POST, asked each time unless r keeps them as reads`;
+const searchesText = (n: number, mode: AskMode) =>
+  mode === "start"
+    ? `${count(n)} search${n === 1 ? "" : "es"} sent by POST, ${changesAsked(n, mode)}`
+    : n === 1
+      ? "1 search sent by POST, asked each time unless r keeps it as a read"
+      : `${count(n)} searches sent by POST, asked each time unless r keeps them as reads`;
 
 /**
  * The site whose sign-in a recorded service's call carries (docs/specs/recorded-apis.md
@@ -1459,11 +1473,20 @@ const recordedMore = (m: Record<string, unknown>) =>
     : "to this address, any values";
 
 /**
+ * How a notice says a grant ends (docs/specs/unbind-all.md behaviour 11): the key of
+ * `agent_prompt`, which revokes the grants when no request waits, or `:mcp revoke`.
+ * @param key  keymap.howToRun("agent_prompt")
+ */
+export function agentEndsIt(key: string | null): string {
+  return `${key ?? ":mcp revoke"} ends it`;
+}
+
+/**
  * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
  * it allows without a question, and how to end it. A recorded service's names whose sign-in the
  * writes use, in the words of its question (recorded-apis behaviours 25 and 40).
  */
-export function moreNotice(q: Pick<Asked, "what">): string {
+export function moreNotice(q: Pick<Asked, "what">, endKey: string | null): string {
   const w = q.what ?? {};
   const session = sessionOf(w);
   const signIn = session ? `, with ${whoseSignIn(w)} sign-in on ${session},` : "";
@@ -1471,7 +1494,7 @@ export function moreNotice(q: Pick<Asked, "what">): string {
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
     // Stryker disable next-line Regex: moreHint's text holds ` · m this and` at its start or not at all
     `${moreHint(w).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
-    "grant ends (ctrl+b shift+a ends it)"
+    `grant ends (${agentEndsIt(endKey)})`
   );
 }
 
@@ -1559,7 +1582,7 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
         `${offersKeep(q) ? "k keep · " : ""}${readsHint(w)}` +
         `t try, reads only, ${w.lifetime === "conversation" ? "in this conversation" : "until this agent quits"}` +
         ` · n no${cut ? ` · ${show}` : ""}` +
-        `${!offersKeep(q) && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, changes asked each time` : ""}`,
+        `${!offersKeep(q) && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, changes ${changesAsked(2, w.mode === "start" ? "start" : "sends")}` : ""}`,
     };
   }
   if (q.tool === API_PROPOSE) {
@@ -2001,7 +2024,7 @@ export function questionLine(
 }
 
 /** At most this many token services are named in the start question (behaviour 2). */
-const START_TOKENS = 3;
+export const START_TOKENS = 3;
 
 /**
  * The start question's second line (docs/specs/agent-one-question.md behaviours 1 and 2,
@@ -2023,8 +2046,10 @@ export function startNote(start: StartWhat, grantMinutes: number): string {
         "form with text or personal details and each new site still ask.";
   const names = start.tokens.map((t) => clean(t)).filter(Boolean);
   const more = names.length > START_TOKENS ? ` + ${names.length - START_TOKENS} more` : "";
+  const writes = (start.writes ?? []).map((t) => clean(t)).filter(Boolean);
+  const change = writes.length ? `, and change things through ${writes.join(", ")}` : "";
   const tokens = names.length
-    ? ` It may read with your tokens: ${names.slice(0, START_TOKENS).join(", ")}${more}`
+    ? ` It may read with your tokens: ${names.slice(0, START_TOKENS).join(", ")}${more}${change}`
     : "";
   return `${may} ${never}${tokens}`;
 }
@@ -2173,7 +2198,8 @@ function planSites(w: What): string[] {
 export function planNotice(
   q: Asked,
   length: { minutes: number; capped: boolean } | null,
-  released: number = 0,
+  released: number,
+  endKey: string | null,
 ): string {
   const sites = planSites(q.what ?? {}).join(", ");
   if (!length) {
@@ -2189,12 +2215,12 @@ export function planNotice(
   if (q.start) {
     return (
       `${askerText(q)} may use the agent workspace ${how}, with ${sites} as its task's sites ` +
-      `(ctrl+b shift+a ends it)${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+      `(${agentEndsIt(endKey)})${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
     );
   }
   return (
     `${askerText(q)} may use the agent workspace ${how}, ` +
-    `with ${sites} as its task's sites; ${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+    `with ${sites} as its task's sites; ${STILL_ASKS} (${agentEndsIt(endKey)})${also}`
   );
 }
 
@@ -2208,7 +2234,8 @@ export function planNotice(
 export function grantNotice(
   q: Asked,
   length: { minutes: number; capped: boolean } | null,
-  released: number = 0,
+  released: number,
+  endKey: string | null,
 ): string {
   const also = released
     ? ` · it also ran ${released} waiting call${released === 1 ? "" : "s"} (:mcp log)`
@@ -2225,7 +2252,7 @@ export function grantNotice(
           ? `read ${clean(w.service)}, which an agent proposed,`
           : "";
   if (!length) {
-    return `${askerText(q)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
+    return `${askerText(q)} may ${token || "go on"} until its grant ends (${agentEndsIt(endKey)})${also}`;
   }
   const { minutes, capped } = length;
   const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
@@ -2234,13 +2261,13 @@ export function grantNotice(
   if (q.start) {
     return (
       `${askerText(q)} may use the agent workspace ${how}${token ? ` and ${token}` : ""} ` +
-      `(ctrl+b shift+a ends it)${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+      `(${agentEndsIt(endKey)})${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
     );
   }
   return (
     `${askerText(q)} may use the agent workspace ${how}` +
     `${token ? ` and ${token}` : ""}; ` +
-    `${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+    `${STILL_ASKS} (${agentEndsIt(endKey)})${also}`
   );
 }
 
@@ -2649,6 +2676,8 @@ const OUTCOMES = Object.freeze({
   payment: "refused (a payment, handed to you)",
   secret: "refused (a form only you can send, handed to you)",
   handed: "refused (the tab is handed to you)",
+  // docs/specs/agent-one-question.md decision 7: a service's write has no tab to hand over.
+  "paid-write": "refused (a payment, left to you)",
   // docs/specs/agent-one-question.md behaviours 16 and 18.
   "not-yours": "refused (not a tab the agent opened)",
   "tab-cap": "refused (too many tabs open)",

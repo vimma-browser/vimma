@@ -84,6 +84,7 @@ export type ChildMessage =
         elements?: boolean;
         hover?: boolean;
         hoverToo?: boolean;
+        regionsToo?: boolean;
         filterTexts?: boolean;
         keep?: number;
       };
@@ -1430,10 +1431,12 @@ export class VimmaChild extends JSWindowActorChild {
     elements?: boolean;
     hover?: boolean;
     hoverToo?: boolean;
+    regionsToo?: boolean;
     filterTexts?: boolean;
     probe?: boolean;
     query?: unknown;
     kinds?: unknown;
+    also?: unknown;
     keep?: unknown;
   }) {
     const gen = data?.gen;
@@ -1469,6 +1472,11 @@ export class VimmaChild extends JSWindowActorChild {
       disabled: elements,
       hover: data.hover === true && !elements && !texts,
       hoverToo: data.hoverToo === true && elements,
+      // agent-browser-parity-2 behaviour 1: an agent sends keys to a widget; a person's hint
+      // clicks, and a click on a list's wrapper does nothing a person wants (decision 1).
+      widgets: elements,
+      // agent-browser-parity-2 behaviour 12: an agent's list asked with the kind region only.
+      regions: data.regionsToo === true && elements && data.probe !== true,
     });
     // An agent's wait (agent-browser-parity behaviour 10) looks and keeps nothing.
     const probe = elements && data.probe === true;
@@ -1477,13 +1485,31 @@ export class VimmaChild extends JSWindowActorChild {
       Array.isArray(data.kinds) && data.kinds.every((k) => typeof k === "string")
         ? (data.kinds as string[])
         : undefined;
+    // docs/specs/agent-act-by-match.md behaviour 12: a fill's matches are found in one
+    // collection, so each further match's words and kinds are searched for too.
+    const tests: { query: string; kinds?: string[] }[] =
+      typeof data.query === "string"
+        ? [
+            { query: data.query, ...(kinds ? { kinds } : {}) },
+            ...(Array.isArray(data.also) ? (data.also as unknown[]) : []).flatMap((t) => {
+              const o = t as { query?: unknown; kinds?: unknown };
+              return typeof o?.query === "string" &&
+                Array.isArray(o.kinds) &&
+                o.kinds.every((k) => typeof k === "string")
+                ? [{ query: o.query, kinds: o.kinds as string[] }]
+                : [];
+            }),
+          ]
+        : [];
+    const fits = (info: Parameters<typeof agentElementMatches>[0]) =>
+      tests.some((t) => agentElementMatches(info, t));
     const whole =
       elements && !probe && typeof data.query === "string"
         ? findOffScreen(
             win,
             (el) => {
               try {
-                return agentElementMatches(matchInfoOf(el), { query: data.query as string, kinds });
+                return fits(matchInfoOf(el));
               } catch {
                 // An element the description cannot read is not matched, as a list leaves it out.
                 return false;
@@ -1499,6 +1525,9 @@ export class VimmaChild extends JSWindowActorChild {
           targets.map((t) => t.el),
           new Set(targets.filter((t) => t.hoverOnly).map((t) => t.el)),
           targets.map((t) => (t.offscreen ? null : t.rect)),
+          {
+            regions: targets.map((t) => (t.region ? { clipped: !!t.clipped } : null)),
+          },
         )
       : null;
     // A long run of alike nameless elements (a large grid) is listed up to NAMELESS_RUN_MAX
@@ -1513,8 +1542,7 @@ export class VimmaChild extends JSWindowActorChild {
       const places = described.places;
       const keep = targets.map(
         (_, i) =>
-          (places[i]?.n ?? 0) <= NAMELESS_RUN_MAX ||
-          (query !== undefined && agentElementMatches(infos[i]!, { query, kinds })),
+          (places[i]?.n ?? 0) <= NAMELESS_RUN_MAX || (query !== undefined && fits(infos[i]!)),
       );
       const left = keep.filter((k) => !k).length;
       if (left) {

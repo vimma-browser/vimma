@@ -101,3 +101,20 @@ referring pages are chosen by the sites the files came from.
   `ctl/` or `agent/` module imports the picker's ops.
   [`downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`opens and reveals downloads only through Firefox's Download, from download-ops`](../../tools/security/test/chrome-source.test.ts)
+- D7. The notice when a download ends and `:downloadopen` / `:downloadshow`
+  ([download-notifications](../specs/download-notifications.md), delivery 1). The notice's file
+  name **must** be one line without control or bidi characters and cut at 60 characters, set as
+  text, and **never** carry the URL, the host or the path, because the site chose the name and it
+  must not read as a second line of Vimma's own. A private download's notice **must** show only in
+  a private window, and an agent download **must** raise none. Nothing **may** open by itself
+  when a download ends: the notice takes no key and names a command. `download_open_last` and
+  `download_show_last` **must** act only on the newest download of the window's own kind that
+  finished since Vimma started, **never** on an agent download, and **must** run through the
+  picker's own `downloadKey`, so D2 and D4 hold, and Firefox's executable prompt stays on `o`;
+  neither is one of `vimma_keys`' actions (D6).
+  [`a name is cut to 60 characters and one line`](../../packages/vimma-core/test/downloads.test.ts),
+  [`an agent download raises no notice`](../../packages/vimma-core/test/downloads.test.ts),
+  [`the last finished download is the newest to end since Vimma started, never an agent's`](../../packages/vimma-core/test/downloads.test.ts),
+  [`download_open_last and download_show_last are not agent key actions`](../../packages/vimma-core/test/agent-keys.test.ts),
+  [`test_a_private_download_is_never_noticed_in_a_normal_window`](../../tests/browser/browser_vimma_download_notices.ts),
+  [`test_an_agent_download_raises_no_notice_and_is_never_the_last`](../../tests/browser/browser_vimma_download_notices.ts)

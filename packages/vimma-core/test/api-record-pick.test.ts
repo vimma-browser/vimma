@@ -343,6 +343,10 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(pickKeepLabel(after([...to(BASKET), "space", ...to(POST), "space"]))).toBe(
       "keep shop (2 changes, asked each time) for: ",
     );
+    // agent-one-question decision 7: in the mode start the kept changes run under a grant.
+    expect(pickKeepLabel(after([...to(BASKET), "space", ...to(POST), "space"]), "start")).toBe(
+      "keep shop (2 changes, asked only if they delete, send or the like) for: ",
+    );
   });
 
   test("the values the keep writes are listed above k's purpose prompt, every one (behaviour 60)", () => {

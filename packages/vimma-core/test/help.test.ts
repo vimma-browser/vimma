@@ -5,6 +5,7 @@ import {
   bindingsJson,
   filterBindings,
   keyLegend,
+  defaultsOffText,
   renderHelpText,
 } from "../src/ui/help.ts";
 import { MODES } from "../src/keys/modes.ts";
@@ -120,6 +121,35 @@ describe("help table", () => {
 
   test("help text for the macOS defaults matches the snapshot (#386)", () => {
     expect(renderHelpText(bindingTable(compileKeymap({}, { mac: true })))).toMatchSnapshot();
+  });
+
+  // docs/specs/unbind-all.md behaviour 10.
+  test("the help model marks kept keys, says the defaults are off, and stars only the user's actions", () => {
+    const km = compileKeymap({
+      unbind: { all: true },
+      keys: { new_tab: ["ctrl+t"] },
+      modal: { insert: { "<C-c>": "mode.normal" } },
+    });
+    const rows = bindingTable(km);
+    const row = (name: string) => rows.find((r) => r.name === name);
+    expect(row("normal_mode")?.bindings).toEqual([
+      "ctrl+c [insert]",
+      "esc [visual] (kept)",
+      "esc [element] (kept)",
+    ]);
+    expect(row("command_line")?.bindings).toEqual([": (kept)"]);
+    expect(row("new_tab")).toMatchObject({ overridden: true, bindings: ["ctrl+t"] });
+    expect(row("scroll_down")).toMatchObject({ overridden: false, bindings: [] });
+    expect(row("command_line")?.overridden).toBe(false);
+    expect(renderHelpText(rows)).toMatch(/^ {2}scroll_down +\(unbound\)/m);
+    expect(defaultsOffText(km)).toBe("default keys are off ([unbind] all)");
+    expect(defaultsOffText(compileKeymap({ unbind: { normal: "all", pdf: "all" } }))).toBe(
+      "default keys are off in normal mode and the PDF viewer ([unbind])",
+    );
+    expect(defaultsOffText(compileKeymap({ unbind: { visual: "all" } }))).toBe(
+      "default keys are off in visual mode ([unbind])",
+    );
+    expect(defaultsOffText(compileKeymap())).toBeNull();
   });
 
   test("help text marks overrides with an asterisk", () => {

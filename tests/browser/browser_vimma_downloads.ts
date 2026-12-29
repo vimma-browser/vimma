@@ -38,6 +38,9 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { validateMessage } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/index.mjs",
 );
+const { DownloadConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/download-ops.mjs",
+);
 
 const HIDDEN = "vimma-toolbar-hidden";
 const DIR = getRootDirectory(gTestPath).replace(
@@ -48,6 +51,18 @@ const SJS = DIR + "file_vimma_downloads.sjs";
 const PAGE = DIR + "file_vimma_plain.html";
 const RUN = Date.now();
 const saveDir = PathUtils.join(PathUtils.tempDir, `vimma-downloads-${RUN}`);
+
+/**
+ * The segment of one download held half way: its name, and the time left when Firefox measured
+ * a speed before the hold (docs/specs/download-notifications.md behaviour 10).
+ */
+const halfWay = (name: string) => {
+  const escaped = name.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+  return new RegExp(String.raw`^↓ ${escaped} 50%(?: · \d+:\d\d left)?$`);
+};
+/** The same for several downloads, which names none. */
+const halfWayOf = (count: number) =>
+  new RegExp(String.raw`^↓ ${count} · 50%(?: · \d+:\d\d left)?$`);
 
 /** The `↓` segment on this window's status bar, or null. */
 function segment() {
@@ -224,13 +239,22 @@ function listen() {
 }
 
 add_task(async function test_the_status_bar_shows_progress_then_done_failed_or_blocked() {
+  // The status bar's live region says the end only with the notice off
+  // (docs/specs/download-notifications.md design 2; browser_vimma_download_notices.ts).
+  DownloadConfig.notice = false;
+  registerCleanupFunction(() => {
+    DownloadConfig.notice = true;
+  });
   const first = await held("one.bin");
-  await waitUntil(() => shown() === "↓ 50%", "one download at half way");
-  const spoken = segment()?.querySelector(".vimma-sb-sr")?.textContent;
-  Assert.equal(spoken, "downloading 50%", "the spoken text has no arrow");
+  await waitUntil(() => halfWay("one.bin").test(shown() ?? ""), "one download at half way");
+  const spoken = segment()?.querySelector(".vimma-sb-sr")?.textContent ?? "";
+  Assert.ok(
+    /^downloading one\.bin 50%(?:, \d+:\d\d left)?$/.test(spoken),
+    `the spoken text has no arrow: ${spoken}`,
+  );
 
   const second = await held("two.bin");
-  await waitUntil(() => shown() === "↓ 2 · 50%", "two downloads at half way");
+  await waitUntil(() => halfWayOf(2).test(shown() ?? ""), "two downloads at half way");
 
   const region = listen();
   await release();
@@ -257,6 +281,7 @@ add_task(async function test_the_status_bar_shows_progress_then_done_failed_or_b
   await openPicker();
   await closePicker();
   await waitUntil(() => segment() === null, "the picker has shown it: the segment goes");
+  DownloadConfig.notice = true;
   await clean();
 });
 
@@ -272,13 +297,22 @@ add_task(async function test_a_private_window_counts_only_its_private_downloads(
   });
   await list.add(download);
   const done = download.start();
-  await waitUntil(() => seg(priv) === "↓ 50%", "the private window shows its private download");
+  await waitUntil(
+    () => halfWay("private.bin").test(seg(priv) ?? ""),
+    "the private window shows its private download",
+  );
   // The normal window may still say `↓ done` for an earlier download, never this one's progress.
   Assert.ok(!seg(window)?.includes("%"), "a normal window never counts a private download");
 
   const normal = await held("public.bin");
-  await waitUntil(() => seg(window) === "↓ 50%", "the normal window shows its own download");
-  Assert.equal(seg(priv), "↓ 50%", "the private window does not count the normal download");
+  await waitUntil(
+    () => halfWay("public.bin").test(seg(window) ?? ""),
+    "the normal window shows its own download",
+  );
+  Assert.ok(
+    halfWay("private.bin").test(seg(priv) ?? ""),
+    "the private window does not count the normal download",
+  );
 
   await release();
   await Promise.all([done, normal.done]);
@@ -307,7 +341,7 @@ add_task(async function test_state_reports_the_segment_as_drawn() {
   Assert.strictEqual(state().downloads, null, "none drawn: null");
 
   const one = await held("state.bin");
-  await waitUntil(() => shown() === "↓ 50%", "one download at half way");
+  await waitUntil(() => halfWay("state.bin").test(shown() ?? ""), "one download at half way");
   Assert.equal(state().downloads, "progress", "in progress, never its percentage");
   await release();
   await one.done;
@@ -339,8 +373,10 @@ add_task(async function test_state_reports_the_segment_as_drawn() {
   const done = download.start();
   await waitUntil(
     () =>
-      priv.document.querySelector('#vimma-statusbar [data-segment="downloads"] [aria-hidden]')
-        ?.textContent === "↓ 50%",
+      halfWay("state-private.bin").test(
+        priv.document.querySelector('#vimma-statusbar [data-segment="downloads"] [aria-hidden]')
+          ?.textContent ?? "",
+      ),
     "the private window draws its download",
   );
   const hidden = state();

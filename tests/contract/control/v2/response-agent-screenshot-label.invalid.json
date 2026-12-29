@@ -1,5 +1,5 @@
 {
-  "description": "An image of one element carries no labels",
+  "description": "An image of one element never says its labels are stale: a stale list refuses the crop itself (agent-browser-parity-2 behaviour 20)",
   "kind": "response",
   "command": "agent-screenshot",
   "message": {
@@ -14,7 +14,8 @@
       "width": 1,
       "height": 1,
       "crop": true,
-      "labels": 2
+      "labels": 2,
+      "stale": true
     }
   }
 }

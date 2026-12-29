@@ -2641,3 +2641,30 @@ describe("saves and recordings under a grant (agent-one-question delivery 5)", (
     ]);
   });
 });
+
+// agent-one-question decision 7 (security.md M128): a write that ran under a grant, not on an
+// answer, stops when that grant is no longer in force: ended, muted, or ended and made again.
+describe("grantInForce", () => {
+  test("names the grant in force, and changes when it ends, is muted or is made again", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    expect(q.grantInForce(1, 0)).toBe(0);
+    q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    const first = q.grantInForce(1, 1);
+    expect(first).not.toBe(0);
+    expect(q.grantInForce(1, 2)).toBe(first);
+    expect(q.grantInForce(2, 2)).toBe(0);
+    // Ended at its time, and by the user's stop.
+    expect(q.grantInForce(1, 10 * 60_000 + 1)).toBe(0);
+    q.revoke();
+    expect(q.grantInForce(1, 3)).toBe(0);
+    // Made again: another grant, which a write the first one let run is not under.
+    q.answer(waiting(q.ask(1, READ, 4)).id, { kind: "grant", minutes: 10 }, 4);
+    const second = q.grantInForce(1, 5);
+    expect(second).not.toBe(0);
+    expect(second).not.toBe(first);
+    // Muted with x on a question: the grant stays, but nothing runs under it.
+    q.answer(waiting(q.ask(1, "vimma_api_call", 6, { always: true })).id, { kind: "mute" }, 6);
+    expect(q.grantInForce(1, 7)).toBe(0);
+  });
+});

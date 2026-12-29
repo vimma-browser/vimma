@@ -5,11 +5,11 @@
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
 use super::args::{
-    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_PLAN_SITES,
-    MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
+    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_LIST_QUERY,
+    MAX_PLAN_SITES, MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
 };
 use super::batch::{BATCH_TOOLS, limits_text};
-use super::{MAX_BATCH_STEPS, MAX_URL, object, text};
+use super::{MAX_BATCH_STEPS, MAX_EACH_NAMES, MAX_EACH_VALUES, MAX_URL, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 
@@ -82,8 +82,8 @@ fn query_property() -> Value {
         (
             "description",
             text(
-                "Only the elements whose label, text, caption or name holds every word of this, \
-                 ignoring case.",
+                "Only the elements whose label, text, caption, name or image holds every word of \
+                 this, ignoring case.",
             ),
         ),
     ])
@@ -458,15 +458,23 @@ fn elements_tool() -> Value {
          be denied. Nothing on the page is touched and the tab stays in the background. The list \
          is one JSON object a line, each element with a label, its kind and its text, each field \
          with its type, name, caption and current value, each link without its URL (hrefs: true \
-         adds them) and with its site when it leaves the page's site. The forms come first; an element in a \
-         form names its number. Fields marked sensitive (passwords, payment cards, one-time \
+         adds them) and with its site when it leaves the page's site. An option, a tab, a menu \
+         item, a slider and a widget that takes keys (a list box, a menu, a tree and the like) \
+         have a kind of their own and a role. A link or a button that shows only images has \
+         their names as its text, and its first image's file name as image. An element's state comes as the page states it: \
+         selected, expanded, pressed, active (the entry its widget is on), checked (also \
+         \"mixed\") and disabled, and a slider's value, min and max as numbers. The forms come \
+         first; an element in a form names its number. Fields marked sensitive (passwords, payment cards, one-time \
          codes) show no value: ask the user to type them themselves. Without a query, only what \
          is on screen is listed, at most 200 elements, and the list ends with how many more are \
          above and below the screen, if any, which scrolling with vimma_keys reaches. An \
          element with no text, such as a key drawn on a board, has a caption of its role or \
          element name, its place among the alike ones on screen and its size, such as \"rect 3 \
-         of 68, 54×54 px\"; a run of them is listed up to its first 120, and a query of its \
-         place, such as \"rect 121 of 300\", lists one past them. With a \
+         of 68, 54×54 px\", and its box on screen as at, [x, y, width, height] in CSS pixels; a \
+         run of them is listed up to its first 120, and a query of its place, such as \"rect \
+         121 of 300\", lists one past them. With region in kinds, the figures, tables, charts \
+         and images on screen are listed too, each with the kind region and its caption as its \
+         text, for vimma_screenshot with its label; nothing acts on a region. With a \
          query, the whole page is searched: its matches off screen come after those on screen, \
          each marked \"offscreen\": true, at most 50 of them; vimma_activate and vimma_fill \
          scroll such an element into view themselves, and vimma_keys with its label scrolls to \
@@ -486,8 +494,8 @@ fn elements_tool() -> Value {
                         (
                             "description",
                             text(
-                                "Only the elements whose label, text, caption or name holds \
-                                 every word of this, ignoring case, anywhere on the page.",
+                                "Only the elements whose label, text, caption, name or image \
+                                 holds every word of this, ignoring case, anywhere on the page.",
                             ),
                         ),
                     ]),
@@ -522,6 +530,59 @@ fn elements_tool() -> Value {
     )
 }
 
+/// docs/specs/agent-act-by-match.md behaviours 1 to 3: an element named by its words and its kind
+/// in place of a label. Only the two fields: no selector, position or index (decision 1). The
+/// description, with behaviour 15's advice on when to match, is the tools' that take one; a
+/// fill's fields say it in their own.
+fn match_property(described: bool) -> Value {
+    let mut m = BTreeMap::from([
+        ("type".to_string(), text("object")),
+        (
+            "properties".to_string(),
+            object([
+                (
+                    "query",
+                    object([
+                        ("type", text("string")),
+                        ("minLength", Value::Number(1.0)),
+                        ("maxLength", Value::Number(f64::from(MAX_LIST_QUERY))),
+                    ]),
+                ),
+                (
+                    "kind",
+                    object([
+                        ("type", text("string")),
+                        (
+                            "enum",
+                            Value::Array(ELEMENT_KINDS.iter().map(|k| text(k)).collect()),
+                        ),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "required".to_string(),
+            Value::Array(vec![text("query"), text("kind")]),
+        ),
+        ("additionalProperties".to_string(), Value::Bool(false)),
+    ]);
+    if described {
+        m.insert(
+            "description".to_string(),
+            text(
+                "In place of label: query, a few of the element's words, and its kind. Use it for \
+                 a control you can name before seeing the page, such as a search field, a next \
+                 link or a consent button. Vimma acts only when exactly one element of that kind \
+                 holds every word in its text, caption or name, and the result names it; when \
+                 several do, nothing is done and the result counts them, with their labels \
+                 once you may list the page. List the page first to choose among similar \
+                 elements.",
+            ),
+        );
+    }
+    Value::Object(m)
+}
+
 /// mcp-forms F30: a click can change data on a server, so destructive, which MCP clients use to
 /// decide what to confirm; a second click is a second action; the page is the web's.
 fn activate_tool() -> Value {
@@ -538,7 +599,7 @@ fn activate_tool() -> Value {
         "Vimma: click on a page",
         "Click a button, link, checkbox or other element in a tab of Vimma's agent workspace, by \
          its tab id and its label from vimma_elements (a label lasts until that page changes or \
-         a new list replaces it). Unless the user allowed this session, Vimma asks them first, so the call \
+         a new list replaces it), or by match. Unless the user allowed this session, Vimma asks them first, so the call \
          may wait for their answer and be denied; it is also denied while the user is typing in \
          that tab. The element gets a \
          plain click: nothing is focused, the tab stays in the background, and the page gets no \
@@ -563,6 +624,7 @@ fn activate_tool() -> Value {
             object([
                 ("tab", tab_property(TAB_FROM)),
                 ("label", label),
+                ("match", match_property(true)),
                 ("elements", elements_property("after the click")),
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
@@ -588,7 +650,7 @@ fn activate_tool() -> Value {
                     ]),
                 ),
             ]),
-            &["tab", "label"],
+            &["tab"],
         ),
         hints([
             ("readOnlyHint", false),
@@ -614,6 +676,7 @@ fn fill_tool() -> Value {
             "properties",
             object([
                 ("label", label()),
+                ("match", match_property(false)),
                 (
                     "value",
                     object([
@@ -623,7 +686,7 @@ fn fill_tool() -> Value {
                 ),
             ]),
         ),
-        ("required", Value::Array(vec![text("label"), text("value")])),
+        ("required", Value::Array(vec![text("value")])),
         ("additionalProperties", Value::Bool(false)),
     ]);
     let fields = object([
@@ -635,7 +698,7 @@ fn fill_tool() -> Value {
             "description",
             text(
                 "The fields to fill, in order: each field's label from vimma_elements on the \
-                 same page, and its value: text for a text field, a text area or a rich text \
+                 same page, or every field's match (then submit only with true), and its value: text for a text field, a text area or a rich text \
                  editor (a line break only in a text area or an editor), an option's value or \
                  exact text for a select, true or false for a checkbox, true for a radio button.",
             ),
@@ -657,7 +720,7 @@ fn fill_tool() -> Value {
         "Vimma: fill in a form",
         "Fill fields of a page in a tab of Vimma's agent workspace, by its tab id and the fields' \
          labels from vimma_elements (a label lasts until that page changes or a new list \
-         replaces it). \
+         replaces it), or their matches. \
          Unless the user allowed this session, Vimma asks them first, showing each value, so the \
          call may wait for their answer and be denied; it is also denied while the user is typing \
          in that tab. Each field is \
@@ -714,7 +777,9 @@ fn screenshot_tool() -> Value {
          that page are drawn on it, so you can name what you see to vimma_activate or \
          vimma_fill. With label set to a label of that list, the image shows only that \
          element's box with a small margin around it, a smaller image for a closer look at one \
-         element. With save_as set to a file name ending in .png, Vimma saves the image as a \
+         element, such as a region from vimma_elements with region in kinds; with labels set to \
+         true as well, the labels of the listed elements inside it are drawn on it, at full \
+         size. Only the part of it on screen is drawn. With save_as set to a file name ending in .png, Vimma saves the image as a \
          PNG file in its agent download folder instead of returning it, asking the user first \
          unless they allowed this session; you get one line with the name it used. Use it when the user wants the image as a file, such as for a bug report. Vimma \
          refuses while a password or payment card field on screen has a value: \
@@ -757,7 +822,8 @@ fn screenshot_tool() -> Value {
                             "description",
                             text(
                                 "A label from your last vimma_elements list of this page: the \
-                                 image shows only that element, with a margin. Not with labels.",
+                                 image shows only that element, with a margin; with labels, \
+                                 the labels of the elements inside it.",
                             ),
                         ),
                     ]),
@@ -970,7 +1036,7 @@ fn hover_tool() -> Value {
         "vimma_hover",
         "Vimma: hover over an element",
         "Hover an element in a tab of Vimma's agent workspace, as a mouse resting on it would, by \
-         its tab id and its label from vimma_elements, so that the page shows what it shows only \
+         its tab id and its label from vimma_elements or by match, so that the page shows what it shows only \
          under the mouse (a row's buttons, a drop-down menu). Then list what appeared with \
          vimma_elements (or pass elements: true) and click it with vimma_activate; \
          vimma_screenshot shows the hovered page. vimma_elements lists rows and other elements \
@@ -985,13 +1051,16 @@ fn hover_tool() -> Value {
             object([
                 ("tab", tab_property(TAB_FROM)),
                 ("label", label),
+                ("match", match_property(true)),
                 (
                     "release",
                     object([
                         ("type", text("boolean")),
                         (
                             "description",
-                            text("True to end your hover in the tab, in place of a label."),
+                            text(
+                                "True to end your hover in the tab, in place of a label or match.",
+                            ),
                         ),
                     ]),
                 ),
@@ -1011,21 +1080,29 @@ fn hover_tool() -> Value {
     )
 }
 
-/// agent-browser-parity behaviour 10: it reads the page and changes nothing, so read-only and
-/// idempotent; the page is the web's, so open-world. The time ran out is a result, so the
-/// description says so, and how to get the label of an element that appeared.
+/// agent-browser-parity behaviour 10 and agent-browser-parity-2 behaviours 8 to 11: it reads the
+/// page and changes nothing, so read-only and idempotent; the page is the web's, so open-world.
+/// The time ran out is a result, so the description says so, and that `elements` and `read`
+/// spare the call after it (decision 19).
 fn wait_tool() -> Value {
     tool(
         "vimma_wait",
         "Vimma: wait for a page",
         "Wait in a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open, until \
-         a text is on its page (text: ignoring case and how words are spaced; hidden text and \
-         frames' text do not count) or an element on screen matches query (as vimma_elements' query), for at \
-         most timeout seconds (default 10, at most 30 s). Use it after a step whose effect comes \
-         later, instead of calling vimma_read_page again and again. Unless the user allowed \
-         this session, Vimma asks them first, as for a read. The result says which appeared, or \
-         that the time ran out, which is not an error. Then read the page, or call \
-         vimma_elements with the same query for the element's label.",
+         something happens on its page, for at most timeout seconds (default 10, at most 30 s): \
+         a text appears (text) or goes (text_gone), ignoring case and how words are spaced, \
+         hidden text and frames' text not counting; an element on screen matches query or none \
+         matches query_gone (as vimma_elements' query); or the element a label of your last \
+         vimma_elements names changes its text, caption or state, or is removed or hidden \
+         (changes). Give one or several: the wait ends at the first that holds, and the result \
+         names it. Use it after a step whose effect comes later, instead of calling \
+         vimma_read_page again and again, and wait for a busy indicator to go rather than \
+         guessing the words that come next. A text or query_gone that is not there when the \
+         wait starts ends it at once, and the result says so. Unless the user allowed this \
+         session, Vimma asks them first, as for a read. Running out of time is not an error. \
+         With elements: true or read: true, the result also has the page's new element list or \
+         overview once a condition held, as vimma_elements and vimma_read_page give them, so no \
+         separate call is needed.",
         schema(
             object([
                 ("tab", tab_property(TAB_FROM)),
@@ -1035,6 +1112,24 @@ fn wait_tool() -> Value {
                 ),
                 ("query", query_property()),
                 (
+                    "text_gone",
+                    string_property("Words whose going ends the wait, such as a busy indicator's."),
+                ),
+                (
+                    "query_gone",
+                    string_property(
+                        "As query: the wait ends when no element on screen matches it.",
+                    ),
+                ),
+                (
+                    "changes",
+                    string_property(
+                        "A label of your last vimma_elements on this page: the wait ends when \
+                         that element's text, caption or state changes, or the page removes or \
+                         hides it. Not a password or payment field.",
+                    ),
+                ),
+                (
                     "timeout",
                     object([
                         ("type", text("integer")),
@@ -1043,6 +1138,9 @@ fn wait_tool() -> Value {
                         ("description", text("Seconds to wait at most. Default 10.")),
                     ]),
                 ),
+                ("elements", elements_property("once a condition held")),
+                ("hrefs", step_filter_property("hrefs", "boolean")),
+                ("read", read_property()),
             ]),
             &["tab"],
         ),
@@ -1119,7 +1217,7 @@ fn press_tool() -> Value {
         "vimma_press",
         "Vimma: press a key on a page",
         "Press one key on an element in a tab of Vimma's agent workspace, by its tab id and its \
-         label from vimma_elements, for what reacts only to keys: Enter in a search or chat box, \
+         label from vimma_elements or by match, for what reacts only to keys: Enter in a search or chat box, \
          Escape to close a menu or dialog, the arrows in a list box, menu, slider or tab list, \
          Space on a toggle, Tab to take a suggestion. The key has no modifier and never types \
          text: put text in with vimma_fill first. Unless the user allowed this session, Vimma \
@@ -1140,6 +1238,7 @@ fn press_tool() -> Value {
             object([
                 ("tab", tab_property(TAB_FROM)),
                 ("label", label),
+                ("match", match_property(true)),
                 ("key", key),
                 ("elements", elements_property("after the key")),
                 ("query", step_filter_property("query", "string")),
@@ -1147,7 +1246,7 @@ fn press_tool() -> Value {
                 ("hrefs", step_filter_property("hrefs", "boolean")),
                 ("read", read_property()),
             ]),
-            &["tab", "label", "key"],
+            &["tab", "key"],
         ),
         hints([
             ("readOnlyHint", false),
@@ -1236,55 +1335,82 @@ fn batch_tool() -> Value {
              first step that fails or is denied: the result keeps every earlier step's result, \
              names the step that stopped it and lists the steps not run. A step that leaves out \
              tab works in the tab the step before it named or opened, and labels from a \
-             vimma_elements step serve later steps while the page stays. Use it for steps that \
-             need only the one before to succeed, not its text: {}. vimma_plan, vimma_show, \
-             vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
+             vimma_elements step serve later steps while the page stays; a step that names its \
+             element by match needs no list, so a batch can cross to a page it opened. Use it \
+             for steps that need only the one before to succeed, not its text: {}. To take the \
+             same steps for several items, such as pressing ten buttons or setting ten fields, \
+             give the steps once with {{name}} in their arguments' text and the items in each: \
+             the steps run once for each value, in order, each {{name}} replaced by that value's \
+             text, and every step is still asked, limited and logged as if it came alone. A step \
+             denied by one of Vimma's per-minute limits waits for it and runs again while the \
+             batch has time. With return: \"last\", \
+             only the last step that ran keeps its result whole, and each step before it is one \
+             line that says it was done. vimma_plan, vimma_show, vimma_bookmarklet, \
+             vimma_api_propose and vimma_api_record are called alone.",
             limits_text()
         ),
         schema(
-            object([(
-                "steps",
-                object([
-                    ("type", text("array")),
-                    ("minItems", Value::Number(1.0)),
-                    ("maxItems", Value::Number(max)),
-                    ("description", text("The steps, run in this order.")),
-                    (
-                        "items",
-                        schema(
-                            object([
-                                (
-                                    "tool",
-                                    object([
-                                        ("type", text("string")),
-                                        (
-                                            "enum",
-                                            Value::Array(
-                                                BATCH_TOOLS.iter().map(|t| text(t)).collect(),
+            object([
+                (
+                    "steps",
+                    object([
+                        ("type", text("array")),
+                        ("minItems", Value::Number(1.0)),
+                        ("maxItems", Value::Number(max)),
+                        ("description", text("The steps, run in this order.")),
+                        (
+                            "items",
+                            schema(
+                                object([
+                                    (
+                                        "tool",
+                                        object([
+                                            ("type", text("string")),
+                                            (
+                                                "enum",
+                                                Value::Array(
+                                                    BATCH_TOOLS.iter().map(|t| text(t)).collect(),
+                                                ),
                                             ),
-                                        ),
-                                    ]),
-                                ),
-                                (
-                                    "args",
-                                    object([
-                                        ("type", text("object")),
-                                        (
-                                            "description",
-                                            text(
-                                                "The tool's arguments, as it takes them alone. \
+                                        ]),
+                                    ),
+                                    (
+                                        "args",
+                                        object([
+                                            ("type", text("object")),
+                                            (
+                                                "description",
+                                                text(
+                                                    "The tool's arguments, as it takes them alone. \
                                                  Leave out tab to use the tab of the step \
                                                  before.",
+                                                ),
                                             ),
-                                        ),
-                                    ]),
-                                ),
-                            ]),
-                            &["tool"],
+                                        ]),
+                                    ),
+                                ]),
+                                &["tool"],
+                            ),
                         ),
-                    ),
-                ]),
-            )]),
+                    ]),
+                ),
+                ("each", each_property()),
+                (
+                    "return",
+                    object([
+                        ("type", text("string")),
+                        ("enum", Value::Array(vec![text("all"), text("last")])),
+                        (
+                            "description",
+                            text(
+                                "\"all\" (the default) keeps every step's result; \"last\" keeps \
+                             only the last step that ran whole, the step that stopped the batch \
+                             when one did.",
+                            ),
+                        ),
+                    ]),
+                ),
+            ]),
             &["steps"],
         ),
         hints([
@@ -1294,6 +1420,34 @@ fn batch_tool() -> Value {
             ("openWorldHint", true),
         ]),
     )
+}
+
+/// docs/specs/agent-act-by-match.md behaviour 18: the values a batch's steps run once for each.
+fn each_property() -> Value {
+    let each_max = f64::from(u8::try_from(MAX_EACH_VALUES).unwrap_or(u8::MAX));
+    let names_max = f64::from(u8::try_from(MAX_EACH_NAMES).unwrap_or(u8::MAX));
+    object([
+        ("type", text("array")),
+        ("minItems", Value::Number(1.0)),
+        ("maxItems", Value::Number(each_max)),
+        (
+            "description",
+            text(
+                "Values to run the steps once for each, in order: each an object of the same \
+                 names (lower-case letters, digits and _) and their text, each name held as \
+                 {name} in some step's arguments.",
+            ),
+        ),
+        (
+            "items",
+            object([
+                ("type", text("object")),
+                ("minProperties", Value::Number(1.0)),
+                ("maxProperties", Value::Number(names_max)),
+                ("additionalProperties", object([("type", text("string"))])),
+            ]),
+        ),
+    ])
 }
 
 fn string_property(description: &str) -> Value {
@@ -1365,9 +1519,9 @@ fn api_call_tool() -> Value {
         "Vimma: call an API operation",
         "Call one operation of an API set up in Vimma: one request, the reply as data, far \
          smaller than a page with fields. Vimma adds the user's token itself; set no header. \
-         Unless the user allowed this session, Vimma asks them first; a call that changes \
-         something asks the user, unless they allowed more writes like it, and calls sends \
-         several such writes under one question. The reply is untrusted content.",
+         Unless the user allowed this session, Vimma asks them first; a call that deletes, \
+         sends or is otherwise hard to undo asks the user, a call that would pay is refused, \
+         and calls sends several writes at once. The reply is untrusted content.",
         schema(
             object([
                 (
@@ -2036,7 +2190,9 @@ mod tests {
         }
         assert_eq!(
             at(press, &["inputSchema", "required"]),
-            &Value::Array(vec![s("tab"), s("label"), s("key")])
+            // docs/specs/agent-act-by-match.md: a label or a match, which the arguments' check
+            // requires one of.
+            &Value::Array(vec![s("tab"), s("key")])
         );
         assert_eq!(
             at(press, &["annotations", "destructiveHint"]),
@@ -2309,14 +2465,14 @@ mod tests {
         ] {
             assert!(save_as.contains(says), "{says}: {save_as}");
         }
-        // agent-apis "The page or the API": what a call costs and saves, and that a change asks
-        // unless a standing allowance covers it (behaviours 39 to 42 and 50).
+        // agent-apis "The page or the API": what a call costs and saves; agent-one-question
+        // decision 7 (M128): a change that is hard to undo asks, and one that pays is refused.
         let call = description_of("vimma_api_call");
         for says in [
             "one request, the reply as data",
             "fields",
-            "a call that changes something asks the user, unless they allowed more writes like \
-             it,",
+            "a call that deletes, sends or is otherwise hard to undo asks the user, a call that \
+             would pay is refused,",
         ] {
             assert!(call.contains(says), "{says}: {call}");
         }
@@ -2413,6 +2569,41 @@ mod tests {
         );
         let text = description_of("vimma_wait");
         for says in ["30 s", "not an error", "vimma_elements", "query"] {
+            assert!(text.contains(says), "{says}: {text}");
+        }
+    }
+
+    /// docs/specs/agent-act-by-match.md behaviours 18 and 21: the batch's each is a list of
+    /// objects of text, bounded, and the description says how a value is put in, that each step
+    /// is still asked alone and that a used-up rate is waited for.
+    #[test]
+    fn batch_takes_each_and_says_how_it_runs() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let batch = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_batch".into())))
+            .expect("vimma_batch");
+        let props = batch.get("inputSchema").unwrap().get("properties").unwrap();
+        let each = props.get("each").expect("each");
+        assert_eq!(each.get("type"), Some(&s("array")));
+        assert_eq!(each.get("maxItems"), Some(&Value::Number(30.0)));
+        let item = each.get("items").unwrap();
+        assert_eq!(item.get("type"), Some(&s("object")));
+        assert_eq!(
+            item.get("additionalProperties").and_then(|a| a.get("type")),
+            Some(&s("string"))
+        );
+        let text = description_of("vimma_batch");
+        for says in [
+            "{name}",
+            "once for each value",
+            "60 with each",
+            "180 s",
+            "per-minute limit",
+            "asked, limited and logged as if it came alone",
+        ] {
             assert!(text.contains(says), "{says}: {text}");
         }
     }

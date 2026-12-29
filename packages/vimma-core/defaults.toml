@@ -317,7 +317,9 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 
 [modal.panel]
 "j" = "panel.down"
+"<Down>" = "panel.down"
 "k" = "panel.up"
+"<Up>" = "panel.up"
 "gg" = "panel.first"
 "G" = "panel.last"
 "<C-d>" = "panel.half_down"
@@ -389,7 +391,8 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 # Each mode keeps a key that leaves it, and normal mode one for the : line and one for
 # the key list: removing the last is an error until another key has that action.
 [unbind]
-normal = []    # default bindings removed in normal mode; one such line per mode
+all = false    # true removes every default binding: the keys are the file's
+normal = []    # default bindings removed in normal mode, or "all"; one such line per mode
 
 # Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain.
 # A name is lower-case letters, digits and _, not one of Vimma's commands or actions.
@@ -492,6 +495,9 @@ notice_ms = 1500               # notices' base time in ms (500–6000); times sc
 [statusbar]
 tab = true          # false drops the bar's tab number and title while the tab line shows them
 progress = "off"    # page load progress: "off", "line", "percent" or "both" (Firefox's estimate)
+
+[downloads]
+notice = true    # false: no notice when a download ends; the status bar still shows it
 
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never

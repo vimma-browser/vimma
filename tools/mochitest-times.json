@@ -98,6 +98,7 @@
   "browser_vimma_api_record_storage.js": 2,
   "browser_vimma_api_record_uncovered.js": 4,
   "browser_vimma_api_record_waiting.js": 2,
+  "browser_vimma_api_write_start.js": 4,
   "browser_vimma_app_launcher.js": 0,
   "browser_vimma_app_version.js": 1,
   "browser_vimma_bookmark_keywords_kept.js": 2,

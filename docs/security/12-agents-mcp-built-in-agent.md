@@ -179,7 +179,9 @@ deletes it.
   downloads that always ask **must** ask under it (M28), and `vimma_show` runs under it only as a
   hand-off that marks the tab and changes no view (M19); a payment step, and a send of a
   form that holds a secret the user entered, is refused and its tab handed to the user, as for
-  every agent (M111, M112, M116).
+  every agent (M111, M112, M116). A write through a service runs under it as an MCP agent's does
+  under its grant, and one that reads as paying is refused, in either mode of `[mcp] ask`
+  (M128).
   [`test_ctrl_enter_asks_every_step_and_ends_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_grant_ends_with_its_task_and_enter_grants_again`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_a_checkpoint_asks_and_a_show_is_handed_over_under_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
@@ -230,6 +232,23 @@ deletes it.
   [`test_an_mcp_clients_checkpoint_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
   [`test_a_per_step_question_under_ctrl_enter_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
   [`test_a_timed_question_is_asked_before_a_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts)
+- M130. In Vimma's own agent, once a call that named an element by a match (its `match`, or a
+  field's) is refused, denied or not run, the calls after it in the same model turn that act on a
+  page (`vimma_activate`, `vimma_fill`, `vimma_press`, `vimma_hover`, `vimma_keys`; it has no
+  bookmarklet tool) **must not** run: each is answered "Not run: an earlier call of this turn was
+  refused." Reads still run, and so does `vimma_open`, which loads a page rather than acting on one.
+  A turn written as "fill the search field, then press Search" thus never presses on a field that
+  was not filled, and a page that makes a match ambiguous stops the turn's later actions rather than
+  letting them act on whatever the page then shows
+  ([agent-act-by-match](../specs/agent-act-by-match.md) behaviour 14, decision 10). The rule ends
+  with the turn, and a refused call named by a label stops nothing, as before. An MCP agent's
+  `vimma_batch` stops at its first failed step (M102).
+  [`a refused match stops the turn's later actions and not its reads`](../../packages/vimma-core/test/agent-match-builtin.test.ts),
+  [`a refused call named by a label stops nothing`](../../packages/vimma-core/test/agent-match-builtin.test.ts),
+  [`the_builtin_agent_reads_an_ambiguous_match_as_a_refusal`](../../tests/browser/browser_vimma_agent_match_builtin.ts),
+  [`the_builtin_agent_clicks_by_match`](../../tests/browser/browser_vimma_agent_match_builtin.ts)
+  Not covered: calls of an MCP agent's one turn reach Vimma as separate requests, which Vimma
+  cannot group into turns, so an MCP agent's own client decides whether its later calls run.
 - M38. An `agent-hello` whose client name starts with `built-in` (in any case, with any
   separator or none, after invisible characters or in compatibility forms) **must** be shown
   with ` (mcp)` after it, so no other program passes as the built-in agent in a question, a

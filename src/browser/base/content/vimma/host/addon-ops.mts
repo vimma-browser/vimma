@@ -17,6 +17,7 @@ import {
   shortcutTakenBy,
 } from "../core/addon-commands.mjs";
 import { parseAddonTarget, planAddonRun } from "../core/addon-run.mjs";
+import { addonsHow } from "../core/key-hints.mjs";
 import {
   addonChanged,
   addonItems,
@@ -101,6 +102,7 @@ export async function openAddonCommands(
       id: addonId,
       enabled: item.enabled,
       running: !!runningPolicy(addonId),
+      picker: pickerHow(),
     });
   }
   s.addonPicker.close();
@@ -400,6 +402,18 @@ function stillTheSame(
 }
 
 /**
+ * How the notices name the add-on picker: its key in the keymap in force, else `:addons`
+ * (docs/specs/unbind-all.md behaviour 11). VimmaHost is imported late, as runAddonKey does.
+ */
+function pickerHow(): string {
+  return addonsHow(
+    ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+    ).VimmaHost.baseKeymap(),
+  );
+}
+
+/**
  * The one way Vimma runs something of an extension (docs/specs/keyboard-logins.md decisions 5, 6
  * and 13): looks the add-on up again by id through the add-on picker's filter, reads the
  * commands it declares, takes core's planAddonRun, then makes one of the two calls Firefox's own
@@ -431,7 +445,11 @@ export async function runAddonTarget(
   const policy = found?.item.enabled ? runningPolicy(target.id) : null;
   if (found?.item.enabled && !policy) {
     // Core's text for the name, so a name cannot carry control characters into the notice.
-    const gone = planAddonRun(target, null, { privateWindow, label: found.item.display });
+    const gone = planAddonRun(target, null, {
+      privateWindow,
+      label: found.item.display,
+      picker: pickerHow(),
+    });
     return "refuse" in gone ? gone.refuse.replace(/ is not installed$/, " is not running") : null;
   }
   const state: AddonRunState | null = found && {
@@ -442,7 +460,12 @@ export async function runAddonTarget(
     privateAllowed: found.item.privateAllowed && !!policy?.privateBrowsingAllowed,
     commands: (await declaredCommands(policy)).map((c) => c.name),
   };
-  const plan = planAddonRun(target, state, { privateWindow, missing, label });
+  const plan = planAddonRun(target, state, {
+    privateWindow,
+    missing,
+    label,
+    picker: pickerHow(),
+  });
   if ("refuse" in plan) return plan.refuse;
   // planAddonRun refuses a missing or disabled add-on, and a running one has its policy.
   if (!found || !policy) return null;
@@ -516,7 +539,7 @@ export async function openAddonByName(win: BrowserWindow, text: string): Promise
 export async function openAddonById(win: BrowserWindow, id: string): Promise<string | null> {
   const target = { id, command: null };
   const said = await runAddonTarget(win, target);
-  const missing = planAddonRun(target, null, { privateWindow: false });
+  const missing = planAddonRun(target, null, { privateWindow: false, picker: pickerHow() });
   return "refuse" in missing && said === missing.refuse ? ADDON_GONE : said;
 }
 

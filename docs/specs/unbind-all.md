@@ -1,7 +1,7 @@
 # Spec: unbind-all
 
-Status: accepted, delivery 1 (the way-out rule) built · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
-`config/defaults.ts`, `ui/help.ts`), `ui/help-overlay.mts`, `tools/gen-docs.ts`, `docs/guide.md` ·
+Status: implemented · Area: core (`packages/vimma-core/src/keys/keymap.ts`, `config/config.ts`,
+`config/defaults.ts`, `ui/help.ts`, `ui/key-hints.ts`), `ui/help-overlay.mts`, `tools/gen-docs.ts`, `docs/guide.md` ·
 Upstream patches: none · ADR: none
 
 Issue: [#2656](https://github.com/vimma-browser/vimma/issues/2656)
@@ -64,7 +64,7 @@ fixed is opened with `:config`.
    The prefix itself stays as well: `[keys] prefix` is always one chord, which `compileKeymap`
    already enforces (`oneChord`).
 
-5. Under `all` (global or for that mode), a way out keeps its default key when the file gives its
+5. Under `all` (global or for that mode), a way out keeps its default keys (help mode's `Esc` and `q`, for example) when the file gives its
    action no key in that mode. When the file does (`[modal.insert] "<C-c>" = "mode.normal"`), the
    default goes with the rest, so the user's key is the only one.
 6. Removing a way out's last key one at a time is a config error at the line that does it:
@@ -89,7 +89,8 @@ fixed is opened with `:config`.
     switch. An action without a key shows `(unbound)`, as today. A default key that stayed under
     behaviour 5 is followed by `(kept)`. The `*` that marks an action changed by `config.toml` is
     drawn only on actions whose keys the file wrote, because with the switch on every other action
-    differs from its default and the mark would say nothing.
+    differs from its default and the mark would say nothing. A per-mode switch keeps the mark as
+    without the switch, since the other modes' defaults are still there to differ from.
 11. Places that name an action's key (the status bar's hints, the start page, the tutor) show the
     key in force, and where the action has none, its `:` command or no key. They never show a
     default key that no longer works.
@@ -197,6 +198,19 @@ disable_default` with `[modal] disable_default`, because two switches for one in
     setting only one of them, and `[modal]` holds settings while bindings live in
     `[modal.<mode>]`.
 
+12. **Hints and notices ask the keymap at the time they are shown.** The panels' footers, the
+    side panel's header, the help overlay's filter text and the notices that named a default key
+    take it from the keymap in force (`packages/vimma-core/src/ui/key-hints.ts`, and
+    `keymap.howToRun` for a notice), because a text written once would name a key a reload of
+    `config.toml` removed. A footer leaves out a part whose action has no key in its mode; a
+    notice names the action's `:` command instead (`:bookmarks`, `:sidebar`, `:addons`, and
+    `:mcp revoke` for the key that ends a grant), because a notice says what to do next and a
+    command always works. Rejected: keeping the default key's name with a note that it may be
+    unbound, because it would still name a key that does nothing.
+    `agent_prompt`, which answers a waiting agent request, has no `:` command: under the switch
+    the request line says only that a request waits, and a file that wants to answer requests
+    binds it (`agent_prompt = ["prefix+shift+a"]` under `[keys]`).
+
 ## Security and privacy
 
 No new surface. The switch reads a value from the user's own `config.toml`, which a page, an
@@ -240,7 +254,7 @@ opens the command line and ctrl+b ? opens the overlay` (1, 3, 4)
 - `the overlay shows the defaults-off line, (kept) and (unbound)` (10)
 - `the status bar hints and the start page name no key that is unbound` (11)
 
-e2e, `tests/e2e/scenarios/unbind-all.json`: a profile whose `config.toml` has `all = true` and
+e2e, `tests/e2e/scenarios/issue-2656-unbind-all.json`: a profile whose `config.toml` has `all = true` and
 three bindings; the scenario presses a removed default, a user key and each way out, and takes
 the overlay's screenshot.
 
