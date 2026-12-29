@@ -25,6 +25,7 @@ import {
   panelElement,
   rememberFocus,
   rowsShown,
+  setPanelHint,
 } from "./side-panel.mjs";
 import { rowNumber } from "../core/sidepanel.mjs";
 import { bookmarksPanelHint, shownKey } from "../core/key-hints.mjs";
@@ -392,8 +393,7 @@ export class BookmarksPanel {
     list.removeAttribute("aria-busy");
     // The footer names the keys in force (docs/specs/unbind-all.md behaviour 11).
     const footer = this.box?.querySelector(".vimma-panel-hint");
-    const hint = bookmarksPanelHint(this.host.keymap());
-    if (footer && footer.textContent !== hint) footer.textContent = hint;
+    if (footer) setPanelHint(footer, bookmarksPanelHint(this.host.keymap()));
     const { rows, selected } = state;
     const filtering = !!state.query.trim();
     const toolbar = state.tree.root === "toolbar" || state.tree.root === "workspace";

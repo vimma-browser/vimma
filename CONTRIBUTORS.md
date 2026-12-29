@@ -58,6 +58,18 @@ take part.
     ([#2461](https://github.com/vimma-browser/vimma/issues/2461)).
   - Documentation: issue numbers on this page that did not link to their issues
     ([#2458](https://github.com/vimma-browser/vimma/issues/2458)).
+- [@nkh](https://github.com/nkh) proposed features and reported problems in the keys, workspaces and
+  theming:
+  - Keys: `v` and `V` in normal mode starting a selection, as in Vim
+    ([#2748](https://github.com/vimma-browser/vimma/issues/2748)), and a command to close the whole
+    window, which `:close_window` already provides
+    ([#2616](https://github.com/vimma-browser/vimma/issues/2616)).
+  - Workspaces: `:wsnew` without a name making `ws-1`, `ws-2` and so on
+    ([#2674](https://github.com/vimma-browser/vimma/issues/2674)).
+  - Theme: a setting for the colour of the start-page logo's lettering, and config file comments
+    that spell colour as its keys do ([#2675](https://github.com/vimma-browser/vimma/issues/2675)),
+    and local folder listings following the system's dark or light scheme
+    ([#2676](https://github.com/vimma-browser/vimma/issues/2676)).
 - [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on digit
   keys, which still started a count, and tested the fix
   ([#1612](https://github.com/vimma-browser/vimma/issues/1612)).

@@ -124,6 +124,11 @@
   & .vimma-panel-hint {
     padding: 0.5rem 0.75rem;
   }
+
+  /* A part of the key hint wraps as one box (setPanelHint), so a key stays with its word. */
+  & .vimma-panel-hint > span {
+    display: inline-block;
+  }
 }
 
 /* The tabs panel's marks (docs/specs/m4-side-panel-multiselect.md): a gutter before the number
