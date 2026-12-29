@@ -2042,9 +2042,10 @@ the theme's own colours:
 logo_text = "#8a8a8a"   # the logo's "imma" lettering
 ```
 
-`[theme.colors]` takes one colour per key over your theme, Omarchy's or the built-in one: each
-colors.toml colour (`accent`, `foreground`, `background`, the terminal colours), `split_1` to
-`split_9` for the split colours, and `logo_text`. The [configuration reference](config.md) lists
+`[theme.colors]` takes one colour per key over your theme, Omarchy's or the built-in one: the
+link hints, the accent, the mode badges, the bars and the rest. [Changing
+colours](#changing-colours) says which key paints what, [Your own theme](#your-own-theme) how to
+make a whole theme in a file of its own, and the [configuration reference](config.md) lists
 every key.
 
 **Dark, light or the system's: `:theme`.** The start page says it too:
@@ -2130,6 +2131,150 @@ restarted the terminals and retinted the other apps, so Vimma changes together w
   `PATH` and the [control socket](#scripting-with-vimma-ctl) is on.
 
 The 2-second check keeps working in every case.
+
+#### Changing colours
+
+Any colour Vimma draws can take a value of your own: the link-hint labels, the accent, the mode
+badges, the bars and the surfaces behind them. Each key under `[theme.colors]` in
+[config.toml](#configtoml) replaces one colour of your theme, Omarchy's or the built-in one,
+and leaves the others as the theme has them. The keys are the colour names of Omarchy's
+`colors.toml`, so a colour you know from there has the same name here.
+
+**What sets each colour.** Several things share one key: on the built-in palette, `magenta`
+colours the link hints and the `VISUAL` badge together.
+
+| What you see                                                                                    | Key                                                             |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Link-hint labels (`f`, `gF`, and `gb`'s tab labels)                                             | `magenta` on the built-in palette; `yellow` on an Omarchy theme |
+| The letters on a hint label                                                                     | picked for you: `background` or `foreground`, whichever reads   |
+| The `NORMAL` badge, focus rings, the focused pane's border, `F`'s outline, the logo's V         | `accent`                                                        |
+| A picker's query, numbers and matched letters; the accent of Firefox's Settings and pages       | `accent`                                                        |
+| Behind the status bar, the tab line, the command line, pickers, the `ctrl+b ?` overlay, notices | `dark_background`                                               |
+| Behind the side panel, the start page and Firefox's own pages                                   | `background`                                                    |
+| Text                                                                                            | `foreground`                                                    |
+| Secondary text, such as a sleeping tab or a picker's details                                    | `dark_foreground`                                               |
+| Emphasised text, such as the page title and a selected row                                      | `bright_foreground`                                             |
+| A selected row in pickers, the command line's completions and the side panel                    | `selection`                                                     |
+| Borders, and the gap between split panes                                                        | `muted`                                                         |
+| Errors (a config error, a failed download, a delete button)                                     | `red`                                                           |
+| Warnings / success                                                                              | `yellow` / `green`                                              |
+| A split's colour in the side panel and the split picker                                         | `split_1` to `split_9`                                          |
+| The private workspace's name / a temporary tab's `tmp1` marker                                  | `magenta` / `bright_green`                                      |
+| The logo's "imma" lettering                                                                     | `logo_text`                                                     |
+
+- **Mode badges:** `NORMAL` is `accent`, `INSERT` `green`, `VISUAL` `magenta`, `COMMAND`
+  `yellow`, `HINT` `orange`, `ELEMENT` `bright_magenta`, `HELP` `cyan`, `PANEL` `blue`, `RESIZE`
+  `brown`, `INDEX` `bright_blue`, and the pending prefix `red`.
+- **Workspace colours** (`color` under `[workspaces.<name>]`): `blue`, `green`, `orange`, `red`,
+  `yellow` and `cyan` are the keys of the same name; `purple` is `magenta`, `pink`
+  `bright_magenta`, `violet` `bright_blue` and `gray` `dark_foreground`.
+- `darker_background`, `lighter_background`, `light_foreground`, `bright_red`, `bright_yellow`
+  and `bright_cyan` are accepted, as Omarchy themes carry them, but no Vimma surface uses them.
+
+**An example.** Yellow link hints in place of the magenta ones, a blue accent, and a selected row
+to match, on the light palette:
+
+```toml
+[theme]
+appearance = "light"   # the colours below are chosen for the light palette
+
+[theme.colors]
+magenta = "#f2c94c"    # link hints (built-in palette) and the VISUAL badge
+accent = "#2b4fa8"     # the NORMAL badge, focus rings, matched letters
+selection = "#dbe6ff"  # a selected row
+```
+
+On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints.
+
+**How it combines.**
+
+- **With Omarchy:** the keys apply over your Omarchy theme too, and stay when you switch Omarchy
+  themes. Remove a line to go back to the theme's own colour.
+- **With `appearance` and `:theme`:** a value applies to both the dark and the light variant of
+  the built-in palette. If yours suits only one, keep the palette there with `[theme] appearance`
+  (as in the example) or `[theme.colors] mode`.
+- **It stays readable.** The letters on a hint label, a mode badge and a delete button are picked
+  to contrast with the colour you set, and coloured text (errors, warnings, matched letters) is
+  made a shade lighter or darker where it would not read on its background. Two badges you give
+  nearly the same colour are kept apart: the later one takes a lighter or darker shade. The theme
+  table of `about:vimma` lists, under Warnings, any pair that falls below WCAG AA contrast.
+
+**Seeing the change.** Save `config.toml` (`:config` opens it) and every window and start page
+recolours within 2 seconds, without a restart; `:source` applies it at once. A value that is not
+a `#rgb` or `#rrggbb` colour, or a key Vimma does not know, is a config error: the status bar
+names the line.
+
+**What has no setting of its own.** The hint labels have no colour key of their own: they share
+`magenta` (or `yellow` on Omarchy) as above, and their letters are always picked for contrast.
+Their font is a bold monospace, not `[theme] font`, and their size follows
+[`[theme] font_size`](#text-size) (11 px at the default 13) with no size of its own.
+
+#### Your own theme
+
+A whole theme of your own is a `[theme.colors]` table that sets every colour Vimma uses, over
+the built-in palette. Kept in a file of its own, it can be switched on and off with one line,
+and shared like any other file.
+
+**1. Write the theme** in a file beside `config.toml`, such as `themes/ember.toml`
+(`~/.config/vimma/themes/ember.toml`):
+
+```toml
+# A warm dark theme. Every key Vimma uses is set, so nothing comes from the built-in palette.
+[theme]
+source = "file"   # the built-in palette under these colours, also on Omarchy
+
+[theme.colors]
+mode = "dark"                  # one variant: the same colours whatever the system says
+accent = "#e3a84e"             # the NORMAL badge, focus rings, matched letters
+background = "#1c1b19"         # the side panel, the start page, Firefox's pages
+dark_background = "#151413"    # the status bar, command line, pickers, notices
+selection = "#3a342b"          # a selected row
+muted = "#4a4338"              # borders, the gap between split panes
+foreground = "#d8cfc0"         # text
+dark_foreground = "#9a9080"    # secondary text
+bright_foreground = "#f4ede1"  # emphasised text
+magenta = "#d58bc2"            # link hints, the VISUAL badge, the private workspace
+red = "#e06c5f"                # errors, the prefix badge
+yellow = "#d9c26a"             # warnings, the COMMAND badge
+orange = "#e8915a"             # the HINT badge
+green = "#a5c26b"              # success, the INSERT badge
+cyan = "#79c2b8"               # the HELP badge
+blue = "#82a6d9"               # the PANEL badge
+brown = "#a8875e"              # the RESIZE badge
+bright_green = "#c3dc94"       # a temporary tab's marker
+bright_blue = "#a9c3ea"        # the INDEX badge
+bright_magenta = "#b59af0"     # the ELEMENT badge
+```
+
+**2. Switch it on** with an [`import`](#several-files) line at the top of `config.toml`, before
+its first table:
+
+```toml
+import = ["themes/ember.toml"]
+```
+
+**3. See it.** Saving either file recolours every window and start page within 2 seconds;
+`:source` applies it at once. `about:vimma`'s theme table names the source and lists any
+contrast warning.
+
+- **`source = "file"`** makes Vimma use its built-in palette, with your colours over it, even
+  where Omarchy is installed. Without it, on Omarchy, the colours apply over your Omarchy theme
+  instead, and the link hints take `yellow`, not `magenta`.
+- **`mode`** keeps one variant. Leave it out to have your colours over both the dark and the
+  light built-in palette, which suits a few colours but rarely a whole theme.
+- **Back to the built-in theme:** remove the `import` line (or comment it out) and save. Any
+  `[theme.colors]` key `config.toml` itself sets still applies, and wins over the imported file's.
+- **Sharing:** the file is plain TOML. Someone else saves it in their own folder and adds the
+  same `import` line.
+
+**A theme as an Omarchy `colors.toml`.** Vimma also reads a theme folder with an Omarchy-style
+`colors.toml`, on any system: set `vimma.theme.omarchyPath` in `about:config` to the folder's
+full path (`~` is not expanded). Such a file needs only `accent`, `foreground`, `background`
+and `red`, `yellow`, `green`, `cyan`, `blue` and `magenta` (or `color1` to `color6`); Vimma fills
+in the rest as Omarchy does, and the link hints take its `yellow`. A light theme says so with a
+`light.mode` file beside it, or with a light `background`. It takes effect at once and is checked every 2 seconds.
+On Omarchy it replaces your Omarchy theme; reset the preference to go back. `[theme.colors]`
+keys still apply over it.
 
 #### Text size
 
