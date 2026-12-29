@@ -112,7 +112,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   change, for the transcript's notice when that changes; `asking`: its latest task was sent
  *   with ctrl+Enter, so the header says each step asks (Behaviour 6, 25); `uid`: its file's
  *   name; `stored`: what its file holds (B15);
- *   `taskStart`: where the running task's transcript entries begin; `urls`: the pages its task
+ *   `taskStart`: where the running task begins in the transcript's log; `urls`: the pages its task
  *   was asked about, for the summary's hosts; `record`: the running task's record lines
  *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends; `generation`: how many
  *   tasks it has started; `asked`: each waiting question's id and the generation it was asked in;
@@ -525,7 +525,7 @@ function summarize(c: Conversation, outcome: string, generation: number) {
   const status = c.budget?.status();
   const text = taskSummary({
     outcome,
-    checkpoint: stoppedAtCheckpoint(c.transcript.entries.slice(c.taskStart)),
+    checkpoint: stoppedAtCheckpoint(c.transcript.log.slice(c.taskStart)),
     steps: status?.steps ?? 0,
     tokens: status?.tokens ?? 0,
     estimated: status?.estimated ?? false,
@@ -951,7 +951,7 @@ export const AgentChat = {
     if (!held) c.transcript.user(text);
     c.stored.push({ kind: "user", text });
     c.used = Date.now();
-    c.taskStart = c.transcript.entries.length;
+    c.taskStart = c.transcript.log.length;
     c.urls = [];
     // A stopped task still finishing keeps its lines for its own summary.
     if (c.open.has(c.generation)) c.late.set(c.generation, c.record);

@@ -148,7 +148,8 @@ own configuration allows; Vimma does not confine them, and the window states whi
    tools that act on pages are the agent tools of `vimma-ctl mcp`, and they act as the
    conversation, on its tabs, under its grant (C1, C3). The step lines in the transcript come
    from the gate, in the words of the step's notice, as for any provider (builtin-agent
-   Behaviour 12).
+   Behaviour 12). (Since changed: as for any provider, only a step that asked has a line; the
+   others are counted on the task's live line and listed in `:mcp log`.)
 9. **The CLI's own tool steps are shown and marked.** A step the CLI takes with a tool of its
    own (a shell command, a file read or write, a web fetch) is a transcript line of its own,
    `◆ claude-code ran its own tool: Bash "ls ~/Downloads"`, cut at 200 characters, in the

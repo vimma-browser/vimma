@@ -814,7 +814,7 @@ addTidyTask(async function test_a_write_refused_before_it_is_sent_leaves_no_line
 });
 
 // mcp-consequence K1: under the task's grant a form that sends only the page's own values runs
-// without a question. Its transcript line is the step's, run under the grant, and the task's
+// without a question. It is kept as a step run under the grant, and the task's
 // stored summary says it was done, not that it stopped at a checkpoint (issue #1783): the model
 // of a reopened conversation reads that summary.
 addTidyTask(async function test_a_form_run_under_the_grant_is_a_step_and_the_task_is_done() {
@@ -830,7 +830,7 @@ addTidyTask(async function test_a_form_run_under_the_grant_is_a_step_and_the_tas
   const result = await AgentChat.done(c.id);
   Assert.equal(result.outcome, "done", "the task ran to its reply");
   Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
-  const steps = AgentChat.transcript(c.id).entries.filter(
+  const steps = AgentChat.transcript(c.id).log.filter(
     (e) => e.kind === "step" || e.kind === "checkpoint",
   );
   Assert.deepEqual(

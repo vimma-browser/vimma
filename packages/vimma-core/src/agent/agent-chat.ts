@@ -44,6 +44,8 @@ export type Entry = {
   warn?: boolean;
   id?: string;
   detail?: string;
+  /** A step that ran without a question: kept, but drawn only in the task's live line. */
+  quiet?: boolean;
 };
 /**
  * One of AgentGate's events about this conversation's connection; `allowed`: an API write a
@@ -143,33 +145,71 @@ const toolName = (name: unknown) => {
 };
 
 export class Transcript {
-  declare entries: Entry[];
+  /**
+   * Every entry, the quiet steps included: the end line and the task's summary read the steps
+   * (Behaviour 16; agent-store.ts stoppedAtCheckpoint), the window only `entries`.
+   */
+  declare log: Entry[];
   /** The step running now: the gate's events while it runs are about it. */
   declare step: Entry | null;
   /** Every change raises it, so a window redraws only when it moved. */
   declare version: number;
   /** The line of a wait for the provider, until the turn is answered. */
   declare wait: Entry | null;
+  /**
+   * The running task's live line, `working · 12 steps`, until a reply or the end replaces it
+   * (Behaviour 12, since changed); never kept in `log`.
+   */
+  declare progress: Entry | null;
+  /** The running task's steps so far, for its live line. */
+  declare taskSteps: number;
 
   constructor() {
-    this.entries = [];
+    this.log = [];
     this.step = null;
     this.version = 0;
     this.wait = null;
+    this.progress = null;
+    this.taskSteps = 0;
+  }
+
+  /**
+   * What the window draws: the conversation and its questions, then the live line. A step that
+   * ran without a question has no line, because a line per step buried the replies and the
+   * questions; `:mcp log` lists each one.
+   */
+  get entries(): Entry[] {
+    const shown = this.log.filter((e) => !e.quiet);
+    return this.progress ? [...shown, this.progress] : shown;
   }
 
   /** The wait's line leaves when the turn is answered or the task ends (agent-chat-v2 B10). */
   dropWait() {
     if (!this.wait) return;
-    this.entries.splice(this.entries.indexOf(this.wait), 1);
+    this.log.splice(this.log.indexOf(this.wait), 1);
     this.wait = null;
     this.version++;
   }
 
   push(entry: Entry) {
-    this.entries.push(entry);
+    this.log.push(entry);
     this.version++;
     return entry;
+  }
+
+  /** A step with no line of its own, counted on the task's live line. */
+  quietStep(text: string, outcome: string) {
+    this.taskSteps++;
+    this.progress ??= { kind: "step", text: "" };
+    this.progress.text = `working · ${stepsText({ steps: this.taskSteps, maxSteps: null })}`;
+    return this.push({ kind: "step", text, outcome, quiet: true });
+  }
+
+  /** The live line leaves: a reply or the task's end takes its place. */
+  dropProgress() {
+    if (!this.progress) return;
+    this.progress = null;
+    this.version++;
   }
 
   /**
@@ -217,7 +257,7 @@ export class Transcript {
 
   /** The CLI's own settings refused that step; `allow`: agent-cli.ts's claudeAllowText (#1728). */
   ownToolRefused(id: string, allow: string | null = null) {
-    const entry = [...this.entries].reverse().find((e) => e.kind === "own" && e.id === id);
+    const entry = [...this.log].reverse().find((e) => e.kind === "own" && e.id === id);
     if (!entry) return;
     entry.outcome = `refused by its settings${allow ? `; to allow it, ${chatText(allow)}` : ""}`;
     this.version++;
@@ -227,6 +267,7 @@ export class Transcript {
   rateWait(ms: number) {
     if (!this.step) return;
     this.step.outcome = `waiting ${Math.ceil(ms / 1000)} s (rate limit)`;
+    if (this.progress) this.progress.outcome = this.step.outcome;
     this.version++;
   }
 
@@ -244,21 +285,21 @@ export class Transcript {
     this.dropWait();
     switch (e.type) {
       case "reply":
+        this.dropProgress();
         this.push({ kind: "agent", text: chatText(e.text) });
         return;
       case "call":
-        this.step = this.push({ kind: "step", text: toolName(e.call.name), outcome: "…" });
+        this.step = this.quietStep(toolName(e.call.name), "…");
         return;
       case "refused":
-        this.push({
-          kind: "step",
-          text: toolName(e.call.name),
-          outcome: `refused: ${chatText(e.reason)}`,
-        });
+        // The model's own mistake, told to it; a repeat that ends the task has its end line.
+        this.quietStep(toolName(e.call.name), `refused: ${chatText(e.reason)}`);
         return;
       case "result": {
         const step = this.step;
         this.step = null;
+        // The step's own change below raises the version.
+        if (this.progress) delete this.progress.outcome;
         if (!step) return;
         // The gate's outcome stays; a step it never asked about either ran or was refused by
         // the agent commands (a tab that is not the conversation's, arguments out of range).
@@ -290,6 +331,8 @@ export class Transcript {
     // followed after its payment question, mcp-drive D14) leaves the answered checkpoint's line:
     // it is the one that says what the user allowed.
     if (e.kind === "ran" && step.kind === "checkpoint") return;
+    // A question, and how it was answered, is what the user needs to see of a step.
+    if (e.kind === "asked" || e.kind === "answered" || e.kind === "timeout") delete step.quiet;
     // docs/specs/recorded-apis.md behaviour 24: while M1's question waits, a call Vimma will
     // refuse reads as the call asked for; its reason shows once the user answered.
     const { refused, ...unrefused } = e.what ?? {};
@@ -351,7 +394,7 @@ export class Transcript {
   cliGate(e: ConvGateEvent) {
     // gate() gives the step its outcome, and does nothing without a step.
     if (e.kind === "asked" || e.kind === "ran" || e.kind === "allowed") {
-      this.step = this.push({ kind: "step", text: toolName(e.tool), outcome: "…" });
+      this.step = this.quietStep(toolName(e.tool), "…");
     }
     this.gate(e);
     if (e.kind !== "asked") this.step = null;
@@ -360,6 +403,8 @@ export class Transcript {
   /** The task ended (Behaviour 16, 34). */
   end(result: TaskEnd) {
     this.dropWait();
+    this.dropProgress();
+    this.taskSteps = 0;
     const running = this.step;
     this.step = null;
     // A checkpoint still waiting is withdrawn by the end too (agent-chat-v2 Behaviour 2).
@@ -382,7 +427,7 @@ export class Transcript {
       this.push({ kind: "end", text: `done${cost}` });
     } else if (result.outcome === "stopped") {
       const last = result.after
-        ? [...this.entries].reverse().find((e) => e.kind === "step" || e.kind === "checkpoint")
+        ? [...this.log].reverse().find((e) => e.kind === "step" || e.kind === "checkpoint")
         : null;
       const stopped = result.by === "you" ? "stopped by you" : "stopped";
       this.push({

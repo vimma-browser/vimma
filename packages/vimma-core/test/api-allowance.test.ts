@@ -694,13 +694,13 @@ describe("Vimma's chat (behaviour 42)", () => {
       call: { id: "c2", name: CALL, args: {} },
       result: { id: "c2", name: CALL, isError: false, content: [] },
     });
-    expect(t.entries.map((e) => [e.kind, e.outcome])).toEqual([
+    expect(t.log.map((e) => [e.kind, e.outcome])).toEqual([
       ["checkpoint", "→ you allowed this and 10 more of issues/add-labels"],
       ["step", "github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 1 of 10)"],
     ]);
     // The answer is a yes: the task's summary does not say it stopped at a checkpoint.
-    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
-    expect(t.entries[1]?.text).toBe("called the github API at api.github.com");
+    expect(stoppedAtCheckpoint(t.log)).toBe(false);
+    expect(t.log[1]?.text).toBe("called the github API at api.github.com");
     // The stored record: `m` is a yes, whose line comes with the write's status.
     expect(recordLine({ kind: "answered", tool: CALL, what, answer: "more" })).toBeNull();
   });
