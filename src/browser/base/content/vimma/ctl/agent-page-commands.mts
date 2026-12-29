@@ -743,7 +743,7 @@ async function resolveMatches(
       ambiguous: { count: number; complete?: false; elements?: string; field?: number };
     }
 > {
-  // Decision 19, M129: a connection without a grant is asked, in the match's words, before the
+  // Decision 25, M129: a connection without a grant is asked, in the match's words, before the
   // page is searched, so that one the user has not allowed learns nothing of the page, not even
   // a count. A no throws the denial here; a grant leaves the step's own questions as they were.
   if (!granted(conn)) await allow();

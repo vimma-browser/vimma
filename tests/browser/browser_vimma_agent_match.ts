@@ -183,7 +183,7 @@ addTidyTask(async function an_ambiguous_match_acts_on_nothing_and_gives_the_cand
   Assert.deepEqual(await clicked(tab), ["add2"], "the second one");
 });
 
-// M129, decision 19: a connection the user has not allowed is asked before the page is searched,
+// M129, decision 25: a connection the user has not allowed is asked before the page is searched,
 // in the match's own words, and a no tells it nothing of the page: no count, no candidates.
 addTidyTask(async function an_unallowed_match_is_asked_before_the_search() {
   const tab = await setUp();

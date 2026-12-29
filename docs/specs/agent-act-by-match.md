@@ -324,16 +324,6 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
     after loading is still met with `vimma_wait`. A page that changes its address, or a tab that
     closes or leaves the agent workspace, during the wait is refused, because the step's
     question names the page the call was made on.
-19. **Asked before the search without a grant.** A connection without a grant is asked, in the
-    match's words, before the page is searched, because a search run first would tell a
-    connection the user has not allowed, or has just refused, whether the page holds no
-    element, one or several with those words. Under a grant nothing changes: the grant is the
-    user's yes to reading the page. Allowed one call at a time, the step then asks again for the
-    element found, so that the user decides on the element and not only on the words. Rejected:
-    searching first and answering a refusal without its count to a connection that may not list
-    the page, because the step's own refusals before its question (a payment, a hidden element)
-    would still tell one match from none.
-
 19. **Values in a template, not a loop or a script.** `each` repeats steps the model wrote,
     with text the model chose, because the batch then stays a list of typed calls that are all
     checked before the first runs (M102, decision 1). Rejected: a step that takes a value from an
@@ -368,6 +358,15 @@ batch`) does each list with one `vimma_batch` a product, `return: "last"`, that 
 24. **The compact tool set does not list `each`.** Its `vimma_batch` keeps its short schema and
     accepts `each`, as it accepts `return` (decision 17), because the profile is cut for
     definitions read on every request.
+25. **Asked before the search without a grant.** A connection without a grant is asked, in the
+    match's words, before the page is searched, because a search run first would tell a
+    connection the user has not allowed, or has just refused, whether the page holds no
+    element, one or several with those words. Under a grant nothing changes: the grant is the
+    user's yes to reading the page. Allowed one call at a time, the step then asks again for the
+    element found, so that the user decides on the element and not only on the words. Rejected:
+    searching first and answering a refusal without its count to a connection that may not list
+    the page, because the step's own refusals before its question (a payment, a hidden element)
+    would still tell one match from none.
 
 ## Security and privacy
 
