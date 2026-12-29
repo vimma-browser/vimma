@@ -343,15 +343,27 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(mozconfig).not.toMatch(/^ac_add_options --enable-debug-symbols/m);
   });
 
+  /**
+   * A job's timeouts: one number, or, for release.yml's build (spec release-pgo-lto), the
+   * optimised build's and the plain build's, chosen by RELEASE_PGO_ENABLED.
+   */
+  const limits = (block: string) => {
+    const value = /^ {4}timeout-minutes: (.*)$/m.exec(block)?.[1] ?? "";
+    const pgo = /^\$\{\{ vars\.RELEASE_PGO_ENABLED == 'true' && (\d+) \|\| (\d+) \}\}$/.exec(value);
+    return pgo ? { off: Number(pgo[2]), use: Number(pgo[1]) } : { off: Number(value) };
+  };
+
   it("the Linux builds' timeouts leave room for a 3-job build", () => {
-    const minutes = (block: string) => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(block)?.[1]);
-    expect(minutes(BUILDS[0]?.block ?? "")).toBe(240);
-    expect(minutes(BUILDS[1]?.block ?? "")).toBe(230);
+    expect(limits(BUILDS[0]?.block ?? "")).toEqual({ off: 240 });
+    // The optimised release build compiled for 140 minutes where the plain one took 76 (trial
+    // runs 52561391690 and 52561396731).
+    expect(limits(BUILDS[1]?.block ?? "")).toEqual({ off: 230, use: 300 });
   });
 
   it.each(BUILDS)("$name stops itself before GitHub's 6-hour job limit", ({ block }) => {
-    const minutes = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(block)?.[1]);
-    expect(minutes).toBeGreaterThan(0);
-    expect(minutes).toBeLessThanOrEqual(345);
+    for (const minutes of Object.values(limits(block))) {
+      expect(minutes).toBeGreaterThan(0);
+      expect(minutes).toBeLessThanOrEqual(345);
+    }
   });
 });
