@@ -143,6 +143,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [upstream-bump-automation](specs/upstream-bump-automation.md),
   [upstream-beta-canary](specs/upstream-beta-canary.md).
 - **Build, CI and tests:** [m0-build-strategy](specs/m0-build-strategy.md),
+  [startup-benchmark](specs/startup-benchmark.md),
   [m0-pipeline](specs/m0-pipeline.md), [m0-e2e-harness](specs/m0-e2e-harness.md),
   [ci-quality-gates](specs/ci-quality-gates.md), [m7-fuzzing](specs/m7-fuzzing.md),
   [site-compat](specs/site-compat.md), [build-supply-chain](specs/build-supply-chain.md),
