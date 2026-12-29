@@ -284,3 +284,53 @@ add_task(async function other_pages_keep_the_address_bar_as_it_was() {
   Assert.ok(true, "away from the start page a `:` line is a search, as in Firefox");
   closeOtherTabs();
 });
+
+// The `:` provider is registered at the first use of an address bar, not at a window's start,
+// where importing the address bar's provider manager cost about 13 ms before the first paint.
+// The first `:` line still never reaches the engine.
+add_task(async function the_provider_comes_with_the_first_use_of_the_address_bar() {
+  const { ProvidersManager } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs",
+  );
+  const manager = ProvidersManager.getInstanceForSap("urlbar");
+  const provider = () => manager.getProvider("VimmaColonLine");
+  Assert.ok(provider(), "the first window's address bar was used: the provider is there");
+  manager.unregisterProvider(provider() as object);
+
+  // On a page, which takes the focus: a blank page or the start page focuses the address bar.
+  const page = Cc["@mozilla.org/supports-string;1"].createInstance(Ci.nsISupportsString);
+  page.data = "https://example.org/";
+  const win = await BrowserTestUtils.openNewBrowserWindow({
+    args: page,
+    waitForTabURL: page.data,
+  });
+  try {
+    Assert.ok(!win.gURLBar.focused, "the new window's address bar is not focused");
+    Assert.ok(!provider(), "a new window registers no provider before its address bar is used");
+    requested.length = 0;
+    const loaded = BrowserTestUtils.waitForNewTab(win.gBrowser, START, true);
+    win.BrowserCommands.openTab();
+    const tab = await loaded;
+    await TestUtils.waitForCondition(() => win.gURLBar.focused, "the address bar is focused");
+    Assert.ok(provider(), "focusing the address bar registered the provider");
+    const tabs = win.gBrowser.tabs.length;
+    EventUtils.sendString(":tabnew", win);
+    await win.gURLBar.lastQueryContextPromise;
+    Assert.equal(win.gURLBar.value, ":tabnew", "the line is in the address bar");
+    Assert.deepEqual(engineRequests(), [], "the engine was not asked for suggestions");
+    Assert.equal(
+      win.gURLBar.view.isOpen ? UrlbarTestUtils.getResultCount(win) : 0,
+      0,
+      "the drop-down offers no search for the line",
+    );
+    EventUtils.synthesizeKey("KEY_Enter", {}, win);
+    await TestUtils.waitForCondition(
+      () => win.gBrowser.tabs.length === tabs + 1,
+      "Enter ran :tabnew: a new tab opened",
+    );
+    Assert.equal(tab.linkedBrowser.currentURI.spec, START, "the start page did not navigate");
+    Assert.deepEqual(engineRequests(), [], "nothing was sent to the search engine");
+  } finally {
+    await BrowserTestUtils.closeWindow(win);
+  }
+});
