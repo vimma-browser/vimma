@@ -357,8 +357,7 @@
                   "tab",
                   "menuitem",
                   "slider",
-                  "widget",
-                  "region"
+                  "widget"
                 ],
                 "type": "string"
               },
@@ -427,8 +426,7 @@
                         "tab",
                         "menuitem",
                         "slider",
-                        "widget",
-                        "region"
+                        "widget"
                       ],
                       "type": "string"
                     },
@@ -662,8 +660,7 @@
                   "tab",
                   "menuitem",
                   "slider",
-                  "widget",
-                  "region"
+                  "widget"
                 ],
                 "type": "string"
               },
@@ -848,8 +845,7 @@
                   "tab",
                   "menuitem",
                   "slider",
-                  "widget",
-                  "region"
+                  "widget"
                 ],
                 "type": "string"
               },

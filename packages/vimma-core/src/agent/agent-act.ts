@@ -271,6 +271,23 @@ export function filterAgentElements<
  */
 export const AGENT_MATCH = Object.freeze({ query: 200, candidates: 10 });
 
+/**
+ * The kinds a match may name (behaviour 2, decision 26): every element kind but `region`, since
+ * a region is listed for its image and nothing acts on one (agent-browser-parity-2 behaviour 14),
+ * so a match of that kind could never act.
+ */
+export const MATCH_KINDS: readonly string[] = Object.freeze(
+  ELEMENT_KINDS.filter((k) => k !== "region"),
+);
+
+/**
+ * The refusal of a match of kind `region` (decision 26), in the one refusal form: why, then the
+ * kinds to give instead.
+ */
+export const MATCH_REGION =
+  "match kind region names a figure, a table or an image, which nothing acts on: give a kind " +
+  `of what can be acted on, one of ${MATCH_KINDS.join(", ")}`;
+
 /** An element named by words and a kind, in place of a label (behaviour 2). */
 export type AgentMatch = Readonly<{ query: string; kind: string }>;
 

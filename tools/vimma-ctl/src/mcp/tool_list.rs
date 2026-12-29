@@ -5,8 +5,8 @@
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
 use super::args::{
-    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_LIST_QUERY,
-    MAX_PLAN_SITES, MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
+    CONSOLE_LEVELS, ELEMENT_KINDS, MATCH_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT,
+    MAX_LIST_QUERY, MAX_PLAN_SITES, MAX_PLAN_TASK, MAX_SINCE, MAX_WAIT_S, PRESS_KEYS, exact_f64,
 };
 use super::batch::{BATCH_TOOLS, limits_text};
 use super::{MAX_BATCH_STEPS, MAX_EACH_NAMES, MAX_EACH_VALUES, MAX_URL, object, text};
@@ -554,7 +554,7 @@ fn match_property(described: bool) -> Value {
                         ("type", text("string")),
                         (
                             "enum",
-                            Value::Array(ELEMENT_KINDS.iter().map(|k| text(k)).collect()),
+                            Value::Array(MATCH_KINDS.iter().map(|k| text(k)).collect()),
                         ),
                     ]),
                 ),
