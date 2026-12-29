@@ -22,6 +22,9 @@ use, mode 0600, and lists it as a finished download: the conversation export
 (`agent/AgentExport.sys.mts`) and `:api export` (`host/api-ops.mts`) call it.
 `end-process.mts` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
+`StartupSnapshot.sys.mts` copies the list of loaded modules at the first window's first paint
+for the startup test (`tests/browser/browser_vimma_startup_modules.ts`); `vimma.js` loads it only
+when `browser.startup.record` is true, which that test's manifest sets.
 
 **Entry points:** each module's `init()`, called once by `vimma.js`; the app launcher first,
 before anything starts Firefox's shell service. `Passwords.configure()`, called by
