@@ -21,8 +21,8 @@ refused and its tab left for the user. Tell the user the items and the total, or
 to send. To search a site, open its search results address with elements: true, such as \
 https://shop.example/search?q=oat+drink; send every other form through vimma_activate. To \
 click or type, list the page with vimma_elements, then call vimma_activate or vimma_fill with \
-the labels, or name a control you know (a search box) by match. Work in one tab: pass its id as tab to vimma_open for each next page. Close the \
-tabs you opened when done, except one you leave for the user, and say which. A refusal says \
+the labels, or name a control you know (a search box) by match. Work in one tab: vimma_open \
+without tab loads into your main tab. Close the tabs you opened when done, except one you leave for the user, and say which. A refusal says \
 why and what to do next: do that. Never ask the user to turn on full control (:control on) or \
 to run vimma-ctl send-keys: they reach every workspace and tab.";
 
@@ -110,7 +110,7 @@ mod tests {
     fn core_says_to_work_in_one_tab() {
         assert!(
             CORE_INSTRUCTIONS
-                .contains("Work in one tab: pass its id as tab to vimma_open for each next page.")
+                .contains("Work in one tab: vimma_open without tab loads into your main tab.")
         );
         assert!(CORE_INSTRUCTIONS.contains("Close the tabs you opened when done"));
     }

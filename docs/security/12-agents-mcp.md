@@ -605,9 +605,20 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   browser yet or was not restored yet, reopens it as a new tab of the conversation's (or the
   workspace's) container in its place, selected when it was, and closes it. No page of the
   user's, no history entry and no cookie reaches an agent through it, since only a tab that
-  showed nothing but blank and start pages counts. Not covered: a page loaded into an idle tab a
+  showed nothing but blank and start pages counts. Not covered: a page loaded into an idle tab or a main tab a
   window shows is in front, so its tab-modal prompts (an alert, a login) and an autofocused field
-  show to the user as the page loads, as a page of a `vimma_show` does. From an agent's request naming an agent
+  show to the user as the page loads, as a page of a `vimma_show` does. An open with no `tab` and
+  no `new_tab` **must** load into the session's main tab when it has one
+  ([agent-main-tab](../specs/agent-main-tab.md) behaviours 1 to 4): exactly as an open naming
+  that tab, through the same tab lookup, hand-off refusal (M112), question and load rate, and
+  counted as no new tab (M114). The main tab **must** be a tab of the agent workspace that the
+  session opened or started in, or that the conversation owns, and **must not** be one handed to
+  the user, a tab another open of the session is loading into at that moment, a tab the user
+  opened there, or any tab outside the agent workspace; with none, the open takes the idle tab or
+  opens a new tab, which becomes the main tab. A task of the built-in agent takes as its main
+  tab the conversation's own tab selected where the user started it, else the tab it used last.
+  `new_tab: true` opens a new tab as an open with no `tab` did before, and never comes with
+  `tab`. From an agent's request naming an agent
   tab until its reply, including while Vimma waits for your answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
   This schedules the whole process, which holds only tabs of the agent container, and neither
   shows nor renders anything.
@@ -617,6 +628,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_a_new_tab_the_user_is_typing_in_is_not_idle`](../../tests/browser/browser_vimma_mcp_tabs.ts),
   [`test_a_tab_a_page_opened_is_not_idle`](../../tests/browser/browser_vimma_mcp_tabs.ts),
   [`test_a_conversation_gets_the_idle_tab_in_its_own_container`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_an_mcp_agent_loads_every_page_into_its_main_tab`](../../tests/browser/browser_vimma_agent_main_tab.ts),
+  [`test_a_closed_or_handed_main_tab_is_replaced_by_a_new_one`](../../tests/browser/browser_vimma_agent_main_tab.ts),
+  [`test_two_opens_at_once_are_two_tabs`](../../tests/browser/browser_vimma_agent_main_tab.ts),
+  [`test_a_task_started_from_the_users_own_tab_never_uses_it`](../../tests/browser/browser_vimma_agent_main_tab.ts),
+  [`new_tab is a boolean, and never comes with tab`](../../packages/vimma-core/test/agent-main-tab.test.ts),
   [`a tab that has shown only a blank or start page is idle`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`of several idle tabs, the selected one, else the one selected last`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`test_a_command_runs_its_tab_at_foreground_priority`](../../tests/browser/browser_vimma_mcp_agent.ts),
@@ -4931,8 +4947,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`tabs_say_whose_and_opens_say_the_open_tab_or_the_count`](../../tools/vimma-ctl/src/mcp/render.rs)
 - M114. A session **must not** hold more than `[mcp] max_tabs` tabs it opened (M113: those
   opened from them count; 6 by default, 1 to 30, read from `config.toml` only)
-  ([agent-one-question](../specs/agent-one-question.md) behaviour 16, decision 16): an open with
-  no `tab` that would pass it, a load into the idle tab included, **must** be refused before
+  ([agent-one-question](../specs/agent-one-question.md) behaviour 16, decision 16): an open of
+  a new tab (no `tab`, and no main tab to load into or `new_tab: true`; agent-main-tab) that
+  would pass it, a load into the idle tab included, **must** be refused before
   anything is asked, and checked again after the question, with
   `you have 6 tabs open (1, 4, 7, 9, 12, 15): close one with vimma_close_tab, or load the address into one of them with tab`
   and a `:mcp log` row `refused (too many tabs open)`, so that an agent that loops or ignores

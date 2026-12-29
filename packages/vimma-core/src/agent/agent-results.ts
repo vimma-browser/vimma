@@ -29,7 +29,7 @@ import {
 import { REDACTED } from "./agent-redact.ts";
 import { siteNotesText } from "./agent-site-notes.ts";
 import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
-import { IDLE_TAB_LOADED, tabsOpenNote } from "./agent-owners.ts";
+import { IDLE_TAB_LOADED, MAIN_TAB_LOADED, tabsOpenNote } from "./agent-owners.ts";
 import { SHOWN } from "./agent-handoff.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
 import { NAMELESS_RUN_MAX } from "./agent-runs.ts";
@@ -82,7 +82,7 @@ export const TOOL_COMMANDS = Object.freeze({
 });
 
 /** Flags left out of the command when false, as mcp/command.rs's `flag_into` does. */
-const FLAGS = new Set(["elements", "labels", "full", "release", "read"]);
+const FLAGS = new Set(["elements", "labels", "full", "release", "read", "new_tab"]);
 
 /**
  * The agent command for a tool call, or null for a tool that is not an agent tool. The
@@ -1453,12 +1453,15 @@ function openItems(
   result: AgentResult,
 ) {
   // agent-one-question behaviours 15 and 16: the idle tab it used, or the session's tab count.
+  // agent-main-tab behaviour 5: or the session's main tab.
   const where =
-    result.idle === true
-      ? IDLE_TAB_LOADED
-      : typeof result.count === "number"
-        ? `in the background; ${tabsOpenNote(result.count)}`
-        : "in the background";
+    result.main === true
+      ? MAIN_TAB_LOADED
+      : result.idle === true
+        ? IDLE_TAB_LOADED
+        : typeof result.count === "number"
+          ? `in the background; ${tabsOpenNote(result.count)}`
+          : "in the background";
   const opened = `Opened ${url} in tab ${tab} of Vimma's agent workspace, ${where}.`;
   const { reading, unread } = stepRead(read, result);
   if (!elements) {

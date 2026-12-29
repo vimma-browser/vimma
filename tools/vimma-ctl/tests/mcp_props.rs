@@ -199,6 +199,7 @@ fn tool() -> impl Strategy<Value = ToolCall> {
         any::<String>().prop_map(|url| ToolCall::Open {
             url,
             tab: None,
+            new_tab: false,
             elements: false,
             filters: ListFilters::default(),
             read: false,

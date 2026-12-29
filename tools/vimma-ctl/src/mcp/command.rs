@@ -362,6 +362,7 @@ impl ToolCall {
             ToolCall::Open {
                 url,
                 tab,
+                new_tab,
                 elements,
                 filters,
                 read,
@@ -370,6 +371,7 @@ impl ToolCall {
                 if let Some(tab) = tab {
                     args.insert("tab".into(), text(tab));
                 }
+                flag_into(&mut args, "new_tab", *new_tab);
                 list_into(&mut args, *elements, filters);
                 flag_into(&mut args, "read", *read);
                 ("agent-open", Value::Object(args))
@@ -625,6 +627,7 @@ mod tests {
                 ToolCall::Open {
                     url: "https://a.example/".into(),
                     tab: None,
+                    new_tab: false,
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
@@ -706,6 +709,7 @@ mod tests {
             ToolCall::Open {
                 url: "https://a.example/".into(),
                 tab: Some(tab()),
+                new_tab: false,
                 elements: false,
                 filters: ListFilters::default(),
                 read: false,
@@ -816,6 +820,7 @@ mod tests {
                 ToolCall::Open {
                     url: "HTTPS://docs.rs/serde".into(),
                     tab: None,
+                    new_tab: false,
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,

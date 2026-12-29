@@ -213,7 +213,9 @@ download and save files without asking`, since a download after the agent's step
     gives its id as for a new tab and says `loaded into the agent workspace's open tab`. The
     load takes no focus and switches no workspace. A conversation of Vimma's own agent, whose
     tabs have a container of their own, gets the idle tab reopened in that container, as a tab
-    given to it is.
+    given to it is. (Since changed by [agent-main-tab](agent-main-tab.md) behaviours 1 to 4: the
+    tab the first open takes is the session's main tab, and every later open without `tab` loads
+    into it; a second tab needs `new_tab: true`.)
 
 16. **An agent holds few tabs.** With no idle tab, `vimma_open` with no `tab` opens a new tab in
     the background, as today, and its result says how many tabs the session then has open
@@ -221,7 +223,10 @@ download and save files without asking`, since a download after the agent's step
     than `[mcp] max_tabs` tabs open that it opened (6 by default, 1 to 30): the open that would
     pass it is refused before anything is asked, with
     `you have 6 tabs open (1, 4, 7, 9, 12, 15): close one with vimma_close_tab, or load the address into one of them with tab`.
-    A tab a page opened from one of the session's tabs counts as the session's.
+    A tab a page opened from one of the session's tabs counts as the session's. (Since changed
+    by [agent-main-tab](agent-main-tab.md) behaviour 2: with a main tab, an open without `tab`
+    loads into it, so a new tab opens only with `new_tab: true` or when the session has no main
+    tab.)
 
 17. **Vimma closes an agent's tabs when it ends.** When an MCP agent's session ends (its
     connection closed and no reconnect claimed its grant within the two minutes of M5), and when
@@ -238,6 +243,8 @@ download and save files without asking`, since a download after the agent's step
 
     A notice says what happened: `closed 3 tabs of claude-code · kept 1 it left for you`. Ending
     a grant (`ctrl+b shift+a`, `:mcp revoke`) closes nothing, because the session may ask again.
+    (Since changed by [agent-main-tab](agent-main-tab.md) behaviour 4: the next task's first
+    open loads into the kept tab, its main tab, instead of opening a new one beside it.)
 
 18. **An agent never closes a tab of the user's.** `vimma_close_tab` closes only a tab the
     calling session opened, the idle tab it started in, or a tab a page opened from one of
@@ -582,7 +589,10 @@ user's own action, not an agent's.
     foreground" becomes "never takes focus and never switches the workspace", since the idle
     tab may be the selected one of a window that shows the agent workspace. Rejected: reusing
     any tab the agent used before in an earlier session, because its page may be one the user
-    kept open to read.
+    kept open to read. (Since changed by [agent-main-tab](agent-main-tab.md) decisions 1 to 3:
+    every open without `tab` loads into the session's main tab, which is the idle tab when the
+    first open took it, because a model that leaves `tab` out otherwise adds a tab for each page.
+    A tab the user opened still never becomes one.)
 
 16. **Tabs are counted per session, and the count is capped.** Vimma records which tabs each
     MCP session opened, with core's `TabOwners` that Vimma's own agent already uses, and
@@ -609,7 +619,9 @@ user's own action, not an agent's.
     because a long conversation would otherwise pile tabs up to the cap, and the last page is the
     one a follow-up task most often needs. Rejected: closing nothing until the conversation is
     deleted, as before, because the tabs of finished tasks are the unnecessary tabs this section
-    removes.
+    removes. (Since changed by [agent-main-tab](agent-main-tab.md) decision 7: the kept tab is
+    the next task's main tab, so its first open loads there, unless the user starts the task from
+    another tab of the conversation or the idle tab.)
 
 18. **Only a session's own tabs are closed, by the agent or by Vimma.** `vimma_close_tab` and
     the close at a session's end act on the tabs that session opened and on no other, because

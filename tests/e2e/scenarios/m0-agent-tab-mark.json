@@ -108,7 +108,8 @@
         "params": {
           "name": "vimma_open",
           "arguments": {
-            "url": "fixture:long.html"
+            "url": "fixture:long.html",
+            "new_tab": true
           }
         },
         "as": "open2"

@@ -98,11 +98,14 @@ import {
   agentTabs,
   agentUri,
   agentWorkspace,
+  claimMainTab,
   describeTab,
   findAgentTab,
   idleTab,
   isAgentTab,
   isOwnTab,
+  loadingInto,
+  mainTabOf,
   normalWindows,
   opened as openedTab,
   ownTabs,
@@ -370,7 +373,7 @@ async function noteOpen(
 }
 
 /** What an open without a tab adds to its result (agent-one-question behaviours 15, 16). */
-type OpenExtra = { idle?: true; count?: number };
+type OpenExtra = { idle?: true; count?: number; main?: true };
 
 /**
  * An open of a new tab past `[mcp] max_tabs` (docs/specs/agent-one-question.md behaviour 16,
@@ -1076,6 +1079,299 @@ async function loadedPage(win: Win, tab: Tab, url: string, userContextId: number
   return wg;
 }
 
+/**
+ * `agent-open` (agent-main-tab behaviours 1 to 3): into the tab named, else into `main`, the
+ * session's main tab, else into the idle tab or a new one.
+ */
+async function openStep(
+  conn: ConnId,
+  state: AgentConn,
+  { url, tab: id, elements = false, query, kinds, hrefs, read = false }: AgentArgs["agent-open"],
+  rid: number | undefined,
+  main: Tab | null,
+) {
+  // The call's end for a read after the step (lean-page-reading Design 13).
+  const readBy = Date.now() + STEP_READ_MS;
+  let agent = agentWorkspace(conn);
+  const uri = agentUri(url);
+  const mainId = main ? tabId(main) : undefined;
+  const into =
+    id !== undefined
+      ? findAgentTab(agent, id, conn)
+      : mainId
+        ? findAgentTab(agent, mainId, conn)
+        : null;
+  const current = into ? describeTab(into.tab) : null;
+  // The tab's own URL is `current`; `url` is what it would load.
+  const what = {
+    url: uri.spec,
+    host: uri.host,
+    ...(current ? { tab: current.tab, title: current.title, current: current.url } : {}),
+    ...(elements ? { elements: true } : {}),
+  };
+  // Checked before the question too, as clicks and fills are: without a grant every open
+  // asks, and an open over the rate must not be asked. Only the take after it counts. A load
+  // into a tab adds none, so it has the load rate (decision 46).
+  const [rate, calls] = into ? [loads, "loads"] : [opens, "new tabs"];
+  if (!rate.can(conn, Date.now())) {
+    throw rateDenied(rate, conn, calls);
+  }
+  if (elements) takeListSlot(conn, "vimma_open", what);
+  // agent-one-question behaviour 7: a load would take the page from under the user.
+  if (into) refuseHanded(conn, "vimma_open", what, into.tab);
+  else refuseTabCap(conn, agent, what);
+  const site = siteOfUrl(uri.spec);
+  await askAddress(conn, "agent-open", what, state, rid, site);
+  if (!rate.take(conn, Date.now())) {
+    throw rateDenied(rate, conn, calls);
+  }
+  /**
+   * The open's result, once the tab shows the page it loaded (or the load ended with none, as
+   * a download does): with `elements`, once that page is ready, its list too; with `read`,
+   * then its overview (lean-page-reading Design 13).
+   * @param watch  the window's loads, watched from before this one started
+   * @param before  the top document it replaces
+   */
+  /** The tab's last list before this open, its search forms a witness (site notes, behaviour 4). */
+  let came: ReturnType<typeof AgentSiteNotes.before> = null;
+  const openedIn = async (
+    watch: ReturnType<typeof watchLoads>,
+    win: Win,
+    tab: Tab,
+    before: number,
+    from = "",
+    extra: OpenExtra = {},
+  ) => {
+    const browser = tab.linkedBrowser;
+    // agent-task-sites T6: under a grant, a redirect of this load to a site outside the task's
+    // is stopped before it is sent; the agent may open that address, which asks.
+    if (granted(conn)) {
+      RedirectGuard.watch(browser, site, {
+        taskSite: (s) => isTaskSite(conn, s),
+        onStop: (host) =>
+          AgentGate.note(
+            conn,
+            "vimma_open",
+            {
+              ...what,
+              detail: RedirectGuard.stoppedAtHome(browser)
+                ? `${uri.spec} · stopped: ${host} answered from the user's own network`
+                : `${uri.spec} · stopped a redirect to ${host}`,
+            },
+            "stopped",
+            "redirect",
+          ),
+      });
+    }
+    /** The host of a redirect the guard stopped, which ends the wait. */
+    let stopped = "";
+    const guard = RedirectGuard.stopped(browser).then((host) => {
+      stopped = host;
+      // A watch that ended without a stop leaves the wait to the load.
+      return host ? false : new Promise(() => {});
+    });
+    const until = Date.now() + LOAD_TIMEOUT_MS;
+    // A URL that differs from the page's only by its fragment stays in the same document.
+    const unhashed = (u: string) => u.replace(/#.*$/s, "");
+    const sameDocument = uri.spec.includes("#") && unhashed(uri.spec) === unhashed(from);
+    // A tab closed during the wait ends it at once: stepList then refuses it.
+    let unlisten: () => void = () => {};
+    const closed = new Promise((resolve) => {
+      const onClose = () => resolve(false);
+      tab.addEventListener("TabClose", onClose, { once: true });
+      unlisten = () => tab.removeEventListener("TabClose", onClose);
+    });
+    // The page this open loaded, once the tab's address has changed to it: a document current
+    // before its location change still has the old address (issue #2593).
+    const landed = (wg: WindowGlobalParent) =>
+      !wg.isInitialDocument &&
+      (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)) &&
+      watch.located(browser, wg);
+    const ready = () =>
+      Promise.race([
+        AgentAct.ready(browser, landed, until),
+        closed as Promise<boolean>,
+        guard as Promise<boolean>,
+      ]);
+    try {
+      if (!elements && !read) {
+        await Promise.race([watch.shown(browser, landed, until), closed, guard]);
+      }
+      const list = elements
+        ? await stepList(
+            conn,
+            "vimma_open",
+            what,
+            agent,
+            win,
+            tab,
+            ready,
+            {
+              query,
+              kinds,
+              hrefs,
+            },
+            true,
+          )
+        : null;
+      const page =
+        read && !stopped
+          ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
+          : null;
+      if (stopped && RedirectGuard.stoppedAtHome(browser)) {
+        // M117: its name has a public suffix, its address is the user's own.
+        throw new AgentError(
+          "failed",
+          `Vimma stopped ${wf(stopped)}: it answered from an address of the user's own ` +
+            "machine or network: open that address with vimma_open again to ask the user",
+        );
+      }
+      if (stopped) {
+        // agent-one-question behaviour 12: in the mode `start` only the user's own hosts are
+        // guarded.
+        const which =
+          McpHost.askMode === "start"
+            ? "one of the user's own hosts (a local address)"
+            : "a site this task has not used";
+        throw new AgentError(
+          "failed",
+          `Vimma stopped a redirect to ${wf(stopped)}, ${which}: ` +
+            "open that address with vimma_open to ask the user",
+        );
+      }
+      await noteOpen(browser, uri.spec, came);
+      return { tab: tabId(tab), ...list, ...page, ...extra };
+    } finally {
+      unlisten();
+    }
+  };
+  /** The open as a step in its tab (security.md M120), set as its load starts. */
+  let step: object | null = null;
+  /** openedIn, and the load watch ended however it ends. */
+  const opened = async (
+    watch: ReturnType<typeof watchLoads>,
+    win: Win,
+    tab: Tab,
+    before: number,
+    from = "",
+    extra: OpenExtra = {},
+  ) => {
+    try {
+      return await openedIn(watch, win, tab, before, from, extra);
+    } finally {
+      watch.end();
+      AgentDownloads.stepDone(tab.linkedBrowser, step);
+    }
+  };
+  if (current) {
+    const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
+    // Again after the question: a hand-off may have come meanwhile (M112).
+    refuseHanded(conn, "vimma_open", what, tab);
+    const before = docOf(tab.linkedBrowser);
+    came = AgentSiteNotes.before(tab.linkedBrowser);
+    // A download of this load is this connection's (decision 31): its grant covers it.
+    AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+    step = AgentDownloads.stepped(tab.linkedBrowser, conn);
+    const watch = watchLoads(win, uri);
+    try {
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
+    } catch (e) {
+      watch.end();
+      throw e;
+    }
+    return opened(watch, win, tab, before, current.url, mainId ? { main: true } : {});
+  }
+  if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
+  // A conversation deleted while the open was asked gets no tab, and no container made for it.
+  if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
+  // Again after the question: another open of the session may have come meanwhile.
+  refuseTabCap(conn, agent, what);
+  // agent-one-question behaviour 15: the tab already open in the agent workspace, chosen now,
+  // after the question, and the session's at once, so that two opens never share it.
+  const idle = idleTab();
+  if (idle && !isBuiltinConn(conn) && idle.tab.linkedPanel && !idle.tab.hasAttribute("pending")) {
+    const { win, tab } = idle;
+    openedTab(tab, conn);
+    claimMainTab(tab, conn, agentWorkspace(conn), (t) => AgentHandoff.locked(t));
+    AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
+    const before = docOf(tab.linkedBrowser);
+    AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+    step = AgentDownloads.stepped(tab.linkedBrowser, conn);
+    const watch = watchLoads(win, uri);
+    let release: () => void;
+    try {
+      // In place: no focus taken and no workspace switched (M6), whether or not it is shown.
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
+      release = raisePriority(tab.linkedBrowser);
+    } catch (e) {
+      watch.end();
+      throw e;
+    }
+    return loadingInto(
+      tab,
+      opened(watch, win, tab, before, tabUrl(tab), { idle: true }).finally(release),
+    );
+  }
+  // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
+  agent = agentWorkspace(conn, { create: true });
+  const principal = agentPrincipal(agent.userContextId);
+  // The most recently focused normal window, in the background (decision 10): the agent's
+  // container explicitly, so no routing rule moves it, and no workspace switch. An idle tab a
+  // conversation, or a tab not loaded yet, cannot load in place is reopened as the new tab, in
+  // its window and place (behaviour 15).
+  const win =
+    idle?.win ??
+    lazy.BrowserWindowTracker.getTopWindow({ private: false, allowPopups: false }) ??
+    normalWindows()[0];
+  const ww = win && WindowWorkspaces.get(win);
+  if (!win || !ww?.model)
+    throw new AgentError(
+      "failed",
+      "there is no normal browser window to open in: ask the user to open a Vimma window, " +
+        "then try again",
+    );
+  const watch = watchLoads(win, uri);
+  let tab: Tab;
+  let release: () => void;
+  try {
+    tab = ww.quietly(() =>
+      win.gBrowser.addTab(uri.spec, {
+        triggeringPrincipal: principal,
+        userContextId: agent.userContextId,
+        inBackground: true,
+        skipAnimation: true,
+        ...(idle ? { tabIndex: idle.tab.index + 1 } : {}),
+      }),
+    );
+    openedTab(tab, conn);
+    if (isBuiltinConn(conn)) {
+      AgentTabOwners.give(tab, conn);
+      usedTab(tab, conn);
+    }
+    // agent-main-tab behaviour 1: the session's first tab is its main tab.
+    claimMainTab(tab, conn, agentWorkspace(conn), (t) => AgentHandoff.locked(t));
+    if (idle) {
+      // The idle tab's place, and its selection when the user sees it, as a given tab's is.
+      if (idle.tab.selected) win.gBrowser.selectedTab = tab;
+      win.gBrowser.removeTab(idle.tab, { animate: false, skipPermitUnload: true });
+    }
+    // agent-browser-parity behaviour 13: the call acts in the tab it opened.
+    AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
+    AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+    step = AgentDownloads.stepped(tab.linkedBrowser, conn);
+    // The page it waits for loads at foreground priority, as on a tab the command names.
+    release = raisePriority(tab.linkedBrowser);
+  } catch (e) {
+    watch.end();
+    throw e;
+  }
+  // agent-one-question behaviour 16: how many tabs the session holds now.
+  const extra: OpenExtra = idle
+    ? { idle: true }
+    : { count: Math.max(1, ownTabs(agentWorkspace(conn), conn).length) };
+  return loadingInto(tab, opened(watch, win, tab, 0, "", extra).finally(release));
+}
+
 const COMMANDS = {
   async "agent-tabs"(
     conn: ConnId,
@@ -1251,277 +1547,19 @@ const COMMANDS = {
   async "agent-open"(
     conn: ConnId,
     state: AgentConn,
-    { url, tab: id, elements = false, query, kinds, hrefs, read = false }: AgentArgs["agent-open"],
+    args: AgentArgs["agent-open"],
     rid: number | undefined,
   ) {
-    // The call's end for a read after the step (lean-page-reading Design 13).
-    const readBy = Date.now() + STEP_READ_MS;
-    let agent = agentWorkspace(conn);
-    const uri = agentUri(url);
-    const into = id === undefined ? null : findAgentTab(agent, id, conn);
-    const current = into ? describeTab(into.tab) : null;
-    // The tab's own URL is `current`; `url` is what it would load.
-    const what = {
-      url: uri.spec,
-      host: uri.host,
-      ...(current ? { tab: current.tab, title: current.title, current: current.url } : {}),
-      ...(elements ? { elements: true } : {}),
-    };
-    // Checked before the question too, as clicks and fills are: without a grant every open
-    // asks, and an open over the rate must not be asked. Only the take after it counts. A load
-    // into a tab adds none, so it has the load rate (decision 46).
-    const [rate, calls] = into ? [loads, "loads"] : [opens, "new tabs"];
-    if (!rate.can(conn, Date.now())) {
-      throw rateDenied(rate, conn, calls);
-    }
-    if (elements) takeListSlot(conn, "vimma_open", what);
-    // agent-one-question behaviour 7: a load would take the page from under the user.
-    if (into) refuseHanded(conn, "vimma_open", what, into.tab);
-    else refuseTabCap(conn, agent, what);
-    const site = siteOfUrl(uri.spec);
-    await askAddress(conn, "agent-open", what, state, rid, site);
-    if (!rate.take(conn, Date.now())) {
-      throw rateDenied(rate, conn, calls);
-    }
-    /**
-     * The open's result, once the tab shows the page it loaded (or the load ended with none, as
-     * a download does): with `elements`, once that page is ready, its list too; with `read`,
-     * then its overview (lean-page-reading Design 13).
-     * @param watch  the window's loads, watched from before this one started
-     * @param before  the top document it replaces
-     */
-    /** The tab's last list before this open, its search forms a witness (site notes, behaviour 4). */
-    let came: ReturnType<typeof AgentSiteNotes.before> = null;
-    const openedIn = async (
-      watch: ReturnType<typeof watchLoads>,
-      win: Win,
-      tab: Tab,
-      before: number,
-      from = "",
-      extra: OpenExtra = {},
-    ) => {
-      const browser = tab.linkedBrowser;
-      // agent-task-sites T6: under a grant, a redirect of this load to a site outside the task's
-      // is stopped before it is sent; the agent may open that address, which asks.
-      if (granted(conn)) {
-        RedirectGuard.watch(browser, site, {
-          taskSite: (s) => isTaskSite(conn, s),
-          onStop: (host) =>
-            AgentGate.note(
-              conn,
-              "vimma_open",
-              {
-                ...what,
-                detail: RedirectGuard.stoppedAtHome(browser)
-                  ? `${uri.spec} · stopped: ${host} answered from the user's own network`
-                  : `${uri.spec} · stopped a redirect to ${host}`,
-              },
-              "stopped",
-              "redirect",
-            ),
-        });
-      }
-      /** The host of a redirect the guard stopped, which ends the wait. */
-      let stopped = "";
-      const guard = RedirectGuard.stopped(browser).then((host) => {
-        stopped = host;
-        // A watch that ended without a stop leaves the wait to the load.
-        return host ? false : new Promise(() => {});
-      });
-      const until = Date.now() + LOAD_TIMEOUT_MS;
-      // A URL that differs from the page's only by its fragment stays in the same document.
-      const unhashed = (u: string) => u.replace(/#.*$/s, "");
-      const sameDocument = uri.spec.includes("#") && unhashed(uri.spec) === unhashed(from);
-      // A tab closed during the wait ends it at once: stepList then refuses it.
-      let unlisten: () => void = () => {};
-      const closed = new Promise((resolve) => {
-        const onClose = () => resolve(false);
-        tab.addEventListener("TabClose", onClose, { once: true });
-        unlisten = () => tab.removeEventListener("TabClose", onClose);
-      });
-      // The page this open loaded, once the tab's address has changed to it: a document current
-      // before its location change still has the old address (issue #2593).
-      const landed = (wg: WindowGlobalParent) =>
-        !wg.isInitialDocument &&
-        (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)) &&
-        watch.located(browser, wg);
-      const ready = () =>
-        Promise.race([
-          AgentAct.ready(browser, landed, until),
-          closed as Promise<boolean>,
-          guard as Promise<boolean>,
-        ]);
-      try {
-        if (!elements && !read) {
-          await Promise.race([watch.shown(browser, landed, until), closed, guard]);
-        }
-        const list = elements
-          ? await stepList(
-              conn,
-              "vimma_open",
-              what,
-              agent,
-              win,
-              tab,
-              ready,
-              {
-                query,
-                kinds,
-                hrefs,
-              },
-              true,
-            )
-          : null;
-        const page =
-          read && !stopped
-            ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
-            : null;
-        if (stopped && RedirectGuard.stoppedAtHome(browser)) {
-          // M117: its name has a public suffix, its address is the user's own.
-          throw new AgentError(
-            "failed",
-            `Vimma stopped ${wf(stopped)}: it answered from an address of the user's own ` +
-              "machine or network: open that address with vimma_open again to ask the user",
-          );
-        }
-        if (stopped) {
-          // agent-one-question behaviour 12: in the mode `start` only the user's own hosts are
-          // guarded.
-          const which =
-            McpHost.askMode === "start"
-              ? "one of the user's own hosts (a local address)"
-              : "a site this task has not used";
-          throw new AgentError(
-            "failed",
-            `Vimma stopped a redirect to ${wf(stopped)}, ${which}: ` +
-              "open that address with vimma_open to ask the user",
-          );
-        }
-        await noteOpen(browser, uri.spec, came);
-        return { tab: tabId(tab), ...list, ...page, ...extra };
-      } finally {
-        unlisten();
-      }
-    };
-    /** The open as a step in its tab (security.md M120), set as its load starts. */
-    let step: object | null = null;
-    /** openedIn, and the load watch ended however it ends. */
-    const opened = async (
-      watch: ReturnType<typeof watchLoads>,
-      win: Win,
-      tab: Tab,
-      before: number,
-      from = "",
-      extra: OpenExtra = {},
-    ) => {
-      try {
-        return await openedIn(watch, win, tab, before, from, extra);
-      } finally {
-        watch.end();
-        AgentDownloads.stepDone(tab.linkedBrowser, step);
-      }
-    };
-    if (current) {
-      const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
-      // Again after the question: a hand-off may have come meanwhile (M112).
-      refuseHanded(conn, "vimma_open", what, tab);
-      const before = docOf(tab.linkedBrowser);
-      came = AgentSiteNotes.before(tab.linkedBrowser);
-      // A download of this load is this connection's (decision 31): its grant covers it.
-      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      step = AgentDownloads.stepped(tab.linkedBrowser, conn);
-      const watch = watchLoads(win, uri);
-      try {
-        tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
-      } catch (e) {
-        watch.end();
-        throw e;
-      }
-      return opened(watch, win, tab, before, current.url);
-    }
-    if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
-    // A conversation deleted while the open was asked gets no tab, and no container made for it.
-    if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
-    // Again after the question: another open of the session may have come meanwhile.
-    refuseTabCap(conn, agent, what);
-    // agent-one-question behaviour 15: the tab already open in the agent workspace, chosen now,
-    // after the question, and the session's at once, so that two opens never share it.
-    const idle = idleTab();
-    if (idle && !isBuiltinConn(conn) && idle.tab.linkedPanel && !idle.tab.hasAttribute("pending")) {
-      const { win, tab } = idle;
-      openedTab(tab, conn);
-      AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
-      const before = docOf(tab.linkedBrowser);
-      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      step = AgentDownloads.stepped(tab.linkedBrowser, conn);
-      const watch = watchLoads(win, uri);
-      let release: () => void;
-      try {
-        // In place: no focus taken and no workspace switched (M6), whether or not it is shown.
-        tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
-        release = raisePriority(tab.linkedBrowser);
-      } catch (e) {
-        watch.end();
-        throw e;
-      }
-      return opened(watch, win, tab, before, tabUrl(tab), { idle: true }).finally(release);
-    }
-    // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
-    agent = agentWorkspace(conn, { create: true });
-    const principal = agentPrincipal(agent.userContextId);
-    // The most recently focused normal window, in the background (decision 10): the agent's
-    // container explicitly, so no routing rule moves it, and no workspace switch. An idle tab a
-    // conversation, or a tab not loaded yet, cannot load in place is reopened as the new tab, in
-    // its window and place (behaviour 15).
-    const win =
-      idle?.win ??
-      lazy.BrowserWindowTracker.getTopWindow({ private: false, allowPopups: false }) ??
-      normalWindows()[0];
-    const ww = win && WindowWorkspaces.get(win);
-    if (!win || !ww?.model)
-      throw new AgentError(
-        "failed",
-        "there is no normal browser window to open in: ask the user to open a Vimma window, " +
-          "then try again",
-      );
-    const watch = watchLoads(win, uri);
-    let tab: Tab;
-    let release: () => void;
-    try {
-      tab = ww.quietly(() =>
-        win.gBrowser.addTab(uri.spec, {
-          triggeringPrincipal: principal,
-          userContextId: agent.userContextId,
-          inBackground: true,
-          skipAnimation: true,
-          ...(idle ? { tabIndex: idle.tab.index + 1 } : {}),
-        }),
-      );
-      openedTab(tab, conn);
-      if (isBuiltinConn(conn)) {
-        AgentTabOwners.give(tab, conn);
-        usedTab(tab, conn);
-      }
-      if (idle) {
-        // The idle tab's place, and its selection when the user sees it, as a given tab's is.
-        if (idle.tab.selected) win.gBrowser.selectedTab = tab;
-        win.gBrowser.removeTab(idle.tab, { animate: false, skipPermitUnload: true });
-      }
-      // agent-browser-parity behaviour 13: the call acts in the tab it opened.
-      AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
-      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      step = AgentDownloads.stepped(tab.linkedBrowser, conn);
-      // The page it waits for loads at foreground priority, as on a tab the command names.
-      release = raisePriority(tab.linkedBrowser);
-    } catch (e) {
-      watch.end();
-      throw e;
-    }
-    // agent-one-question behaviour 16: how many tabs the session holds now.
-    const extra: OpenExtra = idle
-      ? { idle: true }
-      : { count: Math.max(1, ownTabs(agentWorkspace(conn), conn).length) };
-    return opened(watch, win, tab, 0, "", extra).finally(release);
+    // docs/specs/agent-main-tab.md behaviours 1 to 3: without a tab named, the session's main
+    // tab, as if the agent had named it, unless it asked for a new tab. A main tab handed to the
+    // user, or one another open loads into now, is passed by: a new tab opens instead. It is
+    // marked before the first await, so that an open sent meanwhile passes it by too.
+    const main =
+      args.tab === undefined && !args.new_tab
+        ? mainTabOf(agentWorkspace(conn), conn, (t) => AgentHandoff.locked(t))
+        : null;
+    const step = openStep(conn, state, args, rid, main);
+    return main ? loadingInto(main, step) : step;
   },
 
   /**

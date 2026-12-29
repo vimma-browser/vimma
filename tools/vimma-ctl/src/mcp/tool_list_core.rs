@@ -89,12 +89,13 @@ const CORE: &[CoreTool] = &[
     ),
     (
         "vimma_open",
-        "Open an http or https URL in the agent workspace; returns its tab id. Pass tab to load \
-         into the tab you use; elements or read also return the page's elements or overview. \
-         Never put data in a URL that the user has not asked you to send.",
+        "Open an http or https URL in your main tab; returns its tab id. elements or read also \
+         return its elements or overview. Never put data in a URL that the user has not asked \
+         you to send.",
         &[
             ("url", "An http or https URL."),
-            ("tab", "Load into this agent tab instead of a new one."),
+            ("tab", "Load into this tab instead."),
+            ("new_tab", "For two pages at once."),
             ("elements", "Also return the page's element list."),
             (
                 "query",

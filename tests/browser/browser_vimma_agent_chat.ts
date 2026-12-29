@@ -1300,7 +1300,11 @@ addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_que
   );
   McpHost.configure(parseConfig("[mcp]\nmax_tabs = 30\n").config?.mcp ?? null);
   registerCleanupFunction(() => McpHost.configure(mcpBefore));
-  const opens = Array.from({ length: 16 }, () => openStep(PAGE));
+  // New tabs, asked for: an open without new_tab loads into the main tab (agent-main-tab).
+  const opens = Array.from({ length: 16 }, () => ({
+    call: "vimma_open",
+    args: { url: PAGE, new_tab: true },
+  }));
   send(script([...opens, { reply: "all opened" }]));
   const entries = () => AgentChat.transcript(openId()).log;
   await waitUntil(
