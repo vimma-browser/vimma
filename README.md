@@ -67,6 +67,13 @@ sudo pacman -Syu   # on Omarchy: omarchy update
 sudo pacman -S --needed vimma-bin
 ```
 
+Without the repository, the release's `PKGBUILD` builds the same package; run it again for each
+release:
+
+```sh
+mkdir -p ~/.cache/vimma-build && cd ~/.cache/vimma-build && curl -fLO https://github.com/vimma-browser/vimma/releases/latest/download/PKGBUILD && makepkg -si
+```
+
 **macOS, with Homebrew:** `brew upgrade --cask vimma` updates it.
 
 ```sh
