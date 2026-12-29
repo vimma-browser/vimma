@@ -1,6 +1,6 @@
 # Spec: release-pgo-lto
 
-Status: accepted · Area: `configs/common/mozconfig`, `.github/workflows/release.yml`, a trial
+Status: accepted (delivery 1 of 4, the mozconfig branch and the trial workflow, implemented) · Area: `configs/common/mozconfig`, `.github/workflows/release.yml`, a trial
 workflow (new), `tools/release/` (profile fetch and checks, new), `tools/test/`,
 `docs/security/14-build-and-release-supply-chain.md`, `docs/runbook/ci-full-builds.md`,
 `docs/runbook/ci-releases.md`, `docs/runbook/ci-macos-build.md`, `ARCHITECTURE.md` · Upstream
