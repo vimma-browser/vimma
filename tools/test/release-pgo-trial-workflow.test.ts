@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { jobs, parseWorkflow, triggers } from "./workflow-runners.ts";
 import type { Job, Step } from "./workflow-types.ts";
 
@@ -135,6 +135,30 @@ describe("release-pgo-trial.yml: the optimised build, tried by hand and weekly",
     expect(steps("build").filter((s) => String(s.run ?? "").includes("RUSTUP_TOOLCHAIN="))).toEqual(
       [pin],
     );
+    expect(run).toMatch(/\*\) echo "::error::[^\n]*exit 1/);
+  });
+
+  it("fails unless configure itself took the pinned Rust", () => {
+    // The proxy on PATH and the rustc configure resolves could differ; the log says which ran.
+    const check = step("build", "Configure used the pinned Rust");
+    expect(check.if).toBe(PGO_ONLY);
+    const run = String(check.run);
+    expect(run).toContain("checking rustc version\\.\\.\\. ${RUSTUP_TOOLCHAIN}$");
+    expect(run).toContain('"$LOG"');
+    expect(run).toContain("exit 1");
+    const at = steps("build").indexOf(check);
+    expect(at).toBeGreaterThan(index("build", "surfer build"));
+    expect(at).toBeLessThan(index("build", "npm run mochitest"));
+  });
+
+  it("every workflow that sets VIMMA_PGO pins Rust with rust-toolchain.ts", () => {
+    const dir = new URL("../../.github/workflows/", import.meta.url);
+    for (const name of readdirSync(dir)) {
+      const text = readFileSync(new URL(name, dir), "utf8");
+      if (/^\s*VIMMA_PGO:/m.test(text)) {
+        expect(text, name).toContain("node tools/release/rust-toolchain.ts --toolchains");
+      }
+    }
   });
 
   it("MOZ_BUILD_DATE is set before the first mach call and never again", () => {

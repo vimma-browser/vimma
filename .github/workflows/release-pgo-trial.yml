@@ -154,6 +154,15 @@ jobs:
           npx --no -- surfer build --jobs 3 2>&1 | tee -a "$LOG"
           echo "build end $(date +%s)" >> "$FIGURES/phases"
 
+      # Decision 18: the rustc configure resolved, not only the proxy the Rust step checked.
+      - name: Configure used the pinned Rust
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          if ! grep -Eq "checking rustc version\.\.\. ${RUSTUP_TOOLCHAIN}$" "$LOG"; then
+            echo "::error::configure did not use Rust ${RUSTUP_TOOLCHAIN}: $(grep -E 'checking rustc version' "$LOG" | tail -1)"
+            exit 1
+          fi
+
       - name: Smoke check
         run: |
           set -o pipefail

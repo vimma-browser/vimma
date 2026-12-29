@@ -1438,7 +1438,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   task aliased `linux64-rust`, accepted only as a plain `MAJOR.MINOR.PATCH`), installed by the
   runner's rustup from the Rust project's channel over HTTPS, which checks each component
   against the SHA-256 its channel manifest lists, and **must** fail unless `rustc --version`
-  then names that version. It is the compiler the build already trusts at another version: no
+  then names that version and configure's log shows it took that version; every workflow that
+  sets `VIMMA_PGO` must run that step. It is the compiler the build already trusts at another version: no
   installer script is downloaded and run, and nothing is restored from the Actions cache.
   The jar log run (`tools/release/jarlog-run.ts`) starts the packaged build once, in a new
   profile and with a `HOME` of its own, both in a temporary folder deleted afterwards, with
@@ -1472,6 +1473,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`names the channel of the task Mozilla's Linux build uses as linux64-rust`](../../tools/release/test/rust-toolchain.test.ts),
   [`refuses a channel that is not a fixed version`](../../tools/release/test/rust-toolchain.test.ts),
   [`pins Rust to the verified source's toolchain list for VIMMA_PGO=use, before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`fails unless configure itself took the pinned Rust`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`every workflow that sets VIMMA_PGO pins Rust with rust-toolchain.ts`](../../tools/test/release-pgo-trial-workflow.test.ts),
   [`the jar log run sets MOZ_DISABLE_NONLOCAL_CONNECTIONS and a new profile`](../../tools/release/test/jarlog-run.test.ts),
   [`the build job holds no secret, no environment and only a read-only token`](../../tools/test/release-pgo-trial-workflow.test.ts),
   [`fetches the profile from the verified source's revision before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
