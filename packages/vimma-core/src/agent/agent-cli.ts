@@ -1530,10 +1530,218 @@ const cacheReadTokens = (u: Record<string, unknown> | undefined) =>
 /** Cached input that a CLI counts as part of its input, never more than that input (M41). */
 const cachedPart = (input: number, cached: unknown) => Math.min(input, count(cached) ?? 0);
 
+/** What the reader of a long line keeps of a key or a value, in characters (C8). */
+const HEAD_CHARS = 256;
+/** A value of a long line that was not kept: a string over HEAD_CHARS, an array, or deeper. */
+export const DROPPED: unique symbol = Symbol("dropped");
+/**
+ * The keys a long line's reader keeps, at the top level and in a top-level object: the ones the
+ * streams' `oversize` read. Only these, so that a line of many keys takes no more memory than
+ * one of a few.
+ */
+const HEAD_KEYS = new Set([
+  "type",
+  "subtype",
+  "role",
+  "item",
+  "tool_id",
+  "status",
+  "error",
+  "outcome",
+  "detail",
+  "message",
+]);
+const NESTED_KEYS = new Set(["type", "server", "id", "toolName", "message"]);
+/** A string's characters up to its next quote or backslash. */
+const STRING_RUN = /[^"\\]*/y;
+
+/**
+ * A line over the limit, read as it comes and never held (C8): its top-level keys with their
+ * short values, and each top-level object's own keys with theirs, as `head`; the last of a key
+ * wins, as in JSON.parse, and escapes are read as JSON.parse reads them. A longer string, an
+ * array, and anything nested deeper is DROPPED or not kept, and only the keys in HEAD_KEYS and
+ * NESTED_KEYS are kept at all, so the memory it takes is bounded whatever the line holds. `bad`
+ * once the line cannot be a JSON object; `complete` once it closed its object, with nothing
+ * after it but white space.
+ */
+class LongLine {
+  declare head: Record<string, unknown>;
+  declare bad: boolean;
+  declare started: boolean;
+  declare complete: boolean;
+  declare depth: number;
+  /** "o" or "a" for the containers at depths 1 and 2; deeper ones are only counted. */
+  declare kinds: string[];
+  declare expectKey: boolean;
+  declare key1: string | null;
+  declare key2: string | null;
+  /** The top-level object being kept, when the line is in one. */
+  declare nested: Record<string, unknown> | null;
+  declare inString: boolean;
+  declare escape: boolean;
+  declare capturing: boolean;
+  declare isKey: boolean;
+  /** The string or the number, true, false or null being read, as written. */
+  declare raw: string;
+  declare long: boolean;
+
+  constructor() {
+    // No prototype: a key such as `__proto__` is a key like any other, as in JSON.parse.
+    this.head = Object.create(null);
+    this.bad = false;
+    this.started = false;
+    this.complete = false;
+    this.depth = 0;
+    this.kinds = [];
+    this.expectKey = false;
+    this.key1 = null;
+    this.key2 = null;
+    this.nested = null;
+    this.inString = false;
+    this.escape = false;
+    this.capturing = false;
+    this.isKey = false;
+    this.raw = "";
+    this.long = false;
+  }
+
+  /** Whether the line is in an object at depth 1 or 2, whose keys are kept. */
+  private get kept() {
+    return this.depth <= 2 && this.kinds[this.depth - 1] === "o";
+  }
+
+  private keep(text: string) {
+    if (this.long) return;
+    this.raw += text;
+    if (this.raw.length > HEAD_CHARS) {
+      this.long = true;
+      this.raw = "";
+    }
+  }
+
+  private set(value: unknown) {
+    if (this.depth === 1 && this.key1 !== null && HEAD_KEYS.has(this.key1)) {
+      this.head[this.key1] = value;
+    } else if (
+      this.depth === 2 &&
+      this.nested &&
+      this.key2 !== null &&
+      NESTED_KEYS.has(this.key2)
+    ) {
+      this.nested[this.key2] = value;
+    }
+  }
+
+  /** A number, true, false or null just read. */
+  private scalar() {
+    if (!this.raw && !this.long) return;
+    const value = this.long ? undefined : parseJson(this.raw);
+    this.set(value === undefined ? DROPPED : value);
+    this.raw = "";
+    this.long = false;
+  }
+
+  private endString() {
+    this.inString = false;
+    if (!this.capturing) return;
+    const text = this.long ? null : parseJson(`"${this.raw}"`);
+    this.raw = "";
+    this.long = false;
+    if (this.isKey) {
+      const key = typeof text === "string" ? text : null;
+      if (this.depth === 1) this.key1 = key;
+      else this.key2 = key;
+    } else this.set(typeof text === "string" ? text : DROPPED);
+  }
+
+  private open(kind: string) {
+    if (this.depth === 1) {
+      this.nested = kind === "o" ? Object.create(null) : null;
+      this.set(this.nested ?? DROPPED);
+    } else if (this.depth === 2) this.set(DROPPED);
+    this.depth++;
+    if (this.depth <= 2) this.kinds[this.depth - 1] = kind;
+    this.expectKey = kind === "o";
+  }
+
+  private close() {
+    this.depth--;
+    if (this.depth === 0) this.complete = true;
+    this.expectKey = false;
+    if (this.depth <= 1) {
+      this.nested = null;
+      this.key2 = null;
+    }
+  }
+
+  feed(text: string) {
+    let i = 0;
+    while (i < text.length && !this.bad) {
+      if (this.inString) {
+        if (this.escape) {
+          this.escape = false;
+          if (this.capturing) this.keep(text[i]!);
+          i++;
+          continue;
+        }
+        STRING_RUN.lastIndex = i;
+        STRING_RUN.test(text);
+        if (this.capturing && STRING_RUN.lastIndex > i)
+          this.keep(text.slice(i, STRING_RUN.lastIndex));
+        i = STRING_RUN.lastIndex;
+        if (i >= text.length) break;
+        if (text[i] === "\\") {
+          this.escape = true;
+          if (this.capturing) this.keep("\\");
+        } else this.endString();
+        i++;
+        continue;
+      }
+      const c = text[i++]!;
+      if (c === " " || c === "\t" || c === "\r" || c === "\n") {
+        if (this.kept) this.scalar();
+        continue;
+      }
+      // Anything after the object's end is not JSON, as JSON.parse reads it.
+      if (this.complete || (this.started && this.depth === 0)) {
+        this.bad = true;
+        break;
+      }
+      if (!this.started) {
+        this.started = true;
+        if (c !== "{") {
+          this.bad = true;
+          break;
+        }
+      }
+      if (c === "{" || c === "[") this.open(c === "{" ? "o" : "a");
+      else if (c === "}" || c === "]") {
+        if (this.kept) this.scalar();
+        this.close();
+      } else if (c === ":") this.expectKey = false;
+      else if (c === ",") {
+        if (this.kept) this.scalar();
+        this.expectKey = this.kept;
+      } else if (c === '"') {
+        this.inString = true;
+        this.capturing = this.kept;
+        this.isKey = this.capturing && this.expectKey;
+      } else if (this.kept && !this.expectKey) this.keep(c);
+    }
+  }
+}
+
+/** What a long line was, and what the user can do, for the run's error (C8). */
+const LONG_REPLY = ["a reply", "ask for a shorter answer"] as const;
+const LONG_CALL = ["a tool call", "ask for smaller steps"] as const;
+
 /**
  * A CLI's stdout read as JSON lines (C8): `push` takes it as it comes, `end` once it closed. A
  * `fail` event ends the run, after which nothing more is read. A line that is not a JSON object
- * is ignored and counted; each CLI's class reads the objects (`event`).
+ * is ignored and counted; each CLI's class reads the objects (`event`). A line over the limit is
+ * read as it comes, never held (`LongLine`), and its class decides from its kind (`oversize`):
+ * a tool's result the CLI echoes back, such as a screenshot's image, is skipped, and a line the
+ * chat needs ends the run.
  */
 class JsonLines {
   declare cli: CliInfo;
@@ -1541,6 +1749,8 @@ class JsonLines {
   declare total: number;
   declare ignored: number;
   declare failed: boolean;
+  /** The line over the limit being read, if any. */
+  declare long: LongLine | null;
 
   constructor(cli: CliInfo) {
     this.cli = cli;
@@ -1548,6 +1758,7 @@ class JsonLines {
     this.total = 0;
     this.ignored = 0;
     this.failed = false;
+    this.long = null;
   }
 
   push(chunk: string): CliEvent[] {
@@ -1556,29 +1767,73 @@ class JsonLines {
     if (this.total > CLI_STREAM_LIMITS.total) {
       return this.fail(`${this.cli.id} wrote over 64 MiB`);
     }
-    this.buffer += chunk;
     const out: CliEvent[] = [];
+    let rest = chunk;
+    if (this.long) {
+      const at = rest.indexOf("\n");
+      this.long.feed(at < 0 ? rest : rest.slice(0, at));
+      if (this.long.bad) return this.tooLong();
+      if (at < 0) return [];
+      out.push(...this.longEnded());
+      if (this.failed) return out;
+      rest = rest.slice(at + 1);
+    }
+    this.buffer += rest;
     let at;
     while ((at = this.buffer.indexOf("\n")) >= 0) {
       const line = this.buffer.slice(0, at);
       this.buffer = this.buffer.slice(at + 1);
-      if (line.length > CLI_STREAM_LIMITS.line) return [...out, ...this.fail(this.tooLong())];
-      out.push(...this.line(line));
+      if (line.length > CLI_STREAM_LIMITS.line) {
+        this.long = new LongLine();
+        this.long.feed(line);
+        out.push(...this.longEnded());
+      } else out.push(...this.line(line));
       if (this.failed) return out;
     }
-    if (this.buffer.length > CLI_STREAM_LIMITS.line) return [...out, ...this.fail(this.tooLong())];
+    if (this.buffer.length > CLI_STREAM_LIMITS.line) {
+      // The line so far goes to its reader, which keeps only its head, and the rest follows it.
+      this.long = new LongLine();
+      this.long.feed(this.buffer);
+      this.buffer = "";
+      if (this.long.bad) return [...out, ...this.tooLong()];
+    }
     return out;
   }
 
   end(): CliEvent[] {
-    if (this.failed || !this.buffer.trim()) return [];
+    if (this.failed) return [];
+    if (this.long) return this.longEnded();
+    if (!this.buffer.trim()) return [];
     const last = this.buffer;
     this.buffer = "";
     return this.line(last);
   }
 
-  private tooLong() {
-    return `${this.cli.id} wrote a line over 1 MiB`;
+  private longEnded(): CliEvent[] {
+    const long = this.long!;
+    this.long = null;
+    // A line cut short is not read: JSON.parse would not read it either.
+    return long.bad || !long.complete ? this.tooLong() : this.oversize(long.head);
+  }
+
+  /**
+   * A line over the limit, as its head (`LongLine`): skipped when the chat does not need it,
+   * else the run ends (abstract: each CLI's class knows its own kinds).
+   */
+  // Stryker disable next-line BlockStatement: every class overrides it; JsonLines is not exported
+  protected oversize(head: Record<string, unknown>): CliEvent[] {
+    // Stryker disable next-line all: as above, never called
+    throw new Error(`${this.cli.id}: no reader for a long ${typeof head}`);
+  }
+
+  /** The run's end for a long line, what it was and what to do: by default any line, again. */
+  protected tooLong(
+    [what, next]: readonly [string, string] = [
+      "a line",
+      "try the task again, and report it if it repeats",
+    ],
+  ) {
+    return this.fail(`${this.cli.id} wrote ${what} over 1 MiB, more than Vimma reads: ${next}`);
   }
 
   protected fail(error: string): CliEvent[] {
@@ -1631,6 +1886,20 @@ export class ClaudeStream extends JsonLines {
     this.calls = new Set();
     this.turn = { input: 0, output: 0, cacheRead: 0 };
     this.uses = new Map();
+  }
+
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    if (h.type === "assistant") {
+      return this.tooLong(["a message", "ask for a shorter answer or smaller steps"]);
+    }
+    const needed =
+      h.type === "result" ||
+      (h.type === "system" && (h.subtype === "init" || h.subtype === "permission_denied"));
+    // A line whose kind it does not give cannot be told from one the chat needs.
+    if (needed || typeof h.type !== "string") return this.tooLong();
+    // A tool's result echoed back (`user`: a screenshot's image, twice, or a page's text),
+    // other system events, unknown events: as `event` ignores them.
+    return this.skip();
   }
 
   protected override event(m: Record<string, unknown>): CliEvent[] {
@@ -1805,6 +2074,33 @@ export class CodexStream extends JsonLines {
     this.lastError = null;
   }
 
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    if (h.type === "item.started" || h.type === "item.completed") {
+      const item = isObject(h.item) ? h.item : {};
+      if (item.type === "agent_message") return this.tooLong(LONG_REPLY);
+      if (item.type === "mcp_tool_call") {
+        // Vimma's tool, with its result: the gate shows the step (C8).
+        if (item.server === CODEX_SERVER) return this.skip();
+        const server = typeof item.server === "string" ? item.server : "a long name";
+        return this.fail(
+          `${CODEX.id} called an MCP server that is not Vimma's: ${cut(plain(server), 40)}`,
+        );
+      }
+      if (item.type === "command_execution" || item.type === "file_change") {
+        // A command's output or a change's files once it ended: its start showed it already.
+        const shown = typeof item.id === "string" && this.shown.has(item.id);
+        return shown ? this.skip() : this.tooLong(LONG_CALL);
+      }
+      // Reasoning, todo lists, warnings, unknown kinds.
+      return this.skip();
+    }
+    const needed =
+      h.type === "thread.started" || h.type === "turn.completed" || h.type === "turn.failed";
+    if (needed || typeof h.type !== "string") return this.tooLong();
+    // turn.started, item.updated, unknown events skipped; an error keeps a short message.
+    return this.event(h);
+  }
+
   protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "thread.started") {
       return [{ type: "init", model: plain(this.model), version: "", tools: null }];
@@ -1930,6 +2226,20 @@ export class GeminiStream extends JsonLines {
     this.open = new Set();
     this.resulted = false;
     this.lastError = null;
+  }
+
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    if (h.type === "message" && h.role === "assistant") return this.tooLong(LONG_REPLY);
+    if (h.type === "tool_use") return this.tooLong(LONG_CALL);
+    // A result whose id was too long to keep cannot close its call, which may be another
+    // server's: the run ends here, as it would at that call's result (M56).
+    if (h.type === "tool_result" && typeof h.tool_id !== "string") return this.tooLong();
+    if (h.type === "init" || h.type === "result" || typeof h.type !== "string") {
+      return this.tooLong();
+    }
+    // A tool's result, read for its id, status and error kind alone (a call of another server
+    // still ends the run), the task echoed back, warnings, unknown events: as `event` reads them.
+    return this.event(h);
   }
 
   protected override event(m: Record<string, unknown>): CliEvent[] {
@@ -2124,6 +2434,21 @@ export class VibeStream extends JsonLines {
     super(VIBE);
     this.model = model;
     this.started = false;
+  }
+
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    const committed = isObject(h.outcome) && h.outcome.type === "committed";
+    if (h.type === "message" && h.role === "assistant" && committed) {
+      return this.tooLong(LONG_REPLY);
+    }
+    if (h.type === "effect") {
+      const name = isObject(h.detail) ? h.detail.toolName : null;
+      const vimma = typeof name === "string" && name.startsWith(`mcp_${VIBE_SERVER}.`);
+      if (!vimma && name !== VIBE_SEARCH) return this.tooLong(LONG_CALL);
+    }
+    // Vimma's tools and the tool search, with their results, a tool's result, a reply a stop
+    // discarded, approvals, unknown entries: as `event` reads them, skipped.
+    return this.event(h);
   }
 
   protected override event(m: Record<string, unknown>): CliEvent[] {

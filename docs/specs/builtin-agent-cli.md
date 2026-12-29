@@ -757,7 +757,27 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
    surface than it removes.
 8. **The transcript maps the CLI's stream; the gate's record wins** (C8, Behaviour 8-9, 13).
    `agent-cli.mjs` reads stdout as JSON lines (at most 1 MiB a line, as S5; a run over 64 MiB of
-   output is stopped) and maps each CLI's events to the transcript's entries:
+   output is stopped) and maps each CLI's events to the transcript's entries.
+   (Since changed: a line over 1 MiB no longer ends the run by itself. Claude Code echoes each
+   tool's result back in a `user` event, its content and then the same again as
+   `tool_use_result`, so one `vimma_screenshot` of up to 700 KiB of base64 made a line of about
+   1.4 MiB, and the task stopped with `claude-code wrote a line over 1 MiB`. Vimma cannot shorten
+   that echo at its source: the model needs the image, and the CLI repeats it. A line over the
+   limit is now read as it comes and never held: the reader keeps only the few keys the readers
+   use, at the top level and in each top-level object, with values of at most 256 characters,
+   so a line of any length or number of keys takes a bounded amount of memory; a line cut short
+   or with more after its object ends the run, as JSON.parse would not read it either; the 64 MiB bound on a run is unchanged. From
+   that head, each CLI's reader skips the kinds the chat does not show (a tool's result echoed
+   back; for Codex, Vimma's own `mcp_tool_call` and the end of a command whose start was shown;
+   for Gemini CLI, a `tool_result`, still read for its id, status and error kind, so a call of
+   another server ends the run as before; for Vibe, Vimma's tools and a tool's message). A line
+   the chat needs, or one whose kind it cannot tell, still ends the run, with what to do next:
+   `claude-code wrote a message over 1 MiB, more than Vimma reads: ask for a shorter answer or
+smaller steps`, `… a reply over 1 MiB …: ask for a shorter answer`, `… a tool call over 1 MiB
+…: ask for smaller steps`, and for any other line `…: try the task again, and report it if it
+repeats`. Skipping only what the chat already ignores, because a line read in full would be
+   ignored all the same, keeps every check the stream's events feed; raising the limit instead
+   would only move the failure to a larger screenshot or page.)
 
    | Transcript entry      | Claude Code (`stream-json`)                                  | Codex (`exec --json`)                                    |
    | --------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
@@ -979,7 +999,10 @@ configuration`; `codex's arguments are the fixture`; `the task is never an argum
   `a recorded codex stream maps to replies, own-tool lines and usage`; `mcp__vimma tool calls
 in the stream are not transcript steps`; `an init whose vimma server is not connected ends
 the run`; `an unknown event is ignored and counted`; `a stream that no longer parses ends the
-run naming the version`; `a line over 1 MiB ends the run`; `an own-tool line is cut at 200
+run naming the version`; `a line over 1 MiB ends the run` (Since changed:
+  `agent-cli-long-line.test.ts`: `a screenshot's result echoed back is skipped and the task goes
+on`, `a message over 1 MiB ends the run with what to do next`, `a 60 MiB line is skipped
+holding at most the limit, and 64 MiB still stops the run`); `an own-tool line is cut at 200
 characters`. The recorded streams are fixtures made by runs against a scripted server, as in
   Research.
 - `agent-cli.test.mjs`: `a typed model is checked with the rule the arguments use`;

@@ -3921,6 +3921,10 @@ list finds it again` (the row reads `not available`): the program Vimma stored w
   `vimma-ctl`. Set `vimma.agent.cli.vimmaCtl` as in "Before you start".
 - `stopped: <cli> could not start vimma-ctl`: the CLI could not start the `vimma-ctl` it was
   given; check that the file runs (`vimma-ctl --version`).
+- `stopped: <cli> wrote a reply over 1 MiB, more than Vimma reads: ask for a shorter answer`
+  (or `a message`, `a tool call`, with what to ask for): the CLI wrote a single line too long
+  for the chat to read. A long tool result, such as a screenshot or a long page, does not stop a
+  task: Vimma skips the CLI's copy of it, which the chat does not show.
 - **Its program is refused.** `<cli> at <path> is refused: <why>`, or
   `vimma-ctl at <path> is refused: <why>`, means the file fails one of the checks Vimma makes
   before running it, because a file another user can replace would run their code as you. A

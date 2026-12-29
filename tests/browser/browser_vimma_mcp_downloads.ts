@@ -958,6 +958,28 @@ const downloadsOf = (r: {
   result?: { downloads?: { name: string; outcome: string }[] };
 }) => r.result?.downloads ?? [];
 
+/**
+ * The final outcome the results give `name`'s download, starting from the step's own `first`
+ * result. A step's result waits only so long: on a slow machine it names the file while it is
+ * still pending, with an outcome that says a later result tells the rest, or not at all, and a
+ * later result then says what became of it (behaviour 10).
+ */
+async function finalOutcome(
+  c: Client,
+  first: { name: string; outcome: string }[],
+  name: string,
+): Promise<string> {
+  const later = "a later result says what became of it";
+  let outcome = first.find((d) => d.name === name)?.outcome;
+  await waitUntil(async () => {
+    if (outcome && !outcome.endsWith(later)) return true;
+    const d = downloadsOf(await c.call("agent-tabs", {})).find((x) => x.name === name);
+    if (d) outcome = d.outcome;
+    return false;
+  }, `a result says what became of ${name}`);
+  return outcome ?? "";
+}
+
 /** The agent tabs, closed, and the downloads and the quarantine emptied, after a task. */
 async function tidy(c: Client) {
   c.close();
@@ -1022,30 +1044,30 @@ add_task(
       url: fileUrl({ name: "opened.txt", type: "text/plain" }),
     });
     Assert.ok(opened.ok, "the open runs under the grant");
-    await waitUntil(async () => (await names(quarantine)).includes("opened.txt"), "saved");
-    let told = downloadsOf(opened);
-    if (!told.length) {
-      // Saved after the open's result: the next result says so.
-      told = downloadsOf(await c.call("agent-tabs", {}));
-    }
-    Assert.equal(told[0]?.name, "opened.txt", "the open's download is named");
-    Assert.ok(told[0]?.outcome.startsWith("saved to "), told[0]?.outcome);
+    // Each step's result names only its own file; the outcome may come in a later result.
+    const only = (r: Parameters<typeof downloadsOf>[0], name: string) =>
+      downloadsOf(r).every((d) => d.name === name);
+    Assert.ok(only(opened, "opened.txt"), "the open's result names only its download");
+    const openedOutcome = await finalOutcome(c, downloadsOf(opened), "opened.txt");
+    Assert.ok(openedOutcome.startsWith("saved to "), openedOutcome);
 
     configure({ downloadMaxMb: 1 });
     let r = await c.call("agent-activate", { tab: idOf(tab), label: by["Big file"] });
     Assert.ok(r.ok, "the click runs");
-    Assert.deepEqual(
-      downloadsOf(r),
-      [{ name: "big.bin", outcome: "refused: over Vimma's size limit for agent downloads (1 MB)" }],
+    Assert.ok(only(r, "big.bin"), "the click's result names only its download");
+    Assert.equal(
+      await finalOutcome(c, downloadsOf(r), "big.bin"),
+      "refused: over Vimma's size limit for agent downloads (1 MB)",
       "the click's result says why the file was refused",
     );
     configure();
 
     await fakeClam("infected");
     r = await c.call("agent-activate", { tab: idOf(tab), label: by["Bad file"] });
-    Assert.deepEqual(
-      downloadsOf(r),
-      [{ name: "bad.txt", outcome: "deleted: ClamAV found Vimma-Test-Signature" }],
+    Assert.ok(only(r, "bad.txt"), "the click's result names only its download");
+    Assert.equal(
+      await finalOutcome(c, downloadsOf(r), "bad.txt"),
+      "deleted: ClamAV found Vimma-Test-Signature",
       "and that ClamAV deleted it",
     );
     await fakeClam("missing");

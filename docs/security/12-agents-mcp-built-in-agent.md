@@ -1051,7 +1051,13 @@ own process, not a process group.
   else in full) count toward `max_tokens` at each model call, so
   that limit **must** stop a turn still running, not only end it. `max_cost` is not
   enforced for a CLI, whose reported cost is shown as its own estimate (`≈`), and the first task
-  says so. A stream line over 1 MiB, or more than 64 MiB of output, **must** end the run; so
+  says so. More than 64 MiB of output **must** end the run. A stream line over 1 MiB **must**
+  be read as it comes and never held whole: only the few keys the readers use, at the top level
+  and in its top-level objects, with values of at most 256 characters. It **must** end the run
+  unless it is a whole JSON object of a kind the reader ignores at any length, such as a tool's
+  result echoed back, Vimma's own tool calls or a command's end whose start was shown; a line
+  cut short, one of no kind it can tell, a reply, a tool call of the CLI's own and a call or a
+  result of another MCP server **must** still end it. So
   **must** a report file over 1 MiB (Mistral Vibe, whose tokens come only from it, at the run's
   end, and whose report naming `vimma_chat` as not connected **must** fail the task).
   [`vibe's report gives tokens with the cached part, cost and outcome`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
@@ -1070,6 +1076,16 @@ own process, not a process group.
   [`a cli task stops at max_minutes`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`reported cost is shown and max_cost does not stop a cli task`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`a line over 1 MiB ends the run`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`a screenshot's result echoed back is skipped and the task goes on`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`a message over 1 MiB ends the run with what to do next`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`a 60 MiB line is skipped holding at most the limit, and 64 MiB still stops the run`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`keys and values the reader keeps are cut short, however long`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`a line of many keys keeps only the ones the readers use`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`a line cut short, or with more after its object, ends the run`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`a result whose id is too long to keep ends the run at once`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`another server's call over 1 MiB still ends the run`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`another server's result over 1 MiB still ends the run`](../../packages/vimma-core/test/agent-cli-long-line.test.ts),
+  [`test_a_tool_result_over_a_mib_does_not_stop_the_task`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`a run over 64 MiB of output is stopped`](../../packages/vimma-core/test/agent-cli.test.ts)
 - M60. `local_only` **must** refuse every CLI provider, in `config.toml`, in the picker and at
   each task; a `command`, `path`, `args` or `env` key in a CLI provider **must** be a config
