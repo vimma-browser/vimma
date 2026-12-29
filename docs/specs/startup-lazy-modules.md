@@ -1,6 +1,6 @@
 # Spec: startup-lazy-modules
 
-Status: draft · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
+Status: accepted · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
 `host/VimmaHost.sys.mts`, `host/host-services.mts`, `ctl/VimmaControl.sys.mts`,
 `host/control-ops.mts`, `workspaces/WorkspaceRouter.sys.mts`, `updates/`, `tutor/`, `setup/`,
 `agent/`, `services/ApiHost.sys.mts`, `services/ApiRecorder.sys.mts`,
@@ -120,7 +120,7 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
   importer loads) or lazy (ADR-026, decision 2), so the set of modules reachable from `vimma.js`
   through eager imports can be computed without a browser. The same decision counts a lazy import
   of a higher layer as a breach, so laziness does not let `host/` name `agent/`.
-- Not checked: how long the first use of each lazily loaded module takes (open question 6), and
+- Not checked: how long the first use of each lazily loaded module takes (decision 14), and
   whether a recording of `ApiRecorder` can be active at start (delivery 5 checks it before moving
   its `init`).
 
@@ -194,8 +194,8 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
       in the after-startup step, so that an expired switch is turned off before the server reads
       it (behaviour 7).
    6. `AgentPages.init` and `AgentPages.watchWindow` (no permission prompts, no pop-ups, guarded
-      downloads, external protocols and modified clicks in the agent workspace) stay eager unless
-      open question 2 is answered otherwise, because session restore can load an agent
+      downloads, external protocols and modified clicks in the agent workspace) stay eager
+      (decision 11), because session restore can load an agent
       workspace's tab as soon as the window is up, and a guard that registers after the page
       started loading does not apply to it.
    7. The update client's verification code does not change; `VimmaUpdates.init` moves to the
@@ -213,7 +213,8 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    reason in the commit body, as for a screenshot baseline. The pref is Firefox's own name, so no
    new pref is added, and without it the module is never loaded. Rejected: counting the modules
    at the time the test runs, because modules that earlier tests loaded would be counted, and the
-   number would depend on the order of the suite.
+   number would depend on the order of the suite. Rejected: a snapshot at the end of `vimma.js`,
+   because it is blind to a module that an observer loads between the script and the paint.
 8. **`WorkspaceRouter` is split in two.** The part that `browser-before-ui-startup` needs (taking
    `-vimma-from <app>` from the command line) moves to a small module that imports neither the
    routes cache nor `WorkspaceStore`; the route rules and the cache load when the first URL is
@@ -221,6 +222,40 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    exists, so no later change to `vimma.js` can remove it.
 9. **No feature flag.** Each delivery changes no behaviour and is complete by itself, so `main`
    stays releasable without one, and a flag would need both import graphs to exist side by side.
+
+10. **The targets are 150 modules, 60 ms and 200 ms.** The work aims at no more than 150 Vimma
+    modules before the first paint (299 today), and at `vimma.js` taking no more than 60 ms on a
+    warm start (about 92 ms today) and 200 ms with the startup cache dropped (about 359 ms
+    today). The numbers are checked after delivery 4 against what was measured. A target is set
+    because the modules named in this spec are about half of the 299, and a number makes it
+    clear when the work is done. Rejected: no target, with the ratchet alone, because the work
+    would then have no end to measure against. Rejected: 100 modules and 45 ms, because it also
+    needs the host's own `*-ops` modules split, which is a second spec if these targets are
+    reached and the host still dominates.
+11. **The agent workspace's page guards stay eager.** `AgentPages` loads before the first paint,
+    as today, because a guard installed after the page it guards started loading is a security
+    bug, and the saving would be one module's import. Rejected: loading it through a light
+    observer when the agent workspace first has a tab, because it adds a second place where the
+    order can go wrong for that small saving.
+12. **The control server's module always loads in the after-startup step.** `VimmaControl` and
+    `ControlHost` are imported there whatever the prefs say, because this takes the module off
+    the path to the first paint with one ordering rule to review (decision 6). Rejected: keeping
+    it eager, because nothing of it is needed before the first paint. Rejected: loading it only
+    when a pref is on or an agent CLI asks for a ticket, because that saves memory but no startup
+    time, and splits security-relevant code (the stale-file removal and the pref observers) over
+    two modules.
+13. **The eager set is also checked without a browser.** A vitest ratchet computes the modules
+    reachable from `vimma.js` through eager imports from `tools/layering`'s import graph, beside
+    the mochitest of decision 7, because it fails in seconds in `npm test` and names the import
+    chain that brought a module in, while the mochitest runs only in the browser jobs. The
+    mochitest stays, because it measures what a real start loads, observers included. Rejected:
+    the mochitest alone, because its failure comes late and names the module but not the chain.
+14. **No general warm-up of lazy modules.** The first use of a lazily loaded module pays its
+    import, because an idle task that imports the most used modules after startup would bring
+    back the memory and the post-update compile cost this spec removes. Each delivery measures
+    the first use of what it makes lazy against the 25 ms key-to-action budget
+    (`docs/runbook/ci-key-to-paint-timings.md`); only a module whose first use exceeds the budget
+    is imported from an idle task after startup.
 
 ## Security and privacy
 
@@ -253,7 +288,7 @@ Written first and seen to fail.
   - `a_restored_agent_workspace_tab_asks_no_permission` (behaviour 8)
 - **mochitest**, existing files, unchanged and green (behaviours 1 and 9): the suites of the
   about pages, the control socket, MCP, updates, the tutor, the setup and recorded APIs.
-- **vitest** `tools/layering/test/eager-closure.test.ts`, if open question 5 is answered yes:
+- **vitest** `tools/layering/test/eager-closure.test.ts` (decision 13):
   `the_modules_reachable_from_vimma_js_stay_under_the_ratchet`, which names the import chain that
   brought a new module in.
 - **e2e**: the existing scenarios, unchanged, as the check that the window draws the same.
@@ -279,60 +314,17 @@ Each is one pull request, mergeable and measured alone.
 1. The ratchet: the snapshot module, `browser_vimma_startup_modules.ts` and
    `startup-modules.json` with today's number and list. No module moves.
 2. The about pages' registrar (decision 3).
-3. Loaders in place of modules for the host's services, and the agent chat, CLI and keys on first use (decision 5).
+3. Loaders in place of modules for the host's services, and the agent chat, CLI and keys on
+   first use (decision 5).
 4. `VimmaHost`'s static imports of `ApiHost`, `VimmaUpdates`, the update UI, the agent UI and the
    pickers behind lazy getters (decision 4).
 5. The after-startup step: `ControlHost`, `VimmaControl`, `AgentConsole`, `AgentCli.init`,
    `VimmaUpdates.init`, `TabSleep`, the setup's offer, and `ApiRecorder` if no recording can be
    active at start (decision 6). Security review.
 6. `WorkspaceRouter`'s split (decision 8).
-7. The docs of "Docs and changelog", the targets checked against open question 1, and
+7. The docs of "Docs and changelog", the targets of decision 10 checked, and
    `Status: implemented`.
 
 ## Open questions
 
-1. **Which targets does the work aim at?** Today: 299 modules before the first paint, `vimma.js`
-   about 92 ms warm and about 359 ms with the startup cache dropped.
-   - (a) No target: each delivery lowers the ratchet, and the work stops when the deliveries are
-     done.
-   - (b) At most 150 modules, 60 ms warm and 200 ms with the cache dropped, checked after
-     delivery 4 against what was measured.
-   - (c) At most 100 modules and 45 ms warm, which needs the host's own `*-ops` modules split as
-     well.
-   - Recommendation: (b), because the modules named in this spec are about half of the 299, and
-     a number makes it clear when the work is done; (c) is a second spec if (b) is reached and
-     the host still dominates.
-2. **Do the agent workspace's page guards (`AgentPages`) stay eager?**
-   - (a) Eager, as today.
-   - (b) Loaded when the agent workspace first has a tab, through a light observer.
-   - Recommendation: (a), because a guard installed late is a security bug and the saving is one
-     module's import; revisit only if the measurement shows it among the largest that remain.
-3. **When does the control server's module load?**
-   - (a) Eager, as today: no change to the control socket's start.
-   - (b) Always in the after-startup step.
-   - (c) Only when one of its prefs is on or an agent CLI asks for a ticket, with the stale-file
-     removal and the pref observers in a light module.
-   - Recommendation: (b), because it takes the module off the path to the first paint with one
-     ordering rule to review; (c) saves memory but no startup time, and splits security-relevant
-     code over two modules.
-4. **Where is the ratchet's snapshot taken?**
-   - (a) At the first-paint notification, under `browser.startup.record` (decision 7).
-   - (b) At the end of `vimma.js`: simpler and always the same, but blind to a module that an
-     observer loads between the script and the paint.
-   - (c) When the test runs, with no code in the product: counts what earlier tests loaded.
-   - Recommendation: (a), because it measures what the behaviour says.
-5. **Is the eager set also checked without a browser?** `tools/layering` can compute the modules
-   reachable from `vimma.js` through static imports.
-   - (a) Yes: a vitest ratchet beside the mochitest.
-   - (b) No: the mochitest alone.
-   - Recommendation: (a), because it fails in seconds in `npm test` and names the import chain,
-     while the mochitest runs only in the browser jobs; the mochitest stays as the measurement of
-     what a real start loads.
-6. **Are lazily loaded modules warmed up after startup?** The first use of a lazy module pays
-   its import: the first `about:vimma`, the first agent chat.
-   - (a) No: first use pays.
-   - (b) An idle task after startup imports the ones most used.
-   - Recommendation: (a), then measure each first use against the 25 ms key-to-action budget
-     (`docs/runbook/ci-key-to-paint-timings.md`) and warm up only a module that exceeds it,
-     because a general warm-up brings back the memory and the post-update compile cost this spec
-     removes.
+None.
