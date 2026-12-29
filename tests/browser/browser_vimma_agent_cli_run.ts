@@ -1474,6 +1474,27 @@ addTidyTask(async function test_cli_that_ignores_sigterm_is_killed_and_takes_no_
   );
 });
 
+// docs/specs/builtin-agent-cli.md C8, decision 8: a tool's result the CLI echoes back over
+// 1 MiB, as a screenshot's image is, is skipped and the task goes on; a reply that long ends it,
+// saying what to do.
+addTidyTask(async function test_a_tool_result_over_a_mib_does_not_stop_the_task() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  const result = await run(c.id, "[[big-result 1500000]]");
+  Assert.equal(result.outcome, "done", `done: ${result.error}`);
+  Assert.ok(
+    texts(c.id).some((t) => t.includes("fake reply: done")),
+    `the reply after it is shown: ${texts(c.id)}`,
+  );
+  const long = await run(c.id, "[[big-reply 1100000]]");
+  Assert.equal(long.outcome, "error");
+  Assert.equal(
+    long.error,
+    "claude-code wrote a message over 1 MiB, more than Vimma reads: " +
+      "ask for a shorter answer or smaller steps",
+  );
+});
+
 // docs/specs/agent-chat-v2.md Behaviour 15, V8: Vimma names every stop it makes, so an exit by
 // a signal it did not send says so.
 addTidyTask(async function test_an_exit_by_a_signal_vimma_did_not_send_says_so() {

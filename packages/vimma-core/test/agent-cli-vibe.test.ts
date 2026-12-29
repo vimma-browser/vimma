@@ -424,7 +424,13 @@ describe("vibe's stream (D3)", () => {
   test("a line over 1 MiB ends the run", () => {
     const s = new VibeStream();
     const out = s.push("x".repeat(CLI_STREAM_LIMITS.line + 1));
-    expect(out).toEqual([{ type: "fail", error: "vibe wrote a line over 1 MiB" }]);
+    expect(out).toEqual([
+      {
+        type: "fail",
+        error:
+          "vibe wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
+    ]);
   });
 
   test("an effect or a message out of shape is skipped", () => {
