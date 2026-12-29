@@ -445,11 +445,12 @@ describe("looking a key up", () => {
   test("a mode-specific binding keeps its mode", () => {
     expect(exact("v")).toEqual(
       expect.arrayContaining([
-        ["copy_mode", ["v"]],
+        ["copy_mode_select", ["v"]],
         ["toggle_selection", ["v [visual]"]],
         ["element_visual", ["v [element]"]],
       ]),
     );
+    expect(exact("ctrl+b [")).toEqual([["copy_mode", ["ctrl+b ["]]]);
   });
 
   test("key: lists only the rows bound to the key, in every mode", () => {
