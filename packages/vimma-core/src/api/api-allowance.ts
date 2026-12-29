@@ -183,7 +183,7 @@ export function readsAsLasting(
 
 /**
  * How a single write reads (docs/specs/agent-one-question.md decision 7): `pays` when it reads as
- * paying, which is refused for every agent in every mode (security.md M124); `asks` when it reads
+ * paying, which is refused for every agent in every mode (security.md M128); `asks` when it reads
  * as irreversible, which asks with M72's question under a grant too; `runs` for any other, which
  * the mode `start` runs under a grant. Read from:
  * - the method: `DELETE` asks, whatever its names say;
@@ -304,7 +304,7 @@ function runTogether(text: string) {
 
 /**
  * How the gate asks a write (docs/specs/agent-one-question.md decision 7; security.md M72, M89 and
- * M124), or `pays` for one that is refused before anything is asked. A write that reads as
+ * M128), or `pays` for one that is refused before anything is asked. A write that reads as
  * paying (writeReading) is refused in every mode, for every agent. In the mode `start` a write
  * that reads as neither paying nor irreversible runs under the grant as a covered checkpoint
  * (`covered: true`): without a grant it still asks with `y` and `n`, its yes making no grant. A
@@ -336,7 +336,7 @@ export function writeAsk(
 }
 
 /**
- * The cover under which a token service's writes run in the mode `start` (decision 7, M124), or
+ * The cover under which a token service's writes run in the mode `start` (decision 7, M128), or
  * null: a published service with a token whose file says `write = true` itself and is not
  * `proposed`. Apart from its reads' cover, because only the start question gives it, for a
  * service it names as one the agent may change things through; `a` on a first read, whose

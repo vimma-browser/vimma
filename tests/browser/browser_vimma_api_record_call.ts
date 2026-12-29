@@ -1153,7 +1153,7 @@ async function conversationUnasked(
   return pending;
 }
 
-// docs/specs/agent-one-question.md decision 7 (security.md M89, M124): in the mode `start` a
+// docs/specs/agent-one-question.md decision 7 (security.md M89, M128): in the mode `start` a
 // recorded write that does not read as irreversible runs under the grant, for an MCP agent and a
 // conversation alike, and a batch of such writes too; one whose address or a short value reads
 // as removing asks; one that reads as paying is refused in both modes before anything is asked.

@@ -81,7 +81,7 @@ export function payRefusal({
 const OPERATION_COLUMNS = 60;
 
 /**
- * The refusal of a write through a service that reads as paying (decision 7; security.md M124),
+ * The refusal of a write through a service that reads as paying (decision 7; security.md M128),
  * refused as a payment step is, with no tab to hand over. Named by the service's name, which is
  * the user's, and the operation id the agent passed, never by the description's words, which may
  * be a site's.

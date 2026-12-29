@@ -1243,7 +1243,7 @@ describe("the API tools", () => {
     expect(read("github").isError).toBe(true);
   });
 
-  // agent-one-question behaviour 10 (security.md M123): a file the agent's step downloaded is
+  // agent-one-question behaviour 10 (security.md M120): a file the agent's step downloaded is
   // named in that step's result, or the next one, with where it went or why it was refused.
   test("a result names the files the agent's steps downloaded, the names as the site's", () => {
     const open = (downloads: unknown) =>

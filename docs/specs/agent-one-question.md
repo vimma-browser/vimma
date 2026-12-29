@@ -503,7 +503,7 @@ user's own action, not an agent's.
    under a grant only when the start question named the service as one the agent may change
    things through (`and change things through github`), since `a` on a first read answers a
    question that says read; and a write or a batch that ran under a grant stops when that grant
-   ends, is muted or is made again. Security.md M124.)
+   ends, is muted or is made again. Security.md M128.)
 
 8. **A new public site does not ask in the default mode; the user's own hosts do.** An address
    the agent wrote, a fill and a service description on a public site outside the task run
@@ -552,7 +552,7 @@ user's own action, not an agent's.
     6: only the first download after a step is the step's, so that a page cannot turn one click
     into many files unasked; the 10 s count from the step's end; and a step's result waits up to
     5 s for the outcome, while a download not done by then is named again in a later result of
-    the same agent once it is. Security.md M123.)
+    the same agent once it is. Security.md M120.)
 
 12. **Saves and scan results are notices.** A file the agent saves, and a file ClamAV could not
     fully scan or scanned with old definitions, are kept without a question and the notice says

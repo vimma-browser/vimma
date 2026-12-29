@@ -1301,7 +1301,7 @@ describe("the download checks' edges (mutation-tested)", () => {
   });
 });
 
-// docs/specs/agent-one-question.md behaviour 10, decision 11 (security.md M123): a download after
+// docs/specs/agent-one-question.md behaviour 10, decision 11 (security.md M120): a download after
 // an agent's granted step is that agent's, once, within 10 s; its result says what became of it.
 describe("a download after the agent's step", () => {
   const step = { at: 1_000, used: false };

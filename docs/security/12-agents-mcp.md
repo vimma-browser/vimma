@@ -239,11 +239,11 @@ personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence
 through a service of `apis/` that reads as irreversible, or any in the mode `"sends"` (M72; but
 for those a standing allowance of M86 or M89 covers) or a batch of
 them under one question (M85; in the mode `"start"` the others run under the grant, and one that
-reads as paying is refused in both, M124), a show without a grant (under one it marks the tab for the user
+reads as paying is refused in both, M128), a show without a grant (under one it marks the tab for the user
 and changes no view, M19), a plan's task and sites (M109), a
 dangerous download and a page's own download still ask under any grant (M11, M13, M28, M109);
 a download that starts in the tab of the agent's granted step within 10 s of it is the agent's
-and runs under the grant, and the step's result says what became of it (M123).
+and runs under the grant, and the step's result says what became of it (M120).
 A file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75), a screenshot it
 saves with `save_as` (M106) and a recording's start (M94) run under the grant, and ask without
 one; a file ClamAV could not fully scan, or scanned with outdated definitions, is kept with a
@@ -339,8 +339,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   grant covers more of what M28, M70, M95, M97 and M109 ask, as M117 says, and the session's
   first question carries Vimma's second line (M117). In either mode a grant covers a save and a
   recording's start (M75, M94, M106), as M122 says, and a download after the agent's step, as
-  M123 says. In the mode `"start"` a grant covers a write through a service that reads as
-  neither paying nor irreversible, as M124 says, and in both modes a write that reads as paying
+  M120 says. In the mode `"start"` a grant covers a write through a service that reads as
+  neither paying nor irreversible, as M128 says, and in both modes a write that reads as paying
   is refused. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
@@ -730,7 +730,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   **never** the URL). It is the `vimma_download` of an agent connection only when it is the very
   load that connection's `agent-open` started (its URL before redirects, within a minute, once, and
   never after the tab showed a page), or when it starts in the tab of that connection's granted
-  step within 10 s of it, once a step (M123); anything else, a page's own download under a grant
+  step within 10 s of it, once a step (M120); anything else, a page's own download under a grant
   included, asks as "a page in the agent workspace" (no grant, `x` a plain no). Only `https:` is downloaded,
   nothing over `[mcp] download_max_mb` (refused when the size is known, stopped and deleted once it
   grows past it), and a refused download leaves no file. The user's own Save Page, Save Link As and
@@ -2757,7 +2757,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
   [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
-- M72. (In the default mode `[mcp] ask = "start"`, M124 narrows this rule, and in both modes it
+- M72. (In the default mode `[mcp] ask = "start"`, M128 narrows this rule, and in both modes it
   refuses a write that reads as paying.) A write through a service of `apis/` ([agent-apis](../specs/agent-apis.md) behaviours
   17 to 19, decisions 15, 16 and 25), any operation that is not a read, **must** ask every time,
   under any grant (the built-in agent's conversation grant and a token service's cover of M71
@@ -3200,7 +3200,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`](../../tests/browser/browser_vimma_agent_apis_set.ts),
   [`a_question_that_waits_is_denied_when_its_service_is_turned_off`](../../tests/browser/browser_vimma_agent_apis_set.ts),
   [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.ts)
-- M85. (In the default mode `[mcp] ask = "start"`, M124 narrows this rule, and in both modes one
+- M85. (In the default mode `[mcp] ask = "start"`, M128 narrows this rule, and in both modes one
   item that reads as paying refuses the batch.) A batch of writes (`agent-api-call` with `calls`, [agent-apis](../specs/agent-apis.md)
   behaviours 38 and 51, decisions 34 and 44) is 2 to 20 writes of one service, each an operation
   with its arguments and body; `calls` replaces `operation`, `args` and `body`, and a call with
@@ -3305,7 +3305,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.ts),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M86. (In the default mode `[mcp] ask = "start"` a write that this rule would let `m` cover
-  already runs under the grant, M124.) A standing allowance for writes of one operation ([agent-apis](../specs/agent-apis.md)
+  already runs under the grant, M128.) A standing allowance for writes of one operation ([agent-apis](../specs/agent-apis.md)
   behaviours 39 to 42 and 50, decisions 37, 42 and 43) is the one exception to M72's write that
   asks every time. M89 says what differs for a recorded service. The question of a single write **must** offer `m` only when all of these hold:
   the connection has a grant in force when the question is made; the service is kept (a tried
@@ -3663,7 +3663,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.ts),
   [`without_a_grant_the_question_names_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.ts),
   [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.ts)
-- M89. (In the default mode `[mcp] ask = "start"`, M124 narrows this rule, and in both modes it
+- M89. (In the default mode `[mcp] ask = "start"`, M128 narrows this rule, and in both modes it
   refuses a write that reads as paying.) A write of a recorded service **must** ask, showing the request as M72 does and naming
   whose sign-in it uses (that of the call's container, M87 and M88;
   [recorded-apis](../specs/recorded-apis.md) behaviours 24 and 25), unless a standing
@@ -4748,7 +4748,7 @@ you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does
   none; a frame that does not answer in time while the card fields are looked for counts as a
   card page, so every click on such a page is refused until it answers (a cost kept on purpose,
   since a card field can sit in that frame); a write
-  through a service that reads as paying is refused as M124 says.
+  through a service that reads as paying is refused as M128 says.
   [`a pay phrase on a page with no card field and no total is not a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a pay phrase with a stated total, and any click on a card page, are`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`pay words where the total could not be read are a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
@@ -5055,7 +5055,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_clamav_clean_infected_error_and_missing`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_clamav_stale_definitions_and_clamd`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.ts)
-- M123. A download that starts in a tab of the agent workspace within 10 s of a granted step of
+- M120. A download that starts in a tab of the agent workspace within 10 s of a granted step of
   an agent connection in that tab (`agent-open`, `agent-activate`, `agent-press`, `agent-keys`
   when it loads a page (a follow, `gu`, `gU`, `H`, `L`; a scroll or a find is no step), and
   `agent-fill` when it submits: [agent-one-question](../specs/agent-one-question.md)
@@ -5096,7 +5096,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_a_failed_scan_keeps_the_file_and_says_so`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_a_dangerous_file_still_asks_with_a_bang`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_a_grant_never_covers_the_pages_own_downloads`](../../tests/browser/browser_vimma_mcp_downloads.ts)
-- M124. A write through a service of `apis/` (`agent-api-call`, a single write and a batch,
+- M128. A write through a service of `apis/` (`agent-api-call`, a single write and a batch,
   published and recorded services alike: [agent-one-question](../specs/agent-one-question.md)
   decision 7, delivery 8) is read before anything is asked (`writeReading`): from its method, its
   operation's id, path template, summary and GraphQL name, the path of its address after the

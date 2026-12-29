@@ -60,7 +60,7 @@ describe("the start question's second line", () => {
     ).toMatch(/ It may read with your tokens: github, linear, sentry \+ 2 more$/);
   });
 
-  // agent-one-question decision 7 (M124): a token service whose writes the start question's `a`
+  // agent-one-question decision 7 (M128): a token service whose writes the start question's `a`
   // lets run under the grant is named as writing too, so that `a` is never given to a "read".
   test("it names the token services whose writes run under the grant", () => {
     expect(

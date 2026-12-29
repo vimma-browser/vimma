@@ -57,7 +57,7 @@ describe("the refusal the agent gets (behaviour 5)", () => {
   });
 });
 
-// Decision 7 (security.md M124): a write through a service that reads as paying is refused for
+// Decision 7 (security.md M128): a write through a service that reads as paying is refused for
 // every agent in every mode, and the user is told; it has no tab to hand over.
 describe("the refusal of a write that pays (decision 7)", () => {
   test("names the service and the agent's own operation id, never the description's words", () => {

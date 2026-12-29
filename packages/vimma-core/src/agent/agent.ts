@@ -1485,7 +1485,7 @@ export class AgentQueue {
 
   /**
    * The number of `conn`'s grant while it is in force at `now` and the connection is not muted,
-   * else 0 (agent-one-question decision 7, security.md M124): a write or a batch that ran under
+   * else 0 (agent-one-question decision 7, security.md M128): a write or a batch that ran under
    * the grant, not on an answer, is sent only while this stays the number it ran under.
    */
   grantInForce(conn: ConnId, now: number): number {

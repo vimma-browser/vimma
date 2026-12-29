@@ -546,7 +546,7 @@ time`, in the words of behaviour 17's.) (Since changed: a widening of a kept rec
     [agent-one-question](agent-one-question.md) delivery 8: in the default mode
     `[mcp] ask = "start"` a write and a batch that read as neither paying nor irreversible run
     under the grant, the notices of a keep and of `write on` say so, and a write that reads as
-    paying is refused in both modes; security.md M124.) `write` says whether the
+    paying is refused in both modes; security.md M128.) `write` says whether the
     service's writes may be called at all: a keep sets it to `true` when it keeps a write
     (behaviours 18 to 20), `:api set <name> write on|off` changes it afterwards, and while it
     is `false` a write is a tool error before anything is asked, as for a published service.

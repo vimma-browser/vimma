@@ -500,7 +500,7 @@ export const AgentGate = {
       !queue.grants(now).some((g) => g.conn === conn) &&
       !noGrant({ tool, label, what } as Parameters<typeof noGrant>[0]);
     const named = start ? (tokens ?? []) : [];
-    // agent-one-question decision 7 (M124): a token service's writes run under the grant only by
+    // agent-one-question decision 7 (M128): a token service's writes run under the grant only by
     // a start question that names it as one the agent may change things through, which it does
     // for the services it shows, START_TOKENS at most.
     const writing = named.slice(0, START_TOKENS).filter((t) => t.write);

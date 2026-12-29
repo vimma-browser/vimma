@@ -22,7 +22,7 @@ runs. An agent connected over MCP, and a conversation of the built-in agent, rea
 recorded service only through `vimma_api_find` and `vimma_api_call`, under the agent gate. Your
 `k` on a proposal turns on the writes its question lists (RA8; in the default mode
 `[mcp] ask = "start"` such a write that reads as neither paying nor irreversible runs under an
-agent's grant, and one that reads as paying is refused in both modes, M124), `r` also labels the searches
+agent's grant, and one that reads as paying is refused in both modes, M128), `r` also labels the searches
 sent by `POST` that Vimma picked as reads (RA19), and your answer to one question
 for a service decides whether conversations use the agent workspace's sign-in for it (M87). Only your `:api export` writes a recorded description to a file (RA21).
 

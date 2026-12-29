@@ -1837,7 +1837,7 @@ mod tests {
         );
     }
 
-    // agent-one-question behaviour 10 (security.md M123): a file a step downloads is saved
+    // agent-one-question behaviour 10 (security.md M120): a file a step downloads is saved
     // under the grant, and the result says where it went or why it was refused.
     #[test]
     fn the_step_tools_say_where_a_download_went() {
@@ -2306,7 +2306,7 @@ mod tests {
             assert!(save_as.contains(says), "{says}: {save_as}");
         }
         // agent-apis "The page or the API": what a call costs and saves; agent-one-question
-        // decision 7 (M124): a change that is hard to undo asks, and one that pays is refused.
+        // decision 7 (M128): a change that is hard to undo asks, and one that pays is refused.
         let call = description_of("vimma_api_call");
         for says in [
             "one request, the reply as data",

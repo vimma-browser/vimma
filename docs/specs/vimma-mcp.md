@@ -764,7 +764,7 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
     no. A grant therefore never covers what an agent's pages download later. (Since changed, at
     [agent-one-question](agent-one-question.md) delivery 6: the first download that starts in
     the tab of an agent's granted step within 10 s of it is that agent's, and its grant covers
-    it; security.md M123.)
+    it; security.md M120.)
     **The user's own saves are the user's.** Save Page, Save Link As and Save Image As create
     their download with no container, so they are not agent downloads: no question, saved where
     the user picks. The agent role cannot press chrome commands, so such a save is always the

@@ -2642,7 +2642,7 @@ describe("saves and recordings under a grant (agent-one-question delivery 5)", (
   });
 });
 
-// agent-one-question decision 7 (security.md M124): a write that ran under a grant, not on an
+// agent-one-question decision 7 (security.md M128): a write that ran under a grant, not on an
 // answer, stops when that grant is no longer in force: ended, muted, or ended and made again.
 describe("grantInForce", () => {
   test("names the grant in force, and changes when it ends, is muted or is made again", () => {

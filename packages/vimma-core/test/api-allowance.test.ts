@@ -2088,7 +2088,7 @@ describe("a covered write's notice names its fields", () => {
   });
 });
 
-describe("a write under a grant in the mode start (agent-one-question decision 7, M124)", () => {
+describe("a write under a grant in the mode start (agent-one-question decision 7, M128)", () => {
   const ask = (
     request: ReturnType<typeof buildRequest>,
     service = gh,

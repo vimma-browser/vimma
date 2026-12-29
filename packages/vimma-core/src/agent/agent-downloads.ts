@@ -913,13 +913,13 @@ export function downloadRefusedNotice(name: string, why: Refusal): string {
 
 /**
  * How long after an agent's granted step a download that starts in the step's tab is that
- * agent's (docs/specs/agent-one-question.md behaviour 10, decision 11; security.md M123): long
+ * agent's (docs/specs/agent-one-question.md behaviour 10, decision 11; security.md M120): long
  * enough for a server that prepares a file, short enough that a page's own timer is the page's.
  */
 export const STEP_DOWNLOAD_MS = 10_000;
 
 /**
- * Whether a download that starts at `now` is the step's (security.md M123): within `windowMs`
+ * Whether a download that starts at `now` is the step's (security.md M120): within `windowMs`
  * after it, and only the first, so that one step cannot stand for a page's many files.
  * @param step  the last granted step in the download's tab, or undefined
  */
@@ -933,10 +933,10 @@ export function stepDownload(
   return since >= 0 && since <= windowMs;
 }
 
-/** A download's name as a step's result gives it: one line, cut at 60 (security.md M123). */
+/** A download's name as a step's result gives it: one line, cut at 60 (security.md M120). */
 export const downloadName = (name: string): string => oneLine(name, 60);
 
-/** What became of an agent's download, for its step's result (security.md M123). */
+/** What became of an agent's download, for its step's result (security.md M120). */
 export type DownloadFate =
   | { state: "asked" }
   | { state: "downloading" }

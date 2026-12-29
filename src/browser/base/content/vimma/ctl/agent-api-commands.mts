@@ -551,12 +551,12 @@ function recordedRefusal(
   };
 }
 
-/** Why a refused write that pays was not called, as a recorded call's refusal says (M124). */
+/** Why a refused write that pays was not called, as a recorded call's refusal says (M128). */
 const PAID_WHY = "it reads as a payment, and Vimma never lets an agent pay";
 
 /**
  * A write through a service that reads as paying (docs/specs/agent-one-question.md decision 7;
- * security.md M124): refused for every agent, in both modes, with or without a grant, before
+ * security.md M128): refused for every agent, in both modes, with or without a grant, before
  * anything is asked or sent; the grant stays as it was. It has no tab to hand over, so the user
  * is told by a notice that names the agent and the service, and `:mcp log` has its row. Named
  * by the service's name and the operation id the agent passed, never the description's words.
@@ -719,7 +719,7 @@ async function recordedCall(
   const entry = op as import("../core/openapi-index.mjs").Operation;
   // agent-apis behaviour 47: a write has its own count.
   const rate = request.read ? rated : rateAsWrite(conn, service, rated, 1, busy);
-  // agent-one-question decision 7 (M124): a write that reads as paying is refused before the
+  // agent-one-question decision 7 (M128): a write that reads as paying is refused before the
   // sign-in question or any other; for an agent without a grant after M1's question, as every
   // check of a recorded call is (RA8), so that it learns nothing of the recording first.
   if (!request.read && "pays" in writeAsk(service, entry, request, { mode: McpHost.askMode })) {
@@ -2061,7 +2061,7 @@ async function apiBatch(
   // Behaviour 51: a batch of one operation is summed up when the summary leaves nothing out.
   const summary = batchSummary(service, indexed.index, args.calls, requests) ?? undefined;
   const what = batchWhat(requests, { ...marks, batch: number, summary });
-  // agent-one-question decision 7 (M124): one item that reads as paying refuses the whole batch
+  // agent-one-question decision 7 (M128): one item that reads as paying refuses the whole batch
   // before anything is asked; in the mode `start` a batch whose every item would run under the
   // grant runs, and any other asks once.
   const how = batchAsk(service, itemsOf(indexed.index, requests), { mode: McpHost.askMode });
@@ -2211,7 +2211,7 @@ async function recordedBatch(
     return refuse("invalid-args", pendingRefusal(pendingOne), PENDING_WHY);
   }
   const rate = rateAsWrite(conn, service, rated, requests.length, busy);
-  // agent-one-question decision 7 (M124): one item that reads as paying refuses the batch before
+  // agent-one-question decision 7 (M128): one item that reads as paying refuses the batch before
   // the sign-in question or any other; without a grant after M1's question (RA8).
   const early = batchAsk(
     service,
@@ -2804,7 +2804,7 @@ const COMMANDS = {
     let how: { always?: true; covered?: true | string; grants?: true } = callAsk(service, request, {
       proposedHere: here,
     });
-    // agent-one-question decision 7 (M124): a write that reads as paying is refused before
+    // agent-one-question decision 7 (M128): a write that reads as paying is refused before
     // anything is asked, in both modes; in the mode `start` one that reads as neither paying nor
     // irreversible runs under the grant, and without one asks with `y` and `n`.
     if (op && !request.read) {

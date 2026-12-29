@@ -491,7 +491,7 @@ function withApiHint(result: AgentResult, content: ToolContent[]): ToolContent[]
   );
 }
 
-/** The longest file name, and outcome, a result may name (security.md M123). */
+/** The longest file name, and outcome, a result may name (security.md M120). */
 const DOWNLOAD_NAME_MAX = 120;
 const DOWNLOAD_OUTCOME_MAX = 300;
 /** A control character, a line or paragraph separator, or a bidirectional control. */
@@ -502,7 +502,7 @@ const plainLine = (v: unknown, max: number): v is string =>
 
 /**
  * docs/specs/agent-one-question.md behaviour 10 (mcp/render.rs, `with_downloads`; security.md
- * M123): the files the agent's steps downloaded, under the result's first text, each name
+ * M120): the files the agent's steps downloaded, under the result's first text, each name
  * JSON-quoted as the site's, with what became of it in Vimma's words.
  */
 function withDownloads(result: AgentResult, content: ToolContent[]): ToolContent[] {

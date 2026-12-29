@@ -412,7 +412,7 @@ mod tests {
     /// refused change through the page. Behaviours 39 to 42 and 50: a write runs unasked under
     /// the standing allowance the user gave with `m`, which the agent never asks for
     /// (decision 43, security M86). agent-one-question decision 7: in the mode `start` a write
-    /// runs under the grant unless it reads as irreversible, and one that pays is refused (M124).
+    /// runs under the grant unless it reads as irreversible, and one that pays is refused (M128).
     #[test]
     fn the_instructions_say_when_to_use_an_api_and_when_the_pages() {
         assert!(INSTRUCTIONS.contains(

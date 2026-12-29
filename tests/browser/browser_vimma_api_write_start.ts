@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-one-question.md, delivery 8 (decision 7; security.md M72, M85, M124). In
+// Spec: docs/specs/agent-one-question.md, delivery 8 (decision 7; security.md M72, M85, M128). In
 // the mode `[mcp] ask = "start"` a write through a service that does not read as irreversible
 // runs under the grant, and without a grant still asks with `y` and `n`; a `DELETE`, or a write
 // whose operation, address or a short value reads as deleting, sending and the like, asks under

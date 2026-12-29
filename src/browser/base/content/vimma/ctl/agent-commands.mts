@@ -954,11 +954,11 @@ const STEP_COMMANDS: readonly string[] = [
   "agent-keys",
   "agent-fill",
 ];
-/** How long a step's result waits for its download's outcome (security.md M123). */
+/** How long a step's result waits for its download's outcome (security.md M120). */
 const STEP_DOWNLOAD_WAIT_MS = 5_000;
 
 /**
- * docs/specs/agent-one-question.md behaviour 10 (security.md M123): a result names what became
+ * docs/specs/agent-one-question.md behaviour 10 (security.md M120): a result names what became
  * of the connection's downloads since its last result: a step's waits a moment for a download
  * that started since the step began; a download not done by then is named in a later result too.
  */
