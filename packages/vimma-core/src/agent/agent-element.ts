@@ -243,7 +243,7 @@ export function parseAgentElement(value: unknown, forms: number): AgentElementIn
       if (v.nameless !== true) return null;
       out.nameless = true;
     }
-    // agent-browser-parity-2 behaviour 12 (security.md M137): a region is named by its caption
+    // agent-browser-parity-2 behaviour 12 (security.md M135): a region is named by its caption
     // and nothing else, so that no field of a control's (a state, a value, a form) reaches the
     // agent of an element that nothing acts on.
     if (v.kind === "region") {

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-browser-parity-2.md, delivery 5 (behaviours 12 to 15 and 19 to 21,
-// decisions 11 to 14 and 23 to 26; security.md M137). `vimma_elements` with the kind region also
+// decisions 11 to 14 and 23 to 26; security.md M135). `vimma_elements` with the kind region also
 // lists the figures, tables and images on screen, each named by its caption; a graphic inside a
 // listed element that holds no other listed element is not one, a graphic inside a listed widget
 // whose entries are listed is. `vimma_screenshot` with a region's label is a crop of its box under

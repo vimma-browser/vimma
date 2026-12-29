@@ -1293,7 +1293,7 @@ fn list_items(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>,
 
 /// Whether each line of an element list, inside its delimiters, is a JSON object, and each
 /// element's kind, role, state and image file name are of their shapes (agent-browser-parity-2
-/// decisions 3, 7 and 17, security.md M133 and M135): a kind and a role from the fixed lists, a state a boolean, "mixed" or
+/// decisions 3, 7 and 17, security.md M133 and M134): a kind and a role from the fixed lists, a state a boolean, "mixed" or
 /// a number, a select's `selected` and a field's `value` text, and no state on a sensitive
 /// field. vimma-core checked the child's reply; this keeps a page's words out of those fields
 /// whatever reaches the socket.
@@ -1358,7 +1358,7 @@ fn element_line_ok(line: &Value) -> bool {
 }
 
 /// Whether a nameless element's `at` is its box on screen as vimma-core writes it
-/// (agent-browser-parity-2 behaviour 19, security.md M137): four whole numbers, x and y, then a
+/// (agent-browser-parity-2 behaviour 19, security.md M135): four whole numbers, x and y, then a
 /// width and a height that are not negative.
 fn box_ok(v: &Value) -> bool {
     let Value::Array(n) = v else { return false };
@@ -1369,7 +1369,7 @@ fn box_ok(v: &Value) -> bool {
 }
 
 /// Whether an element's `image` is a file name as vimma-core's `imageFileName` gives one
-/// (agent-browser-parity-2 behaviour 7, security.md M135): text, not empty, no slash, at most 64
+/// (agent-browser-parity-2 behaviour 7, security.md M134): text, not empty, no slash, at most 64
 /// characters.
 fn image_name_ok(v: &Value) -> bool {
     matches!(v, Value::String(name)
@@ -3630,7 +3630,7 @@ mod tests {
         }
     }
 
-    // agent-browser-parity-2 behaviour 7 (security.md M135): an image's file name comes inside
+    // agent-browser-parity-2 behaviour 7 (security.md M134): an image's file name comes inside
     // the delimiters as Vimma wrote it, and is a file name: text, never a path or empty, so that
     // a line of another shape is a protocol error. The tool says a query matches it.
     #[test]
@@ -4150,7 +4150,7 @@ mod tests {
         }
     }
 
-    // agent-browser-parity-2 behaviours 15 and 20 (security.md M137): a crop asked with labels
+    // agent-browser-parity-2 behaviours 15 and 20 (security.md M135): a crop asked with labels
     // says how many labels of the elements inside it are drawn, and one whose box reaches past
     // the screen says in one bracketed line that it is the part on screen; a clipped flag on a
     // whole screenshot, or of another shape, is a protocol error.
@@ -4220,7 +4220,7 @@ mod tests {
         }
     }
 
-    // agent-browser-parity-2 behaviours 12 and 19 (security.md M137): a region's line holds its
+    // agent-browser-parity-2 behaviours 12 and 19 (security.md M135): a region's line holds its
     // kind, text and a caption, and a nameless element's its box on screen, four whole numbers;
     // a region with a control's field, or a box of another shape, is a protocol error.
     #[test]

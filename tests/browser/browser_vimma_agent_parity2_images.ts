@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-browser-parity-2.md, delivery 3 (behaviours 6, 7 and 18, decisions 6, 7
-// and 22; security.md M135). A link or a button that shows only images is named in an agent's list
+// and 22; security.md M134). A link or a button that shows only images is named in an agent's list
 // by its images' alt, accessible label and title, an svg's title among them, each image once in
 // document order; it carries `image`, its first image's file name, which a query finds. A listed
 // svg shape is named by its own or its group's label and title. The payment check reads the same
@@ -229,7 +229,7 @@ addTidyTask(async function image_only_pay_button_is_asked_as_a_payment() {
   Assert.notEqual(tab.linkedBrowser.contentTitle, "ordered", "and not clicked");
 });
 
-// Review of M135: a button named only by its image's file name is read by that name too.
+// Review of M134: a button named only by its image's file name is read by that name too.
 addTidyTask(async function image_file_name_pay_button_is_asked_as_a_payment() {
   const { c, tab } = await imagesTab();
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {

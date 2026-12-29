@@ -1,5 +1,5 @@
 // docs/specs/agent-browser-parity-2.md behaviours 12 to 15 and 19 to 21, decisions 11 to 14 and
-// 23 to 26 (security.md M137): a list asked with the kind region also lists the figures, tables
+// 23 to 26 (security.md M135): a list asked with the kind region also lists the figures, tables
 // and images on screen, each named by its caption, which nothing acts on and whose image is a
 // crop of its box; a nameless element carries its box on screen, `at`, four whole numbers; a crop
 // may carry the labels of the listed elements inside it. Coordinates go out, never in.
@@ -19,7 +19,7 @@ import type { AgentElementTarget } from "../src/agent/agent-act.ts";
 
 const region = { kind: "region", text: "Sales by month" };
 
-describe("a region in the parent's check (behaviour 12, M137)", () => {
+describe("a region in the parent's check (behaviour 12, M135)", () => {
   test("region is a kind of the list", () => {
     expect(ELEMENT_KINDS).toContain("region");
   });

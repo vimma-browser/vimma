@@ -1,4 +1,4 @@
-// docs/specs/agent-browser-parity-2.md behaviours 6 and 7, decisions 6 and 7 (security.md M135):
+// docs/specs/agent-browser-parity-2.md behaviours 6 and 7, decisions 6 and 7 (security.md M134):
 // a link or a button that shows no text of its own is named by its images, and carries `image`,
 // the file name of its first image: the last path segment of an http or https address, without
 // query and fragment, percent-decoded, at most 64 characters. A query matches it as it matches a
@@ -46,7 +46,7 @@ describe("the file name rule (behaviour 7, decision 7)", () => {
   });
 });
 
-describe("the parent's check (behaviour 7, M135)", () => {
+describe("the parent's check (behaviour 7, M134)", () => {
   const link = { kind: "link", text: "Oat drink" };
 
   test("image is a string of at most 64 characters", () => {
@@ -88,7 +88,7 @@ describe("the list and its query (behaviour 7)", () => {
     ]);
   });
 
-  // Review of M135: a name the child and the parent accept, which showing it (NFKC, invisible
+  // Review of M134: a name the child and the parent accept, which showing it (NFKC, invisible
   // characters dropped, white space collapsed) turns into nothing, a slash or more than 64
   // characters, is left off its line, so that vimma-ctl never refuses the whole list for it.
   test("a file name that showing empties, slashes or lengthens is left off its line", () => {
