@@ -111,8 +111,9 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [start-page](specs/start-page.md), [first-run-setup](specs/first-run-setup.md),
   [setup-v2](specs/setup-v2.md), [tutor](specs/tutor.md),
   [bookmarks](specs/bookmarks.md), [bookmarklets](specs/bookmarklets.md),
-  [bookmark-open](specs/bookmark-open.md),
+  [bookmark-open](specs/bookmark-open.md), [bookmark-folder-open](specs/bookmark-folder-open.md),
   [downloads](specs/downloads.md),
+  [download-notifications](specs/download-notifications.md),
   [addon-manager](specs/addon-manager.md), [keyboard-logins](specs/keyboard-logins.md),
   [wake-lock](specs/wake-lock.md).
 - **Control socket and vimma-ctl:** [m0-control-server](specs/m0-control-server.md),

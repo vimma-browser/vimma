@@ -3,7 +3,13 @@
 // mcp's words (tools/vimma-ctl/src/mcp/render.rs) instead of reaching the model. The common
 // shapes are in agent-results.test.ts; this file pins each branch and each check (issue #1119).
 import { describe, expect, test } from "vitest";
-import { failureText, isFinalRefusal, rateWaitMs, toolResult } from "../src/agent/agent-results.ts";
+import {
+  failureText,
+  isFinalRefusal,
+  PAY_WAITING,
+  rateWaitMs,
+  toolResult,
+} from "../src/agent/agent-results.ts";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.ts";
 import { MAX_RETRY_AFTER } from "../src/control/control.ts";
 import type { Failure } from "../src/agent/agent-results.ts";
@@ -846,6 +852,22 @@ describe("refusals in vimma-ctl's words", () => {
       "Vimma's rate limit for this agent: at most 10. No question is waiting for the user. The " +
         "next call is allowed in 1 s.",
     );
+  });
+
+  // recorded-apis decision 50: a covered write held while a payment question waits is no rate,
+  // and a question is waiting: the text says so, and when to call the write again.
+  test("a write a payment question held says the user is answering it", () => {
+    const text = failureText({
+      kind: "denied",
+      reason: "busy",
+      message: PAY_WAITING,
+      retryAfterMs: 5000,
+    });
+    expect(text).toBe(
+      "The user is answering a payment question in Vimma, so this write was not sent (the " +
+        "standing allowance still covers it): call it again in 5 s.",
+    );
+    expect(text).not.toMatch(/rate limit|No question/);
   });
 });
 

@@ -1459,11 +1459,20 @@ const recordedMore = (m: Record<string, unknown>) =>
     : "to this address, any values";
 
 /**
+ * How a notice says a grant ends (docs/specs/unbind-all.md behaviour 11): the key of
+ * `agent_prompt`, which revokes the grants when no request waits, or `:mcp revoke`.
+ * @param key  keymap.howToRun("agent_prompt")
+ */
+export function agentEndsIt(key: string | null): string {
+  return `${key ?? ":mcp revoke"} ends it`;
+}
+
+/**
  * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
  * it allows without a question, and how to end it. A recorded service's names whose sign-in the
  * writes use, in the words of its question (recorded-apis behaviours 25 and 40).
  */
-export function moreNotice(q: Pick<Asked, "what">): string {
+export function moreNotice(q: Pick<Asked, "what">, endKey: string | null): string {
   const w = q.what ?? {};
   const session = sessionOf(w);
   const signIn = session ? `, with ${whoseSignIn(w)} sign-in on ${session},` : "";
@@ -1471,7 +1480,7 @@ export function moreNotice(q: Pick<Asked, "what">): string {
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
     // Stryker disable next-line Regex: moreHint's text holds ` · m this and` at its start or not at all
     `${moreHint(w).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
-    "grant ends (ctrl+b shift+a ends it)"
+    `grant ends (${agentEndsIt(endKey)})`
   );
 }
 
@@ -2173,7 +2182,8 @@ function planSites(w: What): string[] {
 export function planNotice(
   q: Asked,
   length: { minutes: number; capped: boolean } | null,
-  released: number = 0,
+  released: number,
+  endKey: string | null,
 ): string {
   const sites = planSites(q.what ?? {}).join(", ");
   if (!length) {
@@ -2189,12 +2199,12 @@ export function planNotice(
   if (q.start) {
     return (
       `${askerText(q)} may use the agent workspace ${how}, with ${sites} as its task's sites ` +
-      `(ctrl+b shift+a ends it)${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+      `(${agentEndsIt(endKey)})${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
     );
   }
   return (
     `${askerText(q)} may use the agent workspace ${how}, ` +
-    `with ${sites} as its task's sites; ${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+    `with ${sites} as its task's sites; ${STILL_ASKS} (${agentEndsIt(endKey)})${also}`
   );
 }
 
@@ -2208,7 +2218,8 @@ export function planNotice(
 export function grantNotice(
   q: Asked,
   length: { minutes: number; capped: boolean } | null,
-  released: number = 0,
+  released: number,
+  endKey: string | null,
 ): string {
   const also = released
     ? ` · it also ran ${released} waiting call${released === 1 ? "" : "s"} (:mcp log)`
@@ -2225,7 +2236,7 @@ export function grantNotice(
           ? `read ${clean(w.service)}, which an agent proposed,`
           : "";
   if (!length) {
-    return `${askerText(q)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
+    return `${askerText(q)} may ${token || "go on"} until its grant ends (${agentEndsIt(endKey)})${also}`;
   }
   const { minutes, capped } = length;
   const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
@@ -2234,13 +2245,13 @@ export function grantNotice(
   if (q.start) {
     return (
       `${askerText(q)} may use the agent workspace ${how}${token ? ` and ${token}` : ""} ` +
-      `(ctrl+b shift+a ends it)${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+      `(${agentEndsIt(endKey)})${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
     );
   }
   return (
     `${askerText(q)} may use the agent workspace ${how}` +
     `${token ? ` and ${token}` : ""}; ` +
-    `${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+    `${STILL_ASKS} (${agentEndsIt(endKey)})${also}`
   );
 }
 

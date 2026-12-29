@@ -28,9 +28,17 @@ import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { openAddonByName, openAddonCommands, runAddonKey, sayAddon } from "./addon-ops.mjs";
 import { LoginGuard } from "./login-guard.mjs";
 import { fillLogin } from "./login-ops.mjs";
+import { downloadLastKey } from "./download-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
-import { bookmarkContext, openBookmarkByTitle, quickAdd } from "./bookmark-actions.mjs";
+import {
+  bookmarkContext,
+  openBookmarkByTitle,
+  openBookmarkFolder,
+  openBookmarkFolderTabs,
+  openBookmarkSet,
+  quickAdd,
+} from "./bookmark-actions.mjs";
 import { browserRunners, openSettings, xulElementById } from "./browser-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { dropTab } from "./drop-ops.mjs";
@@ -51,6 +59,7 @@ import {
   newPane,
   paneRunner,
   resizePane,
+  selectView,
   splitPane,
   splitPickerRows,
   stepSplits,
@@ -304,6 +313,51 @@ function openByTitle(s: WindowState, text: string | undefined, where: "current" 
 }
 
 /**
+ * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 5 and 8): the
+ * view, whose Enter with marks opens the marked bookmarks as a set; a set that asks and is
+ * answered no brings the view back with its marks and query (behaviour 15).
+ */
+function openFolder(s: WindowState, text: string | undefined) {
+  s.notice.hide();
+  const say = (t: string) => s.notice.show(t, { error: true });
+  const ctx = { ...bookmarkContext(s), say };
+  openBookmarkFolder(ctx, text, (items, title, page) => {
+    const show = (marks: ReadonlySet<string>, query: string) => {
+      // As openByTitle's: another picker, the help or a prompt opened while the bookmarks loaded
+      // keeps the keys.
+      const busy =
+        s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
+      if (busy) return;
+      s.bookmarkPicker.openWith(items, query, "current", page, null, title, {
+        marks,
+        onSet: (rows, kept, typed) => {
+          openBookmarkSet(bookmarkContext(s), rows, {
+            declined: () => show(kept, typed),
+          }).catch((e) => {
+            console.error("vimma: a bookmark set could not be opened", e);
+            say(`bookmark folder: ${e?.message ?? e}`);
+          });
+        },
+      });
+    };
+    show(new Set(), "");
+  }).catch((e) => {
+    console.error("vimma: bookmark folder failed", e);
+    say(`bookmark folder: ${e?.message ?? e}`);
+  });
+}
+
+/** `:bookmarkfoldertabs [path]` (docs/specs/bookmark-folder-open.md, behaviour 11). */
+function openFolderTabs(s: WindowState, text: string | undefined) {
+  s.notice.hide();
+  const say = (t: string) => s.notice.show(t, { error: true });
+  openBookmarkFolderTabs(bookmarkContext(s), text, say).catch((e) => {
+    console.error("vimma: bookmark folder tabs failed", e);
+    say(`bookmark folder: ${e?.message ?? e}`);
+  });
+}
+
+/**
  * `I` (focus_urlbar): Firefox's ctrl+l, the Browser:OpenLocation command (browser.js
  * openLocation: select the URL bar's text, open its results as a click would). The URL bar is
  * the selected tab's, so in a split the focused pane's. An open side or bookmarks panel closes
@@ -366,6 +420,10 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     },
     "tab.previous": (s: WindowState, a: Action) => selectTab(s.win, a),
     "tab.goto": (s: WindowState, a: Action) => selectTab(s.win, a),
+    // docs/specs/next-view.md: a split is one stop.
+    "tab.next_view": (s: WindowState, a: Action) => selectView(s.win, a),
+    "tab.previous_view": (s: WindowState, a: Action) => selectView(s.win, a),
+    "tab.goto_view": (s: WindowState, a: Action) => selectView(s.win, a),
     // Firefox's alt+9: the workspace's last visible tab (docs/specs/firefox-keys.md).
     "tab.goto_last": (s: WindowState, a: Action) => selectTab(s.win, a),
     // tmux's last-window, Vim's alternate buffer (issue #2615).
@@ -712,6 +770,9 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       openByTitle(s, text, "current"),
     "bookmark.open_tab": (s: WindowState, _a, text: string | undefined) =>
       openByTitle(s, text, "tab"),
+    "bookmark.open_folder": (s: WindowState, _a, text: string | undefined) => openFolder(s, text),
+    "bookmark.open_folder_tabs": (s: WindowState, _a, text: string | undefined) =>
+      openFolderTabs(s, text),
     "bookmarks.collapse": bookmarksAction,
     "bookmarks.expand": bookmarksAction,
     "bookmarks.open_tab": bookmarksAction,
@@ -765,6 +826,17 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       // The segment's `done`, `failed` and `blocked` have been seen once the picker opens.
       s.downloads.clearEnd();
       s.downloadPicker.open();
+    },
+    // docs/specs/download-notifications.md decision 9: no default keys; :downloadopen, :downloadshow.
+    "downloads.open_last": (s: WindowState) => {
+      s.notice.hide();
+      const say = (text: string, error?: boolean) => s.notice.show(text, { error: !!error });
+      downloadLastKey(s.win, s.downloads, "o", say).catch(console.error);
+    },
+    "downloads.show_last": (s: WindowState) => {
+      s.notice.hide();
+      const say = (text: string, error?: boolean) => s.notice.show(text, { error: !!error });
+      downloadLastKey(s.win, s.downloads, "s", say).catch(console.error);
     },
     // docs/specs/site-unbind-command.md: the selected tab's site gets keys, or gives them back.
     "site.unbind": (s: WindowState, _a, t: string | undefined) => {

@@ -66,6 +66,10 @@ group("Tabs", [
   ["next_tab", "tab.next", "Next tab (with a count: go to tab N)"],
   ["previous_tab", "tab.previous", "Previous tab"],
   ...numbered("select_tab", "tab.goto", (n) => `Jump to tab ${n} in this workspace`),
+  // docs/specs/next-view.md: a split is one stop. No default key yet (decision 11).
+  ["next_view", "tab.next_view", "Next view: a tab alone or a whole split (a count: view N)"],
+  ["previous_view", "tab.previous_view", "Previous view: a tab alone or a whole split"],
+  ...numbered("select_view", "tab.goto_view", (n) => `Show view ${n} in this workspace`),
   ["rename_tab", "tab.rename", "Rename tab"],
   ["close_tab", "tab.close", "Close tab"],
   // docs/specs/firefox-keys.md decision 3: Firefox's tab keys, by name.
@@ -266,6 +270,13 @@ group("Browser", [
     "downloads.picker",
     "Downloads picker: open, show in folder, pause, retry, remove",
   ],
+  // docs/specs/download-notifications.md decision 9: no default keys; :downloadopen, :downloadshow.
+  ["download_open_last", "downloads.open_last", "Open the last finished download (:downloadopen)"],
+  [
+    "download_show_last",
+    "downloads.show_last",
+    "Show the last finished download in its folder (:downloadshow)",
+  ],
   ["addons_manager", "browser.addons", "Add-ons manager (about:addons)"],
   // m1-cmdline (Since changed): `:settings [pane]`; an open Settings tab is reused.
   ["settings", "browser.settings", "Firefox Settings (about:preferences), or a pane by name"],
@@ -452,6 +463,17 @@ group("Bookmarks", [
   // docs/specs/bookmark-open.md: no default key; :bookmarkopen / :bookmarktab take a title.
   ["open_bookmark", "bookmark.open", "Open a bookmark by title (picker; runs a bookmarklet)"],
   ["open_bookmark_tab", "bookmark.open_tab", "Open a bookmark by title in a new tab (picker)"],
+  // docs/specs/bookmark-folder-open.md decision 14: no default key; a `:` binding names a folder.
+  [
+    "open_bookmark_folder",
+    "bookmark.open_folder",
+    "Pick from one bookmark folder and its subfolders (:bookmarkfolder path)",
+  ],
+  [
+    "open_bookmark_folder_tabs",
+    "bookmark.open_folder_tabs",
+    "Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)",
+  ],
   ["bookmarks_collapse", "bookmarks.collapse", "Bookmarks: close the folder, or go to its parent"],
   ["bookmarks_expand", "bookmarks.expand", "Bookmarks: open the folder or the bookmark"],
   ["bookmarks_open_tab", "bookmarks.open_tab", "Bookmarks: open in a new background tab"],

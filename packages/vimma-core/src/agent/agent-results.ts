@@ -2169,6 +2169,15 @@ export function rateWaitMs(failure: Failure): number | null {
 }
 
 /**
+ * The message of a covered write held as `busy` while a payment question of its connection waits
+ * (recorded-apis decision 50; ctl/agent-api-commands.mts). vimma-ctl knows the hold by the same
+ * words (mcp/render.rs, `PAY_WAITING`, which a cargo test keeps equal to this one).
+ */
+export const PAY_WAITING =
+  "a payment question waits for the user's answer; this write was not sent, and the standing " +
+  "allowance still covers it once the question is answered";
+
+/**
  * @param tool  the tool refused: a call denied as `changed` was stopped by apis/
  *   or its token, not a tab (mcp/render.rs, `API_CHANGED`; agent-apis behaviour 18)
  */
@@ -2180,6 +2189,14 @@ export function failureText(failure: Failure, tool?: string) {
     );
   }
   if (failure.kind === "denied" && failure.reason === "busy" && failure.retryAfterMs) {
+    // No rate: a question waits (recorded-apis decision 50; mcp/render.rs, `PAY_WAITING`).
+    if (failure.message === PAY_WAITING) {
+      return (
+        "The user is answering a payment question in Vimma, so this write was not sent (the " +
+        "standing allowance still covers it): call it again in " +
+        `${Math.ceil(failure.retryAfterMs / 1000)} s.`
+      );
+    }
     // mcp/render.rs, `Failure::RateLimited` (issue #592): a used-up rate, not questions waiting.
     return (
       `Vimma's rate limit for this agent: ${failure.message}. No question is waiting for the ` +

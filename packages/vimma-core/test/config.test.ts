@@ -258,7 +258,7 @@ describe("parseConfig: errors carry line numbers", () => {
   });
 
   test("[unbind] with a string instead of a list is an error", () => {
-    expect(oneError(toml("[unbind]", 'normal = "x"')).message).toMatch(/list of key strings/);
+    expect(oneError(toml("[unbind]", 'normal = "x"')).message).toMatch(/list of keys or "all"/);
   });
 
   test("an unknown mode table suggests the closest mode", () => {
@@ -462,6 +462,7 @@ describe("mergeWithDefaults", () => {
         noticeMs: 1500,
       },
       statusbar: { tab: true, progress: "off" },
+      downloads: { notice: true },
       tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
       updates: { check: true, releaseNotes: true },
@@ -761,5 +762,32 @@ describe("[mcp] ask", () => {
         [2, "mcp.ask", 'must be "start" or "sends": Vimma asks at each send until it is'],
       ]);
     }
+  });
+});
+
+// docs/specs/download-notifications.md, decision 8: the notice when a download ends.
+describe("[downloads] notice", () => {
+  test("defaults to true when absent", () => {
+    expect(parseConfig("").config?.downloads).toEqual({ notice: true });
+    expect(mergeWithDefaults({}).downloads).toEqual({ notice: true });
+    expect(formatDefaultsToml()).toMatch(/^\[downloads\]\nnotice = true +# .*$/m);
+  });
+
+  test("notice = false turns it off", () => {
+    const r = parseConfig(toml("[downloads]", "notice = false"));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.downloads).toEqual({ notice: false });
+  });
+
+  test("another type is an error, a near miss names the key", () => {
+    expect(oneError(toml("[downloads]", 'notice = "off"'))).toEqual({
+      line: 2,
+      path: "downloads.notice",
+      message: "expected a boolean, got a string",
+    });
+    expect(oneError(toml("[downloads]", "notices = false"))).toMatchObject({
+      path: "downloads.notices",
+      suggestion: "notice",
+    });
   });
 });

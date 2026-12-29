@@ -347,6 +347,35 @@ add_task(async function x_does_nothing_in_the_bookmarks_panel() {
   BrowserTestUtils.removeTab(tab);
 });
 
+// The arrow keys move as j and k do, as in the PDF outline; in the filter they stay the text's.
+add_task(async function down_and_up_move_and_stay_the_filters_in_the_filter() {
+  const tab = await openPage("arrows");
+  await openPanel();
+  const start = selectedAt();
+  EventUtils.synthesizeKey("KEY_ArrowDown");
+  await waitUntil(() => selectedAt() === start + 1, "down moves to the next row");
+  EventUtils.synthesizeKey("KEY_ArrowDown");
+  await waitUntil(() => selectedAt() === start + 2, "and again");
+  EventUtils.synthesizeKey("KEY_ArrowUp");
+  await waitUntil(() => selectedAt() === start + 1, "up moves back");
+  EventUtils.synthesizeKey("/");
+  await waitUntil(() => document.activeElement === filterInput(), "/ focuses the filter");
+  EventUtils.sendString("mdn");
+  await waitUntil(() => titles().length === 1 && titles()[0] === "MDN", "one match");
+  const input = filterInput() as HTMLInputElement;
+  EventUtils.synthesizeKey("KEY_ArrowLeft");
+  await waitUntil(() => input.selectionStart === 2, "left moves the text cursor");
+  EventUtils.synthesizeKey("KEY_ArrowUp");
+  await waitUntil(() => input.selectionStart === 0, "up goes to the start of the text");
+  EventUtils.synthesizeKey("KEY_ArrowDown");
+  await waitUntil(() => input.selectionStart === 3, "down to its end");
+  Assert.equal(document.activeElement, input, "the filter keeps the keys");
+  Assert.equal(input.value, "mdn", "and its text");
+  Assert.deepEqual(titles(), ["MDN"], "and the match");
+  await closePanel();
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function quick_add_files_under_typed_folders_with_completion() {
   const url = `${PAGE}?Quick`;
   const tab = await openPage("Quick");

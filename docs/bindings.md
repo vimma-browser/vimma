@@ -32,6 +32,17 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Jump to tab 7 in this workspace                                    | `select_tab_7`    | `ctrl+b 7`, `alt+7`                               |
 | Jump to tab 8 in this workspace                                    | `select_tab_8`    | `ctrl+b 8`, `alt+8`                               |
 | Jump to tab 9 in this workspace; tab 10 and above: {N}gt or :tab N | `select_tab_9`    | `ctrl+b 9`                                        |
+| Next view: a tab alone or a whole split (a count: view N)          | `next_view`       | —                                                 |
+| Previous view: a tab alone or a whole split                        | `previous_view`   | —                                                 |
+| Show view 1 in this workspace                                      | `select_view_1`   | —                                                 |
+| Show view 2 in this workspace                                      | `select_view_2`   | —                                                 |
+| Show view 3 in this workspace                                      | `select_view_3`   | —                                                 |
+| Show view 4 in this workspace                                      | `select_view_4`   | —                                                 |
+| Show view 5 in this workspace                                      | `select_view_5`   | —                                                 |
+| Show view 6 in this workspace                                      | `select_view_6`   | —                                                 |
+| Show view 7 in this workspace                                      | `select_view_7`   | —                                                 |
+| Show view 8 in this workspace                                      | `select_view_8`   | —                                                 |
+| Show view 9 in this workspace                                      | `select_view_9`   | —                                                 |
 | Rename tab                                                         | `rename_tab`      | `ctrl+b shift+t`                                  |
 | Close tab                                                          | `close_tab`       | `ctrl+b shift+x`, `ctrl+f4`, `x`                  |
 | Jump to the last tab in this workspace                             | `select_last_tab` | `alt+9`                                           |
@@ -171,6 +182,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Print the page                                                    | `print_page`               | `ctrl+p`                  |
 | Downloads (the Library)                                           | `downloads`                | `ctrl+shift+y`            |
 | Downloads picker: open, show in folder, pause, retry, remove      | `downloads_picker`         | `ctrl+b d`                |
+| Open the last finished download (:downloadopen)                   | `download_open_last`       | —                         |
+| Show the last finished download in its folder (:downloadshow)     | `download_show_last`       | —                         |
 | Add-ons manager (about:addons)                                    | `addons_manager`           | `ctrl+shift+f`            |
 | Firefox Settings (about:preferences), or a pane by name           | `settings`                 | —                         |
 | History (the Library)                                             | `history_library`          | `ctrl+shift+h`            |
@@ -297,52 +310,54 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Side panel
 
-| Action                                                                                           | Config name              | Bindings         |
-| ------------------------------------------------------------------------------------------------ | ------------------------ | ---------------- |
-| Next row (4j: four rows)                                                                         | `panel_down`             | `j [panel]`      |
-| Previous row (3k: three rows)                                                                    | `panel_up`               | `k [panel]`      |
-| First row                                                                                        | `panel_first`            | `gg [panel]`     |
-| Last row; with a count, that row (12G)                                                           | `panel_last`             | `G [panel]`      |
-| Down half the rows shown                                                                         | `panel_half_down`        | `ctrl+d [panel]` |
-| Up half the rows shown                                                                           | `panel_half_up`          | `ctrl+u [panel]` |
-| Apply the marks (the marked tabs become the panes), then go to the selected row (4 Enter: row 4) | `panel_open`             | `enter [panel]`  |
-| End the range, clear or restore the marks, or close the side panel                               | `panel_close`            | `esc [panel]`    |
-| Close the selected tab; the panel stays open                                                     | `panel_close_tab`        | `x [panel]`      |
-| Mark or unmark the selected tab                                                                  | `panel_mark`             | `space [panel]`  |
-| Start a range of rows to mark, or mark it                                                        | `panel_visual`           | `V [panel]`      |
-| Move the selected row's tab to a workspace (picker); in bookmarks, move to a folder              | `panel_move_tab`         | `m [panel]`      |
-| Put the selected tab, or the marked tabs, to sleep                                               | `panel_sleep`            | `z [panel]`      |
-| Close the tab the window shows, not the highlighted row's; the panel stays open                  | `panel_close_active_tab` | —                |
-| Select row 1                                                                                     | `panel_select_1`         | —                |
-| Select row 2                                                                                     | `panel_select_2`         | —                |
-| Select row 3                                                                                     | `panel_select_3`         | —                |
-| Select row 4                                                                                     | `panel_select_4`         | —                |
-| Select row 5                                                                                     | `panel_select_5`         | —                |
-| Select row 6                                                                                     | `panel_select_6`         | —                |
-| Select row 7                                                                                     | `panel_select_7`         | —                |
-| Select row 8                                                                                     | `panel_select_8`         | —                |
-| Select row 9                                                                                     | `panel_select_9`         | —                |
+| Action                                                                                           | Config name              | Bindings                    |
+| ------------------------------------------------------------------------------------------------ | ------------------------ | --------------------------- |
+| Next row (4j: four rows)                                                                         | `panel_down`             | `j [panel]`, `down [panel]` |
+| Previous row (3k: three rows)                                                                    | `panel_up`               | `k [panel]`, `up [panel]`   |
+| First row                                                                                        | `panel_first`            | `gg [panel]`                |
+| Last row; with a count, that row (12G)                                                           | `panel_last`             | `G [panel]`                 |
+| Down half the rows shown                                                                         | `panel_half_down`        | `ctrl+d [panel]`            |
+| Up half the rows shown                                                                           | `panel_half_up`          | `ctrl+u [panel]`            |
+| Apply the marks (the marked tabs become the panes), then go to the selected row (4 Enter: row 4) | `panel_open`             | `enter [panel]`             |
+| End the range, clear or restore the marks, or close the side panel                               | `panel_close`            | `esc [panel]`               |
+| Close the selected tab; the panel stays open                                                     | `panel_close_tab`        | `x [panel]`                 |
+| Mark or unmark the selected tab                                                                  | `panel_mark`             | `space [panel]`             |
+| Start a range of rows to mark, or mark it                                                        | `panel_visual`           | `V [panel]`                 |
+| Move the selected row's tab to a workspace (picker); in bookmarks, move to a folder              | `panel_move_tab`         | `m [panel]`                 |
+| Put the selected tab, or the marked tabs, to sleep                                               | `panel_sleep`            | `z [panel]`                 |
+| Close the tab the window shows, not the highlighted row's; the panel stays open                  | `panel_close_active_tab` | —                           |
+| Select row 1                                                                                     | `panel_select_1`         | —                           |
+| Select row 2                                                                                     | `panel_select_2`         | —                           |
+| Select row 3                                                                                     | `panel_select_3`         | —                           |
+| Select row 4                                                                                     | `panel_select_4`         | —                           |
+| Select row 5                                                                                     | `panel_select_5`         | —                           |
+| Select row 6                                                                                     | `panel_select_6`         | —                           |
+| Select row 7                                                                                     | `panel_select_7`         | —                           |
+| Select row 8                                                                                     | `panel_select_8`         | —                           |
+| Select row 9                                                                                     | `panel_select_9`         | —                           |
 
 ## Bookmarks
 
-| Action                                                 | Config name          | Bindings         |
-| ------------------------------------------------------ | -------------------- | ---------------- |
-| Open / close the bookmarks panel                       | `toggle_bookmarks`   | `ctrl+b shift+b` |
-| Bookmark this page (folders/title files it in folders) | `add_bookmark`       | `ctrl+b a`       |
-| Open a bookmark by title (picker; runs a bookmarklet)  | `open_bookmark`      | —                |
-| Open a bookmark by title in a new tab (picker)         | `open_bookmark_tab`  | —                |
-| Bookmarks: close the folder, or go to its parent       | `bookmarks_collapse` | `h [panel]`      |
-| Bookmarks: open the folder or the bookmark             | `bookmarks_expand`   | `l [panel]`      |
-| Bookmarks: open in a new background tab                | `bookmarks_open_tab` | `t [panel]`      |
-| Bookmarks: open in a split right                       | `bookmarks_vsplit`   | `s [panel]`      |
-| Bookmarks: open in a split below                       | `bookmarks_hsplit`   | `S [panel]`      |
-| Bookmarks: add this page here (a/b/ makes folders)     | `bookmarks_add`      | `a [panel]`      |
-| Bookmarks: add a folder here                           | `bookmarks_folder`   | `A [panel]`      |
-| Bookmarks: rename                                      | `bookmarks_rename`   | `r [panel]`      |
-| Bookmarks: move to a folder                            | `bookmarks_move`     | —                |
-| Bookmarks: delete (asks y/N)                           | `bookmarks_delete`   | `d [panel]`      |
-| Bookmarks: copy the URL                                | `bookmarks_yank`     | `y [panel]`      |
-| Bookmarks: filter                                      | `bookmarks_filter`   | `/ [panel]`      |
+| Action                                                                  | Config name                 | Bindings         |
+| ----------------------------------------------------------------------- | --------------------------- | ---------------- |
+| Open / close the bookmarks panel                                        | `toggle_bookmarks`          | `ctrl+b shift+b` |
+| Bookmark this page (folders/title files it in folders)                  | `add_bookmark`              | `ctrl+b a`       |
+| Open a bookmark by title (picker; runs a bookmarklet)                   | `open_bookmark`             | —                |
+| Open a bookmark by title in a new tab (picker)                          | `open_bookmark_tab`         | —                |
+| Pick from one bookmark folder and its subfolders (:bookmarkfolder path) | `open_bookmark_folder`      | —                |
+| Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)      | `open_bookmark_folder_tabs` | —                |
+| Bookmarks: close the folder, or go to its parent                        | `bookmarks_collapse`        | `h [panel]`      |
+| Bookmarks: open the folder or the bookmark                              | `bookmarks_expand`          | `l [panel]`      |
+| Bookmarks: open in a new background tab                                 | `bookmarks_open_tab`        | `t [panel]`      |
+| Bookmarks: open in a split right                                        | `bookmarks_vsplit`          | `s [panel]`      |
+| Bookmarks: open in a split below                                        | `bookmarks_hsplit`          | `S [panel]`      |
+| Bookmarks: add this page here (a/b/ makes folders)                      | `bookmarks_add`             | `a [panel]`      |
+| Bookmarks: add a folder here                                            | `bookmarks_folder`          | `A [panel]`      |
+| Bookmarks: rename                                                       | `bookmarks_rename`          | `r [panel]`      |
+| Bookmarks: move to a folder                                             | `bookmarks_move`            | —                |
+| Bookmarks: delete (asks y/N)                                            | `bookmarks_delete`          | `d [panel]`      |
+| Bookmarks: copy the URL                                                 | `bookmarks_yank`            | `y [panel]`      |
+| Bookmarks: filter                                                       | `bookmarks_filter`          | `/ [panel]`      |
 
 ## Config
 

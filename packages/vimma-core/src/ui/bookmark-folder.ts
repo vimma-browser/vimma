@@ -1,0 +1,260 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 3): the bookmark
+ * picker over one folder's bookmarks and its subfolders'. The path names the folder exactly, as
+ * quick add resolves it (decision 2), so the name a page was filed under is the name that opens
+ * it; typed text is compared with stored folder names and never becomes an address.
+ */
+import { bookmarkOpenItems } from "./bookmark-open.ts";
+import { itemId, pickerKey, pickerSelection } from "./picker.ts";
+import {
+  bookmarkKind,
+  formatBookmarkPath,
+  isPendingFolder,
+  parseBookmarkPath,
+  resolveFolders,
+  rootLabel,
+  splitWorkspacePath,
+} from "./bookmarks.ts";
+
+import type { BookmarkItem } from "./bookmark-open.ts";
+import type { Folder } from "./bookmarks.ts";
+import type { PickerEffect, PickerState } from "./picker.ts";
+
+/** The window's trees as the panel reads them: its root, and each workspace's folder. */
+export type FolderTrees = {
+  readonly current: Folder;
+  readonly workspaces: readonly { readonly name: string; readonly tree: Folder }[];
+};
+
+/** The longest typed path a refusal repeats, in code points. */
+export const BOOKMARK_FOLDER_QUOTE_MAX = 40;
+
+function cut(text: string) {
+  const points = [...text];
+  return points.length > BOOKMARK_FOLDER_QUOTE_MAX
+    ? `${points.slice(0, BOOKMARK_FOLDER_QUOTE_MAX).join("")}…`
+    : text;
+}
+
+/**
+ * The bookmarks of `folder` and of its subfolders, in the tree's order. A row's `path` is its
+ * subfolder below `folder` ("" for one directly in it), shown before its host (behaviour 1) and
+ * matched by the query, so typing a subfolder's name narrows to it (decision 3).
+ */
+export function bookmarkFolderItems(folder: Folder): BookmarkItem[] {
+  return bookmarkOpenItems(folder, { below: true });
+}
+
+/** Whether `folder` or one of its subfolders holds a bookmark. */
+function hasBookmark(folder: Folder): boolean {
+  return folder.children.some((c) => c.kind === "bookmark" || hasBookmark(c));
+}
+
+/** The folder of `tree` with guid `guid`. */
+function find(tree: Folder, guid: string): Folder | null {
+  if (tree.guid === guid) return tree;
+  for (const c of tree.children) {
+    if (c.kind !== "folder") continue;
+    const f = find(c, guid);
+    if (f) return f;
+  }
+  return null;
+}
+
+/** A tree's top as the heading names it: the workspace, or the Places root. */
+const topTitle = (tree: Folder) => (tree.root === "workspace" ? tree.title : rootLabel(tree));
+
+/**
+ * What `:bookmarkfolder` shows for `text`: the folder it names, with its rows and the heading
+ * `Bookmarks: <folder name>`, or a refusal. Without a path, the panel's root (behaviour 2); a
+ * path that names no folder, or a folder without bookmarks, opens nothing (behaviour 3).
+ */
+export function bookmarkFolderView(
+  trees: FolderTrees,
+  text?: string,
+): { kind: "view"; title: string; items: BookmarkItem[] } | { kind: "refuse"; text: string } {
+  const typed = (text ?? "").trim();
+  const none = { kind: "refuse", text: `bookmark folder: none at "${cut(typed)}"` } as const;
+  const { workspace, rest } = splitWorkspacePath(typed);
+  let tree = trees.current;
+  if (workspace !== null) {
+    const ws = trees.workspaces.find((w) => w.name === workspace);
+    if (!ws) return none;
+    tree = ws.tree;
+  }
+  const { folders, leaf } = parseBookmarkPath(workspace === null ? typed : rest);
+  const names = leaf === null ? folders : [...folders, leaf];
+  const { guid, missing } = resolveFolders(tree, tree.guid, names);
+  if (missing.length) return none;
+  const folder = find(tree, guid);
+  // Stryker disable next-line ConditionalExpression: resolveFolders gives only a folder of the tree
+  if (!folder) return none;
+  if (isPendingFolder(folder.guid) || !hasBookmark(folder)) {
+    const named = typed || rootLabel(tree);
+    return { kind: "refuse", text: `bookmark folder: "${cut(named)}" is empty` };
+  }
+  const title = folder === tree ? topTitle(tree) : folder.title;
+  return { kind: "view", title: `Bookmarks: ${title}`, items: bookmarkFolderItems(folder) };
+}
+
+/** Every folder path below `tree`'s top, depth first, as `:bookmarkfolder` reads them back. */
+function pathsBelow(tree: Folder): string[][] {
+  const out: string[][] = [];
+  const walk = (f: Folder, names: string[]) => {
+    for (const c of f.children) {
+      if (c.kind !== "folder") continue;
+      out.push([...names, c.title]);
+      walk(c, [...names, c.title]);
+    }
+  };
+  walk(tree, []);
+  return out;
+}
+
+/**
+ * Tab completion for `:bookmarkfolder` (behaviour 1): the current tree's folders, then each
+ * other workspace's as `@name/…`. A first folder named `@…` is written `\@…`, which the path
+ * reads as a plain `@`.
+ */
+export function bookmarkFolderPaths(trees: FolderTrees): string[] {
+  const own = pathsBelow(trees.current).map((names) => {
+    const path = formatBookmarkPath(names);
+    return path.startsWith("@") ? `\\${path}` : path;
+  });
+  const others = trees.workspaces
+    .filter((w) => w.tree !== trees.current)
+    .flatMap((w) =>
+      pathsBelow(w.tree).map((names) => `@${formatBookmarkPath([w.name, ...names])}`),
+    );
+  return [...own, ...others];
+}
+
+/** What a key in the folder view does: the picker's effect, or Enter's open of the marked set. */
+export type FolderViewEffect = PickerEffect | { type: "openSet"; ids: string[] };
+
+/**
+ * One key in the folder view (behaviours 5 and 8). `ctrl+space` marks the selected row, or
+ * unmarks it, and moves down; `ctrl+a` marks every row shown, or unmarks them when all are
+ * marked. Marks are bookmark guids, so a row the query hides stays marked (behaviour 5). Enter
+ * with marks opens the marked bookmarks in the tree's order, the order of the view's rows,
+ * whatever order they were marked in (decision 9); every other key is the picker's.
+ */
+export function folderViewKey(
+  state: PickerState,
+  marks: ReadonlySet<string>,
+  key: string,
+): { state: PickerState; marks: ReadonlySet<string>; effect: FolderViewEffect } {
+  if (key === "ctrl+space") {
+    const m = pickerSelection(state);
+    if (!m) return { state, marks, effect: null };
+    const id = itemId(m.item);
+    const next = new Set(marks);
+    if (!next.delete(id)) next.add(id);
+    return { state: pickerKey(state, "down").state, marks: next, effect: null };
+  }
+  if (key === "ctrl+a") {
+    const shown = state.matches.map((m) => itemId(m.item));
+    const next = new Set(marks);
+    if (shown.every((id) => marks.has(id))) for (const id of shown) next.delete(id);
+    else for (const id of shown) next.add(id);
+    return { state, marks: next, effect: null };
+  }
+  if (key === "enter" && marks.size) {
+    const ids = state.items.map(itemId).filter((id) => marks.has(id));
+    return { state, marks, effect: { type: "openSet", ids } };
+  }
+  return { ...pickerKey(state, key), marks };
+}
+
+/** The view's head while rows are marked (behaviour 5): `3 marked`, or "" for none. */
+export const markedText = (count: number) => (count ? `${count} marked` : "");
+
+/** A bookmark of a set as read again by its guid: `url` null when it is gone. */
+export type SetRow = {
+  readonly id: string;
+  readonly title: string;
+  /** its URL when its row was listed */
+  readonly listed: string;
+  readonly url: string | null;
+};
+export type SetBookmark = { readonly id: string; readonly title: string; readonly url: string };
+/** What a set opens, and what it leaves out (behaviours 13 and 14). */
+export type SetPlan = {
+  readonly open: readonly SetBookmark[];
+  readonly alreadyOpen: number;
+  readonly skipped: number;
+};
+
+const withoutFragment = (url: string) => {
+  const at = url.indexOf("#");
+  return at < 0 ? url : url.slice(0, at);
+};
+
+/**
+ * Which bookmarks of a set open, in the given (tree) order (behaviour 13). A bookmark gone or
+ * changed since it was listed (decision 11), a bookmarklet (decision 10) and an address that
+ * does not open from Vimma are skipped; one whose address a tab of the target already shows,
+ * the fragment aside, is already open (decision 17), and so is a second bookmark of one address
+ * in the same set. `openUrls`: the addresses the target workspace's tabs show.
+ */
+export function planBookmarkSet(rows: readonly SetRow[], openUrls: readonly string[]): SetPlan {
+  const seen = new Set(openUrls.map(withoutFragment));
+  const open: SetBookmark[] = [];
+  let alreadyOpen = 0;
+  let skipped = 0;
+  for (const row of rows) {
+    if (row.url === null || row.url !== row.listed || bookmarkKind(row.url) !== "openable") {
+      skipped++;
+      continue;
+    }
+    const key = withoutFragment(row.url);
+    if (seen.has(key)) {
+      alreadyOpen++;
+      continue;
+    }
+    seen.add(key);
+    open.push(Object.freeze({ id: row.id, title: row.title, url: row.url }));
+  }
+  return Object.freeze({ open: Object.freeze(open), alreadyOpen, skipped });
+}
+
+/**
+ * What the notice says after a set (behaviour 14): `opened 3 in "reading", 2 already open,
+ * 1 skipped`, or `nothing to open: …` when it opened no tab. `name`: the target workspace's.
+ */
+export function bookmarkSetNotice(name: string, plan: SetPlan): string {
+  const rest = [
+    ...(plan.alreadyOpen ? [`${plan.alreadyOpen} already open`] : []),
+    ...(plan.skipped ? [`${plan.skipped} skipped`] : []),
+  ];
+  if (!plan.open.length) return ["nothing to open", rest.join(", ")].filter(Boolean).join(": ");
+  return [`opened ${plan.open.length} in "${name}"`, ...rest].join(", ");
+}
+
+/**
+ * The y/N a set asks before it opens, or null (behaviours 15 and 16). Firefox's own test
+ * (`OpenInTabsUtils.confirmOpenInTabs`): `browser.tabs.warnOnOpen` on and
+ * `browser.tabs.maxOpenBeforeWarn` tabs or more (decision 19). In the agent workspace a set of
+ * two or more always asks, because agents the user allowed can read its pages (decision 12).
+ */
+export function bookmarkSetQuestion({
+  count,
+  name,
+  warnOnOpen,
+  maxOpenBeforeWarn,
+  agent,
+}: {
+  count: number;
+  name: string;
+  warnOnOpen: boolean;
+  maxOpenBeforeWarn: number;
+  agent: boolean;
+}): string | null {
+  const head = `open ${count} tabs in "${name}"?`;
+  if (agent && count >= 2) return `${head} Agents you allow can read them there. y/N`;
+  return warnOnOpen && count >= maxOpenBeforeWarn ? `${head} y/N` : null;
+}

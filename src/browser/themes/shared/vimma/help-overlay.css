@@ -109,6 +109,13 @@
     font-size: 0.85em;
   }
 
+  /* docs/specs/unbind-all.md behaviour 10: in the colour of the * that marks config.toml's keys. */
+  & .vimma-help-defaults-off {
+    margin: 0 0 0.25rem;
+    color: var(--vimma-text-warning, inherit);
+    font-size: 0.85em;
+  }
+
   & .vimma-help-override {
     color: var(--vimma-text-warning, inherit);
   }

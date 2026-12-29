@@ -427,38 +427,80 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
   });
 
   test("c on an add-on with nothing to list says why, as the layer would", () => {
-    expect(noCommandsText({ name: "Plain", id: "plain@x", enabled: true, running: true })).toBe(
-      "Plain has no commands",
-    );
-    expect(noCommandsText({ name: "Off", id: "off@x", enabled: false, running: false })).toBe(
-      "Off is disabled (x in ctrl+b e enables it)",
-    );
-    expect(noCommandsText({ name: "Gone", id: "gone@x", enabled: true, running: false })).toBe(
-      "Gone is not running",
-    );
+    expect(
+      noCommandsText({
+        picker: "ctrl+b e",
+        name: "Plain",
+        id: "plain@x",
+        enabled: true,
+        running: true,
+      }),
+    ).toBe("Plain has no commands");
+    expect(
+      noCommandsText({
+        picker: "ctrl+b e",
+        name: "Off",
+        id: "off@x",
+        enabled: false,
+        running: false,
+      }),
+    ).toBe("Off is disabled (x in ctrl+b e enables it)");
+    expect(
+      noCommandsText({
+        picker: "ctrl+b e",
+        name: "Gone",
+        id: "gone@x",
+        enabled: true,
+        running: false,
+      }),
+    ).toBe("Gone is not running");
     // The add-on's own name, without controls and cut to the notice's width.
     expect(
-      noCommandsText({ name: `B\u202e${"x".repeat(80)}`, id: "b@x", enabled: true, running: true }),
+      noCommandsText({
+        picker: "ctrl+b e",
+        name: `B\u202e${"x".repeat(80)}`,
+        id: "b@x",
+        enabled: true,
+        running: true,
+      }),
     ).toBe(`B${"x".repeat(62)}… has no commands`);
   });
 
   test("an add-on whose name shows as nothing is named by its id, else as this add-on", () => {
     const blank = "\u202e\u0000";
-    expect(noCommandsText({ name: blank, id: "off@x", enabled: false, running: false })).toBe(
-      "off@x is disabled (x in ctrl+b e enables it)",
-    );
-    expect(noCommandsText({ name: blank, id: "gone@x", enabled: true, running: false })).toBe(
-      "gone@x is not running",
-    );
-    expect(noCommandsText({ name: blank, id: "\u202e", enabled: false, running: false })).toBe(
-      "This add-on is disabled (x in ctrl+b e enables it)",
-    );
-    expect(noCommandsText({ name: "", id: "", enabled: true, running: true })).toBe(
-      "This add-on has no commands",
-    );
-    expect(noCommandsText({ name: "", id: "", enabled: true, running: false })).toBe(
-      "This add-on is not running",
-    );
+    expect(
+      noCommandsText({
+        picker: "ctrl+b e",
+        name: blank,
+        id: "off@x",
+        enabled: false,
+        running: false,
+      }),
+    ).toBe("off@x is disabled (x in ctrl+b e enables it)");
+    expect(
+      noCommandsText({
+        picker: "ctrl+b e",
+        name: blank,
+        id: "gone@x",
+        enabled: true,
+        running: false,
+      }),
+    ).toBe("gone@x is not running");
+    expect(
+      noCommandsText({
+        picker: "ctrl+b e",
+        name: blank,
+        id: "\u202e",
+        enabled: false,
+        running: false,
+      }),
+    ).toBe("This add-on is disabled (x in ctrl+b e enables it)");
+    expect(
+      noCommandsText({ picker: "ctrl+b e", name: "", id: "", enabled: true, running: true }),
+    ).toBe("This add-on has no commands");
+    expect(
+      noCommandsText({ picker: "ctrl+b e", name: "", id: "", enabled: true, running: false }),
+    ).toBe("This add-on is not running");
   });
 
   test("two add-ons with one name go by id, each keeping its commands' order", () => {

@@ -30,10 +30,25 @@ ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs").Mc
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
  *
- * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`).
+ * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`), and any
+ * page only once its parser has made its body: SpecialPowers.ensureFocus reads the page's
+ * `document.activeElement`, which an HTML page without a body gives as null
+ * (Document::GetActiveElement), and throws "ChromeUtils.getClassName: Argument 1 is not an
+ * object" on it. A pane that `ctrl+b enter` just opened can still be parsing its start page when
+ * the focus keys reach it, 200 ms later on the macOS runner.
  */
 async function focusContent(browser: XULBrowserElement) {
   if (browser === gBrowser.selectedBrowser) await tabShown(browser);
+  if (browser.isRemoteBrowser) {
+    await SpecialPowers.spawn(browser, [], () =>
+      ContentTaskUtils.waitForCondition(
+        () => !!content.document.activeElement,
+        "the page has a body",
+      ),
+    );
+  } else {
+    await waitUntil(() => !!browser.contentDocument?.activeElement, "the page has a body");
+  }
   await SimpleTest.promiseFocus(browser);
   Assert.equal(document.activeElement, browser, "focus is in the content browser");
   Assert.ok(

@@ -77,8 +77,10 @@ import {
 } from "./agent-chat-ops.mjs";
 import {
   bookmarkContext,
+  bookmarkFolderCompletions,
   openUserBookmark,
   pageSeen,
+  refreshBookmarkFolderCompletions,
   runBookmarkEffect,
 } from "./bookmark-actions.mjs";
 import { bookmarkletsSetting, loadTree, observeBookmarks } from "./bookmark-ops.mjs";
@@ -184,6 +186,8 @@ export function newWindowState(
 ): WindowState {
   /** the window of each tab tab search listed (tab-search.mts) */
   let tabWindows = new Map<string, BrowserWindow>();
+  /** whether the command line was open at its last change, so its folders are read as it opens */
+  let cmdlineWasOpen = false;
   /**
    * this window's tab while `ctrl+x` in tab search closes it: the tab Firefox selects in its place
    * leaves tab search open
@@ -328,7 +332,13 @@ export function newWindowState(
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => void host._runChain(state, result.steps),
-      changed: () => host._emit(state),
+      changed: () => {
+        // `:bookmarkfolder`'s Tab reads the folders synchronously: read them as the line opens.
+        const open = state.cmdline.isOpen;
+        if (open && !cmdlineWasOpen) refreshBookmarkFolderCompletions(win);
+        cmdlineWasOpen = open;
+        host._emit(state);
+      },
       commands: () => state.keymap.userCommands(),
       args: () => ({
         addon: addonNames(),
@@ -340,6 +350,7 @@ export function newWindowState(
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
+        bookmarkfolder: bookmarkFolderCompletions(win),
       }),
     }),
     tabStrip: null,
@@ -503,6 +514,15 @@ export function newWindowState(
       win,
       () => host._emit(state),
       (text) => state.statusBar?.announce(text),
+      {
+        show: (text, error) => state.notice.show(text, { error }),
+        showing: (text) => state.notice.showing(text),
+        keys: () => ({
+          open: state.keymap.howToRun("download_open_last"),
+          show: state.keymap.howToRun("download_show_last"),
+          picker: state.keymap.howToRun("downloads_picker"),
+        }),
+      },
     ),
     downloadRows: new DownloadRows(win, (rows) => state.downloadPicker.update(rows)),
     downloadPicker: new DownloadPicker(win, {
@@ -730,6 +750,7 @@ export function newWindowState(
       showOutlineBeside(state, env.outline);
     },
     panel: new SidePanel(win, {
+      keymap: () => state.keymap,
       // A private window lists its tabs as the private workspace (private-workspace 6).
       model: () => {
         if (isPrivateWorkspace(win)) return privatePanel(pickerWorkspaces(win)).model;
@@ -790,6 +811,7 @@ export function newWindowState(
       clicked: () => host._emit(state),
     }),
     outline: new OutlinePanel(win, {
+      keymap: () => state.keymap,
       effect: (browser, effect) => {
         if (effect.type === "follow") followOutline(state, browser, effect.index);
       },
@@ -797,6 +819,7 @@ export function newWindowState(
       hidden: (browser) => outlineClosed(browser),
     }),
     bookmarks: new BookmarksPanel(win, {
+      keymap: () => state.keymap,
       load: () => loadTree(win),
       observe: observeBookmarks,
       effect: (effect) => runBookmarkEffect(bookmarkContext(state), effect),

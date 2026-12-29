@@ -56,6 +56,8 @@ What works today. Each line links to the section that explains it.
   it from the list (`ctrl+x`), and give it a name of your own.
   [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
   wherever it is, or opens it.
+  A [bookmark folder](#bookmarks) opens as a set of tabs with one key
+  (`:bookmarkfoldertabs reading`), the pages you already have open left as they are.
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, `shift+z` zoom
   the next pane, `!` out of the split, swap, resize), in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
@@ -91,7 +93,8 @@ What works today. Each line links to the section that explains it.
 - **[Every key is yours](#every-key-is-yours):** any binding, the prefix and the leader remap in
   [config.toml](#configtoml), which applies on save. Firefox's own shortcuts are Vimma bindings
   too ([Firefox's own shortcuts](#firefoxs-own-shortcuts)), and `ctrl+b ?` lists every binding,
-  searchable.
+  searchable. One line, `all = true` under `[unbind]`, switches every default key off for a
+  keymap of your own.
 - **[Several files](#several-files):** `config.toml` can import other files with one `import`
   line, so one set of dotfiles serves several machines and a private part stays out of a public
   repository.
@@ -198,6 +201,33 @@ takes `ctrl+t` away from "New tab" ([Firefox's keys are Vimma bindings](#firefox
 Every mode keeps at least one key that leaves it, so no file can leave you stuck in a mode: to
 take `Esc` from insert mode, first bind `normal_mode` to another key there
 ([A way out](#configtoml) under config.toml).
+
+To design a keymap from nothing, switch every default key off and bind only the keys you want:
+
+```toml
+[unbind]
+all = true                      # every default key off; the keys below are the only ones
+
+[modal.normal]
+j = "scroll.down"
+k = "scroll.up"
+x = "tab.close"
+
+[keys]
+new_tab = ["ctrl+t"]
+```
+
+What stays is the way back: `Esc` out of each mode, `:` for the command line, `ctrl+b ?` for the
+list of keys, and the prefix. Each of those defaults goes too once you bind its action to a key
+of your own in that mode (`"<C-c>" = "mode.normal"` under `[modal.insert]` makes `ctrl+c` the only
+way out of insert mode). Copy the lines you want from
+[defaults.toml](https://github.com/vimma-browser/vimma/blob/main/packages/vimma-core/defaults.toml)
+to keep them: a line you write stays, also when it repeats a default. `normal = "all"` under
+`[unbind]` does the same for one mode and leaves the others' defaults as they are. `ctrl+b ?`
+then says `default keys are off` under its legend, marks each default that stayed as a way out
+`(kept)`, and stars only the actions whose keys your file writes. Every `:` command keeps
+working whatever is bound. To answer agent requests, bind `agent_prompt` too
+(`agent_prompt = ["prefix+shift+a"]` under `[keys]`).
 
 Save the file and the change applies within 2 seconds, without a restart. [config.toml](#configtoml) has the
 details, and [bindings.md](bindings.md) lists every action's config name with its default keys.
@@ -1138,8 +1168,9 @@ stay in insert, so their keys are untouched. With focus in the address bar or th
 belong to that field; only `ctrl+b` sequences are Vimma's there (and, in a `/` search,
 `Enter` and `Esc`). In the address bar, one `Esc` takes you back to the page in normal mode, as
 Vim's `Esc` leaves its `:` line: it closes the suggestions, undoes an address you typed but did
-not open, and puts focus in the page (in a split, the focused pane). Clicking the page instead
-keeps what you typed.
+not open, and puts focus in the page (in a split, the focused pane). If you unbind `Esc` in
+insert mode and bind another key to `normal_mode` there, that key does the same. Clicking the page
+instead keeps what you typed.
 
 **`I` goes to the address bar** from normal mode, copy mode and the side and bookmarks panels, on
 any page Vimma's keys reach (web pages, `about:` pages, Settings, the PDF viewer, the start page,
@@ -2173,6 +2204,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b n` / `ctrl+b p`, `ctrl+tab` / `ctrl+shift+tab`, `ctrl+pagedown` / `ctrl+pageup` | Next / previous tab, wrapping around at the ends. Hidden tabs are skipped. `gt` / `gT` in normal mode; `3gt` goes to tab 3, and `12gt` to tab 12.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `ctrl+b 1..9`, `alt+1..8`, `alt+9`                                                      | Tab 1 to 9, counting visible tabs (pinned tabs first); Firefox's `alt+9` is the last tab. On macOS Firefox's `cmd+1..8` and `cmd+9` instead. With fewer tabs than N, nothing happens. Tab 10 and above: `{N}gt` or `:tab N`. `ctrl+shift+pageup` / `ctrl+shift+pagedown` move the tab left / right among them, and `:tabmove N` makes it tab N.                                                                                                                                                                                                                          |
 | `ctrl+b ;`                                                                              | Back to the tab you used before this one in the workspace, as tmux's last-window; again toggles back. A tab opened in the background and not looked at yet does not count. In a split it goes back to the pane you used before (tmux's `prefix ;`). With no other tab the notice says `no previous tab in this workspace`. To have it on `ctrl+b l` as in tmux, set `alternate_tab = ["prefix+l"]`, which takes that key from `focus_pane_right` ([a default's key](#configtoml)).                                                                                       |
+| `next_view` / `previous_view`, `select_view_1..9` (no default key)                      | Next / previous view, or view 1 to 9: a tab shown alone or a whole split is one stop ([A split as one stop: views](#a-split-as-one-stop-views)).                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `:`                                                                                     | Normal mode: opens the command line at the bottom of the window ([below](#the-command-line)). In a text field `:` is typed.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ctrl+b g`, `ctrl+shift+a`, `b`                                                         | Opens tab search over the page, ready to type (`b` in normal mode; `ctrl+shift+a` is Firefox's tab search key): every tab of every workspace and window, and the recently closed ones ([below](#tab-search-and-tab-rename)).                                                                                                                                                                                                                                                                                                                                             |
 | `ctrl+b f g`                                                                            | Opens [live grep](#live-grep): search the text of the workspace's tabs as you type. `]q` / `[q` in normal mode step through its results afterwards.                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -2305,6 +2337,48 @@ docs, and a second comparison of two pages, without breaking up the first.
 - **Kept.** A workspace switch, a restart and the private workspace keep every split, its sizes
   and which one shows.
 
+### A split as one stop: views
+
+The tab keys count each pane of a split as a tab, so `ctrl+b n` steps through a split pane by
+pane. If you think of a split as a tmux window with panes, bind the view actions instead: a
+view is what the window shows at one time, a tab shown alone or a split with all its panes.
+With tabs `a` and `b` shown alone and a split `c | d`, the views are `a`, `b` and `c | d`,
+numbered 1 to 3 in tab order.
+
+- `next_view` and `previous_view` show the next and previous view, wrapping, and
+  `select_view_1` to `select_view_9` show view 1 to 9. A split comes back as you left it: the
+  same panes and sizes, the pane you were in focused, and a zoom kept. With fewer views than the
+  number, nothing happens.
+- A count before `next_view` goes to that view (`3` then the key shows view 3), and before
+  `previous_view` goes back that many views, as `{N}gt` and `{N}gT` do for tabs.
+- Views stay within the workspace on screen. Without a split each view is one tab, so the view
+  actions do what the tab keys do.
+- They have no default key yet, and each is a `:` command by its name (`:next_view`). The tab
+  keys, `ctrl+b ;`, `]s` / `[s` and the pane keys keep their meaning.
+
+To make the prefix keys work as tmux's window keys, put the view actions on them in
+[config.toml](#configtoml) and list the keys the tab actions keep, so that no default loses its
+key with a warning ([a default's key](#configtoml)):
+
+```toml
+[keys]
+next_view = ["prefix+n"]
+previous_view = ["prefix+p"]
+next_tab = ["ctrl+tab", "ctrl+pagedown"]
+previous_tab = ["ctrl+shift+tab", "ctrl+pageup"]
+select_view_1 = ["prefix+1"]
+select_tab_1 = ["alt+1"]
+# ... and so on to select_view_9 = ["prefix+9"], with select_tab_9 = [] (alt+9 is the last tab)
+```
+
+For Vim's meaning of `gt` and `gT`, which step between tab pages, the count included:
+
+```toml
+[modal.normal]
+"gt" = "tab.next_view"
+"gT" = "tab.previous_view"
+```
+
 ### Resize mode
 
 With two panes or more, `ctrl+b r` enters resize mode and the status bar says `RESIZE`. Each
@@ -2406,6 +2480,11 @@ in insert mode ([Normal and insert mode](#normal-and-insert-mode)) and otherwise
 Firefox's own `ctrl+n` stays off; `enable = ["ctrl+n"]` under `[firefox]` gives it back, and
 then `ctrl+n` no longer moves a suggestion list. `new_window = ["ctrl+n"]` under `[keys]` puts
 Vimma's new window back on it instead and keeps the suggestion key.
+
+With `all = true` under `[unbind]` ([Every key is yours](#every-key-is-yours)) these keys are
+off too, and with `[firefox] disable = "all"`, the default, such a key does nothing: `ctrl+t`
+opens a tab again once you bind it (`new_tab = ["ctrl+t"]` under `[keys]`) or give it back to
+Firefox (`enable = ["ctrl+t"]` under `[firefox]`).
 
 Rebind or remove one like any Vimma key, by its action's name in `[keys]`:
 
@@ -6803,7 +6882,7 @@ highlighted and its number coloured; a tab playing sound shows `♪`, one from a
 
 | Key                     | What it does                                                                                                                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `j` / `k`               | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                                                                                                                                    |
+| `j` / `k`, `↓` / `↑`    | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                                                                                                                                    |
 | `gg` / `G`              | Go to the first / last row. `12G` goes to row 12 (the last row when there are fewer).                                                                                                                      |
 | `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                                                                                                                                          |
 | `Enter`                 | Go to the highlighted tab and close the panel. With marks, show the marked tabs together ([below](#showing-tabs-together)); with a split, apply your changes to it ([below](#changing-or-ending-a-split)). |
@@ -7394,7 +7473,7 @@ unless you press `d`.
 
 | Key                     | What it does                                                                              |
 | ----------------------- | ----------------------------------------------------------------------------------------- |
-| `j` / `k`               | Move down / up; `4j` moves four rows.                                                     |
+| `j` / `k`, `↓` / `↑`    | Move down / up; `4j` moves four rows.                                                     |
 | `gg` / `G`              | Go to the first / last row.                                                               |
 | `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                         |
 | `l`                     | Open the folder (again: go into it). On a bookmark: open it in this tab.                  |
@@ -7455,6 +7534,45 @@ with spaces:
 
 A quoted trailing space stays in the picker's query: `":bookmarkopen 'work '"` opens the picker
 with `work ` typed, so the next word you type narrows those matches instead of joining `work`.
+
+**Open one folder's bookmarks:** `:bookmarkfolder reading` lists the bookmarks of your
+`reading` folder and of its subfolders, and nothing else, in the order the folder keeps them.
+The path is written as when you file a page (`reading/papers`, or `@work/reading` for another
+workspace's folder), `Tab` completes it, and it must name a folder exactly: a typo says
+`bookmark folder: none at "readin"` instead of guessing. `:bookmarkfolder` alone lists the
+current workspace's whole folder. A bookmark in a subfolder shows that subfolder beside its
+host, so typing the subfolder's name narrows the list to it. The keys are the picker's above:
+type to narrow, `ctrl+n` / `ctrl+p` to move, `Enter` to open in this tab, `Esc` to close.
+
+**Open several bookmarks as tabs:** in that list, `ctrl+space` marks the selected bookmark (or
+unmarks it) and moves down, and `ctrl+a` marks every bookmark shown (again: unmarks them).
+A marked row shows `●` and the head counts them (`3 marked`); a mark stays while typing hides
+its row. `Enter` then opens the marked bookmarks as new tabs right after the current tab, in the
+folder's order rather than the order you marked them, and selects the first. Only that tab loads:
+the others wait asleep with their titles and load when you go to them, so a folder of thirty
+does not load thirty pages at once.
+
+`:bookmarkfoldertabs reading` opens every bookmark of the folder that way without showing the
+list, so one key restores a set of pages. Pressing it again opens only what is missing: a
+bookmark whose page a tab of the workspace already shows (the part after `#` aside) is not
+opened twice. Bookmarklets are never run from a set, and bookmarks Vimma does not open
+(`data:` and the like) are left out; the notice counts both:
+`opened 3 in "work", 2 already open, 1 skipped`. A set of 15 tabs or more asks first
+(`open 23 tabs in "work"? y/N`), following Firefox's `browser.tabs.warnOnOpen` and
+`browser.tabs.maxOpenBeforeWarn` in `about:config`; any key but `y` opens nothing and brings the
+list back with its marks. In the agent workspace a set of two or more always asks, because the
+agents you allow can read the pages there.
+
+Neither command has a default key; give a folder you open often a key of its own. A relative
+path means the current workspace's folder of that name, so each workspace can keep its own
+`reading` folder under the same key:
+
+```toml
+[modal.normal]
+"<leader>r" = ":bookmarkfolder reading"
+"<leader>R" = ":bookmarkfoldertabs reading"         # the whole folder as tabs
+"<leader>W" = ":bookmarkfolder @work/dashboards"    # the same folder from any workspace
+```
 
 Counts work as in the [side panel](#side-panel), except that a folder tree has no fixed row
 numbers: the rows shift as folders open and close. So the bookmarks panel shows no numbers by
@@ -8036,7 +8154,39 @@ you press the key.
 
 Your downloads are one key away, without the mouse and without Firefox's downloads panel
 dropping the toolbar over the page. While a download runs, the [status bar](#status-bar) shows
-`↓ 42%`; when it ends, `↓ done` for a few seconds, or `↓ failed` or `↓ blocked` until you look.
+how far it is and how long it has left, so you can follow a long download without opening
+anything: `↓ report.iso 42% · 3:10 left` for one, `↓ 3 · 42% · 3:10 left` for several, with the
+time the last of them needs. On a narrow bar the file's name is shortened, then left out, then
+the time, before the page's title loses room; a download of unknown size shows its name alone.
+When it ends, the bar shows `↓ done` for a few seconds, or `↓ failed` or `↓ blocked` until you
+look.
+
+**When a download ends**, a notice at the foot of the window names it, so you can act on it
+without opening the picker:
+
+- `downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow`: `:downloadopen` opens the
+  file as the picker's `o` does, and `:downloadshow` shows it in its folder, as `s` does. Both act
+  on the last download that finished in this window's kind (normal or private) since Vimma
+  started; with none, or with its file gone, the notice says so.
+- `download failed: report.pdf · ctrl+b d` or `download blocked: report.pdf · ctrl+b d`, as an
+  error notice that stays a little longer, naming the key that opens the picker.
+- Several downloads that end together share one notice (`downloaded 3 files · ctrl+b d`), and a
+  failure stays on screen when another download finishes after it.
+
+The notice shows in the window you used last, and `:messages` keeps it. A canceled
+download raises none, and a private window's download shows only in a private window. Downloads
+of the [agent workspace](#agent-workspace) keep their own notice instead, and the two commands
+never open one. A screen reader hears the notice once, in place of the status bar's
+announcement.
+
+`:downloadopen` and `:downloadshow` have no default keys: bind `download_open_last` and
+`download_show_last` in [config.toml](#configtoml), and the notice names your keys instead. To
+turn the notice off, so that only the status bar shows the end:
+
+```toml
+[downloads]
+notice = false
+```
 
 `ctrl+b d` (or `:downloads`) opens the downloads picker over the page: newest first, those in
 progress, paused or blocked under **Active**, the rest under **Recent**, up to 100 in all. Each row
@@ -8278,7 +8428,7 @@ type reaches the page, and `ctrl+b` sequences still work.
   that asks something ends it too: one that opens the command line, a prompt, a picker or a `y/N`
   question leaves that open for you and says `:wsdelete asks; 2 commands not run`. A chain never
   answers a question. `:restart`, `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`,
-  `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
+  `:bookmarkfolder`, `:bookmarkfoldertabs`, `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
   `:firefox` may ask only once something has loaded, so they always end a chain; put them last.
   Hints, `/`, printing and saving the page end it as well.
 - **A chain does not wait for a page.** Each command runs when the one before it has returned:
@@ -8320,6 +8470,8 @@ give the rest.
 | `:bookmark [path]`                                                     | Bookmarks the page under `path` (`work/docs/title`); without one, opens the prompt, as `ctrl+b a`.                                                                                                                |
 | `:bookmarkopen [title]`                                                | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                                                                                     |
 | `:bookmarktab [title]`                                                 | The same in a new tab in front.                                                                                                                                                                                   |
+| `:bookmarkfolder [path]`                                               | Lists one bookmark folder and its subfolders in a picker; without a path, the workspace's folder ([Bookmarks](#bookmarks)).                                                                                       |
+| `:bookmarkfoldertabs [path]`                                           | Opens every bookmark of the folder as tabs after this one, skipping those already open ([Bookmarks](#bookmarks)).                                                                                                 |
 | `:source`                                                              | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
 | `:source path`                                                         | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
 | `:config`                                                              | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
