@@ -57,7 +57,8 @@ fn activate_takes_a_match_in_place_of_a_label() {
     );
     assert_eq!(refused(r#"{"tab":"3"}"#), one);
     let shape = "match must be an object with query, 1 to 200 characters of one line, and \
-                 kind, one of link, button, field, checkbox, radio, select, click, hover";
+                 kind, one of link, button, field, checkbox, radio, select, click, hover, option, tab, \
+                 menuitem, slider, widget, region";
     for bad in [
         r#"{"query":"search"}"#,
         r#"{"query":"search","kind":"menu"}"#,
@@ -556,7 +557,7 @@ fn assert_match_schema(m: &Value, who: &str) {
     let kinds = props.get("kind").and_then(|k| k.get("enum")).unwrap();
     assert_eq!(
         kinds.to_string(),
-        r#"["link","button","field","checkbox","radio","select","click","hover"]"#,
+        r#"["link","button","field","checkbox","radio","select","click","hover","option","tab","menuitem","slider","widget","region"]"#,
         "{who}"
     );
     assert_eq!(
