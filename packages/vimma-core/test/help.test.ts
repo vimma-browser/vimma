@@ -4,7 +4,9 @@ import {
   bindingTable,
   bindingsJson,
   filterBindings,
+  KEY_FILTER_MARK,
   keyLegend,
+  searchBindings,
   defaultsOffText,
   renderHelpText,
 } from "../src/ui/help.ts";
@@ -405,5 +407,70 @@ describe("the [addons.keys] rows", () => {
       `addon:${KEEPASS}/show_password_generator`,
     ]);
     expect(renderHelpText(rows)).toContain(`Open the popup of ${UBLOCK}`);
+  });
+});
+
+// docs/specs/m0-help-overlay.md, "Looking a key up": the filter reads its text as a key too.
+describe("looking a key up", () => {
+  const rows = bindingTable(compileKeymap());
+  const exact = (query: string, km = compileKeymap()) =>
+    searchBindings(bindingTable(km), query, km).exact.map((m) => [m.row.name, m.keys]);
+
+  test("rows bound to exactly the key come first, before rows that only mention it", () => {
+    const names = filterBindings(rows, "p", compileKeymap()).map((r) => r.name);
+    expect(names[0]).toBe("open_clipboard");
+    // The substring matches still follow: ctrl+b p and every description with a p.
+    expect(names).toContain("previous_tab");
+    expect(names.length).toBeGreaterThan(20);
+    expect(exact("p")).toEqual([["open_clipboard", ["p"]]]);
+  });
+
+  test("a key match is case-sensitive: P is another key", () => {
+    expect(exact("P")).toEqual([["open_clipboard_tab", ["P"]]]);
+  });
+
+  test("a key sequence, a prefix chord and Vim notation all match", () => {
+    expect(exact("gg").map(([name]) => name)).toEqual(
+      expect.arrayContaining(["scroll_top", "caret_top", "panel_first", "pdf_first_page"]),
+    );
+    expect(exact("ctrl+b c")).toEqual([["new_tab", ["ctrl+b c"]]]);
+    expect(exact("prefix+c")).toEqual([["new_tab", ["ctrl+b c"]]]);
+    expect(exact("<C-d>")).toContainEqual(["scroll_half_down", ["ctrl+d"]]);
+    expect(exact("<C-d>")).toContainEqual(["panel_half_down", ["ctrl+d [panel]"]]);
+    const km = compileKeymap({ keys: { toggle_sidebar: ["prefix+b", "<leader>n"] } });
+    expect(exact("space n", km)).toEqual([["toggle_sidebar", ["space n"]]]);
+    expect(exact("<leader>n", km)).toEqual([["toggle_sidebar", ["space n"]]]);
+  });
+
+  test("a mode-specific binding keeps its mode", () => {
+    expect(exact("v")).toEqual(
+      expect.arrayContaining([
+        ["copy_mode", ["v"]],
+        ["toggle_selection", ["v [visual]"]],
+        ["element_visual", ["v [element]"]],
+      ]),
+    );
+  });
+
+  test("key: lists only the rows bound to the key, in every mode", () => {
+    expect(KEY_FILTER_MARK).toBe("key:");
+    const only = searchBindings(rows, "key:p", compileKeymap());
+    expect(only.keyOnly).toBe(true);
+    expect(only.others).toEqual([]);
+    expect(filterBindings(rows, "key:p", compileKeymap()).map((r) => r.name)).toEqual([
+      "open_clipboard",
+    ]);
+    expect(filterBindings(rows, " key: G ", compileKeymap()).map((r) => r.name)).toEqual(
+      expect.arrayContaining(["scroll_bottom", "caret_bottom", "panel_last", "index_last"]),
+    );
+    // Text that is no key finds nothing, rather than every row.
+    expect(filterBindings(rows, "key:<nope>", compileKeymap())).toEqual([]);
+    expect(filterBindings(rows, "key:", compileKeymap())).toEqual([]);
+  });
+
+  test("a word that is no binding matches as text only", () => {
+    const found = searchBindings(rows, "rename", compileKeymap());
+    expect(found.exact).toEqual([]);
+    expect(found.others.map((r) => r.name)).toContain("rename_tab");
   });
 });

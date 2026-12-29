@@ -7,11 +7,12 @@
  * compiled keymap the dispatcher uses, so help cannot drift from behaviour.
  */
 import { ACTIONS, isRunnable } from "../keys/actions.ts";
-import { displayChordText, displayKey } from "../keys/keys.ts";
+import { displayChordText, displayKey, formatKey, parseBinding, parseKey } from "../keys/keys.ts";
 import { MODES, isMode } from "../keys/modes.ts";
 import { ADDONS_GROUP } from "../keys/keymap.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
+import type { Chord } from "../keys/keys.ts";
 export type BindingRow = {
   id: string;
   name: string;
@@ -191,13 +192,89 @@ export function bindingsJson(keymap: Keymap): BindingsJson {
   };
 }
 
-/** Case-insensitive substring filter over name, description and bindings. */
-export function filterBindings(rows: BindingRow[], query: string): BindingRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return rows;
-  return rows.filter((r) =>
-    [r.name, r.description, ...r.bindings].some((s) => s.toLowerCase().includes(q)),
-  );
+/**
+ * What starts a filter that lists only the rows bound to a key (docs/specs/m0-help-overlay.md,
+ * "Looking a key up"). A word with a colon, as a search field writes one (`site:`), because no
+ * key is written that way, while a one-character mark such as `'` is a key of its own (the PDF
+ * viewer's marks).
+ */
+export const KEY_FILTER_MARK = "key:";
+
+/** A row bound to the key the filter names, with those of its bindings, mode tags kept. */
+export type KeyMatch = { row: BindingRow; keys: string[] };
+
+export type BindingSearch = {
+  /** the filter starts with KEY_FILTER_MARK: rows that only mention the key are left out */
+  keyOnly: boolean;
+  /** the rows bound to exactly the key the filter names, in table order */
+  exact: KeyMatch[];
+  /** the other rows whose name, description or keys hold the text, in table order */
+  others: BindingRow[];
+};
+
+/** The prefix and leader `prefix+` and `<leader>` in a filter stand for: the keymap's. */
+type KeyNames = { prefix: Chord; leader: Chord };
+
+const DEFAULT_KEY_NAMES: KeyNames = { prefix: parseKey("ctrl+b"), leader: parseKey("space") };
+
+/**
+ * A key or key sequence in any notation the overlay or config.toml writes (`p`, `gg`,
+ * `ctrl+b c`, `prefix+c`, `<C-d>`, `space n`, `cmd+t`) as one canonical text, or null when the
+ * text is no key. Case counts: `P` is shift+p.
+ */
+function keySequence(text: string, { prefix, leader }: KeyNames): string | null {
+  try {
+    const chords = parseBinding(text).map((el) =>
+      "special" in el ? (el.special === "prefix" ? prefix : leader) : el,
+    );
+    return chords.map(formatKey).join(" ");
+  } catch {
+    return null;
+  }
+}
+
+/** A row's binding as it is pressed: without its mode tag (`v [visual]`) and `(kept)` mark. */
+function pressedKeys(binding: string): string {
+  const unkept = binding.endsWith(KEPT_MARK) ? binding.slice(0, -KEPT_MARK.length) : binding;
+  return unkept.replace(/ \[[a-z]+\]$/, "");
+}
+
+/**
+ * The overlay's filter. Text matches name, description and keys, case-insensitively; when the
+ * text is also a key, the rows bound to exactly that key come first, so `p` finds
+ * open_clipboard before every description with a p in it. `key:p` lists only those rows.
+ * @param keys  the keymap, whose prefix and leader `prefix+c` and `<leader>n` stand for
+ */
+export function searchBindings(
+  rows: BindingRow[],
+  query: string,
+  keys: KeyNames = DEFAULT_KEY_NAMES,
+): BindingSearch {
+  const trimmed = query.trim();
+  const keyOnly = trimmed.toLowerCase().startsWith(KEY_FILTER_MARK);
+  const text = keyOnly ? trimmed.slice(KEY_FILTER_MARK.length).trim() : trimmed;
+  if (!text) return { keyOnly, exact: [], others: keyOnly ? [] : rows };
+  const key = keySequence(text, keys);
+  const exact: KeyMatch[] = [];
+  const others: BindingRow[] = [];
+  const q = text.toLowerCase();
+  for (const row of rows) {
+    const bound = key ? row.bindings.filter((b) => keySequence(pressedKeys(b), keys) === key) : [];
+    if (bound.length) exact.push({ row, keys: bound });
+    else if (
+      !keyOnly &&
+      [row.name, row.description, ...row.bindings].some((s) => s.toLowerCase().includes(q))
+    ) {
+      others.push(row);
+    }
+  }
+  return { keyOnly, exact, others };
+}
+
+/** searchBindings' rows in the order the overlay shows them: the key's own rows first. */
+export function filterBindings(rows: BindingRow[], query: string, keys?: KeyNames): BindingRow[] {
+  const found = searchBindings(rows, query, keys);
+  return [...found.exact.map((m) => m.row), ...found.others];
 }
 
 /**
