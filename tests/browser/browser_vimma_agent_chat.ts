@@ -773,7 +773,7 @@ addTidyTask(async function test_esc_on_a_question_leaves_the_input_so_n_starts_a
   await waitUntil(() => openId() !== first, "n started a new conversation");
   Assert.equal(input().value, "", "no n was typed into the input");
   Assert.equal(entries().length, 0, "the new conversation's transcript is empty");
-  Assert.ok(logText().startsWith(INTRO_LEAD), "and shows the starter tasks");
+  Assert.ok(logText().startsWith(LATER_LEAD), "and shows the keys, no starter task once one ran");
   Assert.equal(document.activeElement, input(), "with the input focused");
   await waitUntil(() => !AgentChat.get(first).running, "the first task went on and ended");
   Assert.ok(
