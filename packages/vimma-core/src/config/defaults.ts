@@ -29,6 +29,7 @@ import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { DownloadNotify } from "../ui/downloads.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
@@ -144,8 +145,11 @@ export type UserConfig = {
    * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
   statusbar?: { tab?: boolean; progress?: ProgressSetting };
-  /** the notice when a download ends (docs/specs/download-notifications.md decision 8) */
-  downloads?: { notice?: boolean };
+  /**
+   * the notice when a download ends, and the desktop notification while Vimma is not in use
+   * (docs/specs/download-notifications.md decisions 8, 10 and 11)
+   */
+  downloads?: { notice?: boolean; notify?: DownloadNotify };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -713,7 +717,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true, progress: "off" },
-  downloads: { notice: true },
+  // Decision 11: no file name, since a notification can show on a lock screen.
+  downloads: { notice: true, notify: "plain" },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -1269,6 +1274,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "notice",
             c.downloads.notice,
             "false: no notice when a download ends; the status bar still shows it",
+          ),
+          set(
+            "notify",
+            c.downloads.notify,
+            'desktop notification when away: "plain", "names" (with the file) or "off"',
           ),
         ]),
       ],

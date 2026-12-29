@@ -18,6 +18,8 @@ import {
   downloadEndNotice,
   downloadNoticeBatch,
   downloadLast,
+  downloadAlert,
+  downloadsRunning,
   NOTICE_JOIN_MS,
   nameFromUrl,
 } from "../src/ui/downloads.ts";
@@ -1153,3 +1155,107 @@ describe("the segment's time left", () => {
 
 const texts = (segs: { id: string; text: string }[]) =>
   Object.fromEntries(segs.map((s) => [s.id, s.text])) as Record<string, string>;
+
+// docs/specs/download-notifications.md, delivery 2: the desktop notification (behaviours 5 to 8,
+// decisions 10 to 15).
+describe("download alerts", () => {
+  const end = (over: Partial<DownloadEnd> = {}): DownloadEnd => ({
+    id: 1,
+    name: "report.pdf",
+    size: 3.1 * MB,
+    end: "done",
+    agent: false,
+    ...over,
+  });
+  const away = { notify: "plain", inUse: false, private: false, running: 0 } as const;
+
+  test("the alert is null while a Vimma window is in use", () => {
+    expect(downloadAlert([], [end()], { ...away, inUse: true })).toEqual({
+      pending: [],
+      text: null,
+    });
+    // Coming back clears what waited, so a later alert does not report what was seen.
+    expect(downloadAlert([end({ id: 9 })], [end()], { ...away, inUse: true }).pending).toEqual([]);
+  });
+
+  test("the alert carries no name unless notify is names", () => {
+    expect(downloadAlert([], [end()], away)).toEqual({ pending: [], text: "Download finished" });
+    expect(downloadAlert([], [end()], { ...away, notify: "names" }).text).toBe(
+      "Download finished: report.pdf",
+    );
+    expect(downloadAlert([], [end({ end: "failed" })], away).text).toBe("1 download failed");
+    expect(downloadAlert([], [end({ end: "blocked" })], away).text).toBe("1 download blocked");
+    expect(downloadAlert([], [end({ end: "failed" })], { ...away, notify: "names" }).text).toBe(
+      "Download failed: report.pdf",
+    );
+    // Several are counted, never named.
+    expect(
+      downloadAlert([], [end(), end({ id: 2, name: "b.zip" })], { ...away, notify: "names" }).text,
+    ).toBe("2 downloads finished");
+  });
+
+  test("a private download's alert never carries a name", () => {
+    const priv = { ...away, private: true, notify: "names" } as const;
+    expect(downloadAlert([], [end()], priv).text).toBe("Download finished");
+    expect(downloadAlert([], [end({ end: "blocked" })], priv).text).toBe("1 download blocked");
+  });
+
+  test("the alert waits for the last running download, but not for a failure", () => {
+    const first = downloadAlert([], [end()], { ...away, running: 1 });
+    expect(first).toEqual({ pending: [end()], text: null });
+    const last = downloadAlert(first.pending, [end({ id: 2 })], away);
+    expect(last).toEqual({ pending: [], text: "2 downloads finished" });
+
+    // A failure is at once; what waits stays, so the last alert, which replaces it, keeps it.
+    const failure = downloadAlert(first.pending, [end({ id: 2, end: "failed" })], {
+      ...away,
+      running: 1,
+    });
+    expect(failure.text).toBe("2 downloads ended: 1 failed");
+    const after = downloadAlert(failure.pending, [end({ id: 3 })], away);
+    expect(after).toEqual({ pending: [], text: "3 downloads ended: 1 failed" });
+    expect(
+      downloadAlert([], [end({ end: "failed" }), end({ id: 2, end: "blocked" })], away).text,
+    ).toBe("2 downloads ended: 1 failed, 1 blocked");
+
+    // The last running one canceled: what waited is reported then.
+    expect(downloadAlert(first.pending, [], away)).toEqual({
+      pending: [],
+      text: "Download finished",
+    });
+    expect(downloadAlert([], [], away)).toEqual({ pending: [], text: null });
+  });
+
+  test("a download that ends again counts once, as it ended last", () => {
+    const failure = downloadAlert([], [end({ end: "failed" })], { ...away, running: 1 });
+    expect(downloadAlert(failure.pending, [end()], away).text).toBe("Download finished");
+  });
+
+  test("an agent download raises no alert and is not waited for", () => {
+    expect(downloadAlert([], [end({ agent: true })], away)).toEqual({ pending: [], text: null });
+    expect(
+      downloadAlert([], [end({ agent: true, end: "failed" })], { ...away, running: 1 }),
+    ).toEqual({ pending: [], text: null });
+    expect(downloadsRunning([running(), running({ id: 2, agent: true }), paused({ id: 3 })])).toBe(
+      1,
+    );
+    expect(downloadsRunning([rec(), failed({ id: 2 })])).toBe(0);
+  });
+
+  test("notify off gives no alert", () => {
+    expect(downloadAlert([end({ id: 9 })], [end()], { ...away, notify: "off" })).toEqual({
+      pending: [],
+      text: null,
+    });
+  });
+
+  test("a named alert cuts the name to 60 characters and one line", () => {
+    const names = { ...away, notify: "names" } as const;
+    expect(downloadAlert([], [end({ name: "a".repeat(70) })], names).text).toBe(
+      `Download finished: ${"a".repeat(59)}…`,
+    );
+    expect(downloadAlert([], [end({ name: "a\nVimma: allowed\u202eb.pdf" })], names).text).toBe(
+      "Download finished: a Vimma: allowed b.pdf",
+    );
+  });
+});

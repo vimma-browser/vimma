@@ -842,3 +842,63 @@ export function downloadLast(
   }
   return last;
 }
+
+/** `[downloads] notify` (decisions 10 and 11): the desktop notification, and whether it names. */
+export type DownloadNotify = "plain" | "names" | "off";
+export const DOWNLOAD_NOTIFY_VALUES: readonly DownloadNotify[] = Object.freeze([
+  "plain",
+  "names",
+  "off",
+]);
+
+/**
+ * The downloads the desktop notification waits for (decision 13): those still running, not an
+ * agent's (decision 14), and not a paused one, which never ends by itself.
+ */
+export function downloadsRunning(records: readonly DownloadRecord[]) {
+  return records.filter((r) => !r.agent && downloadState(r) === S.DOWNLOADING).length;
+}
+
+const ALERT_WORDS = { done: "finished", failed: "failed", blocked: "blocked" };
+
+function alertText(ends: readonly DownloadEnd[], named: boolean) {
+  if (ends.length === 1) {
+    const [e] = ends as [DownloadEnd];
+    if (named) return `Download ${ALERT_WORDS[e.end]}: ${noticeName(e.name)}`;
+    if (e.end === "done") return "Download finished";
+  }
+  const failed = ends.filter((e) => e.end === "failed").length;
+  const blocked = ends.filter((e) => e.end === "blocked").length;
+  const plural = ends.length === 1 ? "download" : "downloads";
+  if (failed + blocked === 0) return `${ends.length} ${plural} finished`;
+  if (failed === ends.length || blocked === ends.length) {
+    return `${ends.length} ${plural} ${failed ? "failed" : "blocked"}`;
+  }
+  const problems = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean);
+  return `${ends.length} downloads ended: ${problems.join(", ")}`;
+}
+
+/**
+ * The desktop notification's text for downloads that ended, or null (behaviours 5 to 8). It is
+ * raised only while no Vimma window is in use (decision 10), once the last running download has
+ * ended, and at once for a failed or blocked one (decision 13); `pending` holds the ends that
+ * wait for it, which a later notification, replacing the earlier, reports again. It names the
+ * file only for `notify = "names"`, a single end, and never in a private window (decisions 11
+ * and 15); an agent download is left out (decision 14).
+ * @param pending  the ends not yet reported by a notification that cleared them
+ * @param ends  the ends just seen
+ */
+export function downloadAlert(
+  pending: readonly DownloadEnd[],
+  ends: readonly DownloadEnd[],
+  ctx: { notify: DownloadNotify; inUse: boolean; private: boolean; running: number },
+): { pending: DownloadEnd[]; text: string | null } {
+  if (ctx.notify === "off" || ctx.inUse) return { pending: [], text: null };
+  const own = ends.filter((e) => !e.agent);
+  const again = new Set(own.map((e) => e.id));
+  const all = [...pending.filter((e) => !again.has(e.id)), ...own];
+  const problem = own.some((e) => e.end !== "done");
+  if (all.length === 0 || (ctx.running > 0 && !problem)) return { pending: all, text: null };
+  const text = alertText(all, ctx.notify === "names" && !ctx.private);
+  return { pending: ctx.running > 0 ? all : [], text };
+}

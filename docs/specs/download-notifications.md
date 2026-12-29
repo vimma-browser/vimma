@@ -1,6 +1,6 @@
 # Spec: download-notifications
 
-Status: accepted (deliveries 1 and 3 of 3 implemented) · Area: `packages/vimma-core/src/ui/downloads.ts`,
+Status: implemented · Area: `packages/vimma-core/src/ui/downloads.ts`,
 `ui/statusbar.ts`, `config/defaults.ts`, `config/config.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/host/download-ops.mts`, `host/VimmaHost.sys.mts`,
 `ui/statusbar.mts`; `docs/security/21-downloads-picker.md`; generated `docs/config.md`,

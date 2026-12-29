@@ -13,6 +13,7 @@
 import {
   DONE_MS,
   DOWNLOAD_ROW_CAP,
+  downloadAlert,
   downloadAsks,
   downloadChanged,
   downloadEndNotice,
@@ -25,6 +26,7 @@ import {
   downloadSegment,
   downloadState,
   downloadSummary,
+  downloadsRunning,
   nameFromUrl,
 } from "../core/downloads.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -39,6 +41,7 @@ import type {
   DownloadEndState,
   DownloadNoticeKeys,
   DownloadItem,
+  DownloadNotify,
   DownloadOp,
   DownloadRecord,
   DownloadSegment,
@@ -72,7 +75,90 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const integration = () => lazy.Integration.downloads.getCombined(lazy.DownloadIntegration);
 
 /** `[downloads]` from config.toml, for every window; ConfigHost sets it. */
-export const DownloadConfig = { notice: true };
+export const DownloadConfig: { notice: boolean; notify: DownloadNotify } = {
+  notice: true,
+  notify: "plain",
+};
+
+/**
+ * Whether a Vimma window is in use (docs/specs/download-notifications.md decision 10): one has
+ * the focus and is not minimised. Another application in front, or Vimma minimised or on another
+ * workspace, leaves no active window. A test replaces it, since under the test harness one of
+ * its windows is always active.
+ */
+export const DownloadAlertWatch = {
+  inUse(): boolean {
+    const win = Services.focus.activeWindow as BrowserWindow | null;
+    return !!win && !win.closed && win.windowState !== STATE_MINIMIZED;
+  },
+};
+
+/** ChromeWindow.STATE_MINIMIZED (dom/webidl/Window.webidl). */
+const STATE_MINIMIZED = 2;
+
+/** Each window's watch, so that a click on the desktop notification finds its picker. */
+const watches = new Map<BrowserWindow, DownloadWatch>();
+
+/**
+ * The ends the next desktop notification reports again, per download list (decision 13): a
+ * notification replaces the earlier one, so it repeats what it replaces.
+ */
+const alertPending: Record<"normal" | "private", DownloadEnd[]> = { normal: [], private: [] };
+
+/** One name per list: a later notification of the same name replaces the earlier (Linux, macOS). */
+const ALERT_NAME = { normal: "vimma-downloads", private: "vimma-downloads-private" };
+
+/**
+ * The desktop notification (decisions 5, 11, 12 and 15): titled Vimma, silent, plain text,
+ * flagged private for a private download so that macOS removes it with the session. A click
+ * focuses the most recent window of its kind and opens the downloads picker there; never a file.
+ */
+function showDownloadAlert(text: string, priv: boolean) {
+  const kind = priv ? "private" : "normal";
+  const make = (clickable: boolean) => {
+    const alert = Cc["@mozilla.org/alert-notification;1"].createInstance(Ci.nsIAlertNotification);
+    alert.init(
+      ALERT_NAME[kind],
+      "",
+      "Vimma",
+      text,
+      clickable,
+      "",
+      "",
+      "",
+      "",
+      null,
+      priv,
+      false,
+      true,
+    );
+    return alert;
+  };
+  // nsIObserver is a function interface: the alerts service calls it with its topic.
+  const listener = (_subject: unknown, topic: string) => {
+    if (topic === "alertclickcallback") openPickerFromAlert(priv);
+  };
+  const service = Cc["@mozilla.org/alerts-service;1"].getService(Ci.nsIAlertsService);
+  try {
+    service.showAlert(make(true), listener);
+  } catch {
+    // On Linux, libnotify refuses a clickable alert when the notification server lacks the
+    // `actions` capability (toolkit/system/gnome/nsAlertsIconListener.cpp, InitAlertAsync), and
+    // Firefox does not fall back: show it again without the click.
+    try {
+      service.showAlert(make(false));
+    } catch (e) {
+      console.error("vimma downloads: notification", e);
+    }
+  }
+}
+
+function openPickerFromAlert(priv: boolean) {
+  const win = lazy.BrowserWindowTracker.getTopWindow({ private: priv }) as BrowserWindow | null;
+  if (!win) return;
+  win.focus();
+  watches.get(win)?.notices?.openPicker();
+}
 
 /**
  * When Vimma started, near enough: the module loads with the first window. `:downloadopen` acts
@@ -229,6 +315,8 @@ export type DownloadNotices = {
   showing: (text: string) => boolean;
   /** the commands the notice names, as the window's keymap runs them */
   keys: () => DownloadNoticeKeys;
+  /** open the downloads picker, as a click on the desktop notification does */
+  openPicker: () => void;
 };
 
 /**
@@ -296,6 +384,7 @@ export class DownloadWatch {
     this.doneTimer = null;
     this.emitted = 0;
     this.progressTimer = null;
+    watches.set(win, this);
     this.attach().catch(console.error);
   }
 
@@ -361,7 +450,8 @@ export class DownloadWatch {
 
   /** Report the downloads that ended, and keep the worst end for the segment. */
   private ended() {
-    const { texts, ends, end, seen } = downloadEnds(this.seen, this.records(true), {
+    const records = this.records(true);
+    const { texts, ends, end, seen } = downloadEnds(this.seen, records, {
       since: this.since,
     });
     this.seen = seen;
@@ -373,6 +463,7 @@ export class DownloadWatch {
       // One announcement for every end at once: a second write to the region would cut the first.
       this.say(texts.join(". "));
     }
+    this.alert(ends, records);
     if (!end) return;
     // `failed` and `blocked` wait for the picker; a later `done` does not hide them.
     if (end === "done" && this.end && this.end.state !== "done") return;
@@ -409,6 +500,26 @@ export class DownloadWatch {
     return true;
   }
 
+  /**
+   * The desktop notification for downloads that ended while no Vimma window is in use
+   * (decisions 10 and 13), raised by the most recent window of this window's kind only, since
+   * every window of the kind sees the same ends.
+   */
+  private alert(ends: DownloadEnd[], records: DownloadRecord[]) {
+    const priv = lazy.PrivateBrowsingUtils.isWindowPrivate(this.win);
+    const top = lazy.BrowserWindowTracker.getTopWindow({ private: priv, allowPopups: true });
+    if (top && top !== this.win) return;
+    const kind = priv ? "private" : "normal";
+    const { pending, text } = downloadAlert(alertPending[kind], ends, {
+      notify: DownloadConfig.notify,
+      inUse: DownloadAlertWatch.inUse(),
+      private: priv,
+      running: downloadsRunning(records),
+    });
+    alertPending[kind] = pending;
+    if (text) showDownloadAlert(text, priv);
+  }
+
   /** The picker opened in this window: `failed`, `blocked` and `done` have been seen. */
   clearEnd() {
     if (!this.end) return;
@@ -429,6 +540,7 @@ export class DownloadWatch {
 
   destroy() {
     this.destroyed = true;
+    if (watches.get(this.win) === this) watches.delete(this.win);
     if (this.doneTimer !== null) this.win.clearTimeout(this.doneTimer);
     if (this.progressTimer !== null) this.win.clearTimeout(this.progressTimer);
     this.detach();

@@ -91,6 +91,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "statusbar.tab",
         "statusbar.progress",
         "downloads.notice",
+        "downloads.notify",
         "tabs.sleep_after",
         "tabs.sleep_on_low_memory",
         "tabs.close_last",
