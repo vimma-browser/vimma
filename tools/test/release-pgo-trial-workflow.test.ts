@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { jobs, parseWorkflow, triggers } from "./workflow-runners.ts";
 import type { Job, Step } from "./workflow-types.ts";
 
@@ -87,6 +87,7 @@ describe("release-pgo-trial.yml: the optimised build, tried by hand and weekly",
   it("every step VIMMA_PGO adds is conditional on it", () => {
     for (const name of [
       "Mozilla's PGO profile for this Firefox revision",
+      "Rust as Mozilla builds this Firefox",
       "Jar log from a start of the package",
       "Package again with the jar log",
     ]) {
@@ -95,7 +96,7 @@ describe("release-pgo-trial.yml: the optimised build, tried by hand and weekly",
     // Only these three, and the checks of the package, know about the profile and the jar log.
     for (const s of steps("build")) {
       const run = String(s.run ?? "");
-      if (/pgo-profile\.ts|jarlog-run\.ts|jarlog\/en-US\.log/.test(run)) {
+      if (/pgo-profile\.ts|rust-toolchain\.ts|rustup|jarlog-run\.ts|jarlog\/en-US\.log/.test(run)) {
         expect(s.if, s.name).toBe(PGO_ONLY);
       }
     }
@@ -110,6 +111,54 @@ describe("release-pgo-trial.yml: the optimised build, tried by hand and weekly",
     expect(at).toBeGreaterThan(index("build", "tools/upstream/firefox-source.sh"));
     expect(at).toBeLessThan(index("build", "npm run import"));
     expect(at).toBeLessThan(index("build", "surfer build"));
+  });
+
+  it("pins Rust to the verified source's toolchain list for VIMMA_PGO=use, before any mach call", () => {
+    // Decision 18: rustc's LLVM must read the bootstrapped clang's bitcode at the LTO link.
+    const pin = step("build", "Rust as Mozilla builds this Firefox");
+    const run = String(pin.run);
+    expect(run).toContain(
+      "node tools/release/rust-toolchain.ts --toolchains engine/taskcluster/kinds/toolchain/rust.yml",
+    );
+    // rustup checks each component against the SHA-256 its channel manifest lists.
+    expect(run).toContain('rustup toolchain install "$version" --profile minimal --no-self-update');
+    expect(run).toContain('echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"');
+    // The build must not fall back to the runner's stable if the pin did not take.
+    expect(run).toMatch(/rustc --version[^\n]*\n[^\n]*"rustc \$version "/);
+    expect(run).not.toMatch(/curl|wget|\| *(ba)?sh/);
+    const at = steps("build").indexOf(pin);
+    expect(at).toBeGreaterThan(index("build", "tools/upstream/firefox-source.sh"));
+    expect(at).toBeLessThan(index("build", "npm run import"));
+    expect(at).toBeLessThan(index("build", "surfer build"));
+    // Other builds keep the runner's Rust: the job sets no toolchain of its own.
+    expect(JSON.stringify(job("build").env)).not.toMatch(/RUSTUP_TOOLCHAIN|RUSTC|CARGO/);
+    expect(steps("build").filter((s) => String(s.run ?? "").includes("RUSTUP_TOOLCHAIN="))).toEqual(
+      [pin],
+    );
+    expect(run).toMatch(/\*\) echo "::error::[^\n]*exit 1/);
+  });
+
+  it("fails unless configure itself took the pinned Rust", () => {
+    // The proxy on PATH and the rustc configure resolves could differ; the log says which ran.
+    const check = step("build", "Configure used the pinned Rust");
+    expect(check.if).toBe(PGO_ONLY);
+    const run = String(check.run);
+    expect(run).toContain("checking rustc version\\.\\.\\. ${RUSTUP_TOOLCHAIN}$");
+    expect(run).toContain('"$LOG"');
+    expect(run).toContain("exit 1");
+    const at = steps("build").indexOf(check);
+    expect(at).toBeGreaterThan(index("build", "surfer build"));
+    expect(at).toBeLessThan(index("build", "npm run mochitest"));
+  });
+
+  it("every workflow that sets VIMMA_PGO pins Rust with rust-toolchain.ts", () => {
+    const dir = new URL("../../.github/workflows/", import.meta.url);
+    for (const name of readdirSync(dir)) {
+      const text = readFileSync(new URL(name, dir), "utf8");
+      if (/^\s*VIMMA_PGO:/m.test(text)) {
+        expect(text, name).toContain("node tools/release/rust-toolchain.ts --toolchains");
+      }
+    }
   });
 
   it("MOZ_BUILD_DATE is set before the first mach call and never again", () => {
