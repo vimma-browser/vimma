@@ -93,7 +93,7 @@ describe("the start question's second line", () => {
 
   test("the notice after a on the start question carries the second line", () => {
     const q = { ...open, start: { mode: "start" as const, tokens: ["github"] } };
-    expect(grantNotice(q, { minutes: Infinity, capped: false })).toBe(
+    expect(grantNotice(q, { minutes: Infinity, capped: false }, 0, "ctrl+b shift+a")).toBe(
       "claude-code may use the agent workspace until it quits (ctrl+b shift+a ends it). " +
         startNote(q.start, 0),
     );
@@ -103,7 +103,9 @@ describe("the start question's second line", () => {
       what: { plan: true, task: "t", sites: ["shop.example"] },
       start: q.start,
     };
-    expect(planNotice(plan, { minutes: Infinity, capped: false })).toContain(startNote(q.start, 0));
+    expect(planNotice(plan, { minutes: Infinity, capped: false }, 0, "ctrl+b shift+a")).toContain(
+      startNote(q.start, 0),
+    );
   });
 });
 

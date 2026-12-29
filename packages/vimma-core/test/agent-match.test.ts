@@ -186,7 +186,8 @@ describe("the validator (behaviours 1, 2 and 12)", () => {
     const act = (m: unknown) => errorsOf(req("agent-activate", { tab: "12", match: m }));
     const shape =
       "match must be an object with query, 1 to 200 characters of one line, and kind, one of " +
-      "link, button, field, checkbox, radio, select, click, hover";
+      "link, button, field, checkbox, radio, select, click, hover, option, tab, menuitem, slider, " +
+      "widget, region";
     expect(act({ query: "search" })).toEqual([shape]);
     expect(act({ query: "search", kind: "menu" })).toEqual([shape]);
     expect(act({ query: "", kind: "button" })).toEqual([shape]);
