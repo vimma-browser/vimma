@@ -617,3 +617,39 @@ add_task(async function a_given_runnable_set_decides_the_marks() {
     help.destroy();
   }
 });
+
+// Start-up: every window makes its overlay, and each config read gives it a new keymap, before
+// the window first paints. Listing every binding then cost about a tenth of Vimma's own window
+// start-up in a startup profile, for rows the first open rebuilt anyway (it adds Firefox's keys).
+// The rows are listed when the overlay opens.
+add_task(async function the_rows_are_listed_when_the_overlay_opens() {
+  const help = new HelpOverlay(window, compileKeymap());
+  Assert.equal(help.rows.length, 0, "a new overlay lists no rows");
+  help.setKeymap(compileKeymap({ keys: { new_tab: ["ctrl+alt+c"] } }));
+  Assert.equal(help.rows.length, 0, "nor does a new keymap");
+  gBrowser.selectedBrowser.focus();
+  help.open();
+  try {
+    Assert.greater(help.rows.length, 0, "opening lists them");
+    Assert.equal(
+      found(rowOf(dialogOf(help), "new_tab").querySelector(".vimma-help-override")).textContent,
+      "*",
+      "from the keymap last given",
+    );
+  } finally {
+    help.close();
+  }
+  help.setKeymap(compileKeymap());
+  Assert.equal(help.rows.length, 0, "a keymap given after an open drops the rows it listed");
+  help.open();
+  try {
+    Assert.equal(
+      found(rowOf(dialogOf(help), "new_tab").querySelector(".vimma-help-override")).textContent,
+      "",
+      "and the next open lists the new keymap's",
+    );
+  } finally {
+    help.close();
+    help.destroy();
+  }
+});
