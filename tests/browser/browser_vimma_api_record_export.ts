@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
+/* global waitUntil, runCommandLine, vimmaStateOf, shownPromptText -- from head.js */
 /* global add_setup -- the harness */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global installShop, signInShop, openShop, shopCall, shopAgentContainer, shopDescription,
@@ -69,12 +69,26 @@ async function files() {
   return (await IOUtils.getChildren(saveDir)).map((p) => PathUtils.filename(p)).sort();
 }
 
-/** `:api <line>` typed in the window, and the notice it ends in. */
-async function api(line: string) {
+/** The window's notices so far, oldest first, as `:messages` keeps them. */
+const noticeEntries = (): { text: string }[] => vimmaStateOf(window).notice.history;
+
+/**
+ * `:api <line>` typed in the window, and every notice it gave, one per line: an export says
+ * what it wrote in a notice of its own, and no second notice of the download list's may
+ * replace it. Waits for a notice that `done` accepts, the export's own for an export.
+ */
+async function api(line: string, done: (text: string) => boolean = () => true) {
+  const before = new Set(noticeEntries());
+  const given = () =>
+    noticeEntries()
+      .filter((e) => !before.has(e))
+      .map((e) => e.text);
   await runCommandLine(`api ${line}`);
-  await waitUntil(() => shownNoticeText() !== "", `:api ${line} says what it did`);
-  return shownNoticeText();
+  await waitUntil(() => given().some(done), `:api ${line} says what it did`);
+  return given().join("\n");
 }
+
+const anExport = (text: string) => text.startsWith("exported ");
 
 /** The download list's entry for `name` in saveDir. */
 async function listed(name: string) {
@@ -175,7 +189,7 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
 
     // Behaviours 1, 3 and 4: the seen list, `recorded, not kept`, exports.
     Assert.equal(
-      await api("export shop"),
+      await api("export shop", anExport),
       `exported shop: ${rest} operations to "shop.openapi.json" in ${saveDir} · ` +
         `${graphql} left out (GraphQL)`,
       "the notice counts the operations and names the file, its folder and what was left out",
@@ -208,7 +222,7 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
 
     // Behaviour 3: a second export never replaces the first.
     Assert.equal(
-      await api("export shop"),
+      await api("export shop", anExport),
       `exported shop: ${rest} operations to "shop.openapi (1).json" in ${saveDir} · ` +
         `${graphql} left out (GraphQL)`,
     );
@@ -249,7 +263,7 @@ addShopTask(
       await ConfigHost.reload();
       Assert.equal(ApiHost.service("shop")?.source, "recorded", "the kept shop is in force");
       try {
-        const said = await api("export shop");
+        const said = await api("export shop", anExport);
         Assert.ok(said.startsWith("exported shop: "), `the kept shop exports: ${said}`);
         const text = await IOUtils.readUTF8(PathUtils.join(saveDir, "shop.openapi.json"));
         for (const value of ["zzkeptlang", "zzpurpose", "weekly groceries"]) {
