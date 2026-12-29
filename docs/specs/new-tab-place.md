@@ -1,9 +1,9 @@
 # Spec: new-tab-place
 
-Status: draft · Area: core (`packages/vimma-core/src/config/config.ts`, `config/defaults.ts`,
+Status: accepted · Area: core (`packages/vimma-core/src/config/config.ts`, `config/defaults.ts`,
 `keys/actions.ts`), host (`host/tab-ops.mts`, `config/ConfigHost.sys.mts`), and Firefox's
-`Tabbrowser.sys.mjs` if open question 5 is answered with a patch · Upstream patches: none decided
-(open question 5) · ADR: none
+`Tabbrowser.sys.mjs` (decision 10) · Upstream patches: one more hunk in
+`src/browser/components/tabbrowser/Tabbrowser-sys-mjs.patch` · ADR: none
 
 Issue: [#2743](https://github.com/vimma-browser/vimma/issues/2743)
 
@@ -48,11 +48,19 @@ goes after its page, and a new tab opened while a split shows goes right after t
    `ctrl+shift+t` (its old index), the tabs of a restored session, the tabs of a bookmark-folder
    set (`:bookmarkfoldertabs`, after the current tab in the set's order), and a tab an agent
    opens in the agent workspace.
-6. How the key meets a shown split, a pinned current tab and a tab opened in the background is
-   open (open questions 3 and 4). The recommended answers are: a tab opened from a split goes
-   after the split's tabs, or before them with `"before"`; next to a pinned tab it takes the
-   first place after the pinned tabs; and a background tab follows the key as a foreground one
-   does.
+6. With a split shown and `[panes] new_tab = "alone"`, a new tab **must** go right after the
+   split's tabs with `"end"` and `"after"`, as today, and right before them with `"before"`. With
+   `[panes] new_tab = "pane"` the tab takes the focused pane and the key does not apply
+   (decision 8).
+7. With a pinned current tab, `"after"` and `"before"` **must** put a new tab at the first place
+   after the pinned tabs (decision 8).
+8. A new tab opened in the background without an opener, such as a bookmark opened in a
+   background tab from the side panel, **must** follow the key as a foreground one does
+   (decision 9).
+9. `new_tab_after` and `new_tab_before` **must** open one new tab right after or right before
+   the current tab whatever the key says, with the rules of behaviours 4, 6 and 7. They have no
+   default keys, can be bound in `[keys]`, and run from the command line by their names
+   (`:new_tab_after`) (decision 6).
 
 ## Research
 
@@ -123,7 +131,8 @@ Other tools:
    (Research).
 2. **The default is `"end"`.** Where a new tab lands decides the number of every tab after it
    (`alt+1..9`, `:tab N`, `gt` with a count), so a new default would change what those keys reach
-   for every user on upgrade. Whether it should change later is open question 2.
+   for every user on upgrade. Keeping it also matches Firefox and tmux. The default is
+   reconsidered once the key has been in use (decision 7).
 3. **A tab with a place of its own keeps it.** Links, reopened tabs, restored sessions and
    bookmark-folder sets each have an order that means something (a page's links in the order
    they were opened, a closed tab's old place, the session as it was, the folder's order), so
@@ -135,6 +144,41 @@ Other tools:
    `about:config` keeps it, because overwriting a Firefox pref from `config.toml` would undo a
    choice made elsewhere without saying so. With `new_tab = "end"` and the pref on, Firefox's
    placement stands.
+6. **One tab is placed with two actions, `new_tab_after` and `new_tab_before`, without default
+   keys.** They give both a binding and a command with the least new code: an action name
+   already runs from the command line as typed, so the parser does not change. Rejected for
+   now: Vim's ranges on `:tabnew` (`:-tabnew`, `:0tabnew`, `:$tabnew`), because the command line
+   has no ranges and they would be parsed for one command only, give no key, and `:+tabnew`
+   means after the next tab in Vim, which is easy to misread. Ranges can follow later without
+   changing the actions.
+7. **The default stays `"end"`, and is revisited once the key is in use.** It stays because
+   nothing then changes for anyone on upgrade (decision 2), and it is revisited later so that
+   whether `"after"` should become the default is judged from how the key is used, not guessed.
+8. **A split and a pinned tab keep the nearest place.** With a split shown, `"end"` and
+   `"after"` keep the split rule ([new-tab-in-split](new-tab-in-split.md), decision 3) and
+   `"before"` puts the tab right before the split's tabs, because the split rule already means
+   "next to where it was opened" and `"end"` beside a split would change implemented behaviour.
+   With a pinned current tab both values give the first place after the pinned tabs, because
+   Firefox keeps pinned and unpinned tabs apart and that place is the nearest one to the pinned
+   tab; sending it to the end, as `browser.tabs.insertAfterCurrentExceptPinned` does, would
+   lose the tab far from where it was opened. With `[panes] new_tab = "pane"` the tab fills the
+   focused pane, so there is no place in the tab line to choose.
+9. **The key covers a background tab without an opener.** The aim is keeping related tabs
+   together, and a tab opened in the background is as related to the current tab as one shown
+   at once, so one rule covers every tab that would otherwise default to the end.
+10. **The tab is placed by one hunk in `#insertTabAtIndex`, in Vimma's existing
+    `Tabbrowser-sys-mjs.patch`.** In the branch that runs only when no index was given, the hunk
+    asks Vimma for the place. It is the only option that sees whether an index was given, the
+    opener and the bulk flag, so it meets decisions 3 and 4 without guessing, and it handles
+    `"before"`. The patch's line in ADR-003's patch register gains the hunk (its count and a
+    sentence on what it does) in the implementing pull request. Rejected: setting
+    `browser.tabs.insertAfterCurrent` from the key, because it has no `"before"`, overwrites a
+    pref the user may have set (decision 5) and places other workspaces' background tabs by the
+    user's current tab (decision 4). Fallback, only if the hunk proves impossible: moving the
+    tab when `TabOpen` fires, as `PaneView` does for a split, with an exemption for each caller
+    that places a tab at the end on purpose (a reopened tab that was last, a bookmark set opened
+    from the last tab) listed in the implementing pull request, because a listener cannot tell
+    such a tab from one that defaulted there (Research).
 
 ## Security and privacy
 
@@ -158,8 +202,9 @@ Written first and seen to fail.
   `other_workspaces_tabs_are_stepped_over` (behaviour 4);
   `a_link_a_reopened_tab_and_a_bookmark_set_keep_their_place`,
   `a_restored_session_keeps_its_order` and `an_agents_tab_is_not_moved` (behaviour 5);
-  `a_new_tab_from_a_split_goes_beside_it`, `next_to_a_pinned_tab` and `a_background_tab`
-  (behaviour 6, as answered).
+  `a_new_tab_from_a_split_goes_beside_it` (behaviour 6), `next_to_a_pinned_tab` (behaviour 7)
+  and `a_background_tab` (behaviour 8);
+  `new_tab_after_and_before_ignore_the_key`, by key and from the command line (behaviour 9).
 - e2e, `new-tab-place`: with a config fixture setting `"after"`, `ctrl+b c` from the second of
   four tabs, and a screenshot of the tab line.
 
@@ -172,67 +217,5 @@ and `defaults.toml` are regenerated. The changelog line comes from the commit su
 ## Delivery
 
 1. The key: config, host, tests, guide. One pull request.
-2. The per-tab choice, if open question 1 is answered with one. One pull request; with actions it
-   is a keymap change, so it lands alone and regenerates the bindings docs.
-
-## Open questions
-
-1. **A place for one tab.** Should one new tab be placeable without changing the key?
-   - (a) No: the key is enough.
-   - (b) Two actions without default keys, `new_tab_after` and `new_tab_before`. A user binds
-     them in `[keys]`, and each also runs from the command line by its name, with no change to
-     the parser.
-   - (c) Vim's ranges on `:tabnew`: `:.tabnew`, `:-tabnew`, `:0tabnew`, `:$tabnew`, `:{N}tabnew`.
-     Familiar from Vim, but the command line has no ranges today, so this adds range parsing for
-     one command, and gives no key. In Vim `:+tabnew` means after the next tab, not after the
-     current one, which is easy to misread.
-   - (d) Both (b) and (c).
-
-   Recommendation: (b), because it gives a command and a binding with the least new code; (c)
-   can follow later without changing (b).
-
-2. **The default.** Should a new tab open after the current one by default, as in Vim?
-   - (a) Keep `"end"`: nothing changes for anyone, and it matches Firefox and tmux.
-   - (b) Change to `"after"`: related tabs stay together without configuration, but every tab
-     after the current one gets a new number on each new tab, for every user on upgrade.
-
-   Recommendation: (a). Revisit once the key has been in use.
-
-3. **Splits and pinned tabs.**
-   - Split shown, `[panes] new_tab = "alone"`: (a) `"end"` and `"after"` both put the tab right
-     after the split's tabs, as the split rule does today, and `"before"` puts it right before
-     them; (b) `"end"` means the end of the tab line also beside a split, which changes
-     implemented behaviour. With `[panes] new_tab = "pane"` the tab takes the focused pane and
-     the key does not apply.
-   - Current tab pinned: (a) both `"after"` and `"before"` give the first place after the pinned
-     tabs, since Firefox keeps pinned and unpinned tabs apart; (b) the tab goes to the end, as
-     Firefox's `browser.tabs.insertAfterCurrentExceptPinned` does.
-
-   Recommendation: (a) for both, because the split rule already means "next to where it was
-   opened", and the first unpinned place is the nearest one to a pinned tab.
-
-4. **Background tabs.** Does the key cover a new tab opened in the background without an opener
-   (a bookmark opened in a background tab from the side panel)?
-   - (a) Yes: one rule for every tab that would default to the end.
-   - (b) No: only a tab that is shown at once, as the split rule does.
-
-   Recommendation: (a), because the aim is keeping related tabs together and a background tab is
-   as related as a foreground one.
-
-5. **How the tab is placed.**
-   - (a) Set Firefox's `browser.tabs.insertAfterCurrent` from the key. No code for `"after"`, but
-     no `"before"`, it overwrites a pref the user may have set (decision 5), and it also places
-     background tabs of other workspaces by the user's current tab (decision 4).
-   - (b) Move the tab when `TabOpen` fires, as `PaneView` does for a split. No upstream change,
-     but the listener cannot tell a tab given the last index on purpose from one that defaulted
-     there (Research): a reopened tab that was last, or a bookmark set opened from the last tab,
-     would be moved. Each such caller would need its own exemption, and every placed tab costs a
-     second move.
-   - (c) One hunk in `#insertTabAtIndex`, in the branch that runs only when no index was given,
-     asking Vimma for the place. Exact: it sees the missing index, the opener and the bulk flag,
-     and handles `"before"`. The cost is another hunk in `Tabbrowser-sys-mjs.patch`, which Vimma
-     already carries, to keep through Firefox updates, with its line in ADR-003's patch register.
-
-   Recommendation: (c), because it is the only option that meets decisions 3 and 4 without
-   guessing; (b) if no further upstream hunk is wanted, with the exemptions listed in the
-   implementing pull request.
+2. The actions `new_tab_after` and `new_tab_before` (decision 6). One pull request; as a keymap
+   change it lands alone and regenerates the bindings docs.
