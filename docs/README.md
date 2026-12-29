@@ -148,7 +148,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [ci-quality-gates](specs/ci-quality-gates.md), [m7-fuzzing](specs/m7-fuzzing.md),
   [site-compat](specs/site-compat.md), [build-supply-chain](specs/build-supply-chain.md),
   [release-pgo-lto](specs/release-pgo-lto.md),
-  [browser-typescript](specs/browser-typescript.md).
+  [browser-typescript](specs/browser-typescript.md),
+  [startup-lazy-modules](specs/startup-lazy-modules.md).
 - **Branding, versions, packaging and updates:** [m0-branding](specs/m0-branding.md),
   [m0-app-version](specs/m0-app-version.md), [release-versioning](specs/release-versioning.md),
   [m6-packaging](specs/m6-packaging.md), [rpm-package](specs/rpm-package.md),
