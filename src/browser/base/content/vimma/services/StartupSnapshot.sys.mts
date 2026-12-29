@@ -14,7 +14,10 @@
  */
 const FIRST_PAINT = Services.appinfo.OS === "Linux" ? "document-shown" : "xul-window-visible";
 
-/** This module's own path under vimma/, which the test leaves out of its count. */
+/**
+ * This module's own path under vimma/, which the test leaves out of its count; the same path is
+ * in TEST_ONLY of tools/layering/eager-closure.ts.
+ */
 const MODULE = "services/StartupSnapshot.sys.mjs";
 
 let modules: readonly string[] | null = null;
@@ -42,12 +45,16 @@ export const StartupSnapshot = {
   init(win: Window) {
     if (watching) return;
     watching = true;
+    const stop = () => Services.obs.removeObserver(observer, FIRST_PAINT);
     const observer = (subject: unknown) => {
       if (!isWindow(subject, win)) return;
-      Services.obs.removeObserver(observer, FIRST_PAINT);
+      stop();
+      win.removeEventListener("unload", stop);
       modules = Cu.loadedESModules;
     };
     Services.obs.addObserver(observer, FIRST_PAINT);
+    // A window closed before it painted would otherwise stay held by the observer.
+    win.addEventListener("unload", stop, { once: true });
   },
 
   /** The URLs of every ES module loaded at the first window's first paint, or null before it. */

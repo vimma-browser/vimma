@@ -6,6 +6,7 @@ support-files = ["head.js"]
 # (m5-config-load); browser_vimma_config.js points the path at its own temporary file.
 # browser.startup.record: vimma.js records the modules loaded before the first window's first
 # paint, which browser_vimma_startup_modules.js holds to startup-modules.json (startup-lazy-modules).
+# On a Nightly or debug build it also turns on Firefox's own StartupRecorder for the suite.
 prefs = [
   "vimma.theme.source=builtin",
   "vimma.config.path=/nonexistent/vimma-test/config.toml",

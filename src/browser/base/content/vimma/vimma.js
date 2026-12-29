@@ -9,7 +9,8 @@
   const win = /** @type {BrowserWindow} */ (/** @type {unknown} */ (window));
 
   // The modules loaded before this window's first paint, for the startup test
-  // (docs/specs/startup-lazy-modules.md, decision 7): only under the pref its manifest sets.
+  // (docs/specs/startup-lazy-modules.md, decision 7): only under the pref its manifest sets. It
+  // registers an observer and loads nothing that starts the shell service, so it may come first.
   if (Services.prefs.getBoolPref("browser.startup.record", false)) {
     const { StartupSnapshot } = ChromeUtils.importESModule(
       "chrome://browser/content/vimma/services/StartupSnapshot.sys.mjs",

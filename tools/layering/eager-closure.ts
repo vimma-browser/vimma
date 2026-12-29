@@ -20,6 +20,7 @@ export const WINDOW_SCRIPT = "vimma.js";
  * Modules vimma.js imports only under a test pref, which a user's start never loads: the
  * snapshot module, which only browser.startup.record loads.
  */
+// The same path as StartupSnapshot.MODULE, which the mochitest leaves out: rename both together.
 export const TEST_ONLY: ReadonlySet<string> = new Set(["services/StartupSnapshot.sys.mjs"]);
 
 /**

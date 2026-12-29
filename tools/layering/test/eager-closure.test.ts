@@ -80,7 +80,11 @@ describe("eagerClosure", () => {
 });
 
 describe("the modules vimma.js loads before the first paint", () => {
-  const record = (JSON.parse(readFileSync(join(ROOT, RECORD), "utf8")) as { eager: Ratchet }).eager;
+  const both = JSON.parse(readFileSync(join(ROOT, RECORD), "utf8")) as {
+    eager: Ratchet;
+    firstPaint: Ratchet;
+  };
+  const record = both.eager;
   const reached = startupModules(ROOT);
 
   test("the_modules_reachable_from_vimma_js_stay_under_the_ratchet", () => {
@@ -107,5 +111,19 @@ describe("the modules vimma.js loads before the first paint", () => {
       record.limit,
       `${reached.size} modules load before the first paint: lower the eager limit in ${RECORD}`,
     ).toBe(reached.size);
+  });
+
+  // The mochitest only fails when a start loads more than firstPaint allows, so a limit left high
+  // after modules left would let others take their place unseen.
+  test("the first paint's record is lowered with the eager one", () => {
+    const firstPaint = new Set(both.firstPaint.modules);
+    expect(
+      record.modules.filter((m) => !firstPaint.has(m)),
+      `eager modules missing from the firstPaint list of ${RECORD}`,
+    ).toEqual([]);
+    expect(
+      both.firstPaint.limit,
+      `the firstPaint limit of ${RECORD} is the length of its list`,
+    ).toBe(both.firstPaint.modules.length);
   });
 });

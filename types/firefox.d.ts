@@ -2831,7 +2831,7 @@ interface XPCOMInterfaces {
   nsIHttpChannel: nsIJSIID<nsIHttpChannel>;
   nsIHttpChannelInternal: nsIJSIID<nsIHttpChannelInternal>;
   nsIInterfaceRequestor: nsIJSIID<nsIInterfaceRequestor>;
-  // engine/dom/interfaces/base/nsIDOMWindow.idl: an app window's DOM window (getInterface).
+  /** engine/dom/interfaces/base/nsIDOMWindow.idl: an app window's DOM window (getInterface). */
   nsIDOMWindow: nsIJSIID<Window>;
   nsILoadContext: nsIJSIID<nsILoadContext>;
   nsILoadInfo: nsIJSIID<nsILoadInfo> & {
