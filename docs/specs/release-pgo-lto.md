@@ -263,6 +263,19 @@ package`, the job starts the packaged build once under Xvfb with `MOZ_JAR_LOG_FI
     Speedometer 3, with the `build` job under 4 hours, so that a longer and more complex release
     build is kept only for a gain users can notice. Below the threshold the mozconfig branch and
     the trial workflow are removed.
+18. **A `VIMMA_PGO=use` build compiles Rust with the version Mozilla builds that Firefox with.**
+    The job reads the `--channel` of the task that the verified source's
+    `taskcluster/kinds/toolchain/rust.yml` aliases `linux64-rust` (1.95.0 for Firefox 162),
+    installs it with rustup, which checks each component against the SHA-256 in the channel's
+    manifest, and sets `RUSTUP_TOOLCHAIN` for the rest of the job
+    (`tools/release/rust-toolchain.ts`). Cross-language LTO links Rust and C++ bitcode, so
+    rustc's LLVM must read what the bootstrapped clang wrote; the first trial run, with the
+    runner's newer Rust (1.100.1, LLVM 23) and clang 22.1.8, failed at the first such link. This
+    is the compiler pair Mozilla ships and tests the release with, it keeps decision 3, and
+    reading it from the source moves it with each Firefox bump. Other builds keep the Rust they
+    have. Rejected: C++-only LTO, because Rust code and the calls between the languages would
+    stay unoptimised across files (decision 3). Rejected: one pinned Rust for every build, because
+    it reaches far beyond this spec.
 
 ### CI time and limits
 

@@ -77,7 +77,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [m1-copy-mode](specs/m1-copy-mode.md), [page-suggestions](specs/page-suggestions.md),
   [pdf-mode](specs/pdf-mode.md), [popup-blocked](specs/popup-blocked.md),
   [site-permissions](specs/site-permissions.md), [firefox-dialogs](specs/firefox-dialogs.md),
-  [webauthn-prompts](specs/webauthn-prompts.md).
+  [webauthn-prompts](specs/webauthn-prompts.md), [local-text-files](specs/local-text-files.md).
 - **Tabs, panes and the side panel:** [m2-core-logic](specs/m2-core-logic.md),
   [m2-tab-keys](specs/m2-tab-keys.md), [m2-picker-rename](specs/m2-picker-rename.md),
   [tab-search](specs/tab-search.md), [drop](specs/drop.md),
@@ -85,7 +85,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [m3-m4-core-prep](specs/m3-m4-core-prep.md), [m3-m4-core-models](specs/m3-m4-core-models.md),
   [m4-split-panes](specs/m4-split-panes.md), [multiple-splits](specs/multiple-splits.md),
   [split-from-lone-tab](specs/split-from-lone-tab.md),
-  [new-tab-in-split](specs/new-tab-in-split.md), [pane-order](specs/pane-order.md),
+  [new-tab-in-split](specs/new-tab-in-split.md), [new-tab-place](specs/new-tab-place.md),
+  [pane-order](specs/pane-order.md),
   [tiling-layouts](specs/tiling-layouts.md), [pane-focus-highlight](specs/pane-focus-highlight.md),
   [zoom-next-pane](specs/zoom-next-pane.md), [next-view](specs/next-view.md),
   [m4-side-panel-multiselect](specs/m4-side-panel-multiselect.md),
