@@ -21,6 +21,13 @@ pub(super) const ELEMENT_KINDS: [&str; 14] = [
     "menuitem", "slider", "widget", "region",
 ];
 
+/// vimma-core's `MATCH_KINDS`: the kinds a match may name, every element kind but `region`, since
+/// nothing acts on a region (docs/specs/agent-act-by-match.md decision 26).
+pub(super) const MATCH_KINDS: [&str; 13] = [
+    "link", "button", "field", "checkbox", "radio", "select", "click", "hover", "option", "tab",
+    "menuitem", "slider", "widget",
+];
+
 /// vimma-core's `ELEMENT_ROLES`: the roles an entry's or a widget's line may name, by its kind
 /// (agent-browser-parity-2 decision 17); every other kind names none.
 pub(super) fn element_roles(kind: &str) -> Option<&'static [&'static str]> {
@@ -54,7 +61,7 @@ fn match_text(q: &str) -> bool {
 }
 
 /// The element a step names (docs/specs/agent-act-by-match.md behaviours 1 and 2): a label, or a
-/// match of `query`, one line of words, and `kind`, one of [`ELEMENT_KINDS`]; exactly one of the
+/// match of `query`, one line of words, and `kind`, one of [`MATCH_KINDS`]; exactly one of the
 /// two. `who` names the call or the field in the refusal.
 fn target_arg(holder: &BTreeMap<String, Value>, who: &str) -> Result<Target, String> {
     match (holder.get("label"), holder.get("match")) {
@@ -69,16 +76,23 @@ fn match_arg(m: &Value) -> Result<Match, String> {
         format!(
             "match must be an object with query, 1 to {MAX_LIST_QUERY} characters of one line, \
              and kind, one of {}",
-            ELEMENT_KINDS.join(", ")
+            MATCH_KINDS.join(", ")
         )
     };
     let Value::Object(m) = m else {
         return Err(shape());
     };
     only(m, &["query", "kind"])?;
+    if m.get("kind") == Some(&Value::String("region".into())) {
+        return Err(format!(
+            "match kind region names a figure, a table or an image, which nothing acts on: give \
+             a kind of what can be acted on, one of {}",
+            MATCH_KINDS.join(", ")
+        ));
+    }
     match (m.get("query"), m.get("kind")) {
         (Some(Value::String(query)), Some(Value::String(kind)))
-            if match_text(query) && ELEMENT_KINDS.contains(&kind.as_str()) =>
+            if match_text(query) && MATCH_KINDS.contains(&kind.as_str()) =>
         {
             Ok(Match {
                 query: query.clone(),

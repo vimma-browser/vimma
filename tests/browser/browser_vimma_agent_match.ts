@@ -257,6 +257,27 @@ addTidyTask(async function no_match_is_refused_with_the_wait_and_list_steps() {
   );
 });
 
+// Decision 26: a region is listed for its image and nothing acts on one, so a match of kind
+// region is refused before the page is searched or anything is asked.
+addTidyTask(async function a_match_of_kind_region_is_refused_with_the_kinds_that_act() {
+  const tab = await setUp();
+  const { c, tab: id } = await granted(tab);
+  const region = { query: "sales", kind: "region" };
+  const r = await c.call("agent-activate", { tab: id, match: region });
+  Assert.ok(!r.ok, "refused");
+  Assert.equal(
+    r.error?.message,
+    "match kind region names a figure, a table or an image, which nothing acts on: give a kind " +
+      "of what can be acted on, one of link, button, field, checkbox, radio, select, click, " +
+      "hover, option, tab, menuitem, slider, widget",
+  );
+  const fill = await c.call("agent-fill", { tab: id, fields: [{ match: region, value: "x" }] });
+  Assert.ok(!fill.ok, "a fill entry is refused too");
+  Assert.ok(/^args\.fields\[0\]\.match kind region names/.test(fill.error?.message ?? ""));
+  Assert.equal(AgentGate.waiting.length, 0, "nothing is asked");
+  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
+});
+
 addTidyTask(async function match_reaches_an_offscreen_element() {
   const tab = await setUp();
   const { c, tab: id } = await granted(tab);
