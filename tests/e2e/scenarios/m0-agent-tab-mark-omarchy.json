@@ -1,6 +1,6 @@
 {
   "name": "m0-agent-tab-mark-omarchy",
-  "description": "docs/specs/agent-browser-parity.md, delivery 6 (behaviour 13, P11, P25): the real vimma-ctl mcp over stdio opens two pages of the agent workspace under a grant, shows the first after y on the line that marks it for the user (agent-one-question behaviour 8), and runs a vimma_wait on it for a text the page never shows. While the wait acts, past the ran dot and the notices, the tab line (always drawn) marks the shown tab's entry with the agent mark and the status bar says `◇ claude-code working here`; the other agent tab's entry has no mark. Both are drawn by the window, outside the page. In a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme), so the mark's cyan is the theme's.",
+  "description": "docs/specs/agent-browser-parity.md, delivery 6 (behaviour 13, P11, P25): the real vimma-ctl mcp over stdio opens two pages of the agent workspace under a grant, shows the first after y on the line that marks it for the user (agent-one-question behaviour 8), and runs a vimma_wait on it for a text the page never shows. While the wait acts, past the ran dot and the notices, the tab line (always drawn) marks the shown tab's entry with the agent mark and the status bar says `◇ claude-code working here`; the other agent tab's entry has no mark. Both are drawn by the window, outside the page. In a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme), so the mark's cyan is the theme's. It also holds docs/specs/agent-one-question.md's screenshots in that theme (delivery 7, behaviours 1 to 4): the task's start question, with Vimma's second line under it saying what a yes allows and what an agent never does (m0-agent-one-question-omarchy-start), and, back on main once the agent's calls are done, the status bar with only the grant's segment once the tab mark's 3 s are over (m0-agent-one-question-omarchy-quiet). m0-agent-one-question checks the same behaviours in the stock theme, a form sent with a personal detail included.",
   "timeoutSeconds": 120,
   "prefs": {
     "vimma.ui.tabline": "always",
@@ -92,6 +92,9 @@
           "armed": true
         }
       }
+    },
+    {
+      "screenshot": "m0-agent-one-question-omarchy-start"
     },
     {
       "keys": "a"
@@ -233,6 +236,21 @@
       "wait-for-state": {
         "workspace": "main"
       }
+    },
+    {
+      "sleep": 3.5
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 0,
+          "ran": false
+        },
+        "notice": false
+      }
+    },
+    {
+      "screenshot": "m0-agent-one-question-omarchy-quiet"
     },
     {
       "keys": ": m c p space o f f enter"
