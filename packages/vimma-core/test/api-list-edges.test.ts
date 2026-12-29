@@ -205,6 +205,26 @@ describe("the questions and notices of :api", () => {
     );
   });
 
+  test("in the mode start a recorded service's confirmation says which changes ask", () => {
+    const facts = {
+      name: "shop",
+      base: "https://example.com",
+      spec: "shop.recorded.json",
+      purpose: null,
+      operations: "1 operation",
+      recorded: {
+        site: "example.com",
+        reads: [],
+        writes: ["post-api-basket"],
+        routes: [["post-api-basket", "POST", "/api/basket", ""]],
+      },
+    };
+    expect(confirmQuestion({ ...facts, mode: "start" })).toContain(
+      "1 change, asked only if it deletes, sends or the like (POST /api/basket)",
+    );
+    expect(confirmQuestion({ ...facts, mode: "sends" })).toBe(confirmQuestion(facts));
+  });
+
   test(":api confirm names twenty new operations, and counts only those past them", () => {
     const ids = (n: number) => Array.from({ length: n }, (_, i) => `op${i}`);
     const notice = (n: number) =>

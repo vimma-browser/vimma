@@ -17,6 +17,8 @@ import {
   handoffNotice,
   handoffStatus,
   payRefusal,
+  paidWriteNotice,
+  paidWriteRefusal,
   secretRefusal,
   SHOWN,
 } from "../src/agent/agent-handoff.ts";
@@ -52,6 +54,43 @@ describe("the refusal the agent gets (behaviour 5)", () => {
       const verb = text.slice(text.lastIndexOf(": ") + 2).split(" ")[0];
       expect(NEXT_STEPS).toContain(verb);
     }
+  });
+});
+
+// Decision 7 (security.md M128): a write through a service that reads as paying is refused for
+// every agent in every mode, and the user is told; it has no tab to hand over.
+describe("the refusal of a write that pays (decision 7)", () => {
+  test("names the service and the agent's own operation id, never the description's words", () => {
+    const text = paidWriteRefusal({ service: "shop", operation: "post-api-pay" });
+    expect(text).toBe(
+      'shop\'s operation "post-api-pay" reads as a payment, and Vimma never lets an agent pay; ' +
+        "nothing was sent, and the user has been told: tell the user the items and the total, " +
+        "who pays on the site themselves, do not look for another way to pay, and go on with " +
+        "other work or end the task",
+    );
+    expect(paidWriteRefusal({ service: "shop", operation: "x", item: 3 })).toMatch(
+      /^calls\[3\]: shop's operation "x" reads as a payment, .* the whole batch was not sent/,
+    );
+    // An id the agent wrote is one line, cut, with nothing that draws differently.
+    expect(paidWriteRefusal({ service: "shop", operation: "a\u202Eb\nc".padEnd(90, "x") })).toMatch(
+      /^shop's operation "a b cx+…" reads/,
+    );
+    expect(nextStep(text, "unused")).toBe(text);
+    const verb = text.slice(text.lastIndexOf(": ") + 2).split(" ")[0];
+    expect(NEXT_STEPS).toContain(verb);
+  });
+
+  test("the user's notice names the agent and the service, and says nothing was sent", () => {
+    // It says what was refused and that nothing was sent, and asks nothing of the user: the
+    // payment was the agent's idea, which a page may have given it (the review of delivery 8).
+    expect(paidWriteNotice({ who: "claude-code", service: "shop", site: "shop.example" })).toBe(
+      "claude-code's write through shop (shop.example) reads as a payment, so nothing was " +
+        "sent: Vimma never lets an agent pay",
+    );
+    expect(paidWriteNotice({ who: "codex", service: "billing", site: "" })).toBe(
+      "codex's write through billing reads as a payment, so nothing was sent: Vimma never lets " +
+        "an agent pay",
+    );
   });
 });
 
@@ -498,6 +537,16 @@ describe(":mcp log (mcp-drive D14)", () => {
     expect(row("payment")).toBe("refused (a payment, handed to you)");
     expect(row("handed")).toBe("refused (the tab is handed to you)");
     expect(row("secret")).toBe("refused (a form only you can send, handed to you)");
+    // Decision 7: a service's write that pays has no tab to hand over.
+    const paid = logCells({
+      at: 0,
+      client: "claude-code",
+      tool: "vimma_api_call",
+      title: "",
+      detail: "",
+      outcome: "paid-write",
+    }).outcome;
+    expect(paid).toBe("refused (a payment, left to you)");
   });
 
   // docs/specs/agent-one-question.md behaviours 16 and 18.

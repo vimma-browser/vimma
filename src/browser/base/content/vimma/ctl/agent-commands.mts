@@ -27,6 +27,7 @@ import {
 import { planTabsEnd, tabsEndNotice } from "../core/agent-owners.mjs";
 import { PLAN_TOOL, planSiteHost, planTaskProblem } from "../core/agent-plan.mjs";
 import { siteServices, startCover } from "../core/api-agent.mjs";
+import { writeCover } from "../core/api-allowance.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
@@ -262,13 +263,15 @@ async function ask(
  * decrypting it, so that no agent makes Vimma ask for the primary password (agent-apis behaviour
  * 9). A failure names none, so their first reads ask.
  */
-async function startTokens(conn: ConnId): Promise<{ name: string; key: string }[]> {
+async function startTokens(conn: ConnId): Promise<{ name: string; key: string; write?: string }[]> {
   try {
-    const named: { name: string; key: string }[] = [];
+    const named: { name: string; key: string; write?: string }[] = [];
     for (const { service, tried } of ApiHost.servicesFor(conn)) {
       const key = tried ? null : startCover(service);
       if (key && (await ApiHost.mayHaveToken(service.name, conn))) {
-        named.push({ name: service.name, key });
+        // agent-one-question decision 7: named as writing when its file says `write = true`.
+        const write = writeCover(service);
+        named.push({ name: service.name, key, ...(write ? { write } : {}) });
       }
     }
     return named;

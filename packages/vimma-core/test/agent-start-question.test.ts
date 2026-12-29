@@ -60,6 +60,17 @@ describe("the start question's second line", () => {
     ).toMatch(/ It may read with your tokens: github, linear, sentry \+ 2 more$/);
   });
 
+  // agent-one-question decision 7 (M128): a token service whose writes the start question's `a`
+  // lets run under the grant is named as writing too, so that `a` is never given to a "read".
+  test("it names the token services whose writes run under the grant", () => {
+    expect(
+      startNote({ mode: "start", tokens: ["github", "linear"], writes: ["github"] }, 0),
+    ).toMatch(/ It may read with your tokens: github, linear, and change things through github$/);
+    expect(
+      startNote({ mode: "start", tokens: ["a", "b", "c", "d"], writes: ["a", "c"] }, 0),
+    ).toMatch(/ It may read with your tokens: a, b, c \+ 1 more, and change things through a, c$/);
+  });
+
   test("a service's name is shown as plain text on one line", () => {
     expect(startNote({ mode: "start", tokens: ["git\u202ehub\nx"] }, 0)).toMatch(
       /tokens: git hub x$/,

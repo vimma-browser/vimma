@@ -179,7 +179,9 @@ deletes it.
   downloads that always ask **must** ask under it (M28), and `vimma_show` runs under it only as a
   hand-off that marks the tab and changes no view (M19); a payment step, and a send of a
   form that holds a secret the user entered, is refused and its tab handed to the user, as for
-  every agent (M111, M112, M116).
+  every agent (M111, M112, M116). A write through a service runs under it as an MCP agent's does
+  under its grant, and one that reads as paying is refused, in either mode of `[mcp] ask`
+  (M128).
   [`test_ctrl_enter_asks_every_step_and_ends_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_grant_ends_with_its_task_and_enter_grants_again`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`test_a_checkpoint_asks_and_a_show_is_handed_over_under_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),

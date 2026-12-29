@@ -236,8 +236,10 @@ the user answered that service's own question on that connection (M71); every ca
 loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every grant at once; and an agent with a shell can send what it read
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
-through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
-them under one question (M85), a show without a grant (under one it marks the tab for the user
+through a service of `apis/` that reads as irreversible, or any in the mode `"sends"` (M72; but
+for those a standing allowance of M86 or M89 covers) or a batch of
+them under one question (M85; in the mode `"start"` the others run under the grant, and one that
+reads as paying is refused in both, M128), a show without a grant (under one it marks the tab for the user
 and changes no view, M19), a plan's task and sites (M109), a
 dangerous download and a page's own download still ask under any grant (M11, M13, M28, M109);
 a download that starts in the tab of the agent's granted step within 10 s of it is the agent's
@@ -397,7 +399,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   grant covers more of what M28, M70, M95, M97 and M109 ask, as M117 says, and the session's
   first question carries Vimma's second line (M117). In either mode a grant covers a save and a
   recording's start (M75, M94, M106), as M122 says, and a download after the agent's step, as
-  M120 says. A
+  M120 says. In the mode `"start"` a grant covers a write through a service that reads as
+  neither paying nor irreversible, as M128 says, and in both modes a write that reads as paying
+  is refused. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -2813,7 +2817,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
   [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
-- M72. A write through a service of `apis/` ([agent-apis](../specs/agent-apis.md) behaviours
+- M72. (In the default mode `[mcp] ask = "start"`, M128 narrows this rule, and in both modes it
+  refuses a write that reads as paying.) A write through a service of `apis/` ([agent-apis](../specs/agent-apis.md) behaviours
   17 to 19, decisions 15, 16 and 25), any operation that is not a read, **must** ask every time,
   under any grant (the built-in agent's conversation grant and a token service's cover of M71
   included), but for the writes a standing allowance covers (M86), as a checkpoint does (M28): `▲`, the service, the method, the whole address with
@@ -3255,7 +3260,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`](../../tests/browser/browser_vimma_agent_apis_set.ts),
   [`a_question_that_waits_is_denied_when_its_service_is_turned_off`](../../tests/browser/browser_vimma_agent_apis_set.ts),
   [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.ts)
-- M85. A batch of writes (`agent-api-call` with `calls`, [agent-apis](../specs/agent-apis.md)
+- M85. (In the default mode `[mcp] ask = "start"`, M128 narrows this rule, and in both modes one
+  item that reads as paying refuses the batch.) A batch of writes (`agent-api-call` with `calls`, [agent-apis](../specs/agent-apis.md)
   behaviours 38 and 51, decisions 34 and 44) is 2 to 20 writes of one service, each an operation
   with its arguments and body; `calls` replaces `operation`, `args` and `body`, and a call with
   both is refused, in vimma-core's validator and in `vimma-ctl` alike. Every item **must** be
@@ -3358,7 +3364,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_batch_to_a_turned_off_service_is_refused_unasked`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
   [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.ts),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
-- M86. A standing allowance for writes of one operation ([agent-apis](../specs/agent-apis.md)
+- M86. (In the default mode `[mcp] ask = "start"` a write that this rule would let `m` cover
+  already runs under the grant, M128.) A standing allowance for writes of one operation ([agent-apis](../specs/agent-apis.md)
   behaviours 39 to 42 and 50, decisions 37, 42 and 43) is the one exception to M72's write that
   asks every time. M89 says what differs for a recorded service. The question of a single write **must** offer `m` only when all of these hold:
   the connection has a grant in force when the question is made; the service is kept (a tried
@@ -3716,7 +3723,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.ts),
   [`without_a_grant_the_question_names_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.ts),
   [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.ts)
-- M89. A write of a recorded service **must** ask, showing the request as M72 does and naming
+- M89. (In the default mode `[mcp] ask = "start"`, M128 narrows this rule, and in both modes it
+  refuses a write that reads as paying.) A write of a recorded service **must** ask, showing the request as M72 does and naming
   whose sign-in it uses (that of the call's container, M87 and M88;
   [recorded-apis](../specs/recorded-apis.md) behaviours 24 and 25), unless a standing
   allowance covers it. The question of a GraphQL write shows the operation's name and each
@@ -4800,8 +4808,7 @@ you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does
   none; a frame that does not answer in time while the card fields are looked for counts as a
   card page, so every click on such a page is refused until it answers (a cost kept on purpose,
   since a card field can sit in that frame); a write
-  through a service that reads as paying is a later delivery's (agent-one-question decision 7)
-  and asks as M72 and M89 say.
+  through a service that reads as paying is refused as M128 says.
   [`a pay phrase on a page with no card field and no total is not a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a pay phrase with a stated total, and any click on a card page, are`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`pay words where the total could not be read are a payment step`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
@@ -5149,6 +5156,103 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_clamav_clean_infected_error_and_missing`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_clamav_stale_definitions_and_clamd`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.ts)
+- M128. A write through a service of `apis/` (`agent-api-call`, a single write and a batch,
+  published and recorded services alike: [agent-one-question](../specs/agent-one-question.md)
+  decision 7, delivery 8) is read before anything is asked (`writeReading`): from its method, its
+  operation's id, path template, summary and GraphQL name, the path of its address after the
+  service's base with every argument decoded, every query value, and each value of its body (a
+  JSON body's, a form's fields or a GraphQL operation's variables, at any depth) that is one
+  token of at most 128 characters, each read as written and in lower case, so that a value in
+  mixed case (`dElEtE`) reads as its word, and with an invisible character read both as a break
+  and as nothing, also beside a space. A write that holds a payment phrase of
+  [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 there (in the names and the address also
+  `paid` and `bought`) reads as paying, and **must** be refused for every agent, MCP agents, the
+  built-in agent's conversations and an agent CLI's ticket alike, in both modes of `[mcp] ask`,
+  with or without a grant, before anything is asked or sent; one item of a batch that reads so
+  refuses the whole batch, the item named. No answer, grant, standing allowance or config key
+  allows it, as M111 says of a payment step. The refusal names the service by its file's name and
+  the operation by the id the agent passed, on one line, cut at 60 columns, never by the
+  description's words; it logs a `:mcp log` row `refused (a payment, left to you)`, tells the user
+  by a notice that names the agent, the service and a recorded service's site, and leaves the
+  agent's grant as it was. It raises no hand-off, since no tab holds the step; the user pays on
+  the site. For a recorded service and an agent without a grant the refusal is said after the
+  question M1 asks every command, as RA8 says of every check of a recorded call, so that an agent
+  the user has not allowed learns nothing of the recording first. An agent without a grant in force,
+  or one the user has muted, makes no notice and no log row by such a refusal, so that it cannot
+  fill the user's screen with them. In the mode `"start"` a write
+  that reads neither as paying nor as irreversible **must** run under
+  the connection's grant as a checkpoint the grant covers, logged `ran under a grant`. A write
+  reads as irreversible when its method is `DELETE`; when the same places hold a word of M86's
+  list with its endings (delete, remove, destroy, cancel, revoke, transfer, archive, merge,
+  publish, invite, send); when its names, its address, its base's own path or such a value hold
+  a word of an order, a charge or a subscription (order, checkout, purchase, payment, billing,
+  charge, payout, subscribe, subscription, donate, donation, tip, capture, refund); when a value
+  of letters, in a value or a segment of the address, holds one of M86's words or pay, buy,
+  order, checkout, purchase, charge, payout, subscribe, refund, capture or donate run together
+  with others (`deleteall`, `cart:removeall`, `paynow`); when the name of a field at any depth or of a query parameter holds a word of
+  either list, a payment phrase, or `visibility`, `public` or `private` (`archived: true`,
+  `?delete=true`, `visibility: "public"`); when a query or top-level body name is a method
+  override; when its body is not JSON or a form, or is deeper or larger than Vimma reads value by
+  value; and, for a recorded service, when M89 reads an account word or such a value in it.
+  Without a
+  grant it asks as M72 says, with `y` and `n`, and its yes makes no grant. Three cases still ask
+  under the grant: a service still marked `proposed`; a token service (`auth` other than
+  `none`) whose file does not say `write = true` itself, which Vimma never writes for a token
+  service but on the user's `:api set <name> write on`; and a token service's write while the
+  connection does not hold that service's write cover, which only the start question's `a` gives,
+  for each of the services it shows (three at most, M117) whose file says `write = true` and which
+  its line names as ones the agent may change things through (`and change things through
+github`); `a` on a first read, whose question says read, covers the service's reads alone
+  (M70). A batch
+  runs under the
+  grant only when every item would, and otherwise asks once as M85 says. A write or a batch that
+  runs under the grant, not on the user's answer to its own question (one a grant released while
+  it waited included), **must** stop when that grant is no longer in force: it ended, the user
+  muted the agent, or it ended and another was made: a single write that waits for its turn
+  of the pace, and each item of a batch not yet sent, is then not sent. Every other rule of
+  M69 to M72 and M85 to M90 holds in both modes: the frozen request is what is sent, `write =
+false` refuses before anything, the write rate, the pace of one a second for a service, the
+  day's caps of a recorded service, the sign-in question of a recorded call, the idempotency
+  key and the `outcome unknown` report. In the mode `"sends"` every write asks as M72, M85, M86
+  and M89 say. Why this is safe: a recorded write is the request the site's own form would send,
+  and that form runs under the grant in the mode `"start"` (M117); a published service without a
+  token reaches no account; a token service's writes run so only when the user both entered the
+  token, wrote `write = true` and answered `a` to a start question that named the service as one
+  the agent may change things through; a payment is refused
+  in every mode; and a deleting, sending, ordering or otherwise lasting write still asks. The
+  questions of a recorded proposal, of `:api confirm`, of a widening and of the keep picker say
+  in this mode that a kept change asks only when it deletes, sends or the like, so that a keep is
+  never agreed to on a promise of a question at each write. Not covered: a write whose names,
+  short values and field names hold none of the listed words but deletes or pays all the same
+  (an operation called `settle`, a value `"cart-final"`) runs under the grant, as a page's delete
+  button does (M117); free text with spaces, such as a message's body or a list of scopes, is not
+  read, so a write that posts a message runs under the grant when its operation names no send;
+  and a `write = true` line a token service's file held before this rule now lets its writes run
+  under a grant whose start question named the service as one the agent may change things
+  through.
+  [`a write that reads as irreversible asks under a grant; another runs`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a write that reads as paying is refused`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a batch runs under the grant only when every item would, and one payment refuses it`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a write named for an order, a charge or a subscription asks`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a value in another case or run together reads as its words`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a field's or a query's name is read too`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a proposal's question says which changes still ask`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`in the mode start the changes are said to ask only when they delete or send`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`in the mode start a recorded service's confirmation says which changes ask`](../../packages/vimma-core/test/api-list-edges.test.ts),
+  [`a recorded write that reads as irreversible asks under a grant; another runs (agent-one-question decision 7)`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a recorded write that reads as paying is refused, by a value or its address`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`names the service and the agent's own operation id, never the description's words`](../../packages/vimma-core/test/agent-handoff.test.ts),
+  [`a_write_runs_under_a_grant`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`without_a_grant_a_write_asks_and_its_yes_makes_no_grant`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`a_delete_asks_under_a_grant`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`the_mode_sends_asks_for_every_write`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`a_write_that_pays_is_refused_in_both_modes`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`a_batch_runs_under_a_grant_when_no_item_would_ask`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`the_end_of_the_grant_stops_a_batch_it_let_run`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`a_token_services_write_runs_only_with_write_true_and_its_cover`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`write_on_writes_the_line_a_token_service_needs`](../../tests/browser/browser_vimma_api_write_start.ts),
+  [`in_the_mode_start_a_recorded_write_runs_under_a_grant`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`a_recorded_write_that_pays_is_refused_in_both_modes`](../../tests/browser/browser_vimma_api_record_call.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

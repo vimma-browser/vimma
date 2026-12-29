@@ -41,6 +41,7 @@ import {
   offersMore,
   offersKeep,
   offersReads,
+  START_TOKENS,
 } from "../core/agent-prompt.mjs";
 import { siteKey } from "../core/task-sites.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -479,7 +480,7 @@ export const AgentGate = {
       covered?: true | string;
       grants?: boolean;
       onCancel?: (cancel: () => void) => void;
-      tokens?: readonly { name: string; key: string }[];
+      tokens?: readonly { name: string; key: string; write?: string }[];
     } = {},
   ): Promise<Outcome> {
     const label = labels.get(conn);
@@ -512,12 +513,18 @@ export const AgentGate = {
       !queue.grants(now).some((g) => g.conn === conn) &&
       !noGrant({ tool, label, what } as Parameters<typeof noGrant>[0]);
     const named = start ? (tokens ?? []) : [];
+    // agent-one-question decision 7 (M128): a token service's writes run under the grant only by
+    // a start question that names it as one the agent may change things through, which it does
+    // for the services it shows, START_TOKENS at most.
+    const writing = named.slice(0, START_TOKENS).filter((t) => t.write);
     const admission = queue.ask(conn, tool, now, {
       always,
       ...(covered === undefined ? {} : { covered }),
       ...(grants ? { grants } : {}),
       mode,
-      ...(named.length ? { startKeys: named.map((t) => t.key) } : {}),
+      ...(named.length
+        ? { startKeys: [...named.map((t) => t.key), ...writing.map((t) => t.write as string)] }
+        : {}),
     });
     if (admission.kind === "run") {
       record(conn, tool, what, "grant");
@@ -542,7 +549,15 @@ export const AgentGate = {
         label,
         asked: now,
         deadline: timeout === null ? null : now + timeout,
-        ...(start ? { start: frozenCopy({ mode, tokens: named.map((t) => t.name) }) } : {}),
+        ...(start
+          ? {
+              start: frozenCopy({
+                mode,
+                tokens: named.map((t) => t.name),
+                ...(writing.length ? { writes: writing.map((t) => t.name) } : {}),
+              }),
+            }
+          : {}),
         resolve,
         timer,
       });
@@ -897,6 +912,14 @@ export const AgentGate = {
    */
   holdsWrite(conn: ConnId, key: string, gen: number) {
     return queue.holdsWrite(conn, key, gen, Date.now());
+  },
+
+  /**
+   * The number of `conn`'s grant while it is in force and the connection is not muted, else 0
+   * (AgentQueue.grantInForce): a write that ran under it is sent only while this stays the same.
+   */
+  grantInForce(conn: ConnId) {
+    return queue.grantInForce(conn, Date.now());
   },
 
   /**

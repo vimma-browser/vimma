@@ -499,6 +499,9 @@ export const McpHost = {
   },
 };
 
+// The notices of a keep and of `:api set <name> write on` say what `[mcp] ask` does to a write.
+ApiHost.useAskMode(() => McpHost.askMode);
+
 /** What `:mcp on|off` and `state` decide from: the pref, the file, and `:mcp off`'s hold. */
 function switchState() {
   return {
