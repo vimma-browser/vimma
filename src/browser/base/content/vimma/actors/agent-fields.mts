@@ -38,6 +38,7 @@ import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
 import { namelessCaption, placeInRuns } from "../core/agent-runs.mjs";
 import type { RunPlace } from "../core/agent-runs.mjs";
+import { changeLine } from "../core/agent-wait.mjs";
 
 type LazyName = "AutofillFormFactory" | "FormAutofillHeuristics" | "FormAutofillUtils";
 const lazy = {} as Lazy<LazyName>;
@@ -539,6 +540,18 @@ export function describeAgentElements(
   const places = boxes ? describeNameless(els, elements, boxes) : [];
   nameRepeats(els, elements);
   return { elements, forms, places };
+}
+
+/**
+ * The line of a watched element as an agent's `vimma_wait` with `changes` compares it
+ * (docs/specs/agent-browser-parity-2.md behaviour 10, decision 9): its description as the list
+ * gives it, cut to the compared fields (core changeLine), and whether it is rendered; a
+ * sensitive field gives no line, so no wait times the user's typing in it.
+ */
+export function changeLineOf(el: Element) {
+  const line = changeLine(describeAgentElements([el]).elements[0] as Record<string, unknown>);
+  if (!line) return { sensitive: true };
+  return { line, shown: el.checkVisibility({ visibilityProperty: true }) };
 }
 
 /** How long a nameless element's role or element name may be in its caption. */

@@ -3597,7 +3597,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                         |
 | `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                                       |
 | `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                          |
-| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                             |
+| `vimma_wait`        | Wait up to 30 s until a text or a matching element appears or goes, or a listed element changes, on one of its tabs' pages.  |
 | `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                           |
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                                  |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                        |
@@ -4498,7 +4498,10 @@ focus and hint mode.
   holds no page text beyond the elements' own. At most 30 calls a minute; each is in `:mcp log`.
 - **With a step, in one call.** An agent can ask `vimma_open`, `vimma_activate` or `vimma_fill`
   for the page's list too (`elements`), so it does not need a second call to see the page after
-  its step; `vimma_open` then waits until the page is ready. The list is made exactly as
+  its step; `vimma_open` then waits until the page is ready. After `vimma_open`,
+  `vimma_activate` and `vimma_press`, the list also waits until the page has stopped changing,
+  for at most 2.5 s, so that an app that draws its view after loading, or swaps it in a moment
+  after a click, is listed as it is then rather than as it was. The list is made exactly as
   `vimma_elements` makes it, with the same rules for secrets, and counts as one of its 30 calls
   a minute. The step's question ends with `, then vimma_elements`, and its notice under a grant
   with `and listed the buttons and fields after it`. A page still loading, or one that changed
@@ -4853,13 +4856,33 @@ at the page about four times a second, in the background, until the text is on t
 element on screen matches the query. The agent is told which appeared and after how long, or
 that the time ran out, which is a result it can act on and not an error.
 
+An agent that does not know the words that come next can wait for something to end or change
+instead:
+
+- `text_gone`: the wait ends when a text is no longer on the page, such as "Saving…" or
+  "Loading results".
+- `query_gone`: it ends when no element on screen matches a query any more, such as a busy
+  spinner's button.
+- `changes`: a label from the agent's last element list; the wait ends when that element's
+  text, caption or state (checked, disabled and the like) changes, or the page removes or hides
+  it. The agent is told which of these changed, by name, never what they say now. A password,
+  payment card or one-time-code field cannot be watched, since it changes as you type.
+
+A call may give several of these and `text` and `query`: the wait ends at the first that holds,
+and says which. A text or query that is not there when the wait starts ends a `gone` wait at
+once, and the agent is told it was never there, so that a wrong guess is not read as a ready
+page. With `elements: true` or `read: true`, a wait whose condition held also returns the page's
+new element list or its overview, as [`vimma_elements`](#listing-a-pages-buttons-and-fields) and
+`vimma_read_page` give them, which spares the agent the next call; the read is asked as a read
+of the page is, unless a grant covers it. A wait that ran out of time returns neither.
+
 - **What counts as on the page.** The text the page itself shows, as a read of the page gives
   it, ignoring case and how its words are spaced: hidden text does not count, nor what a field
   holds, nor a frame's text, such as an embedded widget's. An element counts while it is on
   screen, in the page or a frame, as `vimma_elements` lists it.
-- **Nothing of the page comes back.** Only which of the two appeared: the agent reads the page,
-  or lists the element for its label, with a call of its own. The agent's element list is left
-  as it was, so its labels keep working.
+- **Nothing of the page comes back unless asked.** Without `elements` or `read`, only which
+  condition held: the agent reads the page, or lists the element for its label, with a call of
+  its own. The agent's element list is left as it was, so its labels keep working.
 - **The page asked about only.** A page that goes to another address, or loads again, while the
   agent waits ends the wait, which says that the tab changed, because the question was about the
   page it named. Pressing the login key on the tab ends it too.

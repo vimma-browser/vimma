@@ -25,7 +25,7 @@ import {
 import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
-import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
+import { AGENT_WAIT_FOR, CHANGE_FIELDS, CHANGE_GONE, WAIT_FOUND } from "../agent/agent-wait.ts";
 import { siteNotesText } from "../agent/agent-site-notes.ts";
 import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
 import { MAX_PLAN_HOST, MAX_PLAN_SITES, MAX_PLAN_TASK } from "../agent/agent-plan.ts";
@@ -1147,19 +1147,48 @@ function checkRequest(m: Obj, errors: string[]) {
     }
     if (!isPlanSites(args.sites)) errors.push(PLAN_SITES_SHAPE);
   } else if (command === "agent-wait") {
-    // A text, a list's query or both, never a selector or a script (agent-browser-parity
-    // behaviour 10, P3, P8), and a time within the wait's bound.
-    noExtraFields(args, ["tab", "text", "query", "timeout"], errors, "args.");
+    // Texts, list queries and a label of the agent's list, never a selector or a script
+    // (agent-browser-parity behaviour 10, P3, P8; agent-browser-parity-2 behaviours 8 to 11), a
+    // time within the wait's bound, and the read and list a step returns (decision 19). The
+    // wait's `query` is a condition, so its list takes no filter but `hrefs`.
+    noExtraFields(
+      args,
+      [
+        "tab",
+        "text",
+        "query",
+        "text_gone",
+        "query_gone",
+        "changes",
+        "timeout",
+        "elements",
+        "hrefs",
+        "read",
+      ],
+      errors,
+      "args.",
+    );
     checkTabArg(args, errors);
-    if (!("text" in args) && !("query" in args)) {
-      errors.push("agent-wait takes text, query or both");
+    if (!WAIT_ARGS.some((k) => k in args)) {
+      errors.push("agent-wait takes text, query, text_gone, query_gone or changes");
     }
-    if ("text" in args && !isMatchText(args.text)) {
-      errors.push(`text must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    for (const key of ["text", "query", "text_gone", "query_gone"]) {
+      if (key in args && !isMatchText(args[key])) {
+        errors.push(`${key} must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+      }
     }
-    if ("query" in args && !isMatchText(args.query)) {
-      errors.push(`query must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    if ("changes" in args && !isAgentLabel(args.changes)) {
+      errors.push(`changes must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
     }
+    if ("elements" in args && typeof args.elements !== "boolean") {
+      errors.push("elements must be a boolean");
+    }
+    if ("hrefs" in args && args.elements !== true) {
+      errors.push("hrefs comes only with elements: true");
+    } else if ("hrefs" in args && typeof args.hrefs !== "boolean") {
+      errors.push("hrefs must be a boolean");
+    }
+    checkReadFlag(args, errors);
     if ("timeout" in args && !isInt(args.timeout, 1, AGENT_WAIT_FOR.maxS)) {
       errors.push(`timeout must be a whole number of seconds from 1 to ${AGENT_WAIT_FOR.maxS}`);
     }
@@ -1263,7 +1292,17 @@ export type AgentArgs = {
     levels?: ConsoleLevel[];
     requests?: "all";
   };
-  "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
+  "agent-wait": TabArgs & {
+    text?: string;
+    query?: string;
+    text_gone?: string;
+    query_gone?: string;
+    changes?: string;
+    timeout?: number;
+    elements?: boolean;
+    hrefs?: boolean;
+    read?: boolean;
+  };
   "agent-inspect": TabArgs & { label: string };
   "agent-plan": { task: string; sites: string[] };
   "agent-press": TabArgs &
@@ -1601,14 +1640,20 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     return typeof args.label === "string" ? { command, args: { tab, label: args.label } } : null;
   }
   if (command === "agent-wait") {
-    const { text, timeout } = args;
+    const { text, timeout, text_gone, query_gone, changes } = args;
     return {
       command,
       args: {
         tab,
         ...(typeof text === "string" ? { text } : {}),
         ...(typeof query === "string" ? { query } : {}),
+        ...(typeof text_gone === "string" ? { text_gone } : {}),
+        ...(typeof query_gone === "string" ? { query_gone } : {}),
+        ...(typeof changes === "string" ? { changes } : {}),
         ...(typeof timeout === "number" ? { timeout } : {}),
+        ...(typeof elements === "boolean" ? { elements } : {}),
+        ...(typeof hrefs === "boolean" ? { hrefs } : {}),
+        ...read,
       },
     };
   }
@@ -1957,15 +2002,71 @@ function checkInspectResult(result: Obj, errors: string[]) {
  * bound; nothing of the page's text.
  */
 function checkWaitResult(result: Obj, errors: string[]) {
-  noExtraFields(result, ["url", "title", "found", "waited"], errors, "result.");
+  noExtraFields(
+    result,
+    [
+      "url",
+      "title",
+      "found",
+      "waited",
+      "absent",
+      "changed",
+      ...WAIT_LIST_FIELDS,
+      ...STEP_READ_FIELDS,
+    ],
+    errors,
+    "result.",
+  );
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
-  if (!(result.found === "text" || result.found === "element" || result.found === null)) {
-    errors.push('result.found must be "text", "element" or null');
+  const found = result.found;
+  if (!(found === null || (WAIT_FOUND as readonly unknown[]).includes(found))) {
+    errors.push(`result.found must be one of ${WAIT_FOUND.join(", ")}, or null`);
   }
   if (!isInt(result.waited, 0, MAX_WAITED_MS)) {
     errors.push(`result.waited must be a whole number of ms from 0 to ${MAX_WAITED_MS}`);
   }
+  // agent-browser-parity-2 decision 10: "was never there" only for a condition that can go.
+  if (
+    "absent" in result &&
+    !(result.absent === true && (found === "text_gone" || found === "query_gone"))
+  ) {
+    errors.push("result.absent comes only with found text_gone or query_gone, and is true");
+  }
+  // Decision 9: the names of the fields that changed, from Vimma's fixed list, never their values.
+  const names: readonly unknown[] = [...CHANGE_FIELDS, ...CHANGE_GONE];
+  const changed = result.changed;
+  const named =
+    Array.isArray(changed) &&
+    changed.length > 0 &&
+    new Set(changed).size === changed.length &&
+    changed.every((c) => names.includes(c));
+  if (("changed" in result || found === "changes") && !(named && found === "changes")) {
+    errors.push(
+      "result.changed must name the fields that changed, and comes only with found changes",
+    );
+  }
+  // Behaviour 11: a wait that ran out of time returns neither a list nor a read.
+  if (found === null && [...WAIT_LIST_FIELDS, ...STEP_READ_FIELDS].some((k) => k in result)) {
+    errors.push("a wait that ran out of time returns no element list and no read");
+    return;
+  }
+  checkStepList(result, errors);
+  checkStepRead(result, errors);
 }
+
+/** A wait's result fields of its element list, as a step's (decision 19). */
+const WAIT_LIST_FIELDS = [
+  "elements",
+  "dropped",
+  "repeated",
+  "offscreen",
+  "alike",
+  "kept",
+  "unlisted",
+  "loadError",
+];
+/** The conditions a wait takes (agent-browser-parity-2 behaviour 11). */
+const WAIT_ARGS = ["text", "query", "text_gone", "query_gone", "changes"];
 
 /** The image types a screenshot comes in (mcp-forms F19). */
 const SCREENSHOT_TYPES = Object.freeze(["image/png", "image/jpeg"]);

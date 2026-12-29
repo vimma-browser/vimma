@@ -13,7 +13,13 @@ import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.ts";
 import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.ts";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
 import { saveResultLine } from "./agent-save.ts";
-import { waitSeconds } from "./agent-wait.ts";
+import {
+  CHANGE_FIELDS,
+  CHANGE_GONE,
+  WAIT_FOUND,
+  type WaitFound,
+  waitSeconds,
+} from "./agent-wait.ts";
 import {
   INSPECT_LEFT_MAX,
   INSPECT_SECRETS,
@@ -113,6 +119,7 @@ export function toolCommand(
 
 /** The steps that return an element list with `elements: true` (issue #584). */
 const LIST_STEPS = new Set([
+  "agent-wait",
   "agent-open",
   "agent-activate",
   "agent-press",
@@ -1633,51 +1640,147 @@ function consoleText(tab: string, args: Record<string, unknown>, result: AgentRe
   return [item(untrustedHeader(url, title)), item(said), item(errors.wrapped), item(requests)];
 }
 
+/** What a wait's result may hold besides its list and read. */
+const WAIT_FIELDS = ["url", "title", "found", "waited", "absent", "changed"];
+/** A wait's list fields (mcp/render.rs, `WAIT_LIST_FIELDS`): a step's. */
+const WAIT_LIST_FIELDS = [
+  "elements",
+  "dropped",
+  "repeated",
+  "offscreen",
+  "alike",
+  "kept",
+  "unlisted",
+  "loadError",
+];
+/** The ending words that tell an agent a `gone` wait ended at once (decision 10). */
+const NEVER_THERE =
+  "so the wait ended at once: check the words against the page, since this does not mean the " +
+  "page is ready.";
+
 /**
- * `vimma_wait`'s result (mcp/render.rs, `wait_text`; agent-browser-parity behaviour 10): the
- * page's header, then what was found and after how long, or that the time ran out, which is a
- * result with the next step and never an error. Nothing of the agent's own text is repeated.
+ * `vimma_wait`'s result (mcp/render.rs, `wait_text`; agent-browser-parity behaviour 10,
+ * agent-browser-parity-2 behaviours 8 to 11): the page's header, then which condition held and
+ * after how long, or that the time ran out, which is a result with the next step and never an
+ * error; with `elements` or `read` and a condition that held, the new list or the overview as a
+ * step gives them (decision 19). Nothing of the agent's own text is repeated, and of a changed
+ * element only the names of its changed fields.
  */
 function waitText(tab: string, args: Record<string, unknown>, result: AgentResult) {
-  if (Object.keys(result ?? {}).some((k) => !["url", "title", "found", "waited"].includes(k))) {
+  const known = [...WAIT_FIELDS, ...WAIT_LIST_FIELDS, "read", "unread"];
+  if (Object.keys(result ?? {}).some((k) => !known.includes(k))) {
     throw new Broken("Vimma's result has fields a wait does not give");
   }
   const url = field(result, "url");
   const title = field(result, "title");
-  const { found, waited } = result;
-  if (found !== "text" && found !== "element" && found !== null) {
+  const { found, waited, absent, changed } = result;
+  if (found !== null && !(WAIT_FOUND as readonly unknown[]).includes(found)) {
     throw new Broken("Vimma's result has no found");
   }
   if (!Number.isInteger(waited) || (waited as number) < 0) {
     throw new Broken("Vimma's result has no waited");
   }
-  const text = args.text !== undefined;
-  const query = args.query !== undefined;
-  if ((found === "text" && !text) || (found === "element" && !query)) {
+  const asked = {
+    text: args.text !== undefined,
+    element: args.query !== undefined,
+    text_gone: args.text_gone !== undefined,
+    query_gone: args.query_gone !== undefined,
+    changes: args.changes !== undefined,
+  };
+  if (found !== null && !asked[found as WaitFound]) {
     throw new Broken("Vimma's result found what was not asked for");
   }
+  if (
+    absent !== undefined &&
+    !(absent === true && (found === "text_gone" || found === "query_gone"))
+  ) {
+    throw new Broken("Vimma's result has a bad absent");
+  }
+  const names: readonly unknown[] = [...CHANGE_FIELDS, ...CHANGE_GONE];
+  const fields =
+    Array.isArray(changed) &&
+    changed.length > 0 &&
+    new Set(changed).size === changed.length &&
+    changed.every((c) => names.includes(c))
+      ? (changed as string[])
+      : null;
+  if ((changed !== undefined || found === "changes") && !(fields && found === "changes")) {
+    throw new Broken("Vimma's result has a bad changed");
+  }
+  const elements = args.elements === true;
+  const read = args.read === true;
+  if (found === null) {
+    if ([...WAIT_LIST_FIELDS].some((k) => result[k] !== undefined)) {
+      throw new Broken("Vimma's result has an element list after a wait that ran out of time");
+    }
+    if (result.read !== undefined || result.unread !== undefined) {
+      throw new Broken("Vimma's result has a read after a wait that ran out of time");
+    }
+  }
+  const held = found !== null;
+  const { list, unlisted } = stepList(tab, elements && held, false, result);
+  const { reading, unread } = stepRead(read && held, result);
+  const listed = list.length > 0;
   const s = waitSeconds(waited as number);
   const where = `in tab ${tab} of Vimma's agent workspace`;
+  const label = String(args.changes ?? "");
   let said;
   if (found === "text") {
     said = `The text you asked for is on the page ${where} (after ${s} s).`;
   } else if (found === "element") {
-    said =
-      `An element on screen ${where} matches your query (after ${s} s): call vimma_elements ` +
-      "with the same query for its label.";
+    said = listed
+      ? `An element on screen ${where} matches your query (after ${s} s); its label is in the ` +
+        "list below."
+      : `An element on screen ${where} matches your query (after ${s} s): call vimma_elements ` +
+        "with the same query for its label.";
+  } else if (found === "text_gone") {
+    said = absent
+      ? `The text you waited to go was not on the page ${where} when the wait started, ` +
+        NEVER_THERE
+      : `The text you waited to go is no longer on the page ${where} (after ${s} s).`;
+  } else if (found === "query_gone") {
+    said = absent
+      ? `No element on screen ${where} matched query_gone when the wait started, ${NEVER_THERE}`
+      : `No element on screen ${where} matches query_gone any more (after ${s} s).`;
+  } else if (found === "changes") {
+    const shown = (fields as string[]).filter(
+      (f) => !(CHANGE_GONE as readonly string[]).includes(f),
+    );
+    const gone = (fields as string[]).find((f) => (CHANGE_GONE as readonly string[]).includes(f));
+    const what = gone
+      ? { removed: "the page removed it", hidden: "the page hid it", shown: "the page showed it" }[
+          gone as (typeof CHANGE_GONE)[number]
+        ]
+      : `its ${andList(shown)}`;
+    const next = listed
+      ? ""
+      : gone
+        ? " Call vimma_elements to see the page now."
+        : " Call vimma_elements to see it now.";
+    said = `Element ${label} ${where} changed (after ${s} s): ${what}.${next}`;
   } else {
+    const conditions = Object.values(asked).filter(Boolean).length;
     const what =
-      text && query
+      asked.text && asked.element && conditions === 2
         ? `neither the text you asked for nor an element that matches your query is on the page ${where}`
-        : text
-          ? `the text you asked for is not on the page ${where}`
-          : `no element on screen ${where} matches your query`;
+        : conditions > 1
+          ? `none of the things you waited for happened on the page ${where}`
+          : asked.text
+            ? `the text you asked for is not on the page ${where}`
+            : asked.element
+              ? `no element on screen ${where} matches your query`
+              : asked.text_gone
+                ? `the text you waited to go is still on the page ${where}`
+                : asked.query_gone
+                  ? `an element on screen ${where} still matches query_gone`
+                  : `element ${label} ${where} has not changed`;
     said =
       `After ${s} s ${what}. The page may still be loading, or may not show it: call ` +
       "vimma_wait again with a longer timeout (at most 30 s), or see what the page shows with " +
       "vimma_read_page or vimma_screenshot.";
   }
-  return [item(untrustedHeader(url, title)), item(said)];
+  const lines = [said, ...(unlisted ? [unlisted] : []), ...(unread ? [unread] : [])];
+  return [item(untrustedHeader(url, title)), item(lines.join("\n")), ...list, ...reading];
 }
 
 /**

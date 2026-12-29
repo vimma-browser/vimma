@@ -40,7 +40,7 @@ pub use tool_list::tools;
 pub use tool_list_core::{ToolProfile, core_tools, in_core};
 pub use types::{
     Action, Call, ClientLabel, ConsoleFilters, Era, Failure, FillField, FillSubmit, FillValue,
-    Format, ListFilters, Match, ReadPart, RecordAction, Target, ToolCall,
+    Format, ListFilters, Match, ReadPart, RecordAction, Target, ToolCall, WaitMore,
 };
 
 /// The modern revision (per-request `_meta`, `server/discover`).

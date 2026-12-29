@@ -1083,6 +1083,31 @@ export const AgentAct = {
   },
 
   /**
+   * Resolves once the page of `browser` has gone AGENT_WAITS.listQuiet since its last change,
+   * counted from the step's own settle of the page when there was one, with no request open that
+   * it started since the step began; or listStill when it has not changed at all; for at most
+   * listBusy (docs/specs/agent-browser-parity-2.md behaviour 18, decision 22). A step's element
+   * list is made only then, so that a view a script draws after a request or a timer is the one
+   * listed, not the one before it. A frame that cannot say gives no wait of its own; the bound
+   * holds in the parent too, as for settle.
+   */
+  async listSettle(browser: MozTabBrowser) {
+    const until = Date.now() + AGENT_WAITS.listBusy;
+    await bounded(
+      AgentActors.agentQuiet(browser.browsingContext, {
+        after: true,
+        net: true,
+        quiet: AGENT_WAITS.listQuiet,
+        still: AGENT_WAITS.listStill,
+        max: AGENT_WAITS.listBusy,
+        until,
+      }),
+      null,
+      AGENT_WAITS.listBusy + ANSWER_MS,
+    );
+  },
+
+  /**
    * Resolves once the frame of the step's element (the tab's top frame when there is none) has
    * settled (core AGENT_WAITS: quiet, still, busy). A frame that cannot say, having no actor or
    * no longer its document, is given the time a page that changed nothing would be.

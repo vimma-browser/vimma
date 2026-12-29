@@ -1069,21 +1069,29 @@ fn hover_tool() -> Value {
     )
 }
 
-/// agent-browser-parity behaviour 10: it reads the page and changes nothing, so read-only and
-/// idempotent; the page is the web's, so open-world. The time ran out is a result, so the
-/// description says so, and how to get the label of an element that appeared.
+/// agent-browser-parity behaviour 10 and agent-browser-parity-2 behaviours 8 to 11: it reads the
+/// page and changes nothing, so read-only and idempotent; the page is the web's, so open-world.
+/// The time ran out is a result, so the description says so, and that `elements` and `read`
+/// spare the call after it (decision 19).
 fn wait_tool() -> Value {
     tool(
         "vimma_wait",
         "Vimma: wait for a page",
         "Wait in a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open, until \
-         a text is on its page (text: ignoring case and how words are spaced; hidden text and \
-         frames' text do not count) or an element on screen matches query (as vimma_elements' query), for at \
-         most timeout seconds (default 10, at most 30 s). Use it after a step whose effect comes \
-         later, instead of calling vimma_read_page again and again. Unless the user allowed \
-         this session, Vimma asks them first, as for a read. The result says which appeared, or \
-         that the time ran out, which is not an error. Then read the page, or call \
-         vimma_elements with the same query for the element's label.",
+         something happens on its page, for at most timeout seconds (default 10, at most 30 s): \
+         a text appears (text) or goes (text_gone), ignoring case and how words are spaced, \
+         hidden text and frames' text not counting; an element on screen matches query or none \
+         matches query_gone (as vimma_elements' query); or the element a label of your last \
+         vimma_elements names changes its text, caption or state, or is removed or hidden \
+         (changes). Give one or several: the wait ends at the first that holds, and the result \
+         names it. Use it after a step whose effect comes later, instead of calling \
+         vimma_read_page again and again, and wait for a busy indicator to go rather than \
+         guessing the words that come next. A text or query_gone that is not there when the \
+         wait starts ends it at once, and the result says so. Unless the user allowed this \
+         session, Vimma asks them first, as for a read. Running out of time is not an error. \
+         With elements: true or read: true, the result also has the page's new element list or \
+         overview once a condition held, as vimma_elements and vimma_read_page give them, so no \
+         separate call is needed.",
         schema(
             object([
                 ("tab", tab_property(TAB_FROM)),
@@ -1093,6 +1101,24 @@ fn wait_tool() -> Value {
                 ),
                 ("query", query_property()),
                 (
+                    "text_gone",
+                    string_property("Words whose going ends the wait, such as a busy indicator's."),
+                ),
+                (
+                    "query_gone",
+                    string_property(
+                        "As query: the wait ends when no element on screen matches it.",
+                    ),
+                ),
+                (
+                    "changes",
+                    string_property(
+                        "A label of your last vimma_elements on this page: the wait ends when \
+                         that element's text, caption or state changes, or the page removes or \
+                         hides it. Not a password or payment field.",
+                    ),
+                ),
+                (
                     "timeout",
                     object([
                         ("type", text("integer")),
@@ -1101,6 +1127,9 @@ fn wait_tool() -> Value {
                         ("description", text("Seconds to wait at most. Default 10.")),
                     ]),
                 ),
+                ("elements", elements_property("once a condition held")),
+                ("hrefs", step_filter_property("hrefs", "boolean")),
+                ("read", read_property()),
             ]),
             &["tab"],
         ),
