@@ -30,8 +30,6 @@ export class HelpOverlay {
   /** the Firefox rows the dialog was built with, to rebuild when they change */
   declare firefoxBuilt: string;
   declare rows: BindingRow[];
-  /** What prefix and leader stand for in the rows: `prefix = ctrl+b · leader = space`. */
-  declare legend: string;
   declare runnable: ReadonlySet<string> | undefined;
   declare dialog: HTMLDialogElement | null;
   declare input: HTMLInputElement | null;
@@ -70,7 +68,6 @@ export class HelpOverlay {
     // makes its overlay before it first paints, and listing every binding is not cheap.
     this.firefoxBuilt = "";
     this.rows = [];
-    this.legend = keyLegend(keymap);
     this.runnable = runnable;
     this.dialog = null;
     this.input = null;
@@ -87,7 +84,14 @@ export class HelpOverlay {
     this.keymap = keymap;
     this.firefoxBuilt = ""; // the next open() lists the rows again, the Firefox ones with them
     this.rows = [];
-    this.legend = keyLegend(keymap);
+  }
+
+  /**
+   * What prefix and leader stand for in the rows: `prefix = ctrl+b · leader = space`. Read at the
+   * open, so that making the overlay compiles no lazy keymap (keymap.ts lazyKeymap).
+   */
+  get legend() {
+    return keyLegend(this.keymap);
   }
 
   get isOpen() {
