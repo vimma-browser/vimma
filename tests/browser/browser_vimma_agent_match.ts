@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-act-by-match.md, deliveries 2 and 3 (behaviours 1 to 12; security.md
-// M128). `agent-activate`, `agent-fill`, `agent-press` and `agent-hover` take `match`, words and a
+// M129). `agent-activate`, `agent-fill`, `agent-press` and `agent-hover` take `match`, words and a
 // kind, in place of a label: Vimma searches the page as a `vimma_elements` list with that query
 // and kind would, acts only when exactly one element matches, and the matched step is then the
 // labelled one, with every refusal and question a label would get.
@@ -196,7 +196,7 @@ addTidyTask(async function ambiguous_match_without_a_grant_returns_no_lines() {
   Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
 });
 
-// M128: the labels a match binds are no list the user allowed, so a connection asked one call at a
+// M129: the labels a match binds are no list the user allowed, so a connection asked one call at a
 // time still gets no candidate lines after a match that found one element, whatever became of
 // its step.
 addTidyTask(async function a_match_s_labels_do_not_let_an_unasked_connection_list_the_page() {
