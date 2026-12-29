@@ -233,6 +233,15 @@ function keySequence(text: string, { prefix, leader }: KeyNames): string | null 
   }
 }
 
+/**
+ * A word that is the name of one key (`tab`, `esc`, `home`, `f1`): looked up as a key only
+ * under `key:`, because as plain text it is far more often the word, and `/tab` should list the
+ * tab actions first, not the rows bound to the Tab key.
+ */
+function namedKeyWord(text: string, keys: KeyNames): boolean {
+  return /^[a-z0-9]{2,}$/i.test(text) && keySequence(text, keys)?.split(" ").length === 1;
+}
+
 /** A row's binding as it is pressed: without its mode tag (`v [visual]`) and `(kept)` mark. */
 function pressedKeys(binding: string): string {
   const unkept = binding.endsWith(KEPT_MARK) ? binding.slice(0, -KEPT_MARK.length) : binding;
@@ -253,8 +262,9 @@ export function searchBindings(
   const trimmed = query.trim();
   const keyOnly = trimmed.toLowerCase().startsWith(KEY_FILTER_MARK);
   const text = keyOnly ? trimmed.slice(KEY_FILTER_MARK.length).trim() : trimmed;
-  if (!text) return { keyOnly, exact: [], others: keyOnly ? [] : rows };
-  const key = keySequence(text, keys);
+  // `key:` alone is a filter still being typed: it hides nothing until the key comes.
+  if (!text) return { keyOnly: false, exact: [], others: rows };
+  const key = keyOnly || !namedKeyWord(text, keys) ? keySequence(text, keys) : null;
   const exact: KeyMatch[] = [];
   const others: BindingRow[] = [];
   const q = text.toLowerCase();

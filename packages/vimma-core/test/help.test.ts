@@ -465,7 +465,19 @@ describe("looking a key up", () => {
     );
     // Text that is no key finds nothing, rather than every row.
     expect(filterBindings(rows, "key:<nope>", compileKeymap())).toEqual([]);
-    expect(filterBindings(rows, "key:", compileKeymap())).toEqual([]);
+    // key: alone, while the key is still to come, filters nothing yet.
+    expect(filterBindings(rows, "key:", compileKeymap())).toHaveLength(rows.length);
+  });
+
+  test("a key's name that is also a word is a key only under key:", () => {
+    const tab = searchBindings(rows, "tab", compileKeymap());
+    expect(tab.exact).toEqual([]);
+    expect(tab.others.map((r) => r.name)).toContain("next_tab");
+    expect(exact("key:tab").length).toBeGreaterThan(0);
+    expect(exact("key:esc")).toContainEqual(["help_close", ["esc [help]"]]);
+    expect(exact("esc")).toEqual([]);
+    // A sequence or a chord with a named key is no plain word: still a key.
+    expect(exact("ctrl+b space").length + exact("ctrl+d").length).toBeGreaterThan(0);
   });
 
   test("a word that is no binding matches as text only", () => {

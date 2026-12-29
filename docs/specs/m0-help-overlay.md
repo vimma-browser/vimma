@@ -104,5 +104,9 @@ them.)
 4. A binding limited to one mode keeps its mode tag in the section (`v [visual]`,
    `gg [panel]`); a binding without a tag is the keymap's general one, as everywhere else in
    the overlay.
-5. Text that is no key in that notation (`<nope>`) finds no key rows; under `key:` it finds
+5. A single word that names one key (`tab`, `esc`, `home`, `f1`) counts as a key only after
+   `key:`, because as plain text it is far more often the word: `/tab` lists the tab actions,
+   `key:tab` the rows bound to the Tab key. `key:` alone, while the key is still to be typed,
+   hides no row.
+6. Text that is no key in that notation (`<nope>`) finds no key rows; under `key:` it finds
    nothing, and the overlay's empty line says so.
