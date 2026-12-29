@@ -66,9 +66,9 @@ Two things make startup hard to check:
    threshold (Design, decision 6), and prints which.
 7. Every browser the command started **must** have exited when the command ends, also after an
    error or an interrupt, and its profiles are removed.
-8. The nightly workflow runs `--check` on `main`, after its first 30 nights (behaviour 10). A regression opens the one issue labelled
-   `startup-regression`, or adds a comment to it, with the table, the baseline commit and the
-   commits since the last run without a regression. A later run without a regression closes it.
+8. The nightly workflow runs `--check` on `main`, after its first 30 nights (behaviour 10). A
+   regression opens the one issue labelled `startup-regression`, or adds a comment to it, with
+   the table, the baseline commit and the commits since the last run without a regression. A later run without a regression closes it.
    No pull request is blocked by it.
 9. With `--check`, a case that regresses **must** be measured again in the same run with twice
    the pairs, and counts as a regression only when the second measurement is also past the
