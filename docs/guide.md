@@ -4372,6 +4372,27 @@ with the rest of your computer.
 - **Malware running as you** can do the same, with or without agents
   ([security model](security/)).
 
+#### An agent's tab need not be shown
+
+An agent works in its own tabs of the agent workspace while you keep reading, typing or watching
+in yours. Its tools act on a tab that is not selected and not shown: your window keeps its
+workspace and its selected tab, and none of these tools gives the agent's page the keyboard.
+Vimma's tests run each of them in such a tab:
+
+- `vimma_open` opens its page in a background tab, or loads it into one of the agent's tabs.
+- `vimma_read_page` and `vimma_elements` read a hidden tab, loading it first when it has not
+  loaded yet.
+- `vimma_activate`, `vimma_fill`, `vimma_press` and `vimma_hover` click, set fields, press keys
+  and hover without selecting the tab or focusing a field.
+- `vimma_keys` scrolls, finds and goes back or forward in the tab.
+- `vimma_wait` watches the page until its condition holds.
+- `vimma_screenshot` captures the page as it is drawn, though it is not on screen.
+- `vimma_console` gives the page's errors.
+
+Only `vimma_show` brings one of the agent's tabs into view, and only when you answer `y`
+(below, "Showing you a page"). Not checked: a Vimma window that is minimised or covered by
+another window; the tests run with the window open on screen.
+
 #### Reading a page
 
 `vimma_read_page` gives an agent a page's overview first, so that it fills its context with the
