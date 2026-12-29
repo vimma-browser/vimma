@@ -102,12 +102,12 @@ async function download(
 }
 
 /** A download that holds half way until `?release`. */
-async function held(name: string) {
+async function held(name: string, list: string = Downloads.PUBLIC) {
   const d = await Downloads.createDownload({
-    source: `${SJS}?hold&name=${name}`,
+    source: { url: `${SJS}?hold&name=${name}`, isPrivate: list === Downloads.PRIVATE },
     target: PathUtils.join(saveDir, name),
   });
-  await (await Downloads.getList(Downloads.PUBLIC)).add(d);
+  await (await Downloads.getList(list)).add(d);
   const done = d.start();
   await waitUntil(() => d.hasProgress && d.currentBytes > 0, `${name} runs`);
   return { done };
@@ -126,6 +126,9 @@ async function clean() {
   DownloadConfig.notify = "plain";
   DownloadAlertWatch.inUse = () => false;
   vimmaStateOf(window).notice.hide();
+  // A failed end stays on the status bar until the picker opens: clear it as the picker does,
+  // so that it does not reach the next test file.
+  vimmaStateOf(window).downloads.clearEnd();
   await IOUtils.remove(saveDir, { recursive: true, ignoreAbsent: true });
   await IOUtils.makeDirectory(saveDir);
 }
@@ -219,6 +222,31 @@ add_task(async function test_a_private_download_is_never_named() {
   Assert.ok(shown[0]?.private, "flagged private, so macOS removes it with the session");
   Assert.equal(shown[0]?.name, "vimma-downloads-private");
   await BrowserTestUtils.closeWindow(priv);
+  await clean();
+});
+
+add_task(async function test_a_private_sessions_ends_go_with_it() {
+  let priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  const running = await held("first-session.bin", Downloads.PRIVATE);
+  await download("early.txt", { list: Downloads.PRIVATE });
+  await waitForNotice(/^downloaded early\.txt/, priv);
+  Assert.deepEqual(shown, [], "it waits for the running download");
+  const exited = TestUtils.topicObserved("last-pb-context-exited");
+  await BrowserTestUtils.closeWindow(priv);
+  await exited;
+  await running.done.catch(() => {});
+
+  priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  await download("next.txt", { list: Downloads.PRIVATE });
+  // The notice and the notification come from the same end, the notice first.
+  await waitForNotice(/^downloaded next\.txt/, priv);
+  Assert.deepEqual(
+    shown.map((a) => a.text),
+    ["Download finished"],
+    "one, for this session's download: the earlier session's are not reported",
+  );
+  await BrowserTestUtils.closeWindow(priv);
+  await fetch(`${SJS}?release`);
   await clean();
 });
 

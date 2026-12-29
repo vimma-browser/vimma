@@ -105,6 +105,12 @@ const watches = new Map<BrowserWindow, DownloadWatch>();
  */
 const alertPending: Record<"normal" | "private", DownloadEnd[]> = { normal: [], private: [] };
 
+// A private session's ends go with it, as Firefox drops its private downloads then: the next
+// session's notification must not count them.
+Services.obs.addObserver(() => {
+  alertPending.private = [];
+}, "last-pb-context-exited");
+
 /** One name per list: a later notification of the same name replaces the earlier (Linux, macOS). */
 const ALERT_NAME = { normal: "vimma-downloads", private: "vimma-downloads-private" };
 
@@ -510,7 +516,10 @@ export class DownloadWatch {
     const top = lazy.BrowserWindowTracker.getTopWindow({ private: priv, allowPopups: true });
     if (top && top !== this.win) return;
     const kind = priv ? "private" : "normal";
-    const { pending, text } = downloadAlert(alertPending[kind], ends, {
+    // A download removed from the list since is no longer reported.
+    const present = new Set(records.map((r) => r.id));
+    const waiting = alertPending[kind].filter((e) => present.has(e.id));
+    const { pending, text } = downloadAlert(waiting, ends, {
       notify: DownloadConfig.notify,
       inUse: DownloadAlertWatch.inUse(),
       private: priv,

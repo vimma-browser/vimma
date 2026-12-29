@@ -724,7 +724,7 @@ export function downloadEnds(
     if (before === S.CANCELED) continue;
     if (before === undefined && r.startTime > 0 && r.startTime < since) continue;
     texts.push(`download ${END_WORDS[end]}: ${r.name}`);
-    ends.push({ id: r.id, name: r.name, size: r.size, end, agent: r.agent });
+    ends.push({ id: r.id, name: r.name, size: r.size, end, agent: r.agent, named: !!r.path });
     if (worst === null || END_RANK[end] > END_RANK[worst]) worst = end;
   }
   return { texts, ends, end: worst, seen: next };
@@ -740,6 +740,11 @@ export type DownloadEnd = {
   end: DownloadEndState;
   /** an agent workspace download: its own notice reports it (decision 14) */
   agent: boolean;
+  /**
+   * whether `name` is the file's own: without a path it comes from the URL, at worst its host,
+   * which the desktop notification never shows (docs/security/21-downloads-picker.md D8)
+   */
+  named?: boolean;
 };
 
 /**
@@ -864,7 +869,7 @@ const ALERT_WORDS = { done: "finished", failed: "failed", blocked: "blocked" };
 function alertText(ends: readonly DownloadEnd[], named: boolean) {
   if (ends.length === 1) {
     const [e] = ends as [DownloadEnd];
-    if (named) return `Download ${ALERT_WORDS[e.end]}: ${noticeName(e.name)}`;
+    if (named && e.named !== false) return `Download ${ALERT_WORDS[e.end]}: ${noticeName(e.name)}`;
     if (e.end === "done") return "Download finished";
   }
   const failed = ends.filter((e) => e.end === "failed").length;

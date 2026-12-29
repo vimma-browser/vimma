@@ -908,8 +908,8 @@ describe("download notices", () => {
       failed({ id: 2, name: "a.zip", agent: true, size: 0 }),
     ]);
     expect(out.ends).toEqual([
-      { id: 1, name: "report.pdf", size: 3.1 * MB, end: "done", agent: false },
-      { id: 2, name: "a.zip", size: 0, end: "failed", agent: true },
+      { id: 1, name: "report.pdf", size: 3.1 * MB, end: "done", agent: false, named: true },
+      { id: 2, name: "a.zip", size: 0, end: "failed", agent: true, named: true },
     ]);
   });
 
@@ -1247,6 +1247,16 @@ describe("download alerts", () => {
       pending: [],
       text: null,
     });
+  });
+
+  test("a named alert never shows a host in place of a file name", () => {
+    // Ended before Firefox chose its file: the row is named by the URL, at worst its host.
+    let out = downloadEnds(new Map(), [running({ path: "" })], { seed: true });
+    out = downloadEnds(out.seen, [failed({ path: "", name: "evil.example" })]);
+    expect(out.ends[0]?.named).toBe(false);
+    expect(downloadAlert([], out.ends, { ...away, notify: "names" }).text).toBe(
+      "1 download failed",
+    );
   });
 
   test("a named alert cuts the name to 60 characters and one line", () => {
