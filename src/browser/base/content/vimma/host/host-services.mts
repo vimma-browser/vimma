@@ -182,6 +182,8 @@ const UNPROVIDED: Readonly<Services> = Object.freeze({
     // true: nothing to restore, so the window never waits for a restore that brings nothing.
     restored: true,
     chosen: null,
+    // Nothing can be sent, so there is no first task to wait for.
+    firstUse: false,
     restore: async () => {},
     get: notStarted,
     create: notStarted,

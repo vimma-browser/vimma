@@ -271,6 +271,16 @@ Each item names what happens today, with the file that does it.
     `Esc` then `P` gives the agent the selected tab, `Esc` then `m` changes the model. The
     starter tasks are `Compare the price of oat drink in three shops`,
     `Summarise the page I gave you` and `Find the opening hours of the nearest library`.
+
+    (Since changed: the starter tasks show only until the user's first task, sent from any
+    conversation; after it an empty transcript shows the lead `Write a task in the input below.`
+    and the five keys, because the examples only repeat what a user who has sent a task already
+    knows, while the keys still serve. The first task is remembered in the profile state pref
+    `vimma.agent.sentTask`, not read from the stored conversations alone, because those go with
+    `d`, `keep_days` and `:agent forget all`, and the examples must not come back with them. A
+    stored conversation that holds a user message counts too, so a profile from before the pref
+    does not show them again.)
+
 29. **Setup names the window.** First-run setup's Agents step gains one line that names the
     key bound to the agent chat (`ctrl+b i` by default) and says that it runs a model the user
     picks, without an outside program.
