@@ -123,7 +123,11 @@ export class UrlbarCommands {
     this.onBarUse = (event) => {
       if (!(event.target as Element | null)?.closest?.("#urlbar")) return;
       this.stopWatchingBar();
-      registerProvider();
+      try {
+        registerProvider();
+      } catch (e) {
+        console.error("vimma: a : line in the start page's address bar would search", e);
+      }
     };
     win.addEventListener("focusin", this.onBarUse, true);
     win.addEventListener("input", this.onBarUse, true);

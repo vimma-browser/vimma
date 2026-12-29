@@ -294,7 +294,10 @@ add_task(async function the_provider_comes_with_the_first_use_of_the_address_bar
   );
   const manager = ProvidersManager.getInstanceForSap("urlbar");
   const provider = () => manager.getProvider("VimmaColonLine");
-  Assert.ok(provider(), "the first window's address bar was used: the provider is there");
+  // This window's address bar registers it, if no earlier task has used the bar yet.
+  gURLBar.focus();
+  await TestUtils.waitForCondition(provider, "the provider is there once the address bar is used");
+  gBrowser.selectedBrowser.focus();
   manager.unregisterProvider(provider() as object);
 
   // On a page, which takes the focus: a blank page or the start page focuses the address bar.

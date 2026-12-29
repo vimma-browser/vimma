@@ -46,8 +46,11 @@ async function openBeforeConfig(atLoad?: () => void): Promise<BrowserWindow> {
   }
 }
 
-/** Whether `key` (as typed) opens the command line on a page of `win`; closes it again. */
-async function opensCommandLine(win: BrowserWindow, key: string, options = {}) {
+/**
+ * Whether `key` (as typed) opens the command line on a page of `win`; closes it again. `expect`
+ * false waits a second for it, true as long as any other wait.
+ */
+async function opensCommandLine(win: BrowserWindow, key: string, expect: boolean, options = {}) {
   const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, PLAIN);
   await SimpleTest.promiseFocus(win);
   await SimpleTest.promiseFocus(tab.linkedBrowser);
@@ -57,7 +60,8 @@ async function opensCommandLine(win: BrowserWindow, key: string, options = {}) {
   );
   const state = VimmaHost._state(win) as NonNullable<ReturnType<typeof VimmaHost._state>>;
   EventUtils.synthesizeKey(key, options, win);
-  const open = await TestUtils.waitForCondition(() => state.cmdline.isOpen, "", 50, 20).then(
+  const wait = expect ? [] : [50, 20];
+  const open = await TestUtils.waitForCondition(() => state.cmdline.isOpen, "", ...wait).then(
     () => true,
     () => false,
   );
@@ -84,7 +88,10 @@ add_task(async function the_keymap_is_compiled_once_when_the_config_comes_first(
       "the window compiled no built-in keymap of its own",
     );
     Assert.greater(firefoxKeysOff(win), 0, "Firefox's keys on Vimma's chords are off");
-    Assert.ok(await opensCommandLine(win, ":", { shiftKey: true }), ": opens the command line");
+    Assert.ok(
+      await opensCommandLine(win, ":", true, { shiftKey: true }),
+      ": opens the command line",
+    );
   } finally {
     await BrowserTestUtils.closeWindow(win);
     VimmaHost.configure({ keymap: saved });
@@ -103,14 +110,14 @@ add_task(async function a_key_before_the_config_works_and_the_config_then_replac
     );
     Assert.greater(firefoxKeysOff(win), 0, "Firefox's keys on Vimma's chords are off");
     Assert.ok(
-      await opensCommandLine(win, ":", { shiftKey: true }),
+      await opensCommandLine(win, ":", true, { shiftKey: true }),
       "a key before config.toml works: :",
     );
-    Assert.ok(!(await opensCommandLine(win, "KEY_F8")), "f8 is not bound yet");
+    Assert.ok(!(await opensCommandLine(win, "KEY_F8", false)), "f8 is not bound yet");
 
     VimmaHost.configure({ keymap: compileKeymap({ keys: { command_line: ["f8"] } }, MAC) });
     Assert.ok(
-      await opensCommandLine(win, "KEY_F8"),
+      await opensCommandLine(win, "KEY_F8", true),
       "config.toml's keymap replaced the built-in one: f8 works",
     );
     Assert.equal(
