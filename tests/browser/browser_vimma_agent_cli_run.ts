@@ -218,8 +218,9 @@ async function run(id: number, text: string) {
   return AgentChat.done(id);
 }
 
-const entries = (id: number) => AgentChat.transcript(id).entries;
-/** Steps the gate recorded for the conversation, as its transcript shows them. */
+/** The transcript's log: its steps run under the grant included, which have no line. */
+const entries = (id: number) => AgentChat.transcript(id).log;
+/** Steps the gate recorded for the conversation, as its transcript keeps them. */
 const stepCount = (id: number) =>
   entries(id).filter((e) => e.kind === "step" || e.kind === "checkpoint").length;
 const texts = (id: number) =>

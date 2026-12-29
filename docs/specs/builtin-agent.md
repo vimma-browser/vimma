@@ -202,6 +202,19 @@ first, so that what the guide says a model can do is what the bench measured.
     `▲ asked to pay on shop.example · the page says "Total 42,90 €" → you said no`.
     Notices from the gate (a grant made, a grant ended) appear in it too. Page text never
     appears in the transcript except as the agent quotes it in a reply.
+
+    (Since changed: a step has a line only when it asked the user, kept with its answer
+    (`asked → yes`, `denied`, `denied (no answer)`, a checkpoint's `→ you said no`). A step run
+    under the grant, a write a standing allowance covered and a call the loop refused have none,
+    because a line per step buried the replies and the questions the user has to read, and
+    `:mcp log` already lists every step with what it touched. While the task works, one live line
+    at the transcript's end counts its steps (`· working · 12 steps`, with a rate limit's wait
+    after a dash), and the agent's next reply or the task's end line takes its place; it is never
+    stored. The transcript keeps every step for the end line (`stopped after "…"`) and the
+    task's summary (`stopped at a checkpoint`), so neither changed. An agent CLI's own tool
+    steps (`◆`, builtin-agent-cli Behaviour 9) keep their lines, because they never pass the
+    gate and `:mcp log` does not list them.)
+
 13. **Everything is plain text.** The agent's replies are shown as text with line breaks; no
     Markdown, HTML, images or clickable links (B9). Each reply sits under an `agent` label,
     indented, so no line of it starts at the window's left edge.

@@ -147,6 +147,11 @@ Each item names what happens today, with the file that does it.
 10. **The wait shows as a step line.** `waiting 20 s (rate limit)` or
     `waiting 10 s (network error)`, replaced by the next step when the turn is answered. `s`
     stops the task during a wait.
+
+    (Since changed: a step run without a question has no line of its own (builtin-agent
+    Behaviour 12), so the wait's line leaves when the turn is answered and the task's live
+    `working` line, or the reply, follows it.)
+
 11. **The wait counts against no budget.** A wait adds no step, no token and no cost, and the
     model is told nothing of it, because the turn it repeats produced nothing.
 

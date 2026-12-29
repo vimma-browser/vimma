@@ -3089,13 +3089,16 @@ starts a new one, `d` deletes one after a `y/N`, `/` filters by title, and `q` o
 
 ##### Reading the transcript
 
-The transcript shows your messages, the agent's replies under an `agent` label, one line for
-every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
-checkpoint with your answer. A form the task's grant covers, such as a basket's add button, is
-not asked, so it shows as an ordinary step,
-`clicked button "Add to basket" in "Oat drink" and sent the form to POST shop.example — ran under grant`,
-and the task's summary does not count it as a checkpoint. Page text appears only where the agent
-quotes it.
+The transcript keeps to the conversation: your messages, the agent's replies under an `agent`
+label, and each question the agent's work raised with your answer (`asked → yes`, `denied`,
+`denied (no answer)`), checkpoints included. Steps that run without a question, under the task's
+grant, have no line of their own, so the replies and the questions stay easy to follow. While
+the task works, one line at the end counts its steps (`· working · 12 steps`, with a rate limit's
+wait when there is one), and the agent's next reply takes its place. `:mcp log` lists every
+step, with what it touched and how it ran. A form the task's grant covers, such as a basket's
+add button, is not asked, so it runs as an ordinary step, and the task's summary does not count
+it as a checkpoint. A task's last line says how it ended, and an error or a limit that stopped it
+is shown there. Page text appears only where the agent quotes it.
 
 - **Replies read as formatted text.** The window draws the common parts of Markdown: paragraphs,
   **bold**, _italic_, `code`, code blocks, lists, headings (as bold lines), quotes and tables. A
@@ -3648,8 +3651,9 @@ to each, are under [Supported CLIs](#supported-clis); everything else here holds
 5. Write your first task and press `Enter`. Before it is sent, the window says that page text,
    field values, screenshots and your messages go to the CLI, which sends them to its model, and
    that the CLI keeps its own tools; press `y` to send.
-6. While it works, the transcript shows the CLI's replies, each step it takes in the browser
-   (from Vimma's own record), and a `◆` line for each use of its own tools; the status bar shows
+6. While it works, the transcript shows the CLI's replies, the questions its steps in the
+   browser raise (the other steps are counted on one `working` line and listed in `:mcp log`),
+   and a `◆` line for each use of its own tools; the status bar shows
    its steps and tokens. Writing in the input while it works adds an instruction to the running
    task (Codex, Gemini CLI and Mistral Vibe take it as the next task, once this one is done). `Esc`, then `s`, stops it. The task's last line says how it ended, with the cost the CLI reported:
    `done · ≈ $0.41 (claude-code estimate)`.
@@ -3752,7 +3756,7 @@ A `config.toml` shared between machines on different versions keeps working on e
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; with
   `[mcp] ask = "sends"` sending a form with text or personal details still asks, `vimma_show`
-  marks the tab for you instead of switching to it, and a payment step is refused and left to you. Each step is a line in the transcript, from Vimma's own record. Its questions in the
+  marks the tab for you instead of switching to it, and a payment step is refused and left to you. Each step is in `:mcp log`, from Vimma's own record, and each question it raised is a line in the transcript. Its questions in the
   status bar name the CLI and the conversation
   (`▲ claude-code ("Weekly groceries") wants to send a form: …`), so you know which program asks,
   and so do the notices after your answer (`stopped a form to shop.example by

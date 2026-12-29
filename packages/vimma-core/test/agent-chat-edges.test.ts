@@ -17,7 +17,7 @@ describe("the transcript's version", () => {
     t.task({ type: "waiting", seconds: 5, reason: "rate limit" });
     const before = t.version;
     t.task({ type: "reply", text: "Done." });
-    expect(t.entries.map((e) => e.kind)).toEqual(["agent"]);
+    expect(t.log.map((e) => e.kind)).toEqual(["agent"]);
     expect(t.version).toBeGreaterThan(before);
   });
 
@@ -35,13 +35,13 @@ describe("an allowed write", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_api_call") });
     t.gate({ kind: "allowed", tool: "vimma_api_call", what: writeWhat });
-    expect(t.entries[0]?.outcome).toBe("");
+    expect(t.log[0]?.outcome).toBe("");
   });
 
   test("in an agent CLI's conversation, it starts a line of its own", () => {
     const t = new Transcript();
     t.cliGate({ kind: "allowed", tool: "vimma_api_call", what: writeWhat, text: "allowed" });
-    expect(t.entries.map((e) => [e.kind, e.text, e.outcome])).toEqual([
+    expect(t.log.map((e) => [e.kind, e.text, e.outcome])).toEqual([
       ["step", "called the shop API at shop.example", "allowed"],
     ]);
     expect(t.step).toBe(null);
@@ -53,7 +53,7 @@ describe("a refused call the user answered", () => {
     const t = new Transcript();
     t.cliGate({ kind: "asked", tool: "vimma_api_call", what: refusedWhat });
     t.cliGate({ kind: "answered", tool: "vimma_api_call", what: refusedWhat, answer: "once" });
-    expect(t.entries.map((e) => [e.text, e.outcome])).toEqual([
+    expect(t.log.map((e) => [e.text, e.outcome])).toEqual([
       [
         "did not call the shop API at shop.example: not signed in on shop.example in the agent " +
           "workspace",
@@ -75,7 +75,7 @@ describe("the end of a task", () => {
       answer: "once",
     });
     t.end({ outcome: "stopped" });
-    expect(t.entries[0]?.outcome).toBe("asked → yes");
+    expect(t.log[0]?.outcome).toBe("asked → yes");
   });
 
   test("keeps the line of a step run under the grant", () => {
@@ -83,6 +83,6 @@ describe("the end of a task", () => {
     t.task({ type: "call", call: call("vimma_tabs") });
     t.gate({ kind: "ran", tool: "vimma_tabs", what: {} });
     t.end({ outcome: "done" });
-    expect(t.entries[0]?.outcome).toBe("ran under grant");
+    expect(t.log[0]?.outcome).toBe("ran under grant");
   });
 });
