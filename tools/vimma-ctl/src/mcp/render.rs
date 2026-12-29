@@ -1293,7 +1293,7 @@ fn list_items(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>,
 
 /// Whether each line of an element list, inside its delimiters, is a JSON object, and each
 /// element's kind, role, state and image file name are of their shapes (agent-browser-parity-2
-/// decisions 3, 7 and 17, security.md M133 and M135): a kind and a role from the fixed lists, a state a boolean, "mixed" or
+/// decisions 3, 7 and 17, security.md M133 and M134): a kind and a role from the fixed lists, a state a boolean, "mixed" or
 /// a number, a select's `selected` and a field's `value` text, and no state on a sensitive
 /// field. vimma-core checked the child's reply; this keeps a page's words out of those fields
 /// whatever reaches the socket.
@@ -1337,7 +1337,7 @@ fn element_line_ok(line: &Value) -> bool {
 }
 
 /// Whether an element's `image` is a file name as vimma-core's `imageFileName` gives one
-/// (agent-browser-parity-2 behaviour 7, security.md M135): text, not empty, no slash, at most 64
+/// (agent-browser-parity-2 behaviour 7, security.md M134): text, not empty, no slash, at most 64
 /// characters.
 fn image_name_ok(v: &Value) -> bool {
     matches!(v, Value::String(name)
@@ -3581,7 +3581,7 @@ mod tests {
         }
     }
 
-    // agent-browser-parity-2 behaviour 7 (security.md M135): an image's file name comes inside
+    // agent-browser-parity-2 behaviour 7 (security.md M134): an image's file name comes inside
     // the delimiters as Vimma wrote it, and is a file name: text, never a path or empty, so that
     // a line of another shape is a protocol error. The tool says a query matches it.
     #[test]

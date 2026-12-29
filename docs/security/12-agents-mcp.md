@@ -5439,7 +5439,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   later searches on that site to that host, is inside the untrusted delimiters, and is shown in
   `:mcp notes`. Notes are shared by every agent (decision 18), so a connection given a site's
   notes learns that an earlier task searched, signed in or paid there.
-- M129. A widget that takes keys (docs/specs/agent-browser-parity-2.md behaviours 1 and 2) **must**
+- M132. A widget that takes keys (docs/specs/agent-browser-parity-2.md behaviours 1 and 2) **must**
   be added only to an agent's element list, never to the user's own hints, and only as a line of
   the list's existing shape: one of the roles `listbox`, `menu`, `menubar`, `tablist`, `tree`,
   `radiogroup`, `combobox` or `slider`, in the tab order or naming an active descendant, shown on
@@ -5489,7 +5489,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   as selected shows the agent that choice. A checkbox that form autofill counts as a card field
   is listed without its checked state. A field with no role attribute keeps the value F5 gives
   it, so a code in a plain text field that nothing marks as sensitive is listed as M105 says.
-- M135. An element that shows no text of its own (docs/specs/agent-browser-parity-2.md
+- M134. An element that shows no text of its own (docs/specs/agent-browser-parity-2.md
   behaviours 6, 7 and 18) **must** be named in an agent's element list only from its own
   `aria-label` and `title`, a listed svg shape's own `title` child or its nearest group's
   accessible label and title, and the `alt`, accessible label and title of at most 16 images

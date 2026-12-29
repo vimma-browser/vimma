@@ -115,7 +115,7 @@ const line = (s: unknown, max: number) =>
   );
 
 /**
- * An image's file name as the list shows it (agent-browser-parity-2 behaviour 7, M135): shown as
+ * An image's file name as the list shows it (agent-browser-parity-2 behaviour 7, M134): shown as
  * page text and cut at IMAGE_NAME_MAX, or undefined when that leaves nothing or a slash, which a
  * compatibility character (a fullwidth solidus) can become. vimma-ctl refuses a list with such a
  * name, so it is left off its line rather than failing the list.

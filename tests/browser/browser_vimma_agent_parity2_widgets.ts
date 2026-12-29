@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-browser-parity-2.md, delivery 1 (behaviours 1 and 2, decisions 1, 2 and
-// 18; security.md M129). An agent's element list gives a widget that takes keys (a list box, a
+// 18; security.md M132). An agent's element list gives a widget that takes keys (a list box, a
 // menu, a tab list, a radio group, a slider in the tab order or naming its active entry) a line
 // of its own, captioned by its accessible label and with no text when its entries are listed,
 // and keeps it, findable by a query for its caption, after every key, however the page rewrites
