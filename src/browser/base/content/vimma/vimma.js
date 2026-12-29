@@ -5,6 +5,10 @@
 // Loaded by browser.xhtml (browser-xhtml.patch) right after browser-main.js.
 
 {
+  // The script's own run, which tools/startup-bench reads (docs/specs/startup-benchmark.md,
+  // decision 2): a mark costs microseconds and is visible only to chrome code.
+  performance.mark("vimma-script-start");
+
   // browser.xhtml's window, which the type check otherwise knows only as a DOM Window.
   const win = /** @type {BrowserWindow} */ (/** @type {unknown} */ (window));
 
@@ -263,4 +267,6 @@
   );
   PrivateSwap.init(win);
   win.addEventListener("unload", () => VimmaHost.uninit(win), { once: true });
+
+  performance.mark("vimma-script-end");
 }

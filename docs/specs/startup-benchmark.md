@@ -1,6 +1,6 @@
 # Spec: startup-benchmark
 
-Status: accepted · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
+Status: accepted (delivery 1 built: the launcher, the `warm` case and the statistics) · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
 (`src/browser/base/content/vimma/vimma.js`, two `performance.mark` calls), CI
 (`.github/workflows/startup-bench.yml` (new), `.github/workflows/e2e.yml`), docs
 (`docs/runbook/`, `ARCHITECTURE.md`) · Upstream patches: none · ADR: none
