@@ -292,11 +292,11 @@ fn open_tool() -> Value {
     tool(
         "vimma_open",
         "Vimma: open a URL",
-        "Open an http or https URL in Vimma's agent workspace: in the tab already open there \
-         when it shows nothing yet, else in a new background tab, or in an existing agent tab \
-         when tab is given. You hold a few tabs at most (6 unless the user set another number): \
-         past that an open without tab is refused, so close a tab you no longer need or load \
-         into one. Unless the user allowed this session, Vimma shows \
+        "Open an http or https URL in Vimma's agent workspace: in your main tab (the tab \
+         already open there when it shows nothing yet, else the first tab you opened), in an \
+         existing agent tab when tab is given, or in a new background tab with new_tab. You hold \
+         a few tabs at most (6 unless the user set another number): past that a new tab is \
+         refused, so close a tab you no longer need or load into one. Unless the user allowed this session, Vimma shows \
          them the whole URL and asks first, so the call may wait for their answer and be denied. \
          Returns the tab's id; read the \
          page with vimma_read_page. With elements or read set to true, the call waits until the \
@@ -309,10 +309,21 @@ fn open_tool() -> Value {
                 ("url", url),
                 (
                     "tab",
-                    tab_property(
-                        "Load the URL in this agent tab instead of a new one: pass the tab you \
-                         already use, rather than opening a new tab for each page.",
-                    ),
+                    tab_property("Load the URL in this agent tab instead of your main tab."),
+                ),
+                (
+                    "new_tab",
+                    object([
+                        ("type", text("boolean")),
+                        (
+                            "description",
+                            text(
+                                "Open a new background tab beside your main tab: only when you \
+                                 need two pages at once, such as to compare them. Close it when \
+                                 done. Default false.",
+                            ),
+                        ),
+                    ]),
                 ),
                 ("elements", elements_property("once the page is ready")),
                 ("query", step_filter_property("query", "string")),
@@ -1975,8 +1986,9 @@ mod tests {
         );
     }
 
-    /// vimma-mcp decision 47 (issue #2028): an agent works in one tab, so `vimma_open`'s `tab`
-    /// says to pass the tab the agent already uses rather than open a new one for each page.
+    /// vimma-mcp decision 47 (issue #2028), since changed by agent-main-tab behaviours 1 and 2:
+    /// an agent works in one tab, its main tab, which an open without `tab` loads into, and a
+    /// second tab opens only with `new_tab`.
     #[test]
     fn the_open_tools_tab_says_to_load_into_the_tab_in_use() {
         let Value::Array(list) = tools() else {
@@ -1988,9 +2000,16 @@ mod tests {
             .unwrap();
         assert_eq!(
             at(open, &["inputSchema", "properties", "tab", "description"]),
+            &s("Load the URL in this agent tab instead of your main tab.")
+        );
+        assert_eq!(
+            at(
+                open,
+                &["inputSchema", "properties", "new_tab", "description"]
+            ),
             &s(
-                "Load the URL in this agent tab instead of a new one: pass the tab you already \
-                use, rather than opening a new tab for each page."
+                "Open a new background tab beside your main tab: only when you need two pages at \
+                 once, such as to compare them. Close it when done. Default false."
             )
         );
     }

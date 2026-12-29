@@ -1441,7 +1441,9 @@ pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["url", "tab", "elements", "query", "kinds", "hrefs", "read"],
+        &[
+            "url", "tab", "new_tab", "elements", "query", "kinds", "hrefs", "read",
+        ],
     )?;
     let Some(Value::String(url)) = arguments.get("url") else {
         return Err("url must be a string".into());
@@ -1462,12 +1464,21 @@ pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
         None => None,
         Some(tab) => Some(tab_arg(Some(tab))?),
     };
+    // agent-main-tab behaviour 2: a second tab beside the main one, never with a tab named.
+    let new_tab = flag_arg(arguments, "new_tab")?;
+    if new_tab && tab.is_some() {
+        return Err(
+            "tab and new_tab do not come together: tab loads into that tab, new_tab opens one"
+                .into(),
+        );
+    }
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Open {
         url: url.clone(),
         tab,
+        new_tab,
         elements,
         filters,
         read,

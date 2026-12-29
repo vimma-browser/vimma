@@ -16,6 +16,7 @@
 import { isBuiltinConn } from "../core/agent.mjs";
 import { agentTabTitle } from "../core/agent-keys.mjs";
 import {
+  MainTabs,
   SessionTabs,
   TAB_CONVERSATION_KEY,
   TabOwners,
@@ -32,9 +33,10 @@ import { AgentError, denied } from "./agent-errors.mjs";
 
 import type { ConnId } from "../core/agent.mjs";
 
-type LazyName = "PrivateBrowsingUtils" | "SessionStore";
+type LazyName = "BrowserWindowTracker" | "PrivateBrowsingUtils" | "SessionStore";
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 });
@@ -77,6 +79,13 @@ const sessions: SessionTabs<Tab> = new SessionTabs({ opener: (tab: Tab) => tab.o
 const sessionKeys: Map<ConnId, string> = new Map();
 /** Each conversation's task number, which its tabs are kept under. */
 const tasks: Map<ConnId, number> = new Map();
+/**
+ * Each session's main tab, and each task's of a conversation (docs/specs/agent-main-tab.md
+ * behaviour 1), by the key its tabs are kept under: where an open without `tab` loads.
+ */
+const mainTabs: MainTabs<Tab> = new MainTabs();
+/** The tabs an open is loading into now, which a second open without `tab` does not take. */
+const opening: WeakSet<Tab> = new WeakSet();
 
 /** The tab each conversation's agent used last (`gt`). */
 const lastUsed: Map<ConnId, WeakRef<Tab>> = new Map();
@@ -492,6 +501,46 @@ export function isKeyTab(tab: Tab, key: string): boolean {
   return sessions.ofKey(key, [tab]).length === 1;
 }
 
+/**
+ * The main tab of `conn`'s session, or of a conversation's running task (agent-main-tab
+ * behaviour 1), or null: none yet, or it is closed, left the agent workspace, is no longer the
+ * session's own, is handed to the user (`handed`), or an open of the session is loading into it
+ * now (behaviour 3: two opens at once are two pages at once).
+ */
+export function mainTabOf(
+  agent: AgentWorkspace,
+  conn: ConnId,
+  handed: (tab: Tab) => boolean,
+): Tab | null {
+  const tab = mainTabs.get(openKey(conn));
+  const win = tab?.ownerDocument?.defaultView as unknown as Win | null | undefined;
+  if (!tab || !win || win.closed || !tab.isConnected || tab.closing) return null;
+  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return null;
+  if (!isAgentTab(win, tab, agent, conn) || !isOwnTab(tab, conn)) return null;
+  if (handed(tab) || opening.has(tab)) return null;
+  return tab;
+}
+
+/**
+ * `tab` is the main tab of `conn`'s session or running task, unless it has one already that is
+ * open, its own and not handed to the user (`handed`), which stays the main tab.
+ */
+export function claimMainTab(tab: Tab, conn: ConnId, handed: (tab: Tab) => boolean) {
+  const key = openKey(conn);
+  const now = mainTabs.get(key);
+  if (now && now.isConnected && !now.closing && isOwnTab(now, conn) && !handed(now)) return;
+  mainTabs.set(key, tab);
+}
+
+/**
+ * An open loads into `tab` until `done` settles: a second open without `tab` meanwhile opens a
+ * tab of its own rather than load over it (behaviour 3).
+ */
+export function loadingInto<R>(tab: Tab, done: Promise<R>): Promise<R> {
+  opening.add(tab);
+  return done.finally(() => opening.delete(tab));
+}
+
 /** The session `tab` was opened by, or null. */
 export function sessionOfTab(tab: Tab): string | null {
   return sessions.sessionOf(tab);
@@ -500,16 +549,51 @@ export function sessionOfTab(tab: Tab): string | null {
 /** The session of `key` ended: no tab is its own any longer. */
 export function forgetSession(key: string) {
   sessions.forget(key);
+  mainTabs.forget(key);
 }
 
-/** A conversation's next task begins: its tabs from now on are that task's (behaviour 17). */
-export function startTask(conn: ConnId, last: Tab | null): string {
+/**
+ * A conversation's next task begins: its tabs from now on are that task's (behaviour 17).
+ * @param last  the tab the conversation's agent used last
+ * @param from  the tab selected where the user started the task (agent-main-tab behaviour 4):
+ *   by default, the selected tab of the normal window used last, where the chat's Enter was
+ */
+export function startTask(
+  conn: ConnId,
+  last: Tab | null,
+  from: Tab | null = startedFrom(),
+): string {
   const n = (tasks.get(conn) ?? 0) + 1;
   tasks.set(conn, n);
   const key = taskTabsKey(conn, n);
   // The next task goes on in the tab the last one's agent used last (decision 17).
   if (last && isOwnTab(last, conn)) sessions.opened(last, key);
+  // agent-main-tab behaviour 4: its main tab is the conversation's tab the user started it
+  // from; else, started from the agent workspace's idle tab, none yet, so that its first open
+  // takes that tab; else the tab used last. A tab of another workspace is never one.
+  let agent: AgentWorkspace | null = null;
+  try {
+    agent = agentWorkspace(conn);
+  } catch {
+    // no agent workspace: the task's first open says so
+  }
+  const own = (tab: Tab | null): tab is Tab => {
+    const win = tab?.ownerDocument?.defaultView as unknown as Win | null | undefined;
+    if (!agent || !tab || !win || win.closed || !tab.isConnected) return false;
+    if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return false;
+    return isOwnTab(tab, conn) && isAgentTab(win, tab, agent, conn);
+  };
+  if (own(from)) {
+    sessions.opened(from, key);
+    mainTabs.set(key, from);
+  } else if (!(from && idleTab()?.tab === from) && own(last)) mainTabs.set(key, last);
   return key;
+}
+
+/** The selected tab of the normal window used last, or null. */
+function startedFrom(): Tab | null {
+  const win = lazy.BrowserWindowTracker.getTopWindow({ private: false, allowPopups: false });
+  return (win?.gBrowser?.selectedTab as Tab | undefined) ?? null;
 }
 
 /** The key of conversation `conn`'s running (or last) task. */
@@ -520,6 +604,7 @@ export function taskKey(conn: ConnId): string {
 /** A conversation left memory: its tasks' tabs are no session's. */
 export function forgetConversationTabs(conn: ConnId) {
   sessions.forget(sessionTabsKey(conn));
+  mainTabs.forget(sessionTabsKey(conn));
   tasks.delete(conn);
 }
 

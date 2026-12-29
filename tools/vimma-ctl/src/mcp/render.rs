@@ -2017,7 +2017,10 @@ fn open_items(
 ) -> Result<Vec<Value>, String> {
     let (elements, read) = asked;
     // agent-one-question behaviours 15 and 16: the idle tab it used, or the session's tab count.
-    let where_ = if result.get("idle") == Some(&Value::Bool(true)) {
+    // agent-main-tab behaviour 5: or the session's main tab.
+    let where_ = if result.get("main") == Some(&Value::Bool(true)) {
+        "loaded into your main tab".to_string()
+    } else if result.get("idle") == Some(&Value::Bool(true)) {
         "loaded into the agent workspace's open tab".to_string()
     } else {
         match result.get("count").and_then(Value::as_u64) {
@@ -3702,6 +3705,7 @@ mod tests {
         let open = || ToolCall::Open {
             url: "https://a.example/".into(),
             tab: None,
+            new_tab: false,
             elements: false,
             filters: ListFilters::default(),
             read: false,
@@ -3713,6 +3717,11 @@ mod tests {
             ))
             .join("")
         };
+        assert_eq!(
+            said(r#"{"tab":"9","main":true}"#),
+            "Opened https://a.example/ in tab 9 of Vimma's agent workspace, loaded into your \
+             main tab. Read it with vimma_read_page."
+        );
         assert_eq!(
             said(r#"{"tab":"9","idle":true}"#),
             "Opened https://a.example/ in tab 9 of Vimma's agent workspace, loaded into the \
@@ -3762,6 +3771,7 @@ mod tests {
         let open = ToolCall::Open {
             url: "https://docs.rs/serde".into(),
             tab: None,
+            new_tab: false,
             elements: false,
             filters: ListFilters::default(),
             read: false,
@@ -7562,6 +7572,7 @@ mod tests {
         let call = legacy_call(ToolCall::Open {
             url: "https://a.example/report".into(),
             tab: None,
+            new_tab: false,
             elements: false,
             filters: ListFilters::default(),
             read: false,

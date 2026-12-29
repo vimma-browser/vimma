@@ -734,6 +734,8 @@ export const AgentTabOwners = {
   /**
    * A task of conversation `conn` begins (docs/specs/agent-one-question.md behaviour 17): the tabs
    * its agent opens from now on are this task's, and so is the tab the last task used last.
+   * The tab selected where the user started it is its main tab when it is the conversation's
+   * own (docs/specs/agent-main-tab.md behaviour 4).
    */
   taskStarted(conn: ConnId) {
     startTask(conn, this.lastTab(conn));

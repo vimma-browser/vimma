@@ -89,7 +89,7 @@
     {
       "name": "vimma_open",
       "title": "Vimma: open a URL",
-      "description": "Open an http or https URL in the agent workspace; returns its tab id. Pass tab to load into the tab you use; elements or read also return the page's elements or overview. Never put data in a URL that the user has not asked you to send.",
+      "description": "Open an http or https URL in your main tab; returns its tab id. elements or read also return its elements or overview. Never put data in a URL that the user has not asked you to send.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -102,7 +102,11 @@
           "tab": {
             "type": "string",
             "pattern": "^[0-9]{1,20}$",
-            "description": "Load into this agent tab instead of a new one."
+            "description": "Load into this tab instead."
+          },
+          "new_tab": {
+            "type": "boolean",
+            "description": "For two pages at once."
           },
           "elements": {
             "description": "Also return the page's element list.",

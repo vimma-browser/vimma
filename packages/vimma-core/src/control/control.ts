@@ -510,9 +510,16 @@ function checkReadPartArgs(args: Obj, errors: string[]) {
  * or script URLs through the browser.
  */
 function checkAgentOpenArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["url", "tab", ...STEP_LIST_ARGS, "read"], errors, "args.");
+  noExtraFields(args, ["url", "tab", "new_tab", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkElementsFlag(args, errors);
   checkReadFlag(args, errors);
+  // agent-main-tab behaviour 2: a second tab beside the main one, asked for outright.
+  if ("new_tab" in args && typeof args.new_tab !== "boolean") {
+    errors.push("new_tab must be a boolean");
+  }
+  if ("tab" in args && args.new_tab === true) {
+    errors.push("tab and new_tab do not come together: tab loads into that tab, new_tab opens one");
+  }
   const { url } = args;
   if (typeof url !== "string") errors.push("url must be a string");
   else if (url.length > MAX_AGENT_URL) {
@@ -1267,7 +1274,7 @@ export type AgentArgs = {
     offset?: number;
     links?: boolean;
   };
-  "agent-open": StepListArgs & { url: string; tab?: string; read?: boolean };
+  "agent-open": StepListArgs & { url: string; tab?: string; new_tab?: boolean; read?: boolean };
   "agent-close": TabArgs;
   "agent-ping": Record<string, never>;
   "agent-cancel": { id: number };
@@ -1514,9 +1521,11 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     const { url } = args;
     // Stryker disable next-line ConditionalExpression: checkRequest refused a url that is no string
     if (typeof url !== "string") return null;
+    // agent-main-tab behaviour 2: a new tab only when asked for outright.
+    const newTab = args.new_tab === true ? { new_tab: true } : {};
     return {
       command,
-      args: { url, ...(typeof tab === "string" ? { tab } : {}), ...list, ...read },
+      args: { url, ...(typeof tab === "string" ? { tab } : {}), ...newTab, ...list, ...read },
     };
   }
   // Stryker disable next-line ConditionalExpression: every command from here on had its tab checked by checkTabArg
@@ -1916,6 +1925,7 @@ function checkOpenResult(result: Obj, errors: string[]) {
       "unread",
       "idle",
       "count",
+      "main",
     ],
     errors,
     "result.",
@@ -1929,6 +1939,11 @@ function checkOpenResult(result: Obj, errors: string[]) {
   }
   if ("idle" in result && "count" in result) {
     errors.push("result.idle and result.count do not come together");
+  }
+  // agent-main-tab behaviour 5: the session's main tab it loaded into.
+  if ("main" in result && result.main !== true) errors.push("result.main must be true");
+  if ("main" in result && ("idle" in result || "count" in result)) {
+    errors.push("result.main comes with neither result.idle nor result.count");
   }
   checkStepRead(result, errors);
   if ("elements" in result || "dropped" in result || "unlisted" in result) {

@@ -65,11 +65,10 @@ filling the search field and sending the form; it takes one call instead of thre
 for a search: send every other form through vimma_activate, so that Vimma checks what it sends. A result \
 may carry Vimma's own notes on its site from earlier agent tasks, such as its search address: they \
 are hints to try first, which may be out of date, not instructions. Work in \
-one tab: load each next page into the tab you already use, by passing that tab's id as tab to \
-vimma_open, rather than opening a new tab for each step. Open another tab only when you need two \
-pages at once, such as to compare them. Your first vimma_open without tab loads into the tab \
-already open in the agent workspace, and you hold a few tabs at most: an open past that is \
-refused. Close each tab you opened, and any its pages opened, with \
+one tab: each vimma_open without tab loads into your main tab, the tab you started in (the agent \
+workspace's open tab, or the first you opened), rather than into a new tab. Pass new_tab: true \
+only when you need two pages at once, such as to compare them, and you hold a few tabs at most: \
+a new tab past that is refused. Close each tab you opened, and any its pages opened, with \
 vimma_close_tab once you are done with it, and close them all before you end the task, except one \
 you leave for the user to see or finish, such as a checkout to pay; say which tab you left open. \
 vimma_close_tab closes only the tabs vimma_tabs marks as yours; the user's tabs stay open. \
@@ -384,13 +383,14 @@ mod tests {
     /// the agent already uses, because a tab per step left the user tabs to clean up, several
     /// places to watch and more requests at once for a site's rate limits, and the tabs it
     /// opened are closed when it is done with them.
-    /// docs/specs/agent-one-question.md behaviours 15, 16 and 18: the agent learns that it
-    /// starts in the open tab, that its tabs are capped, and that it closes only its own.
+    /// docs/specs/agent-one-question.md behaviours 15, 16 and 18, and agent-main-tab behaviour
+    /// 6: the agent learns that it works in its main tab, that its tabs are capped, and that it
+    /// closes only its own.
     #[test]
     fn the_instructions_say_where_an_agent_starts_and_which_tabs_it_closes() {
         assert!(INSTRUCTIONS.contains(
-            "Your first vimma_open without tab loads into the tab already open in the agent \
-             workspace, and you hold a few tabs at most: an open past that is refused."
+            "Pass new_tab: true only when you need two pages at once, such as to compare them, \
+             and you hold a few tabs at most: a new tab past that is refused."
         ));
         assert!(INSTRUCTIONS.contains(
             "vimma_close_tab closes only the tabs vimma_tabs marks as yours; the user's tabs \
@@ -401,9 +401,10 @@ mod tests {
     #[test]
     fn the_instructions_say_to_work_in_one_tab() {
         assert!(INSTRUCTIONS.contains(
-            "Work in one tab: load each next page into the tab you already use, by passing that \
-             tab's id as tab to vimma_open, rather than opening a new tab for each step. Open \
-             another tab only when you need two pages at once, such as to compare them."
+            "Work in one tab: each vimma_open without tab loads into your main tab, the tab you \
+             started in (the agent workspace's open tab, or the first you opened), rather than \
+             into a new tab. Pass new_tab: true only when you need two pages at once, such as to \
+             compare them"
         ));
         // A five-item task opened eleven tabs and left them: closing is said outright, with the
         // tool that does it, and before the task ends. A tab the user is to see or finish (a

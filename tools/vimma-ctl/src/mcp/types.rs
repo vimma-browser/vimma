@@ -81,6 +81,8 @@ pub enum ToolCall {
     Open {
         url: String,
         tab: Option<String>,
+        /// agent-main-tab behaviour 2: a new tab rather than the session's main tab.
+        new_tab: bool,
         elements: bool,
         filters: ListFilters,
         read: bool,

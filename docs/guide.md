@@ -2946,7 +2946,12 @@ first request asks you, and `a` lets it work without asking until it quits, exce
   to the agent workspace (a new tab or start page that has shown nothing else), so watching a
   task shows the task, not a blank tab beside it; the agent's result says
   `loaded into the agent workspace's open tab`. Neither the window nor the workspace you are in
-  changes. After that, each new tab it opens opens in the background, and its result says how
+  changes. That tab is the agent's main tab: every page it opens after that loads there too, so
+  a task stays in the tab you watch (with no tab to take, its first page opens one new tab, which
+  is then its main tab). A task of Vimma's own agent goes on in its conversation's tab, or in the
+  conversation's tab you have selected when you send it; a tab of your other workspaces is never
+  used. An agent opens a second tab only when it needs two pages at once, such as to compare
+  them, or when a page opens one, in the background, and its result says how
   many it holds (`you have 3 tabs open: close those you no longer need`). One agent holds at most
   `[mcp] max_tabs` tabs it opened (6 by default, 1 to 30): the next open is refused with the
   list of its tabs, so it closes one or loads into one. An agent closes only the tabs it opened
