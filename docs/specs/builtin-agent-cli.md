@@ -763,9 +763,10 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
    `tool_use_result`, so one `vimma_screenshot` of up to 700 KiB of base64 made a line of about
    1.4 MiB, and the task stopped with `claude-code wrote a line over 1 MiB`. Vimma cannot shorten
    that echo at its source: the model needs the image, and the CLI repeats it. A line over the
-   limit is now read as it comes and never held: the reader keeps only its top-level keys and
-   their short values, and each top-level object's own, at most 256 characters each, so a line
-   of any length takes a bounded amount of memory; the 64 MiB bound on a run is unchanged. From
+   limit is now read as it comes and never held: the reader keeps only the few keys the readers
+   use, at the top level and in each top-level object, with values of at most 256 characters,
+   so a line of any length or number of keys takes a bounded amount of memory; a line cut short
+   or with more after its object ends the run, as JSON.parse would not read it either; the 64 MiB bound on a run is unchanged. From
    that head, each CLI's reader skips the kinds the chat does not show (a tool's result echoed
    back; for Codex, Vimma's own `mcp_tool_call` and the end of a command whose start was shown;
    for Gemini CLI, a `tool_result`, still read for its id, status and error kind, so a call of

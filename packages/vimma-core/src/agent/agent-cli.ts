@@ -1534,6 +1534,24 @@ const cachedPart = (input: number, cached: unknown) => Math.min(input, count(cac
 const HEAD_CHARS = 256;
 /** A value of a long line that was not kept: a string over HEAD_CHARS, an array, or deeper. */
 export const DROPPED: unique symbol = Symbol("dropped");
+/**
+ * The keys a long line's reader keeps, at the top level and in a top-level object: the ones the
+ * streams' `oversize` read. Only these, so that a line of many keys takes no more memory than
+ * one of a few.
+ */
+const HEAD_KEYS = new Set([
+  "type",
+  "subtype",
+  "role",
+  "item",
+  "tool_id",
+  "status",
+  "error",
+  "outcome",
+  "detail",
+  "message",
+]);
+const NESTED_KEYS = new Set(["type", "server", "id", "toolName", "message"]);
 /** A string's characters up to its next quote or backslash. */
 const STRING_RUN = /[^"\\]*/y;
 
@@ -1541,13 +1559,16 @@ const STRING_RUN = /[^"\\]*/y;
  * A line over the limit, read as it comes and never held (C8): its top-level keys with their
  * short values, and each top-level object's own keys with theirs, as `head`; the last of a key
  * wins, as in JSON.parse, and escapes are read as JSON.parse reads them. A longer string, an
- * array, and anything nested deeper is DROPPED or not kept, so the memory it takes is bounded
- * whatever the line holds. `bad` once the line cannot be a JSON object.
+ * array, and anything nested deeper is DROPPED or not kept, and only the keys in HEAD_KEYS and
+ * NESTED_KEYS are kept at all, so the memory it takes is bounded whatever the line holds. `bad`
+ * once the line cannot be a JSON object; `complete` once it closed its object, with nothing
+ * after it but white space.
  */
 class LongLine {
   declare head: Record<string, unknown>;
   declare bad: boolean;
   declare started: boolean;
+  declare complete: boolean;
   declare depth: number;
   /** "o" or "a" for the containers at depths 1 and 2; deeper ones are only counted. */
   declare kinds: string[];
@@ -1569,6 +1590,7 @@ class LongLine {
     this.head = Object.create(null);
     this.bad = false;
     this.started = false;
+    this.complete = false;
     this.depth = 0;
     this.kinds = [];
     this.expectKey = false;
@@ -1598,8 +1620,16 @@ class LongLine {
   }
 
   private set(value: unknown) {
-    if (this.depth === 1 && this.key1 !== null) this.head[this.key1] = value;
-    else if (this.depth === 2 && this.nested && this.key2 !== null) this.nested[this.key2] = value;
+    if (this.depth === 1 && this.key1 !== null && HEAD_KEYS.has(this.key1)) {
+      this.head[this.key1] = value;
+    } else if (
+      this.depth === 2 &&
+      this.nested &&
+      this.key2 !== null &&
+      NESTED_KEYS.has(this.key2)
+    ) {
+      this.nested[this.key2] = value;
+    }
   }
 
   /** A number, true, false or null just read. */
@@ -1625,9 +1655,9 @@ class LongLine {
   }
 
   private open(kind: string) {
-    if (this.depth === 1 && this.key1 !== null) {
+    if (this.depth === 1) {
       this.nested = kind === "o" ? Object.create(null) : null;
-      this.head[this.key1] = this.nested ?? DROPPED;
+      this.set(this.nested ?? DROPPED);
     } else if (this.depth === 2) this.set(DROPPED);
     this.depth++;
     if (this.depth <= 2) this.kinds[this.depth - 1] = kind;
@@ -1636,6 +1666,7 @@ class LongLine {
 
   private close() {
     this.depth--;
+    if (this.depth === 0) this.complete = true;
     this.expectKey = false;
     if (this.depth <= 1) {
       this.nested = null;
@@ -1670,6 +1701,11 @@ class LongLine {
       if (c === " " || c === "\t" || c === "\r" || c === "\n") {
         if (this.kept) this.scalar();
         continue;
+      }
+      // Anything after the object's end is not JSON, as JSON.parse reads it.
+      if (this.complete || (this.started && this.depth === 0)) {
+        this.bad = true;
+        break;
       }
       if (!this.started) {
         this.started = true;
@@ -1776,7 +1812,8 @@ class JsonLines {
   private longEnded(): CliEvent[] {
     const long = this.long!;
     this.long = null;
-    return long.bad ? this.tooLong() : this.oversize(long.head);
+    // A line cut short is not read: JSON.parse would not read it either.
+    return long.bad || !long.complete ? this.tooLong() : this.oversize(long.head);
   }
 
   /**
@@ -2060,8 +2097,8 @@ export class CodexStream extends JsonLines {
     const needed =
       h.type === "thread.started" || h.type === "turn.completed" || h.type === "turn.failed";
     if (needed || typeof h.type !== "string") return this.tooLong();
-    // turn.started, item.updated, errors, unknown events.
-    return this.skip();
+    // turn.started, item.updated, unknown events skipped; an error keeps a short message.
+    return this.event(h);
   }
 
   protected override event(m: Record<string, unknown>): CliEvent[] {
@@ -2194,6 +2231,9 @@ export class GeminiStream extends JsonLines {
   protected override oversize(h: Record<string, unknown>): CliEvent[] {
     if (h.type === "message" && h.role === "assistant") return this.tooLong(LONG_REPLY);
     if (h.type === "tool_use") return this.tooLong(LONG_CALL);
+    // A result whose id was too long to keep cannot close its call, which may be another
+    // server's: the run ends here, as it would at that call's result (M56).
+    if (h.type === "tool_result" && typeof h.tool_id !== "string") return this.tooLong();
     if (h.type === "init" || h.type === "result" || typeof h.type !== "string") {
       return this.tooLong();
     }

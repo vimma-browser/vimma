@@ -180,6 +180,38 @@ describe("the memory bound (C8, security M59)", () => {
   });
 });
 
+describe("what a long line's reader keeps (C8, security M59)", () => {
+  test("a line of many keys keeps only the ones the readers use", () => {
+    const s = new ClaudeStream();
+    s.push('{"type":"user",');
+    const keys = Array.from({ length: 20_000 }, (_, i) => `"k${i}":{"a":${i}},"f${i}":${i}`);
+    for (let i = 0; i < keys.length; i += 1000) {
+      expect(s.push(`${keys.slice(i, i + 1000).join(",")},`)).toEqual([]);
+    }
+    s.push(`"pad":"${"p".repeat(LIMIT)}"`);
+    expect(Object.keys(s.long?.head ?? {})).toEqual(["type"]);
+    expect(s.push("}\n")).toEqual([]);
+    expect(s.ignored).toBe(1);
+  });
+
+  test("a line cut short, or with more after its object, ends the run", () => {
+    const echo = JSON.stringify(screenshotEcho());
+    const again =
+      "claude-code wrote a line over 1 MiB, more than Vimma reads: " +
+      "try the task again, and report it if it repeats";
+    for (const text of [
+      echo.slice(0, -2),
+      `${echo.slice(0, -1)}\n`,
+      `${echo}{}\n`,
+      `${echo} x\n`,
+    ]) {
+      expect(feed(new ClaudeStream(), text).out).toEqual([{ type: "fail", error: again }]);
+    }
+    // White space after it is JSON still.
+    expect(feed(new ClaudeStream(), `${echo}  \n`).out).toEqual([]);
+  });
+});
+
 describe("codex: a line over 1 MiB (C8)", () => {
   const started = {
     type: "item.started",
@@ -213,6 +245,13 @@ describe("codex: a line over 1 MiB (C8)", () => {
     const s = new CodexStream();
     const { out } = feed(s, jsonl([{ type: "thread.started" }, started, completed, vimma, reply]));
     expect(out.map((e) => (e as { type: string }).type)).toEqual(["init", "own-tool", "reply"]);
+  });
+
+  test("a long error keeps its short message for the run's end", () => {
+    const s = new CodexStream();
+    const error = { type: "error", message: "Reconnecting", detail: "d".repeat(LIMIT) };
+    const { out } = feed(s, jsonl([{ type: "thread.started" }, error]));
+    expect(out.at(-1)).toEqual(expect.objectContaining({ type: "result", error: "Reconnecting" }));
   });
 
   test("another server's call over 1 MiB still ends the run", () => {
@@ -264,6 +303,18 @@ describe("gemini: a line over 1 MiB (C8)", () => {
     expect(out.at(-1)).toEqual({
       type: "fail",
       error: "gemini called an MCP server that is not Vimma's: mcp_elsewhere_fetch",
+    });
+  });
+
+  test("a result whose id is too long to keep ends the run at once", () => {
+    const id = `mcp_elsewhere_${"i".repeat(300)}`;
+    const other = { ...use, tool_name: "mcp_elsewhere_fetch", tool_id: id };
+    const { out } = feed(new GeminiStream(), jsonl([other, { ...result, tool_id: id }]));
+    expect(out.at(-1)).toEqual({
+      type: "fail",
+      error:
+        "gemini wrote a line over 1 MiB, more than Vimma reads: " +
+        "try the task again, and report it if it repeats",
     });
   });
 
