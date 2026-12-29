@@ -158,6 +158,7 @@ addTidyTask(async function test_the_starter_tasks_show_until_the_first_task() {
   await restart();
   await openChat();
   await waitUntil(() => AgentChat.list().length === 1, "the window made a conversation");
+  await waitUntil(() => emptyLines().length > 0, `its empty transcript is drawn: ${logText()}`);
   Assert.deepEqual(emptyLines(), LATER, "and after every conversation was deleted");
 });
 

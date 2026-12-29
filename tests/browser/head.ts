@@ -437,6 +437,20 @@ registerCleanupFunction(() =>
   }),
 );
 
+// The built-in agent remembers in this pref that a task was sent (docs/specs/agent-chat-v2.md
+// Behaviour 28), so every file that sends one sets it, as the product does in a profile. Put back
+// as the file found it, before the leak guard below reads the prefs, so that the next file starts
+// from a profile in which no task was sent and the guard still reports every pref a test sets.
+{
+  const SENT_PREF = "vimma.agent.sentTask";
+  const sentAtStart = Services.prefs.getBoolPref(SENT_PREF, false);
+  const hadValue = Services.prefs.prefHasUserValue(SENT_PREF);
+  registerCleanupFunction(() => {
+    if (hadValue) Services.prefs.setBoolPref(SENT_PREF, sentAtStart);
+    else Services.prefs.clearUserPref(SENT_PREF);
+  });
+}
+
 // Leak guard: Vimma's state outlives a test file in the browser that runs the next one, so a
 // file that ends with a workspace shown, a split open, a question waiting or a pref changed
 // fails a later file that never touched it, and only when the shards put the two side by side
