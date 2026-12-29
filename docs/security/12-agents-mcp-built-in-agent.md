@@ -373,11 +373,14 @@ for the user.
   armed (`security.dialog_enable_delay`, M4), arming again whenever focus comes into the window
   from outside it; while it shows, the input **must** be read-only and
   `Enter` **must not** send; nothing typed in the input and nothing the model writes **must**
-  answer a question, make a grant or fill the slot.
+  answer a question, make a grant or fill the slot. `Esc` in the slot **must** refuse the
+  question, never grant it, and leaves the input for the transcript, so that the key typed next
+  is a window key rather than text for the model.
   [`test_question_in_the_prompt_slot_and_never_answered_by_the_input`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_question_on_the_question_line_when_closed`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_slot_arms_again_when_focus_comes_back_into_the_window`](../../tests/browser/browser_vimma_agent_chat.ts),
-  [`test_shift_enter_adds_a_line_and_ctrl_enter_asks`](../../tests/browser/browser_vimma_agent_chat.ts)
+  [`test_shift_enter_adds_a_line_and_ctrl_enter_asks`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_esc_on_a_question_leaves_the_input_so_n_starts_anew`](../../tests/browser/browser_vimma_agent_chat.ts)
 - M44. Giving a tab to a conversation (`P`, `:agent give`) **must** move a tab of another
   workspace to the agent workspace only after a `y`, reopened there with the agent workspace's
   container and without its history, and only if that tab is still selected and the agent
