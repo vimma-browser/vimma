@@ -734,6 +734,7 @@ async function resolveMatches(
   { win, tab }: { win: Win; tab: Tab },
   matches: readonly AgentMatch[],
   fill: boolean,
+  allow: () => Promise<unknown>,
 ): Promise<
   | { labels: string[]; elements: string }
   | {
@@ -742,6 +743,10 @@ async function resolveMatches(
       ambiguous: { count: number; complete?: false; elements?: string; field?: number };
     }
 > {
+  // Decision 19, M129: a connection without a grant is asked, in the match's words, before the
+  // page is searched, so that one the user has not allowed learns nothing of the page, not even
+  // a count. A no throws the denial here; a grant leaves the step's own questions as they were.
+  if (!granted(conn)) await allow();
   takeListSlot(conn, tool, what);
   const browser = tab.linkedBrowser;
   const fail = (why: string, message: string) => {
@@ -2379,7 +2384,16 @@ const COMMANDS = {
     // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
     let matched: { labels: string[]; elements: string } | undefined;
     if (match) {
-      const r = await resolveMatches(conn, "vimma_activate", base, agent, asked, [match], false);
+      const r = await resolveMatches(
+        conn,
+        "vimma_activate",
+        base,
+        agent,
+        asked,
+        [match],
+        false,
+        () => ask(conn, "agent-activate", base, state, rid),
+      );
       if ("ambiguous" in r) throw new AgentStepAnswer(r);
       matched = r;
       label = r.labels[0]!;
@@ -2705,7 +2719,9 @@ const COMMANDS = {
     // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
     let matched: { labels: string[]; elements: string } | undefined;
     if (match) {
-      const r = await resolveMatches(conn, tool, base, agent, asked, [match], false);
+      const r = await resolveMatches(conn, tool, base, agent, asked, [match], false, () =>
+        ask(conn, "agent-press", base, state, rid),
+      );
       if ("ambiguous" in r) throw new AgentStepAnswer(r);
       matched = r;
       label = r.labels[0]!;
@@ -2987,7 +3003,9 @@ const COMMANDS = {
     // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
     let matched: { labels: string[]; elements: string } | undefined;
     if (match) {
-      const r = await resolveMatches(conn, "vimma_hover", base, agent, asked, [match], false);
+      const r = await resolveMatches(conn, "vimma_hover", base, agent, asked, [match], false, () =>
+        ask(conn, "agent-hover", base, state, rid),
+      );
       if ("ambiguous" in r) throw new AgentStepAnswer(r);
       matched = r;
       label = r.labels[0]!;
@@ -3159,7 +3177,9 @@ const COMMANDS = {
     let matched: { labels: string[]; elements: string } | undefined;
     let resolvedLabels: string[] = [];
     if (matches.length) {
-      const r = await resolveMatches(conn, "vimma_fill", base, agent, asked, matches, true);
+      const r = await resolveMatches(conn, "vimma_fill", base, agent, asked, matches, true, () =>
+        ask(conn, "agent-fill", base, state, rid),
+      );
       if ("ambiguous" in r) {
         // The field the refusal names, counted among all fields, not only the matched ones.
         const at = r.ambiguous.field ?? 0;

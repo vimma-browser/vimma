@@ -5595,7 +5595,11 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   list goes, is not searched, as a list does not show it, so a match never reaches into it. A
   fill names every field by a match or none, and its matches are resolved together before any
   field is set; one that is not exactly one element sets no field. The search is a list: it
-  takes the connection's list slot and counts against `vimma_elements`'s rate. A page still
+  takes the connection's list slot and counts against `vimma_elements`'s rate. A connection
+  without a grant is asked before the page is searched, the question naming the tab and the
+  match's words, so one the user has not allowed learns nothing of the page, not even whether
+  the words match; allowed one call at a time, it is asked again for the element the match
+  found when its step asks. A page still
   loading may not hold its second match yet, so a match waits up to 10 s for the tab's document
   to finish loading before it searches, and is refused when it has not; it waits for no element
   to appear. A tab that leaves the agent workspace or closes, or a page whose address changes,
@@ -5610,6 +5614,7 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   [`activate_by_match_clicks_the_one_button`](../../tests/browser/browser_vimma_agent_match.ts),
   [`ambiguous_match_without_a_grant_returns_no_lines`](../../tests/browser/browser_vimma_agent_match.ts),
   [`a_match_s_labels_do_not_let_an_unasked_connection_list_the_page`](../../tests/browser/browser_vimma_agent_match.ts),
+  [`an_unallowed_match_is_asked_before_the_search`](../../tests/browser/browser_vimma_agent_match.ts),
   [`fill_by_match_sets_no_field_when_one_is_ambiguous`](../../tests/browser/browser_vimma_agent_match.ts),
   [`match_never_reads_a_value`](../../tests/browser/browser_vimma_agent_match.ts),
   [`match_on_a_pay_button_is_refused_as_a_payment_step`](../../tests/browser/browser_vimma_agent_match.ts),
@@ -5626,11 +5631,7 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   [`press_and_hover_take_a_match_in_place_of_a_label`](../../tools/vimma-ctl/src/mcp/match_tests.rs)
   Not covered: a page chooses its own words, so it can give the button an agent will match the
   words of another; that is so for a label's line too, and the checkpoints above, not the words,
-  are what keep a matched step from paying or sending. The search runs before the step is
-  asked, so a connection the user has not allowed, or allows one call at a time, learns whether
-  the words name no element, one or several on a page of the agent workspace (a count, never
-  the elements' text), within the act and list rates; under a grant a filtered list shows as
-  much.
+  are what keep a matched step from paying or sending.
 - M131. A wait's conditions and returns of
   [agent-browser-parity-2](../specs/agent-browser-parity-2.md) (behaviours 8 to 11, decisions 8
   to 10 and 19) **must** stay a read under M98: `text_gone` and `query_gone` are checked as
