@@ -117,6 +117,22 @@ jobs:
           tee -a "$LOG" < "$FIGURES/profile.txt"
           echo "VIMMA_PGO_PROFILE=$profile" >> "$GITHUB_ENV"
 
+      # Decision 18: cross-language LTO needs rustc's LLVM to read the bootstrapped clang's
+      # bitcode, so the build takes the Rust version Mozilla builds this Firefox with, from the
+      # verified source's toolchain list. rustup checks each component against the SHA-256 in
+      # the channel's manifest. RUSTUP_TOOLCHAIN reaches every later step's rustc and cargo,
+      # and configure's `rustup which`; a `pgo: off` run keeps the runner's Rust.
+      - name: Rust as Mozilla builds this Firefox
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          set -o pipefail
+          version=$(node tools/release/rust-toolchain.ts --toolchains engine/taskcluster/kinds/toolchain/rust.yml)
+          rustup toolchain install "$version" --profile minimal --no-self-update 2>&1 | tee -a "$LOG"
+          actual=$(RUSTUP_TOOLCHAIN="$version" rustc --version)
+          case "$actual" in "rustc $version "*) ;; *) echo "::error::rustc is '$actual', want $version"; exit 1 ;; esac
+          RUSTUP_TOOLCHAIN="$version" rustc --version --verbose | tee -a "$LOG" "$FIGURES/rust.txt"
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+
       - name: Import patches and our sources
         run: |
           set -o pipefail

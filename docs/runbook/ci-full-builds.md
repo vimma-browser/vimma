@@ -224,7 +224,9 @@ after 7 days, as before: fix the build, or run a manual nightly once it is fixed
 [release-pgo-lto](../specs/release-pgo-lto.md), delivery 1). A full Linux build of `main` with
 `VIMMA_PGO=use`: Mozilla's published profile for the pinned Firefox revision
 (`tools/release/pgo-profile.ts`, checked against the SHA-256 in its Taskcluster task's
-chain-of-trust file), cross-language thin LTO, and a jar log from one offline start of the
+chain-of-trust file), cross-language thin LTO with the Rust version Mozilla builds that Firefox
+with (`tools/release/rust-toolchain.ts` reads it from the source's toolchain list; rustup installs
+it, and `rust.txt` in the figures names it), and a jar log from one offline start of the
 package itself (`tools/release/jarlog-run.ts`), which `./mach package` uses to put the files
 startup reads first in `omni.ja`. It runs the whole mochitest suite on the build, packages twice
 (before and after the jar log), and checks the package: `about:buildconfig` lists

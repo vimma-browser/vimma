@@ -1433,6 +1433,13 @@ of the same commit read it too, so a tree without it could not be released anywa
   and clang, which come from the same Taskcluster through `--enable-bootstrap` with the same
   check, so it adds no party the build does not already trust
   ([11](11-out-of-scope-and-trust-boundaries.md)).
+  Such a build **must** compile Rust with the version `tools/release/rust-toolchain.ts` reads
+  from the verified source's `taskcluster/kinds/toolchain/rust.yml` (the `--channel` of the one
+  task aliased `linux64-rust`, accepted only as a plain `MAJOR.MINOR.PATCH`), installed by the
+  runner's rustup from the Rust project's channel over HTTPS, which checks each component
+  against the SHA-256 its channel manifest lists, and **must** fail unless `rustc --version`
+  then names that version. It is the compiler the build already trusts at another version: no
+  installer script is downloaded and run, and nothing is restored from the Actions cache.
   The jar log run (`tools/release/jarlog-run.ts`) starts the packaged build once, in a new
   profile and with a `HOME` of its own, both in a temporary folder deleted afterwards, with
   `MOZ_DISABLE_NONLOCAL_CONNECTIONS=1`, which aborts the browser on a connection to a public
@@ -1448,7 +1455,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   does not block loopback, private or link-local addresses (the runner's metadata address
   included) nor name lookups; the run's job holds no secret, and its prefs, not that variable,
   are what keep the browser from asking. ⚠ limit: the unpacked size of `merged.profdata` is not
-  capped; only an archive with the listed SHA-256 is unpacked.
+  capped; only an archive with the listed SHA-256 is unpacked. ⚠ limit: rustup does not check a
+  signature on the channel manifest, only HTTPS to `static.rust-lang.org`, the same trust every
+  other Rust build of the repository places in the runner's rustup (B13).
   [`VIMMA_PGO unset adds no option`](../../tools/test/mozconfig-pgo.test.ts),
   [`VIMMA_PGO=use adds profile-use, lto and the profile path`](../../tools/test/mozconfig-pgo.test.ts),
   [`VIMMA_PGO=use without a profile stops configure`](../../tools/test/mozconfig-pgo.test.ts),
@@ -1460,6 +1469,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`takes the SHA-256 only from the chain-of-trust file of the task and revision asked for`](../../tools/release/test/pgo-profile.test.ts),
   [`follows a redirect only over HTTPS and only to Taskcluster's storage, at every hop`](../../tools/release/test/pgo-profile.test.ts),
   [`refuses a revision that has no profile task`](../../tools/release/test/pgo-profile.test.ts),
+  [`names the channel of the task Mozilla's Linux build uses as linux64-rust`](../../tools/release/test/rust-toolchain.test.ts),
+  [`refuses a channel that is not a fixed version`](../../tools/release/test/rust-toolchain.test.ts),
+  [`pins Rust to the verified source's toolchain list for VIMMA_PGO=use, before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
   [`the jar log run sets MOZ_DISABLE_NONLOCAL_CONNECTIONS and a new profile`](../../tools/release/test/jarlog-run.test.ts),
   [`the build job holds no secret, no environment and only a read-only token`](../../tools/test/release-pgo-trial-workflow.test.ts),
   [`fetches the profile from the verified source's revision before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
