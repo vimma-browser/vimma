@@ -2,8 +2,9 @@
 
 Status: accepted (deliveries 1 to 5 built, delivery 4 but for behaviour 17: widgets listed and
 staying listed, state fields and kinds, image names and `image`, regions and their images; the
-wait's conditions, its list and read, and behaviour 22) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
-results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
+wait's conditions, its list and read, and behaviour 22) · Area:
+`tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the results and `INSTRUCTIONS`;
+`tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
 `src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,
 `actors/hint-collect.mts`, `ctl/agent-page-commands.mts`, `ctl/AgentShot.sys.mts`,
@@ -647,14 +648,14 @@ fresh session. Delivery 4 is built first (decision 20); the numbers are kept, si
 and behaviours cite them. Deliveries 1 and 2 change the same files and run one after the other;
 the others can be built in any order after delivery 4.
 
-| #   | Delivery                                                                                                                                                    | Gain                                                                                         | Effort | Security-sensitive           |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ | ---------------------------- |
-| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                                                                                     | A key-only widget keeps its label                                                            | Medium | Yes: more of the page listed |
-| 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                  | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
-| 3   | Image names and `image` (behaviours 6, 7 and 18)                                                                                                            | Image-only links and buttons, and named svg shapes, found by query                           | Small  | Yes: names the checks read   |
+| #   | Delivery                                                                                                                                                                                                         | Gain                                                                                         | Effort | Security-sensitive           |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ | ---------------------------- |
+| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                                                                                                                                                          | A key-only widget keeps its label                                                            | Medium | Yes: more of the page listed |
+| 2   | State fields and kinds (behaviours 3 to 5)                                                                                                                                                                       | A widget's result is read from one list                                                      | Medium | Yes: more read from a page   |
+| 3   | Image names and `image` (behaviours 6, 7 and 18)                                                                                                                                                                 | Image-only links and buttons, and named svg shapes, found by query                           | Small  | Yes: names the checks read   |
 | 4   | Built first: `text_gone`, `query_gone`, `changes`, `read` and `elements` on `vimma_wait` (behaviours 8 to 11), a step's list after the page settled (behaviour 22), and the lost answer's wording (behaviour 17) | No guessing the next text, no call to read after a wait, no second click after a lost answer | Medium | Yes: a read                  |
-| 5   | Regions and their images (behaviours 12 to 15 and 19 to 21)                                                                                                 | An image of a figure or a table; a board's keys told apart                                   | Medium | Yes: a new way to an image   |
-| 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                              | A reader knows the tab need not be shown                                                     | Small  | No                           |
+| 5   | Regions and their images (behaviours 12 to 15 and 19 to 21)                                                                                                                                                      | An image of a figure or a table; a board's keys told apart                                   | Medium | Yes: a new way to an image   |
+| 6   | The guide's paragraph (behaviour 16), a docs-only pull request                                                                                                                                                   | A reader knows the tab need not be shown                                                     | Small  | No                           |
 
 The last delivery to merge sets this spec to `implemented`.
 
