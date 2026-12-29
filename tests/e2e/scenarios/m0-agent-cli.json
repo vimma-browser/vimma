@@ -40,7 +40,7 @@
     {
       "wait-for-state": {
         "mode": "insert",
-        "chat": { "entries": 8, "question": { "armed": true } },
+        "chat": { "entries": 7, "question": { "armed": true } },
         "notice": false,
         "agent": { "waiting": 1, "ran": false }
       },
@@ -55,7 +55,7 @@
     {
       "wait-for-state": {
         "mode": "normal",
-        "chat": { "entries": 11, "question": null },
+        "chat": { "entries": 9, "question": null },
         "notice": false,
         "agent": { "waiting": 0, "ran": false }
       },
