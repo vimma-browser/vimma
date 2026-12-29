@@ -184,7 +184,7 @@ add_task(async function a_key_in_the_filter_puts_its_rows_first() {
     const keysOf = (name: string) =>
       found(top.querySelector(`[data-action="${name}"] .vimma-help-keys`)).textContent;
     Assert.equal(keysOf("toggle_selection"), "v [visual]", "a mode's binding shows its mode");
-    Assert.equal(keysOf("copy_mode"), "v", "the row shows the key it is bound to");
+    Assert.equal(keysOf("copy_mode_select"), "v", "the row shows the key it is bound to");
     Assert.ok(
       [...shown().querySelectorAll("section")].every(
         (section) => section === top || !BrowserTestUtils.isVisible(section),
