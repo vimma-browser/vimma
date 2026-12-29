@@ -24,7 +24,7 @@ describe("setup steps at import", () => {
     const steps = await import("../src/system/setup-steps.ts");
     expect(parsed.count).toBe(0);
 
-    const window = steps.CHAPTERS.find((c) => c.id === "window")!.steps[0];
+    const window = steps.CHAPTERS.find((c) => c.id === "window")!.steps[0]!;
     // A choice that leaves the window's keys to the values in force, which are the defaults.
     const sketch = steps.windowSketch(window, { label: "Keep", edits: [], keep: true }, {});
     expect(sketch).toStrictEqual({ toolbar: expect.any(String), tabline: expect.any(String) });
