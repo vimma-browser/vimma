@@ -513,22 +513,35 @@ export function mainTabOf(
   handed: (tab: Tab) => boolean,
 ): Tab | null {
   const tab = mainTabs.get(openKey(conn));
-  const win = tab?.ownerDocument?.defaultView as unknown as Win | null | undefined;
-  if (!tab || !win || win.closed || !tab.isConnected || tab.closing) return null;
-  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return null;
-  if (!isAgentTab(win, tab, agent, conn) || !isOwnTab(tab, conn)) return null;
-  if (handed(tab) || opening.has(tab)) return null;
-  return tab;
+  return tab && usableMain(tab, agent, conn, handed) && !opening.has(tab) ? tab : null;
+}
+
+/** Whether `tab` may be `conn`'s main tab now: behaviour 1's checks, but for an open into it. */
+function usableMain(
+  tab: Tab,
+  agent: AgentWorkspace,
+  conn: ConnId,
+  handed: (tab: Tab) => boolean,
+): boolean {
+  const win = tab.ownerDocument?.defaultView as unknown as Win | null | undefined;
+  if (!win || win.closed || !tab.isConnected || tab.closing) return false;
+  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return false;
+  return isAgentTab(win, tab, agent, conn) && isOwnTab(tab, conn) && !handed(tab);
 }
 
 /**
- * `tab` is the main tab of `conn`'s session or running task, unless it has one already that is
- * open, its own and not handed to the user (`handed`), which stays the main tab.
+ * `tab` is the main tab of `conn`'s session or running task, unless it has one already that
+ * could still be one (behaviour 3), which stays the main tab.
  */
-export function claimMainTab(tab: Tab, conn: ConnId, handed: (tab: Tab) => boolean) {
+export function claimMainTab(
+  tab: Tab,
+  conn: ConnId,
+  agent: AgentWorkspace,
+  handed: (tab: Tab) => boolean,
+) {
   const key = openKey(conn);
   const now = mainTabs.get(key);
-  if (now && now.isConnected && !now.closing && isOwnTab(now, conn) && !handed(now)) return;
+  if (now && usableMain(now, agent, conn, handed)) return;
   mainTabs.set(key, tab);
 }
 
@@ -566,6 +579,8 @@ export function startTask(
   const n = (tasks.get(conn) ?? 0) + 1;
   tasks.set(conn, n);
   const key = taskTabsKey(conn, n);
+  // The last task's main tab is not this one's.
+  mainTabs.clear(taskTabsKey(conn, n - 1));
   // The next task goes on in the tab the last one's agent used last (decision 17).
   if (last && isOwnTab(last, conn)) sessions.opened(last, key);
   // agent-main-tab behaviour 4: its main tab is the conversation's tab the user started it
@@ -583,8 +598,9 @@ export function startTask(
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return false;
     return isOwnTab(tab, conn) && isAgentTab(win, tab, agent, conn);
   };
+  // The tab stays the task's that opened it, so that this task's end does not close a tab an
+  // earlier task left open.
   if (own(from)) {
-    sessions.opened(from, key);
     mainTabs.set(key, from);
   } else if (!(from && idleTab()?.tab === from) && own(last)) mainTabs.set(key, last);
   return key;

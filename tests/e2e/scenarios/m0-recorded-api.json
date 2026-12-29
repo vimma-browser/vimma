@@ -115,6 +115,7 @@
           "name": "vimma_open",
           "arguments": {
             "url": "https://shop.example/",
+            "new_tab": true,
             "elements": true
           }
         },

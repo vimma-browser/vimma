@@ -605,7 +605,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   browser yet or was not restored yet, reopens it as a new tab of the conversation's (or the
   workspace's) container in its place, selected when it was, and closes it. No page of the
   user's, no history entry and no cookie reaches an agent through it, since only a tab that
-  showed nothing but blank and start pages counts. Not covered: a page loaded into an idle tab a
+  showed nothing but blank and start pages counts. Not covered: a page loaded into an idle tab or a main tab a
   window shows is in front, so its tab-modal prompts (an alert, a login) and an autofocused field
   show to the user as the page loads, as a page of a `vimma_show` does. An open with no `tab` and
   no `new_tab` **must** load into the session's main tab when it has one

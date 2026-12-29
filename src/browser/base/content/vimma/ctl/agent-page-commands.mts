@@ -1292,7 +1292,7 @@ async function openStep(
   if (idle && !isBuiltinConn(conn) && idle.tab.linkedPanel && !idle.tab.hasAttribute("pending")) {
     const { win, tab } = idle;
     openedTab(tab, conn);
-    claimMainTab(tab, conn, (t) => AgentHandoff.locked(t));
+    claimMainTab(tab, conn, agentWorkspace(conn), (t) => AgentHandoff.locked(t));
     AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
     const before = docOf(tab.linkedBrowser);
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
@@ -1349,7 +1349,7 @@ async function openStep(
       usedTab(tab, conn);
     }
     // agent-main-tab behaviour 1: the session's first tab is its main tab.
-    claimMainTab(tab, conn, (t) => AgentHandoff.locked(t));
+    claimMainTab(tab, conn, agentWorkspace(conn), (t) => AgentHandoff.locked(t));
     if (idle) {
       // The idle tab's place, and its selection when the user sees it, as a given tab's is.
       if (idle.tab.selected) win.gBrowser.selectedTab = tab;
