@@ -86,7 +86,7 @@ What works today. Each line links to the section that explains it.
   shows it in its folder, pauses, retries, removes or deletes it, or allows a blocked one
   through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
   `↓ failed` or `↓ blocked` after, so Firefox's downloads panel no longer drops the toolbar over
-  the page.
+  the page. While you are away from Vimma, a desktop notification says when they have ended.
 
 **Yours to change**
 
@@ -8049,6 +8049,30 @@ turn the notice off, so that only the status bar shows the end:
 [downloads]
 notice = false
 ```
+
+**While you are away from Vimma** (another application has the focus, or Vimma is minimised or
+on another workspace), a desktop notification titled Vimma tells you when your downloads have
+ended, so you can leave a long download and come back when it is done. It comes once the last
+running download ends (`Download finished`, `3 downloads finished`), and at once when one fails
+or is blocked (`1 download failed`); a later notification replaces the earlier one. Clicking it
+brings Vimma to the front with the downloads picker open; it never opens the file. On a
+notification server without click actions it shows without the click. Nothing is raised while you
+are using Vimma, where the notice says it already, and downloads of the agent workspace raise
+none.
+
+By default the notification names no file, because it can show on a lock screen, a shared screen
+and in the notification history. On a desk only you see, `"names"` adds the file's name to a
+single download's notification (`Download finished: report.pdf`); a private window's download is
+never named, and the site and the path are never shown. `"off"` turns the notification off:
+
+```toml
+[downloads]
+notify = "names"   # "plain" (the default), "names" or "off"
+```
+
+On macOS the notification goes to Notification Centre, which decides whether it shows and
+whether a locked screen previews its text, and the Dock icon shows Firefox's own progress bar
+while downloads run.
 
 `ctrl+b d` (or `:downloads`) opens the downloads picker over the page: newest first, those in
 progress, paused or blocked under **Active**, the rest under **Recent**, up to 100 in all. Each row

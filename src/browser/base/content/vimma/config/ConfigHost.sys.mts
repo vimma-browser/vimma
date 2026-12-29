@@ -353,6 +353,7 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   NoticeConfig.base = config.ui.noticeMs;
   // docs/specs/download-notifications.md decision 8: the next download's end reads it.
   DownloadConfig.notice = config.downloads.notice;
+  DownloadConfig.notify = config.downloads.notify;
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`
   // is, at startup and when the line changes.
   if (config.ui.pdfOutline !== appliedPdfOutline) {

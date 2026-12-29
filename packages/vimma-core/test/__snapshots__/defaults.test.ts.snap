@@ -500,7 +500,8 @@ tab = true          # false drops the bar's tab number and title while the tab l
 progress = "off"    # page load progress: "off", "line", "percent" or "both" (Firefox's estimate)
 
 [downloads]
-notice = true    # false: no notice when a download ends; the status bar still shows it
+notice = true       # false: no notice when a download ends; the status bar still shows it
+notify = "plain"    # desktop notification when away: "plain", "names" (with the file) or "off"
 
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never

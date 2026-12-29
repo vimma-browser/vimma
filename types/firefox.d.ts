@@ -3245,7 +3245,21 @@ interface nsIDOMProcessParent extends nsISupports {
 }
 // engine/toolkit/components/alerts/nsIAlertsService.idl
 interface nsIAlertNotification extends nsISupports {
-  init(name?: string, imageURL?: string, title?: string, text?: string, clickable?: boolean): void;
+  init(
+    name?: string,
+    imageURL?: string,
+    title?: string,
+    text?: string,
+    clickable?: boolean,
+    cookie?: string,
+    dir?: string,
+    lang?: string,
+    data?: string,
+    principal?: nsIPrincipal | null,
+    inPrivateBrowsing?: boolean,
+    requireInteraction?: boolean,
+    silent?: boolean,
+  ): void;
 }
 interface nsIAlertsService extends nsISupports {
   showAlert(alert: nsIAlertNotification, listener?: unknown): void;

@@ -809,6 +809,9 @@ support-files = [
 ["browser_vimma_download_notices.js"]
 support-files = ["file_vimma_downloads.sjs"]
 
+["browser_vimma_download_alerts.js"]
+support-files = ["file_vimma_downloads.sjs"]
+
 ["browser_vimma_download_time_left.js"]
 support-files = ["file_vimma_download_trickle.sjs"]
 

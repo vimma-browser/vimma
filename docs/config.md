@@ -182,9 +182,10 @@ its length, an error at least 6 s.
 
 ### `[downloads]`
 
-| Key      | Default | What it does                                                         |
-| -------- | ------- | -------------------------------------------------------------------- |
-| `notice` | `true`  | false: no notice when a download ends; the status bar still shows it |
+| Key      | Default   | What it does                                                              |
+| -------- | --------- | ------------------------------------------------------------------------- |
+| `notice` | `true`    | false: no notice when a download ends; the status bar still shows it      |
+| `notify` | `"plain"` | desktop notification when away: "plain", "names" (with the file) or "off" |
 
 ### `[panel]`
 
