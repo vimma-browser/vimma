@@ -261,7 +261,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const waitForSlowChecks = async (head: string) => {
     const path = `repos/${REPOSITORY}/commits/${head}/check-runs?per_page=100`;
     for (let i = 0; i < 18; i++) {
-      const jq = "{check_runs: [.check_runs[] | {id, name, status, conclusion}]}";
+      const jq = "{check_runs: [.check_runs[]? | {id, name, status, conclusion}]}";
       if (slowChecksStarted((await api(path, jq)).check_runs ?? [])) return;
       await new Promise((resolve) => setTimeout(resolve, 10_000));
     }
