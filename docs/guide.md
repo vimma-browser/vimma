@@ -1577,8 +1577,8 @@ It is Firefox's caret browsing (`F7`), for this page only, driven by Vim keys:
 - A count repeats any motion: `3e`, `5j`, `2f,`.
 - **`v`** in copy mode starts a selection at the caret; the motions then extend it. `v` again
   drops it and the caret moves on its own. **`V`** selects whole lines instead: the motions add
-  lines, and `V` again drops it (`v` keeps the same text, character by character). **`o`** swaps the ends,
-  so the motions move the other one. **`iw`** selects the word at the caret, **`aw`** the word
+  lines, and `V` again drops it (`v` keeps the same text, character by character). **`o`** swaps
+  the ends, so the motions move the other one. **`iw`** selects the word at the caret, **`aw`** the word
   and the spaces after it.
 - **`ip`** selects the text block the caret is in (the paragraph, heading, list item, quote, code
   block or table cell), as `v` from [element focus](#copying-a-paragraph-element-focus) would.

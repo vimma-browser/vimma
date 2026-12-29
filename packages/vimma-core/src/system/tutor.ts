@@ -864,7 +864,8 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
         id: "word",
         text:
           "Press {keys:copy_mode_select}: a caret appears at the first text in view, a " +
-          "selection starts there, and the status bar shows visual mode. Move it down with {keys:caret_down} to the line below that " +
+          "selection starts there, and the status bar shows visual mode. Move it down with " +
+          "{keys:caret_down} to the line below that " +
           `starts with <code>${COPY_WORD}</code>, and to the start of the line with ` +
           "{keys:caret_line_start}; press {keys:select_inner_word} to select the word and " +
           "{keys:yank_selection} to copy it. Paste it into the field.",
