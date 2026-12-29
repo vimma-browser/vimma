@@ -1470,6 +1470,9 @@ export class VimmaChild extends JSWindowActorChild {
       disabled: elements,
       hover: data.hover === true && !elements && !texts,
       hoverToo: data.hoverToo === true && elements,
+      // agent-browser-parity-2 behaviour 1: an agent sends keys to a widget; a person's hint
+      // clicks, and a click on a list's wrapper does nothing a person wants (decision 1).
+      widgets: elements,
     });
     // An agent's wait (agent-browser-parity behaviour 10) looks and keeps nothing.
     const probe = elements && data.probe === true;
