@@ -35,7 +35,10 @@ function part(keymap: Keymap, mode: KeymapTarget, template: string): string | nu
   return missing ? null : text;
 }
 
-/** The parts of a hint that have their keys, joined with ` · `. */
+/**
+ * The parts of a hint that have their keys, joined with ` · `: each part names one key, or a
+ * pair such as j/k, with what it does, and the panels wrap the footer only between parts.
+ */
 function hint(keymap: Keymap, mode: KeymapTarget, parts: readonly string[]): string {
   return parts
     .map((p) => part(keymap, mode, p))
@@ -49,7 +52,8 @@ export function sidePanelHint(keymap: Keymap): string {
     "{panel_down}/{panel_up} move, 4{panel_down}",
     "{panel_first} {panel_last} 12{panel_last} jump",
     "{panel_open} or 4 {panel_open} go",
-    "{panel_mark} {panel_visual} mark, {panel_open} splits or unsplits",
+    "{panel_mark} mark, {panel_open} splits or unsplits",
+    "{panel_visual} mark range",
     "{panel_close_tab} close tab",
     "{panel_move_tab} move tab",
     "{panel_close} close",
@@ -62,8 +66,16 @@ export function bookmarksPanelHint(keymap: Keymap): string {
     "{panel_down}/{panel_up} move, 4{panel_down}",
     "{panel_first} {panel_last} jump",
     "{bookmarks_collapse}/{bookmarks_expand} fold",
-    "{panel_open} {bookmarks_open_tab} {bookmarks_vsplit} {bookmarks_hsplit} open",
-    "{bookmarks_add} {bookmarks_folder} {bookmarks_rename} {panel_move_tab} {bookmarks_delete} {bookmarks_yank} edit",
+    "{panel_open} open",
+    "{bookmarks_open_tab} new tab",
+    "{bookmarks_vsplit} split right",
+    "{bookmarks_hsplit} split below",
+    "{bookmarks_add} add page",
+    "{bookmarks_folder} add folder",
+    "{bookmarks_rename} rename",
+    "{panel_move_tab} move to folder",
+    "{bookmarks_delete} delete",
+    "{bookmarks_yank} copy URL",
     "{bookmarks_filter} filter",
     "{panel_close} close",
   ]);
@@ -74,7 +86,9 @@ export function outlineHint(keymap: Keymap): string {
   return hint(keymap, "index", [
     "{index_down}/{index_up} move",
     "{index_first} {index_last} jump",
-    "{index_collapse}/{index_expand} fold, {index_expand_subtree} {index_collapse_subtree} {index_collapse_all} {index_expand_all} all",
+    "{index_collapse}/{index_expand} fold",
+    "{index_collapse_subtree}/{index_expand_subtree} fold subtree",
+    "{index_collapse_all}/{index_expand_all} fold all",
     "{index_follow} go",
     "{index_filter} filter",
     "{index_close:2} close",

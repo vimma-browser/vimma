@@ -33,7 +33,7 @@ describe("key hints follow the keymap", () => {
 
   test("the side panel's footer and header", () => {
     expect(sidePanelHint(DEFAULTS)).toBe(
-      "j/k move, 4j · gg G 12G jump · Enter or 4 Enter go · space V mark, Enter splits or unsplits · x close tab · m move tab · Esc close",
+      "j/k move, 4j · gg G 12G jump · Enter or 4 Enter go · space mark, Enter splits or unsplits · V mark range · x close tab · m move tab · Esc close",
     );
     expect(sidePanelHint(OFF)).toBe("Esc close");
     const own = compileKeymap({
@@ -45,13 +45,14 @@ describe("key hints follow the keymap", () => {
     expect(workspaceNeighbours(OFF, "1:a", "3:c")).toBe("");
   });
 
+  // Each key is named with what it does (#2758), not grouped under one word.
   test("the bookmarks panel's and the PDF outline's footers", () => {
     expect(bookmarksPanelHint(DEFAULTS)).toBe(
-      "j/k move, 4j · gg G jump · h/l fold · Enter t s S open · a A r m d y edit · / filter · Esc close",
+      "j/k move, 4j · gg G jump · h/l fold · Enter open · t new tab · s split right · S split below · a add page · A add folder · r rename · m move to folder · d delete · y copy URL · / filter · Esc close",
     );
     expect(bookmarksPanelHint(OFF)).toBe("Esc close");
     expect(outlineHint(DEFAULTS)).toBe(
-      "j/k move · gg G jump · h/l fold, zO zC H L all · Enter go · / filter · Tab or Esc close",
+      "j/k move · gg G jump · h/l fold · zC/zO fold subtree · H/L fold all · Enter go · / filter · Tab or Esc close",
     );
     expect(outlineHint(OFF)).toBe("Tab or Esc close");
   });

@@ -335,8 +335,7 @@ export class SidePanel {
         : workspaceNeighbours(keymap, state.previous, state.next as string);
     // The footer names the keys in force (docs/specs/unbind-all.md behaviour 11).
     const footer = box.querySelector(".vimma-panel-hint") as HTMLElement;
-    const hint = sidePanelHint(keymap);
-    if (footer.textContent !== hint) footer.textContent = hint;
+    setPanelHint(footer, sidePanelHint(keymap));
     header.replaceChildren(
       dot,
       el("span", "vimma-panel-name", w.private ? w.name : `${w.index}:${w.name}`),
@@ -555,6 +554,23 @@ export function panelElement(doc: Document, tag: string, className: string, text
 }
 
 /**
+ * Writes a panel's key hint (core/key-hints.ts) as a box per part, with the separator kept in
+ * the part before it, so that a narrow panel wraps the footer between parts and never between
+ * a key and its word (side-panel.css). textContent stays the hint itself.
+ */
+export function setPanelHint(footer: Element, hint: string) {
+  if (footer.textContent === hint) return;
+  const doc = footer.ownerDocument;
+  const parts = hint.split(" · ");
+  footer.replaceChildren(
+    ...parts.flatMap((p, i) => {
+      const box = panelElement(doc, "span", "", i < parts.length - 1 ? `${p} ·` : p);
+      return i < parts.length - 1 ? [box, doc.createTextNode(" ")] : [box];
+    }),
+  );
+}
+
+/**
  * A hidden panel box in the left slot (the first child of #browser), styled by side-panel.css:
  * a header, a listbox and a key hint. The side panel and the bookmarks panel
  * (docs/specs/bookmarks.md) are each one.
@@ -583,7 +599,8 @@ export function buildPanelBox(
   list.setAttribute("role", "listbox");
   // Focusable by script only: it carries aria-activedescendant; keys come through VimmaHost.
   list.tabIndex = -1;
-  const footer = panelElement(doc, "footer", "vimma-panel-hint", hint);
+  const footer = panelElement(doc, "footer", "vimma-panel-hint");
+  setPanelHint(footer, hint);
   box.append(header, list, footer);
   (doc.getElementById("browser") as Element).prepend(box);
   return { box, header, list };

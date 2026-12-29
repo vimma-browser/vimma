@@ -25,6 +25,7 @@ import {
   panelElement,
   rememberFocus,
   rowsShown,
+  setPanelHint,
 } from "./side-panel.mjs";
 
 import type { OutlineEffect, OutlineRow, OutlineState, PdfOutline } from "../core/pdfoutline.mjs";
@@ -292,8 +293,7 @@ export class OutlinePanel {
     const state = this.state;
     if (!state) return;
     const footer = this.box?.querySelector(".vimma-panel-hint");
-    const hint = outlineHint(this.host.keymap());
-    if (footer && footer.textContent !== hint) footer.textContent = hint;
+    if (footer) setPanelHint(footer, outlineHint(this.host.keymap()));
     const rows = outlineRows(state);
     const filtering = state.query !== null;
     const selected = Math.max(

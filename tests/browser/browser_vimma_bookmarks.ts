@@ -329,6 +329,27 @@ add_task(async function toggles_in_the_side_panels_slot_one_panel_at_a_time() {
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });
 
+// #2758: the footer names what each key does, and in a narrow panel it wraps between those
+// parts, never between a key and its word.
+add_task(async function the_footer_wraps_between_named_keys() {
+  await openPage("footer");
+  await openPanel();
+  const footer = shownPanel().querySelector(".vimma-panel-hint") as HTMLElement;
+  Assert.stringContains(footer.textContent, "a add page · A add folder", "each key has its word");
+  shownPanel().style.width = "10rem";
+  const parts = [...footer.children] as HTMLElement[];
+  Assert.equal(parts.length, footer.textContent.split(" · ").length, "a box per named key");
+  const line = Math.min(...parts.map((p) => p.getBoundingClientRect().height));
+  Assert.ok(
+    parts.every((p) => p.getBoundingClientRect().height < line * 1.5),
+    "no part breaks inside: each key stays on the line of its word",
+  );
+  Assert.greater(footer.getBoundingClientRect().height, line * 3, "the footer wraps");
+  shownPanel().style.width = "";
+  await closePanel();
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+});
+
 // docs/specs/key-handling-batch.md § 4: x is the tabs panel's; here it does nothing (d deletes).
 add_task(async function x_does_nothing_in_the_bookmarks_panel() {
   const tab = await openPage("x-bookmarks");
