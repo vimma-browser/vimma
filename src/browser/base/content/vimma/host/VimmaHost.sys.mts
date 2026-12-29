@@ -1036,6 +1036,9 @@ export const VimmaHost = {
       slot: state.agentChat.slot,
       slotConn: () => state.agentChat.conn,
       chatFocused: () => state.agentChat.focused,
+      chatNormal: () => {
+        if (state.agentChat.input === state.win.document.activeElement) state.agentChat.normal();
+      },
       slotChanged: () => state.agentChat.slotChanged(),
       focusChat: () => state.agentChat.normal(),
       showRequest: (view, waits) => state.request.open(view, waits),

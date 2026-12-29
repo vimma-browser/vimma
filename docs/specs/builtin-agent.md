@@ -331,6 +331,9 @@ first, so that what the guide says a model can do is what the bench measured.
     as today (`◇ agent 1?`, `ctrl+b shift+a`), and opening the window on its conversation moves
     it to the prompt slot. (Since changed: on the question line, a question with a time limit is
     shown before a conversation's checkpoint, which has none; agent-chat-v2 Behaviour 4.)
+    (Since changed: `Esc` that refuses a question in the slot also moves focus from the input to
+    the transcript, as `Esc` does with no question, because otherwise the window key pressed
+    next, such as `n` for a new conversation, was typed into the input.)
 28. **Questions are never answered by the input or the model.** Nothing typed in the input
     answers a question, and nothing the model outputs answers one, makes a grant or appears in
     the prompt slot (B19).
