@@ -3118,7 +3118,8 @@ the question shows in a bordered slot above the input; otherwise it waits on the
   Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints included,
   and the step questions of a task sent with `ctrl+Enter`.
 - **`n` refuses that step, not the task.** The agent is told no, and may go on another way or
-  finish.
+  finish. `Esc` refuses it too, and leaves the input as it always does, so `Esc`, then `n`,
+  refuses the step and starts a new conversation.
 - **Stopping the task withdraws the question.** `:agent stop` stops the conversation open in the
   window: run it from outside the window, such as from the page, since the slot holds the
   window's keys. The question goes, its line reads `withdrawn`, and the task stops. Restarting
