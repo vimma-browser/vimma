@@ -88,7 +88,7 @@ type LinkSession = {
   view?: { zoom: number; width: number; height: number } | null;
   /**
    * bound by a match (docs/specs/agent-act-by-match.md), not by a list the connection asked for:
-   * no list the user allowed, so it does not let the connection see the page's candidates (M128)
+   * no list the user allowed, so it does not let the connection see the page's candidates (M129)
    */
   matched?: boolean;
 };
