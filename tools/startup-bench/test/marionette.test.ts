@@ -113,4 +113,16 @@ describe("Marionette's wire format", () => {
       /never listened/,
     );
   });
+
+  it("a listener that never greets is given up at the deadline", async () => {
+    server = createServer((sock) => sock.on("error", () => {}));
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("no port");
+    const started = Date.now();
+    await expect(Marionette.connect(address.port, Date.now() + 300)).rejects.toThrow(
+      /never listened|greet/,
+    );
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
 });

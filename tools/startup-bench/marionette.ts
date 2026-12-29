@@ -83,7 +83,23 @@ export class Marionette {
           s.once("error", reject);
         });
         const m = new Marionette(socket);
-        await m.#greeted;
+        // A listener that accepts and never greets is not Marionette: give up on it at the
+        // deadline rather than wait for ever.
+        const left = Math.max(deadline - Date.now(), 0);
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          await Promise.race([
+            m.#greeted,
+            new Promise((_, reject) => {
+              timer = setTimeout(() => reject(new Error("no greeting")), left);
+            }),
+          ]);
+        } catch (e) {
+          m.close();
+          throw e;
+        } finally {
+          clearTimeout(timer);
+        }
         return m;
       } catch {
         if (Date.now() >= deadline) throw new Error(`Marionette never listened on port ${port}`);

@@ -1,6 +1,7 @@
 // Runs the real launcher against the lane's build. Opt-in with VIMMA_STARTUP_BENCH_LAUNCH=1, so
 // that `npm test` in a checkout with a build starts no browser; skipped without a build either.
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -70,4 +71,42 @@ describe.skipIf(!enabled)("a launch of the lane's build", () => {
     expect(r.pid).toBeGreaterThan(0);
     expect(aliveGroup(r.pid as number)).toBe(false);
   }, 120_000);
+
+  it("an_interrupt_leaves_no_browser_and_no_profile", async () => {
+    // the command, interrupted after its first pair, with its own temporary folder to look in
+    const tmp = mkdtempSync(join(root, "tmp-"));
+    const command = join(import.meta.dirname, "..", "startup-bench.ts");
+    const child = spawn(process.execPath, [command, "--pairs", "10"], {
+      env: { ...process.env, TMPDIR: tmp, DISPLAY: display.display },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const exit = new Promise<number | null>((resolve) =>
+      child.once("exit", (code) => resolve(code)),
+    );
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("no pair finished")), 90_000);
+      let err = "";
+      child.stderr.on("data", (d: Buffer) => {
+        // a progress dot, not a dot in a warning Node prints first
+        err += d.toString();
+        if (/(^|\n)\.+$/.test(err)) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+    child.kill("SIGINT");
+    expect(await exit).toBe(130);
+    expect(readdirSync(tmp)).toEqual([]);
+    const ours = readdirSync("/proc")
+      .filter((p) => /^\d+$/.test(p))
+      .filter((p) => {
+        try {
+          return readFileSync(`/proc/${p}/cmdline`, "utf8").includes(tmp);
+        } catch {
+          return false;
+        }
+      });
+    expect(ours).toEqual([]);
+  }, 180_000);
 });

@@ -73,8 +73,12 @@ export function bootstrapInterval(
   }
   medians.sort((a, b) => a - b);
   const tail = (1 - level) / 2;
-  const at = (q: number) => medians[Math.min(medians.length - 1, Math.floor(q * medians.length))];
-  return [at(tail) as number, at(1 - tail) as number];
+  // as many resamples below the low end as above the high end
+  const k = Math.ceil(tail * medians.length) - 1;
+  return [
+    medians[Math.max(k, 0)] as number,
+    medians[medians.length - 1 - Math.max(k, 0)] as number,
+  ];
 }
 
 /**

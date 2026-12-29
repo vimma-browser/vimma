@@ -90,7 +90,10 @@ export interface Deps {
   run: (request: RunRequest) => Promise<BenchRun>;
 }
 
-/** @returns the exit code: 0, 1 when a case lost too many pairs, 2 on a usage error */
+/**
+ * @returns the exit code: 0; 1 when a case lost too many pairs; 2 on a usage error; 3 when the
+ *   run could not start; 128 and the signal's number after an interrupt
+ */
 export async function main(argv: readonly string[], deps: Deps): Promise<number> {
   let options: Options;
   let head: string | null;
@@ -112,7 +115,18 @@ export async function main(argv: readonly string[], deps: Deps): Promise<number>
     deps.error(`startup-bench: ${e.message}`);
     return 2;
   }
-  const run = await deps.run({ head, base, cases: options.cases, pairs: options.pairs });
+  let run: BenchRun;
+  try {
+    run = await deps.run({ head, base, cases: options.cases, pairs: options.pairs });
+  } catch (e) {
+    if (e instanceof Interrupted) {
+      deps.error("startup-bench: interrupted; every browser it started has exited");
+      return e.code;
+    }
+    // A run that could not start (no build, no Xvfb, a case's profile that would not start)
+    deps.error(`startup-bench: ${e instanceof Error ? e.message : String(e)}`);
+    return 3;
+  }
   deps.log(formatTable(run));
   if (options.json) writeFileSync(options.json, `${JSON.stringify(toJson(run), null, 2)}\n`);
   const failures = lossFailures(run);
@@ -127,37 +141,57 @@ function unusable(sample: Sample | null, error: string | null, expectedTabs: num
   return null;
 }
 
+/** A run ended by a signal; main exits with the shell's code for it. */
+export class Interrupted extends Error {
+  readonly code: number;
+  constructor(code: number) {
+    super("interrupted");
+    this.code = code;
+  }
+}
+
+/** The signals that end a run, with the exit code each gives (128 + its number). */
+const SIGNALS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
+
 /** Launches the pairs of every case in schedule order; the real `run` of Deps. */
 async function runBench(request: RunRequest): Promise<BenchRun> {
   const build = findBuild({ artifact: true });
-  const root = mkdtempSync(join(tmpdir(), "vimma-startup-bench-"));
   const mode = displayMode({ xvfb: false });
   if (mode === "headless") throw new Error("startup-bench runs on Linux under X only");
-  const xvfb = mode === "xvfb" ? await startXvfb({ width: 1280, height: 800 }) : null;
-  const display = xvfb ? xvfb.display : (process.env.DISPLAY as string);
-  const cleanup = async () => {
-    await killAll();
-    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
-    await xvfb?.stop();
-  };
-  // An interrupt ends the run where it is: the browsers, the profiles and Xvfb go first.
+  // A signal only kills the browsers and stops further launches; the loop then ends and the
+  // finally below removes the profiles and Xvfb once, after the last launch has returned.
+  let interrupted: number | null = null;
   const onSignal = (signal: NodeJS.Signals) => {
-    void cleanup().finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
+    interrupted ??= SIGNALS[signal as keyof typeof SIGNALS];
+    void killAll();
   };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  for (const signal of Object.keys(SIGNALS)) process.on(signal, onSignal);
+  let xvfb: Awaited<ReturnType<typeof startXvfb>> | null = null;
+  let root: string | null = null;
   try {
+    xvfb = mode === "xvfb" ? await startXvfb({ width: 1280, height: 800 }) : null;
+    const display = xvfb ? xvfb.display : (process.env.DISPLAY as string);
+    root = mkdtempSync(join(tmpdir(), "vimma-startup-bench-"));
+    const check = () => {
+      if (interrupted !== null) throw new Interrupted(interrupted);
+    };
     const prepared = new Map<string, PreparedCase>();
     for (const name of request.cases) {
       for (const side of ["head", "base"] as const) {
+        check();
         const dir = mkdtempSync(join(root, `${side}-`));
-        prepared.set(`${name}/${side}`, await prepareCase(name, { build, display, root: dir }));
+        const ready = await prepareCase(name, { build, display, root: dir }).catch((e) => {
+          check();
+          throw e;
+        });
+        prepared.set(`${name}/${side}`, ready);
       }
     }
     const runs = new Map<string, CaseRun>(
       request.cases.map((name) => [name, { name, attempted: 0, pairs: [], errors: [] }]),
     );
     for (const slot of schedule(request.cases, request.pairs)) {
+      check();
       const c = runs.get(slot.case) as CaseRun;
       c.attempted++;
       const order: Side[] = slot.first === "head" ? ["head", "base"] : ["base", "head"];
@@ -166,6 +200,7 @@ async function runBench(request: RunRequest): Promise<BenchRun> {
       for (const side of order) {
         const prep = prepared.get(`${slot.case}/${side}`) as PreparedCase;
         const r = await launch({ build, display, profile: prep.profile() });
+        check();
         const why = unusable(r.sample, r.error, prep.expectedTabs);
         if (why) problems.push(`${side}: ${why}`);
         else got[side] = r.sample as Sample;
@@ -185,9 +220,10 @@ async function runBench(request: RunRequest): Promise<BenchRun> {
       cases: [...runs.values()],
     };
   } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
-    await cleanup();
+    await killAll();
+    if (root) rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+    await xvfb?.stop();
+    for (const signal of Object.keys(SIGNALS)) process.off(signal, onSignal);
   }
 }
 

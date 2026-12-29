@@ -25,10 +25,15 @@ npm run startup-bench -- --pairs 20 --json /tmp/startup.json
 - `--json <file>`: every sample, the lost pairs and the summaries.
 - `--base HEAD`: the baseline commit; only the working tree's own commit for now.
 
+It exits 0 after a run, 1 when a case lost more than one pair in ten, 2 on a usage error, 3 when
+the run could not start (no build, no Xvfb, a profile that would not start), and 128 plus the
+signal's number after an interrupt.
+
 It starts its own Xvfb from :100 up (or draws on `DISPLAY` when that is an Xvfb from :100 up),
 with throwaway profiles and `HOME` under one temporary folder, and no request leaves the machine.
 Every browser it started has exited and the folder is removed when it ends, also after an error
-or `ctrl+c`. It never touches an installed Vimma, its profile or a running Vimma.
+or an interrupt (`ctrl+c`, `SIGTERM`, a closed terminal). It never touches an installed Vimma,
+its profile or a running Vimma.
 
 The launch tests (`tools/startup-bench/test/launch.test.ts`) start real browsers, so `npm test`
 skips them; run them with the lane's build:

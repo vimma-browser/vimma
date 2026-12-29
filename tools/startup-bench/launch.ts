@@ -108,6 +108,11 @@ const running = new Set<number>();
 /** Set by killAll: the command is ending, and no further browser may start. */
 let stopped = false;
 
+/** Whether killAll has run: the command is ending. */
+export function isStopped(): boolean {
+  return stopped;
+}
+
 /**
  * Kills every browser the command started that still runs (behaviour 7), and waits up to
  * `waitMs` for their process groups to be gone, so that none writes into a profile being removed.
@@ -188,7 +193,9 @@ export async function launch({
   scriptArgs?: unknown[];
   readTimeoutMs?: number;
 }): Promise<LaunchResult> {
+  if (stopped) return { sample: null, error: "stopped: the command is ending", pid: null };
   const port = await freePort();
+  if (stopped) return { sample: null, error: "stopped: the command is ending", pid: null };
   const home = join(profile, "home");
   const tmp = join(profile, "tmp");
   mkdirSync(home, { recursive: true });
@@ -201,7 +208,6 @@ export async function launch({
     // Marionette runs chrome-context scripts only with this (remote/components/RemoteAgent.sys.mjs)
     extra: { ...build.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
   });
-  if (stopped) return { sample: null, error: "stopped: the command is ending", pid: null };
   const child = spawn(
     build.binary,
     ["-no-remote", "-profile", profile, "-marionette", "-width", "1280", "-height", "800"],
@@ -225,17 +231,38 @@ export async function launch({
   let scriptResult: unknown;
   let m: Marionette | null = null;
   try {
-    m = await Promise.race([Marionette.connect(port, Date.now() + CONNECT_TIMEOUT_MS), spawnError]);
+    const exitedEarly = exited.then(() => {
+      throw new Error("the browser exited before Marionette answered");
+    });
+    exitedEarly.catch(() => {});
+    m = await Promise.race([
+      Marionette.connect(port, Date.now() + CONNECT_TIMEOUT_MS),
+      spawnError,
+      exitedEarly,
+    ]);
     const session = m;
     const run = async (source: string, args: unknown[], ms: number) => {
+      // Marionette takes a script's time limit from the session, not from the command.
+      await session.send("WebDriver:SetTimeouts", { script: ms });
       const reply = (await Promise.race([
-        session.send("WebDriver:ExecuteAsyncScript", { script: source, args, scriptTimeout: ms }),
+        session.send("WebDriver:ExecuteAsyncScript", { script: source, args }),
         timeout(ms + 5000, "read timeout"),
       ])) as { value: unknown };
       return reply.value;
     };
     await m.send("WebDriver:NewSession", { capabilities: {} });
     await m.send("Marionette:SetContext", { value: "chrome" });
+    // Another browser could have taken the port between freePort and this one's start: never
+    // script or quit a browser this launch did not start.
+    const owner = (await m.send("WebDriver:ExecuteScript", {
+      script: "return Services.appinfo.processID;",
+      args: [],
+    })) as { value: unknown };
+    if (owner.value !== pid) {
+      m.close();
+      m = null;
+      throw new Error(`port ${port} answered for process ${String(owner.value)}, not ${pid}`);
+    }
     const read = (await Promise.race([
       run(READ_SCRIPT, [], readTimeoutMs),
       timeout(readTimeoutMs, "read timeout"),

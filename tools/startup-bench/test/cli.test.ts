@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { main, parseArgs } from "../startup-bench.ts";
+import { Interrupted, main, parseArgs } from "../startup-bench.ts";
 import type { Deps } from "../startup-bench.ts";
 import type { BenchRun, Sample } from "../report.ts";
 
@@ -125,5 +125,21 @@ describe("startup-bench's command line", () => {
     expect(await main(["--pairs", "10"], d)).toBe(1);
     expect(d.err.join("\n")).toMatch(/warm: 2 of 10 pairs lost/);
     expect(d.out.join("\n")).toMatch(/read timeout/);
+  });
+
+  it("a run that cannot start exits 3 with one line, and an interrupt with the signal's code", async () => {
+    const broken = deps({
+      run: vi.fn(async () => {
+        throw new Error("no artifact build at /engine");
+      }),
+    });
+    expect(await main([], broken)).toBe(3);
+    expect(broken.err).toEqual(["startup-bench: no artifact build at /engine"]);
+    const stopped = deps({
+      run: vi.fn(async () => {
+        throw new Interrupted(130);
+      }),
+    });
+    expect(await main([], stopped)).toBe(130);
   });
 });
