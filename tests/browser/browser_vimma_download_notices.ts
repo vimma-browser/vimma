@@ -77,6 +77,9 @@ async function clean() {
   await PlacesUtils.history.clear();
   calls.length = 0;
   vimmaStateOf(window).notice.hide();
+  // A failed end stays on the status bar until the picker opens (docs/specs/downloads.md): clear
+  // it as the picker does, so that the next file's `↓ done` is not held behind `↓ failed`.
+  vimmaStateOf(window).downloads.clearEnd();
   await IOUtils.remove(saveDir, { recursive: true, ignoreAbsent: true });
   await IOUtils.makeDirectory(saveDir);
 }
