@@ -27,6 +27,7 @@ import {
   runStartedText,
 } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
+import { firstUse } from "../core/agent-chat-intro.mjs";
 import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
 import { isCheckpoint } from "../core/agent-prompt.mjs";
 import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
@@ -592,6 +593,16 @@ const isRunning = (c: Conversation) => (c.task !== null && !c.stopped) || c.star
 /** docs/specs/agent-tools-core.md decision 11: `[agent] tools` is read only with it on. */
 const TOOLS_CORE_PREF = "vimma.feature.agent_tools_core";
 
+/**
+ * The user has sent a task in this profile (agent-chat-v2 Behaviour 28, Since changed): state of
+ * the profile, not a setting, as `vimma.setup.offered` is. Kept apart from the stored
+ * conversations, because those go with `d`, `keep_days` and `:agent forget all`, and the starter
+ * tasks must not come back with them.
+ */
+const SENT_PREF = "vimma.agent.sentTask";
+
+const rememberSent = () => Services.prefs.setBoolPref(SENT_PREF, true);
+
 function offersApis(c: Conversation) {
   if (ApiHost.servicesFor(c.conn).length > 0) return true;
   const mcp = McpHost.config;
@@ -907,6 +918,7 @@ export const AgentChat = {
     if (c.task && !c.stopped) {
       c.transcript.user(text, { during: true });
       c.stored.push({ kind: "user", text });
+      rememberSent();
       c.used = Date.now();
       persist(c);
       applyGrant();
@@ -950,6 +962,7 @@ export const AgentChat = {
     }
     if (!held) c.transcript.user(text);
     c.stored.push({ kind: "user", text });
+    rememberSent();
     c.used = Date.now();
     c.taskStart = c.transcript.log.length;
     c.urls = [];
@@ -1233,6 +1246,8 @@ export const AgentChat = {
           // A task that was running at quit is named in the file too (agent-chat-v2 V15).
           if (stored !== r.entries) persist(c);
           tabsToOffer.set(c.id, []);
+          // A profile from before the pref: its stored messages count as sent.
+          if (!firstUse({ sentBefore: false, conversations: [stored] })) rememberSent();
         }
       } catch (e) {
         console.error("vimma agent: the stored conversations could not be read", e);
@@ -1240,6 +1255,17 @@ export const AgentChat = {
       changed();
     })();
     return restoring;
+  },
+
+  /**
+   * No task was sent yet in this profile, so an empty transcript shows the starter tasks
+   * (agent-chat-v2 Behaviour 28, Since changed).
+   */
+  get firstUse() {
+    return firstUse({
+      sentBefore: Services.prefs.getBoolPref(SENT_PREF, false),
+      conversations: [...conversations.values()].map((c) => c.stored),
+    });
   },
 
   /** Whether the stored conversations were read, or are being read. */
