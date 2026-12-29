@@ -426,7 +426,9 @@ const modal = {
     N: "find.previous",
     i: "mode.insert",
     I: "urlbar.focus",
-    v: "mode.visual",
+    // Vim's v and V: copy mode with a selection begun (issue #2748); ctrl+b [ is caret only.
+    v: "mode.visual_select",
+    V: "mode.visual_line",
     ":": "command.open",
     t: "tab.new",
     x: "tab.close",

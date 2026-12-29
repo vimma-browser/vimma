@@ -210,6 +210,8 @@ describe("the whitelist (D9)", () => {
     expect(refusal("yy")).toContain("the clipboard is the user's");
     expect(refusal("gy")).toContain("the clipboard is the user's");
     expect(refusal(":")).toContain("the command line is the user's");
+    expect(refusal("v")).toContain("copy mode and the selection are the user's");
+    expect(refusal("V")).toContain("copy mode and the selection are the user's");
     expect(refusal("ctrl+b x")).toContain("the prefix");
     expect(refusal("ctrl+b i")).toContain("the prefix");
     expect(refusal("gF")).toContain("vimma_open");

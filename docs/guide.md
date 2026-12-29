@@ -30,7 +30,8 @@ What works today. Each line links to the section that explains it.
   With `hint_filter = "text"` you [type a link's text instead](#typing-link-text-instead-of-labels)
   and a number picks.
 - **Copying:** `F` ([element focus](#copying-a-paragraph-element-focus)) copies a paragraph,
-  list item or code block with `y`. `v` is [copy mode](#copy-mode), with Vim motions and `y`.
+  list item or code block with `y`. `v` and `V` start a selection in [copy mode](#copy-mode), as
+  in Vim, with Vim motions and `y`; `ctrl+b [` enters it with only a caret, as in tmux.
   `gy` copies the address of the link at the caret, in the selection or that a find landed on.
 - **Finding:** `/` [finds](#find) as you type, in frames and PDFs too. `ctrl+b f g`
   ([live grep](#live-grep)) searches the text of every tab in the workspace.
@@ -1552,9 +1553,16 @@ Edit menu's Find in Page, and there `Enter` goes to the next match.
 
 ### Copy mode
 
-`v` (or `ctrl+b [`, as in tmux) enters copy mode: a caret appears at the start of the first text
-you see, or at the selection if one is on screen, and the badge says `VISUAL`. It is Firefox's
-caret browsing (`F7`), for this page only, driven by Vim keys:
+Copy mode puts a caret at the start of the first text you see, or at the selection if one is
+on screen, and the badge says `VISUAL`. There are three ways in from normal mode:
+
+- **`v`** starts a selection at the caret, as Vim's visual mode does: `v` `l` `l` `y` copies two
+  characters. A selection already on screen (a find's match) is kept.
+- **`V`** selects the caret's line, as Vim's `V`: `V` `j` `y` copies two lines.
+- **`ctrl+b [`**, as in tmux, gives only the caret, so you can move to where the text starts
+  before you press `v`.
+
+It is Firefox's caret browsing (`F7`), for this page only, driven by Vim keys:
 
 - **`h` / `l`** move the caret a character, **`j` / `k`** a line, **`w` / `b`** a word (Firefox's
   word steps: `w` stops at the end of a word), **`0` / `$`** to the start / end of the line,
@@ -1567,10 +1575,10 @@ caret browsing (`F7`), for this page only, driven by Vim keys:
   selection; **`t` / `T`** stop just before it. **`;`** repeats the last of these, **`,`** repeats
   it the other way. The line here is the text between line breaks, even if the page wraps it.
 - A count repeats any motion: `3e`, `5j`, `2f,`.
-- **`v`** starts a selection at the caret; the motions then extend it. `v` again drops it and
-  the caret moves on its own. **`V`** selects whole lines instead: the motions add lines, and
-  `V` again drops it (`v` keeps the same text, character by character). **`o`** swaps the ends,
-  so the motions move the other one. **`iw`** selects the word at the caret, **`aw`** the word
+- **`v`** in copy mode starts a selection at the caret; the motions then extend it. `v` again
+  drops it and the caret moves on its own. **`V`** selects whole lines instead: the motions add
+  lines, and `V` again drops it (`v` keeps the same text, character by character). **`o`** swaps
+  the ends, so the motions move the other one. **`iw`** selects the word at the caret, **`aw`** the word
   and the spaces after it.
 - **`ip`** selects the text block the caret is in (the paragraph, heading, list item, quote, code
   block or table cell), as `v` from [element focus](#copying-a-paragraph-element-focus) would.
@@ -2189,7 +2197,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `F`                                                                                     | Normal mode: element focus ([above](#copying-a-paragraph-element-focus)). Type a label to outline a text block; `y` copies it, `v` selects it in copy mode.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `/` / `?`                                                                               | Normal mode: find in the page (below). `Enter` stays on the match, `Esc` goes back to where you were.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `n` / `N`, `ctrl+g` / `ctrl+shift+g`, `F3` / `shift+F3`                                 | Next / previous match of the last search (`?` reverses them), wrapping around the page; `n` / `N` in normal mode. With Firefox's own find bar open, its search.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `v`, `ctrl+b [`                                                                         | Normal mode: copy mode ([above](#copy-mode)): `h j k l w b e ge W B E 0 ^ $ { } gg G f t F T ; ,` move, `v V o iw aw ip ap` select, `y Y` copy, `Esc` leaves.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `v`, `V`, `ctrl+b [`                                                                    | Normal mode: copy mode ([above](#copy-mode)), with a selection begun (`v`), the caret's line selected (`V`) or only a caret (`ctrl+b [`): `h j k l w b e ge W B E 0 ^ $ { } gg G f t F T ; ,` move, `v V o iw aw ip ap` select, `y Y` copy, `Esc` leaves.                                                                                                                                                                                                                                                                                                                |
 | `Esc`                                                                                   | Insert mode: leave the text field, back to normal mode. In normal mode the page gets `Esc` first; if it leaves it alone, `Esc` stops a page that is still loading, as Firefox's does.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `ctrl+b ?`                                                                              | Opens the bindings overlay over any page, including `about:preferences` and the PDF viewer. Press it again to close.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `/` (in the overlay)                                                                    | Filters the list as you type.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

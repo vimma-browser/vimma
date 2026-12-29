@@ -2,10 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Copy mode's actions on the focused page (spec: docs/specs/m1-copy-mode.md): `v` / `prefix+[`
-// enter it (the `visual` mode), the motions move the caret in the focused frame, `v` starts or
-// drops a selection, `y` copies it as plain text. runners.mts spreads these into CONTENT_RUNNERS;
-// Esc is its `mode.normal`, which asks the frame to leave copy mode first.
+// Copy mode's actions on the focused page (spec: docs/specs/m1-copy-mode.md): `prefix+[` enters
+// it (the `visual` mode) with a caret, `v` and `V` with a selection begun; the motions move the
+// caret in the focused frame, `v` starts or drops a selection, `y` copies it as plain text.
+// runners.mts spreads these into CONTENT_RUNNERS; Esc is its `mode.normal`, which asks the frame
+// to leave copy mode first.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { linkYank } from "../core/link-urls.mjs";
@@ -122,6 +123,18 @@ export function copyModeRunners(
     const op = FIND_OPS[f.kind];
     if (!(await VimmaActors.caret(b, op, count === 1 ? undefined : count, f.char))) leave(b, null);
   };
+  /**
+   * Enters copy mode, then runs `then` (a selection op) at the caret. Both are sent before the
+   * first reply: the frame handles them in order, ahead of the motion of a key typed right
+   * after (`v l l y` at once), which would otherwise move a bare caret. `then` fails only when
+   * `enter` did or a later key ended copy mode, whose own runner set the mode.
+   */
+  const enter = async (b: MozBrowser, then: "select" | "line" | null) => {
+    setMode(b, "visual");
+    const entered = VimmaActors.caret(b, "enter");
+    if (then) VimmaActors.caret(b, then);
+    if (!(await entered)) leave(b, NO_TEXT);
+  };
   const yank: (b: MozBrowser, op: "yank" | "yank_lines") => Promise<void> = async (b, op) => {
     setMode(b, "normal");
     const text = await VimmaActors.caret(b, op);
@@ -133,10 +146,10 @@ export function copyModeRunners(
     notify(b, yankedText(text));
   };
   const runners: Record<string, (browser: MozBrowser, action: Action) => void> = {
-    "mode.visual": async (b) => {
-      setMode(b, "visual");
-      if (!(await VimmaActors.caret(b, "enter"))) leave(b, NO_TEXT);
-    },
+    "mode.visual": (b) => enter(b, null),
+    // Vim's v and V from normal mode (issue #2748): copy mode with a selection already begun.
+    "mode.visual_select": (b) => enter(b, "select"),
+    "mode.visual_line": (b) => enter(b, "line"),
     "selection.toggle": async (b) => {
       if (!(await VimmaActors.caret(b, "toggle"))) leave(b, null);
     },
