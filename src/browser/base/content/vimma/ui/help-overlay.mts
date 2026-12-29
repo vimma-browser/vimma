@@ -66,8 +66,10 @@ export class HelpOverlay {
     this.firefoxOn = firefoxOn;
     this.hidden = hidden;
     this.changed = changed;
+    // Listed at the first open (open() sees no Firefox rows built yet), not here: every window
+    // makes its overlay before it first paints, and listing every binding is not cheap.
     this.firefoxBuilt = "";
-    this.rows = bindingTable(keymap, { runnable });
+    this.rows = [];
     this.legend = keyLegend(keymap);
     this.runnable = runnable;
     this.dialog = null;
@@ -83,8 +85,8 @@ export class HelpOverlay {
   setKeymap(keymap: Keymap) {
     this.destroy(); // the dialog is built from the rows once; the next open builds it anew
     this.keymap = keymap;
-    this.firefoxBuilt = ""; // open() adds the Firefox rows again
-    this.rows = bindingTable(keymap, { runnable: this.runnable });
+    this.firefoxBuilt = ""; // the next open() lists the rows again, the Firefox ones with them
+    this.rows = [];
     this.legend = keyLegend(keymap);
   }
 
