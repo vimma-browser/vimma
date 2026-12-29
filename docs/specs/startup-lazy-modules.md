@@ -279,7 +279,7 @@ Each is one pull request, mergeable and measured alone.
 1. The ratchet: the snapshot module, `browser_vimma_startup_modules.ts` and
    `startup-modules.json` with today's number and list. No module moves.
 2. The about pages' registrar (decision 3).
-3. The host's hand-over as loaders, and the agent chat, CLI and keys on first use (decision 5).
+3. Loaders in place of modules for the host's services, and the agent chat, CLI and keys on first use (decision 5).
 4. `VimmaHost`'s static imports of `ApiHost`, `VimmaUpdates`, the update UI, the agent UI and the
    pickers behind lazy getters (decision 4).
 5. The after-startup step: `ControlHost`, `VimmaControl`, `AgentConsole`, `AgentCli.init`,
