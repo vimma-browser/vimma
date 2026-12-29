@@ -281,7 +281,13 @@ support-files = ["head_vimma_drop.js"]
 ["browser_vimma_live_grep.js"]
 support-files = ["file_vimma_grep.html", "head_vimma_grep.js"]
 
+["browser_vimma_live_grep_frames.js"]
+support-files = ["file_vimma_grep.html", "head_vimma_grep.js"]
+
 ["browser_vimma_live_grep_layout.js"]
+support-files = ["file_vimma_grep.html", "head_vimma_grep.js"]
+
+["browser_vimma_live_grep_races.js"]
 support-files = ["file_vimma_grep.html", "head_vimma_grep.js"]
 
 ["browser_vimma_live_grep_windows.js"]
