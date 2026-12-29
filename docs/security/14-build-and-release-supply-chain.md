@@ -1,4 +1,4 @@
-## 14. Build and release supply chain (`release.yml`, `aur.yml`, `homebrew.yml`, `nix.yml`, `nightly.yml`, `macos.yml`, `flatpak.yml`, `site-dispatch.yml`)
+## 14. Build and release supply chain (`release.yml`, `aur.yml`, `homebrew.yml`, `nix.yml`, `nightly.yml`, `macos.yml`, `flatpak.yml`, `site-dispatch.yml`, `release-pgo-trial.yml`)
 
 Vimma's binaries are built from Mozilla's Firefox source, this repository, and the npm packages
 that drive the build, chiefly Surfer. These rules keep what reaches a build pinned and reviewed.
@@ -1410,3 +1410,58 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
   [`only the macOS builds fetch the macOS SDK`](../../tools/test/full-build-workflows.test.ts)
+- B29. A build with `VIMMA_PGO=use` (spec [release-pgo-lto](../specs/release-pgo-lto.md); today
+  only `release-pgo-trial.yml`) **must** take its compiler profile only from
+  `tools/release/pgo-profile.ts`, run after `firefox-source.sh` and before the build. The script
+  reads the Firefox revision from the verified source's `sourcestamp.txt` (B1), asks Mozilla's
+  Taskcluster index for that revision's `linux64-profile` task, and accepts the task's
+  chain-of-trust file only when it names that task and that revision. It downloads
+  `profdata.tar.xz` over HTTPS only, follows each redirect itself and only over HTTPS to
+  Taskcluster's own hosts (at most five), refuses more than 256 MB,
+  and **must** fail unless the archive's SHA-256 is the one the chain-of-trust file lists. The
+  archive may hold only `merged.profdata` and Mozilla's jar log `en-US.log`, each once; only
+  `merged.profdata` is unpacked, and it must be a plain file. A revision without a profile task
+  fails: no build is optimised from another revision's profile. The profile is never restored
+  from the Actions cache (B2), and the job logs the task and the SHA-256 it used.
+  `configs/common/mozconfig` adds the profile and LTO options only for `VIMMA_PGO=use` with
+  `VIMMA_PGO_PROFILE` naming a non-empty file by an absolute path of letters, digits, `.`, `_`,
+  `-` and `/` (mach's loader echoes each option unquoted, so configure gets the path that was
+  checked), and stops configure for any other value, so a missing profile never becomes configure's default path in the objdir, and an
+  unset `VIMMA_PGO` (the nightly, pull requests, local builds, `release.yml` today) changes
+  nothing. A profile steers the optimiser (which code is inlined, laid out or specialised) and
+  cannot change what the code does; it is parsed by `llvm-profdata`
+  and clang, which come from the same Taskcluster through `--enable-bootstrap` with the same
+  check, so it adds no party the build does not already trust
+  ([11](11-out-of-scope-and-trust-boundaries.md)).
+  The jar log run (`tools/release/jarlog-run.ts`) starts the packaged build once, in a new
+  profile and with a `HOME` of its own, both in a temporary folder deleted afterwards, with
+  `MOZ_DISABLE_NONLOCAL_CONNECTIONS=1`, which aborts the browser on a connection to a public
+  address, and prefs that turn off its background network and Vimma's update check;
+  the log it leaves holds only archive and file names from the package. The trial's `build` job
+  holds no secret and no environment, has a read-only token and checks out without credentials,
+  and signs and publishes nothing; only its `report` job, which runs nothing from the
+  repository and quotes no log, may write an issue.
+  ⚠ limit: the chain-of-trust file's own signature (`chain-of-trust.json.sig`) is not checked,
+  as `mach` does not check it for a toolchain: the file and the archive come over HTTPS from
+  Mozilla's Taskcluster, so the check catches a damaged or swapped download, not a compromise of
+  Taskcluster, which would already reach the compiler. ⚠ limit: `MOZ_DISABLE_NONLOCAL_CONNECTIONS`
+  does not block loopback, private or link-local addresses (the runner's metadata address
+  included) nor name lookups; the run's job holds no secret, and its prefs, not that variable,
+  are what keep the browser from asking. ⚠ limit: the unpacked size of `merged.profdata` is not
+  capped; only an archive with the listed SHA-256 is unpacked.
+  [`VIMMA_PGO unset adds no option`](../../tools/test/mozconfig-pgo.test.ts),
+  [`VIMMA_PGO=use adds profile-use, lto and the profile path`](../../tools/test/mozconfig-pgo.test.ts),
+  [`VIMMA_PGO=use without a profile stops configure`](../../tools/test/mozconfig-pgo.test.ts),
+  [`an unknown VIMMA_PGO value stops configure`](../../tools/test/mozconfig-pgo.test.ts),
+  [`VIMMA_PGO=use refuses a profile path that the shell would split or expand`](../../tools/test/mozconfig-pgo.test.ts),
+  [`a profile with another SHA-256 is refused`](../../tools/release/test/pgo-profile.test.ts),
+  [`a task without profdata.tar.xz is refused`](../../tools/release/test/pgo-profile.test.ts),
+  [`the archive may hold only merged.profdata and en-US.log`](../../tools/release/test/pgo-profile.test.ts),
+  [`takes the SHA-256 only from the chain-of-trust file of the task and revision asked for`](../../tools/release/test/pgo-profile.test.ts),
+  [`follows a redirect only over HTTPS and only to Taskcluster's storage, at every hop`](../../tools/release/test/pgo-profile.test.ts),
+  [`refuses a revision that has no profile task`](../../tools/release/test/pgo-profile.test.ts),
+  [`the jar log run sets MOZ_DISABLE_NONLOCAL_CONNECTIONS and a new profile`](../../tools/release/test/jarlog-run.test.ts),
+  [`the build job holds no secret, no environment and only a read-only token`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`fetches the profile from the verified source's revision before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`only a scheduled run that did not succeed reports, from a job that runs nothing from the repository`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts)

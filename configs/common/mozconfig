@@ -92,3 +92,40 @@ if [ -f "$_vimma_sb_keyfile" ]; then
   ac_add_options --with-google-safebrowsing-api-keyfile="$_vimma_sb_keyfile"
 fi
 unset _vimma_sb_keyfile
+
+# Profile-guided and link-time optimisation (docs/specs/release-pgo-lto.md, decisions 1 to 3).
+# Only when VIMMA_PGO=use, which the trial workflow (and later the release) sets: the nightly,
+# pull-request lanes and local builds share this file and would pay for the slower build without
+# shipping it. VIMMA_PGO_PROFILE is Mozilla's merged.profdata for this Firefox revision, fetched
+# and hash-checked by tools/release/pgo-profile.ts. Without it configure would fall back to
+# <objdir>/instrumented/merged.profdata, whatever an earlier step left there, so the build stops.
+# `cross` covers Rust as well as C++; with no mode named, clang links with thin LTO.
+case "${VIMMA_PGO:-}" in
+  "") ;;
+  use)
+    if [ -z "${VIMMA_PGO_PROFILE:-}" ]; then
+      echo "mozconfig: VIMMA_PGO=use needs VIMMA_PGO_PROFILE, the path of merged.profdata" >&2
+      exit 1
+    fi
+    # Absolute, and only characters that mach's loader, which echoes each option unquoted,
+    # passes on unchanged: configure must get the path that was checked.
+    case "$VIMMA_PGO_PROFILE" in
+      *[!A-Za-z0-9._/-]* | [!/]*)
+        echo "mozconfig: VIMMA_PGO_PROFILE must be an absolute path of letters, digits, '.', '_'," \
+          "'-' and '/', not '$VIMMA_PGO_PROFILE'" >&2
+        exit 1
+        ;;
+    esac
+    if [ ! -f "$VIMMA_PGO_PROFILE" ] || [ ! -s "$VIMMA_PGO_PROFILE" ]; then
+      echo "mozconfig: VIMMA_PGO_PROFILE names no profile file: $VIMMA_PGO_PROFILE" >&2
+      exit 1
+    fi
+    ac_add_options --enable-profile-use=cross
+    ac_add_options --enable-lto=cross
+    ac_add_options --with-pgo-profile-path="$VIMMA_PGO_PROFILE"
+    ;;
+  *)
+    echo "mozconfig: VIMMA_PGO must be 'use' or unset, not '$VIMMA_PGO'" >&2
+    exit 1
+    ;;
+esac

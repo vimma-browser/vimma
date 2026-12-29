@@ -32,7 +32,7 @@ import { hintStatus } from "../core/hints.mjs";
 import { chordFromEvent, formatKey, parseKey } from "../core/keys.mjs";
 import { SUGGESTION_ACTIONS, suggestionStep } from "../core/suggestions.mjs";
 import { pressKeyLater, pressingKey } from "../actors/enter-key.mjs";
-import { compileKeymap, withSiteUnbinds } from "../core/keymap.mjs";
+import { compileKeymap, lazyKeymap, withSiteUnbinds } from "../core/keymap.mjs";
 import { KEY_KEEPING_MODES } from "../core/modes.mjs";
 import { notImplementedText } from "../core/actions.mjs";
 import { PENDING_ACTIONS, stepEndsChain } from "../core/cmdline.mjs";
@@ -831,6 +831,20 @@ function stateOfBrowser(browser: MozBrowser | null | undefined): WindowState | u
   return win ? states.get(win) : undefined;
 }
 
+/** How many times a window compiled the built-in keymap (test-only `_defaultKeymapCompiles`). */
+let defaultCompiles = 0;
+
+/**
+ * The built-in keymap of a window that starts before config.toml is read, compiled at its first
+ * use (keymap.ts lazyKeymap): config.toml's normally comes before the window's document loads.
+ */
+function defaultKeymap(): Keymap {
+  return lazyKeymap(() => {
+    defaultCompiles++;
+    return compileKeymap({}, { mac: MAC });
+  });
+}
+
 /**
  * What config.toml sets for every window (m5-config-load; ConfigHost calls `configure`). Null
  * keymap: the built-in one, compiled per window as before M5.
@@ -986,7 +1000,7 @@ export const VimmaHost = {
 
   init(win: BrowserWindow) {
     if (states.has(win)) return;
-    const keymap = settings.keymap ?? compileKeymap({}, { mac: MAC });
+    const keymap = settings.keymap ?? defaultKeymap();
     // `:mcp log` (docs/specs/mcp-drive.md D14), built here beside the gate's import.
     // Filtered by `:mcp log <text>`, `:api log <name>` and `l` (agent-apis behaviour 62): the row
     // keeps its index in the whole log as its id.
@@ -1086,7 +1100,8 @@ export const VimmaHost = {
     win.addEventListener("dialogclose", state.onDialogClose, true);
     // After the keys too: Firefox's shortcuts that overlap ours, off (key-handling-batch § 1).
     try {
-      const firefoxKeys = new FirefoxKeys(win, settings.firefox, boundChords(keymap));
+      // The window's keymap when its document has loaded, config.toml's by then as a rule.
+      const firefoxKeys = new FirefoxKeys(win, settings.firefox, () => boundChords(state.keymap));
       firefoxKeys.init();
       state.firefoxKeys = firefoxKeys;
     } catch (e) {
@@ -2953,6 +2968,23 @@ export const VimmaHost = {
       !!state.find.session ||
       !!state.win.document.querySelector("dialog[open]")
     );
+  },
+
+  /** Test-only: how many times a window compiled the built-in keymap. */
+  get _defaultKeymapCompiles() {
+    return defaultCompiles;
+  },
+
+  /**
+   * Test-only: windows opened until the returned function runs start as the first one of a start
+   * does, before config.toml is read.
+   */
+  _withoutConfigKeymap(): () => void {
+    const keymap = settings.keymap;
+    settings.keymap = null;
+    return () => {
+      settings.keymap ??= keymap;
+    };
   },
 
   /**

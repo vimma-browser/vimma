@@ -409,6 +409,7 @@ hold secrets are in security.md §10 and §14.
 | `semgrep.yml`              | Pull requests, weekly       | Static analysis.                                                                                                                      |
 | `codeql.yml`               | Pull requests, weekly       | CodeQL code scanning.                                                                                                                 |
 | `nightly.yml`              | Daily                       | Full Linux build and mochitests; a nightly package, and nightly update files.                                                         |
+| `release-pgo-trial.yml`    | Weekly, by hand             | Full Linux build with Mozilla's PGO profile, thin LTO and a jar log; mochitests; build time, memory and disk.                         |
 | `fuzz.yml`                 | Daily                       | Property tests with a random seed; failures open an issue.                                                                            |
 | `sites.yml`                | Daily                       | The live site-compatibility report.                                                                                                   |
 | `mutation.yml`             | Weekly                      | Stryker mutation testing of vimma-core.                                                                                               |

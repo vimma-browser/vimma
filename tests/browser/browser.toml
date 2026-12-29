@@ -11,6 +11,9 @@ support-files = ["file_vimma_test.pdf"]
 
 ["browser_vimma_key_capture.js"]
 
+["browser_vimma_keymap_once.js"]
+support-files = ["file_vimma_plain.html"]
+
 ["browser_vimma_host_services.js"]
 
 ["browser_vimma_insert_scroll.js"]
