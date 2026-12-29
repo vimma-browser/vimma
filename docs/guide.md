@@ -30,7 +30,8 @@ What works today. Each line links to the section that explains it.
   With `hint_filter = "text"` you [type a link's text instead](#typing-link-text-instead-of-labels)
   and a number picks.
 - **Copying:** `F` ([element focus](#copying-a-paragraph-element-focus)) copies a paragraph,
-  list item or code block with `y`. `v` is [copy mode](#copy-mode), with Vim motions and `y`.
+  list item or code block with `y`. `v` and `V` start a selection in [copy mode](#copy-mode), as
+  in Vim, with Vim motions and `y`; `ctrl+b [` enters it with only a caret, as in tmux.
   `gy` copies the address of the link at the caret, in the selection or that a find landed on.
 - **Finding:** `/` [finds](#find) as you type, in frames and PDFs too. `ctrl+b f g`
   ([live grep](#live-grep)) searches the text of every tab in the workspace.
@@ -86,7 +87,7 @@ What works today. Each line links to the section that explains it.
   shows it in its folder, pauses, retries, removes or deletes it, or allows a blocked one
   through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
   `↓ failed` or `↓ blocked` after, so Firefox's downloads panel no longer drops the toolbar over
-  the page.
+  the page. While you are away from Vimma, a desktop notification says when they have ended.
 
 **Yours to change**
 
@@ -1557,9 +1558,16 @@ Edit menu's Find in Page, and there `Enter` goes to the next match.
 
 ### Copy mode
 
-`v` (or `ctrl+b [`, as in tmux) enters copy mode: a caret appears at the start of the first text
-you see, or at the selection if one is on screen, and the badge says `VISUAL`. It is Firefox's
-caret browsing (`F7`), for this page only, driven by Vim keys:
+Copy mode puts a caret at the start of the first text you see, or at the selection if one is
+on screen, and the badge says `VISUAL`. There are three ways in from normal mode:
+
+- **`v`** starts a selection at the caret, as Vim's visual mode does: `v` `l` `l` `y` copies two
+  characters. A selection already on screen (a find's match) is kept.
+- **`V`** selects the caret's line, as Vim's `V`: `V` `j` `y` copies two lines.
+- **`ctrl+b [`**, as in tmux, gives only the caret, so you can move to where the text starts
+  before you press `v`.
+
+It is Firefox's caret browsing (`F7`), for this page only, driven by Vim keys:
 
 - **`h` / `l`** move the caret a character, **`j` / `k`** a line, **`w` / `b`** a word (Firefox's
   word steps: `w` stops at the end of a word), **`0` / `$`** to the start / end of the line,
@@ -1572,10 +1580,10 @@ caret browsing (`F7`), for this page only, driven by Vim keys:
   selection; **`t` / `T`** stop just before it. **`;`** repeats the last of these, **`,`** repeats
   it the other way. The line here is the text between line breaks, even if the page wraps it.
 - A count repeats any motion: `3e`, `5j`, `2f,`.
-- **`v`** starts a selection at the caret; the motions then extend it. `v` again drops it and
-  the caret moves on its own. **`V`** selects whole lines instead: the motions add lines, and
-  `V` again drops it (`v` keeps the same text, character by character). **`o`** swaps the ends,
-  so the motions move the other one. **`iw`** selects the word at the caret, **`aw`** the word
+- **`v`** in copy mode starts a selection at the caret; the motions then extend it. `v` again
+  drops it and the caret moves on its own. **`V`** selects whole lines instead: the motions add
+  lines, and `V` again drops it (`v` keeps the same text, character by character). **`o`** swaps
+  the ends, so the motions move the other one. **`iw`** selects the word at the caret, **`aw`** the word
   and the spaces after it.
 - **`ip`** selects the text block the caret is in (the paragraph, heading, list item, quote, code
   block or table cell), as `v` from [element focus](#copying-a-paragraph-element-focus) would.
@@ -2039,9 +2047,10 @@ the theme's own colours:
 logo_text = "#8a8a8a"   # the logo's "imma" lettering
 ```
 
-`[theme.colors]` takes one colour per key over your theme, Omarchy's or the built-in one: each
-colors.toml colour (`accent`, `foreground`, `background`, the terminal colours), `split_1` to
-`split_9` for the split colours, and `logo_text`. The [configuration reference](config.md) lists
+`[theme.colors]` takes one colour per key over your theme, Omarchy's or the built-in one: the
+link hints, the accent, the mode badges, the bars and the rest. [Changing
+colours](#changing-colours) says which key paints what, [Your own theme](#your-own-theme) how to
+make a whole theme in a file of its own, and the [configuration reference](config.md) lists
 every key.
 
 **Dark, light or the system's: `:theme`.** The start page says it too:
@@ -2128,6 +2137,150 @@ restarted the terminals and retinted the other apps, so Vimma changes together w
 
 The 2-second check keeps working in every case.
 
+#### Changing colours
+
+Any colour Vimma draws can take a value of your own: the link-hint labels, the accent, the mode
+badges, the bars and the surfaces behind them. Each key under `[theme.colors]` in
+[config.toml](#configtoml) replaces one colour of your theme, Omarchy's or the built-in one,
+and leaves the others as the theme has them. The keys are the colour names of Omarchy's
+`colors.toml`, so a colour you know from there has the same name here.
+
+**What sets each colour.** Several things share one key: on the built-in palette, `magenta`
+colours the link hints and the `VISUAL` badge together.
+
+| What you see                                                                                    | Key                                                             |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Link-hint labels (`f`, `gF`, and `gb`'s tab labels)                                             | `magenta` on the built-in palette; `yellow` on an Omarchy theme |
+| The letters on a hint label                                                                     | picked for you: `background` or `foreground`, whichever reads   |
+| The `NORMAL` badge, focus rings, the focused pane's border, `F`'s outline, the logo's V         | `accent`                                                        |
+| A picker's query, numbers and matched letters; the accent of Firefox's Settings and pages       | `accent`                                                        |
+| Behind the status bar, the tab line, the command line, pickers, the `ctrl+b ?` overlay, notices | `dark_background`                                               |
+| Behind the side panel, the start page and Firefox's own pages                                   | `background`                                                    |
+| Text                                                                                            | `foreground`                                                    |
+| Secondary text, such as a sleeping tab or a picker's details                                    | `dark_foreground`                                               |
+| Emphasised text, such as the page title and a selected row                                      | `bright_foreground`                                             |
+| A selected row in pickers, the command line's completions and the side panel                    | `selection`                                                     |
+| Borders, and the gap between split panes                                                        | `muted`                                                         |
+| Errors (a config error, a failed download, a delete button)                                     | `red`                                                           |
+| Warnings / success                                                                              | `yellow` / `green`                                              |
+| A split's colour in the side panel and the split picker                                         | `split_1` to `split_9`                                          |
+| The private workspace's name / a temporary tab's `tmp1` marker                                  | `magenta` / `bright_green`                                      |
+| The logo's "imma" lettering                                                                     | `logo_text`                                                     |
+
+- **Mode badges:** `NORMAL` is `accent`, `INSERT` `green`, `VISUAL` `magenta`, `COMMAND`
+  `yellow`, `HINT` `orange`, `ELEMENT` `bright_magenta`, `HELP` `cyan`, `PANEL` `blue`, `RESIZE`
+  `brown`, `INDEX` `bright_blue`, and the pending prefix `red`.
+- **Workspace colours** (`color` under `[workspaces.<name>]`): `blue`, `green`, `orange`, `red`,
+  `yellow` and `cyan` are the keys of the same name; `purple` is `magenta`, `pink`
+  `bright_magenta`, `violet` `bright_blue` and `gray` `dark_foreground`.
+- `darker_background`, `lighter_background`, `light_foreground`, `bright_red`, `bright_yellow`
+  and `bright_cyan` are accepted, as Omarchy themes carry them, but no Vimma surface uses them.
+
+**An example.** Yellow link hints in place of the magenta ones, a blue accent, and a selected row
+to match, on the light palette:
+
+```toml
+[theme]
+appearance = "light"   # the colours below are chosen for the light palette
+
+[theme.colors]
+magenta = "#f2c94c"    # link hints (built-in palette) and the VISUAL badge
+accent = "#2b4fa8"     # the NORMAL badge, focus rings, matched letters
+selection = "#dbe6ff"  # a selected row
+```
+
+On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints.
+
+**How it combines.**
+
+- **With Omarchy:** the keys apply over your Omarchy theme too, and stay when you switch Omarchy
+  themes. Remove a line to go back to the theme's own colour.
+- **With `appearance` and `:theme`:** a value applies to both the dark and the light variant of
+  the built-in palette. If yours suits only one, keep the palette there with `[theme] appearance`
+  (as in the example) or `[theme.colors] mode`.
+- **It stays readable.** The letters on a hint label, a mode badge and a delete button are picked
+  to contrast with the colour you set, and coloured text (errors, warnings, matched letters) is
+  made a shade lighter or darker where it would not read on its background. Two badges you give
+  nearly the same colour are kept apart: the later one takes a lighter or darker shade. The theme
+  table of `about:vimma` lists, under Warnings, any pair that falls below WCAG AA contrast.
+
+**Seeing the change.** Save `config.toml` (`:config` opens it) and every window and start page
+recolours within 2 seconds, without a restart; `:source` applies it at once. A value that is not
+a `#rgb` or `#rrggbb` colour, or a key Vimma does not know, is a config error: the status bar
+names the line.
+
+**What has no setting of its own.** The hint labels have no colour key of their own: they share
+`magenta` (or `yellow` on Omarchy) as above, and their letters are always picked for contrast.
+Their font is a bold monospace, not `[theme] font`, and their size follows
+[`[theme] font_size`](#text-size) (11 px at the default 13) with no size of its own.
+
+#### Your own theme
+
+A whole theme of your own is a `[theme.colors]` table that sets every colour Vimma uses, over
+the built-in palette. Kept in a file of its own, it can be switched on and off with one line,
+and shared like any other file.
+
+**1. Write the theme** in a file beside `config.toml`, such as `themes/ember.toml`
+(`~/.config/vimma/themes/ember.toml`):
+
+```toml
+# A warm dark theme. Every key Vimma uses is set, so nothing comes from the built-in palette.
+[theme]
+source = "file"   # the built-in palette under these colours, also on Omarchy
+
+[theme.colors]
+mode = "dark"                  # one variant: the same colours whatever the system says
+accent = "#e3a84e"             # the NORMAL badge, focus rings, matched letters
+background = "#1c1b19"         # the side panel, the start page, Firefox's pages
+dark_background = "#151413"    # the status bar, command line, pickers, notices
+selection = "#3a342b"          # a selected row
+muted = "#4a4338"              # borders, the gap between split panes
+foreground = "#d8cfc0"         # text
+dark_foreground = "#9a9080"    # secondary text
+bright_foreground = "#f4ede1"  # emphasised text
+magenta = "#d58bc2"            # link hints, the VISUAL badge, the private workspace
+red = "#e06c5f"                # errors, the prefix badge
+yellow = "#d9c26a"             # warnings, the COMMAND badge
+orange = "#e8915a"             # the HINT badge
+green = "#a5c26b"              # success, the INSERT badge
+cyan = "#79c2b8"               # the HELP badge
+blue = "#82a6d9"               # the PANEL badge
+brown = "#a8875e"              # the RESIZE badge
+bright_green = "#c3dc94"       # a temporary tab's marker
+bright_blue = "#a9c3ea"        # the INDEX badge
+bright_magenta = "#b59af0"     # the ELEMENT badge
+```
+
+**2. Switch it on** with an [`import`](#several-files) line at the top of `config.toml`, before
+its first table:
+
+```toml
+import = ["themes/ember.toml"]
+```
+
+**3. See it.** Saving either file recolours every window and start page within 2 seconds;
+`:source` applies it at once. `about:vimma`'s theme table names the source and lists any
+contrast warning.
+
+- **`source = "file"`** makes Vimma use its built-in palette, with your colours over it, even
+  where Omarchy is installed. Without it, on Omarchy, the colours apply over your Omarchy theme
+  instead, and the link hints take `yellow`, not `magenta`.
+- **`mode`** keeps one variant. Leave it out to have your colours over both the dark and the
+  light built-in palette, which suits a few colours but rarely a whole theme.
+- **Back to the built-in theme:** remove the `import` line (or comment it out) and save. Any
+  `[theme.colors]` key `config.toml` itself sets still applies, and wins over the imported file's.
+- **Sharing:** the file is plain TOML. Someone else saves it in their own folder and adds the
+  same `import` line.
+
+**A theme as an Omarchy `colors.toml`.** Vimma also reads a theme folder with an Omarchy-style
+`colors.toml`, on any system: set `vimma.theme.omarchyPath` in `about:config` to the folder's
+full path (`~` is not expanded). Such a file needs only `accent`, `foreground`, `background`
+and `red`, `yellow`, `green`, `cyan`, `blue` and `magenta` (or `color1` to `color6`); Vimma fills
+in the rest as Omarchy does, and the link hints take its `yellow`. A light theme says so with a
+`light.mode` file beside it, or with a light `background`. It takes effect at once and is checked every 2 seconds.
+On Omarchy it replaces your Omarchy theme; reset the preference to go back. `[theme.colors]`
+keys still apply over it.
+
 #### Text size
 
 `[theme] font_size` in [config.toml](#configtoml) makes Vimma's own text larger or smaller, for
@@ -2194,10 +2347,10 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `F`                                                                                     | Normal mode: element focus ([above](#copying-a-paragraph-element-focus)). Type a label to outline a text block; `y` copies it, `v` selects it in copy mode.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `/` / `?`                                                                               | Normal mode: find in the page (below). `Enter` stays on the match, `Esc` goes back to where you were.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `n` / `N`, `ctrl+g` / `ctrl+shift+g`, `F3` / `shift+F3`                                 | Next / previous match of the last search (`?` reverses them), wrapping around the page; `n` / `N` in normal mode. With Firefox's own find bar open, its search.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `v`, `ctrl+b [`                                                                         | Normal mode: copy mode ([above](#copy-mode)): `h j k l w b e ge W B E 0 ^ $ { } gg G f t F T ; ,` move, `v V o iw aw ip ap` select, `y Y` copy, `Esc` leaves.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `v`, `V`, `ctrl+b [`                                                                    | Normal mode: copy mode ([above](#copy-mode)), with a selection begun (`v`), the caret's line selected (`V`) or only a caret (`ctrl+b [`): `h j k l w b e ge W B E 0 ^ $ { } gg G f t F T ; ,` move, `v V o iw aw ip ap` select, `y Y` copy, `Esc` leaves.                                                                                                                                                                                                                                                                                                                |
 | `Esc`                                                                                   | Insert mode: leave the text field, back to normal mode. In normal mode the page gets `Esc` first; if it leaves it alone, `Esc` stops a page that is still loading, as Firefox's does.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `ctrl+b ?`                                                                              | Opens the bindings overlay over any page, including `about:preferences` and the PDF viewer. Press it again to close.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `/` (in the overlay)                                                                    | Filters the list as you type.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `/` (in the overlay)                                                                    | Filters the list as you type. When the text is also a key (`p`, `gg`, `ctrl+b c`, `<C-d>`), the rows bound to exactly that key come first, under _Bound to_, with the mode a binding is limited to (`v [visual]`). `key:p` lists only the rows bound to `p`, in every mode; a key's name that is also a word, such as `tab` or `esc`, is looked up as a key only after `key:`.                                                                                                                                                                                           |
 | `j` / `k`, `ctrl+d` / `ctrl+u`, `gg` / `G` (overlay)                                    | Scroll the list a line, a page, or to the top or bottom; `space`, the arrow, page, `Home` and `End` keys work too. In the filter, `j` and `k` are letters.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Esc` or `q` (overlay)                                                                  | Closes the overlay. Focus returns to where it was.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `ctrl+b c`, `ctrl+t`, `t`                                                               | Opens a new tab (the start page, address bar focused).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -3133,7 +3286,8 @@ the question shows in a bordered slot above the input; otherwise it waits on the
   Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints included,
   and the step questions of a task sent with `ctrl+Enter`.
 - **`n` refuses that step, not the task.** The agent is told no, and may go on another way or
-  finish.
+  finish. `Esc` refuses it too, and leaves the input as it always does, so `Esc`, then `n`,
+  refuses the step and starts a new conversation.
 - **Stopping the task withdraws the question.** `:agent stop` stops the conversation open in the
   window: run it from outside the window, such as from the page, since the slot holds the
   window's keys. The question goes, its line reads `withdrawn`, and the task stops. Restarting
@@ -8373,6 +8527,30 @@ turn the notice off, so that only the status bar shows the end:
 [downloads]
 notice = false
 ```
+
+**While you are away from Vimma** (another application has the focus, or Vimma is minimised or
+on another workspace), a desktop notification titled Vimma tells you when your downloads have
+ended, so you can leave a long download and come back when it is done. It comes once the last
+running download ends (`Download finished`, `3 downloads finished`), and at once when one fails
+or is blocked (`1 download failed`); a later notification replaces the earlier one. Clicking it
+brings Vimma to the front with the downloads picker open; it never opens the file. On a
+notification server without click actions it shows without the click. Nothing is raised while you
+are using Vimma, where the notice says it already, and downloads of the agent workspace raise
+none.
+
+By default the notification names no file, because it can show on a lock screen, a shared screen
+and in the notification history. On a desk only you see, `"names"` adds the file's name to a
+single download's notification (`Download finished: report.pdf`); a private window's download is
+never named, and the site and the path are never shown. `"off"` turns the notification off:
+
+```toml
+[downloads]
+notify = "names"   # "plain" (the default), "names" or "off"
+```
+
+On macOS the notification goes to Notification Centre, which decides whether it shows and
+whether a locked screen previews its text, and the Dock icon shows Firefox's own progress bar
+while downloads run.
 
 `ctrl+b d` (or `:downloads`) opens the downloads picker over the page: newest first, those in
 progress, paused or blocked under **Active**, the rest under **Recent**, up to 100 in all. Each row

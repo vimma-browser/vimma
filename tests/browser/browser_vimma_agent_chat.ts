@@ -758,6 +758,37 @@ addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   Assert.ok(!logText().includes("oat drink"), "and no starter task after the first one sent");
 });
 
+// Esc refuses the slot's question (Behaviour 27) and leaves the input too, as it does with no
+// question: `Esc`, then `n`, starts a new conversation instead of typing an n into the input.
+addTidyTask(async function test_esc_on_a_question_leaves_the_input_so_n_starts_anew() {
+  await openChat();
+  const first = openId();
+  send(script([openStep(PAGE), { reply: "never shown" }]), { ask: true });
+  await waitUntil(slotOpen, "the step asks in the slot");
+  await waitUntil(() => hostState().agentChat.slot.armed, "the question arms");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => !slotOpen(), "Esc answered it");
+  Assert.equal(document.activeElement, log(), "and left the input for the transcript");
+  EventUtils.synthesizeKey("n");
+  await waitUntil(() => openId() !== first, "n started a new conversation");
+  Assert.equal(input().value, "", "no n was typed into the input");
+  Assert.equal(entries().length, 0, "the new conversation's transcript is empty");
+  Assert.ok(logText().startsWith(INTRO_LEAD), "and shows the starter tasks");
+  Assert.equal(document.activeElement, input(), "with the input focused");
+  await waitUntil(() => !AgentChat.get(first).running, "the first task went on and ended");
+  Assert.ok(
+    AgentChat.transcript(first).entries.some((e) => e.outcome === "denied"),
+    "Esc refused the step rather than granting it",
+  );
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("c");
+  await waitUntil(() => log().querySelectorAll(".vimma-agent-chat-row").length === 2, "c lists");
+  Assert.ok(
+    AgentChat.list().some((c) => c.id === first),
+    "the conversation that asked is still in the list",
+  );
+});
+
 /** The transcript's entries: the empty transcript's lines are none of them. */
 const entries = () => log().querySelectorAll(".vimma-agent-chat-entry");
 const INTRO_LEAD = "Write a task in the input below, such as:";

@@ -155,6 +155,47 @@ add_task(async function slash_filters_the_rows() {
   });
 });
 
+// docs/specs/m0-help-overlay.md, "Looking a key up".
+add_task(async function a_key_in_the_filter_puts_its_rows_first() {
+  await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
+    browser.focus();
+    await openHelp();
+    EventUtils.synthesizeKey("/");
+    EventUtils.sendString("p");
+    const matches = () => shown().querySelector(".vimma-help-key-matches") as HTMLElement | null;
+    Assert.equal(visibleNames()[0], "open_clipboard", "/p lists the row bound to p first");
+    Assert.ok(visibleNames().includes("previous_tab"), "rows that only mention p follow");
+    const top = found(matches());
+    Assert.ok(BrowserTestUtils.isVisible(top), "the key's rows have a section of their own");
+    Assert.equal(found(top.querySelector("h2")).textContent, "Bound to p", "it names the key");
+    Assert.equal(
+      visibleNames().filter((n) => n === "open_clipboard").length,
+      1,
+      "the row moves to the top rather than showing twice",
+    );
+
+    const input = found(filterInput());
+    input.value = "";
+    EventUtils.sendString("key:p");
+    Assert.deepEqual(visibleNames(), ["open_clipboard"], "key:p lists only the rows bound to p");
+
+    input.value = "";
+    EventUtils.sendString("key:v");
+    const keysOf = (name: string) =>
+      found(top.querySelector(`[data-action="${name}"] .vimma-help-keys`)).textContent;
+    Assert.equal(keysOf("toggle_selection"), "v [visual]", "a mode's binding shows its mode");
+    Assert.equal(keysOf("copy_mode_select"), "v", "the row shows the key it is bound to");
+    Assert.ok(
+      [...shown().querySelectorAll("section")].every(
+        (section) => section === top || !BrowserTestUtils.isVisible(section),
+      ),
+      "key: shows no other section",
+    );
+
+    await closeHelp();
+  });
+});
+
 add_task(async function a_filter_that_matches_nothing_says_so() {
   await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
     browser.focus();
@@ -612,6 +653,42 @@ add_task(async function a_given_runnable_set_decides_the_marks() {
     const mark = (name: string) => rowOf(dialogOf(help), name).dataset.runnable;
     Assert.equal(mark("rename_tab"), "true", "an id in the set is implemented");
     Assert.equal(mark("new_tab"), "false", "an id outside it is not");
+  } finally {
+    help.close();
+    help.destroy();
+  }
+});
+
+// Start-up: every window makes its overlay, and each config read gives it a new keymap, before
+// the window first paints. Listing every binding then cost about a tenth of Vimma's own window
+// start-up in a startup profile, for rows the first open rebuilt anyway (it adds Firefox's keys).
+// The rows are listed when the overlay opens.
+add_task(async function the_rows_are_listed_when_the_overlay_opens() {
+  const help = new HelpOverlay(window, compileKeymap());
+  Assert.equal(help.rows.length, 0, "a new overlay lists no rows");
+  help.setKeymap(compileKeymap({ keys: { new_tab: ["ctrl+alt+c"] } }));
+  Assert.equal(help.rows.length, 0, "nor does a new keymap");
+  gBrowser.selectedBrowser.focus();
+  help.open();
+  try {
+    Assert.greater(help.rows.length, 0, "opening lists them");
+    Assert.equal(
+      found(rowOf(dialogOf(help), "new_tab").querySelector(".vimma-help-override")).textContent,
+      "*",
+      "from the keymap last given",
+    );
+  } finally {
+    help.close();
+  }
+  help.setKeymap(compileKeymap());
+  Assert.equal(help.rows.length, 0, "a keymap given after an open drops the rows it listed");
+  help.open();
+  try {
+    Assert.equal(
+      found(rowOf(dialogOf(help), "new_tab").querySelector(".vimma-help-override")).textContent,
+      "",
+      "and the next open lists the new keymap's",
+    );
   } finally {
     help.close();
     help.destroy();

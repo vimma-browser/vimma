@@ -82,7 +82,7 @@ async function waitForSelection(
 
 /**
  * Puts the caret in element `id`'s child node `child` at `offset`, then enters copy mode
- * there (`v`); with `select`, a second `v` starts a selection.
+ * there: with `select` by `v`, which starts a selection, else by `ctrl+b [`.
  */
 async function caretAt(
   browser: XULBrowserElement,
@@ -95,10 +95,13 @@ async function caretAt(
     const node = (content.document.getElementById(i) as HTMLElement).childNodes[c];
     (content.getSelection() as Selection).collapse(node, o);
   });
-  EventUtils.synthesizeKey("v");
+  if (select) EventUtils.synthesizeKey("v");
+  else {
+    EventUtils.synthesizeKey("b", { ctrlKey: true });
+    EventUtils.synthesizeKey("[");
+  }
   await waitForMode(browser, "visual");
   await waitForSelection(browser, { collapsed: true, focusOffset: offset }, `caret in #${id}`);
-  if (select) EventUtils.synthesizeKey("v");
 }
 
 /** Types each key of `text` (a string of single keys). */

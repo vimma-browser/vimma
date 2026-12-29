@@ -118,44 +118,44 @@ site keeps](guide.md#keys-a-site-keeps).
 
 ### `[theme.colors]`
 
-| Key                  | Default | What it does                                                                         |
-| -------------------- | ------- | ------------------------------------------------------------------------------------ |
-| `mode`               | unset   | "dark" or "light": keeps the palette so, over [theme] appearance (example: `"dark"`) |
-| `accent`             | unset   | the accent: focus rings, the NORMAL badge, the logo's V (example: `"#2cf5d2"`)       |
-| `selection`          | unset   | a selected row's background (example: `"#1a3a36"`)                                   |
-| `muted`              | unset   | borders and inactive items (example: `"#2a4444"`)                                    |
-| `background`         | unset   | the window and page background (example: `"#0a1213"`)                                |
-| `dark_background`    | unset   | the status bar's background (example: `"#0a0e0f"`)                                   |
-| `darker_background`  | unset   | the darkest surface (example: `"#0a0b0c"`)                                           |
-| `lighter_background` | unset   | a raised surface (example: `"#0e1b1c"`)                                              |
-| `foreground`         | unset   | text (example: `"#c2d6d3"`)                                                          |
-| `dark_foreground`    | unset   | secondary text (example: `"#7f9a96"`)                                                |
-| `light_foreground`   | unset   | light text (example: `"#dbeae8"`)                                                    |
-| `bright_foreground`  | unset   | emphasised text (example: `"#f5fffd"`)                                               |
-| `red`                | unset   | terminal red; errors (example: `"#ff6b6b"`)                                          |
-| `yellow`             | unset   | terminal yellow; warnings (example: `"#f2c94c"`)                                     |
-| `orange`             | unset   | terminal orange (example: `"#f59e5b"`)                                               |
-| `green`              | unset   | terminal green; success (example: `"#9be37a"`)                                       |
-| `cyan`               | unset   | terminal cyan (example: `"#5cc8f0"`)                                                 |
-| `blue`               | unset   | terminal blue (example: `"#7b9cf5"`)                                                 |
-| `magenta`            | unset   | terminal magenta (example: `"#ff4fb8"`)                                              |
-| `brown`              | unset   | terminal brown (example: `"#a67c52"`)                                                |
-| `bright_red`         | unset   | terminal bright red (example: `"#ff8f8f"`)                                           |
-| `bright_yellow`      | unset   | terminal bright yellow (example: `"#ffdd7a"`)                                        |
-| `bright_green`       | unset   | terminal bright green (example: `"#c0f29e"`)                                         |
-| `bright_cyan`        | unset   | terminal bright cyan (example: `"#9af2e2"`)                                          |
-| `bright_blue`        | unset   | terminal bright blue (example: `"#a9c0ff"`)                                          |
-| `bright_magenta`     | unset   | terminal bright magenta (example: `"#c79bf0"`)                                       |
-| `split_1`            | unset   | split 1's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_2`            | unset   | split 2's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_3`            | unset   | split 3's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_4`            | unset   | split 4's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_5`            | unset   | split 5's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_6`            | unset   | split 6's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_7`            | unset   | split 7's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_8`            | unset   | split 8's color in the panel and picker (example: `"#ff8800"`)                       |
-| `split_9`            | unset   | split 9's color in the panel and picker (example: `"#ff8800"`)                       |
-| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text color on light (example: `"#8a8a8a"`)  |
+| Key                  | Default | What it does                                                                          |
+| -------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `mode`               | unset   | "dark" or "light": keeps the palette so, over [theme] appearance (example: `"dark"`)  |
+| `accent`             | unset   | focus rings, the NORMAL badge, matched letters, the logo's V (example: `"#2cf5d2"`)   |
+| `selection`          | unset   | a selected row in pickers, the command line and the panel (example: `"#1a3a36"`)      |
+| `muted`              | unset   | borders, and the gap between split panes (example: `"#2a4444"`)                       |
+| `background`         | unset   | the side panel, the start page and Firefox's pages (example: `"#0a1213"`)             |
+| `dark_background`    | unset   | the status bar, command line, pickers and notices (example: `"#0a0e0f"`)              |
+| `darker_background`  | unset   | the darkest surface; no Vimma surface uses it (example: `"#0a0b0c"`)                  |
+| `lighter_background` | unset   | a raised surface; no Vimma surface uses it (example: `"#0e1b1c"`)                     |
+| `foreground`         | unset   | text (example: `"#c2d6d3"`)                                                           |
+| `dark_foreground`    | unset   | secondary text, such as a sleeping tab (example: `"#7f9a96"`)                         |
+| `light_foreground`   | unset   | light text; no Vimma surface uses it (example: `"#dbeae8"`)                           |
+| `bright_foreground`  | unset   | emphasised text: the page title, a selected row (example: `"#f5fffd"`)                |
+| `red`                | unset   | terminal red; errors, the prefix badge (example: `"#ff6b6b"`)                         |
+| `yellow`             | unset   | terminal yellow; warnings, COMMAND badge, Omarchy's link hints (example: `"#f2c94c"`) |
+| `orange`             | unset   | terminal orange; the HINT badge (example: `"#f59e5b"`)                                |
+| `green`              | unset   | terminal green; success, the INSERT badge (example: `"#9be37a"`)                      |
+| `cyan`               | unset   | terminal cyan; the HELP badge (example: `"#5cc8f0"`)                                  |
+| `blue`               | unset   | terminal blue; the PANEL badge (example: `"#7b9cf5"`)                                 |
+| `magenta`            | unset   | terminal magenta; link hints (built-in palette), VISUAL badge (example: `"#ff4fb8"`)  |
+| `brown`              | unset   | terminal brown; the RESIZE badge (example: `"#a67c52"`)                               |
+| `bright_red`         | unset   | terminal bright red; no Vimma surface uses it (example: `"#ff8f8f"`)                  |
+| `bright_yellow`      | unset   | terminal bright yellow; no Vimma surface uses it (example: `"#ffdd7a"`)               |
+| `bright_green`       | unset   | terminal bright green; a temporary tab's marker (example: `"#c0f29e"`)                |
+| `bright_cyan`        | unset   | terminal bright cyan; no Vimma surface uses it (example: `"#9af2e2"`)                 |
+| `bright_blue`        | unset   | terminal bright blue; the INDEX badge (example: `"#a9c0ff"`)                          |
+| `bright_magenta`     | unset   | terminal bright magenta; the ELEMENT badge (example: `"#c79bf0"`)                     |
+| `split_1`            | unset   | split 1's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_2`            | unset   | split 2's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_3`            | unset   | split 3's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_4`            | unset   | split 4's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_5`            | unset   | split 5's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_6`            | unset   | split 6's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_7`            | unset   | split 7's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_8`            | unset   | split 8's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_9`            | unset   | split 9's color in the panel and picker (example: `"#ff8800"`)                        |
+| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text color on light (example: `"#8a8a8a"`)   |
 
 ### `[ui]`
 
@@ -182,9 +182,10 @@ its length, an error at least 6 s.
 
 ### `[downloads]`
 
-| Key      | Default | What it does                                                         |
-| -------- | ------- | -------------------------------------------------------------------- |
-| `notice` | `true`  | false: no notice when a download ends; the status bar still shows it |
+| Key      | Default   | What it does                                                              |
+| -------- | --------- | ------------------------------------------------------------------------- |
+| `notice` | `true`    | false: no notice when a download ends; the status bar still shows it      |
+| `notify` | `"plain"` | desktop notification when away: "plain", "names" (with the file) or "off" |
 
 ### `[panel]`
 

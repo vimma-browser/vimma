@@ -462,7 +462,7 @@ describe("mergeWithDefaults", () => {
         noticeMs: 1500,
       },
       statusbar: { tab: true, progress: "off" },
-      downloads: { notice: true },
+      downloads: { notice: true, notify: "plain" },
       tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
       updates: { check: true, releaseNotes: true },
@@ -768,15 +768,33 @@ describe("[mcp] ask", () => {
 // docs/specs/download-notifications.md, decision 8: the notice when a download ends.
 describe("[downloads] notice", () => {
   test("defaults to true when absent", () => {
-    expect(parseConfig("").config?.downloads).toEqual({ notice: true });
-    expect(mergeWithDefaults({}).downloads).toEqual({ notice: true });
+    expect(parseConfig("").config?.downloads).toEqual({ notice: true, notify: "plain" });
+    expect(mergeWithDefaults({}).downloads).toEqual({ notice: true, notify: "plain" });
     expect(formatDefaultsToml()).toMatch(/^\[downloads\]\nnotice = true +# .*$/m);
   });
 
   test("notice = false turns it off", () => {
     const r = parseConfig(toml("[downloads]", "notice = false"));
     expect(r.errors).toEqual([]);
-    expect(r.config?.downloads).toEqual({ notice: false });
+    expect(r.config?.downloads).toEqual({ notice: false, notify: "plain" });
+  });
+
+  // decisions 10 and 11: the desktop notification, without a name by default.
+  test('[downloads] notify takes "plain", "names" or "off"', () => {
+    expect(formatDefaultsToml()).toMatch(/^notify = "plain" +# .*$/m);
+    for (const v of ["plain", "names", "off"]) {
+      const r = parseConfig(toml("[downloads]", `notify = "${v}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.downloads.notify).toBe(v);
+    }
+    expect(oneError(toml("[downloads]", 'notify = "name"'))).toMatchObject({
+      path: "downloads.notify",
+      suggestion: "names",
+    });
+    expect(oneError(toml("[downloads]", "notify = false"))).toMatchObject({
+      path: "downloads.notify",
+      message: "expected a string, got a boolean",
+    });
   });
 
   test("another type is an error, a near miss names the key", () => {

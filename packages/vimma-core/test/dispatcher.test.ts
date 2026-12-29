@@ -348,6 +348,24 @@ describe("copy mode keys (spec m1-copy-mode)", () => {
   });
 });
 
+describe("copy mode entry keys (issue #2748)", () => {
+  // Vim's v and V start a selection; tmux's ctrl+b [ enters with only a caret.
+  test.each([
+    ["v", "mode.visual_select"],
+    ["V", "mode.visual_line"],
+    ["ctrl+b [", "mode.visual"],
+  ])("%s in normal mode runs %s", (keys, id) => {
+    expect(last(feed(make(), "normal", keys))).toEqual({ kind: "action", action: { id } });
+  });
+
+  test.each([
+    ["v", "selection.toggle"],
+    ["V", "selection.line"],
+  ])("%s in copy mode still runs %s", (keys, id) => {
+    expect(last(feed(make(), "visual", keys))).toEqual({ kind: "action", action: { id } });
+  });
+});
+
 describe("copy mode: Vim motions, selection and yank keys", () => {
   test.each([
     ["e", "caret.word_end"],

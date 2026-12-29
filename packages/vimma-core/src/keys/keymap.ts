@@ -1126,6 +1126,21 @@ export function compileKeymap(
 export type Keymap = ReturnType<typeof compileKeymap>;
 
 /**
+ * A keymap that `compile` makes at the first read of any of its members, once. A window starts
+ * with the built-in keymap, but config.toml's, read before the window's document has loaded,
+ * normally replaces it before any key: compiling it at the start cost about 15 ms before the
+ * first paint, for nothing. A key pressed before config.toml is read still gets it.
+ */
+export function lazyKeymap(compile: () => Keymap): Keymap {
+  let keymap: Keymap | null = null;
+  const real = () => (keymap ??= compile());
+  return new Proxy({} as Keymap, {
+    get: (_, name) => Reflect.get(real(), name),
+    has: (_, name) => Reflect.has(real(), name),
+  });
+}
+
+/**
  * `keymap` with more keys given to the page per table (`:siteunbind` until restart,
  * docs/specs/site-unbind-command.md decision 4): each table's keys join the file's list for it,
  * or make a table of their own, so that they follow the file's rules exactly. A key that

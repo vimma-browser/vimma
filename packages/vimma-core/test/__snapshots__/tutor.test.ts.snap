@@ -246,7 +246,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       },
       {
         "id": "word",
-        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, a selection starts there, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
       },
     ],
     "tmux": [],
@@ -569,7 +569,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       },
       {
         "id": "word",
-        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, a selection starts there, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
       },
     ],
     "tmux": [],
@@ -878,7 +878,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       },
       {
         "id": "word",
-        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, a selection starts there, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
       },
     ],
     "tmux": [],

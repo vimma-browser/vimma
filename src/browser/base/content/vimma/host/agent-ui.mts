@@ -117,6 +117,8 @@ interface AgentWindow {
   slotChanged?: () => void;
   /** focus the chat window (its question waits there) */
   focusChat?: () => void;
+  /** the chat window's input, if it has focus, leaves it for the transcript (normal mode) */
+  chatNormal?: () => void;
   /** opens `:mcp request`'s view (docs/specs/agent-export.md behaviour 7) */
   showRequest?: (view: { title: string; body: string }, waits: () => boolean) => boolean;
   /** that view is open: its keys are its own */
@@ -723,9 +725,13 @@ export const AgentUi = {
       current.count = result.count;
       prompt.setCount(result.count);
     } else if (result.kind === "answer") {
-      const { id } = current;
+      const { id, slot } = current;
       close();
       AgentGate.answer(id, result.answer);
+      // Esc refuses, and in the chat window it also leaves the input, as it does with no
+      // question: else the window's key that follows (`n`, a new conversation) is typed into
+      // the input, which takes keys again once the slot closes.
+      if (slot && formatKey(chord) === "esc") w.chatNormal?.();
     }
     return true;
   },

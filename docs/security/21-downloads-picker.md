@@ -118,3 +118,39 @@ referring pages are chosen by the sites the files came from.
   [`download_open_last and download_show_last are not agent key actions`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`test_a_private_download_is_never_noticed_in_a_normal_window`](../../tests/browser/browser_vimma_download_notices.ts),
   [`test_an_agent_download_raises_no_notice_and_is_never_the_last`](../../tests/browser/browser_vimma_download_notices.ts)
+- D8. The desktop notification when downloads end
+  ([download-notifications](../specs/download-notifications.md), delivery 2). It can show on a
+  lock screen, a shared screen and in the notification server's history, which Vimma cannot
+  clear, so what reaches it is kept to the least. It **must** be raised only while no Vimma
+  window has the focus, and **never** for an agent download. Its title **must** be `Vimma` and
+  its text a count and an outcome (`Download finished`, `2 downloads ended: 1 failed`), with no
+  file name unless `[downloads] notify = "names"`; even then only a single download's own file
+  name, made one line without control or bidi characters and cut at 60 characters as in D7, and
+  **never** a private download's name, the URL, the host or the path: a download that ended
+  before it had a file, whose row is named from its URL, is counted, not named. Firefox's libnotify
+  backend escapes `&`, `<` and `>` in the text for a server that renders markup
+  (`nsAlertsIconListener.cpp`), so a name cannot add a link or formatting. The ends a
+  notification waits to report **must** be dropped with the private session (Firefox's
+  `last-pb-context-exited`) and once their download leaves the list, so a later notification
+  never counts an earlier private session's downloads. It **must** be plain text, silent, and
+  flagged private for a private download, so that macOS removes it with the private session. A
+  click **must** only focus Vimma's most recent window of the download's kind and open the
+  downloads picker there, **never** open a file or its folder, so a page that starts a download
+  and a habitual click on the bubble do not together run a program: `o` in the picker keeps
+  Firefox's executable prompt and D4. On Linux a notification server without the `actions`
+  capability refuses a clickable alert, and Vimma then shows the same text without the click.
+  It goes through Firefox's alerts service only (`nsIAlertsService`), never a second path such
+  as `notify-send` or D-Bus. No agent role, control-socket or MCP command raises, reads or
+  clicks it (D6).
+  [`the alert carries no name unless notify is names`](../../packages/vimma-core/test/downloads.test.ts),
+  [`a private download's alert never carries a name`](../../packages/vimma-core/test/downloads.test.ts),
+  [`a named alert cuts the name to 60 characters and one line`](../../packages/vimma-core/test/downloads.test.ts),
+  [`the alert is null while a Vimma window is in use`](../../packages/vimma-core/test/downloads.test.ts),
+  [`an agent download raises no alert and is not waited for`](../../packages/vimma-core/test/downloads.test.ts),
+  [`test_no_alert_while_the_window_is_active`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_an_alert_without_a_name_while_no_window_is_active`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`a named alert never shows a host in place of a file name`](../../packages/vimma-core/test/downloads.test.ts),
+  [`test_a_private_download_is_never_named`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_a_private_sessions_ends_go_with_it`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_clicking_the_alert_opens_the_picker_and_no_file`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_an_agent_download_raises_no_alert`](../../tests/browser/browser_vimma_download_alerts.ts)

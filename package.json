@@ -44,6 +44,7 @@
     "license-check:crates": "node tools/license-check/cargo-license-check.ts",
     "bench": "node tools/bench/bench.ts",
     "agent-bench": "node tools/agent-bench/agent-bench.ts",
+    "startup-bench": "node tools/startup-bench/startup-bench.ts",
     "mutation": "stryker run",
     "gen-agent-tools": "node tools/gen-agent-tools.ts",
     "gen-mochitest-head": "node tools/gen-mochitest-head.ts",

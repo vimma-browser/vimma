@@ -45,13 +45,13 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M118, M120, M122 to M129, M131 to M135 |
 | §12     | [Agents (MCP): the built-in agent](12-agents-mcp-built-in-agent.md)             | M35 to M61, M74, M76 to M80, M119, M130                                   |
 | §13     | [Page modes](13-page-modes.md)                                                  | K1 to K20                                                                 |
-| §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B28                                                                 |
+| §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B29                                                                 |
 | §15     | [Live grep](15-live-grep.md)                                                    | L1 to L8                                                                  |
 | §16     | [Update check](16-update-check.md)                                              | UP1 to UP15                                                               |
 | §17     | [Site compatibility workflow](17-site-compatibility-workflow.md)                | SC1 to SC5                                                                |
 | §18     | [Release download counts workflow](18-release-download-counts-workflow.md)      | DC1 to DC4                                                                |
 | §19     | [Site permissions](19-site-permissions.md)                                      | SP1 to SP5                                                                |
 | §20     | [The PDF viewer](20-pdf-viewer.md)                                              | V1 to V12                                                                 |
-| §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D7                                                                  |
+| §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D8                                                                  |
 | §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG9                                                                |
 | §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA24                                                               |

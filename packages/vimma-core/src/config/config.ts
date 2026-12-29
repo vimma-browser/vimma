@@ -72,6 +72,7 @@ import {
   quarantineProblem,
   resolveDownloadDir,
 } from "../agent/agent-downloads.ts";
+import { DOWNLOAD_NOTIFY_VALUES } from "../ui/downloads.ts";
 import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.ts";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.ts";
 import {
@@ -92,6 +93,7 @@ import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
+import type { DownloadNotify } from "../ui/downloads.ts";
 import type { TabLineSetting, UnbindTable, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
@@ -214,8 +216,11 @@ export type ResolvedConfig = {
    * progress (docs/specs/statusbar-load-progress.md behaviour 1)
    */
   statusbar: { tab: boolean; progress: ProgressSetting };
-  /** `[downloads]`: the notice when a download ends (docs/specs/download-notifications.md) */
-  downloads: { notice: boolean };
+  /**
+   * `[downloads]`: the notice when a download ends, and the desktop notification while Vimma is
+   * not in use (docs/specs/download-notifications.md decisions 8, 10 and 11)
+   */
+  downloads: { notice: boolean; notify: DownloadNotify };
   /**
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
@@ -478,8 +483,8 @@ const UI_KEYS = [
 ];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
 const STATUSBAR_KEYS = ["tab", "progress"];
-/** `[downloads]` (docs/specs/download-notifications.md decision 8). */
-const DOWNLOADS_KEYS = ["notice"];
+/** `[downloads]` (docs/specs/download-notifications.md decisions 8 and 11). */
+const DOWNLOADS_KEYS = ["notice", "notify"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
@@ -1165,7 +1170,12 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   if (isTable(raw.downloads)) {
     for (const [key, v] of Object.entries(raw.downloads)) {
       const path = ["downloads", key];
-      if (key !== "notice") unknownKey(path, key, DOWNLOADS_KEYS);
+      if (key === "notify") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!DOWNLOAD_NOTIFY_VALUES.includes(v as DownloadNotify)) {
+          fail(path, 'must be "plain", "names" or "off"', closest(v, DOWNLOAD_NOTIFY_VALUES));
+        }
+      } else if (key !== "notice") unknownKey(path, key, DOWNLOADS_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1950,7 +1960,10 @@ export function mergeWithDefaults(
       tab: user.statusbar?.tab ?? true,
       progress: user.statusbar?.progress ?? PROGRESS_DEFAULT,
     },
-    downloads: { notice: user.downloads?.notice ?? true },
+    downloads: {
+      notice: user.downloads?.notice ?? true,
+      notify: user.downloads?.notify ?? "plain",
+    },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,

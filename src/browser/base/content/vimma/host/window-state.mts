@@ -522,6 +522,12 @@ export function newWindowState(
           show: state.keymap.howToRun("download_show_last"),
           picker: state.keymap.howToRun("downloads_picker"),
         }),
+        // As `downloads.picker` in runners.mts: the click on the desktop notification.
+        openPicker: () => {
+          state.notice.hide();
+          state.downloads.clearEnd();
+          state.downloadPicker.open();
+        },
       },
     ),
     downloadRows: new DownloadRows(win, (rows) => state.downloadPicker.update(rows)),

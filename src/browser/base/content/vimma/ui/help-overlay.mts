@@ -8,7 +8,13 @@
 
 import { scrollKey } from "./scroll-keys.mjs";
 import { focusOpener } from "./toolbar.mjs";
-import { bindingTable, defaultsOffText, filterBindings, keyLegend } from "../core/help.mjs";
+import {
+  KEY_FILTER_MARK,
+  bindingTable,
+  defaultsOffText,
+  keyLegend,
+  searchBindings,
+} from "../core/help.mjs";
 import { helpEmptyText, helpPlaceholder } from "../core/key-hints.mjs";
 
 import type { Keymap } from "../core/keymap.mjs";
@@ -30,13 +36,13 @@ export class HelpOverlay {
   /** the Firefox rows the dialog was built with, to rebuild when they change */
   declare firefoxBuilt: string;
   declare rows: BindingRow[];
-  /** What prefix and leader stand for in the rows: `prefix = ctrl+b · leader = space`. */
-  declare legend: string;
   declare runnable: ReadonlySet<string> | undefined;
   declare dialog: HTMLDialogElement | null;
   declare input: HTMLInputElement | null;
   /** the line a filter that matches no row shows */
   declare empty: HTMLElement | null;
+  /** the section above the groups that lists the rows bound to the key the filter names */
+  declare keyMatches: HTMLElement | null;
   /** focused before open; close() falls back if it is gone */
   declare opener: Element | null;
 
@@ -66,13 +72,15 @@ export class HelpOverlay {
     this.firefoxOn = firefoxOn;
     this.hidden = hidden;
     this.changed = changed;
+    // Listed at the first open (open() sees no Firefox rows built yet), not here: every window
+    // makes its overlay before it first paints, and listing every binding is not cheap.
     this.firefoxBuilt = "";
-    this.rows = bindingTable(keymap, { runnable });
-    this.legend = keyLegend(keymap);
+    this.rows = [];
     this.runnable = runnable;
     this.dialog = null;
     this.input = null;
     this.empty = null;
+    this.keyMatches = null;
     this.opener = null;
   }
 
@@ -83,9 +91,16 @@ export class HelpOverlay {
   setKeymap(keymap: Keymap) {
     this.destroy(); // the dialog is built from the rows once; the next open builds it anew
     this.keymap = keymap;
-    this.firefoxBuilt = ""; // open() adds the Firefox rows again
-    this.rows = bindingTable(keymap, { runnable: this.runnable });
-    this.legend = keyLegend(keymap);
+    this.firefoxBuilt = ""; // the next open() lists the rows again, the Firefox ones with them
+    this.rows = [];
+  }
+
+  /**
+   * What prefix and leader stand for in the rows: `prefix = ctrl+b · leader = space`. Read at the
+   * open, so that making the overlay compiles no lazy keymap (keymap.ts lazyKeymap).
+   */
+  get legend() {
+    return keyLegend(this.keymap);
   }
 
   get isOpen() {
@@ -151,6 +166,7 @@ export class HelpOverlay {
     this.dialog = null;
     this.input = null;
     this.empty = null;
+    this.keyMatches = null;
   }
 
   /**
@@ -170,12 +186,23 @@ export class HelpOverlay {
     const dialog = this.dialog as HTMLDialogElement;
     const query = (this.input as HTMLInputElement).value;
     const hidden = this.hidden();
+    const found = searchBindings(this.rows, query, this.keymap);
+    // docs/specs/m0-help-overlay.md, "Looking a key up": the rows bound to the key leave their
+    // groups for a section of their own above them, showing the bindings that matched.
+    const exact = found.exact.filter((m) => !hidden.includes(m.row.name));
+    const moved = new Set(exact.map((m) => m.row.name));
     const shown = new Set(
-      filterBindings(this.rows, query)
-        .map((r) => r.name)
-        .filter((name) => !hidden.includes(name)),
+      found.others.map((r) => r.name).filter((name) => !hidden.includes(name) && !moved.has(name)),
     );
+    const top = this.keyMatches as HTMLElement;
+    // The key keeps its case: the heading's capitals would turn p into P, another key.
+    const heading = this.el("h2", "", "Bound to ");
+    heading.append(this.el("span", "vimma-help-key-name", this.filterKey(query)));
+    top.replaceChildren(heading);
+    for (const m of exact) top.append(this.rowElement(m.row, m.keys, "vimma-help-key-match"));
+    top.hidden = exact.length === 0;
     for (const section of dialog.querySelectorAll("section")) {
+      if (section === top) continue;
       let any = false;
       for (const row of section.querySelectorAll("[data-action]")) {
         const visible = shown.has((row as HTMLElement).dataset.action ?? "");
@@ -187,8 +214,39 @@ export class HelpOverlay {
     // An empty box reads as broken. Commands with no key are listed nowhere here, so the line
     // points at the command line's completion, where they are.
     const empty = this.empty as HTMLElement;
-    empty.hidden = shown.size > 0;
+    empty.hidden = shown.size + exact.length > 0;
     empty.textContent = empty.hidden ? "" : helpEmptyText(this.keymap, query);
+  }
+
+  /** The key as the filter names it, without `key:` and the spaces around it. */
+  private filterKey(query: string) {
+    const text = query.trim();
+    return text.toLowerCase().startsWith(KEY_FILTER_MARK)
+      ? text.slice(KEY_FILTER_MARK.length).trim()
+      : text;
+  }
+
+  private el(tag: string, className?: string, text?: string) {
+    const node = this.win.document.createElementNS(HTML_NS, tag) as HTMLElement;
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  /** One binding row; `keys` are the bindings it shows, all of the row's by default. */
+  private rowElement(r: BindingRow, keys = r.bindings, extraClass = "") {
+    const row = this.el("div", `vimma-help-row ${extraClass}`.trim());
+    row.dataset.action = r.name;
+    row.dataset.runnable = String(r.runnable);
+    // Screen readers get the mark the dimming shows.
+    if (!r.runnable) row.setAttribute("aria-description", "not implemented yet");
+    row.append(
+      this.el("span", "vimma-help-override", r.overridden ? "*" : ""),
+      this.el("span", "vimma-help-keys", keys.length ? keys.join(", ") : "(unbound)"),
+      this.el("span", "vimma-help-name", r.name),
+      this.el("span", "vimma-help-description", r.description),
+    );
+    return row;
   }
 
   private build(): HTMLDialogElement {
@@ -199,12 +257,7 @@ export class HelpOverlay {
       styled.add(this.win);
     }
 
-    const el = (tag: string, className?: string, text?: string) => {
-      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
-      if (className) node.className = className;
-      if (text !== undefined) node.textContent = text;
-      return node;
-    };
+    const el = this.el.bind(this);
 
     const dialog = el("dialog") as HTMLDialogElement;
     dialog.id = HELP_OVERLAY_ID;
@@ -238,6 +291,9 @@ export class HelpOverlay {
     empty.setAttribute("role", "status");
     empty.hidden = true;
     dialog.append(empty);
+    const keyMatches = el("section", "vimma-help-key-matches");
+    keyMatches.hidden = true;
+    dialog.append(keyMatches);
 
     let section: HTMLElement | null = null;
     let group = "";
@@ -248,17 +304,7 @@ export class HelpOverlay {
         section.append(el("h2", "", group));
         dialog.append(section);
       }
-      const row = el("div", "vimma-help-row");
-      row.dataset.action = r.name;
-      row.dataset.runnable = String(r.runnable);
-      // Screen readers get the mark the dimming shows.
-      if (!r.runnable) row.setAttribute("aria-description", "not implemented yet");
-      row.append(
-        el("span", "vimma-help-override", r.overridden ? "*" : ""),
-        el("span", "vimma-help-keys", r.bindings.length ? r.bindings.join(", ") : "(unbound)"),
-        el("span", "vimma-help-name", r.name),
-        el("span", "vimma-help-description", r.description),
-      );
+      const row = this.rowElement(r);
       section.append(row);
     }
 
@@ -266,6 +312,7 @@ export class HelpOverlay {
     this.dialog = dialog;
     this.input = input;
     this.empty = empty;
+    this.keyMatches = keyMatches;
     return dialog;
   }
 }

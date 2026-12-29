@@ -26,7 +26,11 @@ const BUILDS = [
   { name: "release.yml", block: job(workflow("release.yml"), "build") },
   { name: "macos.yml", block: job(workflow("macos.yml"), "build") },
   { name: "release.yml macos-build", block: job(workflow("release.yml"), "macos-build") },
+  // Spec release-pgo-lto, decision 11: the optimised build's trial is a full build like these.
+  { name: "release-pgo-trial.yml", block: job(workflow("release-pgo-trial.yml"), "build") },
 ];
+/** The two macOS cross builds. */
+const MACOS_BUILDS = BUILDS.slice(2, 4);
 
 /** How both macOS builds end the call of fetch-macos-sdk.sh, wherever its copy lies. */
 const SDK_FETCH = ' engine "$RUNNER_TEMP/macos-sdk"';
@@ -50,7 +54,7 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
   // Firefox's --enable-bootstrap fetches the SDK in one try and stops the build on Apple's
   // CDN's first 403 or cut-off transfer (#2511). fetch-macos-sdk.sh fetches the same package,
   // pinned by the SHA-512 in the verified source, so the build must find it before configure.
-  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+  it.each([...MACOS_BUILDS.map(({ name, block }) => [name, block])])(
     "%s fetches the macOS SDK itself before building",
     (_name, block) => {
       const sdk = at(block, SDK_FETCH);
@@ -147,7 +151,7 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
 
   // A refusal that lasts to the script's deadline ends with its own message, so the step's timeout
   // leaves room for one last try (300 seconds at most) and the unpacking after it.
-  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+  it.each([...MACOS_BUILDS.map(({ name, block }) => [name, block])])(
     "%s gives the macOS SDK step its own timeout",
     (_name, block) => {
       const start = at(block, SDK_FETCH);

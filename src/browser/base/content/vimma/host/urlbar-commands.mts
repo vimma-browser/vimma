@@ -53,27 +53,29 @@ export function runsLine(event: Event | null | undefined) {
   return key.key === "Enter" && !key.isComposing && !key.ctrlKey && !key.altKey && !key.metaKey;
 }
 
-let registered = false;
+const PROVIDER = "VimmaColonLine";
 
 /**
  * Registers the provider once per process: the address bar's providers are shared by every
- * window (UrlbarProvidersManager, one manager per search access point).
+ * window (UrlbarProvidersManager, one manager per search access point). Called at a window's
+ * first use of its address bar, not at its start: importing the manager there cost about 13 ms
+ * before the first paint.
  */
 function registerProvider() {
-  if (registered) return;
-  registered = true;
-  const { UrlbarProvider } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
-  );
   const { ProvidersManager } = ChromeUtils.importESModule(
     "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs",
+  );
+  const manager = ProvidersManager.getInstanceForSap("urlbar");
+  if (manager.getProvider(PROVIDER)) return;
+  const { UrlbarProvider } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
   );
   const { UrlbarShared } = ChromeUtils.importESModule(
     "chrome://browser/content/urlbar/UrlbarShared.mjs",
   );
   class VimmaColonLine extends UrlbarProvider {
     get name() {
-      return "VimmaColonLine";
+      return PROVIDER;
     }
     // Heuristic: run first and fast, as the manager awaits these before showing anything.
     get type() {
@@ -95,7 +97,7 @@ function registerProvider() {
     // No results: the drop-down stays closed, and Enter is handled by UrlbarCommands.
     async startQuery() {}
   }
-  ProvidersManager.getInstanceForSap("urlbar").registerProvider(new VimmaColonLine());
+  manager.registerProvider(new VimmaColonLine());
 }
 
 /** A window's address bar hooks. */
@@ -106,6 +108,7 @@ export class UrlbarCommands {
   /** Ours, to undo. */
   declare wrapped: { handleCommand: Function; handleNavigation: Function } | null;
   declare onFocus: () => void;
+  declare onBarUse: (event: Event) => void;
 
   /**
    * @param take gets the line after its `:`, and whether to run it (else it only goes on the
@@ -116,11 +119,27 @@ export class UrlbarCommands {
     this.take = take;
     this.bar = null;
     this.wrapped = null;
-    registerProvider();
+    // Before the field's own handlers, which start the query: the first line typed is a `:` line.
+    this.onBarUse = (event) => {
+      if (!(event.target as Element | null)?.closest?.("#urlbar")) return;
+      this.stopWatchingBar();
+      try {
+        registerProvider();
+      } catch (e) {
+        console.error("vimma: a : line in the start page's address bar would search", e);
+      }
+    };
+    win.addEventListener("focusin", this.onBarUse, true);
+    win.addEventListener("input", this.onBarUse, true);
     // The field may not exist yet at window init (urlbar-queries.mts): hook it at first focus.
     this.onFocus = () => this.attach();
     win.addEventListener("focusin", this.onFocus, true);
     this.attach();
+  }
+
+  stopWatchingBar() {
+    this.win.removeEventListener("focusin", this.onBarUse, true);
+    this.win.removeEventListener("input", this.onBarUse, true);
   }
 
   /** Wraps the field's two ways to a load, once it exists. */
@@ -164,6 +183,7 @@ export class UrlbarCommands {
 
   destroy() {
     this.win.removeEventListener("focusin", this.onFocus, true);
+    this.stopWatchingBar();
     const bar = this.bar as Partial<UrlbarInput> | null;
     // Only while ours are still there: a wrapper someone added over them stays.
     if (bar && this.wrapped) {

@@ -920,7 +920,8 @@ describe("completeCommandLine: order and limits", () => {
       "bookmarks_delete",
       "dual",
       "pdf_last_page",
-      "downloads",
+      // Span 4 from index 7, after pdf_last_page's span 4 from 1, before downloads' span 5.
+      "copy_mode_line",
     ]);
   });
 

@@ -55,6 +55,7 @@ const FINDS: Readonly<Record<string, FindKind>> = Object.freeze({
 const OPS = new Set([
   "enter",
   "toggle",
+  "select",
   "yank",
   "exit",
   "first_nonblank",
@@ -194,6 +195,13 @@ export class Caret {
         }
         if (this.selecting && sel.focusNode) sel.collapse(sel.focusNode, sel.focusOffset);
         this.selecting = !this.selecting;
+        return true;
+      case "select":
+        // v from normal mode (issue #2748): a selection begins at the caret, and one already on
+        // screen (a find's match) is kept, where `toggle` would drop it.
+        if (!this.on) return false;
+        this.selecting = true;
+        this.linewise = null;
         return true;
       case "yank": {
         const text = this.on ? sel.toString() : "";

@@ -154,6 +154,7 @@ interface VimmaModules {
       getInstanceForSap(sapName: string): {
         registerProvider(provider: object): void;
         unregisterProvider(provider: object): void;
+        getProvider(name: string): object | undefined;
       };
     };
   };

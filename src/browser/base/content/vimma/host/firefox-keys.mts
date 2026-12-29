@@ -50,8 +50,11 @@ type FirefoxOnRow = { chord: string; id: string; label: string };
 export class FirefoxKeys {
   declare win: BrowserWindow;
   declare setting: FirefoxKeySetting;
-  /** Chords Vimma binds: their Firefox keys are off. */
-  declare bound: ReadonlySet<string>;
+  /**
+   * Chords Vimma binds: their Firefox keys are off. A function is called at the first apply(),
+   * once the document has loaded, so that a keymap given before that is the only one read.
+   */
+  declare bound: ReadonlySet<string> | (() => ReadonlySet<string>);
   /** Chords of the setting that no key has. */
   declare unmatched: string[];
   declare observer: MutationObserver | null;
@@ -60,12 +63,12 @@ export class FirefoxKeys {
 
   /**
    * @param win a browser window
-   * @param bound the chords Vimma binds (core boundChords)
+   * @param bound the chords Vimma binds (core boundChords), or a function that gives them
    */
   constructor(
     win: BrowserWindow,
     setting: FirefoxKeySetting,
-    bound: ReadonlySet<string> = new Set(),
+    bound: ReadonlySet<string> | (() => ReadonlySet<string>) = new Set(),
   ) {
     this.win = win;
     this.setting = setting;
@@ -194,6 +197,7 @@ export class FirefoxKeys {
 
   /** Disables the keys the setting turns off; re-enables ours that it no longer turns off. */
   apply() {
+    if (typeof this.bound === "function") this.bound = this.bound();
     const keys = this.keys();
     const plan = planFirefoxKeys(
       keys.filter((k) => !k.firefoxOff),

@@ -1,0 +1,321 @@
+# Spec release-pgo-lto, decisions 11 to 14 (delivery 1): a full Linux build of main as a release
+# would build it with VIMMA_PGO=use, that is Mozilla's published profile for the pinned Firefox
+# revision (tools/release/pgo-profile.ts), cross-language thin LTO, and a jar log from a start of
+# the package itself (tools/release/jarlog-run.ts). It runs the whole mochitest suite on the
+# result, checks the package (tools/release/pgo-checks.ts), and keeps the package and the job's
+# time, memory and disk figures (tools/release/build-figures.ts) as workflow artifacts.
+#
+# Weekly, so that an optimiser or linker fault shows within a week and not first in a release; a
+# scheduled run that fails or times out opens or updates one `pgo-trial-failure` issue. By hand from main, with
+# `pgo: off` for the same build without the optimisations, the baseline the spec's "Proof"
+# measures against: gh workflow run release-pgo-trial.yml -f pgo=off
+#
+# It changes no release, signs nothing and publishes nothing: the build job holds no secret, no
+# environment and only a read-only token, so its package has no Safe Browsing key. It builds on a
+# standard hosted runner from Firefox source that firefox-source.sh verifies and extracts in this
+# job, and restores nothing from the Actions cache (docs/security/14-build-and-release-supply-chain.md,
+# B1, B2, B5 and B29). Measured figures and how to read them: docs/runbook/ci-full-builds.md,
+# "Optimised build trial".
+name: release-pgo-trial
+
+on:
+  schedule:
+    # Saturdays, after the week's merges, away from the nightly's start.
+    - cron: "41 6 * * 6"
+  workflow_dispatch:
+    inputs:
+      pgo:
+        description: "use: profile, thin LTO and jar log; off: the build releases have today"
+        type: choice
+        options: [use, "off"]
+        default: use
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pgo-trial-${{ inputs.pgo || 'use' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Main only: the trial measures what a release would build.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # Below the 345 minutes every full build stays under, so a hung link fails here with its own
+    # log before GitHub's 6-hour limit; the spec caps a release's build job at 4 hours (decision 17).
+    timeout-minutes: 345
+    permissions:
+      contents: read
+    env:
+      LOG: ${{ github.workspace }}/trial.log
+      FIGURES: ${{ github.workspace }}/figures
+      # As the release builds it (configs/common/mozconfig): Firefox's updater with Vimma's
+      # committed certificates; no secret is involved.
+      VIMMA_UPDATES: "1"
+      # Every mach call of the job reads the mozconfig: empty is unset (configs/common/mozconfig).
+      VIMMA_PGO: ${{ (github.event_name == 'schedule' || inputs.pgo == 'use') && 'use' || '' }}
+      PGO: ${{ (github.event_name == 'schedule' || inputs.pgo == 'use') && 'use' || 'off' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # this job never pushes
+
+      # No `cache` input: a build restores nothing from the Actions cache (B2).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: npm ci
+        run: npm ci --ignore-scripts 2>&1 | tee -a "$LOG"
+
+      # As nightly.yml: before the download, so a runner image that shrank fails in seconds.
+      - name: Disk guard (a full build and its swap file need about 42 GB)
+        run: |
+          df -h . | tail -1 | tee -a "$LOG"
+          free=$(df --output=avail -BG . | tail -1 | tr -dc 0-9)
+          if [ "$free" -lt 50 ]; then
+            echo "::error::Only ${free} GB free; the build and its swap file need about 42 GB."
+            exit 1
+          fi
+
+      - name: Swap file (16 GB)
+        run: |
+          sudo fallocate -l 16G /vimma-swapfile
+          sudo chmod 600 /vimma-swapfile
+          sudo mkswap /vimma-swapfile > /dev/null
+          sudo swapon /vimma-swapfile
+          free -g
+
+      # Memory, swap, disk and the largest processes every 5 seconds until the Figures step stops
+      # it; each long step records its start and end in phases.
+      - name: Start the figures
+        run: |
+          mkdir -p "$FIGURES"
+          node tools/release/build-figures.ts sample --out "$FIGURES/samples.jsonl" --disk . \
+            > "$FIGURES/sampler.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/figures.pid"
+          echo "job start $(date +%s)" >> "$FIGURES/phases"
+
+      # Verified against Mozilla's SHA512SUMS and extracted afresh in this job (B1, B2).
+      - name: Firefox source (surfer.json), verified and freshly extracted
+        run: tools/upstream/firefox-source.sh 2>&1 | tee -a "$LOG"
+        shell: bash -o pipefail -e {0}
+
+      # Decision 12: Mozilla's profile for the revision the verified source names, checked
+      # against the SHA-256 in its task's chain-of-trust file (B29). The task and the hash go to
+      # the log and the figures (decision 9).
+      - name: Mozilla's PGO profile for this Firefox revision
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pgo"
+          if ! profile=$(node tools/release/pgo-profile.ts --sourcestamp engine/sourcestamp.txt \
+            --out "$RUNNER_TEMP/pgo" 2> "$FIGURES/profile.txt"); then
+            cat "$FIGURES/profile.txt"
+            exit 1
+          fi
+          tee -a "$LOG" < "$FIGURES/profile.txt"
+          echo "VIMMA_PGO_PROFILE=$profile" >> "$GITHUB_ENV"
+
+      # Decision 18: cross-language LTO needs rustc's LLVM to read the bootstrapped clang's
+      # bitcode, so the build takes the Rust version Mozilla builds this Firefox with, from the
+      # verified source's toolchain list. rustup checks each component against the SHA-256 in
+      # the channel's manifest. RUSTUP_TOOLCHAIN reaches every later step's rustc and cargo,
+      # and configure's `rustup which`; a `pgo: off` run keeps the runner's Rust.
+      - name: Rust as Mozilla builds this Firefox
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          set -o pipefail
+          version=$(node tools/release/rust-toolchain.ts --toolchains engine/taskcluster/kinds/toolchain/rust.yml)
+          rustup toolchain install "$version" --profile minimal --no-self-update 2>&1 | tee -a "$LOG"
+          actual=$(RUSTUP_TOOLCHAIN="$version" rustc --version)
+          case "$actual" in "rustc $version "*) ;; *) echo "::error::rustc is '$actual', want $version"; exit 1 ;; esac
+          RUSTUP_TOOLCHAIN="$version" rustc --version --verbose | tee -a "$LOG" "$FIGURES/rust.txt"
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+
+      - name: Import patches and our sources
+        run: |
+          set -o pipefail
+          npm run import 2>&1 | tee -a "$LOG"
+
+      # As nightly.yml (#563): one UTC time for every mach call, both packages included.
+      - name: Fix the build ID for every mach call
+        run: echo "MOZ_BUILD_DATE=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_ENV"
+
+      # As nightly.yml: no .git for mach, 3 jobs, and the memory watch (runbook, "Full builds").
+      - name: Build
+        run: |
+          set -o pipefail
+          rm -rf engine/.git
+          echo "build start $(date +%s)" >> "$FIGURES/phases"
+          tools/ci/memory-watch.sh &
+          watch=$!
+          trap 'kill "$watch" 2>/dev/null || true; wait "$watch" || true' EXIT
+          npx --no -- surfer build --jobs 3 2>&1 | tee -a "$LOG"
+          echo "build end $(date +%s)" >> "$FIGURES/phases"
+
+      # Decision 18: the rustc configure resolved, not only the proxy the Rust step checked.
+      - name: Configure used the pinned Rust
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          if ! grep -Eq "checking rustc version\.\.\. ${RUSTUP_TOOLCHAIN}$" "$LOG"; then
+            echo "::error::configure did not use Rust ${RUSTUP_TOOLCHAIN}: $(grep -E 'checking rustc version' "$LOG" | tail -1)"
+            exit 1
+          fi
+
+      - name: Smoke check
+        run: |
+          set -o pipefail
+          version=$(engine/obj-x86_64-pc-linux-gnu/dist/bin/vimma --version 2>>"$LOG" | tee -a "$LOG")
+          expected=$(node tools/release/version-line.ts)
+          [ "$version" = "$expected" ] || { echo "::error::--version is '$version', want '$expected'"; exit 1; }
+
+      # Decision 11: the whole suite on the optimised build. No key in this job, so the build
+      # must be keyless.
+      - name: Mochitests on the full build
+        env:
+          VIMMA_EXPECT_SAFEBROWSING_KEY: "0"
+        run: |
+          set -o pipefail
+          echo "mochitests start $(date +%s)" >> "$FIGURES/phases"
+          npm run mochitest -- tests/browser/ 2>&1 | tee -a "$LOG"
+          echo "mochitests end $(date +%s)" >> "$FIGURES/phases"
+
+      - name: Package
+        run: |
+          set -o pipefail
+          echo "package start $(date +%s)" >> "$FIGURES/phases"
+          rm -rf dist && mkdir dist
+          rm -f engine/obj-x86_64-pc-linux-gnu/dist/vimma-*.tar.xz
+          (cd engine && ./mach package) 2>&1 | tee -a "$LOG"
+          cp engine/obj-x86_64-pc-linux-gnu/dist/vimma-*.en-US.linux-x86_64.tar.xz dist/
+          echo "package end $(date +%s)" >> "$FIGURES/phases"
+
+      # Decisions 4 and 5: one start of the package itself, offline in a new profile, records
+      # which members of omni.ja and browser/omni.ja startup reads, where `./mach package`
+      # looks for it (R3).
+      - name: Jar log from a start of the package
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          set -o pipefail
+          echo "jarlog start $(date +%s)" >> "$FIGURES/phases"
+          unpacked="$RUNNER_TEMP/jarlog-package"
+          rm -rf "$unpacked" && mkdir -p "$unpacked"
+          tar -xJf dist/vimma-*.en-US.linux-x86_64.tar.xz -C "$unpacked"
+          xvfb-run -a -s "-screen 0 1280x800x24" node tools/release/jarlog-run.ts \
+            --binary "$unpacked/vimma/vimma" \
+            --log engine/obj-x86_64-pc-linux-gnu/jarlog/en-US.log 2>&1 | tee -a "$LOG"
+          rm -rf "$unpacked"
+          cp engine/obj-x86_64-pc-linux-gnu/jarlog/en-US.log "$FIGURES/en-US.log"
+          echo "jarlog end $(date +%s)" >> "$FIGURES/phases"
+
+      # The same MOZ_BUILD_DATE as the first package, so binary and application.ini still name
+      # one build ID (decision 7).
+      - name: Package again with the jar log
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          set -o pipefail
+          echo "repackage start $(date +%s)" >> "$FIGURES/phases"
+          rm -rf dist && mkdir dist
+          rm -f engine/obj-x86_64-pc-linux-gnu/dist/vimma-*.tar.xz
+          (cd engine && ./mach package) 2>&1 | tee -a "$LOG"
+          cp engine/obj-x86_64-pc-linux-gnu/dist/vimma-*.en-US.linux-x86_64.tar.xz dist/
+          echo "repackage end $(date +%s)" >> "$FIGURES/phases"
+
+      # Behaviours 1 and 2: about:buildconfig lists both options (or neither, for `off`), and each
+      # omni.ja starts with the jar log's reads in order; and the build ID rule (#563).
+      - name: Check the package
+        run: |
+          set -o pipefail
+          unpacked=$(mktemp -d)
+          tar -xJf dist/vimma-*.en-US.linux-x86_64.tar.xz -C "$unpacked"
+          node tools/release/build-id.ts --binary "$unpacked/vimma/vimma" --ini "$unpacked/vimma/application.ini"
+          node tools/release/pgo-checks.ts buildconfig --dir "$unpacked/vimma" --expect "$PGO" | tee -a "$LOG"
+          if [ "$PGO" = use ]; then
+            node tools/release/pgo-checks.ts jar-order --log "$FIGURES/en-US.log" --dir "$unpacked/vimma" | tee -a "$LOG"
+          fi
+          {
+            echo "libxul.so bytes: $(stat -c %s "$unpacked/vimma/libxul.so")"
+            echo "package bytes: $(stat -c %s dist/vimma-*.en-US.linux-x86_64.tar.xz)"
+          } | tee "$FIGURES/sizes.txt"
+          rm -rf "$unpacked"
+
+      # Kept two weeks for the spec's "Proof" measurement; not a release.
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgo-trial-${{ env.PGO }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # already xz
+
+      - name: Figures
+        if: always()
+        run: |
+          kill "$(cat "$RUNNER_TEMP/figures.pid")" 2>/dev/null || true
+          echo "job end $(date +%s)" >> "$FIGURES/phases"
+          [ -s "$FIGURES/samples.jsonl" ] || exit 0
+          node tools/release/build-figures.ts summary --samples "$FIGURES/samples.jsonl" \
+            --phases "$FIGURES/phases" --json "$FIGURES/figures.json" > "$FIGURES/figures.md"
+          {
+            echo "### Optimised build trial (VIMMA_PGO $PGO)"
+            echo
+            echo "The package is a measurement of main, not a release: unsigned, without the Safe"
+            echo "Browsing key, and not offered by any update channel. Do not install it for use."
+            echo
+            cat "$FIGURES/figures.md"
+            echo
+            cat "$FIGURES/sizes.txt" 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # cancelled(): a run stopped by timeout-minutes is cancelled, not failed, and its figures
+      # are what says where the time went.
+      - name: Upload the figures and the log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgo-trial-${{ env.PGO }}-figures
+          path: |
+            figures/
+            trial.log
+          retention-days: 30
+
+  # Decision 14: a weekly run that fails or times out says so in an issue. A job of its own, so the token that
+  # can write issues never reaches npm, Surfer, mach or the mochitests; it runs nothing from the
+  # repository and quotes no log.
+  report:
+    needs: build
+    # always(): a build stopped by timeout-minutes (a hung link) ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && needs.build.result != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # lists the run's jobs and steps
+      issues: write # create or comment on the one open `pgo-trial-failure` issue, and its label
+    steps:
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create pgo-trial-failure --color B60205 \
+            --description "release-pgo-trial.yml failed" --force
+          failed=$(gh run view "$RUN_ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name as $job | ([.steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | if length == 0 then ["Failed: \($job)"] else map("Failed: \($job), step \(.)") end)[]') \
+            || failed="(the run's jobs could not be read)"
+          {
+            echo "The weekly optimised build trial failed: ${RUN_URL}. Its log and figures are the"
+            echo "run's \`pgo-trial-use-figures\` artifact. A release built with VIMMA_PGO would"
+            echo "likely fail the same way (docs/runbook/ci-full-builds.md, \"Optimised build trial\")."
+            echo
+            printf '%s\n' "${failed:-(no failed job found)}" | sed 's/`/\\`/g; s/^/- /'
+          } > issue.md
+          open=$(gh issue list --label pgo-trial-failure --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file issue.md
+          else
+            gh issue create --title "Optimised build trial failed $(date -u +%Y-%m-%d)" \
+              --label pgo-trial-failure --body-file issue.md
+          fi

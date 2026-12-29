@@ -298,6 +298,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/services/MozillaServices.sys.mjs": typeof import("../src/browser/base/content/vimma/services/MozillaServices.sys.mts");
   "chrome://browser/content/vimma/services/Passwords.sys.mjs": typeof import("../src/browser/base/content/vimma/services/Passwords.sys.mts");
   "chrome://browser/content/vimma/services/SavedFile.sys.mjs": typeof import("../src/browser/base/content/vimma/services/SavedFile.sys.mts");
+  "chrome://browser/content/vimma/services/StartupSnapshot.sys.mjs": typeof import("../src/browser/base/content/vimma/services/StartupSnapshot.sys.mts");
   "chrome://browser/content/vimma/services/TabSleep.sys.mjs": typeof import("../src/browser/base/content/vimma/services/TabSleep.sys.mts");
   "chrome://browser/content/vimma/services/ViewedDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ViewedDownloads.sys.mts");
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mts");

@@ -118,7 +118,10 @@ const REASONS: readonly (readonly [readonly string[], string])[] = [
     ["mode.insert", "urlbar.focus", "page.focus_input", "page.open"],
     "vimma_keys never types into a page or a field",
   ],
-  [["mode.visual", "caret.", "selection."], "copy mode and the selection are the user's"],
+  [
+    ["mode.visual", "mode.visual_select", "mode.visual_line", "caret.", "selection."],
+    "copy mode and the selection are the user's",
+  ],
   [
     [
       "page.yank_url",

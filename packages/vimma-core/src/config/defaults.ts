@@ -29,6 +29,7 @@ import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { DownloadNotify } from "../ui/downloads.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
@@ -144,8 +145,11 @@ export type UserConfig = {
    * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
   statusbar?: { tab?: boolean; progress?: ProgressSetting };
-  /** the notice when a download ends (docs/specs/download-notifications.md decision 8) */
-  downloads?: { notice?: boolean };
+  /**
+   * the notice when a download ends, and the desktop notification while Vimma is not in use
+   * (docs/specs/download-notifications.md decisions 8, 10 and 11)
+   */
+  downloads?: { notice?: boolean; notify?: DownloadNotify };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -423,7 +427,9 @@ const modal = {
     N: "find.previous",
     i: "mode.insert",
     I: "urlbar.focus",
-    v: "mode.visual",
+    // Vim's v and V: copy mode with a selection begun (issue #2748); ctrl+b [ is caret only.
+    v: "mode.visual_select",
+    V: "mode.visual_line",
     ":": "command.open",
     t: "tab.new",
     x: "tab.close",
@@ -714,7 +720,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true, progress: "off" },
-  downloads: { notice: true },
+  // Decision 11: no file name, since a notification can show on a lock screen.
+  downloads: { notice: true, notify: "plain" },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -833,31 +840,31 @@ const say = (note: string): RefLine => ({ note });
  */
 const THEME_COLOR_NOTES: Readonly<Record<string, readonly [string, string]>> = {
   mode: ["dark", '"dark" or "light": keeps the palette so, over [theme] appearance'],
-  accent: ["#2cf5d2", "the accent: focus rings, the NORMAL badge, the logo's V"],
-  selection: ["#1a3a36", "a selected row's background"],
-  muted: ["#2a4444", "borders and inactive items"],
-  background: ["#0a1213", "the window and page background"],
-  dark_background: ["#0a0e0f", "the status bar's background"],
-  darker_background: ["#0a0b0c", "the darkest surface"],
-  lighter_background: ["#0e1b1c", "a raised surface"],
+  accent: ["#2cf5d2", "focus rings, the NORMAL badge, matched letters, the logo's V"],
+  selection: ["#1a3a36", "a selected row in pickers, the command line and the panel"],
+  muted: ["#2a4444", "borders, and the gap between split panes"],
+  background: ["#0a1213", "the side panel, the start page and Firefox's pages"],
+  dark_background: ["#0a0e0f", "the status bar, command line, pickers and notices"],
+  darker_background: ["#0a0b0c", "the darkest surface; no Vimma surface uses it"],
+  lighter_background: ["#0e1b1c", "a raised surface; no Vimma surface uses it"],
   foreground: ["#c2d6d3", "text"],
-  dark_foreground: ["#7f9a96", "secondary text"],
-  light_foreground: ["#dbeae8", "light text"],
-  bright_foreground: ["#f5fffd", "emphasised text"],
-  red: ["#ff6b6b", "terminal red; errors"],
-  yellow: ["#f2c94c", "terminal yellow; warnings"],
-  orange: ["#f59e5b", "terminal orange"],
-  green: ["#9be37a", "terminal green; success"],
-  cyan: ["#5cc8f0", "terminal cyan"],
-  blue: ["#7b9cf5", "terminal blue"],
-  magenta: ["#ff4fb8", "terminal magenta"],
-  brown: ["#a67c52", "terminal brown"],
-  bright_red: ["#ff8f8f", "terminal bright red"],
-  bright_yellow: ["#ffdd7a", "terminal bright yellow"],
-  bright_green: ["#c0f29e", "terminal bright green"],
-  bright_cyan: ["#9af2e2", "terminal bright cyan"],
-  bright_blue: ["#a9c0ff", "terminal bright blue"],
-  bright_magenta: ["#c79bf0", "terminal bright magenta"],
+  dark_foreground: ["#7f9a96", "secondary text, such as a sleeping tab"],
+  light_foreground: ["#dbeae8", "light text; no Vimma surface uses it"],
+  bright_foreground: ["#f5fffd", "emphasised text: the page title, a selected row"],
+  red: ["#ff6b6b", "terminal red; errors, the prefix badge"],
+  yellow: ["#f2c94c", "terminal yellow; warnings, COMMAND badge, Omarchy's link hints"],
+  orange: ["#f59e5b", "terminal orange; the HINT badge"],
+  green: ["#9be37a", "terminal green; success, the INSERT badge"],
+  cyan: ["#5cc8f0", "terminal cyan; the HELP badge"],
+  blue: ["#7b9cf5", "terminal blue; the PANEL badge"],
+  magenta: ["#ff4fb8", "terminal magenta; link hints (built-in palette), VISUAL badge"],
+  brown: ["#a67c52", "terminal brown; the RESIZE badge"],
+  bright_red: ["#ff8f8f", "terminal bright red; no Vimma surface uses it"],
+  bright_yellow: ["#ffdd7a", "terminal bright yellow; no Vimma surface uses it"],
+  bright_green: ["#c0f29e", "terminal bright green; a temporary tab's marker"],
+  bright_cyan: ["#9af2e2", "terminal bright cyan; no Vimma surface uses it"],
+  bright_blue: ["#a9c0ff", "terminal bright blue; the INDEX badge"],
+  bright_magenta: ["#c79bf0", "terminal bright magenta; the ELEMENT badge"],
   [LOGO_TEXT_KEY]: ["#8a8a8a", 'the logo\'s "imma"; unset: white on dark, text color on light'],
 };
 
@@ -1272,6 +1279,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "notice",
             c.downloads.notice,
             "false: no notice when a download ends; the status bar still shows it",
+          ),
+          set(
+            "notify",
+            c.downloads.notify,
+            'desktop notification when away: "plain", "names" (with the file) or "off"',
           ),
         ]),
       ],

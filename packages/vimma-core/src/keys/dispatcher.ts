@@ -189,6 +189,9 @@ export function createDispatcher(keymap: Keymap) {
     ambiguous: () => !!node?.action && !node.action.takesChar,
     /** Pending keys for the status bar, e.g. ["prefix"] or ["2", "g"]. */
     pending: () => [...count, ...labels],
-    timeoutMs: keymap.timeoutMs,
+    /** Read when a timer starts, so that making a dispatcher compiles no lazy keymap. */
+    get timeoutMs() {
+      return keymap.timeoutMs;
+    },
   };
 }

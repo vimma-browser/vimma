@@ -219,3 +219,36 @@ gh release view nightly --json body --jq .body        # the record the next nigh
 
 A `main` that changed but fails to build is not re-signed, so its installs see the stale notice
 after 7 days, as before: fix the build, or run a manual nightly once it is fixed.
+
+**Optimised build trial** (`release-pgo-trial.yml`, spec
+[release-pgo-lto](../specs/release-pgo-lto.md), delivery 1). A full Linux build of `main` with
+`VIMMA_PGO=use`: Mozilla's published profile for the pinned Firefox revision
+(`tools/release/pgo-profile.ts`, checked against the SHA-256 in its Taskcluster task's
+chain-of-trust file), cross-language thin LTO with the Rust version Mozilla builds that Firefox
+with (`tools/release/rust-toolchain.ts` reads it from the source's toolchain list; rustup installs
+it, and `rust.txt` in the figures names it), and a jar log from one offline start of the
+package itself (`tools/release/jarlog-run.ts`), which `./mach package` uses to put the files
+startup reads first in `omni.ja`. It runs the whole mochitest suite on the build, packages twice
+(before and after the jar log), and checks the package: `about:buildconfig` lists
+`--enable-profile-use=cross` and `--enable-lto=cross`, and each `omni.ja` starts with the jar
+log's reads (`tools/release/pgo-checks.ts`). It changes no release: the job holds no secret and
+no environment, so its package is keyless, and nothing is signed or published. It runs every
+Saturday, and a scheduled run that fails or times out opens or updates one `pgo-trial-failure` issue: a release
+built with `VIMMA_PGO` would most likely fail the same way, so look at it before turning the
+optimised release build on, or while it is on. By hand:
+
+```sh
+gh workflow run release-pgo-trial.yml --ref main              # the optimised build
+gh workflow run release-pgo-trial.yml --ref main -f pgo=off   # the same build without it
+gh run download <run-id> -n pgo-trial-use                     # its package (kept 14 days)
+gh run download <run-id> -n pgo-trial-use-figures             # figures and log (30 days)
+```
+
+The run's summary, and `figures/figures.md` in the figures artifact, give each phase's minutes
+and the peaks of memory, swap and disk used, the processes that held the most memory, and how
+long the linker held more than 1 GB, its own peak and the runner's meanwhile
+(`tools/release/build-figures.ts`, sampling every 5 seconds); `sizes.txt` has `libxul.so`'s and
+the package's size, `profile.txt` the profile's task and SHA-256. A `pgo: off` run is the
+baseline for the spec's "Proof": start both runs from the same commit, unpack both packages on
+one machine and compare them there. If the link does not fit (killed, or the job's 345 minutes
+run out), the spec's decision 13 drops `--enable-lto=cross` and keeps the profile and the jar log.
