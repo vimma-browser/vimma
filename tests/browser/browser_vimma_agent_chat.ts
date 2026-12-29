@@ -757,6 +757,10 @@ addTidyTask(async function test_esc_on_a_question_leaves_the_input_so_n_starts_a
   Assert.ok(logText().startsWith(INTRO_LEAD), "and shows the starter tasks");
   Assert.equal(document.activeElement, input(), "with the input focused");
   await waitUntil(() => !AgentChat.get(first).running, "the first task went on and ended");
+  Assert.ok(
+    AgentChat.transcript(first).entries.some((e) => e.outcome === "denied"),
+    "Esc refused the step rather than granting it",
+  );
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("c");
   await waitUntil(() => log().querySelectorAll(".vimma-agent-chat-row").length === 2, "c lists");
