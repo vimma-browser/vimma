@@ -2197,15 +2197,31 @@
         },
         {
           "name": "copy_mode",
-          "description": "Copy mode (caret browsing + selection)",
+          "description": "Copy mode with only a caret (caret browsing)",
           "keys": [
             {
               "keys": "ctrl+b [",
               "chords": ["ctrl+b", "["]
-            },
+            }
+          ]
+        },
+        {
+          "name": "copy_mode_select",
+          "description": "Copy mode with a selection started at the caret",
+          "keys": [
             {
               "keys": "v",
               "chords": ["v"]
+            }
+          ]
+        },
+        {
+          "name": "copy_mode_line",
+          "description": "Copy mode with the caret's line selected",
+          "keys": [
+            {
+              "keys": "V",
+              "chords": ["V"]
             }
           ]
         },

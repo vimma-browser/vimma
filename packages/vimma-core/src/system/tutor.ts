@@ -835,7 +835,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       inMode("insert", "normal_mode", "esc"),
       normal("focus_element", "F"),
       inMode("element", "element_yank", "y"),
-      normal("copy_mode", "v"),
+      normal("copy_mode_select", "v"),
       inMode("visual", "caret_down", "j"),
       inMode("visual", "caret_line_start", "0"),
       inMode("visual", "select_inner_word", "iw"),
@@ -863,8 +863,8 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       {
         id: "word",
         text:
-          "Press {keys:copy_mode}: a caret appears at the first text in view, and the status " +
-          "bar shows visual mode. Move it down with {keys:caret_down} to the line below that " +
+          "Press {keys:copy_mode_select}: a caret appears at the first text in view, a " +
+          "selection starts there, and the status bar shows visual mode. Move it down with {keys:caret_down} to the line below that " +
           `starts with <code>${COPY_WORD}</code>, and to the start of the line with ` +
           "{keys:caret_line_start}; press {keys:select_inner_word} to select the word and " +
           "{keys:yank_selection} to copy it. Paste it into the field.",
@@ -873,7 +873,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     notes: [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
       "For a Vim user: {key:yank_url:yy} copies the page's address, not a line.",
-      "After a find, {key:copy_mode:v} starts copy mode on the match, so " +
+      "After a find, {key:copy_mode_select:v} starts copy mode on the match, so " +
         "{key:yank_selection:y} copies it.",
     ],
     tmux: null,

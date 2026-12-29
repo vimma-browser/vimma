@@ -355,7 +355,10 @@ group("Find", [
 group("Modes", [
   ["normal_mode", "mode.normal", "Back to normal mode"],
   ["insert_mode", "mode.insert", "Insert mode: focus the last-used input"],
-  ["copy_mode", "mode.visual", "Copy mode (caret browsing + selection)"],
+  ["copy_mode", "mode.visual", "Copy mode with only a caret (caret browsing)"],
+  // Issue #2748: Vim's v and V start a selection; ctrl+b [ enters with a caret only, as tmux.
+  ["copy_mode_select", "mode.visual_select", "Copy mode with a selection started at the caret"],
+  ["copy_mode_line", "mode.visual_line", "Copy mode with the caret's line selected"],
   ["command_line", "command.open", "Command line"],
   ["command_cancel", "command.cancel", "Close the command line"],
 ]);

@@ -286,7 +286,7 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
         "normal_mode [insert]",
         "focus_element [normal]",
         "element_yank [element]",
-        "copy_mode [normal]",
+        "copy_mode_select [normal]",
         "caret_down [visual]",
         "caret_line_start [visual]",
         "select_inner_word [visual]",

@@ -261,13 +261,15 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Modes
 
-| Action                                 | Config name      | Bindings                                        |
-| -------------------------------------- | ---------------- | ----------------------------------------------- |
-| Back to normal mode                    | `normal_mode`    | `esc [insert]`, `esc [visual]`, `esc [element]` |
-| Insert mode: focus the last-used input | `insert_mode`    | `i`                                             |
-| Copy mode (caret browsing + selection) | `copy_mode`      | `ctrl+b [`, `v`                                 |
-| Command line                           | `command_line`   | `:`                                             |
-| Close the command line                 | `command_cancel` | `esc [command]`                                 |
+| Action                                          | Config name        | Bindings                                        |
+| ----------------------------------------------- | ------------------ | ----------------------------------------------- |
+| Back to normal mode                             | `normal_mode`      | `esc [insert]`, `esc [visual]`, `esc [element]` |
+| Insert mode: focus the last-used input          | `insert_mode`      | `i`                                             |
+| Copy mode with only a caret (caret browsing)    | `copy_mode`        | `ctrl+b [`                                      |
+| Copy mode with a selection started at the caret | `copy_mode_select` | `v`                                             |
+| Copy mode with the caret's line selected        | `copy_mode_line`   | `V`                                             |
+| Command line                                    | `command_line`     | `:`                                             |
+| Close the command line                          | `command_cancel`   | `esc [command]`                                 |
 
 ## Copy mode
 

@@ -116,7 +116,7 @@ add_task(async function v_places_a_visible_caret_at_the_top_of_the_viewport() {
 
 add_task(async function motions_move_the_caret() {
   await withPage(async (browser) => {
-    EventUtils.synthesizeKey("v");
+    prefix("[");
     await waitForSelection(browser, { focusId: "first", focusOffset: 0 }, "caret placed");
     EventUtils.synthesizeKey("l");
     await waitForSelection(browser, { focusOffset: 1, collapsed: true }, "l: one character");
@@ -138,7 +138,7 @@ add_task(async function motions_move_the_caret() {
 
 add_task(async function the_view_follows_the_caret() {
   await withPage(async (browser) => {
-    EventUtils.synthesizeKey("v");
+    prefix("[");
     await waitForSelection(browser, { focusId: "first" }, "caret placed");
     EventUtils.synthesizeKey("G");
     const at = await waitForSelection(browser, { focusId: "last" }, "G: last line");
@@ -151,11 +151,68 @@ add_task(async function the_view_follows_the_caret() {
   });
 });
 
+// Issue #2748: v and V from normal mode start a selection, as in Vim; ctrl+b [ enters with only
+// a caret, as tmux's copy mode does.
+add_task(async function v_from_normal_mode_starts_a_selection_so_v_l_l_y_copies() {
+  await withPage(async (browser) => {
+    EventUtils.synthesizeKey("v");
+    await waitForMode(browser, "visual");
+    await waitForSelection(browser, { focusId: "first", focusOffset: 0 }, "caret placed");
+    EventUtils.synthesizeKey("l");
+    EventUtils.synthesizeKey("l");
+    await waitForSelection(browser, { text: "al", collapsed: false }, "v l l selects");
+    await SimpleTest.promiseClipboardChange("al", () => EventUtils.synthesizeKey("y"));
+    await waitForMode(browser, "normal");
+    Assert.equal(shownNoticeText(), "yanked 2 chars", "two characters copied");
+  });
+});
+
+add_task(async function shift_v_from_normal_mode_selects_lines_so_V_j_y_copies_two() {
+  await withPage(async (browser) => {
+    EventUtils.synthesizeKey("V");
+    await waitForMode(browser, "visual");
+    await waitForSelection(browser, { text: "alpha beta gamma" }, "V: the caret's line");
+    EventUtils.synthesizeKey("j");
+    // Two <p> lines: Firefox's plain text puts a blank line between paragraphs.
+    const two = "alpha beta gamma\n\ndelta epsilon";
+    await waitForSelection(browser, { text: two }, "V j: and the next");
+    await SimpleTest.promiseClipboardChange(two, () => EventUtils.synthesizeKey("y"));
+    await waitForMode(browser, "normal");
+  });
+});
+
+add_task(async function prefix_bracket_enters_with_only_a_caret() {
+  await withPage(async (browser) => {
+    prefix("[");
+    await waitForMode(browser, "visual");
+    await waitForSelection(browser, { focusId: "first", focusOffset: 0 }, "caret placed");
+    EventUtils.synthesizeKey("l");
+    await waitForSelection(
+      browser,
+      { focusOffset: 1, collapsed: true },
+      "l moves, selects nothing",
+    );
+  });
+});
+
+add_task(async function v_from_normal_mode_keeps_a_selection_already_on_screen() {
+  await withPage(async (browser) => {
+    await SpecialPowers.spawn(browser, [], () => {
+      const p = content.document.getElementById("first") as HTMLElement;
+      content.getSelection()?.setBaseAndExtent(p.firstChild as Node, 0, p.firstChild as Node, 5);
+    });
+    await waitForSelection(browser, { text: "alpha" }, "the page's selection");
+    EventUtils.synthesizeKey("v");
+    await waitForMode(browser, "visual");
+    EventUtils.synthesizeKey("l");
+    await waitForSelection(browser, { text: "alpha " }, "v kept it and l extends it");
+  });
+});
+
 add_task(async function v_then_motions_select_and_y_yanks_exactly_that() {
   await withPage(async (browser) => {
     EventUtils.synthesizeKey("v");
     await waitForSelection(browser, { focusId: "first", focusOffset: 0 }, "caret placed");
-    EventUtils.synthesizeKey("v");
     EventUtils.synthesizeKey("w");
     EventUtils.synthesizeKey("l");
     await waitForSelection(browser, { text: "alpha ", collapsed: false }, "v w l selects");
@@ -170,7 +227,6 @@ add_task(async function v_again_drops_the_selection_and_keeps_the_caret() {
   await withPage(async (browser) => {
     EventUtils.synthesizeKey("v");
     await waitForSelection(browser, { focusOffset: 0 }, "caret placed");
-    EventUtils.synthesizeKey("v");
     EventUtils.synthesizeKey("l");
     await waitForSelection(browser, { text: "a" }, "selecting");
     EventUtils.synthesizeKey("v");
@@ -238,7 +294,6 @@ add_task(async function copy_mode_works_in_a_focused_cross_origin_frame() {
     EventUtils.synthesizeKey("v");
     await waitForMode(browser, "visual");
     await waitForSelection(frame, { focusId: "framed", focusOffset: 0 }, "caret in the frame");
-    EventUtils.synthesizeKey("v");
     EventUtils.synthesizeKey("w");
     await waitForSelection(frame, { text: "framed" }, "selecting in the frame");
     await SimpleTest.promiseClipboardChange("framed", () => EventUtils.synthesizeKey("y"));
