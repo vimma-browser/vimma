@@ -12,7 +12,7 @@
  *     [--endpoint <url>] [--key-env <VAR>] [--vision] [--num-ctx <tokens>]
  *     [--lists L01,L03] [--runs N] [--max-steps N] [--max-tokens N] [--timeout-minutes N]
  *     [--artifact | --build <path>] [--vimma-ctl <path>] [--out results.json] [--check] [--keep]
- *     [--shots <dir>] [--floor search|product|parallel|explore|batch] [--pace-ms N]
+ *     [--shots <dir>] [--floor search|product|parallel|explore|batch|each] [--pace-ms N]
  *     [--keep-results N]
  *     [--two-shops] [--tools core|full] [--site-notes]
  *
@@ -43,6 +43,8 @@
  * change in one call: a `vimma_batch` with `return: "last"` that opens the search and clicks the
  * product's button by `match`. The model is offered `vimma_batch` from vimma-ctl's tool list, which
  * Vimma's own agent does not have, and vimma.feature.agent_match is turned on.
+ * --floor each (delivery 5's measurement) does the whole list in one such batch, its two steps
+ * given once and each press a value of `each`, after one open that names the tab.
  * --site-notes turns on vimma.feature.agent_site_notes (docs/specs/agent-site-notes.md): the
  * runs share one profile, so each run after the first may get the notes earlier runs left.
  * --provider openai talks to an OpenAI-compatible server (default http://127.0.0.1:11434/v1,
@@ -193,7 +195,8 @@ async function main() {
   meta.keepResults = keepResultsFor(provider, o.keepResults);
   const tools = agentTools({ vision: provider.vision ?? false, profile: o.tools });
   // The batch floor's one tool beyond the built-in agent's, as vimma-ctl offers it.
-  if (o.provider === "scripted" && o.floor === "batch") tools.push(batchTool());
+  const batching = o.provider === "scripted" && (o.floor === "batch" || o.floor === "each");
+  if (batching) tools.push(batchTool());
   const system = agentInstructions(o.tools, { apis: false });
   meta.tools = o.tools;
   meta.fixedPrompt = fixedPrompt(tools, system);
@@ -236,7 +239,8 @@ async function main() {
   log(`build ${build.binary}, vimma-ctl ${ctlBin}, shop ${shop.base}`);
   const prefs: Record<string, boolean | number | string> = { ...PREFS };
   if (o.siteNotes) prefs["vimma.feature.agent_site_notes"] = true;
-  if (o.provider === "scripted" && o.floor === "batch") prefs["vimma.feature.agent_match"] = true;
+  if (o.provider === "scripted" && (o.floor === "batch" || o.floor === "each"))
+    prefs["vimma.feature.agent_match"] = true;
   const session = await launch({ build, xvfb: true, prefs, keep: o.keep, log });
   const sessions = new ControlSessions({ profile: session.profile, bin: ctlBin });
   let shotCount = 0;

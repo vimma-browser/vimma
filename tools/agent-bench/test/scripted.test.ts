@@ -563,3 +563,69 @@ describe("shopper, batch floor", () => {
     ]);
   });
 });
+
+// docs/specs/agent-act-by-match.md delivery 5: the floor that does the whole list in one batch,
+// its steps given once and each press a value of `each`.
+describe("shopper, each floor", () => {
+  const list = { id: "T", items: [{ text: "milk", accept: ["milk-pirkka"], qty: 2 }] };
+  const catalog = {
+    categories: [],
+    products: [{ id: "milk-pirkka", name: "Milk", brand: "Pirkka", size: "1 l" }],
+  } as unknown as Catalog;
+  const base = "http://127.0.0.1:1/";
+  const start = () => {
+    const next = shopper({ base, list, path: "each", catalog });
+    const messages: any[] = [{ role: "user", content: "task" }];
+    const step = () => {
+      const r = next({ messages } as ScriptRequest);
+      messages.push({ role: "assistant", content: r.text ?? "" });
+      return r;
+    };
+    return { messages, step };
+  };
+  const milk = { url: `${base}search?q=milk`, words: "add milk (pirkka, 1 l) to basket" };
+  const checkout = { url: `${base}checkout`, words: "place order" };
+  const each = (values: Array<{ url: string; words: string }>) => ({
+    name: "vimma_batch",
+    args: {
+      return: "last",
+      steps: [
+        { tool: "vimma_open", args: { url: "{url}", tab: "4" } },
+        { tool: "vimma_activate", args: { match: { query: "{words}", kind: "button" } } },
+      ],
+      each: values,
+    },
+  });
+
+  it("opens the first search, then does every press and the checkout in one batch", () => {
+    const { messages, step } = start();
+    expect(step().calls).toEqual([{ name: "vimma_open", args: { url: milk.url } }]);
+    messages.push(toolMsg("Opened the page in tab 4 of Vimma's agent workspace."));
+    expect(step().calls).toEqual([each([milk, milk, checkout])]);
+    messages.push(
+      toolMsg(
+        "[step 5 of 6: vimma_open, done]\n[step 6 of 6: vimma_activate, which stopped the batch]\n" +
+          "Error: a payment step is refused\nstep 6 of 6 (vimma_activate), the last, did not succeed",
+      ),
+    );
+    expect(step().text).toMatch(/left open in tab 4/);
+  });
+
+  it("after a match with several elements, clicks the candidate and goes on from the next value", () => {
+    const { messages, step } = start();
+    step();
+    messages.push(toolMsg("Opened the page in tab 4 of Vimma's agent workspace."));
+    step();
+    messages.push(
+      toolMsg(
+        "[step 1 of 6: vimma_open, done]\n[step 2 of 6: vimma_activate, which stopped the batch]\n" +
+          "Vimma could not do it: 2 elements of kind button match, so nothing was done.\n" +
+          `${LISTING}\nstep 2 of 6 (vimma_activate) did not succeed, so steps 3 to 6 (from value 2 ` +
+          "of 3) were not run",
+      ),
+    );
+    expect(step().calls).toEqual([{ name: "vimma_activate", args: { tab: "4", label: "f" } }]);
+    messages.push(toolMsg("Clicked f in tab 4 of Vimma's agent workspace."));
+    expect(step().calls).toEqual([each([milk, checkout])]);
+  });
+});

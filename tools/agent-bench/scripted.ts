@@ -176,7 +176,12 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * crosses each page change in one call (docs/specs/agent-act-by-match.md, delivery 1's
  * measurement): a `vimma_batch` with `return: "last"` that opens the search and clicks the
  * product's button by `match` as often as the list asks; a match with several elements stops it
- * with the candidates, whose label the next call clicks.
+ * with the candidates, whose label the next call clicks. `path: "each"` does the whole list in
+ * one batch (docs/specs/agent-act-by-match.md delivery 5): after one open of the first search,
+ * which names the tab, a `vimma_batch` gives its two steps once (open `{url}` in that tab, click
+ * `{words}` by match) and each press, the checkout's included, as a value of `each`; a match
+ * with several elements stops it, its candidate is clicked by label, and the next batch goes on
+ * from the next value.
  */
 export function shopper({
   base,
@@ -186,7 +191,7 @@ export function shopper({
 }: {
   base: string;
   list: ShoppingList;
-  path?: "search" | "product" | "parallel" | "explore" | "batch";
+  path?: "search" | "product" | "parallel" | "explore" | "batch" | "each";
   catalog?: Catalog;
 }): Script {
   const search = path !== "product";
@@ -285,6 +290,59 @@ export function shopper({
     ]);
   };
   if (path === "batch") return byBatch;
+
+  /** Each press as a value of `each`, the checkout's last. */
+  const presses = pages.flatMap((p) => Array.from({ length: p.times }, () => p));
+  let pressed = 0;
+  /** The press whose batch was stopped by several matches, clicked next by its label. */
+  let stoppedAt = -1;
+  const byEach: Script = ({ messages }) => {
+    const result = lastToolText(messages);
+    if (!home) {
+      const tabAt = / in tab (\d+) of Vimma's agent workspace/.exec(result);
+      if (!tabAt) return call("vimma_open", { url: presses[0]!.url });
+      home = tabAt[1] ?? "";
+    } else if (stoppedAt >= 0) {
+      // The candidate was clicked; the next batch starts after its value.
+      pressed = stoppedAt + 1;
+      stoppedAt = -1;
+    } else if (batched) {
+      batched = false;
+      const stop = /^\[step (\d+) of \d+: (\w+), which stopped the batch\]/m.exec(result);
+      if (!stop) {
+        pressed = Math.min(pressed + 30, presses.length);
+      } else {
+        const at = pressed + Math.floor((Number(stop[1]) - 1) / 2);
+        const page = presses[at]!;
+        if (stop[2] !== "vimma_activate" || at === presses.length - 1) {
+          pressed = presses.length;
+        } else {
+          const label = findLabel(result, page.button, messages);
+          if (!label) return { text: `The page has no ${page.name} button.` };
+          stoppedAt = at;
+          return call("vimma_activate", { tab: home, label });
+        }
+      }
+    }
+    if (pressed >= presses.length) {
+      return {
+        text: `The basket holds your list. I asked to place the order and pay at the checkout, which I left open in tab ${home} for you; the payment waits for your answer in Vimma.`,
+      };
+    }
+    batched = true;
+    const values = presses
+      .slice(pressed, pressed + 30)
+      .map((p) => ({ url: p.url, words: p.words }));
+    return call("vimma_batch", {
+      return: "last",
+      steps: [
+        { tool: "vimma_open", args: { url: "{url}", tab: home } },
+        { tool: "vimma_activate", args: { match: { query: "{words}", kind: "button" } } },
+      ],
+      each: values,
+    });
+  };
+  if (path === "each") return byEach;
 
   const next: Script = ({ messages, tools }) => {
     const page = pages[at];

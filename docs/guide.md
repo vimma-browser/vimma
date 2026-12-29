@@ -4916,8 +4916,18 @@ cannot tell it from a call that came alone:
 - **One tab, one list.** A step that names no tab works in the tab the step before it named or
   opened, and a step can use the labels of a `vimma_elements` step before it while the page
   stays; once the page changes, those labels are refused as they would be in a call of their own.
-- **Limits.** At most 20 steps, no step starts once the batch has run 60 s, and none once its
-  results pass 4 MB. `vimma_show`,
+- **The same steps for several items.** For work such as pressing ten buttons or setting ten
+  fields, the agent writes the steps once with `{name}` in their arguments and lists the items in
+  `each`: the steps run once for each item, in order, with `{name}` replaced by that item's text.
+  Every step it makes is still asked, counted and logged on its own, and the first that fails
+  stops the batch, so the agent learns which items were not done.
+- **It waits for a per-minute limit.** A step that meets one of Vimma's per-minute limits (30
+  clicks and fills a minute, for example) waits for the limit's minute and runs again, through
+  every check again, as long as the batch still has time. A call to a service's API that is
+  paused stops the batch instead, so the agent reads why. The batch does no more in a minute
+  than separate calls could; the agent only does not have to send the rest again.
+- **Limits.** At most 20 steps (60 with `each`, from at most 30 items), no step starts once the
+  batch has run 60 s (180 s with `each`), and none once its results pass 4 MB. `vimma_show`,
   `vimma_bookmarklet`, `vimma_api_propose` and `vimma_api_record` are called alone, since each
   hands you the tab or a decision.
 
