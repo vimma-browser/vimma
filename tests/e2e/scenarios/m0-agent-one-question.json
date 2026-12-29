@@ -1,6 +1,6 @@
 {
   "name": "m0-agent-one-question",
-  "description": "docs/specs/agent-one-question.md, delivery 7 (behaviours 1 to 4 and 20): with config.toml's default `[mcp] ask = \"start\"`, the real vimma-ctl mcp over stdio opens a delivery check in the agent workspace. Its question, the only one of the task, carries Vimma's second line under it, saying what a yes allows and what an agent never does (m0-agent-one-question-start). a grants it; the agent then sends the delivery check's form, whose postcode is a personal detail, and opens another page, and neither asks nor shows a notice: the status bar keeps only the grant's segment once the tab mark's 3 s are over (m0-agent-one-question-quiet). In the stock theme.",
+  "description": "docs/specs/agent-one-question.md, delivery 7 (behaviours 1 to 4 and 20): with config.toml's default `[mcp] ask = \"start\"`, the real vimma-ctl mcp over stdio opens a delivery check in the agent workspace. Its question, the only one of the task, carries Vimma's second line under it, saying what a yes allows and what an agent never does (m0-agent-one-question-start). a grants it; the agent then sends the delivery check's form, whose postcode is a personal detail, and opens another page, and neither asks nor shows a notice: the status bar keeps only the grant's segment once the tab mark's 3 s are over (m0-agent-one-question-quiet). In the stock theme. Then, with vimma.feature.agent_match (docs/specs/agent-act-by-match.md behaviours 18 to 20), the same grant opens fixture:keycaps.html and one vimma_batch whose three steps (click a key by match, fill the Legend field by match, click Save by match) runs once for each of eight values in `each`: every one of the 24 steps reaches Vimma as a call of its own and succeeds, the result with return: \"last\" names each step done and its matched label, and the page lists all eight legends, each on its own key. A second batch whose value names a key the page does not have stops at that value's first step, and says which values were not run.",
   "timeoutSeconds": 120,
   "steps": [
     {
@@ -184,7 +184,219 @@
       "screenshot": "m0-agent-one-question-quiet"
     },
     {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "fixture:keycaps.html"
+          }
+        },
+        "as": "keycaps"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "keycaps",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_batch",
+          "arguments": {
+            "return": "last",
+            "steps": [
+              {
+                "tool": "vimma_activate",
+                "args": {
+                  "tab": "$keycaps.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace",
+                  "match": {
+                    "query": "key {key}",
+                    "kind": "button"
+                  }
+                }
+              },
+              {
+                "tool": "vimma_fill",
+                "args": {
+                  "fields": [
+                    {
+                      "match": {
+                        "query": "legend",
+                        "kind": "field"
+                      },
+                      "value": "{legend}"
+                    }
+                  ]
+                }
+              },
+              {
+                "tool": "vimma_activate",
+                "args": {
+                  "match": {
+                    "query": "save",
+                    "kind": "button"
+                  }
+                }
+              }
+            ],
+            "each": [
+              {
+                "key": "Escape",
+                "legend": "Esc"
+              },
+              {
+                "key": "Tab",
+                "legend": "⇥"
+              },
+              {
+                "key": "Space",
+                "legend": "␣"
+              },
+              {
+                "key": "Enter",
+                "legend": "⏎"
+              },
+              {
+                "key": "Shift",
+                "legend": "⇧"
+              },
+              {
+                "key": "Alt",
+                "legend": "⎇"
+              },
+              {
+                "key": "Home",
+                "legend": "⇱"
+              },
+              {
+                "key": "Delete",
+                "legend": "⌦"
+              }
+            ]
+          }
+        },
+        "as": "each"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "each",
+        "expect": {
+          "jsonrpc": "2.0"
+        },
+        "contains": [
+          "[step 1 of 24: vimma_activate, done: matched ",
+          "[step 2 of 24: vimma_fill, done: matched ",
+          "[step 23 of 24: vimma_fill, done",
+          "[step 24 of 24: vimma_activate]"
+        ]
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_read_page",
+          "arguments": {
+            "tab": "$keycaps.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace",
+            "format": "text"
+          }
+        },
+        "as": "read"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "read",
+        "expect": {
+          "jsonrpc": "2.0"
+        },
+        "contains": ["8 legends set", "Escape = Esc", "Alt = ⎇", "Delete = ⌦"]
+      }
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_batch",
+          "arguments": {
+            "steps": [
+              {
+                "tool": "vimma_activate",
+                "args": {
+                  "tab": "$keycaps.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace",
+                  "match": {
+                    "query": "key {key}",
+                    "kind": "button"
+                  }
+                }
+              },
+              {
+                "tool": "vimma_activate",
+                "args": {
+                  "match": {
+                    "query": "save",
+                    "kind": "button"
+                  }
+                }
+              }
+            ],
+            "each": [
+              {
+                "key": "Tab"
+              },
+              {
+                "key": "Backspace"
+              },
+              {
+                "key": "Home"
+              }
+            ]
+          }
+        },
+        "as": "missing"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "missing",
+        "expect": {
+          "result": {
+            "isError": true
+          }
+        },
+        "contains": [
+          "[step 3 of 6: vimma_activate, which stopped the batch]",
+          "step 3 of 6 (vimma_activate) did not succeed, so steps 4 to 6 (from value 2 of 3) were not run"
+        ]
+      }
+    },
+    {
       "keys": ": m c p space o f f enter"
     }
-  ]
+  ],
+  "prefs": {
+    "vimma.feature.agent_match": true
+  }
 }
