@@ -101,6 +101,16 @@ Their accent was Firefox's violet, not the theme's.
    other document, and a web page cannot query that media feature. A preview already open takes
    a theme change when it is opened again. Issue
    [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+   (Since changed: the backdrop behind a tab's page until the page paints, which shows while a
+   slow page loads, a new tab or the start page opens, or a window opens, is `--vimma-bg`, in
+   private windows too. Firefox paints it from `--tabpanel-background-color`
+   (`content-area.css`), near-white or grey by its own content scheme, which does not see the
+   scheme Vimma fixes on the `<browser>`, so a dark theme on a desktop that reports light flashed
+   near-white before each page. The rule is in `firefox-chrome.css`, tested by
+   `browser_vimma_tab_backdrop.js`. What a page paints itself, its own white first paint
+   included, stays the page's, and no separate colour key was added, because the theme's
+   `background` already names this colour. Issue
+   [#2769](https://github.com/vimma-browser/vimma/issues/2769).)
 6. Settings' default-browser card shows its text and button without Firefox's mascot.
 7. All of it follows a theme change (`omarchy-theme-set`, `:theme`) without reopening the surface.
 8. With the system's high-contrast setting on (`prefers-contrast` or `forced-colors`), every

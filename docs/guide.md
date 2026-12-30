@@ -2159,7 +2159,7 @@ colours the link hints and the `VISUAL` badge together.
 | The `NORMAL` badge, focus rings, the focused pane's border, `F`'s outline, the logo's V         | `accent`                                                        |
 | A picker's query, numbers and matched letters; the accent of Firefox's Settings and pages       | `accent`                                                        |
 | Behind the status bar, the tab line, the command line, pickers, the `ctrl+b ?` overlay, notices | `dark_background`                                               |
-| Behind the side panel, the start page and Firefox's own pages                                   | `background`                                                    |
+| Behind the side panel, the start page, Firefox's own pages, and a page until it paints          | `background`                                                    |
 | Text                                                                                            | `foreground`                                                    |
 | Secondary text, such as a sleeping tab or a picker's details                                    | `dark_foreground`                                               |
 | Emphasised text, such as the page title and a selected row                                      | `bright_foreground`                                             |
