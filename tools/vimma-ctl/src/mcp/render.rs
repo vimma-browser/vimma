@@ -56,7 +56,7 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
         }
         // Its security review: an API call that outlived vimma-ctl's wait was answered and was
         // being sent; a write of it, or of a batch, may have been made.
-        Err(Failure::NoAnswer(after))
+        Err(Failure::NoAnswer(after) | Failure::Lost(after))
             if matches!(
                 call.tool,
                 ToolCall::ApiCall { .. } | ToolCall::ApiBatch { .. }
@@ -70,9 +70,51 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
                 after.as_secs()
             ))
         }
-        Err(failure) => tool_error(&failure_text_of(failure, Some(call.tool.name()))),
+        Err(failure) => match lost_text(&call.tool, failure) {
+            Some(text) => tool_error(&text),
+            None => tool_error(&failure_text_of(failure, Some(call.tool.name()))),
+        },
     };
     respond(&call.id, finish(call.era, result))
+}
+
+/// Whether `tool` acts on a page, so that a lost answer leaves it unknown whether it ran
+/// (agent-browser-parity-2 behaviour 17).
+#[must_use]
+pub fn acts_on_page(tool: &ToolCall) -> bool {
+    matches!(
+        tool,
+        ToolCall::Activate { .. }
+            | ToolCall::Fill { .. }
+            | ToolCall::Press { .. }
+            | ToolCall::Hover { .. }
+            | ToolCall::Keys { .. }
+    )
+}
+
+/// agent-browser-parity-2 behaviour 17, decision 21: a step that acts on a page, sent to Vimma
+/// with no answer back, may have run. "Treated as denied" or "try again" would have the agent
+/// send it again, and a click that ran then runs twice; so the agent is told to check the tab.
+/// `None` for a read, and for a call that was never sent, which keep their words.
+fn lost_text(tool: &ToolCall, failure: &Failure) -> Option<String> {
+    let tab = tool.tab().filter(|_| acts_on_page(tool))?;
+    let name = tool.name();
+    let check = format!(
+        "so this {name} may have run: check with vimma_elements or vimma_read_page on tab {tab} \
+         whether it did, and send it again only if that shows it did not run"
+    );
+    match failure {
+        Failure::Lost(after) => Some(format!(
+            "Vimma did not answer within {} s after the request was sent, {check}.",
+            after.as_secs()
+        )),
+        Failure::LostLink => Some(format!(
+            "The connection to Vimma closed after the request was sent (Vimma quit, or MCP was \
+             turned off), {check}. The next call connects again and keeps this session's grant \
+             if it comes within two minutes; otherwise it asks again."
+        )),
+        _ => None,
+    }
 }
 
 /// Why an API call was denied as `changed` (agent-apis behaviour 18).
@@ -3470,13 +3512,13 @@ fn failure_text_of(failure: &Failure, tool: Option<&str>) -> String {
             "{COULD_NOT}too many calls are waiting for the user in Vimma: wait for them to be \
              answered, then try again."
         ),
-        Failure::Dropped => format!(
+        Failure::Dropped | Failure::LostLink => format!(
             "{COULD_NOT}the connection to Vimma closed before it answered (Vimma quit, or MCP \
              was turned off): try again if Vimma is still running, and the next call connects \
              again and keeps this session's grant if it comes within two minutes; otherwise it \
              asks again."
         ),
-        Failure::NoAnswer(after) => format!(
+        Failure::NoAnswer(after) | Failure::Lost(after) => format!(
             "Vimma did not answer within {} s; treated as denied.",
             after.as_secs()
         ),
@@ -5723,6 +5765,137 @@ mod tests {
         let r = tool_result(&call, Err(&Failure::McpOff));
         assert_eq!(at(&r, &["result", "resultType"]), &s("complete"));
         assert_eq!(at(&r, &["result", "isError"]), &Value::Bool(true));
+    }
+
+    /// The five tools that act on a page (agent-browser-parity-2 behaviour 17), each on tab 12.
+    fn acting_calls() -> Vec<ToolCall> {
+        let target = || Target::Label("sd".into());
+        vec![
+            ToolCall::Activate {
+                tab: "12".into(),
+                target: target(),
+                elements: false,
+                filters: ListFilters::default(),
+                read: false,
+                double: false,
+            },
+            ToolCall::Fill {
+                tab: "12".into(),
+                fields: vec![FillField {
+                    target: target(),
+                    value: FillValue::Text("oat drink".into()),
+                }],
+                submit: None,
+                elements: false,
+                filters: ListFilters::default(),
+                read: false,
+            },
+            ToolCall::Press {
+                tab: "12".into(),
+                target: target(),
+                key: "Enter".into(),
+                elements: false,
+                filters: ListFilters::default(),
+                read: false,
+            },
+            ToolCall::Hover {
+                tab: "12".into(),
+                target: Some(target()),
+                elements: false,
+                filters: ListFilters::default(),
+            },
+            ToolCall::Keys {
+                tab: "12".into(),
+                keys: "j".into(),
+                label: None,
+            },
+        ]
+    }
+
+    // agent-browser-parity-2 behaviour 17, decision 21: a step that was sent and got no answer,
+    // because the wait ended or the connection closed, may have run. The agent is told to check
+    // the tab before doing it again, never that it was denied or to try again.
+    #[test]
+    fn a_lost_answer_of_an_acting_call_says_it_may_have_run() {
+        for tool in acting_calls() {
+            let name = tool.name();
+            for failure in [Failure::Lost(Duration::from_secs(390)), Failure::LostLink] {
+                let r = tool_result(&legacy_call(tool.clone()), Err(&failure));
+                let t = tool_error_text(&r);
+                assert!(t.contains(&format!("so this {name} may have run")), "{t}");
+                assert!(
+                    t.contains("check with vimma_elements or vimma_read_page on tab 12"),
+                    "{t}"
+                );
+                assert!(!t.contains("denied"), "{t}");
+                assert!(!t.contains("try again"), "{t}");
+                assert!(!t.starts_with(COULD_NOT), "{t}");
+            }
+            let t = tool_error_text(&tool_result(
+                &legacy_call(tool.clone()),
+                Err(&Failure::Lost(Duration::from_secs(390))),
+            ));
+            assert!(t.starts_with("Vimma did not answer within 390 s"), "{t}");
+            let t = tool_error_text(&tool_result(&legacy_call(tool), Err(&Failure::LostLink)));
+            assert!(t.starts_with("The connection to Vimma closed after"), "{t}");
+            // mcp-session-grants S3: the reconnect still keeps the session's grant.
+            assert!(
+                t.contains("keeps this session's grant if it comes within two minutes"),
+                "{t}"
+            );
+        }
+    }
+
+    // Behaviour 17 is for the tools that act: a read that lost its answer did nothing to the
+    // page, and keeps the words it had.
+    #[test]
+    fn a_lost_answer_of_a_read_keeps_its_wording() {
+        let reads = [
+            ToolCall::Tabs,
+            ToolCall::Elements {
+                tab: "12".into(),
+                filters: ListFilters::default(),
+                full: false,
+            },
+            ToolCall::Read {
+                tab: "12".into(),
+                format: None,
+                max_chars: None,
+                part: ReadPart::Overview,
+                links: false,
+            },
+        ];
+        for tool in reads {
+            let call = legacy_call(tool);
+            let name = call.tool.name();
+            for (lost, unsent) in [
+                (
+                    Failure::Lost(Duration::from_secs(390)),
+                    Failure::NoAnswer(Duration::from_secs(390)),
+                ),
+                (Failure::LostLink, Failure::Dropped),
+            ] {
+                let r = tool_error_text(&tool_result(&call, Err(&lost)));
+                assert_eq!(r, failure_text_of(&unsent, Some(name)), "{lost:?}");
+            }
+        }
+    }
+
+    // A call that never left vimma-ctl (held past its wait, or both writes failed) did nothing,
+    // so it keeps the words that say so, also for a tool that acts.
+    #[test]
+    fn a_call_never_sent_says_nothing_ran() {
+        for tool in acting_calls() {
+            let call = legacy_call(tool);
+            let t = tool_error_text(&tool_result(&call, Err(&Failure::Dropped)));
+            assert!(t.starts_with(COULD_NOT), "{t}");
+            assert!(!t.contains("may have run"), "{t}");
+            let t = tool_error_text(&tool_result(
+                &call,
+                Err(&Failure::NoAnswer(Duration::from_secs(390))),
+            ));
+            assert_eq!(t, "Vimma did not answer within 390 s; treated as denied.");
+        }
     }
 
     // Spec decision 5: a denial is a tool error with text the model can act on.

@@ -1,8 +1,8 @@
 # Spec: agent-browser-parity-2
 
-Status: accepted (deliveries 1 to 6 built, delivery 4 but for behaviour 17: widgets listed and
-staying listed, state fields and kinds, image names and `image`, regions and their images; the
-wait's conditions, its list and read, and behaviour 22; the guide's paragraph) · Area:
+Status: implemented (deliveries 1 to 6: widgets listed and staying listed, state fields and
+kinds, image names and `image`, regions and their images; the wait's conditions, its list and
+read, behaviour 22 and the lost answer's wording; the guide's paragraph) · Area:
 `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the results and `INSTRUCTIONS`;
 `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);

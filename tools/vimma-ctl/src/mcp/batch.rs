@@ -116,6 +116,9 @@ pub struct Batch {
     values: usize,
     /// How long the batch waited in all for Vimma's rates (behaviour 21).
     waited: Duration,
+    /// The last step acted on a page and got no answer, so it may have run
+    /// (agent-browser-parity-2 behaviour 17).
+    lost: bool,
 }
 
 /// Why a batch ends before its last step's result.
@@ -206,6 +209,7 @@ impl Batch {
             template: items.len(),
             values: values.len(),
             waited: Duration::ZERO,
+            lost: false,
         })
     }
 
@@ -290,6 +294,11 @@ impl Batch {
         }));
         self.done.push((content, failed));
         !failed && !self.too_large() && self.done.len() < self.steps.len()
+    }
+
+    /// The step just recorded was sent and got no answer, so it may have run.
+    pub fn lost(&mut self) {
+        self.lost = true;
     }
 
     /// The batch waited `wait` for one of Vimma's rates before sending a step again
@@ -403,7 +412,24 @@ impl Batch {
             }
         };
         let them = if left.len() == 1 { "it" } else { "them" };
-        if failed {
+        if failed && self.lost {
+            // agent-browser-parity-2 behaviour 17: "did not succeed" would have the agent send
+            // the step again, and a click that ran would run twice.
+            let tool = &self.steps[ran - 1].tool;
+            let check = "check with vimma_elements or vimma_read_page on";
+            Some(if left.is_empty() {
+                format!(
+                    "step {ran} of {total} ({tool}), the last, got no answer and may have run: \
+                     {check} its tab whether it ran before you call it again"
+                )
+            } else {
+                format!(
+                    "step {ran} of {total} ({tool}) got no answer and may have run, so {}: \
+                     {check} step {ran}'s tab whether it ran before you call {them} again",
+                    not_run()
+                )
+            })
+        } else if failed {
             let tool = &self.steps[ran - 1].tool;
             Some(if left.is_empty() {
                 format!(
@@ -962,6 +988,48 @@ mod tests {
             &text_item(
                 "step 3 of 6 (vimma_activate) did not succeed, so steps 4 to 6 (from value 2 of \
                  3) were not run: act on step 3's result above before you call them again"
+            )
+        );
+    }
+
+    // agent-browser-parity-2 behaviour 17: a step whose answer was lost may have run, so the
+    // last line names it, says so and names the check, rather than that it did not succeed.
+    #[test]
+    fn a_batch_names_the_step_whose_answer_was_lost() {
+        let id = Value::Number(3.0);
+        let json = r#"{"steps":[{"tool":"vimma_activate","args":{"tab":"7","label":"a"}},{"tool":"vimma_fill","args":{"tab":"7","fields":[{"label":"s","value":"x"}]}},{"tool":"vimma_activate","args":{"tab":"7","label":"f"}}]}"#;
+        let ok = crate::json::parse(r#"{"result":{"content":[]}}"#).unwrap();
+        let no = crate::json::parse(r#"{"result":{"content":[],"isError":true}}"#).unwrap();
+        let last_line = |steps: usize| {
+            let mut b = Batch::check(&id, Era::Legacy, &args(json)).unwrap();
+            for i in 0..steps {
+                let call = b.next_call().unwrap().unwrap();
+                let lost = i + 1 == steps;
+                b.record(Some(&call), if lost { &no } else { &ok }, None);
+                if lost {
+                    b.lost();
+                }
+            }
+            let r = b.response(Stop::Ran);
+            let Some(Value::Array(items)) = r.get("result").and_then(|r| r.get("content")) else {
+                panic!("{r}")
+            };
+            items.last().unwrap().clone()
+        };
+        assert_eq!(
+            last_line(2),
+            text_item(
+                "step 2 of 3 (vimma_fill) got no answer and may have run, so step 3 \
+                 (vimma_activate) was not run: check with vimma_elements or vimma_read_page on \
+                 step 2's tab whether it ran before you call it again"
+            )
+        );
+        assert_eq!(
+            last_line(3),
+            text_item(
+                "step 3 of 3 (vimma_activate), the last, got no answer and may have run: check \
+                 with vimma_elements or vimma_read_page on its tab whether it ran before you \
+                 call it again"
             )
         );
     }
