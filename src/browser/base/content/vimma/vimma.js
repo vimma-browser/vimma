@@ -277,8 +277,10 @@
     part("the status bar's update and recording marks", () => VimmaHost.afterStartup());
 
     // The first-run setup (docs/specs/first-run-setup.md): the welcome screen in front on a
-    // profile's first start, after the window's own first tab.
+    // profile's first start, after the window's own first tab. A profile it was offered to
+    // (SetupHost's `vimma.setup.offered`) does not load its module at all.
     part("the first-run setup", () => {
+      if (Services.prefs.getBoolPref("vimma.setup.offered", false)) return;
       const { SetupHost } = ChromeUtils.importESModule(
         "chrome://browser/content/vimma/setup/SetupHost.sys.mjs",
       );
