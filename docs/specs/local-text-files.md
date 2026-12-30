@@ -1,6 +1,6 @@
 # Spec: local-text-files
 
-Status: accepted · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config
+Status: accepted (delivery 1 of 2 implemented, on Linux through decision 8's fallback) · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config
 validator, the command line), a new host module under `src/browser/base/content/vimma/` that
 applies the list, `docs/guide.md`, `docs/security/` · Upstream patches: none · ADR: none
 
@@ -180,6 +180,27 @@ was run in a build; the first delivery verifies it with a failing test before an
    the reload must race Firefox's save prompt; and an upstream patch to Firefox's built-in type
    table, because its rows are fixed at build time, so the list could not be a setting, and it
    changes the type of uploaded files as the mime.types file does.
+
+   (Since changed: the mochitest refuted a sniffer in the parent alone. The parent's sniffer
+   does retype the load, but a content process then opens the `file:` document again
+   (`nsFileChannel::CompleteRedirectSetup`) and types it from its extension, where no Vimma
+   sniffer runs, so the load ends with neither a page nor a download. Firefox's JSON viewer works
+   because its sniffer is registered in every process. Delivery 1 therefore takes the fallback:
+   `services/TextFiles.sys.mts` writes a mime.types file into the profile whose first line types
+   the list as `text/plain`, followed by the lines of the file the pref named before, and sets
+   the default of `helpers.private_mime_types_file` to it, on Linux only. The parent answers
+   content processes' type lookups, so both agree. A parent-process sniffer remains for decision
+   10: its one answer, `application/octet-stream` for a listed file whose first bytes hold a NUL
+   byte, makes the parent offer the file for saving before a content process sees it, as a
+   download of that type rather than of the type the desktop gives it. What the
+   fallback gives up: behaviour 5 (a picked file of a listed extension reports `text/plain`),
+   decision 4 (a frame or a fetch of a local page sees `text/plain` too), behaviour 4 for
+   `chrome:`, `resource:` and `moz-extension:` addresses that end in a listed extension, and
+   macOS, whose lookup reads no mime.types file. None of these runs script, because a
+   `text/plain` document is inert. Registering the sniffer in content processes as well would
+   restore all of them and macOS; it is left to a later change, because it puts Vimma code in
+   every content process. The rules are in `docs/security/24-local-text-files.md`.)
+
 9. **Any other file as text through a command.** `:viewsource <path>` opens a local path under
    `view-source:` (behaviour 11), in a small pull request of its own, because a command is a
    deliberate act for one file. It is named after the scheme it opens, and kept apart from

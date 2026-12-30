@@ -34,6 +34,7 @@ describe("configTables", () => {
       "ui",
       "statusbar",
       "downloads",
+      "files",
       "tabs",
       "passwords",
       "addons.keys",

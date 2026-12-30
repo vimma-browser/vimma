@@ -1,0 +1,140 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Local files with an extension of `[files] text_extensions` open as text
+// (docs/specs/local-text-files.md; docs/security/24-local-text-files.md). On Linux, Firefox reads
+// the mime.types file `helpers.private_mime_types_file` names before the desktop's MIME database
+// (engine/uriloader/exthandler/unix/nsOSHelperAppService.cpp), in the parent process, which
+// answers content processes' lookups too: Vimma writes one into the profile whose first line
+// types the list as text/plain, followed by the lines of the file the pref named before, and
+// points the pref's default at it. A sniffer in the parent alone cannot do it (decision 8, Since
+// changed): a content process opens a file: document again and types it from its extension.
+// A parent-process content sniffer, the route Firefox's JSON viewer takes
+// (engine/devtools/client/jsonview/Sniffer.sys.mjs), still declines a listed file whose first
+// bytes hold a NUL byte (decision 10): its one answer, application/octet-stream, makes the parent
+// offer the file for saving before any content process sees it.
+
+import { declinesAsText, mimeTypesText } from "../core/text-files.mjs";
+
+const PREF = "helpers.private_mime_types_file";
+const FILE_NAME = "vimma-text-files.mime.types";
+/** The user's own file is copied in; a larger one is left out rather than read whole. */
+const MAX_OWN_BYTES = 1 << 20;
+const DECLINE = "application/octet-stream";
+const SNIFFER_CONTRACT = "@vimma.dev/text-files-sniffer;1";
+
+/** `[files] text_extensions` in force, lower-case; empty: off. */
+let list: ReadonlySet<string> = new Set();
+/** The pref's default before Vimma's, such as `~/.mime.types`; read once. */
+let ownFile: string | null = null;
+let sniffer = false;
+let queue: Promise<void> = Promise.resolve();
+
+const defaults = () => Services.prefs.getDefaultBranch("");
+
+/** `~/` expanded, as nsOSHelperAppService does for the pref. */
+function expandHome(path: string): string {
+  if (!path.startsWith("~/")) return path;
+  return PathUtils.join(Services.dirsvc.get("Home", Ci.nsIFile).path, path.slice(2));
+}
+
+/** The text of the user's own mime.types file; "" when it is missing, unreadable or too large. */
+async function ownText(): Promise<string> {
+  if (!ownFile) return "";
+  try {
+    const path = expandHome(ownFile);
+    const { size } = await IOUtils.stat(path);
+    if (size > MAX_OWN_BYTES) return "";
+    return await IOUtils.readUTF8(path);
+  } catch {
+    return "";
+  }
+}
+
+async function write(next: readonly string[]): Promise<void> {
+  const path = PathUtils.join(PathUtils.profileDir, FILE_NAME);
+  if (!next.length) {
+    // Off: Firefox reads the user's own file again, as without Vimma.
+    defaults().setStringPref(PREF, ownFile ?? "");
+    await IOUtils.remove(path, { ignoreAbsent: true });
+    return;
+  }
+  const text = mimeTypesText(next, await ownText());
+  await IOUtils.writeUTF8(path, text, { tmpPath: `${path}.tmp` });
+  await IOUtils.setPermissions(path, 0o600);
+  // Firefox re-reads the file at each lookup; a changed pref also clears its cache of the path.
+  defaults().setStringPref(PREF, path);
+}
+
+/** Registers the sniffer once (`net-content-sniffers`, not persisted: each start registers it). */
+function registerSniffer(): void {
+  if (sniffer) return;
+  sniffer = true;
+  const instance = {
+    getMIMETypeFromContent(request: nsIRequest, data: ArrayLike<number>): string {
+      return TextFiles.sniff(request, data);
+    },
+    QueryInterface: ChromeUtils.generateQI(["nsIContentSniffer"]),
+  };
+  Components.manager
+    .QueryInterface(Ci.nsIComponentRegistrar)
+    .registerFactory(Services.uuid.generateUUID(), "Vimma text files", SNIFFER_CONTRACT, {
+      createInstance: (iid: nsIJSIID<unknown>): unknown => instance.QueryInterface(iid),
+      QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
+    });
+  Services.catMan.addCategoryEntry(
+    "net-content-sniffers",
+    "VimmaTextFiles",
+    SNIFFER_CONTRACT,
+    false,
+    true,
+  );
+}
+
+export const TextFiles = {
+  /**
+   * Puts `[files] text_extensions` in force for the next load (behaviour 6). Linux only: macOS's
+   * type lookup reads no mime.types file (Research 3).
+   * @param next  lower-case, each once (config.ts)
+   */
+  configure(next: readonly string[]): Promise<void> {
+    if (Services.appinfo.OS !== "Linux") return queue;
+    ownFile ??= defaults().getStringPref(PREF, "");
+    list = new Set(next);
+    registerSniffer();
+    const copy = [...next];
+    queue = queue
+      .then(() => write(copy))
+      .catch((e) => console.error("vimma: [files] text_extensions not applied", e));
+    return queue;
+  },
+
+  /** Settles once the last configure's file is written (tests). */
+  get settled(): Promise<void> {
+    return queue;
+  },
+
+  /**
+   * The sniffer's answer for a load's first bytes: "application/octet-stream" for a document load
+   * of a local file whose extension is listed and whose first bytes hold a NUL byte, else "",
+   * which leaves Firefox's type in force. Looks at the bytes only once every other check has
+   * passed, keeps nothing, and never throws into the load.
+   * @param request  the channel nsBaseChannel sniffs, in the parent process
+   * @param data  its first bytes, as Firefox hands them to every sniffer
+   */
+  sniff(request: nsIRequest, data: ArrayLike<number>): string {
+    try {
+      if (!list.size || !(request instanceof Ci.nsIChannel)) return "";
+      // Both: a resource:, chrome: or moz-extension: load reaches a file channel whose URI is
+      // the file: one and whose originalURI is its own (behaviour 4).
+      if (!request.URI.schemeIs("file") || !request.originalURI.schemeIs("file")) return "";
+      if (!(request.loadFlags & Ci.nsIChannel.LOAD_DOCUMENT_URI)) return "";
+      const name = request.URI.QueryInterface(Ci.nsIFileURL).file.leafName;
+      return declinesAsText(name, list, data) ? DECLINE : "";
+    } catch {
+      // An exception leaves the type as Firefox set it (docs/security/24-local-text-files.md).
+      return "";
+    }
+  },
+};

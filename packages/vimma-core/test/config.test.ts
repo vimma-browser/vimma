@@ -6,7 +6,7 @@ import {
   reloadConfig,
 } from "../src/config/config.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
-import { formatDefaultsToml } from "../src/config/defaults.ts";
+import { TEXT_EXTENSIONS_DEFAULT, formatDefaultsToml } from "../src/config/defaults.ts";
 import { MODES } from "../src/keys/modes.ts";
 
 import type { ConfigError } from "../src/config/config.ts";
@@ -463,6 +463,7 @@ describe("mergeWithDefaults", () => {
       },
       statusbar: { tab: true, progress: "off" },
       downloads: { notice: true, notify: "plain" },
+      files: { textExtensions: [...TEXT_EXTENSIONS_DEFAULT] },
       tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
       updates: { check: true, releaseNotes: true },

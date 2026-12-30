@@ -1581,6 +1581,15 @@ support-files = ["head_vimma_tutor.js"]
 
 ["browser_vimma_whats_new_message.js"]
 
+["browser_vimma_local_text_files.js"]
+run-if = ["os == 'linux'"] # the list is a mime.types file, which macOS does not read
+support-files = [
+  "file_vimma_local_text.toml",
+  "file_vimma_local_text.toml^headers^",
+  "file_vimma_local_text.sjs",
+  "file_vimma_local_text_upload.html",
+]
+
 ["browser_vimma_head_helpers.js"]
 
 ["browser_vimma_startup_modules.js"]

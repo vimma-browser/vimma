@@ -80,6 +80,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "bookmarks.write_back",
         "panel.numbers",
         "scroll.step",
+        "files.text_extensions",
         "private.placement",
         "ui.toolbar",
         "ui.bookmarks_toolbar",

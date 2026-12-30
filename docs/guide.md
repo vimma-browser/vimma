@@ -48,6 +48,9 @@ What works today. Each line links to the section that explains it.
   `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter, marks,
   presentation with `:present`, and `page 3/12` with the match count in the status bar. The
   viewer follows your theme, and Vimma's own keys keep their meaning there.
+- **[Local text files](#local-text-files):** a local `config.toml`, `compose.yaml`, `.mts`
+  module and other text formats open in the tab as text, where hints, find and copy mode work,
+  instead of offering to save themselves (Linux).
 
 **In the window, tmux-style keys after the prefix `ctrl+b`**
 
@@ -8611,6 +8614,41 @@ manager) shows nothing: `Y` copies the path to paste in a terminal instead.
 `ctrl+b d` is the `downloads_picker` binding: like every binding, the prefix and the leader, it
 can be remapped in [config.toml](#configtoml). The keys inside the picker are fixed, as in the
 other pickers.
+
+## Local text files
+
+Your own config files, scripts and notes open in the tab as plain text, so you can read them
+with the same keys as any page: `/` finds, `f` follows a link in a listing, copy mode and `y`
+copy, and the address stays the `file://` address. Without this, Firefox offers to save a file
+whose type your desktop gives as something other than text, such as `config.toml`
+(`application/toml`), `compose.yaml` or a TypeScript module typed as video.
+
+It applies to `file://` addresses with an extension on `text_extensions` in `[files]`. The
+list comes filled with common text formats: `toml`, `yaml`, `yml`, `ini`, `conf`, `cfg`, `env`,
+`lock`, `json5`, `jsonc`, `sql`, `rb`, `pl`, `pm`, `php`, `fish`, `nu`, `ps1`, `bat`, `cmd`,
+`m4`, `desktop`, `ts`, `mts`, `cts`, `tsx`, `jsx`, `dart` and `srt`. A list of your own replaces
+it, so you can add and remove entries, and an empty list turns it off:
+
+```toml
+[files]
+text_extensions = ["toml", "yaml", "nix", "conf"]
+```
+
+An entry is the extension without its dot, compared without regard to case. A change applies to
+the next file you open, without a restart.
+
+- **What stays as it was.** Files Firefox already shows (`.txt`, `.md`, `.json`, `.html`,
+  images, PDFs) and extensions not on the list open as before. On the web the server's type
+  decides, whatever the address ends in. A listed file whose first bytes hold a NUL byte, such
+  as a video named `.ts`, is offered for saving instead of shown.
+- **The same type elsewhere.** Vimma gives the list to Firefox as a `mime.types` file in your
+  profile, read before your desktop's own, so a listed extension is `text/plain` wherever Firefox
+  types a file by its name: a frame of a local page shows it as text too, and a file you pick for
+  upload on a web page is sent as `text/plain`. The lines of your own `~/.mime.types`, if you
+  have one, are copied after Vimma's.
+- **Any other file.** Type `view-source:` in front of a `file://` address to read any local file
+  as text, whatever its extension.
+- **macOS.** The list has no effect yet: macOS types files without a `mime.types` file.
 
 ## Site permissions
 

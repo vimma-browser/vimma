@@ -55,3 +55,4 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D8                                                                  |
 | §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG9                                                                |
 | §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA24                                                               |
+| §24     | [Local text files](24-local-text-files.md)                                      | LT1 to LT6                                                                |

@@ -1,0 +1,2 @@
+# Fixture for browser_vimma_local_text_files.ts: a .toml served over https.
+vimma-local-text-web = true

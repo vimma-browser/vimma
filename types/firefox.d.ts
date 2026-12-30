@@ -124,6 +124,8 @@ declare const Services: FirefoxServices;
 interface nsIPrefDefaultBranch {
   getBoolPref(name: string, defaultValue?: boolean): boolean;
   setBoolPref(name: string, value: boolean): void;
+  getStringPref(name: string, defaultValue?: string): string;
+  setStringPref(name: string, value: string): void;
 }
 
 // engine/modules/libpref/nsIPrefBranch.idl; a default branch has the same interface.
@@ -920,6 +922,7 @@ interface LazyModules {
   AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts").AgentKeys;
   ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mts").ConfigHost;
   McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mts").McpHost;
+  TextFiles: typeof import("../src/browser/base/content/vimma/services/TextFiles.sys.mts").TextFiles;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
   VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts").VimmaHost;
@@ -2807,6 +2810,9 @@ interface XPCOMInterfaces {
   };
   nsICommandLineHandler: nsIJSIID<nsICommandLineHandler>;
   nsIComponentRegistrar: nsIJSIID<nsIComponentRegistrar>;
+  // engine/netwerk/base/nsIContentSniffer.idl: a sniffer is a plain object; only its QI names it.
+  nsIContentSniffer: nsIJSIID<nsISupports>;
+  nsIFileURL: nsIJSIID<nsIFileURL>;
   nsIConsoleAPIStorage: nsIJSIID<nsIConsoleAPIStorage>;
   nsIContentDispatchChooser: nsIJSIID<nsISupports>;
   nsIContentPolicy: nsIJSIID<nsISupports> & {
@@ -2969,7 +2975,12 @@ interface nsIAboutModule extends nsISupports {
 // engine/xpcom/io/nsIFile.idl
 interface nsIFile extends nsISupports {
   readonly path: string;
+  readonly leafName: string;
   initWithPath(path: string): void;
+}
+// engine/netwerk/base/nsIFileURL.idl: a file: URL's file, made from the URL without reading it.
+interface nsIFileURL extends nsIURI {
+  readonly file: nsIFile;
 }
 // engine/netwerk/base/nsIRequest.idl, nsIChannel.idl and engine/netwerk/protocol/http/
 // nsIHttpChannel.idl, nsIEncodedChannel.idl
@@ -3008,6 +3019,8 @@ interface nsIEncodedChannel extends nsISupports {
 interface nsILoadInfo {
   /** Null for a top-level load. */
   readonly loadingPrincipal: nsIPrincipal | null;
+  /** The load is a tab's (or a window's) own document, not a frame's or a subresource. */
+  readonly isTopLevelLoad: boolean;
   /** The frame's id; 0 for a load no frame made (a system request). */
   readonly browsingContextID: number;
   /** The URI the document takes its URL and principal from; null: the channel's own. */

@@ -126,6 +126,7 @@ browser.jar:
         content/browser/vimma/services/api-index-worker.mjs (erased/services/api-index-worker.mjs)
         content/browser/vimma/services/api-net.mjs (erased/services/api-net.mjs)
         content/browser/vimma/services/end-process.mjs (erased/services/end-process.mjs)
+        content/browser/vimma/services/TextFiles.sys.mjs (erased/services/TextFiles.sys.mjs)
         content/browser/vimma/workspaces/WorkspaceStore.sys.mjs (erased/workspaces/WorkspaceStore.sys.mjs)
         content/browser/vimma/workspaces/WindowWorkspaces.sys.mjs (erased/workspaces/WindowWorkspaces.sys.mjs)
         content/browser/vimma/workspaces/WorkspaceRouter.sys.mjs (erased/workspaces/WorkspaceRouter.sys.mjs)
