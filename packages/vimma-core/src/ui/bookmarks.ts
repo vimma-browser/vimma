@@ -9,6 +9,7 @@
  */
 import { scoreField } from "./picker.ts";
 import { panelMove } from "./sidepanel.ts";
+import { inMarkRange, toggleMark, withRangeMarked } from "./marks.ts";
 import { asParsedUrl } from "../text/unsafe-chars.ts";
 
 /** Places' root folder guids (toolkit/components/places/Bookmarks.sys.mjs). */
@@ -58,12 +59,19 @@ export type Row = {
   readonly path: string;
   readonly root: boolean;
 };
+/**
+ * `marked`: the guids of the marked rows, bookmarks and folders, in the order they were marked;
+ * a mark outlives the rows the filter or a fold shows. `anchor`: the guid of the row an open `V`
+ * range started on, else null (docs/specs/bookmark-folder-open.md behaviour 6).
+ */
 export type BookmarksState = {
   readonly tree: Folder;
   readonly expanded: readonly string[];
   readonly query: string;
   readonly rows: readonly Row[];
   readonly selected: number;
+  readonly marked: readonly string[];
+  readonly anchor: string | null;
 };
 export type BookmarksEffect =
   | { type: "open"; url: string; where: "current" | "tab" | "vertical" | "horizontal" }
@@ -75,7 +83,11 @@ export type BookmarksEffect =
   | { type: "run"; guid: string; url: string }
   | { type: "refuse"; text: string }
   | { type: "filter" }
-  | { type: "close" };
+  | { type: "close" }
+  // docs/specs/bookmark-folder-open.md behaviours 8 and 9: the bookmarks the marked rows (or a
+  // folder row) stand for, opened here, in background tabs, or where the target picker says.
+  | { type: "openSet"; guids: string[]; where: "current" | "background" }
+  | { type: "target"; guids: string[] };
 
 /**
  * A typed path: folders, then the bookmark's title; `leaf` is null after a trailing `/`.
@@ -550,7 +562,10 @@ function rowsFor(tree: Folder, expanded: readonly string[], query: string) {
   );
 }
 
-/** The panel over `tree`, the highlight on `selectedGuid` when listed, else the first row. */
+/**
+ * The panel over `tree`, the highlight on `selectedGuid` when listed, else the first row; the
+ * marks of items still in the tree, and the range while its first row is listed.
+ */
 export function openBookmarks(
   tree: Folder,
   {
@@ -558,13 +573,29 @@ export function openBookmarks(
     expanded = [],
     selectedGuid = null,
     query = "",
-  }: { expanded?: readonly string[]; selectedGuid?: string | null; query?: string } = {},
+    marked = [],
+    anchor = null,
+  }: {
+    expanded?: readonly string[];
+    selectedGuid?: string | null;
+    query?: string;
+    marked?: readonly string[];
+    anchor?: string | null;
+  } = {},
 ): BookmarksState {
   const idx = index(tree);
   const kept = Object.freeze(expanded.filter((g) => idx.get(g)?.node.kind === "folder"));
   const rows = rowsFor(tree, kept, query);
   const at = rows.findIndex((r) => r.guid === selectedGuid);
-  return Object.freeze({ tree, expanded: kept, query, rows, selected: Math.max(0, at) });
+  return Object.freeze({
+    tree,
+    expanded: kept,
+    query,
+    rows,
+    selected: Math.max(0, at),
+    marked: Object.freeze(marked.filter((g) => idx.has(g))),
+    anchor: anchor !== null && rows.some((r) => r.guid === anchor) ? anchor : null,
+  });
 }
 
 /**
@@ -577,6 +608,8 @@ export function refreshBookmarks(state: BookmarksState, tree: Folder): Bookmarks
     expanded: state.expanded,
     selectedGuid: guid,
     query: state.query,
+    marked: state.marked,
+    anchor: state.anchor,
   });
   if (next.rows[next.selected]?.guid === guid) return next;
   return Object.freeze({
@@ -585,13 +618,17 @@ export function refreshBookmarks(state: BookmarksState, tree: Folder): Bookmarks
   });
 }
 
-/** The filter changed (typing after `/`): the highlight goes to the best match. */
+/**
+ * The filter changed (typing after `/`): the highlight goes to the best match. The marks stay;
+ * an open range ends unmarked, as its rows are no longer the ones listed.
+ */
 export function setBookmarksQuery(state: BookmarksState, query: string): BookmarksState {
   return Object.freeze({
     ...state,
     query,
     rows: rowsFor(state.tree, state.expanded, query),
     selected: 0,
+    anchor: null,
   });
 }
 
@@ -601,7 +638,79 @@ function withExpanded(
   expanded: readonly string[],
   guid: string,
 ): BookmarksState {
-  return openBookmarks(state.tree, { expanded, selectedGuid: guid, query: state.query });
+  return openBookmarks(state.tree, {
+    expanded,
+    selectedGuid: guid,
+    query: state.query,
+    marked: state.marked,
+    anchor: state.anchor,
+  });
+}
+
+/**
+ * The bookmarks that the items `guids` stand for, in the tree's order and each once: a bookmark
+ * itself, a folder every bookmark in it and its subfolders (docs/specs/bookmark-folder-open.md
+ * behaviour 6, decision 5).
+ */
+export function bookmarksUnder(tree: Folder, guids: readonly string[]): string[] {
+  const chosen = new Set(guids);
+  const out: string[] = [];
+  const walk = (f: Folder, held: boolean) => {
+    for (const c of f.children) {
+      const here = held || chosen.has(c.guid);
+      if (c.kind === "folder") walk(c, here);
+      else if (here) out.push(c.guid);
+    }
+  };
+  walk(tree, chosen.has(tree.guid));
+  return out;
+}
+
+/** Whether a folder above `guid` is marked. */
+function heldByFolder(state: BookmarksState, guid: string) {
+  const idx = index(state.tree);
+  for (let e = idx.get(guid); e?.parent; e = idx.get(e.parent.guid)) {
+    if (state.marked.includes(e.parent.guid)) return true;
+  }
+  return false;
+}
+
+/** The rows' guids, which the shared mark helper keys them by. */
+const rowKeys = (state: BookmarksState) => state.rows.map((r) => r.guid);
+
+/**
+ * Row `i`'s mark (behaviours 6 and 7): `"marked"` itself, `"held"` by a marked folder above it,
+ * whose open takes it too, `"range"` inside an open `V` range, else null.
+ */
+export function bookmarkRowMark(
+  state: BookmarksState,
+  i: number,
+): "marked" | "held" | "range" | null {
+  const row = state.rows[i];
+  if (!row) return null;
+  if (state.marked.includes(row.guid)) return "marked";
+  if (heldByFolder(state, row.guid)) return "held";
+  return inMarkRange(rowKeys(state), state.anchor, state.selected, i) ? "range" : null;
+}
+
+/**
+ * The head's count (behaviour 6): `3 marked`, counting bookmarks, so a marked folder counts what
+ * it holds; `range: 2` while a range is open, before the count; "" with neither.
+ */
+export function bookmarksMarkSummary(state: BookmarksState) {
+  const keys = rowKeys(state);
+  const range = state.rows.filter((_, i) => inMarkRange(keys, state.anchor, state.selected, i));
+  const parts = [
+    ...(range.length ? [`range: ${range.length}`] : []),
+    ...(state.marked.length ? [`${bookmarksUnder(state.tree, state.marked).length} marked`] : []),
+  ];
+  return parts.join(" · ");
+}
+
+/** The open range marked on top of the marks, and ended. */
+function markRange(state: BookmarksState): BookmarksState {
+  const marked = withRangeMarked(rowKeys(state), state.marked, state.anchor, state.selected);
+  return Object.freeze({ ...state, marked: Object.freeze(marked), anchor: null });
 }
 
 const refuseRoot = (row: Row): BookmarksEffect => ({
@@ -640,9 +749,30 @@ export function bookmarksKey(
 ): { state: BookmarksState; effect: BookmarksEffect | null } {
   const none = { state, effect: null };
   const say = (effect: BookmarksEffect) => ({ state, effect });
+  // Esc: the range first, then the marks, then the filter, then the panel (behaviour 6), as the
+  // side panel leaves a range before its marks.
   if (action.id === "panel.close") {
+    if (state.anchor !== null) return { state: Object.freeze({ ...state, anchor: null }), effect: null };
+    if (state.marked.length) {
+      return { state: Object.freeze({ ...state, marked: Object.freeze([]) }), effect: null };
+    }
     if (state.query) return { state: setBookmarksQuery(state, ""), effect: null };
     return say({ type: "close" });
+  }
+  // Only opening reads the marks (decision 6): Enter and t open them, w asks where; an open
+  // range is marked first, as Enter does in the side panel.
+  const ready = state.anchor === null ? state : markRange(state);
+  if (ready.marked.length) {
+    const guids = [...ready.marked];
+    if (action.id === "panel.open") {
+      return { state: ready, effect: { type: "openSet", guids, where: "current" } };
+    }
+    if (action.id === "bookmarks.open_tab") {
+      return { state: ready, effect: { type: "openSet", guids, where: "background" } };
+    }
+    if (action.id === "bookmarks.open_in_workspace") {
+      return { state: ready, effect: { type: "target", guids } };
+    }
   }
   if (action.id === "bookmarks.filter") return say({ type: "filter" });
   const row = state.rows[state.selected];
@@ -673,6 +803,22 @@ export function bookmarksKey(
   if (!row) return none;
   const filtering = !!state.query.trim();
   switch (action.id) {
+    case "panel.mark":
+      if (state.anchor !== null) return { state: markRange(state), effect: null };
+      // The highlight stays on the row, as in the side panel: j / k choose the next.
+      return {
+        state: Object.freeze({
+          ...state,
+          marked: Object.freeze(toggleMark(state.marked, row.guid)),
+        }),
+        effect: null,
+      };
+    case "panel.visual":
+      if (state.anchor !== null) return { state: markRange(state), effect: null };
+      return { state: Object.freeze({ ...state, anchor: row.guid }), effect: null };
+    // Behaviour 9: the highlighted row, a bookmark or a folder, when nothing is marked.
+    case "bookmarks.open_in_workspace":
+      return say({ type: "target", guids: [row.guid] });
     case "panel.open":
       if (row.kind === "bookmark") return say(openEffect(row, "current", bookmarklets));
       if (filtering) return none;
@@ -717,6 +863,10 @@ export function bookmarksKey(
       };
     }
     case "bookmarks.open_tab":
+      // Behaviour 8: a folder opens every bookmark in it, in background tabs.
+      if (row.kind === "folder") {
+        return say({ type: "openSet", guids: [row.guid], where: "background" });
+      }
       return say(openEffect(row, "tab", bookmarklets));
     case "bookmarks.open_vsplit":
       return say(openEffect(row, "vertical", bookmarklets));

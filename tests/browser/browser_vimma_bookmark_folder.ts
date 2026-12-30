@@ -693,3 +693,193 @@ add_task(async function a_private_window_opens_a_set_only_there() {
   await BrowserTestUtils.closeWindow(priv);
   await SimpleTest.promiseFocus(window);
 });
+
+// Delivery 4: the bookmarks panel's marks, Enter and t with them, t on a folder, and w.
+const BM_PANEL = "vimma-bookmarks";
+const bmPanel = () => document.getElementById(BM_PANEL) as HTMLElement | null;
+const bmPanelOpen = () => !!bmPanel() && !(bmPanel() as HTMLElement).hidden;
+const bmRows = () => [
+  ...((bmPanel()?.querySelectorAll("[role=treeitem]") ?? []) as NodeListOf<HTMLElement> | never[]),
+];
+const bmTitle = (row: Element | null | undefined) =>
+  row?.querySelector(".vimma-panel-title")?.textContent ?? "";
+const bmRow = (title: string) => bmRows().find((r) => bmTitle(r) === title);
+const bmSelected = () => bmPanel()?.querySelector("[role=treeitem][aria-selected=true]");
+const bmCount = () => bmPanel()?.querySelector(".vimma-panel-count")?.textContent ?? "";
+
+/** ctrl+b shift+b from the page: the bookmarks panel over the workspace's folder. */
+async function openBookmarksPanel() {
+  await focusContent(gBrowser.selectedBrowser);
+  EventUtils.synthesizeKey("b", { ctrlKey: true });
+  EventUtils.synthesizeKey("B", { shiftKey: true });
+  await waitUntil(() => bmPanelOpen() && bmRows().length > 0, "the bookmarks panel opens");
+}
+
+/** j / k until the highlighted row is `name`. */
+async function bmHighlight(name: string) {
+  await waitUntil(() => !!bmRow(name), `${name} is listed`);
+  const target = bmRows().findIndex((r) => bmTitle(r) === name);
+  const now = bmRows().indexOf(bmSelected() as HTMLElement);
+  const key = target > now ? "j" : "k";
+  for (let i = 0; i < Math.abs(target - now); i++) EventUtils.synthesizeKey(key);
+  await waitUntil(() => bmTitle(bmSelected()) === name, `${name} is highlighted`);
+}
+
+async function closeBookmarksPanel() {
+  while (bmPanelOpen()) {
+    EventUtils.synthesizeKey("KEY_Escape");
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
+// Behaviours 6 to 8: space marks a row, a marked folder standing for its bookmarks; t opens the
+// marked in background tabs, loading, keeps the panel open and drops the marks; V marks a range
+// and Enter opens it here, closing the panel; t on a folder opens its bookmarks.
+add_task(async function panel_marks_open_with_enter_and_with_t() {
+  const tab = await openPage();
+  const tabs = gBrowser.tabs.length;
+  await openBookmarksPanel();
+  await bmHighlight("reading");
+  Assert.ok(!bmRow("reading")?.hasAttribute("aria-checked"), "no checked state before a mark");
+  EventUtils.synthesizeKey(" ");
+  await waitUntil(() => bmCount() === "3 marked", "a marked folder counts its three bookmarks");
+  Assert.equal(bmRow("reading")?.getAttribute("aria-checked"), "true", "announced as checked");
+  Assert.equal(bmRow("Top page")?.getAttribute("aria-checked"), "false", "the others are not");
+  Assert.ok(bmRow("reading")?.textContent?.startsWith("●"), "the mark is not colour alone");
+  await bmHighlight("Top page");
+  EventUtils.synthesizeKey(" ");
+  await waitUntil(() => bmCount() === "4 marked", "and the bookmark makes four");
+
+  EventUtils.synthesizeKey("t");
+  await waitForNotice(`opened 4 in "${activeName()}"`);
+  Assert.equal(gBrowser.tabs.length, tabs + 4, "four tabs open");
+  Assert.equal(gBrowser.selectedTab, tab, "in the background");
+  Assert.ok(bmPanelOpen(), "the panel stays open");
+  await waitUntil(() => bmCount() === "", "and t spent the marks");
+  const opened = after(tab, 4);
+  Assert.deepEqual(
+    opened.map(urlOf),
+    [`${PAGE}?top`, `${PAGE}?one`, `${PAGE}?deep`, `${PAGE}?three`],
+    "in the tree's order, after the current tab",
+  );
+  Assert.ok(
+    opened.every((t) => !!t.linkedPanel),
+    "t loads its tabs: none is asleep",
+  );
+  for (const t of opened) BrowserTestUtils.removeTab(t);
+
+  // A V range from Top page to reading, marked by Enter, opens here; the panel closes.
+  await bmHighlight("Top page");
+  EventUtils.synthesizeKey("V", { shiftKey: true });
+  EventUtils.synthesizeKey("j");
+  await waitUntil(() => bmCount() === "range: 2", "the range counts its rows");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitForNotice(`opened 4 in "${activeName()}"`);
+  Assert.ok(!bmPanelOpen(), "Enter closes the panel");
+  const set = after(tab, 4);
+  Assert.equal(gBrowser.selectedTab, set[0], "the first tab opened is selected");
+  await loadedFirst(set[0] as MozTabbrowserTab, `${PAGE}?top`);
+  Assert.ok(!(set[1] as MozTabbrowserTab).linkedPanel, "the rest are asleep");
+  closeOthers(tab);
+
+  // t on a folder with nothing marked: every bookmark of it, the bookmarklet skipped.
+  await openBookmarksPanel();
+  await bmHighlight("set");
+  EventUtils.synthesizeKey("t");
+  await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
+  Assert.deepEqual(after(tab, 3).map(urlOf), SET, "the folder's pages");
+  Assert.equal(gBrowser.selectedTab, tab, "in the background");
+  await closeBookmarksPanel();
+  closeOthers(tab);
+});
+
+// Behaviour 6: Esc ends a range first, then clears the marks, then closes the panel; marks
+// survive folding the folder that shows them.
+add_task(async function panel_esc_ends_the_range_then_the_marks_then_closes() {
+  const tab = await openPage();
+  await openBookmarksPanel();
+  await bmHighlight("reading");
+  EventUtils.synthesizeKey("l");
+  await waitUntil(() => !!bmRow("Article one"), "l opens the folder");
+  await bmHighlight("Article one");
+  EventUtils.synthesizeKey(" ");
+  await waitUntil(() => bmCount() === "1 marked", "one marked");
+  EventUtils.synthesizeKey("h");
+  await waitUntil(() => !bmRow("Article one"), "h folds it");
+  Assert.equal(bmCount(), "1 marked", "the hidden mark stays");
+  EventUtils.synthesizeKey("V", { shiftKey: true });
+  await waitUntil(() => bmCount() === "range: 1 · 1 marked", "a range opens");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => bmCount() === "1 marked", "Esc ends the range");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => bmCount() === "", "then clears the marks");
+  Assert.ok(bmPanelOpen(), "the panel still open");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => !bmPanelOpen(), "then closes the panel");
+  BrowserTestUtils.removeTab(tab);
+});
+
+// Behaviour 9: w opens the target picker for the marked rows; Esc returns to the panel with the
+// marks; Enter on a workspace opens the set there and closes the panel. Without marks, w takes
+// the highlighted row.
+add_task(async function panel_w_opens_the_target_picker() {
+  const tab = await openPage();
+  const main = activeName();
+  const other = workspaceNamed("other");
+  await openBookmarksPanel();
+  await bmHighlight("reading");
+  EventUtils.synthesizeKey(" ");
+  await waitUntil(() => bmCount() === "3 marked", "the folder marked");
+  EventUtils.synthesizeKey("w");
+  await waitUntil(wsPickerOpen, "w opens the target picker");
+  Assert.equal(wsHeading(), "open 3 bookmarks in", "headed with the count");
+  Assert.equal(wsRowTitles().at(-1), '+ new workspace "reading"', "named after the folder");
+  const agentName = (WorkspaceStore.agent as ContainedWorkspace).name;
+  Assert.ok(!wsRowTitles().some((t) => t.includes(agentName)), "the agent workspace is not listed");
+
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => !wsPickerOpen(), "Esc closes the target picker");
+  await waitUntil(() => VimmaHost.status(window).mode === "panel", "the keys are the panel's");
+  Assert.ok(bmPanelOpen(), "the panel is still open");
+  Assert.equal(bmCount(), "3 marked", "with its marks");
+
+  const tabs = gBrowser.tabs.length;
+  EventUtils.synthesizeKey("w");
+  await waitUntil(wsPickerOpen, "w again");
+  const at = wsRowTitles().indexOf("other");
+  for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+  await waitUntil(
+    () => rowTitle(wsPicker()?.querySelector("[aria-selected=true]")) === "other",
+    "j moves to the other workspace",
+  );
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => gBrowser.tabs.length === tabs + 3, "three tabs open");
+  await waitUntil(() => activeName() === "other", "the window switches there");
+  await waitForNotice('opened 3 in "other"');
+  Assert.ok(!bmPanelOpen(), "the panel closed");
+  const own = tabsOf("other");
+  await loadedFirst(gBrowser.selectedTab, `${PAGE}?one`);
+  Assert.deepEqual(
+    own.slice(-3).map(urlOf),
+    [`${PAGE}?one`, `${PAGE}?deep`, `${PAGE}?three`],
+    "the set is in the other workspace, in the tree's order",
+  );
+  Assert.ok(
+    own.slice(-3).every((t) => t.userContextId === other.userContextId),
+    "in its container",
+  );
+  await onlyMain(main, tab);
+
+  // No marks: the highlighted bookmark, directly in the workspace's folder, whose name is a
+  // workspace already: no new-workspace row.
+  await openBookmarksPanel();
+  await bmHighlight("Top page");
+  EventUtils.synthesizeKey("w");
+  await waitUntil(wsPickerOpen, "w for the highlighted row");
+  Assert.equal(wsHeading(), "open 1 bookmark in");
+  Assert.ok(!wsRowTitles().some((t) => t.startsWith("+ new workspace")), "no new-workspace row");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => !wsPickerOpen(), "Esc");
+  await closeBookmarksPanel();
+  BrowserTestUtils.removeTab(tab);
+});

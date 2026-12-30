@@ -25,6 +25,9 @@ import {
   renderStart,
   resolveFolders,
   setBookmarksQuery,
+  bookmarksMarkSummary,
+  bookmarksUnder,
+  bookmarkRowMark,
 } from "../src/ui/bookmarks.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
 import { createDispatcher } from "../src/keys/dispatcher.ts";
@@ -539,6 +542,10 @@ describe("keymap and command line", () => {
       d: "bookmarks.delete",
       y: "bookmarks.yank",
       "/": "bookmarks.filter",
+      // docs/specs/bookmark-folder-open.md behaviours 6 and 9: the side panel's marks, and `w`.
+      space: "panel.mark",
+      "shift+v": "panel.visual",
+      w: "bookmarks.open_in_workspace",
     };
     for (const [k, id] of Object.entries(keys)) expect(run("panel", [k])).toBe(id);
   });
@@ -828,8 +835,8 @@ describe("bookmarksKey in detail", () => {
     expect(state.expanded).toEqual(["a"]);
   });
 
-  test("a folder refuses to open in a tab or be yanked, by name", () => {
-    expect(press(open("work"), [{ id: "bookmarks.open_tab" }]).effect).toEqual({
+  test("a folder refuses to open in a split or be yanked, by name", () => {
+    expect(press(open("work"), [{ id: "bookmarks.open_vsplit" }]).effect).toEqual({
       type: "refuse",
       text: "work is a folder",
     });
@@ -909,5 +916,170 @@ describe("the filter with no terms (mutation slice of #1693)", () => {
     const all = ["gh", "mdn", "jira", "lua", "js"];
     expect(filterBookmarks(root, "").map((r) => r.guid)).toEqual(all);
     expect(filterBookmarks(root, " \t ").map((r) => r.guid)).toEqual(all);
+  });
+});
+
+// docs/specs/bookmark-folder-open.md, delivery 4: the bookmarks panel's marks and `w`.
+describe("bookmarksKey marks", () => {
+  const work = (opts = {}) => at("work", { expanded: ["work"], ...opts });
+
+  test("space and V mark rows in the bookmarks panel", () => {
+    let { state } = press(at("lua"), [{ id: "panel.mark" }]);
+    expect(state.marked).toEqual(["lua"]);
+    expect(sel(state)?.guid).toBe("lua");
+    ({ state } = press(state, [{ id: "panel.mark" }]));
+    expect(state.marked).toEqual([]);
+
+    ({ state } = press(at("work"), [
+      { id: "panel.visual" },
+      { id: "panel.down" },
+      { id: "panel.down" },
+    ]));
+    expect(state.anchor).toBe("work");
+    expect(state.marked).toEqual([]);
+    expect(bookmarksMarkSummary(state)).toBe("range: 3");
+    ({ state } = press(state, [{ id: "panel.visual" }]));
+    expect(state.anchor).toBeNull();
+    expect(state.marked).toEqual(["work", "Work2", "lua"]);
+    // space ends an open range as V does, marking it.
+    ({ state } = press(at("lua"), [{ id: "panel.visual" }, { id: "panel.up" }, { id: "panel.mark" }]));
+    expect(state.marked).toEqual(["Work2", "lua"]);
+  });
+
+  test("a marked folder counts its bookmarks, each once", () => {
+    // work holds docs/MDN and Jira: two bookmarks, whether Jira is marked too or not.
+    let { state } = press(work(), [{ id: "panel.mark" }]);
+    expect(bookmarksMarkSummary(state)).toBe("2 marked");
+    const jira = state.rows.findIndex((r) => r.guid === "jira");
+    ({ state } = press({ ...state, selected: jira }, [{ id: "panel.mark" }]));
+    expect(state.marked).toEqual(["work", "jira"]);
+    expect(bookmarksMarkSummary(state)).toBe("2 marked");
+    expect(bookmarksUnder(state.tree, state.marked)).toEqual(["mdn", "jira"]);
+    ({ state } = press(state, [{ id: "panel.last" }, { id: "panel.up" }, { id: "panel.mark" }]));
+    expect(sel(state)?.guid).toBe("lua");
+    expect(bookmarksMarkSummary(state)).toBe("3 marked");
+    expect(bookmarksMarkSummary(openBookmarks(root))).toBe("");
+  });
+
+  test("bookmarksUnder lists a set's bookmarks in the tree's order, whatever the marking order", () => {
+    expect(bookmarksUnder(root, ["lua", "jira", "docs"])).toEqual(["mdn", "jira", "lua"]);
+    expect(bookmarksUnder(root, ["Work2"])).toEqual([]);
+    expect(bookmarksUnder(root, ["gone"])).toEqual([]);
+  });
+
+  test("a row says whether it is marked, held by a marked folder or in the range", () => {
+    let { state } = press(work(), [{ id: "panel.mark" }]);
+    const marks = () => state.rows.map((_, i) => bookmarkRowMark(state, i));
+    // work, docs, jira, Workshop, lua, Bookmarklet below the two roots.
+    expect(state.rows.map((r) => r.guid)).toEqual([
+      PLACES_ROOTS.toolbar,
+      PLACES_ROOTS.unfiled,
+      "work",
+      "docs",
+      "jira",
+      "Work2",
+      "lua",
+      "js",
+    ]);
+    expect(marks()).toEqual([null, null, "marked", "held", "held", null, null, null]);
+    ({ state } = press(state, [{ id: "panel.last" }, { id: "panel.visual" }, { id: "panel.up" }]));
+    expect(marks()).toEqual([null, null, "marked", "held", "held", null, "range", "range"]);
+  });
+
+  test("Esc ends a range, then the marks, then the filter, then closes", () => {
+    const s = setBookmarksQuery(at("lua"), "lua");
+    let { state, effect } = press(s, [{ id: "panel.mark" }, { id: "panel.visual" }]);
+    expect(state.anchor).toBe("lua");
+    ({ state, effect } = press(state, [{ id: "panel.close" }]));
+    expect(effect).toBeNull();
+    expect(state.anchor).toBeNull();
+    expect(state.marked).toEqual(["lua"]);
+    ({ state, effect } = press(state, [{ id: "panel.close" }]));
+    expect(effect).toBeNull();
+    expect(state.marked).toEqual([]);
+    expect(state.query).toBe("lua");
+    ({ state, effect } = press(state, [{ id: "panel.close" }]));
+    expect(effect).toBeNull();
+    expect(state.query).toBe("");
+    expect(press(state, [{ id: "panel.close" }]).effect).toEqual({ type: "close" });
+  });
+
+  test("Enter with marks opens the set here, t in background tabs, w asks where", () => {
+    const { state } = press(work(), [{ id: "panel.mark" }, { id: "panel.last" }, { id: "panel.up" }]);
+    const marked = press(state, [{ id: "panel.mark" }]).state;
+    expect(marked.marked).toEqual(["work", "lua"]);
+    expect(press(marked, [{ id: "panel.open" }]).effect).toEqual({
+      type: "openSet",
+      guids: ["work", "lua"],
+      where: "current",
+    });
+    expect(press(marked, [{ id: "bookmarks.open_tab" }]).effect).toEqual({
+      type: "openSet",
+      guids: ["work", "lua"],
+      where: "background",
+    });
+    expect(press(marked, [{ id: "bookmarks.open_in_workspace" }]).effect).toEqual({
+      type: "target",
+      guids: ["work", "lua"],
+    });
+    // An open range is marked first, as in the side panel.
+    const ranged = press(at("lua"), [{ id: "panel.visual" }, { id: "panel.up" }]).state;
+    expect(press(ranged, [{ id: "panel.open" }]).effect).toEqual({
+      type: "openSet",
+      guids: ["Work2", "lua"],
+      where: "current",
+    });
+  });
+
+  test("t on a folder opens its bookmarks; w asks where for the highlighted row", () => {
+    expect(press(at("work"), [{ id: "bookmarks.open_tab" }]).effect).toEqual({
+      type: "openSet",
+      guids: ["work"],
+      where: "background",
+    });
+    expect(press(at("work"), [{ id: "bookmarks.open_in_workspace" }]).effect).toEqual({
+      type: "target",
+      guids: ["work"],
+    });
+    expect(press(at("lua"), [{ id: "bookmarks.open_in_workspace" }]).effect).toEqual({
+      type: "target",
+      guids: ["lua"],
+    });
+    // Without marks, t on a bookmark is as before.
+    expect(press(at("lua"), [{ id: "bookmarks.open_tab" }]).effect).toMatchObject({
+      type: "open",
+      where: "tab",
+    });
+  });
+
+  test("d, m, r and y ignore marks", () => {
+    const s = press(work(), [{ id: "panel.mark" }]).state;
+    const jira = { ...s, selected: s.rows.findIndex((r) => r.guid === "jira") };
+    expect(press(jira, [{ id: "bookmarks.delete" }]).effect).toMatchObject({ guid: "jira" });
+    expect(press(jira, [{ id: "panel.move" }]).effect).toMatchObject({ guid: "jira" });
+    expect(press(jira, [{ id: "bookmarks.rename" }]).effect).toMatchObject({ guid: "jira" });
+    expect(press(jira, [{ id: "bookmarks.yank" }]).effect).toEqual({
+      type: "yank",
+      url: "https://jira.example/",
+    });
+    expect(press(jira, [{ id: "bookmarks.open_vsplit" }]).effect).toMatchObject({
+      type: "open",
+      where: "vertical",
+    });
+  });
+
+  test("marks survive the filter, a fold and a refresh; a bookmark gone drops its mark", () => {
+    let { state } = press(work(), [{ id: "panel.mark" }]);
+    state = setBookmarksQuery(state, "jira");
+    expect(state.marked).toEqual(["work"]);
+    state = setBookmarksQuery(state, "");
+    state = { ...state, selected: state.rows.findIndex((r) => r.guid === "work") };
+    ({ state } = press(state, [{ id: "bookmarks.collapse" }]));
+    expect(state.expanded).toEqual([]);
+    expect(state.marked).toEqual(["work"]);
+    expect(refreshBookmarks(state, root).marked).toEqual(["work"]);
+    const without = fromPlaces({ ...places, children: places.children.slice(1) });
+    expect(refreshBookmarks(state, without).marked).toEqual([]);
+    expect(openBookmarks(root).marked).toEqual([]);
   });
 });

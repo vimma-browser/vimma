@@ -9,6 +9,7 @@
 import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces/workspaces.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
 import { splitLabel } from "../panes/splits.ts";
+import { inMarkRange, toggleMark, withRangeMarked } from "./marks.ts";
 
 import type { Workspaces } from "../workspaces/workspaces.ts";
 
@@ -309,9 +310,12 @@ export function gutterOf(state: PanelState, i: number) {
  */
 export function inRange(state: PanelState, i: number) {
   if (state.anchor === null) return false;
-  const a = state.rows.findIndex((r) => r.tabId === state.anchor);
-  if (a < 0) return false;
-  return i >= Math.min(a, state.selected) && i <= Math.max(a, state.selected);
+  return inMarkRange(
+    state.rows.map((r) => r.tabId),
+    state.anchor,
+    state.selected,
+    i,
+  );
 }
 
 /**
@@ -356,10 +360,9 @@ export function markSummary(state: PanelState) {
  * Ends an open range, marking its rows (pinned ones skipped) on top of the marks.
  */
 function markRange(state: PanelState): PanelState {
-  const ids = new Set(state.marked);
-  state.rows.forEach((r, i) => {
-    if (inRange(state, i) && !r.pinned) ids.add(r.tabId);
-  });
+  const keys = state.rows.map((r) => r.tabId);
+  const pinned = (i: number) => !!state.rows[i]?.pinned;
+  const ids = new Set(withRangeMarked(keys, state.marked, state.anchor, state.selected, pinned));
   return Object.freeze({ ...state, marked: inRowOrder(state, ids), anchor: null });
 }
 
@@ -467,8 +470,7 @@ export function panelKey(state: PanelState, action: PanelAction): PanelStep {
       const row = state.rows[state.selected];
       if (!row) return { state, effect: null };
       if (row.pinned) return { state, effect: { type: "refuse", text: PINNED_MARK_TEXT } };
-      const ids = new Set(state.marked);
-      if (!ids.delete(row.tabId)) ids.add(row.tabId);
+      const ids = new Set(toggleMark(state.marked, row.tabId));
       // The highlight stays on the row: the next mark may be above or below, so j / k choose.
       return { state: Object.freeze({ ...state, marked: inRowOrder(state, ids) }), effect: null };
     }

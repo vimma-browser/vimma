@@ -9,7 +9,9 @@
 
 import {
   RENDER_CAP,
+  bookmarkRowMark,
   bookmarksKey,
+  bookmarksMarkSummary,
   openBookmarks,
   refreshBookmarks,
   renderStart,
@@ -136,6 +138,8 @@ export class BookmarksPanel {
   declare filter: HTMLInputElement | null;
   /** the header's title */
   declare name: HTMLElement | null;
+  /** the head's `3 marked`, a status so a change is announced (bookmark-folder-open, 7) */
+  declare count: HTMLElement | null;
   /** null until the tree has loaded */
   declare state: BookmarksState | null;
   declare opened: boolean;
@@ -145,6 +149,8 @@ export class BookmarksPanel {
   /** The first rendered row and the rows it was rendered from. */
   declare start: number;
   declare rendered: readonly Row[] | null;
+  /** The marks and range the rendered rows show. */
+  declare renderedMarks: string;
   /** Whether the rendered rows carry numbers (`[panel] numbers`). */
   declare numbered: boolean;
   declare unobserve: (() => void) | null;
@@ -171,12 +177,14 @@ export class BookmarksPanel {
     this.list = null;
     this.filter = null;
     this.name = null;
+    this.count = null;
     this.state = null;
     this.opened = false;
     this.expanded = [];
     this.lastGuid = null;
     this.start = 0;
     this.rendered = null;
+    this.renderedMarks = "";
     this.numbered = false;
     this.unobserve = null;
     this.reloadTimer = null;
@@ -269,6 +277,17 @@ export class BookmarksPanel {
   /** Focus back on the list (after a prompt, Enter in the filter). */
   focus() {
     if (this.opened) this.list?.focus();
+  }
+
+  /**
+   * Drops the marks and an open range, the panel kept open: `t` spent them on a set
+   * (docs/specs/bookmark-folder-open.md behaviour 8).
+   */
+  clearMarks() {
+    if (!this.state || (!this.state.marked.length && this.state.anchor === null)) return;
+    this.state = Object.freeze({ ...this.state, marked: Object.freeze([]), anchor: null });
+    this.rendered = null;
+    this.render();
   }
 
   /**
@@ -377,7 +396,7 @@ export class BookmarksPanel {
   destroy() {
     this.close();
     this.box?.remove();
-    this.box = this.list = this.filter = this.name = null;
+    this.box = this.list = this.filter = this.name = this.count = null;
   }
 
   private render() {
@@ -404,11 +423,22 @@ export class BookmarksPanel {
           ? "Bookmarks Toolbar"
           : "Bookmarks";
     if (this.name && this.name.textContent !== name) this.name.textContent = name;
+    // docs/specs/bookmark-folder-open.md behaviours 6 and 7: the head counts the marked
+    // bookmarks; a row's mark shows as ● and is its checked state, as in the side panel.
+    const summary = bookmarksMarkSummary(state);
+    if (this.count && this.count.textContent !== summary) this.count.textContent = summary;
     const start = renderStart(rows.length, selected, this.start);
     // The tree has no stable numbers: distances only, with "relative" or "hybrid"
     // (docs/specs/side-panel-counts.md decision 7).
     const numbered = PanelNumbers.mode !== "absolute";
-    if (rows === this.rendered && start === this.start && numbered === this.numbered) {
+    // Marks and an open range draw on the rows, so they are part of what was rendered.
+    const marks = `${state.marked.join("\n")}\t${state.anchor ?? ""}\t${state.anchor === null ? "" : selected}`;
+    if (
+      rows === this.rendered &&
+      start === this.start &&
+      numbered === this.numbered &&
+      marks === this.renderedMarks
+    ) {
       // Only the highlight moved, within the rendered window.
       for (const li of list.querySelectorAll("[role=treeitem][aria-selected=true]")) {
         li.setAttribute("aria-selected", "false");
@@ -417,6 +447,10 @@ export class BookmarksPanel {
       this.start = start;
       this.rendered = rows;
       this.numbered = numbered;
+      this.renderedMarks = marks;
+      // Checked only while something is marked or a range is open, so a plain tree reads as
+      // before (m4-side-panel-multiselect decision 14).
+      const checkable = state.marked.length > 0 || state.anchor !== null;
       const end = Math.min(rows.length, start + RENDER_CAP);
       const items = [];
       /** A "… n more" line: not a row of the tree. */
@@ -440,6 +474,21 @@ export class BookmarksPanel {
           row.classList.add("vimma-bookmarks-folder");
           row.setAttribute("aria-expanded", String(r.open));
         }
+        const mark = bookmarkRowMark(state, i);
+        if (checkable) {
+          row.setAttribute("aria-checked", String(mark === "marked" || mark === "held"));
+        }
+        if (mark === "marked") row.classList.add("vimma-panel-marked");
+        if (mark === "held") row.classList.add("vimma-bookmarks-held");
+        if (mark === "range") row.classList.add("vimma-panel-in-range");
+        const gutter = panelElement(
+          doc,
+          "span",
+          "vimma-panel-mark",
+          mark === "range" ? "│" : mark ? "●" : "",
+        );
+        gutter.setAttribute("aria-hidden", "true"); // aria-checked says it
+        row.append(gutter);
         const twisty = panelElement(
           doc,
           "span",
@@ -511,6 +560,10 @@ export class BookmarksPanel {
     filter.addEventListener("keydown", (e) => this.onFilterKey(e));
     const name = panelElement(doc, "span", "vimma-panel-name", "Bookmarks");
     header.append(name, filter);
+    const count = panelElement(doc, "div", "vimma-panel-count");
+    count.setAttribute("role", "status");
+    header.after(count);
+    this.count = count;
     this.name = name;
     this.box = box;
     this.list = list;
