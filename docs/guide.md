@@ -50,7 +50,8 @@ What works today. Each line links to the section that explains it.
   viewer follows your theme, and Vimma's own keys keep their meaning there.
 - **[Local text files](#local-text-files):** a local `config.toml`, `compose.yaml`, `.mts`
   module and other text formats open in the tab as text, where hints, find and copy mode work,
-  instead of offering to save themselves (Linux).
+  instead of offering to save themselves (Linux); `:viewsource path` shows any other local file
+  as text.
 
 **In the window, tmux-style keys after the prefix `ctrl+b`**
 
@@ -8693,8 +8694,12 @@ the next file you open, without a restart.
   types a file by its name: a frame of a local page shows it as text too, and a file you pick for
   upload on a web page is sent as `text/plain`. The lines of your own `~/.mime.types`, if you
   have one, are copied after Vimma's each time `config.toml` is read.
-- **Any other file.** Type `view-source:` in front of a `file://` address to read any local file
-  as text, whatever its extension.
+- **Any other file.** `:viewsource ~/notes/todo.org` opens any local file as text in a new tab,
+  whatever its extension, under `view-source:`. Tab completes the path as a shell does (names
+  starting with a dot once you type the dot). `~` is your home folder, and a relative path starts
+  at the folder of the tab's own `file://` page, or else at your home folder. A missing file, a
+  folder or a device gets a notice instead, and the agent workspace gets no local file. Typing
+  `view-source:` in front of a `file://` address does the same.
 - **macOS.** The list has no effect yet: macOS types files without a `mime.types` file.
 
 ## Site permissions
@@ -8923,6 +8928,7 @@ give the rest.
 | `:bookmarkfoldertabs [path]`                                           | Opens every bookmark of the folder as tabs after this one, skipping those already open ([Bookmarks](#bookmarks)).                                                                                                 |
 | `:source`                                                              | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
 | `:source path`                                                         | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
+| `:viewsource path`                                                     | Opens a local file of any kind as text in a new tab; Tab completes the path. Alone, the page's source, as `gf` ([Local text files](#local-text-files)).                                                           |
 | `:config`                                                              | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
 | `:mcp [on\|off\|revoke\|forget]`                                       | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).                                                                       |
 | `:mcp log`, `:mcp request`                                             | The agents' last 100 calls and last 500 of the API tools; the waiting question's whole text, such as a file to save or a write through an [API](#apis-for-agents).                                                |

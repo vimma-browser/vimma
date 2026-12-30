@@ -15,6 +15,7 @@ import { HoverOps } from "./hover-ops.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
+import { viewSourceTyped } from "../core/cmdline.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
@@ -340,7 +341,7 @@ export function newWindowState(
         host._emit(state);
       },
       commands: () => state.keymap.userCommands(),
-      args: () => ({
+      args: (line) => ({
         addon: addonNames(),
         firefox: firefoxIds(win),
         workspace: workspaceNames(win),
@@ -351,6 +352,13 @@ export function newWindowState(
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
         bookmarkfolder: bookmarkFolderCompletions(win),
+        viewsource:
+          viewSourceTyped(line) === null
+            ? []
+            : // Loaded once a `:viewsource` path is typed, not before the first paint.
+              ChromeUtils.importESModule(
+                "chrome://browser/content/vimma/host/view-source-ops.mjs",
+              ).viewSourceCompletions(win, line, () => state.cmdline.refresh()),
       }),
     }),
     tabStrip: null,

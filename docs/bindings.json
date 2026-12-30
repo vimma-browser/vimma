@@ -1339,6 +1339,11 @@
           ]
         },
         {
+          "name": "view_source_file",
+          "description": "View a local file's source in a new tab",
+          "keys": []
+        },
+        {
           "name": "suggestion_next",
           "description": "Next suggestion in an open list",
           "keys": [

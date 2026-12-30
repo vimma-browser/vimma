@@ -63,6 +63,20 @@ uploaded `.toml` learns no more than the file's name tells it.
   [`an_extension_that_is_not_listed_is_still_offered_for_saving`](../../tests/browser/browser_vimma_local_text_files.ts),
   [`a_txt_html_and_json_file_open_as_they_do_without_the_list`](../../tests/browser/browser_vimma_local_text_files.ts)
 
+- LT7. `:viewsource <path>` (`host/view-source-ops.mts`) **must** open only a local path the
+  user typed, under `view-source:`, in a new tab: any scheme but `file:`, and a `file:` address
+  with a host, **must** be refused; a missing path, a folder and anything but a regular file (a
+  device, a pipe, a socket, which Firefox would read without end) **must** get a notice and open
+  nothing; and it **must** open nothing in the agent workspace, whose tabs agents list and read
+  (M6). It is a command-line command, so a page cannot run it; what it reaches is what typing
+  `view-source:file://…` in the address bar reaches. Its path completion lists only the folder
+  the typed path names, in the background, at most 1,000 names, and shows them only in the
+  command line's list.
+  [`another scheme, a file: address with a host and an empty path are refused`](../../packages/vimma-core/test/view-source-path.test.ts),
+  [`a_missing_file_a_folder_and_a_device_get_a_notice`](../../tests/browser/browser_vimma_view_source_path.ts),
+  [`the_agent_workspace_gets_no_local_file`](../../tests/browser/browser_vimma_view_source_path.ts),
+  [`viewsource_tilde_opens_the_file_under_view_source`](../../tests/browser/browser_vimma_view_source_path.ts)
+
 What stays as it was: which addresses may open a `file:` URL (§4), the agent workspace (agents
 cannot open local files, M6), and the content process a local file runs in. A `text/plain`
 document of a local file has the reach every `.txt` file has today. What the mime.types route
