@@ -185,6 +185,8 @@ support-files = ["file_vimma_plain.html"]
 
 ["browser_vimma_firefoxview_theme.js"]
 
+["browser_vimma_tab_backdrop.js"]
+
 ["browser_vimma_square_corners.js"]
 
 ["browser_vimma_tab_keys.js"]
