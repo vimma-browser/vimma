@@ -135,12 +135,14 @@ describe("the view actions", () => {
     expect(byName.get("select_view_4")).toMatchObject({ id: "tab.goto_view", arg: 4 });
   });
 
-  test("the view actions have no default key (decision 11)", () => {
+  test("the view actions' default keys are the prefix's n, p and digits (decision 11)", () => {
     for (const keys of [defaultKeys(), defaultKeys({ mac: true })]) {
-      for (const name of ["next_view", "previous_view", "select_view_1", "select_view_9"]) {
-        expect(keys[name] ?? []).toEqual([]);
-      }
+      expect(keys.next_view).toEqual(["prefix+n"]);
+      expect(keys.previous_view).toEqual(["prefix+p"]);
+      expect(keys.select_view_1).toEqual(["prefix+1"]);
+      expect(keys.select_view_9).toEqual(["prefix+9"]);
     }
+    // gt and gT stay on tabs (decision 13).
     const normal = Object.values(DEFAULT_CONFIG.modal?.normal ?? {});
     expect(normal.filter((id) => String(id).endsWith("_view"))).toEqual([]);
   });
