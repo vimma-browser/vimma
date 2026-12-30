@@ -38,10 +38,17 @@ npm run startup-bench -- --base main --pairs 10                  # against main,
   spread: `vimmaScript` +10 %; `firstPaint2`, `delayedStartupFinished` and `sessionRestored`
   +5 %, each with its whole interval past it; any increase of `vimmaModules`.
 
+Before any launch it runs sync-core and sync-browser for the working tree, as `npm start` and
+`npm run mochitest` do, so the lane's build loads the code the tree holds, never what the
+git-ignored `erased/` and `core/` copies last received, such as the code before an edit or a
+revert. A reused baseline lane runs its own commit's sync scripts the same way. A `--base-build`
+is measured as its checkout's copies stand: after an edit there, run `npm run sync-core` and
+`npm run sync-browser` in it first.
+
 It exits 0 after a run, 1 when a case lost more than one pair in ten (or, with `--check`, a metric
-regressed), 2 on a usage error, 3 when the run could not start (no build, a baseline that would
-not build, no Xvfb, a profile that would not start), and 128 plus the signal's number after an
-interrupt.
+regressed), 2 on a usage error, 3 when the run could not start (no build, a sync that failed, a
+baseline that would not build, no Xvfb, a profile that would not start), and 128 plus the
+signal's number after an interrupt.
 
 #### The baseline lane
 

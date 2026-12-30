@@ -124,6 +124,11 @@ export interface Deps {
   firefoxVersion: (commit: string) => string | null;
   /** The baseline's build, and the commit it was built from when that is known. */
   prepareBase: (target: BaseTarget) => Promise<{ build: Build; commit: string | null }>;
+  /**
+   * Writes HEAD's sources into the git-ignored copies the lane's build loads (sync-core and
+   * sync-browser), as npm start and npm run mochitest do; throws when they cannot be written.
+   */
+  syncHead: () => Promise<void> | void;
   run: (request: RunRequest) => Promise<BenchRun>;
 }
 
@@ -163,6 +168,9 @@ export async function main(argv: readonly string[], deps: Deps): Promise<number>
   }
   let run: BenchRun;
   try {
+    // Without it the run measures whatever erased/ and core/ last received, such as the code
+    // before a local edit or revert.
+    await deps.syncHead();
     let baseBuild: Build | null = null;
     if (options.baseBuild !== null) {
       const got = await deps.prepareBase({ kind: "dir", dir: options.baseBuild });
@@ -355,6 +363,14 @@ async function prepareBase(target: BaseTarget): Promise<{ build: Build; commit: 
   return { build, commit: target.commit };
 }
 
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+
+/** The real syncHead of Deps. Loaded on use, as sync-browser.ts loads amaro. */
+async function syncHead(): Promise<void> {
+  const { syncSources } = await import("../sync-browser.ts");
+  syncSources(REPO, findBuild({ artifact: true }).binary);
+}
+
 const BASELINE_JSON = fileURLToPath(new URL("baseline.json", import.meta.url));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -371,6 +387,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
     },
     prepareBase,
+    syncHead,
     run: runBench,
   });
 }
