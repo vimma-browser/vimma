@@ -59,6 +59,7 @@ import {
 } from "../core/agent-setup.mjs";
 import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { agentInstructions, agentTools, toolsProfileFor } from "../core/agent-tools.mjs";
+import { CoreOffer, withAddedLine } from "../core/agent-tools-offer.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
 import { validateMessage } from "../core/control.mjs";
@@ -71,8 +72,10 @@ import {
   forgetListedSites,
   recordToolsOf,
   runAgentCommand,
+  widgetsListedOf,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { bookmarkletsSetting } from "../host/bookmark-ops.mjs";
 import { AgentStepAnswer } from "../ctl/agent-errors.mjs";
 import { noteUserSite, noteUserText, siteOfUrl } from "../ctl/agent-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -624,6 +627,7 @@ async function runTool(
   name: string,
   args: Record<string, unknown>,
   { signal }: { signal: AbortSignal },
+  offer: CoreOffer | null = null,
 ) {
   const mapped = toolCommand(name, args);
   if (!mapped) {
@@ -643,7 +647,7 @@ async function runTool(
     const message = check.errors.map((e) => e.replace(/^args\./, "")).join("; ");
     return failureResult({ kind: "refused", code: "invalid-args", message }, name);
   }
-  let failure = await runOnce(c, name, args, mapped, rid, signal);
+  let failure = await runOnce(c, name, args, mapped, rid, signal, offer);
   if ("content" in failure) return failure;
   // A used-up rate is waited out once and the call run again (agent-speed S7): the model cannot
   // wait, and one told to ends its task. Stopping the task ends the wait.
@@ -662,7 +666,7 @@ async function runTool(
       }, wait);
       signal.addEventListener("abort", abort, { once: true });
     });
-    if (!signal.aborted) failure = await runOnce(c, name, args, mapped, nextRid++, signal);
+    if (!signal.aborted) failure = await runOnce(c, name, args, mapped, nextRid++, signal, offer);
     if ("content" in failure) return failure;
   }
   return failureResult(failure, name);
@@ -676,12 +680,21 @@ async function runOnce(
   mapped: { command: string; args: Record<string, unknown> },
   rid: number,
   signal: AbortSignal,
+  offer: CoreOffer | null,
 ): Promise<CallToolResult | Failure> {
   const withdraw = () => c.state.cancels?.get(rid)?.();
   signal.addEventListener("abort", withdraw);
   const asked = Date.now();
+  // A list an earlier call made and that call's failure left untaken is not this call's.
+  widgetsListedOf(c.conn);
   try {
     const result = await runAgentCommand(c.conn, c.state, mapped.command, mapped.args, rid);
+    // agent-tools-core behaviour 6: Vimma's own facts after the call, never the page's words.
+    const widgets = widgetsListedOf(c.conn);
+    offer?.observe(name, args, result, {
+      widgets,
+      tabUrl: AgentTabOwners.lastTab(c.conn)?.linkedBrowser?.currentURI?.spec ?? null,
+    });
     return toolResult(name, args, result);
   } catch (e) {
     // A step that did not run but answers with a result, as a match that named several elements
@@ -1004,6 +1017,12 @@ export const AgentChat = {
     const profile = Services.prefs.getBoolPref(TOOLS_CORE_PREF, false)
       ? toolsProfileFor(c.provider, config()?.tools)
       : "full";
+    // agent-tools-core behaviour 6: the tools `core` left out that this task has met the
+    // condition of; a new task starts with none but the bookmarklet tool its setting offers.
+    const offer =
+      profile === "core"
+        ? new CoreOffer({ bookmarklets: bookmarkletsSetting() === "agent" })
+        : null;
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -1029,10 +1048,16 @@ export const AgentChat = {
               apis: rec.apis || offersApis(c),
               record: rec.record,
               profile,
+              added: offer?.tools ?? [],
             });
           },
+          // agent-tools-core behaviour 7: a left-out tool's call is refused and the tool added.
+          ...(offer ? { unoffered: (name: string) => offer.refuse(name) } : {}),
           messages: [...c.messages, { role: "user", text }],
-          runTool: (name, args, opts) => runTool(c, name, args, opts),
+          runTool: async (name, args, opts) => {
+            const result = await runTool(c, name, args, opts, offer);
+            return offer ? withAddedLine(offer, result) : result;
+          },
           budget,
           localOnly,
           keepResults: config()?.keepResults ?? null,

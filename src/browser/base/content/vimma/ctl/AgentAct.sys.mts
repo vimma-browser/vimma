@@ -88,6 +88,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /** How long the page's frames may take to answer: a hung content process must not hold a call. */
 const COLLECT_TIMEOUT_MS = 5000;
+/** The kinds the actor gives a widget that takes keys (actors/agent-fields.mts, ELEMENT_ROLES). */
+const KEY_WIDGETS: ReadonlySet<string> = new Set(["widget", "slider"]);
 /** How long a click's call waits for a page it started (mcp-drive D13, mcp-forms F11). */
 const LOAD_TIMEOUT_MS = 20000;
 /**
@@ -1464,6 +1466,7 @@ export const AgentAct = {
         lines: string[];
         labels: Map<string, HintTarget>;
         matched: number;
+        widgets: boolean;
         answered: boolean;
         kept: boolean;
         topFields: ListedField[];
@@ -1612,6 +1615,9 @@ export const AgentAct = {
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),
       matched: elements.length,
+      // docs/specs/agent-tools-core.md behaviour 6: a listed widget that takes keys, by the kind
+      // the actor gave it (agent-browser-parity-2 behaviour 1), never by its line's text.
+      widgets: list.given.some((e) => KEY_WIDGETS.has(e.target.info.kind)),
       answered: held.answered,
       kept: held.kept,
       // docs/specs/agent-site-notes.md behaviour 4: the top document's fields with their forms,

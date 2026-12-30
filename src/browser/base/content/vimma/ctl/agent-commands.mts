@@ -114,6 +114,7 @@ import {
   pageCommands,
   shotCalls,
   showCalls,
+  takeWidgetsListed,
 } from "./agent-page-commands.mjs";
 
 export { AgentError };
@@ -125,6 +126,13 @@ export function endRecordingOf(conn: ConnId, reason: "task-ended" | "agent-gone"
 /** The recording tools `conn` may use (agent-api-commands.mts): AgentChat's way to them. */
 export function recordToolsOf(conn: ConnId) {
   return apiRecordTools(conn);
+}
+/**
+ * Whether `conn`'s calls listed a widget that takes keys since the last ask, which clears it
+ * (agent-page-commands.mts; docs/specs/agent-tools-core.md behaviour 6): AgentChat's way to it.
+ */
+export function widgetsListedOf(conn: ConnId) {
+  return takeWidgetsListed(conn);
 }
 
 type LazyName = "AppConstants" | "clearTimeout" | "setTimeout";
@@ -611,6 +619,7 @@ export function forgetAgentConnection(conn: ConnId) {
   listedSites.forget(conn);
   actCalls.forget(conn);
   shotCalls.forget(conn);
+  takeWidgetsListed(conn);
   consoleCalls.forget(conn);
   apiRates.forget(conn);
   idempotency.forget(conn);

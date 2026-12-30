@@ -78,6 +78,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-site-notes.mjs": typeof import("../src/browser/base/content/vimma/core/agent-site-notes.mjs");
   "chrome://browser/content/vimma/core/agent-store.mjs": typeof import("../src/browser/base/content/vimma/core/agent-store.mjs");
   "chrome://browser/content/vimma/core/agent-tools-data.mjs": typeof import("../src/browser/base/content/vimma/core/agent-tools-data.mjs");
+  "chrome://browser/content/vimma/core/agent-tools-offer.mjs": typeof import("../src/browser/base/content/vimma/core/agent-tools-offer.mjs");
   "chrome://browser/content/vimma/core/agent-tools.mjs": typeof import("../src/browser/base/content/vimma/core/agent-tools.mjs");
   "chrome://browser/content/vimma/core/agent-wait.mjs": typeof import("../src/browser/base/content/vimma/core/agent-wait.mjs");
   "chrome://browser/content/vimma/core/agent.mjs": typeof import("../src/browser/base/content/vimma/core/agent.mjs");

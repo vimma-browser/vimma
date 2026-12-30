@@ -504,6 +504,17 @@ type WaitResult = {
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
  */
 export const listedSites = new ListedSites();
+
+/**
+ * The built-in agent's conversations whose last element list held a widget that takes keys,
+ * until AgentChat takes it after the call (docs/specs/agent-tools-core.md behaviour 6).
+ */
+const widgetsListed: Set<ConnId> = new Set();
+
+/** Whether `conn`'s calls listed a widget that takes keys since the last take; clears it. */
+export function takeWidgetsListed(conn: ConnId): boolean {
+  return widgetsListed.delete(conn);
+}
 /** The longest title an `agent-elements` reply carries, in code points. */
 const ELEMENTS_TITLE_MAX = 1024;
 /**
@@ -686,6 +697,8 @@ async function pageElements(
   }
   AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll, view);
   if (listed.site) listedSites.set(conn, listed.site, listed.lines);
+  // Only Vimma's own agent reads it (takeWidgetsListed), so an MCP connection keeps none.
+  if (listed.widgets && isBuiltinConn(conn)) widgetsListed.add(conn);
   return common;
 }
 

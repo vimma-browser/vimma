@@ -1263,7 +1263,11 @@ support-files = [
 support-files = ["file_vimma_agent_page.html", "head_vimma_agent_model.js"]
 
 ["browser_vimma_agent_tools_core.js"]
-support-files = ["head_vimma_agent_model.js"]
+support-files = [
+  "file_vimma_agent_match.html",
+  "file_vimma_agent_parity2_widgets.html",
+  "head_vimma_agent_model.js",
+]
 
 ["browser_vimma_agent_containers.js"]
 support-files = [

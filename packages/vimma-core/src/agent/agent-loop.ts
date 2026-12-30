@@ -24,6 +24,7 @@ import type {
   Usage,
 } from "./agent-providers.ts";
 import type { Budget, Exceeded } from "./agent-budget.ts";
+import type { CallToolResult } from "./agent-results.ts";
 
 /**
  * One tool call, answered as MCP's CallToolResult: through the gate, so it may wait for the
@@ -317,6 +318,10 @@ const notRun = (call: ToolCall, text: string): ToolResult => ({
  * clock a `Retry-After` date is read against.
  * `onLeftOut`: called before a request that leaves out a block of results the conversation's
  * requests so far had whole, so the runner can stop pointing at them (agent-speed S4).
+ * `unoffered`: the result for a call to a tool the request did not offer, or null for the
+ * loop's own refusal (docs/specs/agent-tools-core.md behaviour 7: a `core` task's left-out tool
+ * is refused in the one refusal form and offered from the next request). Either way the call
+ * reaches no runner.
  */
 export function startTask(opts: {
   provider: Provider;
@@ -332,6 +337,7 @@ export function startTask(opts: {
   keepResults?: number | null;
   onEvent?: (e: TaskEvent) => void;
   onLeftOut?: () => void;
+  unoffered?: (name: string) => CallToolResult | null;
   sleep?: Sleep;
   now?: () => number;
 }): { steer(text: string): void; stop(): void; done: Promise<TaskResult> } {
@@ -503,6 +509,17 @@ async function run(
         continue;
       }
       budget.step();
+      const unoffered =
+        !call.error && !offered.some((t) => t.name === call.name)
+          ? (opts.unoffered?.(call.name) ?? null)
+          : null;
+      if (unoffered) {
+        emit({ type: "refused", call, reason: `${call.name} is not offered in this profile` });
+        results.push({ id: call.id, name: call.name, isError: true, content: unoffered.content });
+        if (namesMatch(call.args)) matchRefused = true;
+        if (count(call, true)) repeated = call;
+        continue;
+      }
       // Only a tool the request offered and that is still offered now: one added by an earlier
       // call of the same turn joins from the next request (recorded-apis behaviour 54).
       const why = checkToolCall(call, offered) ?? checkToolCall(call, tools());

@@ -329,7 +329,10 @@ code (`count` of `vimma_activate`, `format` of `vimma_read_page`), every kept ar
 `full` schema but for its description, and every call is asked, granted, limited and logged as
 in `full`. A tool the MCP `core` list leaves out, called alone or as a batch's step, is refused
 before anything reaches Vimma, in the one refusal form, naming `--tools core` as the cause; it
-is never a way to reach more. The long descriptions repeated, tool by tool, rules the model
+is never a way to reach more. The built-in agent's `core` task adds a left-out tool when one of
+Vimma's own facts says it can apply, never on a page's words, and refuses a call to one not yet
+added in the same form before adding it (12-agents-mcp-built-in-agent.md, "Tools added during a
+`core` task"); an added tool's calls are asked and limited as in `full`. The long descriptions repeated, tool by tool, rules the model
 needs to hear; each now lives here:
 
 - M7 (page text, titles, URLs and API replies are untrusted): one sentence of the `core`

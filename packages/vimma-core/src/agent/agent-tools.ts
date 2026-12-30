@@ -15,6 +15,7 @@ import {
   AGENT_TOOL_LIST,
 } from "./agent-tools-data.ts";
 import { PLAN_TOOL } from "./agent-plan.ts";
+import { CORE_LEFT_OUT } from "./agent-tools-offer.ts";
 import type { ToolDef as AgentToolDef } from "./agent-providers.ts";
 
 export {
@@ -141,26 +142,31 @@ export function agentInstructions(profile: ToolsProfile, { apis }: { apis: boole
  * `apis`: the caller decided they are offered; `record`: a recording may be asked for (both
  * default false). `profile` `core` offers the core list's tools in their short texts, and
  * `vimma_screenshot` and the API tools under the same conditions in their `full` texts
- * (agent-tools-core behaviour 2).
+ * (agent-tools-core behaviour 2). `added`: the tools `core` left out that the task has met the
+ * condition of (agent-tools-offer.ts, behaviour 6), offered in their `full` texts, since `core`
+ * has none for them; ignored under `full`, which offers them all.
  */
 export function agentTools({
   vision,
   apis = false,
   record = false,
   profile = "full",
+  added = [],
 }: {
   vision: boolean;
   apis?: boolean;
   record?: boolean;
   profile?: ToolsProfile;
+  added?: readonly string[];
 }): AgentToolDef[] {
   const core = profile === "core";
+  const joined = added.filter((n) => CORE_LEFT_OUT.includes(n));
   const shown = (name: string) =>
-    !core || CORE_EXTRAS.includes(name)
+    !core || CORE_EXTRAS.includes(name) || joined.includes(name)
       ? AGENT_TOOL_LIST.find((t) => t.name === name)
       : AGENT_CORE_TOOL_LIST.find((t) => t.name === name);
   const names = core
-    ? [...AGENT_CORE_TOOL_LIST.map((t) => t.name), ...CORE_EXTRAS]
+    ? [...AGENT_CORE_TOOL_LIST.map((t) => t.name), ...CORE_EXTRAS, ...new Set(joined)]
     : AGENT_TOOL_LIST.map((t) => t.name);
   const order = AGENT_TOOL_LIST.map((t) => t.name);
   return [
