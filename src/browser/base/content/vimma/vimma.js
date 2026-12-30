@@ -255,9 +255,12 @@
   // The built-in agent's conversations, once the window is up and idle (startup-lazy-modules,
   // decision 1): their module clears the containers a crash left (agent-chat-v2 V26) and runs
   // `keep_days`, at every start whether or not the agent is used. Loaded once; a later window's
-  // call changes nothing.
+  // call changes nothing. Not once a quit has begun: no conversation is in memory to write, and
+  // the module's cleanup and its wait for the saves at quit belong to a start.
   win.delayedStartupPromise.then(() =>
-    Services.tm.idleDispatchToMainThread(() => HostServices.load("agentChat"), 5000),
+    Services.tm.idleDispatchToMainThread(() => {
+      if (!Services.startup.shuttingDown) HostServices.load("agentChat");
+    }, 5000),
   );
 
   // The private workspace in place of this window on Hyprland (spec private-swap): learns the

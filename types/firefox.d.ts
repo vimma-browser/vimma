@@ -719,6 +719,18 @@ interface ClickHandlerData {
   href: string | null;
 }
 
+/**
+ * A shutdown phase's client, or a barrier's (AsyncShutdown.sys.mjs): the phase waits for each
+ * blocker's condition. Throws once the phase is over.
+ */
+interface AsyncShutdownClient {
+  addBlocker(
+    name: string,
+    condition: () => unknown,
+    details?: { fetchState?: () => unknown },
+  ): void;
+}
+
 interface LazyModules {
   // engine/toolkit/modules/Timer.sys.mjs: ids are numbers; clearing an unknown id (null, a
   // finished timer) does nothing. The callback gets the extra arguments (a promise's resolve
@@ -843,7 +855,8 @@ interface LazyModules {
   };
   // engine/toolkit/components/asyncshutdown/AsyncShutdown.sys.mjs
   AsyncShutdown: {
-    profileBeforeChange: { addBlocker(name: string, condition: () => unknown): void };
+    appShutdownConfirmed: AsyncShutdownClient;
+    profileBeforeChange: AsyncShutdownClient;
   };
   // engine/toolkit/modules/E10SUtils.sys.mjs
   // deserializePrincipal: null for a missing or empty one, else the principal (JSONToPrincipal
