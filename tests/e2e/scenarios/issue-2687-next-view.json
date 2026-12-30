@@ -1,11 +1,8 @@
 {
   "name": "issue-2687-next-view",
   "issue": 2687,
-  "description": "docs/specs/next-view.md, delivery 1, keyboard only, with the guide's opt-in binding (tests/e2e/fixtures/next-view.toml: the prefix keys on the view actions, the tab actions keeping ctrl+tab and alt+N). The start tab and a shown alone, then ctrl+b v on b makes the split b | new tab: three views. ctrl+b n four times walks the start tab, a, the split (at its focused pane, the new tab) and wraps to the start tab, never stopping at b; ctrl+b 3 shows the split (next-view-split.png, the status bar on the split); ctrl+b p goes back to a, and ctrl+tab, still the tab key, steps from a to b, a pane of the split. The status bar shows the fixture server's fixed port (28471).",
+  "description": "docs/specs/next-view.md, keyboard only, with the default keys (delivery 3: the prefix's n, p and digits are the view keys, the tab actions keep ctrl+tab and alt+N). The start tab and a shown alone, then ctrl+b v on b makes the split b | new tab: three views. ctrl+b n four times walks the start tab, a, the split (at its focused pane, the new tab) and wraps to the start tab, never stopping at b; ctrl+b 3 shows the split (next-view-split.png, the status bar on the split); ctrl+b p goes back to a, and ctrl+tab, still the tab key, steps from a to b, a pane of the split. The status bar shows the fixture server's fixed port (28471).",
   "timeoutSeconds": 90,
-  "prefs": {
-    "vimma.config.path": "checkout:tests/e2e/fixtures/next-view.toml"
-  },
   "steps": [
     {
       "wait-for-state": {

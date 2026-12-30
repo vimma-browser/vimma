@@ -405,7 +405,7 @@ export function parsePreviewReply(raw: unknown): GrepPreview | null {
 /** A tab in the search's scope, in the order the list shows tabs. */
 export type GrepTab = {
   tabId: string;
-  /** its number in its workspace (`ctrl+b 1..9`) */
+  /** its number in its workspace (`alt+1..9`, `{N}gt`) */
   index: number;
   title: string;
   host: string;

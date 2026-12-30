@@ -247,10 +247,10 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       ["show_keybinds [normal]", "help_filter [help]", "help_close [help]"],
       [
         "new_tab [normal]",
-        "previous_tab [normal]",
-        "next_tab [normal]",
-        "select_tab_1 [normal]",
-        "select_tab_9 [normal]",
+        "previous_view [normal]",
+        "next_view [normal]",
+        "select_view_1 [normal]",
+        "select_view_9 [normal]",
         "close_tab [normal]",
       ],
       [

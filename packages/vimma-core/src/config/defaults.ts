@@ -254,13 +254,20 @@ const keys = {
   prefix: "ctrl+b",
   show_keybinds: ["prefix+?"],
   new_tab: ["prefix+c", "ctrl+t"],
-  next_tab: ["prefix+n", "ctrl+tab", "ctrl+pagedown"],
-  previous_tab: ["prefix+p", "ctrl+shift+tab", "ctrl+pageup"],
+  // The prefix's n, p and digits step between views, where a split is one stop; the other tab
+  // keys count each pane as a tab (docs/specs/next-view.md decisions 11 and 13).
+  next_view: ["prefix+n"],
+  previous_view: ["prefix+p"],
+  ...Object.fromEntries(
+    Array.from({ length: 9 }, (_, i) => [`select_view_${i + 1}`, [`prefix+${i + 1}`]]),
+  ),
+  next_tab: ["ctrl+tab", "ctrl+pagedown"],
+  previous_tab: ["ctrl+shift+tab", "ctrl+pageup"],
   ...Object.fromEntries(
     Array.from({ length: 9 }, (_, i) => [
       `select_tab_${i + 1}`,
       // Firefox's alt+1..8 (Linux); its alt+9 is the last tab.
-      i < 8 ? [`prefix+${i + 1}`, `alt+${i + 1}`] : [`prefix+${i + 1}`],
+      i < 8 ? [`alt+${i + 1}`] : [],
     ]),
   ),
   rename_tab: ["prefix+shift+t"],
@@ -387,10 +394,7 @@ const keys = {
  */
 export const MAC_KEYS: Readonly<Record<string, string[]>> = Object.freeze({
   ...Object.fromEntries(
-    Array.from({ length: 8 }, (_, i) => [
-      `select_tab_${i + 1}`,
-      [`prefix+${i + 1}`, `meta+${i + 1}`],
-    ]),
+    Array.from({ length: 8 }, (_, i) => [`select_tab_${i + 1}`, [`meta+${i + 1}`]]),
   ),
   select_last_tab: ["meta+9"],
   history_back: ["meta+left", "meta+["],

@@ -1,12 +1,14 @@
 # Spec: next-view
 
-Status: accepted (delivery 1 of 3, the view actions without default keys, implemented) · Area:
+Status: accepted (deliveries 1 and 3 of 3, the view actions and their default keys, implemented;
+delivery 2 open) · Area:
 core (`packages/vimma-core/src/workspaces/views.ts` new, `keys/actions.ts`, `ui/statusbar.ts`,
 `agent/agent-keys.ts`), host (`host/tab-ops.mts`, `host/pane-ops.mts`, `host/runners.mts`) ·
 Upstream patches: none · ADR: none
 
-Issue: [#2687](https://github.com/vimma-browser/vimma/issues/2687) (delivery 1 done; deliveries 2
-and 3 open)
+Issue: [#2687](https://github.com/vimma-browser/vimma/issues/2687) (deliveries 1 and 3 done;
+delivery 2 open), [#2747](https://github.com/vimma-browser/vimma/issues/2747) (keep tab and split
+keys apart; answered by delivery 3)
 
 ## Summary
 
@@ -86,8 +88,15 @@ are numbered from 1. In the example the views are `p1`, `p2` and `p3 | p4`, numb
     "gT" = "tab.previous_view"
     ```
 
+    (Since changed: delivery 3 made `prefix+n`, `prefix+p` and `prefix+1` to `prefix+9` the view
+    actions' default keys, as decision 11 planned once they had been in a release (0.1.36). The
+    tab actions keep `ctrl+tab`, `ctrl+pagedown`, `ctrl+shift+tab`, `ctrl+pageup`, `alt+1` to
+    `alt+8` (`meta+1` to `meta+8` on macOS), `gt` and `gT`, and `select_tab_9` has no default
+    key, since `alt+9` is the last tab. The guide now shows the opposite binding, the prefix keys
+    back on the tab actions.)
+
 12. `ctrl+b ?` lists the view actions in the Tabs group after `select_tab_9`, as `(unbound)`
-    until a key is bound.
+    until a key is bound. (Since changed: with delivery 3 they show their default keys.)
 13. Views are counted within the workspace the window shows. Another workspace's tabs and splits
     are never a stop, and a workspace switch comes back to the view that workspace showed, as
     today. The private workspace and the agent workspace behave the same.
