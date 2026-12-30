@@ -83,6 +83,17 @@ add_task(async function no_agent_chat_or_keys_module_loads_before_first_paint() 
   );
 });
 
+// Behaviour 3 and decision 4 (delivery 4): the agent's chat window is built on `:agent`, and the
+// update message and question are registered once the window has started up.
+add_task(async function no_agent_chat_window_or_update_line_loads_before_first_paint() {
+  const loaded = vimmaModules(StartupSnapshot.modules ?? []);
+  Assert.deepEqual(
+    loaded.filter((m) => m === "ui/agent-chat.mjs" || m === "host/update-ui.mjs"),
+    [],
+    "neither the chat window nor the update line loads before the first paint",
+  );
+});
+
 // Decision 1: the conversations' module clears what a crash left (agent-chat-v2 V26) and runs
 // `keep_days` at every start, so the after-startup step loads it once the window is up.
 add_task(async function the_conversations_load_after_startup() {

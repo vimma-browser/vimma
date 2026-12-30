@@ -84,7 +84,7 @@ const shown = (id: string) => {
   return !!el && !el.hidden;
 };
 const isOpen = () => shown("vimma-agent-chat");
-const chat = () => found(VimmaHost._state(window)).agentChat;
+const chat = () => found(VimmaHost._state(window)).openChat();
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);

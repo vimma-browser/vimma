@@ -940,6 +940,7 @@ interface LazyModules {
   AboutVimma: typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mts").AboutVimma;
   ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mts").ApiHost;
   AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
+  AgentChatWindow: typeof import("../src/browser/base/content/vimma/ui/agent-chat.mts").AgentChatWindow;
   AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;
   AgentDownloads: typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs").AgentDownloads;
   AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mts").AgentGate;

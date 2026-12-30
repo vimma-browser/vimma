@@ -117,7 +117,7 @@ const log = () => $("vimma-agent-chat-log");
 const logText = () => log()?.textContent ?? "";
 const rows = () => [...(log()?.querySelectorAll(".vimma-agent-chat-row") ?? [])];
 /** The window's chat: VimmaHost has started this window. */
-const chat = () => found(VimmaHost._state(window)).agentChat;
+const chat = () => found(VimmaHost._state(window)).openChat();
 /** The open conversation's id: the window is on one whenever this is read. */
 const openId = () => chat().conversation as number;
 const agentTabs = () =>
