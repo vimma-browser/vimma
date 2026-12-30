@@ -190,6 +190,11 @@ export default [
     languageOptions: { globals: { Components: "readonly", Cu: "readonly" } },
   },
   {
+    // The local text files' content sniffer registers its factory through the component registrar.
+    files: ["src/**/vimma/services/TextFiles.sys.{mjs,mts}"],
+    languageOptions: { globals: { Components: "readonly" } },
+  },
+  {
     // Only vimma.js may provide the host's services: the caller's frame, Components.stack.
     files: ["src/**/vimma/host/host-services.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },

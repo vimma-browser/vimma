@@ -14,6 +14,7 @@ import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
   TABLINE_WIDTH,
+  TEXT_EXTENSIONS_DEFAULT,
   WORKSPACE_DEFAULTS,
   formatConfigTemplate,
 } from "./defaults.ts";
@@ -222,6 +223,11 @@ export type ResolvedConfig = {
    */
   downloads: { notice: boolean; notify: DownloadNotify };
   /**
+   * `[files]`: `textExtensions` is `text_extensions`, the extensions whose local files open as
+   * text, lower-case and each once (docs/specs/local-text-files.md behaviours 6 and 7)
+   */
+  files: { textExtensions: string[] };
+  /**
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
    * (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
@@ -393,6 +399,7 @@ export const TOP_KEYS = [
   "scroll",
   "statusbar",
   "downloads",
+  "files",
   "tabs",
   "passwords",
   "addons",
@@ -485,6 +492,13 @@ const UI_KEYS = [
 const STATUSBAR_KEYS = ["tab", "progress"];
 /** `[downloads]` (docs/specs/download-notifications.md decisions 8 and 11). */
 const DOWNLOADS_KEYS = ["notice", "notify"];
+/** `[files]` (docs/specs/local-text-files.md decision 11). */
+const FILES_KEYS = ["text_extensions"];
+/**
+ * An entry of `[files] text_extensions` (behaviour 7): an extension without its dot, in characters
+ * no file URL escapes, so it compares with the name as written.
+ */
+const TEXT_EXTENSION = /^[A-Za-z0-9_+-]{1,20}$/;
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
@@ -627,6 +641,7 @@ export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Obje
   scroll: SCROLL_KEYS,
   statusbar: STATUSBAR_KEYS,
   downloads: DOWNLOADS_KEYS,
+  files: FILES_KEYS,
   tabs: TABS_KEYS,
   passwords: PASSWORDS_KEYS,
 });
@@ -1177,6 +1192,32 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         }
       } else if (key !== "notice") unknownKey(path, key, DOWNLOADS_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+    }
+  }
+
+  if (isTable(raw.files)) {
+    for (const [key, v] of Object.entries(raw.files)) {
+      const path = ["files", key];
+      if (key !== "text_extensions") unknownKey(path, key, FILES_KEYS);
+      // As `[mcp] sites`: a list of strings, or the file is not applied; an entry that is no
+      // extension is reported and left out (resolveTextExtensions), and the rest still apply.
+      else if (!Array.isArray(v)) typeError(path, v, "a list of extensions");
+      else {
+        const other = v.find((e) => typeof e !== "string");
+        if (other !== undefined) typeError(path, other, "a list of extensions");
+        else {
+          for (const entry of v as string[]) {
+            if (!TEXT_EXTENSION.test(entry)) {
+              warnings.push({
+                path,
+                message:
+                  `${quotedEntry(entry)} is not a file name ending: write 1 to 20 letters, ` +
+                  "digits, _, + or -, without the dot; it is left out",
+              });
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1795,6 +1836,16 @@ function downloadDirProblem(v: unknown): string | null {
   return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
+/** `[files] text_extensions`' valid entries, lower-cased, each once in file order (behaviour 7). */
+function resolveTextExtensions(entries: readonly string[]): string[] {
+  const list: string[] = [];
+  for (const entry of entries) {
+    const ext = entry.toLowerCase();
+    if (TEXT_EXTENSION.test(entry) && !list.includes(ext)) list.push(ext);
+  }
+  return list;
+}
+
 /** `[mcp] sites`' valid entries (P24), as configSiteHost writes them, each once in file order. */
 function configSites(entries: readonly string[]): string[] {
   const hosts: string[] = [];
@@ -1963,6 +2014,9 @@ export function mergeWithDefaults(
     downloads: {
       notice: user.downloads?.notice ?? true,
       notify: user.downloads?.notify ?? "plain",
+    },
+    files: {
+      textExtensions: resolveTextExtensions(user.files?.text_extensions ?? TEXT_EXTENSIONS_DEFAULT),
     },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,

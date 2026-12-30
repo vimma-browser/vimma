@@ -35,6 +35,43 @@ import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
 
+/**
+ * `[files] text_extensions` by default (docs/specs/local-text-files.md behaviour 8, decision 5):
+ * text formats that the desktop's MIME database types as something Firefox does not show, and a
+ * few that have no entry there today but may elsewhere.
+ */
+export const TEXT_EXTENSIONS_DEFAULT = Object.freeze([
+  "toml",
+  "yaml",
+  "yml",
+  "ini",
+  "conf",
+  "cfg",
+  "env",
+  "lock",
+  "json5",
+  "jsonc",
+  "sql",
+  "rb",
+  "pl",
+  "pm",
+  "php",
+  "fish",
+  "nu",
+  "ps1",
+  "bat",
+  "cmd",
+  "m4",
+  "desktop",
+  "ts",
+  "mts",
+  "cts",
+  "tsx",
+  "jsx",
+  "dart",
+  "srt",
+]);
+
 /** `[ui] tabline`'s words (docs/specs/tab-line.md decision 3). */
 export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always", "auto"]);
 
@@ -150,6 +187,11 @@ export type UserConfig = {
    * (docs/specs/download-notifications.md decisions 8, 10 and 11)
    */
   downloads?: { notice?: boolean; notify?: DownloadNotify };
+  /**
+   * the extensions whose local files open as text in the tab, `file:` addresses only
+   * (docs/specs/local-text-files.md behaviour 6)
+   */
+  files?: { text_extensions?: string[] };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -722,6 +764,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
   statusbar: { tab: true, progress: "off" },
   // Decision 11: no file name, since a notification can show on a lock screen.
   downloads: { notice: true, notify: "plain" },
+  files: { text_extensions: [...TEXT_EXTENSIONS_DEFAULT] },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -776,6 +819,10 @@ function tomlValue(v: unknown): string {
  * or a note alone (no `code`).
  */
 export type RefLine = { code?: string; note?: string; example?: boolean };
+
+/** `[files] text_extensions`' note, in the file and in the reference. */
+const TEXT_EXTENSIONS_NOTE =
+  "extensions without the dot; a list here replaces this one, [] turns it off";
 
 /** formatConfigTemplate comments every setting out, so a line of this file may take 98 columns. */
 const REF_WIDTH = 98;
@@ -1286,6 +1333,26 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             'desktop notification when away: "plain", "names" (with the file) or "off"',
           ),
         ]),
+      ],
+    },
+    {
+      name: "files",
+      lines: [
+        "# Local files whose extension is listed open in the tab as text instead of as a download,",
+        "# for file:// addresses only; a file whose first bytes hold a NUL byte still downloads.",
+        "[files]",
+        // The list is longer than a line: the file breaks it, and the reference's table, which
+        // reads one line per key, takes it whole.
+        ...(brief
+          ? [`text_extensions = ${tomlValue(TEXT_EXTENSIONS_DEFAULT)}  # ${TEXT_EXTENSIONS_NOTE}`]
+          : [
+              `text_extensions = [  # ${TEXT_EXTENSIONS_NOTE}`,
+              ...wrap(
+                TEXT_EXTENSIONS_DEFAULT.map((e) => `${tomlString(e)},`).join(" "),
+                REF_WIDTH - 4,
+              ).map((l) => `  ${l}`),
+              "]",
+            ]),
       ],
     },
     {

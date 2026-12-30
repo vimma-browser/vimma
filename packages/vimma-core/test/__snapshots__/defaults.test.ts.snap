@@ -504,6 +504,15 @@ progress = "off"    # page load progress: "off", "line", "percent" or "both" (Fi
 notice = true       # false: no notice when a download ends; the status bar still shows it
 notify = "plain"    # desktop notification when away: "plain", "names" (with the file) or "off"
 
+# Local files whose extension is listed open in the tab as text instead of as a download,
+# for file:// addresses only; a file whose first bytes hold a NUL byte still downloads.
+[files]
+text_extensions = [  # extensions without the dot; a list here replaces this one, [] turns it off
+  "toml", "yaml", "yml", "ini", "conf", "cfg", "env", "lock", "json5", "jsonc", "sql", "rb",
+  "pl", "pm", "php", "fish", "nu", "ps1", "bat", "cmd", "m4", "desktop", "ts", "mts", "cts",
+  "tsx", "jsx", "dart", "srt",
+]
+
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low

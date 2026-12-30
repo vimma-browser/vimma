@@ -110,11 +110,12 @@ import type { WriteBack } from "../core/bookmarks-file.mjs";
 import type { Path, TomlEdit } from "../core/toml.mjs";
 import type { ServiceFileRead } from "../services/ApiHost.sys.mjs";
 
-const lazy = {} as Lazy<"clearTimeout" | "setTimeout" | "PrivateBrowsingUtils">;
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout" | "PrivateBrowsingUtils" | "TextFiles">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  TextFiles: "chrome://browser/content/vimma/services/TextFiles.sys.mjs",
 });
 
 /** A full path overrides the XDG location (tests; `~/` is expanded). */
@@ -354,6 +355,9 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   // docs/specs/download-notifications.md decision 8: the next download's end reads it.
   DownloadConfig.notice = config.downloads.notice;
   DownloadConfig.notify = config.downloads.notify;
+  // docs/specs/local-text-files.md behaviour 6: the next file: load reads it. A lazy getter,
+  // though the first read loads it: the module stays out of the eager import graph.
+  void lazy.TextFiles.configure(config.files.textExtensions);
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`
   // is, at startup and when the line changes.
   if (config.ui.pdfOutline !== appliedPdfOutline) {
