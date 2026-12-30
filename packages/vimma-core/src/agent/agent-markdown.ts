@@ -507,9 +507,14 @@ function inlines(s: string, depth: number): Inline[] {
         }
         if (found === -1) {
           none.add(key);
-          // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: the
-          // search starts at i + n, and a closer right there would have joined the opener's run
-        } else if (found > i + n) {
+        } else if (
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: the search starts at
+          // i + n, and a closer right there would have joined the opener's run
+          found >
+          // Stryker disable next-line ArithmeticOperator: as above, `found` is past i + n, and so
+          // past i - n
+          i + n
+        ) {
           const inner = inlines(s.slice(i + n, found), depth + 1);
           add(
             i,

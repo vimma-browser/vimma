@@ -684,9 +684,12 @@ export function parseOutlineReply(raw: unknown): {
     if (typeof e.text === "string" && (Number as IntegerTest).isInteger(e.level)) {
       const level = e.level;
       if (level >= 1 && level <= 6) outline.push({ level, text: e.text.slice(0, C.text) });
+    } else if (
       // Stryker disable next-line ConditionalExpression: LANDMARKS holds only strings, so the type
       // test only narrows the type
-    } else if (typeof e.landmark === "string" && LANDMARKS.has(e.landmark)) {
+      typeof e.landmark === "string" &&
+      LANDMARKS.has(e.landmark)
+    ) {
       const name = str(e.name, C.text);
       outline.push({ landmark: e.landmark, ...(name ? { name } : {}) });
     }
