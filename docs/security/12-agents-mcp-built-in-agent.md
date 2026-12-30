@@ -51,11 +51,14 @@ the long descriptions carried lives now is in 12-agents-mcp.md, under agent-tool
 their `full` texts, when one of Vimma's own facts says they can apply (agent-tools-core
 behaviour 6, `agent-tools-offer.ts`): a click whose result has an empty `changed` list and no
 new page, a call whose own `kinds` asked for `hover`, an element list in which the actor gave an
-element the kind `widget` or `slider`, the task's last tab on a loopback or private address, or
-`[bookmarks] bookmarklets = "agent"` at the task's start. No condition reads a page's words: a
+element the kind `widget` or `slider`, the task's last tab on an http(s) address of the user's
+own machine or network (a loopback, private, link-local or unique-local address, `localhost`, a
+name under a local suffix such as `.local`, `.internal` or `.home.arpa`, or a name with no dot;
+`isDevAddress`, agent-tools-core decision 22), or `[bookmarks] bookmarklets = "agent"` at the task's start. No condition reads a page's words: a
 widget is known by the kind the actor computed from the element's role, not by its line's text,
 and the facts are kept for the built-in agent's own connections only. A page can still cause
-some of them (it can hold a listbox, or make a click change nothing); that adds a definition and
+some of them (it can hold a listbox, make a click change nothing, or send the task's tab to a
+local address by a redirect or a link); that adds a definition and
 nothing else, since every call of an added tool is asked, granted, limited and logged as in
 `full`, and `vimma_bookmarklet` still refuses unless the user's setting allows it (M63). A tool
 once added stays for the task and goes with it. A call to one of the five before it was added is
