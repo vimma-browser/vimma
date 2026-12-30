@@ -54,6 +54,26 @@ function strings(value: unknown): string[] {
   return [];
 }
 
+/**
+ * The text a reader sees on a page of ours: what lies between its tags, outside comments, so that
+ * attribute values (the CSP names `chrome:`) are not read. A scan, not a sanitizer: the pages are
+ * our own files, and nothing it returns is rendered.
+ */
+function pageText(html: string): string {
+  const parts: string[] = [];
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    parts.push(html.slice(at, open === -1 ? html.length : open));
+    if (open === -1) break;
+    const comment = html.startsWith("<!--", open);
+    const close = comment ? html.indexOf("-->", open + 4) : html.indexOf(">", open + 1);
+    if (close === -1) break;
+    at = close + (comment ? 3 : 1);
+  }
+  return parts.join(" ");
+}
+
 const names = (text: string) => text.replace(API_FORMAT, "").match(NAMES);
 const named = (texts: readonly string[]) => texts.filter(names);
 
@@ -117,10 +137,7 @@ describe("Vimma's own text names no other program", () => {
       .filter(Boolean);
     expect(pages.length).toBeGreaterThan(5);
     const found = pages.flatMap((page) => {
-      // the text a reader sees: no comments, tags or attribute values (the CSP names chrome:)
-      const text = readFileSync(ROOT + page, "utf8")
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/<[^>]*>/g, " ");
+      const text = pageText(readFileSync(ROOT + page, "utf8"));
       return names(text) ? [`${page}: ${names(text)?.join(", ")}`] : [];
     });
     expect(found).toEqual([]);
