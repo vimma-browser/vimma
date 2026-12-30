@@ -102,7 +102,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | ----------------------------------------------------------------------- | ----------------------- | ----------------------------------------------- |
 | Next workspace                                                          | `next_workspace`        | `ctrl+b )`, `]w`                                |
 | Previous workspace                                                      | `previous_workspace`    | `ctrl+b (`, `[w`                                |
-| Previous workspace you were in; again toggles back (Vim's ctrl+^)       | `last_workspace`        | `ctrl+b ^`, `ctrl+b ctrl+6`, `ctrl+^`, `ctrl+6` |
+| Previous workspace you were in; again toggles back                      | `last_workspace`        | `ctrl+b ^`, `ctrl+b ctrl+6`, `ctrl+^`, `ctrl+6` |
 | Switch to a workspace by name or number                                 | `switch_workspace`      | —                                               |
 | Workspace picker                                                        | `workspace_picker`      | `ctrl+b w`                                      |
 | New workspace                                                           | `new_workspace`         | `ctrl+b shift+n`                                |

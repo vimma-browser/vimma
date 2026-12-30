@@ -235,7 +235,7 @@ function drawLesson(lesson: TutorLesson): HTMLElement {
     { id, "data-lesson": String(lesson.n), "aria-labelledby": `${id}-title` },
     el("h2", { id: `${id}-title` }, `Lesson ${lesson.n}: ${lesson.title} `, doneMark()),
     el("p", { class: "tutor-goal" }, ...parts(text.goal)),
-    ...text.tmux.map((line: string) => el("p", { class: "tutor-tmux" }, ...parts(line))),
+    ...text.intro.map((line: string) => el("p", { class: "tutor-intro" }, ...parts(line))),
     // A lesson to read has no steps and says so (decision 29); its notes are its text.
     ...(reading
       ? [el("p", { class: "hint" }, "A lesson to read: there is nothing to tick.")]
