@@ -1914,9 +1914,10 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   validator and `vimma-ctl mcp` refuse any other field in it. The count is the page's word: a
   frame of another site that is on screen adds its own count, so the numbers are a hint for
   scrolling, never a fact about the page. A list of a page still loading waits for it at most
-  10 s, so a page that never finishes loading holds the call no longer, and a list made at that
-  bound says so with `loading`, Vimma's flag and never the page's words, only `true`; the
-  validator and `vimma-ctl mcp` refuse any other value (mcp-forms F2, issue #2806). The
+  10 s more, so a page that never finishes loading adds no more than that to the call, and a
+  list made at that bound says so with `loading`, Vimma's flag and never the page's words, only
+  `true`; the validator, `vimma-ctl mcp` and the built-in agent refuse any other value
+  (mcp-forms F2, issue #2806). The tab is found and checked again after the wait (M8). The
   child's description
   of each element is a fresh, checked copy (core's `parseAgentElement`). A sensitive field **must
   never** be listed with its value or its selected option: a field that is or was ever a

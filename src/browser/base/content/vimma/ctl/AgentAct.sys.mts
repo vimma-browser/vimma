@@ -442,22 +442,29 @@ export const AgentAct = {
   },
 
   /**
-   * Waits until the page `browser` shows now is ready, as `ready` judges a new page, before a
+   * Waits until the page `browser` shows is ready, as `ready` judges a new page, before a
    * `vimma_elements` list of it (issue #2806): a `vimma_open` returns once its tab shows the
    * page, which can be before the page's body has come. A tab not loading answers at once, and so
    * does a page already complete while the tab loads the next one: that page is listed as it is,
-   * and the list's own check refuses it once the next one replaces it. Ends early, as ready, once
-   * another document replaces this one, for the same reason. Never past `until`.
+   * and the list's own check refuses it once the next one replaces it. A document that replaces
+   * the one waited for (a reload, an open of the same address) is waited for in turn. A closed
+   * tab ends the wait, for the list's own check to refuse. Never past `until`.
    * @param until ms since the epoch
    * @returns false when the page was still loading at `until`
    */
   async shownReady(browser: MozTabBrowser, until: number): Promise<boolean> {
-    const wg = browser.browsingContext?.currentWindowGlobal;
+    /** the document last asked whether it is ready, asked once as in `ready` */
+    let asked: WindowGlobalParent | null = null;
     for (;;) {
-      if (browser.browsingContext?.currentWindowGlobal !== wg) return true;
-      if (!(browser.webProgress?.isLoadingDocument ?? false)) return true;
-      // Null before its process answers (no actor yet) or once the time is out.
-      if (await this.askReady(browser, until)) return true;
+      const wg = browser.browsingContext?.currentWindowGlobal;
+      if (!wg || !(browser.webProgress?.isLoadingDocument ?? false)) return true;
+      if (wg !== asked) {
+        asked = wg;
+        // Null once the time is out, or when the document went away meanwhile.
+        const ready = await this.askReady(browser, until);
+        if (ready && browser.browsingContext?.currentWindowGlobal === wg) return true;
+        if (ready) continue;
+      }
       if (Date.now() >= until) return false;
       await nextEvent(browser, Math.min(TICK_MS, until - Date.now()));
     }

@@ -1875,8 +1875,11 @@ const COMMANDS = {
       tab.linkedBrowser,
       Date.now() + AGENT_WAITS.elementsReady,
     );
+    // Found again after the wait: a tab moved to another window meanwhile is a new tab object,
+    // and a page that moved on is refused before anything of it is listed (M8).
+    const { tab: now } = still();
     // Only once the tab is as asked: a list of a page that moved on leaves no labels (M25).
-    const listed = await pageElements(conn, tab, still, { query, kinds, hrefs, full });
+    const listed = await pageElements(conn, now, still, { query, kinds, hrefs, full });
     if ("refused" in listed) {
       AgentGate.note(conn, "vimma_elements", what, "failed");
       throw new AgentError("failed", listed.refused);
@@ -1884,7 +1887,7 @@ const COMMANDS = {
     // A page sets its URL and title: capped, so the reply stays within its 1 MiB line.
     return {
       url: pageUrl(what.url),
-      title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+      title: pageTitle(now, ELEMENTS_TITLE_MAX),
       ...listed,
       ...(ready ? {} : { loading: true as const }),
     };
