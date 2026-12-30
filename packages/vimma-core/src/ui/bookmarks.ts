@@ -8,8 +8,7 @@
  * (PlacesUtils.promiseBookmarksTree). The host renders it (ui/bookmarks-panel.mts).
  */
 import { scoreField } from "./picker.ts";
-import { panelMove } from "./sidepanel.ts";
-import { inMarkRange, toggleMark, withRangeMarked } from "./marks.ts";
+import { inMarkRange, panelMove, toggleMark, withRangeMarked } from "./sidepanel.ts";
 import { asParsedUrl } from "../text/unsafe-chars.ts";
 
 /** Places' root folder guids (toolkit/components/places/Bookmarks.sys.mjs). */
@@ -679,8 +678,9 @@ function heldByFolder(state: BookmarksState, guid: string) {
 const rowKeys = (state: BookmarksState) => state.rows.map((r) => r.guid);
 
 /**
- * Row `i`'s mark (behaviours 6 and 7): `"marked"` itself, `"held"` by a marked folder above it,
- * whose open takes it too, `"range"` inside an open `V` range, else null.
+ * Row `i`'s mark (behaviours 6 and 7): `"marked"` itself, `"range"` inside an open `V` range,
+ * which shows over a folder's mark so the range can be seen as it grows, `"held"` by a marked
+ * folder above it, whose open takes it too, else null.
  */
 export function bookmarkRowMark(
   state: BookmarksState,
@@ -689,8 +689,8 @@ export function bookmarkRowMark(
   const row = state.rows[i];
   if (!row) return null;
   if (state.marked.includes(row.guid)) return "marked";
-  if (heldByFolder(state, row.guid)) return "held";
-  return inMarkRange(rowKeys(state), state.anchor, state.selected, i) ? "range" : null;
+  if (inMarkRange(rowKeys(state), state.anchor, state.selected, i)) return "range";
+  return heldByFolder(state, row.guid) ? "held" : null;
 }
 
 /**
@@ -752,7 +752,8 @@ export function bookmarksKey(
   // Esc: the range first, then the marks, then the filter, then the panel (behaviour 6), as the
   // side panel leaves a range before its marks.
   if (action.id === "panel.close") {
-    if (state.anchor !== null) return { state: Object.freeze({ ...state, anchor: null }), effect: null };
+    if (state.anchor !== null)
+      return { state: Object.freeze({ ...state, anchor: null }), effect: null };
     if (state.marked.length) {
       return { state: Object.freeze({ ...state, marked: Object.freeze([]) }), effect: null };
     }

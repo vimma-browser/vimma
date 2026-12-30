@@ -70,7 +70,7 @@ export function bookmarksPanelHint(keymap: Keymap): string {
     "{panel_mark} mark, {panel_open} or {bookmarks_open_tab} opens the marked",
     "{panel_visual} mark range",
     "{bookmarks_open_tab} new tab",
-    "{bookmarks_open_in_workspace} open in a workspace",
+    "{bookmarks_workspace} open in a workspace",
     "{bookmarks_vsplit} split right",
     "{bookmarks_hsplit} split below",
     "{bookmarks_add} add page",

@@ -355,9 +355,7 @@ function openFolder(s: WindowState, text: string | undefined) {
         marks,
         onSet: (rows, kept, typed) => open(rows, kept, typed)(),
         onTarget: (rows, kept, typed) =>
-          chooseSetTarget(ctx, rows.length, name, open(rows, kept, typed), () =>
-            show(kept, typed),
-          ),
+          chooseSetTarget(ctx, rows.length, name, open(rows, kept, typed), () => show(kept, typed)),
       });
     };
     show(new Set(), "");

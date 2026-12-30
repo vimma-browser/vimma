@@ -350,6 +350,7 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "h" = "bookmarks.collapse"
 "l" = "bookmarks.expand"
 "t" = "bookmarks.open_tab"
+"w" = "bookmarks.open_in_workspace"
 "s" = "bookmarks.open_vsplit"
 "S" = "bookmarks.open_hsplit"
 "a" = "bookmarks.add"

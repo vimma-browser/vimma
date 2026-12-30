@@ -942,7 +942,11 @@ describe("bookmarksKey marks", () => {
     expect(state.anchor).toBeNull();
     expect(state.marked).toEqual(["work", "Work2", "lua"]);
     // space ends an open range as V does, marking it.
-    ({ state } = press(at("lua"), [{ id: "panel.visual" }, { id: "panel.up" }, { id: "panel.mark" }]));
+    ({ state } = press(at("lua"), [
+      { id: "panel.visual" },
+      { id: "panel.up" },
+      { id: "panel.mark" },
+    ]));
     expect(state.marked).toEqual(["Work2", "lua"]);
   });
 
@@ -984,11 +988,15 @@ describe("bookmarksKey marks", () => {
     expect(marks()).toEqual([null, null, "marked", "held", "held", null, null, null]);
     ({ state } = press(state, [{ id: "panel.last" }, { id: "panel.visual" }, { id: "panel.up" }]));
     expect(marks()).toEqual([null, null, "marked", "held", "held", null, "range", "range"]);
+    // A range shows over a folder's mark, so it can be seen as it grows.
+    ({ state } = press(state, [{ id: "panel.up" }, { id: "panel.up" }, { id: "panel.up" }]));
+    expect(marks()).toEqual([null, null, "marked", "range", "range", "range", "range", "range"]);
   });
 
   test("Esc ends a range, then the marks, then the filter, then closes", () => {
     const s = setBookmarksQuery(at("lua"), "lua");
     let { state, effect } = press(s, [{ id: "panel.mark" }, { id: "panel.visual" }]);
+    expect(effect).toBeNull();
     expect(state.anchor).toBe("lua");
     ({ state, effect } = press(state, [{ id: "panel.close" }]));
     expect(effect).toBeNull();
@@ -1005,7 +1013,11 @@ describe("bookmarksKey marks", () => {
   });
 
   test("Enter with marks opens the set here, t in background tabs, w asks where", () => {
-    const { state } = press(work(), [{ id: "panel.mark" }, { id: "panel.last" }, { id: "panel.up" }]);
+    const { state } = press(work(), [
+      { id: "panel.mark" },
+      { id: "panel.last" },
+      { id: "panel.up" },
+    ]);
     const marked = press(state, [{ id: "panel.mark" }]).state;
     expect(marked.marked).toEqual(["work", "lua"]);
     expect(press(marked, [{ id: "panel.open" }]).effect).toEqual({

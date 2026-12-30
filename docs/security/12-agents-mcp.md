@@ -5824,16 +5824,19 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   already shows.
 - M136. A set of bookmarks ([bookmark-folder-open](../specs/bookmark-folder-open.md) behaviours
   9, 11 and 16, decision 12) **must** never be sent into the agent workspace from another
-  workspace: the target picker (`ctrl+o` in the folder view) does not list the agent workspace,
+  workspace: the target picker (`ctrl+o` in the folder view, `w` in the bookmarks panel) does
+  not list the agent workspace,
   and `:bookmarkfoldertabs` refuses it as a target by name, by number, as `+name` and as `+` for a
   folder of its name, before any bookmark's address is read, and the step that makes the
   tabs refuses a container the store knows as the agent workspace's. A bookmark's address can carry a token, and
   agents the user allowed read the pages of the agent workspace, so a set reaches it only from
   inside it, where a set of two or more tabs **must** ask first and say that agents can read
-  them; the yes stands for that set and that workspace only. The folder commands are not agent
-  key actions, so an agent cannot open a set itself.
+  them; the yes stands for that set and that workspace only. The folder commands, and the
+  bookmarks panel's marks and `w`, are not agent key actions, so an agent cannot open a set
+  itself.
   [`the_agent_workspace_is_not_a_target`](../../tests/browser/browser_vimma_bookmark_folder.ts),
   [`the_target_picker_opens_a_set_in_another_workspace_with_its_container`](../../tests/browser/browser_vimma_bookmark_folder.ts),
+  [`panel_w_opens_the_target_picker`](../../tests/browser/browser_vimma_bookmark_folder.ts),
   [`a_set_in_the_agent_workspace_asks`](../../tests/browser/browser_vimma_bookmark_folder.ts),
   [`the agent workspace is never a target, and a private window has none`](../../packages/vimma-core/test/bookmark-folder.test.ts),
   [`the target list has the new-workspace row unless the name exists, and no agent or private row`](../../packages/vimma-core/test/bookmark-folder.test.ts),

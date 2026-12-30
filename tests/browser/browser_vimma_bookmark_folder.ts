@@ -757,16 +757,17 @@ add_task(async function panel_marks_open_with_enter_and_with_t() {
   Assert.ok(bmPanelOpen(), "the panel stays open");
   await waitUntil(() => bmCount() === "", "and t spent the marks");
   const opened = after(tab, 4);
-  Assert.deepEqual(
-    opened.map(urlOf),
-    [`${PAGE}?top`, `${PAGE}?one`, `${PAGE}?deep`, `${PAGE}?three`],
-    "in the tree's order, after the current tab",
+  const four = [`${PAGE}?top`, `${PAGE}?one`, `${PAGE}?deep`, `${PAGE}?three`];
+  await waitUntil(
+    () => JSON.stringify(opened.map(urlOf)) === JSON.stringify(four),
+    "in the tree's order, after the current tab, loading",
   );
   Assert.ok(
     opened.every((t) => !!t.linkedPanel),
     "t loads its tabs: none is asleep",
   );
   for (const t of opened) BrowserTestUtils.removeTab(t);
+  await waitUntil(() => gBrowser.tabs.length === tabs, "the set's tabs closed");
 
   // A V range from Top page to reading, marked by Enter, opens here; the panel closes.
   await bmHighlight("Top page");
@@ -774,8 +775,8 @@ add_task(async function panel_marks_open_with_enter_and_with_t() {
   EventUtils.synthesizeKey("j");
   await waitUntil(() => bmCount() === "range: 2", "the range counts its rows");
   EventUtils.synthesizeKey("KEY_Enter");
-  await waitForNotice(`opened 4 in "${activeName()}"`);
-  Assert.ok(!bmPanelOpen(), "Enter closes the panel");
+  await waitUntil(() => !bmPanelOpen(), "Enter closes the panel");
+  Assert.equal(shownNoticeText(), `opened 4 in "${activeName()}"`, "the notice counts the set");
   const set = after(tab, 4);
   Assert.equal(gBrowser.selectedTab, set[0], "the first tab opened is selected");
   await loadedFirst(set[0] as MozTabbrowserTab, `${PAGE}?top`);
@@ -787,7 +788,11 @@ add_task(async function panel_marks_open_with_enter_and_with_t() {
   await bmHighlight("set");
   EventUtils.synthesizeKey("t");
   await waitForNotice(`opened 3 in "${activeName()}", 2 skipped`);
-  Assert.deepEqual(after(tab, 3).map(urlOf), SET, "the folder's pages");
+  // Background tabs load: each shows about:blank until its page commits.
+  await waitUntil(
+    () => JSON.stringify(after(tab, 3).map(urlOf)) === JSON.stringify(SET),
+    "the folder's pages load, in order",
+  );
   Assert.equal(gBrowser.selectedTab, tab, "in the background");
   await closeBookmarksPanel();
   closeOthers(tab);

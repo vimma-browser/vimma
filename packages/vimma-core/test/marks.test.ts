@@ -1,7 +1,7 @@
 // The shared mark helper (docs/specs/bookmark-folder-open.md decision 5): the side panel's and
 // the bookmarks panel's `space` and `V` mark alike because both use it.
 import { describe, test, expect } from "vitest";
-import { inMarkRange, rangeBounds, toggleMark, withRangeMarked } from "../src/ui/marks.ts";
+import { inMarkRange, rangeBounds, toggleMark, withRangeMarked } from "../src/ui/sidepanel.ts";
 
 const keys = ["a", "b", "c", "d", "e"];
 

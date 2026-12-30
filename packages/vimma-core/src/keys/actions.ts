@@ -483,13 +483,13 @@ group("Bookmarks", [
   [
     "bookmarks_open_tab",
     "bookmarks.open_tab",
-    "Bookmarks: open in a new background tab; a folder or the marked: all of them",
+    "Bookmarks: open in a background tab (a folder or the marked: all)",
   ],
   // docs/specs/bookmark-folder-open.md behaviour 9: `w`, free in [modal.panel] (decision 7).
   [
-    "bookmarks_open_in_workspace",
+    "bookmarks_workspace",
     "bookmarks.open_in_workspace",
-    "Bookmarks: open the marked, or this bookmark or folder, in a workspace (picker)",
+    "Bookmarks: open the marked, or this row, in a workspace (picker)",
   ],
   ["bookmarks_vsplit", "bookmarks.open_vsplit", "Bookmarks: open in a split right"],
   ["bookmarks_hsplit", "bookmarks.open_hsplit", "Bookmarks: open in a split below"],
