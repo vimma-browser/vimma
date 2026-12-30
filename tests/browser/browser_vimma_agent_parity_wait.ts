@@ -9,13 +9,18 @@
 // stays usable after it. A page that moves to another address while it waits ends the wait as
 // changed, so nothing is learnt of a page the user did not allow. A vimma_open returns once its
 // tab shows the page it loaded (issue #2593), so a wait sent right after it runs on that page.
+// A vimma_elements sent then, while that page still loads, lists it once it is ready, or says it
+// was still loading when its wait ran out (issue #2806).
 
 "use strict";
 
 /* global waitUntil, question -- from head.js */
 /* global connectAgent, tidyTask -- from head_vimma_control.js */
+/* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+// The list of a page that never gets ready waits out its whole bound (issue #2806).
+requestLongerTimeout(2);
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -31,6 +36,12 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 );
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+const { validateMessage } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/index.mjs",
+);
+const { AGENT_WAITS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-wait.mjs",
 );
 
 const DIR = getRootDirectory(gTestPath).replace(
@@ -95,11 +106,12 @@ async function granted(tab: MozTabbrowserTab) {
   return { c, r };
 }
 
-/** The label of the listed element whose text is `text`. */
+/** The label of the listed element whose text is `text`; an empty list has a blank line. */
 const labelOf = (elements: string, text: string) =>
   elements
     .split("\n")
     .slice(1, -1)
+    .filter((l) => l !== "")
     .map((l) => JSON.parse(l))
     .find((e) => e.text === text)?.label as string;
 
@@ -415,4 +427,56 @@ addTidyTask(async function open_of_another_site_into_a_tab_returns_on_its_page()
   Assert.equal(tab.linkedBrowser.currentURI.spec, late, "the tab shows the new page on return");
   const r = await c.call("agent-wait", { tab: idOf(tab), text: "answered late", timeout: 10 });
   Assert.equal(r.result?.found, "text", `a wait right after runs on it: ${r.error?.message}`);
+});
+
+/** The split fixture: a page shown at once, whose body comes after `ms`. */
+const SPLIT = (ms: number, n = 0) => `${DIR}file_vimma_agent_slow.sjs?split=${ms}&n=${n}`;
+
+/** `agent-elements` on `tab` under the connection's grant, its result checked. */
+async function listOf(c: Client, tab: MozTabbrowserTab) {
+  const r = await c.call("agent-elements", { tab: idOf(tab) });
+  Assert.ok(r.ok, `vimma_elements runs: ${r.error?.message}`);
+  const v = validateMessage(r, { command: "agent-elements" });
+  Assert.deepEqual(v.errors, [], "a valid agent-elements result");
+  return r.result as { elements: string; repeated?: string[]; loading?: true };
+}
+
+addTidyTask(async function elements_right_after_an_open_lists_the_loaded_page() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  // The open returns once the tab shows the page, whose body has not come yet: the list sent
+  // right after waits for the page to be ready, and lists what its body brings.
+  const split = SPLIT(1500);
+  const open = await c.call("agent-open", { url: split, tab: idOf(tab) });
+  Assert.ok(open.ok, `the open answers: ${open.error?.message}`);
+  Assert.equal(tab.linkedBrowser.currentURI.spec, split, "the tab shows the new page on return");
+  const list = await listOf(c, tab);
+  const label = labelOf(list.elements, "Split action");
+  Assert.ok(label, "the list has the page's button");
+  Assert.ok(!("loading" in list), "and does not say the page was loading");
+
+  // A page that has loaded is listed at once, as before: the button as in the last list.
+  const t0 = Date.now();
+  const again = await listOf(c, tab);
+  Assert.ok(again.repeated?.includes(label), "listed again");
+  Assert.less(Date.now() - t0, 1000, "without a wait");
+});
+
+addTidyTask(async function elements_of_a_page_that_stays_loading_says_so() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  // A body that comes after the list's bound: the list gives up waiting, lists what there is,
+  // and says the page was still loading, so that the agent knows to ask again.
+  const split = SPLIT(AGENT_WAITS.elementsReady + 4000);
+  const open = await c.call("agent-open", { url: split, tab: idOf(tab) });
+  Assert.ok(open.ok, `the open answers: ${open.error?.message}`);
+  const t0 = Date.now();
+  const list = await listOf(c, tab);
+  const took = Date.now() - t0;
+  Assert.equal(list.loading, true, "the result says the page was still loading");
+  Assert.ok(!labelOf(list.elements, "Split action"), "the button that has not come is not listed");
+  Assert.greaterOrEqual(took, AGENT_WAITS.elementsReady - 100, "after waiting its bound");
+  Assert.less(took, AGENT_WAITS.elementsReady + 3000, "and not for the page's whole load");
 });

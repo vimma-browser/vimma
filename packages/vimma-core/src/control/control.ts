@@ -1724,15 +1724,19 @@ const isCount = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /**
  * `agent-elements`' result (mcp-forms F2, F5): the page, its element list inside the
- * untrusted-content delimiters, and how many elements were left out (security.md M31).
+ * untrusted-content delimiters, and how many elements were left out (security.md M31); and
+ * `loading`, only as true, when the page was still loading after the list's wait (issue #2806).
  */
 function checkElementsResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "elements", "dropped", "repeated", "offscreen", "alike", "kept"],
+    ["url", "title", "elements", "dropped", "repeated", "offscreen", "alike", "kept", "loading"],
     errors,
     "result.",
   );
+  if ("loading" in result && result.loading !== true) {
+    errors.push("result.loading must be true when present");
+  }
   checkRepeated(result, errors);
   checkOffscreen(result, errors);
   checkAlike(result, errors);

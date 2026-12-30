@@ -56,6 +56,7 @@ import { redactCut, redactUrl } from "../core/agent-redact.mjs";
 import { actingName, fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { MAX_LINE_LENGTH, MAX_READ_CHARS } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
+import { AGENT_WAITS } from "../core/agent-wait.mjs";
 import { PAGE_PARTS, readPart } from "../core/page-parts.mjs";
 import { AGENTS_OFF, AGENT_NOT_BOOKMARKLET, bookmarkletDecision } from "../core/bookmarks.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
@@ -1868,6 +1869,12 @@ const COMMANDS = {
     if (!tab.linkedPanel || tab.hasAttribute("pending")) {
       await loadedPage(win, tab, what.url, agent.userContextId);
     }
+    // Issue #2806: a page still loading (a vimma_open returns once its tab shows the page) is
+    // listed once it is ready; one still loading at the bound is listed as it is, and said to be.
+    const ready = await AgentAct.shownReady(
+      tab.linkedBrowser,
+      Date.now() + AGENT_WAITS.elementsReady,
+    );
     // Only once the tab is as asked: a list of a page that moved on leaves no labels (M25).
     const listed = await pageElements(conn, tab, still, { query, kinds, hrefs, full });
     if ("refused" in listed) {
@@ -1879,6 +1886,7 @@ const COMMANDS = {
       url: pageUrl(what.url),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...listed,
+      ...(ready ? {} : { loading: true as const }),
     };
   },
 
