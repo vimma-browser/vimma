@@ -137,6 +137,14 @@ async function page(name: string, win: BrowserWindow = window) {
 /**
  * ctrl+b, then `key`.
  */
+const MAC = { mac: Services.appinfo.OS === "Darwin" };
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
+const { compileKeymap } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/keymap.mjs",
+);
+
 function prefix(key: string, win: Window = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, {}, win);
@@ -401,13 +409,32 @@ add_task(async function a_lone_tab_picked_before_a_split_paints_ends_the_switch(
   await focusContent(tab("b").linkedBrowser);
   // ctrl+b N to d, then to f, with no refresh tick between them, as keys queued behind a busy
   // main thread arrive: S2's panels are hidden again before they are ever laid out, so d,
-  // which the switcher is loading, never paints.
-  prefix(String(number("d")));
-  Assert.equal(gBrowser.selectedTab, tab("d"), "ctrl+b N picks d");
-  Assert.equal(splitsOf().shown, 2, "which shows S2");
-  Assert.equal(gBrowser._switcher?.loadingTab, tab("d"), "the switcher loads d");
-  prefix(String(number("f")));
-  Assert.equal(gBrowser.selectedTab, tab("f"), "ctrl+b N picks f");
+  // which the switcher is loading, never paints. The digits go back to the tab numbers here:
+  // by default they show a view, a split at its focused pane (docs/specs/next-view.md).
+  const digits = Array.from({ length: 9 }, (_, i) => i + 1);
+  VimmaHost.configure({
+    keymap: compileKeymap(
+      {
+        keys: Object.fromEntries(
+          digits.flatMap((n) => [
+            [`select_view_${n}`, []],
+            [`select_tab_${n}`, [`prefix+${n}`]],
+          ]),
+        ),
+      },
+      MAC,
+    ),
+  });
+  try {
+    prefix(String(number("d")));
+    Assert.equal(gBrowser.selectedTab, tab("d"), "ctrl+b N picks d");
+    Assert.equal(splitsOf().shown, 2, "which shows S2");
+    Assert.equal(gBrowser._switcher?.loadingTab, tab("d"), "the switcher loads d");
+    prefix(String(number("f")));
+    Assert.equal(gBrowser.selectedTab, tab("f"), "ctrl+b N picks f");
+  } finally {
+    VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
+  }
   Assert.equal(splitsOf().shown, null, "f shows alone");
 
   await assertShown(tab("f"), "f");

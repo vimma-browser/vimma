@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/next-view.md (delivery 1). A view is a tab shown alone or a split with all its
-// panes; next_view, previous_view and select_view_N move between views, so a split is one stop.
-// The actions have no default key: the test binds gt and gT to them, as the guide shows.
+// Spec: docs/specs/next-view.md. A view is a tab shown alone or a split with all its panes;
+// next_view, previous_view and select_view_N move between views, so a split is one stop. Most
+// tasks bind gt and gT to them, as the guide shows; the default-key tasks use the default keymap,
+// where the prefix's n, p and digits are the view keys and gt stays on tabs (decisions 11, 13).
 
 "use strict";
 
@@ -42,13 +43,12 @@ const PAGE = "https://example.com/";
 const TAB_KEY = "vimma-tab";
 
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
-// The guide's opt-in for Vim's meaning of gt and gT (behaviour 11).
-VimmaHost.configure({
-  keymap: compileKeymap(
-    { modal: { normal: { gt: "tab.next_view", gT: "tab.previous_view" } } },
-    MAC,
-  ),
-});
+// The guide's opt-in for gt and gT stepping between views (behaviour 11).
+const VIEW_GT = compileKeymap(
+  { modal: { normal: { gt: "tab.next_view", gT: "tab.previous_view" } } },
+  MAC,
+);
+VimmaHost.configure({ keymap: VIEW_GT });
 
 const created: string[] = [];
 const windows: Window[] = [];
@@ -203,9 +203,54 @@ add_task(async function the_tab_keys_still_walk_the_panes() {
   await example();
   await select(tab("p3"));
   await focusContent(gBrowser.selectedBrowser);
+  EventUtils.synthesizeKey("KEY_Tab", { ctrlKey: true });
+  await waitUntil(() => gBrowser.selectedTab === tab("p4"), "ctrl+tab from p3 selects p4");
+});
+
+/** Presses the prefix, then `key`, on the selected page, and waits until `name` is selected. */
+async function prefixLands(key: string, name: string) {
+  await normal("");
   EventUtils.synthesizeKey("b", { ctrlKey: true });
-  EventUtils.synthesizeKey("n", {});
-  await waitUntil(() => gBrowser.selectedTab === tab("p4"), "ctrl+b n from p3 selects p4");
+  EventUtils.synthesizeKey(key, {});
+  await waitUntil(() => gBrowser.selectedTab === tab(name), `ctrl+b ${key} selects ${name}`);
+}
+
+/** Runs `task` under the default keymap, then puts the test's gt opt-in back. */
+async function withDefaultKeys(task: () => Promise<void>) {
+  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
+  try {
+    await task();
+  } finally {
+    VimmaHost.configure({ keymap: VIEW_GT });
+  }
+}
+
+add_task(async function the_default_prefix_keys_make_a_split_one_stop() {
+  await withDefaultKeys(async () => {
+    await example();
+    await prefixLands("n", "p2");
+    await prefixLands("n", "p3");
+    Assert.equal(shown(), 1, "the split shows");
+    await prefixLands("n", "p1");
+    Assert.equal(shown(), null, "ctrl+b n left the split, not to p4");
+    await prefixLands("p", "p3");
+    Assert.equal(shown(), 1, "ctrl+b p from the first view shows the split");
+    await prefixLands("1", "p1");
+    await prefixLands("3", "p3");
+    Assert.equal(shown(), 1, "ctrl+b 3 shows view 3, the split");
+  });
+});
+
+add_task(async function the_default_gt_still_steps_through_tabs() {
+  await withDefaultKeys(async () => {
+    await example();
+    await lands("gt", "p2");
+    await lands("gt", "p3");
+    await lands("gt", "p4");
+    Assert.equal(shown(), 1, "gt stepped from p3 to p4 inside the split");
+    await lands("gt", "p1");
+    await lands("4gt", "p4");
+  });
 });
 
 add_task(async function views_stay_in_the_workspace() {

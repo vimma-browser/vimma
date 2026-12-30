@@ -594,10 +594,12 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     goal: "Open a tab, move between tabs and close one.",
     keys: [
       normal("new_tab", "prefix+c"),
-      normal("previous_tab", "prefix+p"),
-      normal("next_tab", "prefix+n"),
-      normal("select_tab_1", "prefix+1"),
-      normal("select_tab_9", "prefix+9"),
+      // The prefix's n, p and digits are the view keys; without a split each tab is a view, so
+      // the lesson's tab checks hold (docs/specs/next-view.md decision 11).
+      normal("previous_view", "prefix+p"),
+      normal("next_view", "prefix+n"),
+      normal("select_view_1", "prefix+1"),
+      normal("select_view_9", "prefix+9"),
       normal("close_tab", "prefix+shift+x"),
     ],
     commands: [],
@@ -607,7 +609,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       {
         id: "open",
         text:
-          "While this page is out of view, remember {keys:previous_tab}: it goes to the tab " +
+          "While this page is out of view, remember {keys:previous_view}: it goes to the tab " +
           "before, which is this one while it is the last tab, and <code>:tutor 6</code> comes " +
           "back to this lesson from anywhere. Now press {keys:new_tab} to open a tab: it opens " +
           "at the end of the tab line, its address bar has the focus, and the prefix works " +
@@ -616,15 +618,15 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       {
         id: "leave",
         text:
-          "Press {keys:previous_tab} to leave it, and come back to this tab, with " +
+          "Press {keys:previous_view} to leave it, and come back to this tab, with " +
           "<code>:tutor 6</code> if another tab shows.",
       },
       {
         id: "visit",
         text:
-          "Go to the new tab again: {keys:next_tab} goes to the next tab. The tab line, which " +
-          "shows from two tabs up, numbers the tabs: {keys:select_tab_1} to " +
-          "{keys:select_tab_9} jump to one.",
+          "Go to the new tab again: {keys:next_view} goes to the next tab. The tab line, which " +
+          "shows from two tabs up, numbers the tabs: {keys:select_view_1} to " +
+          "{keys:select_view_9} jump to one.",
       },
       {
         id: "close",
@@ -638,6 +640,10 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "Keys without the prefix do the same: {key:new_tab:t} opens a tab, {key:next_tab:gt} and " +
         "{key:previous_tab:gT} go to the next and the previous, and {key:close_tab:x} closes " +
         "one.",
+      "Once a page is split beside another (the next lesson), {key:next_view:prefix+n}, " +
+        "{key:previous_view:prefix+p} and the digits after the prefix take the whole split as " +
+        "one stop, while {key:next_tab:gt} and {key:previous_tab:gT} step through its pages " +
+        "one by one.",
     ],
     intro: "A tab holds one page; the prefix keys open tabs, move between them and close them.",
     check: checkTabs,

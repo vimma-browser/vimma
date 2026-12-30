@@ -46,8 +46,9 @@ const isBrowserWindowGlobal = (win: Window): win is BrowserWindow =>
 const gBrowserOf = (win: BrowserWindow) => win.gBrowser;
 
 /**
- * The tabs prefix+n/p and prefix+1..9 count through, in order. Firefox's visible tabs: hidden
- * tabs (an extension's, or another workspace's from M3) are skipped.
+ * The tabs gt/gT, ctrl+tab and alt+1..8 count through, in order, and that the views are made of.
+ * Firefox's visible tabs: hidden tabs (an extension's, or another workspace's from M3) are
+ * skipped.
  */
 export function selectableTabs(win: BrowserWindow): MozTabbrowserTab[] {
   return gBrowserOf(win).visibleTabs;
@@ -175,7 +176,7 @@ export function noteTabSelect(e: Event) {
 
 /**
  * tab.alternate (ctrl+b ;, issue #2615): the workspace's tab used before this one. A pane of a
- * split is a tab here as for ctrl+b n, so in a split it goes back to the pane used before, as
+ * split is a tab here as for gt, so in a split it goes back to the pane used before, as
  * tmux's prefix ; does, and to a tab in another split it shows that split.
  * @returns false when there is no other tab to go to
  */
