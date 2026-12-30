@@ -1,16 +1,13 @@
 # Spec: bookmark-folder-open
 
-Status: accepted (deliveries 1 to 4 of 5, the folder view, opening a set here, targets and
-the bookmarks panel's marks, implemented)
-· Area: core
+Status: implemented · Area: core
 (`packages/vimma-core/src/ui/bookmark-folder.ts` new, `ui/bookmark-open.ts`, `ui/bookmarks.ts`,
 `ui/picker.ts`, `keys/actions.ts`, `keys/cmdline.ts`, `config/defaults.ts`), host
 (`host/bookmark-actions.mts`, `host/bookmark-ops.mts`, `host/workspace-ops.mts`,
 `host/runners.mts`), UI (`ui/picker.mts`, `ui/bookmarks-panel.mts`, `side-panel.css`) · Upstream
 patches: none · ADR: none
 
-Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (deliveries 1 to 4 done;
-delivery 5 open)
+Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694)
 
 Builds on [bookmarks](bookmarks.md) (the panel and the folder per workspace),
 [bookmark-open](bookmark-open.md) (the bookmark picker),
@@ -483,5 +480,7 @@ picker, in the Omarchy theme and a stock theme.
 4. The bookmarks panel: the shared mark helper, `space` and `V`, `Enter` and `t` with marks,
    `t` on a folder, and `w` (6, 7, 8).
 5. The guide's section on working without tab groups (decision 20).
+   (Since changed: the section is "Sets of pages without tab groups" in the guide's
+   "Bookmarks", linked from "Workspaces" and "Features at a glance".)
 
 Each is complete by itself, so no `vimma.feature.*` flag is needed.
