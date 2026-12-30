@@ -342,7 +342,8 @@ function sectionAt(
   let n: number | null = null;
   spans.forEach((s, i) => {
     // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty span starts where
-    // the next found section does, or at the text's end, and that later span overwrites `n`
+    // the next found section does, and that later span overwrites `n`, or at the text's end,
+    // where no passage starts
     if (s.length > 0 && s.offset <= offset) n = i + 1;
   });
   return n;

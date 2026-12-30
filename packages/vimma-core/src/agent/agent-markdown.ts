@@ -143,9 +143,14 @@ function headingOf(line: string) {
  * as many cells (GitHub's tables).
  */
 function tableStart(line: string, next: string | undefined) {
-  // Stryker disable next-line StringLiteral: only a shortcut: every DELIMITER_CELL holds a dash,
-  // so a row without one fails the test below
-  if (next === undefined || !line.includes("|") || !next.includes("-")) return false;
+  if (
+    next === undefined ||
+    !line.includes("|") ||
+    // Stryker disable next-line StringLiteral: only a shortcut: every DELIMITER_CELL holds a
+    // dash, so a row without one fails the test below
+    !next.includes("-")
+  )
+    return false;
   const delims = cells(next);
   return delims.length === cells(line).length && delims.every((c) => DELIMITER_CELL.test(c));
 }
@@ -299,8 +304,14 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
     const l = lines[i]!;
     const m = ITEM.exec(l);
     if (m && !RULE.test(l)) {
-      // Stryker disable next-line StringLiteral: ITEM's first two groups always take part in a match
-      const [, spaces = "", mark = "", rest = ""] = m;
+      const [
+        ,
+        // Stryker disable next-line StringLiteral: ITEM's first group always takes part in a match
+        spaces = "",
+        // Stryker disable next-line StringLiteral: as does its second
+        mark = "",
+        rest = "",
+      ] = m;
       const indent = spaces.length;
       // Stryker disable next-line EqualityOperator: popping the level of the same indent pushes it
       // again just below, so the levels end the same
@@ -313,7 +324,6 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
       close();
       item = {
         depth: Math.min(levels.length - 1, MAX_LIST_DEPTH),
-        // Stryker disable next-line Regex: a bullet mark holds no digit anywhere, a number starts with one
         marker: /^\d/.test(mark) ? mark : "•",
         text: [rest.trim()],
       };
