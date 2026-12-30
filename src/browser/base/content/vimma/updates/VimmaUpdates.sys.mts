@@ -174,6 +174,18 @@ let state: UpdateState = fresh();
 let held = false;
 /** `[updates] check` of the config in force; null before config.toml is read. */
 let configCheck = null as boolean | null;
+/**
+ * Resolves at the first configure: ConfigHost tells this module once a window is up
+ * (docs/specs/startup-lazy-modules.md, decision 6.7), and `:update` may come before.
+ */
+let configKnown: Promise<void>;
+let releaseConfig: () => void;
+function awaitConfig() {
+  configKnown = new Promise((resolve) => {
+    releaseConfig = resolve;
+  });
+}
+awaitConfig();
 let running: Promise<UpdateState> | null = null;
 /** The install type once installInfo has run; until then no notice can be due anyway. */
 let knownType = null as InstallType | null;
@@ -682,6 +694,9 @@ async function firefoxCheck(asked: boolean) {
 
 /** @param asked  a check typed in person (`:update`) */
 async function checkNow(asked: boolean) {
+  // A check asked for before config.toml is known waits for it: its `[updates] check = false`
+  // must hold for `:update` too.
+  if (configCheck === null && !held) await configKnown;
   const where = await installInfo();
   return where.type === "tarball" && firefox().usable ? firefoxCheck(asked) : runCheck(asked);
 }
@@ -1035,7 +1050,17 @@ export const VimmaUpdates = {
       firstWindow = null;
       firstTimer = lazy.setTimeout(tick, STARTUP_CHECK_MS);
     };
-    Services.obs.addObserver(firstWindow, "browser-delayed-startup-finished");
+    // The after-startup step starts this client once a window has finished its delayed startup
+    // (docs/specs/startup-lazy-modules.md, decision 6.7), after the notification it would wait for.
+    const windowUp = [...Services.wm.getEnumerator("navigator:browser")].some(
+      (w) => (w as BrowserWindow).gBrowserInit?.delayedStartupFinished,
+    );
+    if (windowUp) {
+      firstWindow = null;
+      firstTimer = lazy.setTimeout(tick, STARTUP_CHECK_MS);
+    } else {
+      Services.obs.addObserver(firstWindow, "browser-delayed-startup-finished");
+    }
     pollTimer = lazy.setInterval(tick, POLL_MS);
     // A download Firefox's updater finished or staged changes what the status bar shows.
     for (const topic of UPDATER_TOPICS) Services.obs.addObserver(onUpdaterTopic, topic);
@@ -1061,6 +1086,7 @@ export const VimmaUpdates = {
     if (configCheck === updates.check && held === heldNow) return;
     configCheck = updates.check;
     held = heldNow;
+    releaseConfig();
     notify();
     if (waitingForConfig) {
       waitingForConfig = false;
@@ -1306,6 +1332,19 @@ export const VimmaUpdates = {
   _load() {
     load();
     notify();
+  },
+
+  /** Test-only: config.toml not read yet, as at a start before ConfigHost tells this module. */
+  _forgetConfigForTests() {
+    if (!Cu.isInAutomation) throw new Error("tests only");
+    configCheck = null;
+    held = false;
+    awaitConfig();
+  },
+
+  /** Test-only: the startup check is timed (init ran and a window has finished starting up). */
+  get _startupCheckArmed(): boolean {
+    return firstTimer !== null;
   },
 
   /** Test-only: what the startup check does, without its delay. */

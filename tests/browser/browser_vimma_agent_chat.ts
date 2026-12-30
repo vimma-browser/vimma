@@ -152,12 +152,12 @@ async function finished() {
 }
 
 /** The open conversation's id. */
-const openId = () => hostState().agentChat.conversation as number;
+const openId = () => hostState().openChat().conversation as number;
 
 let savedConfig: AgentConfig | null = null;
 
 async function tidy() {
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   chat.close();
   // A draft left in the input would join the next test's message.
   if (input()) input().value = "";
@@ -249,7 +249,7 @@ addTidyTask(async function test_a_refused_config_is_named_instead_of_setup() {
       logText().includes(`has errors, so none of it applies, [agent] included.${error}`),
       `and so does the window, in place of the setup steps: ${logText()}`,
     );
-    hostState().agentChat.give();
+    hostState().openChat().give();
     await waitUntil(
       () => shownNoticeText() === `agent: no model: ${error}`,
       "an action that needs a model names it too",
@@ -457,7 +457,7 @@ addTidyTask(async function test_state_reports_the_window_and_the_notice_as_drawn
     ["entries", "question", "rows", "view"],
     "counts and flags, no text",
   );
-  hostState().agentChat.close();
+  hostState().openChat().close();
   await waitUntil(() => !isOpen(), "the picker closed");
   Assert.strictEqual(state().chat, null, "closed: null again");
 
@@ -648,7 +648,7 @@ addTidyTask(async function test_reply_markdown_drawn_from_text_and_fixed_element
 // #1696: an entry's detail (a run's tool list, an own tool's whole input) waits behind Enter.
 addTidyTask(async function test_enter_shows_and_hides_an_entrys_detail() {
   await openChat();
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   AgentChat.transcript(openId()).notice(
     "run started: claude-code · its own tools: 3",
     "its own tools: Bash, Read, Write",
@@ -681,7 +681,7 @@ addTidyTask(async function test_enter_shows_and_hides_an_entrys_detail() {
 // redraw makes the entries anew, and the transcript scrolled to its end stayed there.
 addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
   await openChat();
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   const transcript = AgentChat.transcript(openId());
   for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
   chat.render();
@@ -708,7 +708,7 @@ addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
 // opened in the slot under it and made it shorter; scrolled up, it stays where they left it.
 addTidyTask(async function test_the_transcript_follows_new_lines_after_a_question() {
   await openChat();
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   const transcript = AgentChat.transcript(openId());
   for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
   chat.render();
@@ -765,7 +765,7 @@ addTidyTask(async function test_esc_on_a_question_leaves_the_input_so_n_starts_a
   const first = openId();
   send(script([openStep(PAGE), { reply: "never shown" }]), { ask: true });
   await waitUntil(slotOpen, "the step asks in the slot");
-  await waitUntil(() => hostState().agentChat.slot.armed, "the question arms");
+  await waitUntil(() => hostState().openChat().slot.armed, "the question arms");
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !slotOpen(), "Esc answered it");
   Assert.equal(document.activeElement, log(), "and left the input for the transcript");
@@ -1235,7 +1235,7 @@ addTidyTask(async function test_a_key_typed_and_left_is_dropped_and_no_task_goes
     send("hello");
     await waitUntil(keyOpen, "the window asks for the key");
     EventUtils.sendString("half-a-key");
-    const chat = hostState().agentChat;
+    const chat = hostState().openChat();
     chat.close();
     Assert.equal(keyField().value, "", "closing the window drops what was typed");
     chat.askKey(anthropic);
@@ -1256,7 +1256,7 @@ addTidyTask(async function test_an_entered_key_is_never_shown_again_nor_copied_o
   McpHost.configureAgent(agentConfig({ default: anthropic.name, providers: [anthropic] }));
   try {
     await openChat();
-    const chat = hostState().agentChat;
+    const chat = hostState().openChat();
     chat.askKey(anthropic);
     await waitUntil(keyOpen, "the key field is open");
     EventUtils.sendString(SECRET);
@@ -1457,7 +1457,7 @@ addTidyTask(async function test_slash_finds_and_n_N_move_until_esc() {
   await openChat();
   const transcript = AgentChat.transcript(openId());
   for (const text of ["Oat MILK 2 €", "bread 3 €", "milk again", "eggs"]) transcript.notice(text);
-  hostState().agentChat.render();
+  hostState().openChat().render();
   await waitUntil(() => logText().includes("eggs"), "the transcript is drawn");
   EventUtils.synthesizeKey("KEY_Escape");
   // From the last entry, whatever an earlier test left selected: the next match wraps to the top.
@@ -1486,7 +1486,7 @@ addTidyTask(async function test_ctrl_p_and_ctrl_n_recall_the_messages_sent() {
   transcript.user("and the bread", { during: true });
   transcript.notice("task done");
   transcript.user("second task");
-  hostState().agentChat.render();
+  hostState().openChat().render();
   EventUtils.sendString("half typed");
   EventUtils.synthesizeKey("p", { ctrlKey: true });
   Assert.equal(input().value, "second task", "ctrl+p shows the newest message sent");
@@ -1510,7 +1510,7 @@ addTidyTask(async function test_ctrl_j_k_n_p_move_in_the_models_and_the_conversa
   await openChat();
   AgentChat.create({ provider: PROVIDER, title: "second" });
   AgentChat.create({ provider: PROVIDER, title: "third" });
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   const rows = () => [...log().querySelectorAll(".vimma-agent-chat-row")];
   const selected = () => rows().findIndex((r) => r.getAttribute("aria-selected") === "true");
   const press = (letter: string, want: number, msg: string) => {
@@ -1670,7 +1670,7 @@ addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() 
     text: "[three](https://example.net/three) [four](https://example.net/four)",
   });
   transcript.version++;
-  hostState().agentChat.render();
+  hostState().openChat().render();
   await waitUntil(() => logText().includes("three"), "the new entry is drawn");
   Assert.equal(hints(), 0, "with no labels from the old one");
   EventUtils.synthesizeKey("s");

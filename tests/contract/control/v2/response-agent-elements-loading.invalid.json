@@ -1,0 +1,17 @@
+{
+  "description": "A loading flag that is not true: a page that was ready is said by leaving the field out",
+  "kind": "response",
+  "command": "agent-elements",
+  "message": {
+    "type": "response",
+    "id": 11,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/slow",
+      "title": "Slow · Example",
+      "elements": "<untrusted-web-content>\n\n</untrusted-web-content>",
+      "dropped": 0,
+      "loading": false
+    }
+  }
+}

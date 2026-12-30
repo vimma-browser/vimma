@@ -113,6 +113,10 @@ export function ensureBaseLane(mainCheckout: string, commit: string, d: LaneDeps
       );
     }
     d.log(`startup-bench: reusing the baseline lane ${dir}`);
+    // The commit's own sync scripts, so its copies match its sources even after an edit in the
+    // lane; a commit from before a script skips it (--if-present). A new lane's setup ran them.
+    d.run("npm", ["run", "--if-present", "sync-core"], dir);
+    d.run("npm", ["run", "--if-present", "sync-browser"], dir);
     return buildAt(dir, d.isFile);
   }
   d.log(`startup-bench: building the baseline ${short} in ${dir} (a few minutes, once)`);

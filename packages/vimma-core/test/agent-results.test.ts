@@ -1895,3 +1895,25 @@ describe("vimma_api_record's results", () => {
     expect(r.isError).toBe(true);
   });
 });
+
+// Issue #2806: a list of a page still loading when its wait ran out says so last, so that the
+// agent lists again rather than taking a short list for the whole page (mcp/render.rs, the same
+// words).
+describe("vimma_elements of a page still loading", () => {
+  const empty = { ...page, elements: wrapUntrusted(""), dropped: 0 };
+  test("ends with the loading note", () => {
+    const said = texts(toolResult("vimma_elements", { tab: "9" }, { ...empty, loading: true }));
+    expect(said.at(-1)).toBe(
+      "(the page was still loading when Vimma stopped waiting for it, so this list may lack " +
+        "elements it shows later: call vimma_elements again)",
+    );
+  });
+  test("says nothing of loading for a page that was ready", () => {
+    const said = texts(toolResult("vimma_elements", { tab: "9" }, empty));
+    expect(said.join("\n")).not.toContain("still loading");
+  });
+  test("a loading flag that is not true is not Vimma's", () => {
+    const r = toolResult("vimma_elements", { tab: "9" }, { ...empty, loading: false });
+    expect(r.isError).toBe(true);
+  });
+});

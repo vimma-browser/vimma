@@ -326,7 +326,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Apply the marks (the marked tabs become the panes), then go to the selected row (4 Enter: row 4) | `panel_open`             | `enter [panel]`             |
 | End the range, clear or restore the marks, or close the side panel                               | `panel_close`            | `esc [panel]`               |
 | Close the selected tab; the panel stays open                                                     | `panel_close_tab`        | `x [panel]`                 |
-| Mark or unmark the selected tab                                                                  | `panel_mark`             | `space [panel]`             |
+| Mark or unmark the selected tab or bookmark                                                      | `panel_mark`             | `space [panel]`             |
 | Start a range of rows to mark, or mark it                                                        | `panel_visual`           | `V [panel]`                 |
 | Move the selected row's tab to a workspace (picker); in bookmarks, move to a folder              | `panel_move_tab`         | `m [panel]`                 |
 | Put the selected tab, or the marked tabs, to sleep                                               | `panel_sleep`            | `z [panel]`                 |
@@ -353,7 +353,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)      | `open_bookmark_folder_tabs` | —                |
 | Bookmarks: close the folder, or go to its parent                        | `bookmarks_collapse`        | `h [panel]`      |
 | Bookmarks: open the folder or the bookmark                              | `bookmarks_expand`          | `l [panel]`      |
-| Bookmarks: open in a new background tab                                 | `bookmarks_open_tab`        | `t [panel]`      |
+| Bookmarks: open in a background tab (a folder or the marked: all)       | `bookmarks_open_tab`        | `t [panel]`      |
+| Bookmarks: open the marked, or this row, in a workspace (picker)        | `bookmarks_workspace`       | `w [panel]`      |
 | Bookmarks: open in a split right                                        | `bookmarks_vsplit`          | `s [panel]`      |
 | Bookmarks: open in a split below                                        | `bookmarks_hsplit`          | `S [panel]`      |
 | Bookmarks: add this page here (a/b/ makes folders)                      | `bookmarks_add`             | `a [panel]`      |

@@ -112,7 +112,7 @@ const toolTexts = (result: Awaited<ReturnType<typeof AgentChat.done>>) =>
     .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"));
 
 async function tidy() {
-  found(VimmaHost._state(window)).agentChat.close();
+  found(VimmaHost._state(window)).openChat().close();
   AgentChat.stopAll();
   for (const c of AgentChat.list()) AgentChat.delete(c.id);
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
@@ -512,7 +512,7 @@ addTidyTask(async function test_requests_only_to_the_endpoint_without_credential
 // steps against the limit, its cost when its provider has prices, and `asks` while its
 // question waits; the rows change as the tasks go on.
 addTidyTask(async function test_the_list_shows_each_running_conversations_progress() {
-  const chat = found(VimmaHost._state(window)).agentChat;
+  const chat = found(VimmaHost._state(window)).openChat();
   // The stored conversations of earlier tasks come back when the window first opens: read
   // them now and let them go, so that the list holds only this test's two.
   await AgentChat.restore();

@@ -48,7 +48,7 @@ describe("key hints follow the keymap", () => {
   // Each key is named with what it does (#2758), not grouped under one word.
   test("the bookmarks panel's and the PDF outline's footers", () => {
     expect(bookmarksPanelHint(DEFAULTS)).toBe(
-      "j/k move, 4j · gg G jump · h/l fold · Enter open · t new tab · s split right · S split below · a add page · A add folder · r rename · m move to folder · d delete · y copy URL · / filter · Esc close",
+      "j/k move, 4j · gg G jump · h/l fold · Enter open · space mark, Enter or t opens the marked · V mark range · t new tab · w open in a workspace · s split right · S split below · a add page · A add folder · r rename · m move to folder · d delete · y copy URL · / filter · Esc close",
     );
     expect(bookmarksPanelHint(OFF)).toBe("Esc close");
     expect(outlineHint(DEFAULTS)).toBe(

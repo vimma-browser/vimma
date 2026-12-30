@@ -69,18 +69,62 @@ add_task(async function no_about_page_or_tutor_module_loads_before_first_paint()
 });
 
 // Behaviour 3, for the built-in agent (decision 5): the window hands the host loaders, so the
-// conversations and the API keys wait for their first use or the after-startup step. AgentCli
-// loads for its start-up sweep until delivery 5 moves that step.
+// conversations, the CLI and the API keys wait for their first use or the after-startup step.
 add_task(async function no_agent_chat_or_keys_module_loads_before_first_paint() {
   const loaded = vimmaModules(StartupSnapshot.modules ?? []);
   Assert.deepEqual(
+    loaded.filter((m) => m.startsWith("agent/") && m !== "agent/host-loaders.mjs"),
+    [],
+    "no module of agent/ but its loaders loads before the first paint",
+  );
+});
+
+// Behaviour 3 and decision 4 (delivery 4): the agent's chat window is built on `:agent`, and the
+// update message and question are registered once the window has started up.
+add_task(async function no_agent_chat_window_or_update_line_loads_before_first_paint() {
+  const loaded = vimmaModules(StartupSnapshot.modules ?? []);
+  Assert.deepEqual(
+    loaded.filter((m) => m === "ui/agent-chat.mjs" || m === "host/update-ui.mjs"),
+    [],
+    "neither the chat window nor the update line loads before the first paint",
+  );
+});
+
+// Behaviour 3 and decision 6 (delivery 5): the control server, the agent console and CLI, the
+// update client, the setup's offer and recorded APIs start in the after-startup step; the agent
+// workspace's page guards stay before the first paint (decision 11).
+add_task(async function no_control_server_update_setup_or_api_module_loads_before_first_paint() {
+  const loaded = vimmaModules(StartupSnapshot.modules ?? []);
+  const guards = ["ctl/AgentPages.sys.mjs", "ctl/AgentDownloads.sys.mjs", "ctl/agent-errors.mjs"];
+  Assert.deepEqual(
     loaded.filter(
       (m) =>
-        m.startsWith("agent/") && m !== "agent/host-loaders.mjs" && m !== "agent/AgentCli.sys.mjs",
+        (m.startsWith("ctl/") && !guards.includes(m)) ||
+        (m.startsWith("agent/") && m !== "agent/host-loaders.mjs") ||
+        m.startsWith("updates/") ||
+        m.startsWith("setup/") ||
+        m === "services/ApiHost.sys.mjs" ||
+        m === "services/ApiRecorder.sys.mjs",
     ),
     [],
-    "no module of agent/ but its loaders and AgentCli loads before the first paint",
+    "no module of the control server, the agent, updates, the setup or recorded APIs",
   );
+  Assert.ok(loaded.includes("ctl/AgentPages.sys.mjs"), "the agent workspace's pages are guarded");
+});
+
+// Decision 1 and behaviour 5: the step runs once the first window has started up, and starts the
+// control server's module, the agent console and the update client whatever the prefs say.
+add_task(async function the_after_startup_step_starts_the_control_server_and_updates() {
+  await TestUtils.waitForCondition(
+    () =>
+      [
+        "ctl/VimmaControl.sys.mjs",
+        "ctl/AgentConsole.sys.mjs",
+        "updates/VimmaUpdates.sys.mjs",
+      ].every((m) => Cu.isESModuleLoaded(VIMMA_URL + m)),
+    "the after-startup step loaded the control server, the console and the update client",
+  );
+  Assert.ok(window.gBrowserInit.delayedStartupFinished, "after the window's delayed startup");
 });
 
 // Decision 1: the conversations' module clears what a crash left (agent-chat-v2 V26) and runs

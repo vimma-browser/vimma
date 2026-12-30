@@ -130,7 +130,7 @@ describe("the baseline lane", () => {
     expect(build.binary).toBe(`${dir}/engine/obj-artifact/dist/bin/vimma`);
   });
 
-  it("is reused when its build is ready at that commit", () => {
+  it("is reused when its build is ready at that commit, after its own syncs", () => {
     const bin = `${dir}/engine/obj-artifact/dist/bin`;
     const d = deps({
       exists: fs(
@@ -143,7 +143,12 @@ describe("the baseline lane", () => {
       head: SHA,
     });
     expect(ensureBaseLane(main, SHA, d).binary).toBe(`${bin}/vimma`);
-    expect(d.run).not.toHaveBeenCalled();
+    // Its own sync scripts, which a commit before them lacks (--if-present): its copies then
+    // match its sources even after an edit in the lane.
+    expect(d.steps).toEqual([
+      `${dir}: npm run --if-present sync-core`,
+      `${dir}: npm run --if-present sync-browser`,
+    ]);
   });
 
   it("is not marked ready when its setup left no build", () => {

@@ -2775,7 +2775,7 @@
         },
         {
           "name": "panel_mark",
-          "description": "Mark or unmark the selected tab",
+          "description": "Mark or unmark the selected tab or bookmark",
           "keys": [
             {
               "keys": "space",
@@ -2936,11 +2936,22 @@
         },
         {
           "name": "bookmarks_open_tab",
-          "description": "Bookmarks: open in a new background tab",
+          "description": "Bookmarks: open in a background tab (a folder or the marked: all)",
           "keys": [
             {
               "keys": "t",
               "chords": ["t"],
+              "mode": "panel"
+            }
+          ]
+        },
+        {
+          "name": "bookmarks_workspace",
+          "description": "Bookmarks: open the marked, or this row, in a workspace (picker)",
+          "keys": [
+            {
+              "keys": "w",
+              "chords": ["w"],
               "mode": "panel"
             }
           ]

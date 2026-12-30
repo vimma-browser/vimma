@@ -642,7 +642,8 @@ const modal = {
     // The selected tab; the panel stays open on the next row (key-handling-batch). The bookmarks
     // panel shares the mode and ignores it (d deletes there).
     x: "panel.close_tab",
-    // Marks for Enter to show together (m4-side-panel-multiselect), ranger's keys.
+    // Marks for Enter to show together (m4-side-panel-multiselect), ranger's keys; in the
+    // bookmarks panel, marks for Enter, t and w to open together (bookmark-folder-open).
     "<Space>": "panel.mark",
     V: "panel.visual",
     // The row's tab to a workspace chosen in the workspace picker, as `m` there moves the
@@ -657,6 +658,9 @@ const modal = {
     h: "bookmarks.collapse",
     l: "bookmarks.expand",
     t: "bookmarks.open_tab",
+    // The marked bookmarks, or the highlighted one or folder, in a workspace chosen in the
+    // workspace picker (docs/specs/bookmark-folder-open.md decision 7): "workspace".
+    w: "bookmarks.open_in_workspace",
     s: "bookmarks.open_vsplit",
     S: "bookmarks.open_hsplit",
     a: "bookmarks.add",
