@@ -488,12 +488,19 @@ for the user.
   from `host/host-services.mts`: `AgentKeys` narrowed to `hint`, `set` and `delete`, never the
   call that returns a key, passed straight through so that the registry holds no key, and
   provided once by `vimma.js` and never replaced (D4 says what the caller check is worth). Asked
-  for before it is provided, no key is known, stored or deleted.
+  for before it is provided, no key is known, stored or deleted. `vimma.js` hands it over as a
+  loader from `agent/host-loaders.mts`, which the registry calls on first use, so that
+  `AgentKeys` is not loaded before the window's first paint (startup-lazy-modules decision 5); a
+  loader too is provided once, and if `AgentKeys` fails to load, or loads without the three,
+  the registry serves the unprovided keys: none is known, stored or deleted.
   [`test_hosted_openai_compatible_provider_set_up_in_the_window`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_the_picker_shows_a_keys_end_and_x_deletes_it_after_y`](../../tests/browser/browser_vimma_agent_host.ts),
   [`test_the_keys_service_is_agentkeys_without_a_way_to_read_a_key`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_code_named_vimma_js_cannot_replace_the_chat_windows_services`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_a_loaded_service_is_imported_on_first_use_not_when_provided`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_a_service_that_fails_to_load_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_each_loader_is_provided_once`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_hosted_anthropic_provider_asks_for_its_key_before_the_task`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_a_key_typed_and_left_is_dropped_and_no_task_goes_keyless`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_an_entered_key_is_never_shown_again_nor_copied_out`](../../tests/browser/browser_vimma_agent_chat.ts),
@@ -675,8 +682,11 @@ for the user.
   **must** remove its file, then close its container's tabs and delete the container through
   `ContextualIdentityService.remove`, which deletes its cookies, storage and cache. At startup
   a container named for a conversation that has no file, as after a crash between the two
-  deletions, **must** be deleted, unless the conversation is in memory; the files are judged by
-  their names alone, so a keyring that cannot be read never makes a stored conversation's
+  deletions, **must** be deleted, unless the conversation is in memory (once the first window
+  has started up and the main thread is idle, when `vimma.js` loads `AgentChat` whether or not
+  the agent is used, startup-lazy-modules decision 5; `keep_days` runs then too; if `AgentChat`
+  fails to load, neither runs that session and the error console says so); the files are judged
+  by their names alone, so a keyring that cannot be read never makes a stored conversation's
   logins look orphaned. `:mcp forget` **must** delete the site data of every conversation's
   container with the agent workspace's, and keep the containers. Vimma **must** delete only a
   container that still has the name it gave and that no workspace owns, never container 0.
@@ -710,7 +720,8 @@ for the user.
   [`a_conversations_call_carries_its_own_container`](../../tests/browser/browser_vimma_agent_apis.ts),
   [`a conversation's container is named by its id`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab in a conversation's container is listed for that conversation only`](../../packages/vimma-core/test/agent-owners.test.ts),
-  [`a container whose conversation is no longer stored is deleted at startup`](../../packages/vimma-core/test/agent-owners.test.ts)
+  [`a container whose conversation is no longer stored is deleted at startup`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`the_conversations_load_after_startup`](../../tests/browser/browser_vimma_startup_modules.ts)
 - M49. Setup **must** write to `config.toml` only the provider's name, kind, endpoint, model,
   vision and prices, never its key, and only when the file parses before and after the edit, with
   every other key unchanged.

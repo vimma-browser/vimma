@@ -1,6 +1,6 @@
 # Spec: startup-lazy-modules
 
-Status: accepted (deliveries 1 and 2 of 7, the ratchet and the about pages' registrar, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
+Status: accepted (deliveries 1 to 3 of 7, the ratchet, the about pages' registrar and the host's loaders, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
 `host/VimmaHost.sys.mts`, `host/host-services.mts`, `ctl/VimmaControl.sys.mts`,
 `host/control-ops.mts`, `workspaces/WorkspaceRouter.sys.mts`, `updates/`, `tutor/`, `setup/`,
 `agent/`, `services/ApiHost.sys.mts`, `services/ApiRecorder.sys.mts`,
@@ -179,6 +179,19 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    layers of ADR-026 are unchanged, because the host still names no module of a higher folder:
    the URLs stay in `vimma.js`. Rejected: letting `host/` import `agent/` lazily by URL, because
    it would break the layering rule that `npm run layering` checks.
+   (Since changed: the loaders and their URLs are in `agent/host-loaders.mts`, which `vimma.js`
+   hands over with `HostServices.provideLoaders`, because each window runs `vimma.js`: a loader
+   written there would differ in each window, which the registry refuses as a second service, and
+   the first window's would keep that window's global alive after it closed. The `ConfigHost`
+   commands are handed over as before, because `ConfigHost` loads before the first paint
+   (decision 2). Adding or removing a listener of the conversations does not load them: the host
+   adds its listener at its start, and the registry passes it on when they load. A service that
+   fails to load answers as an unprovided one does, which does the least (every download counts as
+   an agent's, no key is known, nothing is sent), and the command that needed it says why. The
+   conversations load in the after-startup step of decision 1 rather than on first use, because
+   their module clears the containers a crash left (agent-chat-v2 V26) and runs `keep_days` at
+   every start, whether or not the agent is used; `AgentCli` stays loaded for its own start-up
+   sweep until delivery 5.)
 6. **The control socket, the agent gate and the agent pages keep their order.** These are the
    rules the change must hold; each is tested (Tests) and written into `docs/security/` with the
    delivery that moves the module.

@@ -36,6 +36,9 @@ const { AgentCli } = ChromeUtils.importESModule(
 const { AgentKeys } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentKeys.sys.mjs",
 );
+const { AgentLoaders } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/agent/host-loaders.mjs",
+);
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
 );
@@ -74,6 +77,12 @@ const FAKES = {
   bugReport: async () => "",
 };
 
+/** A download of the user's own, which AgentDownloads does not call an agent's. */
+const USERS_DOWNLOAD = {
+  source: { url: "https://example.com/a.bin", userContextId: 0 },
+  target: { path: PathUtils.join(PathUtils.tempDir, "a.bin") },
+};
+
 /**
  * Whether `served` is `original` narrowed: a frozen object whose every member is one of the
  * original's, read through (a property) or called through (a method).
@@ -90,9 +99,9 @@ add_task(async function test_vimma_js_provided_every_service_before_the_window_s
   Assert.deepEqual(HostServices.missing(), [], "every service is provided");
   Assert.ok(servesThrough(HostServices.agentChat, AgentChat), "the conversations are AgentChat's");
   Assert.equal(
-    HostServices.isAgentDownload,
-    AgentDownloads.isAgentDownload,
-    "the agent-download test is AgentDownloads'",
+    HostServices.isAgentDownload(USERS_DOWNLOAD),
+    false,
+    "the agent-download test is AgentDownloads', which calls the user's download theirs",
   );
   Assert.equal(HostServices.addRoute, ConfigHost.addRoute, ":route add writes through ConfigHost");
   Assert.ok(servesThrough(HostServices.agentCli, AgentCli), "the window's agent CLIs are AgentCli");
@@ -138,6 +147,27 @@ add_task(async function test_vimma_js_provided_every_service_before_the_window_s
   await BrowserTestUtils.closeWindow(second);
 });
 
+add_task(function test_the_host_hears_the_conversations_it_followed_before_they_loaded() {
+  // The window's host listens from its start, before the after-startup step loads the
+  // conversations (docs/specs/startup-lazy-modules.md decision 5): its listener was passed on.
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  // What the after-startup step calls (browser_vimma_startup_modules.ts sees it run): this file's
+  // own import of AgentChat loaded the module, not the registry's service.
+  HostServices.load("agentChat");
+  let told = 0;
+  const off = VimmaHost.onStateChange(window, () => told++);
+  try {
+    // Any change of the conversations tells their listeners; with none in memory, a reset
+    // changes nothing else.
+    AgentChat.reset();
+    Assert.greater(told, 0, "the host's listener heard the change");
+  } finally {
+    off();
+  }
+});
+
 add_task(function test_only_vimma_js_provides_and_nothing_swaps_a_service() {
   const mine = () => false;
   Assert.throws(
@@ -153,8 +183,8 @@ add_task(function test_only_vimma_js_provides_and_nothing_swaps_a_service() {
     "nor assign one",
   );
   Assert.equal(
-    HostServices.isAgentDownload,
-    AgentDownloads.isAgentDownload,
+    HostServices.isAgentDownload(USERS_DOWNLOAD),
+    false,
     "the agent-download test is still AgentDownloads'",
   );
 });
@@ -165,19 +195,24 @@ add_task(function test_code_named_vimma_js_still_cannot_replace_a_service() {
   // is never replaced.
   const sandbox = Cu.Sandbox(Services.scriptSecurityManager.getSystemPrincipal());
   sandbox.HostServices = HostServices;
-  sandbox.same = AgentDownloads.isAgentDownload;
+  sandbox.same = AgentLoaders.isAgentDownload;
   const run = (code: string) =>
     Cu.evalInSandbox(code, sandbox, "latest", "chrome://browser/content/vimma/vimma.js", 1);
-  run("HostServices.provide({ isAgentDownload: same });");
+  run("HostServices.provideLoaders({ isAgentDownload: same });");
   Assert.ok(true, "code named vimma.js passes the caller check");
   Assert.throws(
     () => run("HostServices.provide({ isAgentDownload: () => false });"),
     /isAgentDownload is already provided/,
     "but cannot hand over another agent-download test",
   );
+  Assert.throws(
+    () => run("HostServices.provideLoaders({ isAgentDownload: () => () => false });"),
+    /isAgentDownload is already provided/,
+    "nor another loader for it",
+  );
   Assert.equal(
-    HostServices.isAgentDownload,
-    AgentDownloads.isAgentDownload,
+    HostServices.isAgentDownload(USERS_DOWNLOAD),
+    false,
     "the picker's test is still AgentDownloads'",
   );
 });
@@ -300,13 +335,13 @@ add_task(async function test_before_it_is_provided_each_service_does_the_least()
   const services = createHostServices(HERE);
   Assert.deepEqual(services.missing(), ALL, "a new registry holds nothing");
 
-  const users = {
-    source: { url: "https://example.com/a.bin", userContextId: 0 },
-    target: { path: PathUtils.join(PathUtils.tempDir, "a.bin") },
-  };
-  Assert.equal(AgentDownloads.isAgentDownload(users), false, "AgentDownloads calls it the user's");
   Assert.equal(
-    services.isAgentDownload(users),
+    AgentDownloads.isAgentDownload(USERS_DOWNLOAD),
+    false,
+    "AgentDownloads calls it the user's",
+  );
+  Assert.equal(
+    services.isAgentDownload(USERS_DOWNLOAD),
     true,
     "unprovided, every download counts as an agent's: the picker opens, retries, unblocks " +
       "and follows none (M11)",
@@ -515,4 +550,183 @@ add_task(function test_each_service_is_provided_once() {
     /agentKeys is already provided/,
     "other keys are refused",
   );
+});
+
+// docs/specs/startup-lazy-modules.md decision 5: vimma.js hands the host loaders for the agent's
+// services, so that handing one over no longer loads its module before the first paint.
+
+add_task(function test_a_loaded_service_is_imported_on_first_use_not_when_provided() {
+  const services = createHostServices(HERE);
+  let loads = 0;
+  const keys = {
+    ...FAKES.agentKeys,
+    get: () => "sk-never-served",
+  };
+  const loader = () => {
+    loads++;
+    return keys;
+  };
+  services.provideLoaders({ agentKeys: loader });
+  Assert.deepEqual(
+    services.missing(),
+    ALL.filter((name) => name !== "agentKeys"),
+    "a loader counts as provided",
+  );
+  const served = services.agentKeys;
+  Assert.equal(loads, 0, "nothing is loaded when it is handed over, nor when it is read");
+  Assert.deepEqual(Object.keys(served), ["hint", "set", "delete"], "served narrowed");
+  Assert.ok(!("get" in served), "never AgentKeys.get, loaded or not (M40)");
+  Assert.ok(Object.isFrozen(served), "and frozen");
+  served.delete("p");
+  Assert.equal(loads, 1, "the first call loads it");
+  served.delete("p");
+  services.load("agentKeys");
+  Assert.equal(loads, 1, "once");
+});
+
+add_task(async function test_a_loaded_function_service_is_called_through() {
+  const services = createHostServices(HERE);
+  let loads = 0;
+  const seen: unknown[] = [];
+  services.provideLoaders({
+    isAgentDownload: () => {
+      loads++;
+      return (d: unknown) => {
+        seen.push(d);
+        return false;
+      };
+    },
+  });
+  Assert.equal(loads, 0, "not loaded when handed over");
+  const d = { source: { url: "https://example.com/a" }, target: {} };
+  Assert.equal(services.isAgentDownload(d), false, "the loaded test answers");
+  Assert.deepEqual(seen, [d], "with the download it was asked about");
+  Assert.equal(loads, 1, "loaded on the first call");
+});
+
+add_task(function test_listeners_added_before_the_load_follow_the_conversations_once_loaded() {
+  const services = createHostServices(HERE);
+  // Every member the registry asks the conversations for, from a registry's own default.
+  const chat: Record<string, unknown> = { ...createHostServices(HERE).agentChat };
+  const listening: Set<() => void> = new Set();
+  chat.addListener = (l: () => void) => listening.add(l);
+  chat.removeListener = (l: () => void) => listening.delete(l);
+  let loads = 0;
+  services.provideLoaders({
+    agentChat: () => {
+      loads++;
+      return chat as unknown as ReturnType<HostServicesLoaders["agentChat"]>;
+    },
+  });
+  const kept = () => {};
+  const dropped = () => {};
+  services.agentChat.addListener(kept);
+  services.agentChat.addListener(dropped);
+  services.agentChat.removeListener(dropped);
+  Assert.equal(loads, 0, "the host's listener does not load the conversations at its start");
+  services.load("agentChat");
+  Assert.equal(loads, 1, "the after-startup step loads them");
+  Assert.deepEqual([...listening], [kept], "and the listener the host still has follows them");
+  const late = () => {};
+  services.agentChat.addListener(late);
+  services.agentChat.removeListener(kept);
+  Assert.deepEqual([...listening], [late], "once loaded, listeners go straight through");
+});
+
+add_task(async function test_a_service_that_fails_to_load_does_the_least() {
+  const services = createHostServices(HERE);
+  services.provideLoaders({
+    agentKeys: () => {
+      throw new Error("a module that did not load");
+    },
+    isAgentDownload: () => {
+      throw new Error("a module that did not load");
+    },
+    // A module whose export is not the service: refused at load, as it would be when provided.
+    agentCli: () =>
+      ({ find: async () => [] }) as unknown as ReturnType<HostServicesLoaders["agentCli"]>,
+  });
+  Assert.equal(
+    await services.agentKeys.hint("p", "https://example.com/v1"),
+    null,
+    "no key is known (M46)",
+  );
+  await Assert.rejects(
+    services.agentKeys.set("p", "sk-test-0000abcd", "https://example.com/v1"),
+    /no key can be stored/,
+    "and the command that needed it fails with its reason",
+  );
+  Assert.equal(
+    services.isAgentDownload({ source: { url: "https://example.com/a" }, target: {} }),
+    true,
+    "every download counts as an agent's: the picker opens, retries, unblocks and follows none " +
+      "(M11)",
+  );
+  Assert.equal(services.agentCli.enabled, false, "no agent CLI is offered");
+  Assert.equal(
+    services.agentCli.noneFound(),
+    "agent CLIs are not available before Vimma has started",
+    "and the window says why",
+  );
+});
+
+add_task(function test_each_loader_is_provided_once() {
+  const services = createHostServices(HERE);
+  const loader = () => FAKES.agentKeys;
+  services.provideLoaders({ agentKeys: loader });
+  services.provideLoaders({ agentKeys: loader });
+  Assert.throws(
+    () => services.provideLoaders({ agentKeys: () => FAKES.agentKeys }),
+    /agentKeys is already provided/,
+    "another loader is refused",
+  );
+  Assert.throws(
+    () => services.provide({ agentKeys: FAKES.agentKeys }),
+    /agentKeys is already provided/,
+    "and so is the service itself",
+  );
+  Assert.throws(
+    () =>
+      services.provideLoaders({
+        configRefused: () => FAKES.configRefused,
+      } as unknown as Partial<HostServicesLoaders>),
+    /configRefused is not loaded lazily/,
+    "only the agent's services take a loader",
+  );
+  Assert.throws(
+    () =>
+      services.provideLoaders({
+        agentChat: "AgentChat",
+      } as unknown as Partial<HostServicesLoaders>),
+    /agentChat's loader must be a function/,
+    "a loader is a function",
+  );
+  const other = createHostServices("chrome://browser/content/vimma/vimma.js");
+  Assert.throws(
+    () => other.provideLoaders({ agentKeys: loader }),
+    /only chrome:\/\/browser\/content\/vimma\/vimma\.js provides/,
+    "only the window script hands over loaders",
+  );
+});
+
+add_task(function test_a_module_that_asks_for_its_own_service_while_loading_keeps_the_listeners() {
+  const services = createHostServices(HERE);
+  const chat: Record<string, unknown> = { ...createHostServices(HERE).agentChat };
+  const listening: Set<() => void> = new Set();
+  chat.addListener = (l: () => void) => listening.add(l);
+  chat.list = () => [{ id: 1, running: false, budget: null }];
+  let inner: unknown = null;
+  services.provideLoaders({
+    agentChat: () => {
+      // As a module's top-level code would, before its export exists.
+      inner = services.agentChat.list();
+      return chat as unknown as ReturnType<HostServicesLoaders["agentChat"]>;
+    },
+  });
+  const kept = () => {};
+  services.agentChat.addListener(kept);
+  services.load("agentChat");
+  Assert.deepEqual(inner, [], "the call made while it loads gets the unprovided answer");
+  Assert.deepEqual([...listening], [kept], "the loaded service still gets the host's listener");
+  Assert.equal(services.agentChat.list().length, 1, "and is the one served afterwards");
 });

@@ -67,3 +67,32 @@ add_task(async function no_about_page_or_tutor_module_loads_before_first_paint()
     "no other module of about/ or tutor/ loads before the first paint",
   );
 });
+
+// Behaviour 3, for the built-in agent (decision 5): the window hands the host loaders, so the
+// conversations and the API keys wait for their first use or the after-startup step. AgentCli
+// loads for its start-up sweep until delivery 5 moves that step.
+add_task(async function no_agent_chat_or_keys_module_loads_before_first_paint() {
+  const loaded = vimmaModules(StartupSnapshot.modules ?? []);
+  Assert.deepEqual(
+    loaded.filter(
+      (m) =>
+        m.startsWith("agent/") && m !== "agent/host-loaders.mjs" && m !== "agent/AgentCli.sys.mjs",
+    ),
+    [],
+    "no module of agent/ but its loaders and AgentCli loads before the first paint",
+  );
+});
+
+// Decision 1: the conversations' module clears what a crash left (agent-chat-v2 V26) and runs
+// `keep_days` at every start, so the after-startup step loads it once the window is up.
+add_task(async function the_conversations_load_after_startup() {
+  await TestUtils.waitForCondition(
+    () => Cu.isESModuleLoaded("chrome://browser/content/vimma/agent/AgentChat.sys.mjs"),
+    "the conversations load once the first window has started up",
+    // The idle task waits at most 5 s past the window's delayed startup (vimma.js); a loaded
+    // runner may reach this test sooner.
+    100,
+    200,
+  );
+  Assert.ok(true, "loaded after the first paint, with no use of the agent");
+});

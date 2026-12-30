@@ -53,6 +53,8 @@ interface FirefoxServices {
     readonly mainThread: unknown;
     // `priority`: one of nsIRunnablePriority's (engine/xpcom/threads/nsIRunnable.idl)
     dispatchToMainThread(task: () => void, priority?: number): void;
+    // Runs `task` once the main thread is idle, or after `timeout` ms at the latest.
+    idleDispatchToMainThread(task: () => void, timeout?: number): void;
   };
   // engine/docshell/base/nsIURIFixup.idl
   uriFixup: {
@@ -376,6 +378,8 @@ interface XPCComponentsUtils {
   cloneInto<T>(obj: T, target: object, options?: { cloneFunctions?: boolean }): T;
   /** The URLs of the ES modules loaded so far, for startup tests (services/StartupSnapshot). */
   readonly loadedESModules: string[];
+  /** Whether the ES module at `url` is loaded (the startup tests). */
+  isESModuleLoaded(url: string): boolean;
 }
 declare const Cu: XPCComponentsUtils;
 
