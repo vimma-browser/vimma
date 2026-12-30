@@ -12,6 +12,7 @@ import {
   KEYS_EXAMPLE,
   LESSONS,
   NO_CHECK,
+  askLesson,
   backLine,
   checkLesson,
   fillTutorText,
@@ -23,6 +24,7 @@ import {
   startLesson,
   strayLine,
   strayPane,
+  takeLesson,
   taughtKeys,
   introLines,
   tutorLesson,
@@ -1255,5 +1257,33 @@ describe("progress (decision 13)", () => {
         error: `:tutor: no lesson "${bad.trim()}": the lessons are 1 to 14`,
       });
     }
+  });
+});
+
+// docs/specs/startup-lazy-modules.md, decision 3: the page's module loads with the page, after
+// `:tutor` opened it, so the lesson waits here, by the tab's browser, until the page takes it.
+describe("the lesson :tutor asks for waits for its page", () => {
+  test("a page takes the lesson asked for its tab once", () => {
+    const tab = {};
+    askLesson(tab, 5);
+    expect(takeLesson(tab)).toBe(5);
+    expect(takeLesson(tab), "a reload asks for nothing").toBeUndefined();
+  });
+
+  test("the contents list is null, and no lesson asked is undefined", () => {
+    const tab = {};
+    expect(takeLesson(tab)).toBeUndefined();
+    askLesson(tab, null);
+    expect(takeLesson(tab)).toBeNull();
+  });
+
+  test("each tab has its own, and the last ask wins", () => {
+    const one = {};
+    const two = {};
+    askLesson(one, 2);
+    askLesson(two, 7);
+    askLesson(one, 3);
+    expect(takeLesson(two)).toBe(7);
+    expect(takeLesson(one)).toBe(3);
   });
 });

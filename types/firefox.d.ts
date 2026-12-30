@@ -918,7 +918,9 @@ interface LazyModules {
     bodyLimit?: number;
   }) => { destroy(): void };
 
-  // Vimma's own modules, imported lazily to break a load cycle.
+  // Vimma's own modules, imported lazily to break a load cycle or to load on first use
+  // (docs/specs/startup-lazy-modules.md, decision 4).
+  AboutVimma: typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mts").AboutVimma;
   ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mts").ApiHost;
   AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
   AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;

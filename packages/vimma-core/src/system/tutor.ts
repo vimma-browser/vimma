@@ -46,6 +46,31 @@ export const OPENED_PREF = "vimma.tutor.opened";
 export const TUTOR_SHOW_TOPIC = "vimma-tutor-show";
 
 /**
+ * The lesson `:tutor` asked for, by the tutorial tab's browser, until that tab's page takes it.
+ * It waits here, in the one module both the host and the page's module import, because the
+ * page's module loads with the page, after `:tutor` opened it (docs/specs/startup-lazy-modules.md,
+ * decision 3), and the page imports nothing of the host (docs/security/06-chrome-ui-rendering.md,
+ * C6). Weak, so a closed tab's lesson goes with its browser.
+ */
+const asked: WeakMap<object, number | null> = new WeakMap();
+
+/** `:tutor` asks the page in `browser` for `lesson` (null: the contents list). */
+export function askLesson(browser: object, lesson: number | null): void {
+  asked.set(browser, lesson);
+}
+
+/**
+ * The lesson `:tutor` asked `browser`'s page for, forgotten once read: null for the contents list,
+ * undefined when none was asked (the address was typed, or the page reloaded).
+ */
+export function takeLesson(browser: object): number | null | undefined {
+  if (!asked.has(browser)) return undefined;
+  const lesson = asked.get(browser) ?? null;
+  asked.delete(browser);
+  return lesson;
+}
+
+/**
  * The parts of the contents list, keyed by `TutorLesson.half`: the two halves of the first
  * version (behaviour 8), then the first day's lessons after them (behaviour 27, decision 26),
  * then the lessons to read (behaviour 28, decision 29).

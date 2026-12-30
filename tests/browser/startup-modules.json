@@ -1,9 +1,8 @@
 {
   "firstPaint": {
-    "limit": 320,
+    "limit": 318,
     "modules": [
-      "about/AboutVimma.sys.mjs",
-      "about/AboutWhatsNew.sys.mjs",
+      "about/about-pages.sys.mjs",
       "actors/AgentActors.sys.mjs",
       "actors/VimmaActors.sys.mjs",
       "actors/actor-for.mjs",
@@ -287,7 +286,6 @@
       "split/PaneView.mjs",
       "split/layout.mjs",
       "start/StartPage.sys.mjs",
-      "tutor/Tutor.sys.mjs",
       "ui/agent-chat-key.mjs",
       "ui/agent-chat-markdown.mjs",
       "ui/agent-chat-models.mjs",
@@ -325,10 +323,9 @@
     ]
   },
   "eager": {
-    "limit": 318,
+    "limit": 316,
     "modules": [
-      "about/AboutVimma.sys.mjs",
-      "about/AboutWhatsNew.sys.mjs",
+      "about/about-pages.sys.mjs",
       "actors/AgentActors.sys.mjs",
       "actors/VimmaActors.sys.mjs",
       "actors/actor-for.mjs",
@@ -610,7 +607,6 @@
       "split/PaneView.mjs",
       "split/layout.mjs",
       "start/StartPage.sys.mjs",
-      "tutor/Tutor.sys.mjs",
       "ui/agent-chat-key.mjs",
       "ui/agent-chat-markdown.mjs",
       "ui/agent-chat-models.mjs",

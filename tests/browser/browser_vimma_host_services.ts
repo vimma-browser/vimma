@@ -18,8 +18,8 @@
 const { HostServices, createHostServices } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/host-services.mjs",
 );
-const { AboutVimma } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
+const { AboutPages } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/about/about-pages.sys.mjs",
 );
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
@@ -126,7 +126,11 @@ add_task(async function test_vimma_js_provided_every_service_before_the_window_s
     ConfigHost.bookmarksWords,
     ":bookmarks completes from ConfigHost",
   );
-  Assert.equal(HostServices.bugReport, AboutVimma.reportNow, ":bug copies about:vimma's report");
+  Assert.equal(
+    HostServices.bugReport,
+    AboutPages.reportNow,
+    ":bug copies about:vimma's report, through the registrar's loader",
+  );
   // Each window runs vimma.js, which hands over the same services again.
   const second = await BrowserTestUtils.openNewBrowserWindow();
   Assert.deepEqual(HostServices.missing(), [], "a second window changes nothing");
