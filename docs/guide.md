@@ -2473,16 +2473,16 @@ you see as on a single pane: `ctrl+b v` / `-` / `enter` start a new split from i
 ([Several splits](#several-splits)), and the hidden one keeps waiting. `]s` brings the split
 back. The hidden split survives a workspace switch and a restart.
 
-A new tab you open while the split shows (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`, a link
-opened in a new foreground tab, also with `f`, or a link from another app) shows alone too, right
-after the split's tabs (right before them with `[tabs] new_tab = "before"`), so the split you arranged is never broken up: it waits hidden, with its
-panes, sizes and focused pane, until `]s`, `ctrl+b shift+s` or any of its tabs brings it back. A tab
-opened from a link on one of the split's pages goes where Firefox puts it, after the split and
-after the tabs already opened from that page, and a closed tab you reopen with `ctrl+shift+t`
-goes back to its old place. To open new tabs in the focused pane instead, set
-`[panes] new_tab = "pane"` in [config.toml](#configtoml): the new tab then takes that pane's
-place, also in the tab order, the split stays, and the tab that pane showed stays open in the
-workspace, right after the split's tabs.
+A new tab you open while the split shows (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`, a link opened
+in a new foreground tab, also with `f`, or a link from another app) shows alone too, right after the
+split's tabs (right before them with `[tabs] new_tab = "before"`), so the split you arranged is
+never broken up: it waits hidden, with its panes, sizes and focused pane, until `]s`, `ctrl+b
+shift+s` or any of its tabs brings it back. A tab opened from a link on one of the split's pages
+goes where Firefox puts it, after the split and after the tabs already opened from that page, and a
+closed tab you reopen with `ctrl+shift+t` goes back to its old place. To open new tabs in the
+focused pane instead, set `[panes] new_tab = "pane"` in [config.toml](#configtoml): the new tab then
+takes that pane's place, also in the tab order, the split stays, and the tab that pane showed stays
+open in the workspace, right after the split's tabs.
 
 A split made outside Vimma (Firefox's own split-view command, an extension, or a restored
 Firefox session) becomes the workspace's panes: its tabs side by side in its order, at the

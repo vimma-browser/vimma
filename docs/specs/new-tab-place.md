@@ -91,6 +91,9 @@ Firefox 162.0.2, read in the engine tree; none of it was run for this spec.
 - `#moveTabNextTo` (line 8290): moving an unpinned tab next to a pinned one puts it at the first
   unpinned place, and moving a tab next to a tab of a split view moves it next to the split's
   wrapper, never into it.
+- The hunk passes only an index, not a tab group: a new tab next to a tab of a Firefox tab group
+  joins the group when it lands inside it, and stays outside when it lands at the group's first
+  or last place. Vimma's workspaces do not use tab groups.
 - `TabOpen` (`#fireTabOpen`, line 5703) carries no record of whether the tab was given an index,
   so a listener cannot tell a tab placed at the end on purpose from one that defaulted there.
 - `browser/base/content/browser-commands.js` line 228, `BrowserCommands.openTab`, and
@@ -207,7 +210,9 @@ Written first and seen to fail.
   `a_link_a_reopened_tab_and_an_agents_tab_keep_their_place` (behaviour 5);
   `a_new_tab_from_a_split_goes_beside_it` (behaviour 6), `next_to_a_pinned_tab` (behaviour 7)
   and `a_background_tab` (behaviour 8);
-  `new_tab_after_and_before_ignore_the_key`, by key and from the command line (behaviour 9).
+  `new_tab_after_and_before_ignore_the_key`, by key and from the command line (behaviour 9);
+  `a_new_panes_tab_keeps_the_split_order`: a split's own pane tab still goes right after the pane
+  it came from.
   A restored session and a bookmark-folder set are not tested here: the first is opened with
   `bulkOrderedOpen` or `insertTab: false` and the second with an index for each tab, and the
   hunk runs only for a tab with neither (decision 10).

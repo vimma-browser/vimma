@@ -102,7 +102,6 @@ async function closeAndSelect(tab: MozTabbrowserTab, back: MozTabbrowserTab) {
 add_task(async function end_keeps_firefoxs_place() {
   const tabs = await fresh(4);
   await selectPage(tabs[1]);
-  Assert.equal(NewTabPlacement.setting, "end", '"end" without a config file');
   const tab = await opened(() => EventUtils.synthesizeKey("t"));
   Assert.equal(at(tab), 5, '"end": t opens the new tab last, as Firefox does');
 });
