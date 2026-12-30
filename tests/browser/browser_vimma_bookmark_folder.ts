@@ -888,3 +888,50 @@ add_task(async function panel_w_opens_the_target_picker() {
   await closeBookmarksPanel();
   BrowserTestUtils.removeTab(tab);
 });
+
+// Behaviour 16 from the panel: in the agent workspace, t on a folder of two or more asks, naming
+// the agents, and its no opens nothing; the agent workspace's panel lists its own folder, so the
+// folder is filed there first.
+add_task(async function panel_set_in_the_agent_workspace_asks() {
+  const tab = await openPage();
+  const main = activeName();
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  await PlacesUtils.bookmarks.insertTree({
+    guid: toolbarGuid,
+    children: [
+      {
+        title: agent.name,
+        type: FOLDER,
+        children: [
+          {
+            title: "agentset",
+            type: FOLDER,
+            children: [
+              { title: "Agent one", url: `${PAGE}?a1` },
+              { title: "Agent two", url: `${PAGE}?a2` },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  ww().switchTo({ id: agent.id });
+  await waitUntil(() => activeName() === agent.name, "the agent workspace is shown");
+  const here = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?agent`);
+  await focusContent(here.linkedBrowser);
+  const tabs = gBrowser.tabs.length;
+  await openBookmarksPanel();
+  await bmHighlight("agentset");
+  EventUtils.synthesizeKey("t");
+  const asked = `open 2 tabs in "${agent.name}"? Agents you allow can read them there. y/N`;
+  await waitUntil(() => shownPromptText() === asked, "the panel's set asks in the agent workspace");
+  EventUtils.synthesizeKey("n");
+  await waitUntil(() => shownPromptText() === "", "no answers it");
+  Assert.equal(gBrowser.tabs.length, tabs, "nothing opened");
+  await closeBookmarksPanel();
+  closeOthers(here);
+  ww().switchTo({ name: main });
+  await waitUntil(() => activeName() === main, "back in the first workspace");
+  closeOthers(gBrowser.selectedTab);
+  void tab;
+});

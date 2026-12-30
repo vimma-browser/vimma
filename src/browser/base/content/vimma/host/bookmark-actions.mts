@@ -383,13 +383,16 @@ export function chooseSetTarget(
     return;
   }
   const targets = bookmarkSetTargets(workspacePickerItems(ctx.win), name);
-  const active = WindowWorkspaces.get(ctx.win)?.model?.active ?? null;
   ctx.pickTarget(
     targets,
     setTargetTitle(count),
     (id) => {
       const row = targets.find((t) => t.workspaceId === id);
       if (!row) return;
+      // The workspace shown now, not when the picker opened: a switch meanwhile must not make
+      // "here" another workspace than the row named (M136); any other row goes through
+      // openSetIn's own agent-container check.
+      const active = WindowWorkspaces.get(ctx.win)?.model?.active ?? null;
       open(
         id === NEW_WORKSPACE_ROW
           ? { kind: "new", name: row.workspaceName || null }
@@ -543,6 +546,11 @@ export async function openBookmarkSet(
     return;
   }
   const plan = await planOf(rows, urlsOf(win, target));
+  // A switch while the bookmarks were read: "here" is no longer the workspace the set was for.
+  if (to.kind === "here" && setTarget(win).id !== target.id) {
+    ctx.say("bookmark folder: the set or the workspace changed: open it again");
+    return;
+  }
   if (!plan.open.length) {
     settled?.();
     ctx.say(bookmarkSetNotice(target.name, plan));
