@@ -99,8 +99,14 @@ async function newConversation() {
   await waitUntil(() => entries().length === 0, "its transcript is empty");
 }
 
-/** What a restart does to the conversations: dropped from memory, read back from their files. */
+/**
+ * What a restart does to the conversations: dropped from memory, read back from their files.
+ * The saves under way are written first: read back before its file is there, a conversation is
+ * missed, and its file, written after the reset, outlives the file's tidy and the next file's
+ * tests find it.
+ */
 async function restart() {
+  await AgentChat.flush();
   hostState().agentChat.close();
   AgentChat.reset();
   await AgentChat.restore();

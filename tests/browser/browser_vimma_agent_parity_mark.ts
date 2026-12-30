@@ -95,10 +95,14 @@ const hereText = () =>
   document.getElementById("vimma-statusbar")?.querySelector('[data-segment="agent-here"]')
     ?.textContent ?? "";
 
-/** `tab`'s entry in the drawn tab line. */
+/**
+ * `tab`'s entry in the drawn tab line. A hidden line is not drawn: with one tab in view it keeps
+ * the entries of its last drawing, which may be an earlier test's, agent marks and all, until
+ * the next frame draws it again.
+ */
 const lineEntry = (tab: MozTabbrowserTab) =>
   document
-    .getElementById("vimma-tabline")
+    .querySelector("#vimma-tabline:not([hidden])")
     ?.querySelector(`.vimma-tabline-tab[data-number="${gBrowser.visibleTabs.indexOf(tab) + 1}"]`);
 
 /** The agent mark of `tab`'s entry in the tab line, or null. */
