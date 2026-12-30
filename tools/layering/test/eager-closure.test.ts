@@ -17,6 +17,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const RECORD = "tests/browser/startup-modules.json";
 /** The one module of about/ the window loads: it registers the four about pages. */
 const REGISTRAR = "about/about-pages.sys.mjs";
+/** The one module of agent/ the window loads: the loaders it hands the host. */
+const AGENT_LOADERS = "agent/host-loaders.mjs";
+/** Loaded for its start-up sweep until delivery 5 of the spec. */
+const AGENT_CLI = "agent/AgentCli.sys.mjs";
 
 interface Ratchet {
   limit: number;
@@ -116,6 +120,16 @@ describe("the modules vimma.js loads before the first paint", () => {
     expect(reached.has(REGISTRAR), "the about pages are registered before the first paint").toBe(
       true,
     );
+  });
+
+  // Behaviour 3, for the built-in agent (decision 5, delivery 3): the window hands the host
+  // loaders, so the conversations and the API keys load when first used or after startup.
+  // AgentCli loads until delivery 5 moves its init to the after-startup step.
+  test("no_agent_chat_or_keys_module_loads_before_the_first_paint", () => {
+    const agent = [...reached]
+      .filter(([m]) => m.startsWith("agent/") && m !== AGENT_LOADERS && m !== AGENT_CLI)
+      .map(([m, chain]) => `${m}, loaded by ${chain.join(" > ")}`);
+    expect(agent).toEqual([]);
   });
 
   test("the ratchet is lowered when modules leave the first paint", () => {

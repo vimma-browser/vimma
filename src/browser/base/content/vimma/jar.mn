@@ -26,6 +26,7 @@ browser.jar:
         content/browser/vimma/agent/AgentExport.sys.mjs   (erased/agent/AgentExport.sys.mjs)
         content/browser/vimma/agent/AgentKeys.sys.mjs     (erased/agent/AgentKeys.sys.mjs)
         content/browser/vimma/agent/AgentStore.sys.mjs    (erased/agent/AgentStore.sys.mjs)
+        content/browser/vimma/agent/host-loaders.mjs      (erased/agent/host-loaders.mjs)
         content/browser/vimma/config/BookmarksFile.sys.mjs (erased/config/BookmarksFile.sys.mjs)
         content/browser/vimma/config/ConfigHost.sys.mjs   (erased/config/ConfigHost.sys.mjs)
         content/browser/vimma/search/SearchHost.sys.mjs   (erased/search/SearchHost.sys.mjs)

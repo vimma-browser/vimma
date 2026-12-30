@@ -37,6 +37,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/agent/AgentExport.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentExport.sys.mts");
   "chrome://browser/content/vimma/agent/AgentKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts");
   "chrome://browser/content/vimma/agent/AgentStore.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentStore.sys.mts");
+  "chrome://browser/content/vimma/agent/host-loaders.mjs": typeof import("../src/browser/base/content/vimma/agent/host-loaders.mts");
   "chrome://browser/content/vimma/config/BookmarksFile.sys.mjs": typeof import("../src/browser/base/content/vimma/config/BookmarksFile.sys.mts");
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs": typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mts");
   "chrome://browser/content/vimma/core/actions.mjs": typeof import("../src/browser/base/content/vimma/core/actions.mjs");

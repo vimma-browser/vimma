@@ -107,28 +107,17 @@
   const { HostServices } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/host-services.mjs",
   );
-  const { AgentChat } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
-  );
-  const { AgentDownloads } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/ctl/AgentDownloads.sys.mjs",
-  );
   const { ConfigHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
   );
-  const { AgentCli } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
+  // The built-in agent's services as loaders, each imported on first use (startup-lazy-modules,
+  // decision 5); ConfigHost loads before the first paint anyway (decision 2).
+  const { AgentLoaders } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/agent/host-loaders.mjs",
   );
-  const { AgentKeys } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/agent/AgentKeys.sys.mjs",
-  );
+  HostServices.provideLoaders(AgentLoaders);
   HostServices.provide({
-    agentChat: AgentChat,
-    isAgentDownload: AgentDownloads.isAgentDownload,
     addRoute: ConfigHost.addRoute,
-    // The chat window's, which the host hands it when it builds it.
-    agentCli: AgentCli,
-    agentKeys: AgentKeys,
     configRefused: ConfigHost.refused,
     addAgentProvider: ConfigHost.addAgentProvider,
     editSiteUnbind: ConfigHost.editSiteUnbind,
@@ -258,7 +247,18 @@
   AgentConsole.init();
 
   // docs/specs/builtin-agent-cli.md C5: what Gemini CLI kept of runs a crash ended.
+  const { AgentCli } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
+  );
   AgentCli.init();
+
+  // The built-in agent's conversations, once the window is up and idle (startup-lazy-modules,
+  // decision 1): their module clears the containers a crash left (agent-chat-v2 V26) and runs
+  // `keep_days`, at every start whether or not the agent is used. Loaded once; a later window's
+  // call changes nothing.
+  win.delayedStartupPromise.then(() =>
+    Services.tm.idleDispatchToMainThread(() => HostServices.load("agentChat"), 5000),
+  );
 
   // The private workspace in place of this window on Hyprland (spec private-swap): learns the
   // window's address while `[private] placement = "swap"` applies. Nothing without Hyprland.
