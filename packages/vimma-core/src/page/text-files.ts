@@ -7,8 +7,11 @@
  * `[files] text_extensions` as text/plain on Linux (decision 8's fallback, Since changed), and
  * the checks of the parent-process sniffer that declines a listed file holding a NUL byte
  * (decision 10). services/TextFiles.sys.mts applies both. The list itself is validated in
- * config.ts, and its default is in defaults.ts.
+ * config.ts, and its default is in defaults.ts. `:viewsource <path>` (decision 9) opens any
+ * other local file as text; viewSourcePath names the file.
  */
+
+import { resolveSourcePath } from "../config/imports.ts";
 
 /**
  * The extension of a file name: the text after its last dot, lower-cased (behaviour 2); null for
@@ -58,4 +61,41 @@ export function mimeTypesText(list: readonly string[], own: string): string {
   ];
   if (!own) return `${head.join("\n")}\n`;
   return `${head.join("\n")}\n# The lines of your own mime.types file follow.\n${own.replace(/\n?$/, "\n")}`;
+}
+
+/** Where viewSourcePath expands `~` from, and resolves a relative path from. */
+export type ViewSourceEnv = { home: string; base: string; xdgConfigHome?: string };
+
+export type ViewSourcePath = { kind: "path"; path: string } | { kind: "refuse"; text: string };
+
+const VIEW_SOURCE_USAGE = ":viewsource takes a local path, such as ~/notes.toml";
+
+/**
+ * `:viewsource <path>` (behaviour 11): the absolute path of the local file to open under
+ * `view-source:`. `~`, `$HOME` and `$XDG_CONFIG_HOME` expand as in `:source`; a relative path is
+ * taken from `base` (the folder of the tab's own `file:` page, else the home folder); `\ ` is a
+ * space, as a path copied from a shell writes one; a `file:///` address is read as its path.
+ * Whether the file exists is the host's to check.
+ */
+export function viewSourcePath(arg: string, env: ViewSourceEnv): ViewSourcePath {
+  const refuse: ViewSourcePath = { kind: "refuse", text: VIEW_SOURCE_USAGE };
+  let p = arg.trim().replace(/\\ /g, " ");
+  if (/^file:/i.test(p)) {
+    // Only a local address: a host names another machine's share, which is not a local path.
+    const m = /^file:\/\/(\/[^?#]*)$/i.exec(p);
+    if (!m) return refuse;
+    try {
+      p = decodeURIComponent(m[1]!);
+    } catch {
+      return refuse;
+    }
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(p)) {
+    return refuse;
+  }
+  const path = resolveSourcePath(p, {
+    home: env.home,
+    xdgConfigHome: env.xdgConfigHome ?? "",
+    configDir: env.base,
+  });
+  return path ? { kind: "path", path } : refuse;
 }

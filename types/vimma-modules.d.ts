@@ -286,6 +286,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/update-ui.mjs": typeof import("../src/browser/base/content/vimma/host/update-ui.mts");
   "chrome://browser/content/vimma/host/urlbar-commands.mjs": typeof import("../src/browser/base/content/vimma/host/urlbar-commands.mts");
   "chrome://browser/content/vimma/host/urlbar-queries.mjs": typeof import("../src/browser/base/content/vimma/host/urlbar-queries.mts");
+  "chrome://browser/content/vimma/host/view-source-ops.mjs": typeof import("../src/browser/base/content/vimma/host/view-source-ops.mts");
   "chrome://browser/content/vimma/host/whats-new-ops.mjs": typeof import("../src/browser/base/content/vimma/host/whats-new-ops.mts");
   "chrome://browser/content/vimma/host/window-state.mjs": typeof import("../src/browser/base/content/vimma/host/window-state.mts");
   "chrome://browser/content/vimma/host/workspace-ops.mjs": typeof import("../src/browser/base/content/vimma/host/workspace-ops.mts");

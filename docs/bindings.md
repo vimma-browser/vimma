@@ -153,6 +153,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Open the clipboard's URL or search in a new tab         | `open_clipboard_tab` | `P`                                                      |
 | Focus the first text field (with a count: the Nth)      | `focus_input`        | `gi`                                                     |
 | View the page's source in a new tab                     | `view_source`        | `gf`                                                     |
+| View a local file's source in a new tab                 | `view_source_file`   | —                                                        |
 | Next suggestion in an open list                         | `suggestion_next`    | `ctrl+n [insert]`, `ctrl+j [insert]`, `ctrl+n [command]` |
 | Previous suggestion in an open list                     | `suggestion_prev`    | `ctrl+p [insert]`, `ctrl+k [insert]`, `ctrl+p [command]` |
 | Fill the login form from your password manager (:login) | `login_fill`         | `ctrl+b s`, `gl`                                         |

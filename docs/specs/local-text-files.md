@@ -1,6 +1,6 @@
 # Spec: local-text-files
 
-Status: accepted (delivery 1 of 2 implemented, on Linux through decision 8's fallback) · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config
+Status: implemented (on Linux through decision 8's fallback; macOS left to a later change) · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config
 validator, the command line), a new host module under `src/browser/base/content/vimma/` that
 applies the list, `docs/guide.md`, `docs/security/` · Upstream patches: none · ADR: none
 
@@ -208,6 +208,22 @@ was run in a build; the first delivery verifies it with a failing test before an
    it would turn every archive and image opened from a folder listing into a page of bytes; and
    documenting `view-source:file:///…` alone, because it leaves the user typing a prefix the
    browser can type for them. The guide still mentions the prefix.
+
+   The command opens the file in a new tab, because `gf`, the key for a page's source, opens one
+   there too; alone, `:viewsource` is `gf`, so that the command does what its name says with or
+   without a path. `~`, `$HOME` and `$XDG_CONFIG_HOME` expand as in `:source`, and `\ ` is a
+   space, because paths are often copied from a shell. A relative path starts at the folder of
+   the tab's own `file:` page, else at the home folder, because a browser has no working folder
+   and the page shown is the nearest the user has to one. A `file:///` address is read as its
+   path; any other scheme, and a `file:` address with a host, are refused, because the command
+   is for local files. The file is checked first: a missing path or a folder gets a notice
+   rather than an error page, and anything but a regular file (a device such as `/dev/zero`, a
+   pipe, a socket) is refused, because Firefox would read it without end. It opens nothing in
+   the agent workspace, because agents list and read that workspace's tabs, and no agent command
+   may open a local file (Research 9). Tab completes the path as a shell does, from a listing of
+   the typed folder read in the background, with names that start with a dot shown once a dot is
+   typed, as `ls` hides them.
+
 10. **A NUL byte declines, with no size limit.** The sniffer declines a listed file whose first
     bytes hold a NUL byte (behaviour 10), because the check is nearly free where the bytes are
     already at hand, and it keeps a video named `.ts`, or a binary `.lock`, out of a text page.

@@ -736,6 +736,19 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "app.report_bug": (s: WindowState) => reportBug(s),
     "app.request_feature": (s: WindowState) => requestFeature(s),
     "app.version": (s: WindowState) => showVersion(s),
+    // `:viewsource <path>` (docs/specs/local-text-files.md behaviour 11); a key bound to it asks
+    // for the path on the command line.
+    "file.view_source": (s: WindowState, _a, text: string | undefined) => {
+      if (!text) return s.cmdline.open("viewsource ");
+      // Loaded at first use, not before the first paint (docs/specs/startup-lazy-modules.md).
+      const { viewSourceFile } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/host/view-source-ops.mjs",
+      );
+      return viewSourceFile(s, text).catch((e) => {
+        console.error("vimma: :viewsource failed", e);
+        s.notice.show(`:viewsource failed: ${e?.message ?? e}`, { error: true });
+      });
+    },
     // `:tutor [N]` (docs/specs/tutor.md behaviour 1).
     "app.tutor": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();

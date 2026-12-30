@@ -3171,7 +3171,13 @@ export const VimmaHost = {
 };
 
 /** The actions whose runner returns a promise a chain waits for (`_runChain`). */
-const OPENS_PAGE: ReadonlySet<string> = new Set(["tab.new", "page.open", "app.report_bug"]);
+const OPENS_PAGE: ReadonlySet<string> = new Set([
+  "tab.new",
+  "page.open",
+  "app.report_bug",
+  // `:viewsource` checks the file before it opens the tab: a later step waits for it.
+  "file.view_source",
+]);
 
 /**
  * What the host can execute (runners.mts): chrome actions, run with the window's state, and
