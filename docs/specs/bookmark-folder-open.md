@@ -355,7 +355,10 @@ Checked against Firefox 162.0.2 (`surfer.json`) as imported into `engine/`.
     word as the target, provided the text before it names a folder. A folder name may hold
     spaces, and the target syntax has no quoting, so this keeps `:bookmarkfoldertabs my reading`
     meaning the folder `my reading`. Neither reading: the refusal names the whole text, as
-    behaviour 3's does. Rejected: a separator such as `>` between path and target, because a
+    behaviour 3's does. Naming the agent workspace is refused even from inside it, where it is
+    the current workspace, because one rule with no exception is easier to check (decision 12);
+    a set opens there without a target. A `+name` that the workspace rules refuse is refused
+    before anything is asked. Rejected: a separator such as `>` between path and target, because a
     folder name may hold that too and the binding would be longer.
 22. **A set with nothing new still goes to its workspace.** When every bookmark of a set is
     already open in an existing target workspace, the notice says

@@ -359,7 +359,8 @@ const AGENT_TARGET_TEXT =
  * or number as `:wsmove` reads it, the current one meaning here; `+name` that workspace, made when
  * it does not exist; `+` alone the folder's name (`ws-N` when the rules refuse it). A plain name
  * that matches no workspace is an error, so a typo never makes a workspace. The agent workspace is
- * never a target, and a private window (`model` null) opens a set only in itself (behaviour 16).
+ * never a target, even from inside it, where naming it is refused rather than read as here, and a
+ * private window (`model` null) opens a set only in itself (behaviour 16).
  */
 export function resolveSetTarget(
   target: string | null,
@@ -381,7 +382,12 @@ export function resolveSetTarget(
     const typed = target.slice(1);
     const name = typed ? typed : setWorkspaceName(folderName);
     const w = name === null ? undefined : model.workspaces.find((x) => x.name === name);
-    return w ? found(w.id, w.name) : { kind: "new", name };
+    if (w) return found(w.id, w.name);
+    // Refused before any question, so a y is never answered for a name that cannot be made.
+    if (typed && !isNewWorkspaceName(typed)) {
+      return { kind: "refuse", text: `bookmark folder: "${cut(typed)}" cannot name a workspace` };
+    }
+    return { kind: "new", name };
   }
   const w = findWorkspace(model, workspaceRefFor(model, target));
   if (!w) return { kind: "refuse", text: `bookmark folder: no workspace "${cut(target)}"` };

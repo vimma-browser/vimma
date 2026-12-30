@@ -559,6 +559,11 @@ function openSetIn(win: BrowserWindow, id: string, open: readonly SetBookmark[])
     (d) => d.id === id,
   )?.userContextId;
   if (!ww || !w || userContextId == null) return "bookmark folder: that workspace is gone";
+  // The last check before a tab is made, whatever the target picker and resolveSetTarget did:
+  // the store's own test also knows the agent containers recorded before this start (M136).
+  if (WorkspaceStore.isAgentContainer(userContextId)) {
+    return "bookmark folder: the agent workspace is not a target: open the set from inside it";
+  }
   const gBrowser = win.gBrowser;
   const tabs = gBrowser.tabs as MozTabbrowserTab[];
   let last = -1;

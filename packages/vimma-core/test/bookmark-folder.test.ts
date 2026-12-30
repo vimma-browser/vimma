@@ -587,6 +587,11 @@ describe(":bookmarkfoldertabs <path> <target> (behaviour 11)", () => {
       text: 'bookmark folder: no workspace "later"',
     });
     expect(resolve("9")).toEqual({ kind: "refuse", text: 'bookmark folder: no workspace "9"' });
+    // +name that the workspace rules refuse is refused before anything is asked.
+    expect(resolve("+42")).toEqual({
+      kind: "refuse",
+      text: 'bookmark folder: "42" cannot name a workspace',
+    });
   });
 
   test("the agent workspace is never a target, and a private window has none", () => {

@@ -5826,7 +5826,8 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   9, 11 and 16, decision 12) **must** never be sent into the agent workspace from another
   workspace: the target picker (`ctrl+o` in the folder view) does not list the agent workspace,
   and `:bookmarkfoldertabs` refuses it as a target by name, by number, as `+name` and as `+` for a
-  folder of its name, before any bookmark is read. A bookmark's address can carry a token, and
+  folder of its name, before any bookmark's address is read, and the step that makes the
+  tabs refuses a container the store knows as the agent workspace's. A bookmark's address can carry a token, and
   agents the user allowed read the pages of the agent workspace, so a set reaches it only from
   inside it, where a set of two or more tabs **must** ask first and say that agents can read
   them; the yes stands for that set and that workspace only. The folder commands are not agent
