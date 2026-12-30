@@ -302,8 +302,10 @@ text that pages, add-ons and bookmarks choose.
   progress prefs, `vimma.tutor.done` and `vimma.tutor.opened`, and those never from a private
   window. They read the keymap in force, the page's own scroll position, address fragment,
   selection and practice fields, and the lesson `:tutor` asks for, which the host hands over
-  through an observer
-  topic rather than an import. Of the host they read only the tab's mode, through
+  through an observer topic to a page already drawn, and otherwise leaves in core's tutor module
+  (`askLesson`) for the page to take when it attaches, never through an import of the host: the
+  page's module loads with the page ([startup-lazy-modules](../specs/startup-lazy-modules.md),
+  decision 3). Of the host they read only the tab's mode, through
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
   S9) and its change callback, and whether the key list is open and its filter holds more than
   spaces, through `VimmaHost.keyList`: two flags, **never** the filter's text, so nothing the

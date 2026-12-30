@@ -60,23 +60,14 @@
   );
   StartPage.init(win);
 
-  // about:vimma, registered at runtime once per process (spec m5-about-vimma): no upstream patch.
-  const { AboutVimma } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
+  // about:vimma, about:vimma-whatsnew, about:vimma-tutor and about:vimma-setup, registered at
+  // runtime once per process (no upstream patch). The registrar loads none of their modules: each
+  // page loads its own, and `:bug` about:vimma's through the registrar's loader
+  // (docs/specs/startup-lazy-modules.md, decision 3).
+  const { AboutPages } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/about/about-pages.sys.mjs",
   );
-  AboutVimma.register();
-
-  // about:vimma-whatsnew, the release notes `:whatsnew` opens (docs/specs/whats-new.md).
-  const { AboutWhatsNew } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/about/AboutWhatsNew.sys.mjs",
-  );
-  AboutWhatsNew.init();
-
-  // about:vimma-tutor and the lesson `:tutor` asks it to show (docs/specs/tutor.md).
-  const { Tutor } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
-  );
-  Tutor.init();
+  AboutPages.register();
 
   // The address bar's pages get 4 of its rows and the search suggestions 5 (search-engines,
   // decision 10, since changed). Once per process, before the first query.
@@ -144,7 +135,7 @@
     bookmarksFileForget: ConfigHost.bookmarksForget,
     bookmarksFileExport: ConfigHost.bookmarksExport,
     bookmarksFileWords: ConfigHost.bookmarksWords,
-    bugReport: AboutVimma.reportNow,
+    bugReport: AboutPages.reportNow,
   });
   VimmaHost.init(win);
 
@@ -224,12 +215,11 @@
     stopped: askReplaceLater,
   });
 
-  // The first-run setup (docs/specs/first-run-setup.md): about:vimma-setup once per process, and
-  // the welcome screen in front on a profile's first start, after the window's own first tab.
+  // The first-run setup (docs/specs/first-run-setup.md): the welcome screen in front on a
+  // profile's first start, after the window's own first tab.
   const { SetupHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/setup/SetupHost.sys.mjs",
   );
-  SetupHost.register();
   if (!SetupHost.offerBlocked) {
     win.delayedStartupPromise.then(() => SetupHost.offer(win));
   }

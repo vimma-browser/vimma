@@ -1,6 +1,6 @@
 # Spec: startup-lazy-modules
 
-Status: accepted (delivery 1 of 7, the ratchet, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
+Status: accepted (deliveries 1 and 2 of 7, the ratchet and the about pages' registrar, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
 `host/VimmaHost.sys.mts`, `host/host-services.mts`, `ctl/VimmaControl.sys.mts`,
 `host/control-ops.mts`, `workspaces/WorkspaceRouter.sys.mts`, `updates/`, `tutor/`, `setup/`,
 `agent/`, `services/ApiHost.sys.mts`, `services/ApiRecorder.sys.mts`,
@@ -154,6 +154,16 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    `:bugreport`, becomes a function that imports the module when called. Rejected: registering
    later, after startup, because a session-restored about tab would then load as an unknown
    address.
+   (Since changed: a factory needs only its page's `chrome://` address, because each page's
+   document imports its own module, so `newChannel` imports nothing and no factory can fail to
+   load a module; `browser_vimma_about_lazy.ts` tests `:bug`'s loader instead of
+   `a_page_module_that_fails_to_load_says_so`, and a rejected loader is the notice
+   `browser_vimma_host_services.ts` already tests. `about/AboutWhatsNew.sys.mts` held nothing
+   but its factory and is removed. The lesson `:tutor` asks for before its page has drawn waits
+   in core's `tutor` module (`askLesson`) rather than in `tutor/Tutor.sys.mts`, because that
+   module now loads with the page, after `:tutor` opened it, and the page may neither import the
+   host nor notify a topic (`docs/security/06-chrome-ui-rendering.md`, C6); a drawn page still
+   hears of each later `:tutor` through the observer topic.)
 4. **Lazy getters by default, dynamic `import()` where the caller is already asynchronous.** A
    static import of a module that is not eager becomes an entry in a `lazy` object defined with
    `ChromeUtils.defineESModuleGetters`, because the getter is synchronous: the call sites keep

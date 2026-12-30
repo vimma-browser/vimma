@@ -5,7 +5,7 @@
 /** Vimma's modules by chrome:// URL, for ChromeUtils.importESModule (types/firefox.d.ts). */
 interface VimmaModules {
   "chrome://browser/content/vimma/about/AboutVimma.sys.mjs": typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mts");
-  "chrome://browser/content/vimma/about/AboutWhatsNew.sys.mjs": typeof import("../src/browser/base/content/vimma/about/AboutWhatsNew.sys.mts");
+  "chrome://browser/content/vimma/about/about-pages.sys.mjs": typeof import("../src/browser/base/content/vimma/about/about-pages.sys.mts");
   "chrome://browser/content/vimma/about/about.mjs": typeof import("../src/browser/base/content/vimma/about/about.mts");
   "chrome://browser/content/vimma/about/whats-new.mjs": typeof import("../src/browser/base/content/vimma/about/whats-new.mts");
   "chrome://browser/content/vimma/actors/AgentActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/AgentActors.sys.mts");

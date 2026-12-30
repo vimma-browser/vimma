@@ -15,6 +15,8 @@ const { StartupSnapshot } = ChromeUtils.importESModule(
 
 const VIMMA_URL = "chrome://browser/content/vimma/";
 const RECORD = "startup-modules.json";
+/** The one module of about/ the window loads: it registers the four about pages. */
+const REGISTRAR = "about/about-pages.sys.mjs";
 
 interface Ratchet {
   limit: number;
@@ -51,5 +53,17 @@ add_task(async function the_modules_before_first_paint_stay_under_the_ratchet() 
     record.limit,
     `Vimma modules before the first paint, at most ${record.limit} (${RECORD}); new since ` +
       `the record: ${added.join(", ") || "none"}`,
+  );
+});
+
+// Behaviour 3, for the about pages (decision 3): only their registrar loads before the first
+// paint; about:vimma's and the tutorial's own modules wait for the page or `:bug`.
+add_task(async function no_about_page_or_tutor_module_loads_before_first_paint() {
+  const loaded = vimmaModules(StartupSnapshot.modules ?? []);
+  Assert.ok(loaded.includes(REGISTRAR), "the registrar loads");
+  Assert.deepEqual(
+    loaded.filter((m) => (m.startsWith("about/") && m !== REGISTRAR) || m.startsWith("tutor/")),
+    [],
+    "no other module of about/ or tutor/ loads before the first paint",
   );
 });

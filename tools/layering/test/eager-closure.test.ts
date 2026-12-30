@@ -15,6 +15,8 @@ import type { Edge } from "../model.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const RECORD = "tests/browser/startup-modules.json";
+/** The one module of about/ the window loads: it registers the four about pages. */
+const REGISTRAR = "about/about-pages.sys.mjs";
 
 interface Ratchet {
   limit: number;
@@ -102,6 +104,18 @@ describe("the modules vimma.js loads before the first paint", () => {
       reached.size,
       `more modules before the first paint than ${RECORD} allows`,
     ).toBeLessThanOrEqual(record.limit);
+  });
+
+  // Behaviour 3, for the about pages (decision 3, delivery 2): the window registers them through
+  // the registrar alone, and a page's own module loads when the page or `:bug` first needs it.
+  test("no_about_page_or_tutor_module_loads_before_the_first_paint", () => {
+    const pages = [...reached]
+      .filter(([m]) => (m.startsWith("about/") && m !== REGISTRAR) || m.startsWith("tutor/"))
+      .map(([m, chain]) => `${m}, loaded by ${chain.join(" > ")}`);
+    expect(pages).toEqual([]);
+    expect(reached.has(REGISTRAR), "the about pages are registered before the first paint").toBe(
+      true,
+    );
   });
 
   test("the ratchet is lowered when modules leave the first paint", () => {

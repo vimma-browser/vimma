@@ -35,7 +35,7 @@ browser.jar:
         content/browser/vimma/updates/WhatsNew.sys.mjs    (erased/updates/WhatsNew.sys.mjs)
         content/browser/vimma/host/issue-ops.mjs          (erased/host/issue-ops.mjs)
         content/browser/vimma/host/whats-new-ops.mjs      (erased/host/whats-new-ops.mjs)
-        content/browser/vimma/about/AboutWhatsNew.sys.mjs (erased/about/AboutWhatsNew.sys.mjs)
+        content/browser/vimma/about/about-pages.sys.mjs   (erased/about/about-pages.sys.mjs)
         content/browser/vimma/about/whats-new.html        (about/whats-new.html)
         content/browser/vimma/about/whats-new.mjs         (erased/about/whats-new.mjs)
         content/browser/vimma/host/tutor-ops.mjs          (erased/host/tutor-ops.mjs)
