@@ -167,7 +167,7 @@ should not take reading it.
   latest release.
 - **The check for Vimma's own text.** `tools/test/in-app-names.test.ts` is added by pull request
   #2779, which was open and not on `main` at this commit. The guide itself names Vim on 65 lines
-  and tmux on 32, as its voice rule asks (`AGENTS.md`, "Docs voice").
+  and tmux on 32, since user documentation frames the keys as Vim- and tmux-style.
 - **Not checked.** How much the guide adds to the installed size after the package's
   compression; whether a local model of the bench's set answers from one section's text. Delivery
   1 measures the first and delivery 4 the second.
