@@ -238,6 +238,32 @@ add_task(async function the_status_bar_counts_views() {
   await waitUntil(() => !barText().includes("view:"), "no split: no view segment");
 });
 
+// A split Firefox's own UI separates fires no TabSelect: the bar follows the panes' reconcile,
+// not only the tab events (the stale `view` and `pane` segments of #2798).
+add_task(async function a_split_firefox_separates_updates_the_bar() {
+  await example();
+  await select(tab("p3"));
+  await waitUntil(() => barText().includes("view:view 3/3"), "p3 is in view 3 of 3");
+  Assert.ok(barText().includes("pane:"), "and the bar has a pane segment");
+  // What the host's listeners (the bar, the tab line) read each time they are told of a change:
+  // a tab event can redraw the bar before the panes reconcile, so the reconcile must tell them.
+  const heard: (object | null | undefined)[] = [];
+  const off = VimmaHost.onStateChange(window, () => heard.push(VimmaHost.status(window).pane));
+  try {
+    const wrapper = tab("p3").splitview as MozTabSplitViewWrapper;
+    // Firefox's "Separate split view" (the tab context menu and its keyboard shortcut run this).
+    wrapper.unsplitTabs("menu_separate");
+    await waitUntil(() => !view().panes, "the split is gone");
+    await TestUtils.waitForTick();
+  } finally {
+    off();
+  }
+  Assert.equal(gBrowser.selectedTab, tab("p3"), "with p3 still selected");
+  Assert.ok(heard.includes(null), "the host told its listeners once the split was gone");
+  await waitUntil(() => !barText().includes("pane:"), "the bar drops its pane segment");
+  Assert.ok(!barText().includes("view:"), "and its view segment: no split is left");
+});
+
 add_task(async function the_tab_keys_still_walk_the_panes() {
   await example();
   await select(tab("p3"));

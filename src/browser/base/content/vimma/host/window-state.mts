@@ -750,8 +750,13 @@ export function newWindowState(
     // Resize mode ends once the window is down to one pane or its split hides (a tab closed,
     // another tab picked): cleared where the panes change, so reading the mode stays a read
     // (docs/security/01-control-socket.md S9).
+    // The panes reconcile a task after Firefox's own split UI changes them, often with no tab
+    // event after it, so the status bar's `view` and `pane` segments and the tab line are told
+    // here (#2798). No listener reconciles the panes, so this cannot loop, and the bar draws at
+    // most once a frame.
     stopPanes: PaneViews.watch(win, () => {
       if (state.resize && !hasPanes(win)) state.resize = false;
+      host._emit(state);
     }),
     agentPrompt: new AgentPrompt(win),
     updatePrompt: new AgentPrompt(win, {
