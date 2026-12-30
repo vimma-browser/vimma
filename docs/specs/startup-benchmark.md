@@ -229,7 +229,8 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
 
 15. **The baseline lane is shared, and a build that exists can stand in for it.** For a commit
     other than `HEAD`, the command makes a detached worktree at
-    `.claude/worktrees/startup-bench-base-<commit>` in the main checkout and runs that commit's
+    `.claude/worktrees/startup-bench-base-<12 hex>` (the commit's first 12 hex digits) in the main
+    checkout and runs that commit's
     own `npm ci` and lane setup there, which copy the main checkout's engine and build the
     commit's chrome; a file written at the end marks it ready, and every later run on the machine
     reuses it. The commit's own lane setup, because its import matches its tree. In the main
@@ -245,10 +246,12 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
     that lane is already built. Rejected: an environment variable naming the baseline's binary,
     because it is invisible in the command and in the table. Rejected: removing the baseline lane
     at the end of each run, because the next run would build it again.
-    The module count is read when delayed startup and the session restore are done, so the
-    increase it gates counts modules loaded after the first paint too; a module moved from before
-    the first paint to after it shows no change.
-16. **The confirming measurement waits for the thresholds.** Until delivery 5, `--check` reports
+16. **The module count is gated as read.** The count is read when delayed startup and the
+    session restore are done, so the increase `--check` gates counts modules loaded after the
+    first paint too, and a module moved from before the first paint to after it shows no change.
+    Reading the count at the first paint would need a probe in the measured code, against
+    decision 2's two marks.
+17. **The confirming measurement waits for the thresholds.** Until delivery 5, `--check` reports
     a case past its threshold on one measurement (behaviour 9 comes with delivery 5), because
     the thresholds are estimates until the report-only nights and a second measurement against
     an estimate adds run time without adding certainty.

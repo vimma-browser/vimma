@@ -28,27 +28,24 @@ export function firefoxVersionOf(surferJson: string): string | null {
 
 /**
  * The build at `path`: a checkout with an engine, an engine, an objdir, a dist/bin or the binary.
+ * Only a file counts as the binary, as a checkout folder is often named vimma too.
  * An artifact build runs Firefox's downloaded binaries with Vimma's front end, which they find
  * only through XUL_APP_FILE (tools/artifact-build/artifact-build.ts), so its env names it.
  */
-export function buildAt(path: string, exists: Exists): Build {
+export function buildAt(path: string, isFile: Exists): Build {
   const p = resolve(path);
   const tried: string[] = [];
   const at = (bin: string): Build | null => {
     const binary = join(bin, "vimma");
     tried.push(binary);
-    if (!exists(binary)) return null;
+    if (!isFile(binary)) return null;
     const artifact = bin.split("/").includes(ARTIFACT_OBJDIR);
     return {
       binary,
       env: artifact ? { XUL_APP_FILE: join(bin, "browser/application.ini") } : {},
     };
   };
-  if (basename(p) === "vimma") {
-    // the binary itself (or a checkout folder named vimma, which falls through)
-    const found = at(dirname(p));
-    if (found) return found;
-  }
+  if (basename(p) === "vimma" && isFile(p)) return at(dirname(p)) as Build;
   const objdirs = [ARTIFACT_OBJDIR, FULL_OBJDIR];
   const candidates = [
     join(p, "dist/bin"),
@@ -81,6 +78,7 @@ export function baseLaneDir(mainCheckout: string, commit: string): string {
 
 export interface LaneDeps {
   exists: Exists;
+  isFile: Exists;
   /** The commit a worktree's HEAD names, or null. */
   headOf: (dir: string) => string | null;
   /** Runs a command to its end; throws when it fails. */
@@ -115,7 +113,7 @@ export function ensureBaseLane(mainCheckout: string, commit: string, d: LaneDeps
       );
     }
     d.log(`startup-bench: reusing the baseline lane ${dir}`);
-    return buildAt(dir, d.exists);
+    return buildAt(dir, d.isFile);
   }
   d.log(`startup-bench: building the baseline ${short} in ${dir} (a few minutes, once)`);
   d.run("git", ["worktree", "add", "--detach", dir, commit], mainCheckout);
@@ -123,9 +121,8 @@ export function ensureBaseLane(mainCheckout: string, commit: string, d: LaneDeps
   // The baseline's own lane setup, as its import matches its tree; its branding mochitest is
   // skipped, as the measured launches show whether the build starts.
   d.run("npm", ["run", "lane:setup", "--", "--no-verify"], dir);
+  // A setup that exited 0 without a build must not leave a lane later runs take as ready.
+  const build = buildAt(dir, d.isFile);
   d.markReady(dir);
-  return {
-    binary: join(dir, "engine", ARTIFACT_OBJDIR, "dist/bin/vimma"),
-    env: { XUL_APP_FILE: join(dir, "engine", ARTIFACT_OBJDIR, "dist/bin/browser/application.ini") },
-  };
+  return build;
 }

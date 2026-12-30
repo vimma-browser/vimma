@@ -21,7 +21,7 @@
  * error or an interrupt; it never reads an installed Vimma, its profile or a running Vimma.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -309,13 +309,21 @@ function resolveCommit(ref: string): string | null {
   }
 }
 
+const isFile = (p: string) => {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
 const git = (args: string[], cwd?: string) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
 /** The real prepareBase of Deps: a lane for the commit (base.ts), or the build at a folder. */
 async function prepareBase(target: BaseTarget): Promise<{ build: Build; commit: string | null }> {
   if (target.kind === "dir") {
-    const build = buildAt(target.dir, existsSync);
+    const build = buildAt(target.dir, isFile);
     const checkout = checkoutOf(build.binary, existsSync);
     let commit: string | null = null;
     try {
@@ -329,6 +337,7 @@ async function prepareBase(target: BaseTarget): Promise<{ build: Build; commit: 
   if (!mainCheckout) throw new Error("no main checkout in git worktree list");
   const build = ensureBaseLane(mainCheckout, target.commit, {
     exists: existsSync,
+    isFile,
     headOf: (dir) => {
       try {
         return git(["rev-parse", "HEAD"], dir);

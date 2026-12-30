@@ -51,7 +51,8 @@ commit, its `npm ci`, and its own `npm run lane:setup -- --no-verify`, which cop
 checkout's engine and builds the commit's chrome into it (about 2 min, most of it `npm ci`). Build
 output goes to stderr. When it is done it writes `.startup-bench-ready` there, and every later run
 on the machine, from any lane, reuses it. A baseline lane without that file is being built by
-another run or failed half way: the command refuses it and removes nothing.
+another run, or its build failed or was interrupted: the command refuses it and removes nothing,
+so remove it by hand (below) when no other run is building it.
 
 Both sides must run the same Firefox, because the lane copies the main checkout's engine: a
 baseline commit on another Firefox version than `HEAD` is refused. After a Firefox update, move

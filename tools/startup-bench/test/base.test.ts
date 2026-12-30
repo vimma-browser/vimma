@@ -20,10 +20,17 @@ function fs(...paths: string[]) {
   return (p: string) => all.has(p.replace(/\/+$/, "") || "/");
 }
 
+/** The given paths as files; the folders above them are not files. */
+function files(...paths: string[]) {
+  const all = new Set(paths);
+  return (p: string) => all.has(p);
+}
+
 describe("the baseline's build", () => {
   const lane = "/w/lane";
   const bin = `${lane}/engine/obj-artifact/dist/bin`;
   const exists = fs(`${bin}/vimma`, `${bin}/browser/application.ini`, `${lane}/package.json`);
+  const isFile = files(`${bin}/vimma`, `${bin}/browser/application.ini`, `${lane}/package.json`);
 
   it("finds the artifact build from a lane, its engine, its objdir, its dist/bin or the binary", () => {
     const want = {
@@ -37,21 +44,28 @@ describe("the baseline's build", () => {
       bin,
       `${bin}/vimma`,
     ]) {
-      expect(buildAt(dir, exists)).toEqual(want);
+      expect(buildAt(dir, isFile)).toEqual(want);
     }
   });
 
   it("finds a full build without XUL_APP_FILE, which only the artifact build needs", () => {
     const full = "/w/main/engine/obj-x86_64-pc-linux-gnu/dist/bin";
-    const has = fs(`${full}/vimma`, `${full}/browser/application.ini`);
+    const has = files(`${full}/vimma`, `${full}/browser/application.ini`);
     expect(buildAt("/w/main", has)).toEqual({ binary: `${full}/vimma`, env: {} });
     expect(buildAt(`${full}/vimma`, has)).toEqual({ binary: `${full}/vimma`, env: {} });
   });
 
   it("refuses a folder with no build in it, naming what it tried", () => {
-    expect(() => buildAt("/w/empty", fs("/w/empty"))).toThrow(
+    expect(() => buildAt("/w/empty", files())).toThrow(
       /no Vimma build in \/w\/empty.*obj-artifact/s,
     );
+  });
+
+  it("takes only a file for the binary, so a folder named vimma is never one", () => {
+    const vbin = "/w/vimma/engine/obj-artifact/dist/bin";
+    const has = files(`${vbin}/vimma`, `${vbin}/browser/application.ini`);
+    expect(buildAt("/w/vimma", has).binary).toBe(`${vbin}/vimma`);
+    expect(() => buildAt("/w", has)).toThrow(/no Vimma build in \/w;/);
   });
 
   it("names the checkout a build sits in, for the table's base commit", () => {
@@ -78,11 +92,18 @@ describe("the baseline lane", () => {
   const main = "/w/main";
   const dir = baseLaneDir(main, SHA);
 
-  function deps(over: { exists?: (p: string) => boolean; head?: string | null } = {}) {
+  function deps(
+    over: {
+      exists?: (p: string) => boolean;
+      isFile?: (p: string) => boolean;
+      head?: string | null;
+    } = {},
+  ) {
     const steps: string[] = [];
     return {
       steps,
       exists: over.exists ?? fs(main),
+      isFile: over.isFile ?? files(),
       headOf: vi.fn(() => over.head ?? null),
       run: vi.fn((cmd: string, args: string[], cwd: string) => {
         steps.push(`${cwd}: ${cmd} ${args.join(" ")}`);
@@ -97,7 +118,8 @@ describe("the baseline lane", () => {
   });
 
   it("is made once: a worktree at the commit, its packages, then a lane with its build", () => {
-    const d = deps();
+    const bin = `${dir}/engine/obj-artifact/dist/bin`;
+    const d = deps({ isFile: files(`${bin}/vimma`) });
     const build = ensureBaseLane(main, SHA, d);
     expect(d.steps).toEqual([
       `${main}: git worktree add --detach ${dir} ${SHA}`,
@@ -117,10 +139,17 @@ describe("the baseline lane", () => {
         `${bin}/vimma`,
         `${bin}/browser/application.ini`,
       ),
+      isFile: files(`${bin}/vimma`),
       head: SHA,
     });
     expect(ensureBaseLane(main, SHA, d).binary).toBe(`${bin}/vimma`);
     expect(d.run).not.toHaveBeenCalled();
+  });
+
+  it("is not marked ready when its setup left no build", () => {
+    const d = deps();
+    expect(() => ensureBaseLane(main, SHA, d)).toThrow(/no Vimma build/);
+    expect(d.markReady).not.toHaveBeenCalled();
   });
 
   it("is refused, never removed, when it is half made or at another commit", () => {
