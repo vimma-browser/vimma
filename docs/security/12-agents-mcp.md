@@ -5852,7 +5852,8 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   succeed". The words are `vimma-ctl`'s own, since only it knows that the request left it; they
   hold no page text, and a call held in `vimma-ctl` and never sent, a read, and every refusal
   Vimma sends keep their words. `vimma-ctl` never sends a step again on its own, since it
-  cannot know whether the first one ran.
+  cannot know whether the first one ran. A `vimma_api_call` sent before the connection closed
+  says, as one past vimma-ctl's wait already did, that a write may have been made.
   [`a_lost_answer_of_an_acting_call_says_it_may_have_run`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_lost_answer_of_a_read_keeps_its_wording`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_call_never_sent_says_nothing_ran`](../../tools/vimma-ctl/src/mcp/render.rs),
@@ -5860,8 +5861,10 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   [`an_acting_call_whose_wait_ended_may_have_run`](../../tools/vimma-ctl/tests/mcp.rs),
   [`an_acting_call_whose_connection_closed_may_have_run`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_held_acting_call_keeps_its_wording`](../../tools/vimma-ctl/tests/mcp.rs),
-  [`a_batch_step_whose_answer_was_lost_names_it`](../../tools/vimma-ctl/tests/mcp.rs)
+  [`a_batch_step_whose_answer_was_lost_names_it`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`api_batch_result_lists_each_item_and_a_stop_is_a_tool_error`](../../tools/vimma-ctl/src/mcp/render.rs)
   Not covered: an agent can ignore the words and send the step again; the rule makes a second
   click less likely, never impossible, and the gate's own questions (pay, send) still ask
-  again for a second step that would pay or send. Vimma's built-in agent calls the commands in
-  the browser's process, with no socket to lose an answer on.
+  again for a second step that would pay or send. `vimma_bookmarklet`, which runs one of the
+  user's own bookmarklets, and a reply Vimma sent malformed keep their words. Vimma's built-in
+  agent calls the commands in the browser's process, with no socket to lose an answer on.

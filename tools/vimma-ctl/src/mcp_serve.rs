@@ -727,7 +727,9 @@ impl Server<'_> {
             .collect();
         for id in expired {
             if let Some(pending) = self.pending.remove(&id) {
-                let failure = Failure::Lost(self.settings.answer_wait);
+                // How long it waited once sent: a call held here first had less of its wait.
+                let failure =
+                    Failure::Lost(pending.deadline.saturating_duration_since(pending.sent));
                 self.answer(&pending.call, pending.batch, Err(&failure), false)?;
                 self.withdraw(id)?;
             }

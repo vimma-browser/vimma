@@ -70,6 +70,20 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
                 after.as_secs()
             ))
         }
+        // agent-browser-parity-2 behaviour 17's review: the connection closed after the request
+        // was sent, which leaves a write as unknown as a wait that ended.
+        Err(Failure::LostLink)
+            if matches!(
+                call.tool,
+                ToolCall::ApiCall { .. } | ToolCall::ApiBatch { .. }
+            ) =>
+        {
+            tool_error(&format!(
+                "{COULD_NOT}the connection to Vimma closed after the request was sent (Vimma \
+                 quit, or MCP was turned off), so a write, or some writes of a batch, may have \
+                 been made: do not send any of them again before a read shows that they were not."
+            ))
+        }
         Err(failure) => match lost_text(&call.tool, failure) {
             Some(text) => tool_error(&text),
             None => tool_error(&failure_text_of(failure, Some(call.tool.name()))),
@@ -7160,6 +7174,18 @@ mod tests {
             );
             assert!(t.contains("may have been made"), "{t}");
             assert!(!t.contains("treated as denied"), "{t}");
+            // agent-browser-parity-2 behaviour 17's review: a connection that closed after the
+            // request was sent leaves a write as unknown as a wait that ended does.
+            let t = tool_error_text(&tool_result(&call, Err(&Failure::LostLink)));
+            assert!(
+                t.starts_with(
+                    "Vimma could not do it: the connection to Vimma closed after the request was \
+                     sent"
+                ),
+                "{t}"
+            );
+            assert!(t.contains("may have been made"), "{t}");
+            assert!(!t.contains("try again"), "{t}");
         }
         // A batch denied as changed, or while the feature is off, says what a single call says.
         let r = tool_result(
