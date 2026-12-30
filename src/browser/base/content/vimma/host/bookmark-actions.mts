@@ -8,13 +8,18 @@
 // code and bookmark-ops.mts (Places).
 
 import {
+  NEW_WORKSPACE_ROW,
   PRIVATE_SET_TEXT,
   bookmarkFolderPaths,
   bookmarkFolderView,
   bookmarkSetNotice,
   bookmarkSetQuestion,
+  bookmarkSetTargets,
+  panelSetItems,
+  panelSetName,
   planBookmarkSet,
   resolveSetTarget,
+  setTargetTitle,
   splitFolderTarget,
 } from "../core/bookmark-folder.mjs";
 import { workspaceOfTab } from "../core/workspaces.mjs";
@@ -47,6 +52,7 @@ import {
   runBookmarklet,
 } from "./bookmark-ops.mjs";
 import { splitPane } from "./pane-ops.mjs";
+import { workspacePickerItems } from "./workspace-ops.mjs";
 
 import type { BookmarksEffect, Folder } from "../core/bookmarks.mjs";
 import type { Scope } from "./bookmark-ops.mjs";
@@ -55,6 +61,7 @@ import type { WindowState } from "./VimmaHost.sys.mjs";
 import type { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import type { BookmarkItem } from "../core/bookmark-open.mjs";
 import type { SetBookmark, SetPlan, SetTargetRef } from "../core/bookmark-folder.mjs";
+import type { WorkspaceItem } from "../core/picker.mjs";
 
 /** Where a set opens: this workspace, another one, or one made for it (`name` null: `ws-N`). */
 export type SetDestination = Exclude<SetTargetRef, { kind: "refuse" }>;
@@ -70,6 +77,16 @@ interface BookmarkContext {
   panel: BookmarksPanel;
   /** The notice. */
   say: (text: string) => void;
+  /**
+   * The workspace picker as a target picker (docs/specs/bookmark-folder-open.md behaviour 9):
+   * `choose` gets the row's id, `back` runs on Esc.
+   */
+  pickTarget: (
+    rows: WorkspaceItem[],
+    title: string,
+    choose: (id: string) => void,
+    back: () => void,
+  ) => void;
 }
 
 const NOT_BOOKMARKABLE = "bookmark: only http, https, file and about: pages";
@@ -347,6 +364,48 @@ export const privateSetRefusal = (win: BrowserWindow) =>
   lazy.PrivateBrowsingUtils.isWindowPrivate(win) ? PRIVATE_SET_TEXT : null;
 
 /**
+ * The target picker for a set of `count` bookmarks (behaviours 9 and 10): the window's
+ * workspaces without the agent's (decision 12), then a row that makes one named `name`. Enter
+ * gives `open` where the set goes; Esc runs `back`. A private window opens a set only in itself
+ * (behaviour 16): it says so and runs `back`.
+ */
+export function chooseSetTarget(
+  ctx: BookmarkContext,
+  count: number,
+  name: string,
+  open: (to: SetDestination) => void,
+  back: () => void,
+) {
+  const refused = privateSetRefusal(ctx.win);
+  if (refused) {
+    ctx.say(refused);
+    back();
+    return;
+  }
+  const targets = bookmarkSetTargets(workspacePickerItems(ctx.win), name);
+  ctx.pickTarget(
+    targets,
+    setTargetTitle(count),
+    (id) => {
+      const row = targets.find((t) => t.workspaceId === id);
+      if (!row) return;
+      // The workspace shown now, not when the picker opened: a switch meanwhile must not make
+      // "here" another workspace than the row named (M136); any other row goes through
+      // openSetIn's own agent-container check.
+      const active = WindowWorkspaces.get(ctx.win)?.model?.active ?? null;
+      open(
+        id === NEW_WORKSPACE_ROW
+          ? { kind: "new", name: row.workspaceName || null }
+          : id === active
+            ? { kind: "here" }
+            : { kind: "workspace", id, name: row.workspaceName },
+      );
+    },
+    back,
+  );
+}
+
+/**
  * `bookmark_all_tabs`: this workspace's tabs, without the pinned ones as Firefox's key leaves
  * them out, in a new folder in the workspace's bookmarks folder (bookmarkTabsInWorkspace). With
  * no workspace folder (a private window, `[bookmarks] root` other than "workspace") it runs
@@ -453,19 +512,32 @@ const sameSet = (a: readonly SetBookmark[], b: readonly SetBookmark[]) =>
 /**
  * Opens a set of bookmarks as tabs (docs/specs/bookmark-folder-open.md, behaviours 8 to 16): in
  * the rows' order, the first selected and loaded and the rest asleep with their titles (decision
- * 18). In this workspace they go after the selected tab; in another (`to`), after its last tab,
+ * 18); with `background` (the bookmarks panel's `t`) in this workspace, every tab loading and
+ * none selected. In this workspace they go after the selected tab; in another (`to`), after its last tab,
  * and the window switches there (decision 16); a workspace to make is made only once the set is
  * sure to open, so a no or a set with nothing to open leaves none behind. Bookmarklets,
  * unopenable addresses and bookmarks changed since listed are skipped, and those a tab of the
  * target already shows are left out (behaviour 13). A large set, or one of two or more in the
  * agent workspace, asks first; the yes stands only for the set and the workspace it named, so
  * one that changed by then opens nothing (behaviour 15). `declined`: what a no runs (the view
- * comes back with its marks).
+ * comes back with its marks); `settled`: what runs once the set is past its question, before
+ * its tabs open or its notice says there was nothing to open (the bookmarks panel closes, or
+ * drops its marks).
  */
 export async function openBookmarkSet(
   ctx: BookmarkContext,
   rows: readonly BookmarkItem[],
-  { declined, to = { kind: "here" } }: { declined?: () => void; to?: SetDestination } = {},
+  {
+    declined,
+    settled,
+    background = false,
+    to = { kind: "here" },
+  }: {
+    declined?: () => void;
+    settled?: () => void;
+    background?: boolean;
+    to?: SetDestination;
+  } = {},
 ) {
   const win = ctx.win;
   const target = destinationNow(win, to);
@@ -474,7 +546,13 @@ export async function openBookmarkSet(
     return;
   }
   const plan = await planOf(rows, urlsOf(win, target));
+  // A switch while the bookmarks were read: "here" is no longer the workspace the set was for.
+  if (to.kind === "here" && setTarget(win).id !== target.id) {
+    ctx.say("bookmark folder: the set or the workspace changed: open it again");
+    return;
+  }
   if (!plan.open.length) {
+    settled?.();
     ctx.say(bookmarkSetNotice(target.name, plan));
     if (target.id !== null && to.kind === "workspace") showWorkspace(win, target.id);
     return;
@@ -487,7 +565,8 @@ export async function openBookmarkSet(
     agent: target.agent,
   });
   if (!question) {
-    openPlanned(ctx, target, plan);
+    settled?.();
+    openPlanned(ctx, target, plan, background);
     return;
   }
   const asked = ctx.prompt.ask(
@@ -507,7 +586,8 @@ export async function openBookmarkSet(
             ctx.say("bookmark folder: the set or the workspace changed: open it again");
             return;
           }
-          openPlanned(ctx, there, now);
+          settled?.();
+          openPlanned(ctx, there, now, background);
         })
         .catch((e) => {
           console.error("vimma: a bookmark set could not be opened", e);
@@ -520,11 +600,11 @@ export async function openBookmarkSet(
 }
 
 /** Opens a planned set in its target, making the workspace first when it is new, and says so. */
-function openPlanned(ctx: BookmarkContext, target: SetTarget, plan: SetPlan) {
+function openPlanned(ctx: BookmarkContext, target: SetTarget, plan: SetPlan, background = false) {
   const win = ctx.win;
   const here = setTarget(win);
   if (!target.make && target.id === here.id) {
-    openSet(win, plan.open);
+    openSet(win, plan.open, background);
     ctx.say(bookmarkSetNotice(target.name, plan));
     return;
   }
@@ -594,23 +674,27 @@ function openSetIn(win: BrowserWindow, id: string, open: readonly SetBookmark[])
 /**
  * The set's tabs after the selected tab, in order; the first is selected and loads, the others
  * open asleep (a lazy browser) with the bookmark's title, as session restore's tabs do, and load
- * when first selected (decision 18). No container is given: the workspace's own is the default
- * new tabs take (Tabbrowser-sys-mjs.patch), and the private window's tabs stay private.
+ * when first selected (decision 18). `background` (the bookmarks panel's `t`, behaviour 12): every
+ * tab loads, for reading next, and the selected tab stays. No container is given: the
+ * workspace's own is the default new tabs take (Tabbrowser-sys-mjs.patch), and the private
+ * window's tabs stay private.
  */
-function openSet(win: BrowserWindow, open: readonly SetBookmark[]) {
+function openSet(win: BrowserWindow, open: readonly SetBookmark[], background = false) {
   const gBrowser = win.gBrowser;
   const at = (gBrowser.tabs as MozTabbrowserTab[]).indexOf(gBrowser.selectedTab) + 1;
   let first: MozTabbrowserTab | null = null;
   open.forEach((bm, i) => {
+    const asleep = i > 0 && !background;
     const tab = gBrowser.addTrustedTab(bm.url, {
       tabIndex: at + i,
       skipAnimation: true,
-      ...(i === 0 ? {} : { createLazyBrowser: true, lazyTabTitle: bm.title }),
+      ...(background ? { inBackground: true } : {}),
+      ...(asleep ? { createLazyBrowser: true, lazyTabTitle: bm.title } : {}),
     }) as MozTabbrowserTab;
     setTabUrls.set(tab, bm.url);
     first ??= tab;
   });
-  if (first) {
+  if (first && !background) {
     gBrowser.selectedTab = first;
     gBrowser.selectedBrowser.focus();
   }
@@ -687,6 +771,12 @@ function runEffect(ctx: BookmarkContext, effect: BookmarksEffect) {
     case "refuse":
       ctx.say(effect.text);
       return;
+    case "openSet":
+      openPanelSet(ctx, effect.guids, effect.where);
+      return;
+    case "target":
+      choosePanelTarget(ctx, effect.guids);
+      return;
     case "yank":
       Cc["@mozilla.org/widget/clipboardhelper;1"]
         .getService(Ci.nsIClipboardHelper)
@@ -754,6 +844,55 @@ function runEffect(ctx: BookmarkContext, effect: BookmarksEffect) {
   }
 }
 
+/** The bookmarks panel's set fails on the notice; a no keeps the panel open with its marks. */
+function panelSetFailed(ctx: BookmarkContext) {
+  return (e: Thrown) => {
+    console.error("vimma: a bookmark set could not be opened", e);
+    ctx.say(`bookmark folder: ${e?.message ?? e}`);
+  };
+}
+
+/**
+ * The bookmarks panel's Enter and `t` with marks, and `t` on a folder
+ * (docs/specs/bookmark-folder-open.md behaviour 8): the bookmarks the rows stand for, as a set in
+ * this workspace. Enter closes the panel once the set is past its question; `t` opens in
+ * background tabs, drops the marks and keeps the panel open. A no keeps the marks (behaviour 15).
+ */
+function openPanelSet(ctx: BookmarkContext, guids: string[], where: "current" | "background") {
+  const tree = ctx.panel.tree;
+  if (!tree) return;
+  const rows = panelSetItems(tree, guids);
+  const background = where === "background";
+  openBookmarkSet(ctx, rows, {
+    background,
+    declined: () => ctx.panel.focus(),
+    settled: () => (background ? ctx.panel.clearMarks() : ctx.panel.close()),
+  }).catch(panelSetFailed(ctx));
+}
+
+/**
+ * The bookmarks panel's `w` (behaviour 9): the target picker over the panel, for the set the
+ * rows stand for; the new-workspace row is named after the folder that holds them. Esc, and a
+ * no to the set's question, give the keys back to the panel with its marks; the set opening
+ * closes it.
+ */
+function choosePanelTarget(ctx: BookmarkContext, guids: string[]) {
+  const tree = ctx.panel.tree;
+  if (!tree) return;
+  const rows = panelSetItems(tree, guids);
+  const back = () => ctx.panel.focus();
+  chooseSetTarget(
+    ctx,
+    rows.length,
+    panelSetName(tree, guids),
+    (to) =>
+      openBookmarkSet(ctx, rows, { to, declined: back, settled: () => ctx.panel.close() }).catch(
+        panelSetFailed(ctx),
+      ),
+    back,
+  );
+}
+
 /** What the bookmark effects run with. */
 export function bookmarkContext(s: WindowState) {
   return {
@@ -761,5 +900,11 @@ export function bookmarkContext(s: WindowState) {
     prompt: s.rename,
     panel: s.bookmarks,
     say: (text: string) => s.notice.show(text),
+    pickTarget: (
+      rows: WorkspaceItem[],
+      title: string,
+      choose: (id: string) => void,
+      back: () => void,
+    ) => s.wsPicker.openTarget(rows, title, choose, back),
   };
 }

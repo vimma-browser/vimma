@@ -34,14 +34,13 @@ import { AgentUi } from "./agent-ui.mjs";
 import {
   bookmarkAllTabs,
   bookmarkContext,
+  chooseSetTarget,
   openBookmarkByTitle,
   openBookmarkFolder,
   openBookmarkFolderTabs,
   openBookmarkSet,
-  privateSetRefusal,
   quickAdd,
 } from "./bookmark-actions.mjs";
-import { NEW_WORKSPACE_ROW, bookmarkSetTargets, setTargetTitle } from "../core/bookmark-folder.mjs";
 import {
   BROWSER_KEYS,
   browserRunners,
@@ -120,7 +119,6 @@ import {
   openTemporaryPane,
   openTemporaryTab,
   renameWorkspace,
-  workspacePickerItems,
   workspaceRef,
 } from "./workspace-ops.mjs";
 
@@ -356,36 +354,8 @@ function openFolder(s: WindowState, text: string | undefined) {
       s.bookmarkPicker.openWith(items, query, "current", page, null, title, {
         marks,
         onSet: (rows, kept, typed) => open(rows, kept, typed)(),
-        onTarget: (rows, kept, typed) => {
-          const refused = privateSetRefusal(s.win);
-          if (refused) {
-            say(refused);
-            show(kept, typed);
-            return;
-          }
-          const targets = bookmarkSetTargets(workspacePickerItems(s.win), name);
-          const active = WindowWorkspaces.get(s.win)?.model?.active ?? null;
-          s.wsPicker.openTarget(
-            targets,
-            setTargetTitle(rows.length),
-            (id) => {
-              const row = targets.find((t) => t.workspaceId === id);
-              if (!row) return;
-              open(
-                rows,
-                kept,
-                typed,
-              )(
-                id === NEW_WORKSPACE_ROW
-                  ? { kind: "new", name: row.workspaceName || null }
-                  : id === active
-                    ? { kind: "here" }
-                    : { kind: "workspace", id, name: row.workspaceName },
-              );
-            },
-            () => show(kept, typed),
-          );
-        },
+        onTarget: (rows, kept, typed) =>
+          chooseSetTarget(ctx, rows.length, name, open(rows, kept, typed), () => show(kept, typed)),
       });
     };
     show(new Set(), "");
@@ -709,13 +679,10 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       const row = s.panel.state?.rows.find((r) => tabById(s.win, r.tabId) === shown);
       s.panel.action({ ...a, shown: row?.tabId ?? null });
     },
-    // m4-side-panel-multiselect: marks in the side panel; nothing in the bookmarks panel.
-    "panel.mark": (s: WindowState, a: Action) => {
-      if (!s.bookmarks.isOpen) s.panel.action(a);
-    },
-    "panel.visual": (s: WindowState, a: Action) => {
-      if (!s.bookmarks.isOpen) s.panel.action(a);
-    },
+    // m4-side-panel-multiselect: marks in the side panel, and in the bookmarks panel
+    // (docs/specs/bookmark-folder-open.md behaviour 6).
+    "panel.mark": panelAction,
+    "panel.visual": panelAction,
     // tab-sleep Behaviour 12: `z` in the side panel; nothing in the bookmarks panel.
     "panel.sleep": (s: WindowState, a: Action) => {
       if (!s.bookmarks.isOpen) s.panel.action(a);
@@ -848,6 +815,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "bookmarks.collapse": bookmarksAction,
     "bookmarks.expand": bookmarksAction,
     "bookmarks.open_tab": bookmarksAction,
+    "bookmarks.open_in_workspace": bookmarksAction,
     "bookmarks.open_vsplit": bookmarksAction,
     "bookmarks.open_hsplit": bookmarksAction,
     "bookmarks.add": bookmarksAction,

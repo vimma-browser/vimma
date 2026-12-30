@@ -440,7 +440,7 @@ group("Side panel", [
     "End the range, clear or restore the marks, or close the side panel",
   ],
   ["panel_close_tab", "panel.close_tab", "Close the selected tab; the panel stays open"],
-  ["panel_mark", "panel.mark", "Mark or unmark the selected tab"],
+  ["panel_mark", "panel.mark", "Mark or unmark the selected tab or bookmark"],
   ["panel_visual", "panel.visual", "Start a range of rows to mark, or mark it"],
   [
     "panel_move_tab",
@@ -480,7 +480,17 @@ group("Bookmarks", [
   ],
   ["bookmarks_collapse", "bookmarks.collapse", "Bookmarks: close the folder, or go to its parent"],
   ["bookmarks_expand", "bookmarks.expand", "Bookmarks: open the folder or the bookmark"],
-  ["bookmarks_open_tab", "bookmarks.open_tab", "Bookmarks: open in a new background tab"],
+  [
+    "bookmarks_open_tab",
+    "bookmarks.open_tab",
+    "Bookmarks: open in a background tab (a folder or the marked: all)",
+  ],
+  // docs/specs/bookmark-folder-open.md behaviour 9: `w`, free in [modal.panel] (decision 7).
+  [
+    "bookmarks_workspace",
+    "bookmarks.open_in_workspace",
+    "Bookmarks: open the marked, or this row, in a workspace (picker)",
+  ],
   ["bookmarks_vsplit", "bookmarks.open_vsplit", "Bookmarks: open in a split right"],
   ["bookmarks_hsplit", "bookmarks.open_hsplit", "Bookmarks: open in a split below"],
   ["bookmarks_add", "bookmarks.add", "Bookmarks: add this page here (a/b/ makes folders)"],

@@ -62,7 +62,9 @@ As a Vimma user I open my bookmarks the way I open the side panel, with a keybin
    panel; `t` opens a background tab and keeps the panel open, so several can be opened;
    `s` / `S` split through `PaneView.split` (refused at `[panes] max`, 4 by default) and load the
    bookmark in the new pane, closing the panel. (Since changed: `[panes] max` defaults to 8
-   (#691).)
+   (#691).) (Since changed: `t` on a folder opens every bookmark in it, and `space`, `V`, `w`
+   and `Enter` and `t` with marks open several bookmarks together;
+   [bookmark-folder-open](bookmark-folder-open.md) behaviours 6 to 9.)
 7. **Quick add.** Only a page whose URL is openable can be bookmarked (not the start page).
    Already bookmarked (Places' most recently changed bookmark for the URL): the notice says
    `already bookmarked: <path>` and the prompt becomes `move/rename:` prefilled with that path;
