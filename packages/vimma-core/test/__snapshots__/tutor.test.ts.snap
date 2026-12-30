@@ -114,6 +114,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "notes": [
       "<kbd>ctrl+b shift+t</kbd> renames the tab you are on.",
       "Keys without the prefix do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
+      "Once a page is split beside another (the next lesson), <kbd>ctrl+b n</kbd>, <kbd>ctrl+b p</kbd> and the digits after the prefix take the whole split as one stop, while <kbd>gt</kbd> and <kbd>gT</kbd> step through its pages one by one.",
     ],
     "steps": [
       {
@@ -434,6 +435,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "notes": [
       "<kbd>ctrl+b shift+t</kbd> renames the tab you are on.",
       "Keys without the prefix do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
+      "Once a page is split beside another (the next lesson), <kbd>ctrl+b n</kbd>, <kbd>ctrl+b p</kbd> and the digits after the prefix take the whole split as one stop, while <kbd>gt</kbd> and <kbd>gT</kbd> step through its pages one by one.",
     ],
     "steps": [
       {

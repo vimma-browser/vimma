@@ -160,7 +160,11 @@ the checks observe (behaviour 11).
     step is read from the tutorial again. The lesson says that the new tab opens at the end of
     the tab line, that its address bar has the focus and that the prefix works there, that the
     tab line, which shows from two tabs up, carries the numbers `ctrl+b 1` to `9` use, and which
-    tab shows after the practice tab closes (decision 23).
+    tab shows after the practice tab closes (decision 23). (Since changed: `ctrl+b p`, `ctrl+b n`
+    and `ctrl+b 1` to `9` are the view keys ([next-view](next-view.md), decision 11), which do
+    what the tab keys do while no split exists, so the lesson teaches them as the view actions
+    and its checks still read tab selections. A note says that after lesson 7's split they take
+    the whole split as one stop, while `gt` and `gT` step through its tabs.)
 24. **Lesson 7, panes.** The tutorial stays in view in its own pane for the whole lesson:
     - First, `ctrl+b enter` opens a pane beside the tutorial, on the start page and with the
       focus. The page reads where the new pane went and names the focus key that leads back.
