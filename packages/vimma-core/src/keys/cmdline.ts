@@ -672,7 +672,7 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
     const found = resolveActionName(word);
     const def = found && !hidden.includes(found.id) ? found : undefined;
     if (def) {
-      if (raw) return unexpected(word);
+      if (raw) return actionWithText(word, def, raw, hidden);
       const action: Action = { id: def.id };
       if (def.arg !== undefined) action.arg = def.arg;
       return runResult(word, action);
@@ -730,6 +730,31 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
 
 const unexpected = (name: string, hint = "") =>
   fail("unexpected-argument", `:${name} takes no argument${hint}`);
+
+/**
+ * An action typed with text (issue #2777): actions take none, but when a command runs the same
+ * action with its text (`:new_workspace work` against `:wsnew work`), the refusal names it, so
+ * one keybinding's name leads to the command that takes the argument.
+ */
+function actionWithText(
+  word: string,
+  def: { id: string; arg?: unknown },
+  raw: string,
+  hidden: readonly string[],
+): CommandResult {
+  const command =
+    def.arg === undefined ? COMMANDS.find((c) => takesTextFor(c, def.id, hidden)) : undefined;
+  if (!command) return unexpected(word);
+  return fail("unexpected-argument", `:${word} takes no argument; use :${command.name} ${raw}`, [
+    command.name,
+  ]);
+}
+
+/** Whether `c` runs action `id` with the text typed after it, and is not hidden. */
+const takesTextFor = (c: CommandDef, id: string, hidden: readonly string[]) =>
+  c.argument !== "none" &&
+  (c.textAction ?? c.action) === id &&
+  !idsOf(c).some((i) => hidden.includes(i));
 
 /** A name of `[commands]`, which takes no argument (behaviour 17). */
 function userResult(name: string, raw: string, commands: UserCommands): CommandResult {

@@ -834,7 +834,33 @@ describe("parseCommandLine: messages and edges", () => {
   });
 
   test("an action named with an argument says it takes none", () => {
-    expect(errorOf("new_tab x").message).toBe(":new_tab takes no argument");
+    expect(errorOf("scroll_down x").message).toBe(":scroll_down takes no argument");
+  });
+
+  // Issue #2777: an action whose command takes the text names that command.
+  test.each([
+    ["new_workspace work", ":new_workspace takes no argument; use :wsnew work", "wsnew"],
+    ["new_tab x", ":new_tab takes no argument; use :tabnew x", "tabnew"],
+    ["rename_tab x", ":rename_tab takes no argument; use :tabrename x", "tabrename"],
+    ["workspace.rename x", ":workspace.rename takes no argument; use :wsrename x", "wsrename"],
+  ])("%j names the command that takes the text", (line, message, command) => {
+    expect(errorOf(line)).toEqual({
+      code: "unexpected-argument",
+      message,
+      suggestions: [command],
+    });
+  });
+
+  test("an action that runs a command only without text names no command", () => {
+    // `:wsnew` alone is new_workspace_unnamed; with text it is new_workspace.
+    expect(errorOf("new_workspace_unnamed x").message).toBe(
+      ":new_workspace_unnamed takes no argument",
+    );
+  });
+
+  test("a hidden command is not named", () => {
+    const options = { hidden: ["workspace.new_unnamed"] };
+    expect(errorOf("new_workspace work", options).message).toBe(":new_workspace takes no argument");
   });
 
   test("an unknown word suggests at most three words it begins", () => {
