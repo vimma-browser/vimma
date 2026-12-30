@@ -88,7 +88,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "n": 5,
     "notes": [
       "<kbd>ctrl+b</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "<kbd>?</kbd> alone searches backwards in the page, without the prefix.",
+      "<kbd>?</kbd> alone searches backwards in the page; no prefix comes before it.",
     ],
     "steps": [
       {
@@ -112,6 +112,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     ],
     "n": 6,
     "notes": [
+      "<kbd>ctrl+b shift+t</kbd> renames the tab you are on.",
       "Keys without the prefix do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
     ],
     "steps": [
@@ -229,7 +230,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "n": 10,
     "notes": [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "<kbd>yy</kbd> copies the page's address, not a line of its text.",
+      "<kbd>yy</kbd> copies the page's address.",
       "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
     ],
     "steps": [
@@ -407,7 +408,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "n": 5,
     "notes": [
       "<kbd>ctrl+b</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "<kbd>?</kbd> alone searches backwards in the page, without the prefix.",
+      "<kbd>?</kbd> alone searches backwards in the page; no prefix comes before it.",
     ],
     "steps": [
       {
@@ -431,6 +432,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     ],
     "n": 6,
     "notes": [
+      "<kbd>ctrl+b shift+t</kbd> renames the tab you are on.",
       "Keys without the prefix do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
     ],
     "steps": [
@@ -548,7 +550,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "n": 10,
     "notes": [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "<kbd>yy</kbd> copies the page's address, not a line of its text.",
+      "<kbd>yy</kbd> copies the page's address.",
       "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
     ],
     "steps": [
@@ -726,7 +728,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "n": 5,
     "notes": [
       "<kbd>ctrl+a</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "<kbd>?</kbd> alone searches backwards in the page, without the prefix.",
+      "<kbd>?</kbd> alone searches backwards in the page; no prefix comes before it.",
     ],
     "steps": [
       {
@@ -865,7 +867,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "n": 10,
     "notes": [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "<kbd>yy</kbd> copies the page's address, not a line of its text.",
+      "<kbd>yy</kbd> copies the page's address.",
       "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
     ],
     "steps": [

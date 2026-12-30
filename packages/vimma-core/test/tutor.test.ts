@@ -1,7 +1,7 @@
 // docs/specs/tutor.md, Delivery 1 and the lessons after it: the lesson table of lessons 1 to 14, the keys its text names
 // filled per action and mode from the keymap in force (decision 6), the opening lines of lessons
-// 5 to 8 (behaviour 26), the notes that name a default shown only while it is one (behaviour 10), the checks as pure reducers over observed
-// state (decision 10), and the progress pref's value (decision 13).
+// 5 to 8 (behaviour 26), the notes that name a default shown only while it is one (behaviour
+// 10), the checks as pure reducers over observed state (decision 10), and the progress pref's value (decision 13).
 import { describe, expect, test } from "vitest";
 import {
   COPY_BLOCK,

@@ -85,8 +85,8 @@ behaviour holds in every profile and behaviour 7 no longer applies.)
    29). (Since changed: the halves are "On the page: move, follow links, type and go somewhere"
    and "In the window: the prefix, tabs, panes and workspaces", because the text Vimma shows
    describes its keys in its own terms and names no other program; the README, the guide and
-   vimma.dev keep the Vim- and tmux-style framing. `tools/test/in-app-names.test.ts` holds every
-   string Vimma ships to that.)
+   vimma.dev keep the Vim- and tmux-style framing. `tools/test/in-app-names.test.ts` holds the
+   strings of vimma-core, the browser modules and Vimma's own pages to that.)
    Each lesson has a goal in one sentence, its keys, a practice area and its checks. After
    lesson 4 one line says that the reader can now read and follow pages, and that the second
    half is the window. After lesson 8 one line says that the rest is there
@@ -195,8 +195,8 @@ the checks observe (behaviour 11).
     (behaviour 10). (Since changed: each of lessons 5 to 8 opens with one line that says what
     its subject is, the same for every reader and every keymap, and names no other program; the
     comparison with tmux lives in the guide. Lessons 6 and 8 are titled "Tabs" and
-    "Workspaces", and the notes of lessons 1, 5, 6 and 10 compare with no other program;
-    behaviour 8 says why.)
+    "Workspaces", the notes of lessons 1, 5, 6 and 10 compare with no other program, and
+    lesson 6 names the key that renames a tab in a note of its own; behaviour 8 says why.)
 
     | tmux    | Vimma                             | The same                                                                                  | Different                                                                                                                                                                                                           |
     | ------- | --------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -637,7 +637,8 @@ Written first and seen to fail.
   exists in `actions.ts`; every key resolves under the Linux defaults, the macOS defaults and a
   remapped keymap with another prefix; a key of another mode (`help_close`) is filled from that
   mode; an unbound action is named by its command; a tmux line shows only with the default
-  keys (since changed: lessons 5 to 8 have one opening line each, under every keymap); snapshots of the lesson text under the Linux and the macOS defaults; each lesson's
+  keys (since changed: lessons 5 to 8 have one opening line each, under every keymap);
+  snapshots of the lesson text under the Linux and the macOS defaults; each lesson's
   checks tick on the observations of its result and on no others, in any order of steps;
   `:tutor` picks the lesson after the highest finished one, and `:tutor N` refuses a number out
   of range; the progress value round-trips and an unreadable one reads as nothing finished.

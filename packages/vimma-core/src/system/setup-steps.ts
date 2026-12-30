@@ -232,7 +232,7 @@ const TABLE: [id: string, name: string, steps: SetupStep[]][] = [
         title: "Bring your data",
         question: "Bring bookmarks, history and passwords from another browser?",
         text:
-          "The import wizard reads the other browsers installed on this computer. " +
+          "The import wizard reads most other browsers installed on this computer. " +
           "A Firefox profile is not in it: bring Firefox data over with Firefox Sync " +
           "(<code>:settings sync</code>).",
         actions: [],

@@ -27,7 +27,7 @@ import { HALVES, LESSONS } from "../../packages/vimma-core/src/system/tutor.ts";
 
 /** Other programs' names, as words: `Vimma` is not `Vim`, and `chrome://` is not a name. */
 const NAMES =
-  /\b(?:[Vv]im|Neovim|n?vim|Emacs|tmux|qutebrowser|Vimium|Tridactyl|Surfingkeys|Chrome|Chromium|Brave|Edge|Opera|Vivaldi|Safari|Arc|Zen|ChatGPT|OpenAI|Claude|Gemini|Copilot|Perplexity|Codex|Mistral|opencode)\b(?!:\/\/)/g;
+  /\b(?:[Vv]im|Neovim|nvim|Emacs|tmux|qutebrowser|Vimium|Tridactyl|Surfingkeys|Chrome|Chromium|Brave|Edge|Opera|Vivaldi|Safari|Arc|Zen|ChatGPT|OpenAI|Claude|Gemini|Copilot|Perplexity|Codex|Mistral|opencode)\b(?!:\/\/)/g;
 
 /** The API format a model endpoint speaks, which the reader picks by that name anywhere. */
 const API_FORMAT = /\bOpenAI-compatible\b/g;
@@ -39,7 +39,7 @@ const API_FORMAT = /\bOpenAI-compatible\b/g;
  */
 const ALLOWED: Readonly<Record<string, RegExp>> = {
   "packages/vimma-core/src/agent/agent-cli.ts": /^(?:Claude Code|Codex|Gemini CLI|Mistral Vibe)$/,
-  "packages/vimma-core/src/agent/agent-tools-data.ts": /./,
+  "packages/vimma-core/src/agent/agent-tools-data.ts": /\bas Vim writes them\b/,
   // the browser console's lines for a developer, naming the CLI whose files were not removed
   "src/browser/base/content/vimma/agent/AgentCli.sys.mts": /^vimma agent: Gemini CLI's/,
 };
@@ -79,7 +79,12 @@ describe("Vimma's own text names no other program", () => {
   it("every string in vimma-core's and the browser modules' source", () => {
     const files = execFileSync(
       "git",
-      ["ls-files", "packages/vimma-core/src/*.ts", "src/browser/base/content/vimma/*.mts"],
+      [
+        "ls-files",
+        "packages/vimma-core/src/*.ts",
+        "src/browser/base/content/vimma/*.mts",
+        "src/browser/base/content/vimma/*.js",
+      ],
       { cwd: ROOT, encoding: "utf8" },
     )
       .split("\n")
@@ -100,6 +105,24 @@ describe("Vimma's own text names no other program", () => {
         found.push(`${file}:${t.loc?.start.line}: ${t.value}`);
       }
     }
+    expect(found).toEqual([]);
+  });
+
+  it("the text of Vimma's own pages", () => {
+    const pages = execFileSync("git", ["ls-files", "src/browser/base/content/vimma/*.html"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter(Boolean);
+    expect(pages.length).toBeGreaterThan(5);
+    const found = pages.flatMap((page) => {
+      // the text a reader sees: no comments, tags or attribute values (the CSP names chrome:)
+      const text = readFileSync(ROOT + page, "utf8")
+        .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/<[^>]*>/g, " ");
+      return names(text) ? [`${page}: ${names(text)?.join(", ")}`] : [];
+    });
     expect(found).toEqual([]);
   });
 });

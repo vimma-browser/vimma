@@ -5,8 +5,8 @@
 /**
  * The tutorial's lessons as data (docs/specs/tutor.md decisions 6, 10 and 19): each lesson's
  * keys by action and mode, its text with placeholders filled from the keymap in force, its
- * opening line, and its checks as reducers over what the page and the host observe. The progress pref's
- * value is read and written here too (decision 13).
+ * opening line, and its checks as reducers over what the page and the host observe. The
+ * progress pref's value is read and written here too (decision 13).
  *
  * Text placeholders, filled by fillTutorText:
  * - `{keys:<action>}`: the keys of an action the lesson teaches, in the lesson's mode for it;
@@ -580,7 +580,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     notes: [
       "{prefix} works in every mode, in a text field and in the address bar too, and waits for " +
         "the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "{key:find_backward:?} alone searches backwards in the page, without the prefix.",
+      "{key:find_backward:?} alone searches backwards in the page; no prefix comes before it.",
     ],
     intro:
       "The keys after the prefix act on the window: its tabs, panes and workspaces, and the " +
@@ -634,6 +634,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       },
     ],
     notes: [
+      "{key:rename_tab:prefix+shift+t} renames the tab you are on.",
       "Keys without the prefix do the same: {key:new_tab:t} opens a tab, {key:next_tab:gt} and " +
         "{key:previous_tab:gT} go to the next and the previous, and {key:close_tab:x} closes " +
         "one.",
@@ -839,7 +840,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     ],
     notes: [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "{key:yank_url:yy} copies the page's address, not a line of its text.",
+      "{key:yank_url:yy} copies the page's address.",
       "After a find, {key:copy_mode_select:v} starts copy mode on the match, so " +
         "{key:yank_selection:y} copies it.",
     ],
