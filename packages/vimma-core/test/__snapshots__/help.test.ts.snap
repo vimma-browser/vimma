@@ -9,6 +9,8 @@ exports[`help table > help text for defaults matches the snapshot 1`] = `
 
 Tabs
   new_tab                    ctrl+b c, ctrl+t, t                                  New tab
+  new_tab_after              (unbound)                                            New tab right after this one
+  new_tab_before             (unbound)                                            New tab right before this one
   next_tab                   ctrl+tab, ctrl+pagedown, gt                          Next tab (with a count: go to tab N)
   previous_tab               ctrl+shift+tab, ctrl+pageup, gT                      Previous tab
   select_tab_1               alt+1                                                Jump to tab 1 in this workspace
@@ -387,6 +389,8 @@ exports[`help table > help text for the macOS defaults matches the snapshot (#38
 
 Tabs
   new_tab                    ctrl+b c, ctrl+t, t                                  New tab
+  new_tab_after              (unbound)                                            New tab right after this one
+  new_tab_before             (unbound)                                            New tab right before this one
   next_tab                   ctrl+tab, ctrl+pagedown, gt                          Next tab (with a count: go to tab N)
   previous_tab               ctrl+shift+tab, ctrl+pageup, gT                      Previous tab
   select_tab_1               cmd+1                                                Jump to tab 1 in this workspace

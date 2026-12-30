@@ -1,7 +1,8 @@
 # Spec: new-tab-place
 
-Status: accepted · Area: core (`packages/vimma-core/src/config/config.ts`, `config/defaults.ts`,
-`keys/actions.ts`), host (`host/tab-ops.mts`, `config/ConfigHost.sys.mts`), and Firefox's
+Status: implemented · Area: core (`packages/vimma-core/src/config/config.ts`, `config/defaults.ts`,
+`keys/actions.ts`, `workspaces/tabs.ts`), host (`host/tab-ops.mts`, `host/runners.mts`,
+`config/ConfigHost.sys.mts`, `workspaces/WindowWorkspaces.sys.mts`), and Firefox's
 `Tabbrowser.sys.mjs` (decision 10) · Upstream patches: one more hunk in
 `src/browser/components/tabbrowser/Tabbrowser-sys-mjs.patch` · ADR: none
 
@@ -191,22 +192,27 @@ decision 4, so an agent cannot use the key to put a tab among the user's.
 
 Written first and seen to fail.
 
-- vitest, `packages/vimma-core/test/config-v2.test.ts`, `[tabs] new_tab`: the default, the three
+- vitest, `packages/vimma-core/test/config.test.ts`, `[tabs] new_tab`: the default, the three
   values, a wrong value with its nearest name, a wrong type, a near miss of the key; the
-  defaults file lists it (behaviour 1).
-- mochitest, `browser_vimma_config.js`, `tabs_new_tab_applies_live`: the key reaches the host
+  defaults file lists it (behaviour 1). `test/newtabplace.test.ts`: the index for each value,
+  a split's span (behaviours 2, 3 and 6). `test/cmdline.test.ts` and `test/keymap.test.ts`: the
+  actions run by name, have no default key and can be bound (behaviour 9).
+- mochitest, `browser_vimma_config.ts`, `tabs_new_tab_applies_live`: the key reaches the host
   and its default comes back without the file (behaviour 1).
 - mochitest, `browser_vimma_new_tab_place.ts`:
   `end_keeps_firefoxs_place` (behaviour 2);
-  `after_and_before_place_a_new_tab_next_to_the_current_one`, once per route of behaviour 3;
+  `after_and_before_place_a_new_tab_next_to_the_current_one`, for `t`, `ctrl+t`, `:tabnew`,
+  `:tabnew` with an address, `P` and a link from another app (behaviour 3);
   `other_workspaces_tabs_are_stepped_over` (behaviour 4);
-  `a_link_a_reopened_tab_and_a_bookmark_set_keep_their_place`,
-  `a_restored_session_keeps_its_order` and `an_agents_tab_is_not_moved` (behaviour 5);
+  `a_link_a_reopened_tab_and_an_agents_tab_keep_their_place` (behaviour 5);
   `a_new_tab_from_a_split_goes_beside_it` (behaviour 6), `next_to_a_pinned_tab` (behaviour 7)
   and `a_background_tab` (behaviour 8);
   `new_tab_after_and_before_ignore_the_key`, by key and from the command line (behaviour 9).
-- e2e, `new-tab-place`: with a config fixture setting `"after"`, `ctrl+b c` from the second of
-  four tabs, and a screenshot of the tab line.
+  A restored session and a bookmark-folder set are not tested here: the first is opened with
+  `bulkOrderedOpen` or `insertTab: false` and the second with an index for each tab, and the
+  hunk runs only for a tab with neither (decision 10).
+- e2e, `issue-2743-new-tab-place`: with a config fixture setting
+  `"after"`, `ctrl+b c` from the second of four tabs, and a screenshot of the tab line.
 
 ## Docs and changelog
 
@@ -216,6 +222,6 @@ and `defaults.toml` are regenerated. The changelog line comes from the commit su
 
 ## Delivery
 
-1. The key: config, host, tests, guide. One pull request.
-2. The actions `new_tab_after` and `new_tab_before` (decision 6). One pull request; as a keymap
-   change it lands alone and regenerates the bindings docs.
+1. The key: config, host, tests, guide.
+2. The actions `new_tab_after` and `new_tab_before` (decision 6). They add no default key, so
+   they landed with the key in one pull request, which regenerated the bindings docs.

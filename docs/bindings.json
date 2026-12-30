@@ -86,6 +86,16 @@
           ]
         },
         {
+          "name": "new_tab_after",
+          "description": "New tab right after this one",
+          "keys": []
+        },
+        {
+          "name": "new_tab_before",
+          "description": "New tab right before this one",
+          "keys": []
+        },
+        {
           "name": "next_tab",
           "description": "Next tab (with a count: go to tab N)",
           "keys": [

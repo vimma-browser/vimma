@@ -1,0 +1,143 @@
+{
+  "name": "issue-2743-new-tab-place",
+  "issue": 2743,
+  "description": "docs/specs/new-tab-place.md, keyboard only. config.toml: tests/e2e/fixtures/new-tab-after.toml ([tabs] new_tab = \"after\"). Four fixture pages a to d open with vimma-ctl open, each after the one before; alt+3 selects b, the second of the four, and ctrl+b c opens the new tab right after it, before c (new-tab-place.png, the tab line in that order). The status bar shows the fixture server's fixed port (28471).",
+  "timeoutSeconds": 90,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/new-tab-after.toml"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:pane.html#a"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "open": "fixture:pane.html#b"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280"
+          },
+          {
+            "title": "b 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "open": "fixture:pane.html#c"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280"
+          },
+          {
+            "title": "b 1280"
+          },
+          {
+            "title": "c 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "open": "fixture:pane.html#d"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280"
+          },
+          {
+            "title": "b 1280"
+          },
+          {
+            "title": "c 1280"
+          },
+          {
+            "title": "d 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "alt+3"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280"
+          },
+          {
+            "title": "b 1280",
+            "selected": true
+          },
+          {
+            "title": "c 1280"
+          },
+          {
+            "title": "d 1280"
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b c"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280"
+          },
+          {
+            "title": "b 1280"
+          },
+          {
+            "title": "New Tab",
+            "selected": true
+          },
+          {
+            "title": "c 1280"
+          },
+          {
+            "title": "d 1280"
+          }
+        ]
+      }
+    },
+    {
+      "screenshot": "new-tab-place"
+    }
+  ]
+}

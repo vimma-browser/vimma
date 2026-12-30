@@ -1295,6 +1295,14 @@ describe(":tabmove", () => {
     expect(getAction("move_tab_to")).toMatchObject({ id: "tab.move_to", group: "Tabs" });
   });
 
+  // docs/specs/new-tab-place.md behaviour 9, decision 6: run by their names, no default key.
+  test("new_tab_after and new_tab_before run from the command line, in the Tabs group", () => {
+    expect(parseCommandLine(":new_tab_after")).toEqual(run("new_tab_after", "tab.new_after"));
+    expect(parseCommandLine(":new_tab_before")).toEqual(run("new_tab_before", "tab.new_before"));
+    expect(getAction("new_tab_after")).toMatchObject({ id: "tab.new_after", group: "Tabs" });
+    expect(getAction("new_tab_before")).toMatchObject({ id: "tab.new_before", group: "Tabs" });
+  });
+
   test("anything else is an error that names the forms", () => {
     for (const line of [
       ":tabmove x",

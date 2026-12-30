@@ -464,7 +464,13 @@ describe("mergeWithDefaults", () => {
       statusbar: { tab: true, progress: "off" },
       downloads: { notice: true, notify: "plain" },
       files: { textExtensions: [...TEXT_EXTENSIONS_DEFAULT] },
-      tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
+      tabs: {
+        sleepAfter: 120,
+        sleepOnLowMemory: true,
+        closeLast: "picker",
+        searchClosed: "last",
+        newTab: "end",
+      },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
       updates: { check: true, releaseNotes: true },
       search: null,
@@ -539,6 +545,7 @@ describe("[tabs] and [sites] sleep", () => {
       sleepOnLowMemory: true,
       closeLast: "picker",
       searchClosed: "last",
+      newTab: "end",
     });
     for (const v of [0, 5, 120, 10080]) {
       expect(parseConfig(toml("[tabs]", `sleep_after = ${v}`)).config?.tabs).toEqual({
@@ -546,6 +553,7 @@ describe("[tabs] and [sites] sleep", () => {
         sleepOnLowMemory: true,
         closeLast: "picker",
         searchClosed: "last",
+        newTab: "end",
       });
     }
     for (const v of ["1", "4", "10081", "-5"]) {
@@ -578,11 +586,18 @@ describe("[tabs] and [sites] sleep", () => {
         sleepOnLowMemory: v,
         closeLast: "picker",
         searchClosed: "last",
+        newTab: "end",
       });
     }
     expect(
       parseConfig(toml("[tabs]", "sleep_after = 0", "sleep_on_low_memory = true")).config?.tabs,
-    ).toEqual({ sleepAfter: 0, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" });
+    ).toEqual({
+      sleepAfter: 0,
+      sleepOnLowMemory: true,
+      closeLast: "picker",
+      searchClosed: "last",
+      newTab: "end",
+    });
     expect(oneError(toml("[tabs]", 'sleep_on_low_memory = "no"'))).toEqual({
       line: 2,
       path: "tabs.sleep_on_low_memory",
@@ -684,6 +699,47 @@ describe("[tabs] search_closed", () => {
       line: 2,
       path: "tabs.search_closed",
       message: "expected a string, got a boolean",
+    });
+  });
+});
+
+// docs/specs/new-tab-place.md behaviour 1: where a new tab goes in the tab line.
+describe("[tabs] new_tab", () => {
+  test('defaults to "end" when absent, and the defaults file lists it', () => {
+    expect(parseConfig("").config?.tabs.newTab).toBe("end");
+    expect(mergeWithDefaults({}).tabs.newTab).toBe("end");
+    expect(formatDefaultsToml()).toMatch(/^new_tab = "end" +# .*$/m);
+  });
+
+  test.each([["end"], ["after"], ["before"]])('new_tab = "%s" is accepted', (value) => {
+    const r = parseConfig(toml("[tabs]", `new_tab = "${value}"`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.tabs.newTab).toBe(value);
+  });
+
+  test("any other value or type is an error, with the nearest value when one is close", () => {
+    expect(oneError(toml("[tabs]", 'new_tab = "left"'))).toEqual({
+      line: 2,
+      path: "tabs.new_tab",
+      message: 'must be "end", "after" or "before"',
+    });
+    expect(oneError(toml("[tabs]", 'new_tab = "afte"'))).toEqual({
+      line: 2,
+      path: "tabs.new_tab",
+      message: 'must be "end", "after" or "before"',
+      suggestion: "after",
+    });
+    expect(oneError(toml("[tabs]", "new_tab = 1"))).toEqual({
+      line: 2,
+      path: "tabs.new_tab",
+      message: "expected a string, got an integer",
+    });
+  });
+
+  test("a near miss of the key names it", () => {
+    expect(oneError(toml("[tabs]", 'new_tabs = "after"'))).toMatchObject({
+      path: "tabs.new_tabs",
+      suggestion: "new_tab",
     });
   });
 });

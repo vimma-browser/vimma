@@ -1181,3 +1181,14 @@ describe("the prefix keys go to views, the other tab keys stay on tabs", () => {
     expect(km.warnings ?? []).toEqual([]);
   });
 });
+
+// docs/specs/new-tab-place.md behaviour 9, decision 6: no default key; a [keys] line binds them.
+describe("new_tab_after and new_tab_before", () => {
+  test("have no default key and can be bound", () => {
+    const km = compileKeymap();
+    expect(km.bindingsFor("new_tab_after")).toEqual([]);
+    expect(km.bindingsFor("new_tab_before")).toEqual([]);
+    const bound = compileKeymap({ keys: { new_tab_after: ["prefix+a"] } });
+    expect(bound.bindingsFor("new_tab_after")).toEqual(["prefix+a"]);
+  });
+});

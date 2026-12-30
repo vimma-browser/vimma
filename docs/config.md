@@ -247,6 +247,7 @@ Typed as @gh before the words: address bar, :open, :tabnew.
 | `sleep_on_low_memory` | `true`     | false: Firefox never unloads tabs when memory runs low             |
 | `close_last`          | `"picker"` | closing the last tab: "picker", "new_tab", "ask", "quit" or "keep" |
 | `search_closed`       | `"last"`   | closed tabs in tab search: "last" (after open), "ranked" or "off"  |
+| `new_tab`             | `"end"`    | where a new tab opens: "end", "after" or "before"                  |
 
 ### `[passwords]`
 

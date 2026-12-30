@@ -97,6 +97,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "tabs.sleep_on_low_memory",
         "tabs.close_last",
         "tabs.search_closed",
+        "tabs.new_tab",
         "passwords.save",
         "passwords.fill_on_load",
         "passwords.manager",

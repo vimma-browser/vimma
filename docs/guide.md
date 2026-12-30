@@ -56,7 +56,8 @@ What works today. Each line links to the section that explains it.
 
 - **Tabs** ([keys](#keys)): after the prefix, `c` opens one, `n`/`p` and `1..9` move
   between them, a split [counted as one stop](#a-split-as-one-stop-views), and `;` goes back to
-  the tab you used before.
+  the tab you used before. A new tab opens at the end, or
+  [right after or before the current one](#where-a-new-tab-opens).
   [Tab search and tab rename](#tab-search-and-tab-rename) find a tab in any workspace, close
   it from the list (`ctrl+x`), and give it a name of your own.
   [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
@@ -2357,7 +2358,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `/` (in the overlay)                                                          | Filters the list as you type. When the text is also a key (`p`, `gg`, `ctrl+b c`, `<C-d>`), the rows bound to exactly that key come first, under _Bound to_, with the mode a binding is limited to (`v [visual]`). `key:p` lists only the rows bound to `p`, in every mode; a key's name that is also a word, such as `tab` or `esc`, is looked up as a key only after `key:`.                                                                                                                                                                                           |
 | `j` / `k`, `ctrl+d` / `ctrl+u`, `gg` / `G` (overlay)                          | Scroll the list a line, a page, or to the top or bottom; `space`, the arrow, page, `Home` and `End` keys work too. In the filter, `j` and `k` are letters.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Esc` or `q` (overlay)                                                        | Closes the overlay. Focus returns to where it was.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `ctrl+b c`, `ctrl+t`, `t`                                                     | Opens a new tab (the start page, address bar focused).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ctrl+b c`, `ctrl+t`, `t`                                                     | Opens a new tab (the start page, address bar focused), at the end of the tabs or where `[tabs] new_tab` puts it ([Where a new tab opens](#where-a-new-tab-opens)).                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `ctrl+b shift+c`                                                              | Opens a new window. `ctrl+n` does not ([Firefox's keys are Vimma bindings](#firefoxs-keys-are-vimma-bindings)).                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ctrl+b n` / `ctrl+b p`                                                       | Next / previous view, wrapping around at the ends: a tab shown alone, or a whole split, is one stop ([A split as one stop: views](#a-split-as-one-stop-views)). Without a split each tab is a view.                                                                                                                                                                                                                                                                                                                                                                      |
 | `ctrl+tab` / `ctrl+shift+tab`, `ctrl+pagedown` / `ctrl+pageup`                | Next / previous tab, wrapping around at the ends, each pane of a split counted as a tab. Hidden tabs are skipped. `gt` / `gT` in normal mode; `3gt` goes to tab 3, and `12gt` to tab 12.                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -2429,6 +2430,37 @@ page so the page does not move or resize when focus does; the other panes keep a
 and are not dimmed. There is no border with one pane, on a zoomed pane, while the split is
 hidden, or on a page in fullscreen.
 
+### Where a new tab opens
+
+A new tab goes at the end of the workspace's tabs, as in Firefox. To keep a tab you open for the
+page you are reading next to it, set `new_tab` in `[tabs]` of [config.toml](#configtoml):
+
+```toml
+[tabs]
+new_tab = "after"   # right after the current tab; "before": right before it; "end": the default
+```
+
+It applies to every new tab that has no place of its own: `ctrl+t`, `ctrl+b c`, `t`, `:tabnew`
+with or without an address, `P`, a bookmark opened in a new tab (in the background too), a link
+from another app and `vimma-ctl open`. With tabs `mail`, `docs`, `issue` (current), `news`,
+`video`, `ctrl+t` gives `mail`, `docs`, `issue`, `new tab`, `news`, `video` with `"after"`, and
+`mail`, `docs`, `new tab`, `issue`, `news`, `video` with `"before"`. Other workspaces' hidden tabs
+do not count, so the new tab is next to the current one in the tab line, the side panel and the
+order `gt` and `alt+1..9` walk.
+
+Some tabs keep their own place whatever the setting says: a tab opened from a link goes after its
+page, a closed tab you reopen with `ctrl+shift+t` goes back to its old place, a restored session
+keeps its order, a [bookmark folder](#bookmarks) opens its tabs in the folder's order, and an
+agent's tabs stay in the agent workspace. A split counts as one tab: `"after"` puts the new tab
+right after the split's tabs and `"before"` right before them (with `[panes] new_tab = "pane"`
+the tab fills the focused pane instead). Next to a pinned tab, the new tab takes the first place
+after the pinned tabs.
+
+To place one tab without changing the setting, bind `new_tab_after` or `new_tab_before` under
+`[keys]` (`new_tab_after = "prefix+m"`), or run `:new_tab_after` or `:new_tab_before`; they have
+no default key. Firefox's own `browser.tabs.insertAfterCurrent` in `about:config` still works with
+`new_tab = "end"`.
+
 ### Picking a tab during a split
 
 Going to a tab that is not in the split (tab search, `ctrl+tab`, `alt+1..9`,
@@ -2443,7 +2475,7 @@ back. The hidden split survives a workspace switch and a restart.
 
 A new tab you open while the split shows (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`, a link
 opened in a new foreground tab, also with `f`, or a link from another app) shows alone too, right
-after the split's tabs, so the split you arranged is never broken up: it waits hidden, with its
+after the split's tabs (right before them with `[tabs] new_tab = "before"`), so the split you arranged is never broken up: it waits hidden, with its
 panes, sizes and focused pane, until `]s`, `ctrl+b shift+s` or any of its tabs brings it back. A tab
 opened from a link on one of the split's pages goes where Firefox puts it, after the split and
 after the tabs already opened from that page, and a closed tab you reopen with `ctrl+shift+t`

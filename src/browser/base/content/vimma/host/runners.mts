@@ -95,6 +95,7 @@ import {
   closeTab,
   moveTabTo,
   newTab,
+  NewTabPlacement,
   openOrSay,
   renameTab,
   restoreTab,
@@ -411,6 +412,9 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "hint.cancel": (s: WindowState) => host._cancelHints(s),
     "tab.new": (s: WindowState, _a, text: string | undefined) =>
       text ? openOrSay(s, text, "tab") : newTab(s.win),
+    // docs/specs/new-tab-place.md behaviour 9: one tab beside this one, whatever the key says.
+    "tab.new_after": (s: WindowState) => NewTabPlacement.beside("after", () => newTab(s.win)),
+    "tab.new_before": (s: WindowState) => NewTabPlacement.beside("before", () => newTab(s.win)),
     // docs/specs/drop.md: the key alone asks for the pattern, as `:open`'s does for a URL.
     "tab.drop": (s: WindowState, _a, text: string | undefined) =>
       text ? dropTab(s, text) : s.cmdline.open("drop "),

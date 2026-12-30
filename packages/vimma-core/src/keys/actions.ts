@@ -63,6 +63,9 @@ group("Help", [
 
 group("Tabs", [
   ["new_tab", "tab.new", "New tab"],
+  // docs/specs/new-tab-place.md decision 6: no default key; whatever `[tabs] new_tab` says.
+  ["new_tab_after", "tab.new_after", "New tab right after this one"],
+  ["new_tab_before", "tab.new_before", "New tab right before this one"],
   ["next_tab", "tab.next", "Next tab (with a count: go to tab N)"],
   ["previous_tab", "tab.previous", "Previous tab"],
   ...numbered("select_tab", "tab.goto", (n) => `Jump to tab ${n} in this workspace`),
