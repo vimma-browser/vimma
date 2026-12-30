@@ -356,7 +356,7 @@ export function viewSegment(
   const view = PaneViews.get(win);
   if (!view?.panes || !hasViewKey(keysFor)) return null;
   const tabs = selectableTabs(win);
-  return viewStatus(view.splitNumbersOf(tabs), tabs.indexOf(gBrowserOf(win).selectedTab), true);
+  return viewStatus(view.splitNumbersOf(tabs), tabs.indexOf(gBrowserOf(win).selectedTab));
 }
 
 /**

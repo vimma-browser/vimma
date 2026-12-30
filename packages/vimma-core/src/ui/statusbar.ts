@@ -641,7 +641,6 @@ export function statusSegments(input: StatusInput): Segment[] {
       }),
     );
   }
-  let urlShownAsTitle = false;
   if (view) {
     // Before the tab's place (next-view behaviour 10), and kept with the tab line drawn, which
     // numbers tabs, not views; it gives way before the title, which says more about the page.
@@ -654,6 +653,7 @@ export function statusSegments(input: StatusInput): Segment[] {
       }),
     );
   }
+  let urlShownAsTitle = false;
   if (tab && !tabLineHasTab) {
     left.push(
       seg({

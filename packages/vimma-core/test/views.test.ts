@@ -160,20 +160,19 @@ describe("the view actions", () => {
 // to a view action.
 describe("the status bar's view", () => {
   test("viewStatus gives the view on screen and how many there are", () => {
-    expect(viewStatus(EXAMPLE, 0, true)).toEqual({ index: 1, count: 3 });
-    expect(viewStatus(EXAMPLE, 1, true)).toEqual({ index: 2, count: 3 });
+    expect(viewStatus(EXAMPLE, 0)).toEqual({ index: 1, count: 3 });
+    expect(viewStatus(EXAMPLE, 1)).toEqual({ index: 2, count: 3 });
     // Either pane of the split is the split's view.
-    expect(viewStatus(EXAMPLE, 2, true)).toEqual({ index: 3, count: 3 });
-    expect(viewStatus(EXAMPLE, 3, true)).toEqual({ index: 3, count: 3 });
-    expect(viewStatus([2, 2, null, 1, 1, null], 4, true)).toEqual({ index: 3, count: 4 });
+    expect(viewStatus(EXAMPLE, 2)).toEqual({ index: 3, count: 3 });
+    expect(viewStatus(EXAMPLE, 3)).toEqual({ index: 3, count: 3 });
+    expect(viewStatus([2, 2, null, 1, 1, null], 4)).toEqual({ index: 3, count: 4 });
   });
 
-  test("no view without a split, or without a bound key", () => {
-    expect(viewStatus([null, null, null], 1, true)).toBeNull();
-    expect(viewStatus([], 0, true)).toBeNull();
-    expect(viewStatus(EXAMPLE, 2, false)).toBeNull();
+  test("no view without a split", () => {
+    expect(viewStatus([null, null, null], 1)).toBeNull();
+    expect(viewStatus([], 0)).toBeNull();
     // A selected tab outside the list has no view to show.
-    expect(viewStatus(EXAMPLE, -1, true)).toBeNull();
+    expect(viewStatus(EXAMPLE, -1)).toBeNull();
   });
 
   test("the view actions are next_view, previous_view and select_view_1 to 9", () => {

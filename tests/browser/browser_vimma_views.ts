@@ -32,6 +32,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { selectView } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/pane-ops.mjs",
 );
+const { VIEW_ACTIONS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/views.mjs",
+);
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
@@ -220,13 +223,7 @@ add_task(async function the_status_bar_counts_views() {
   await waitUntil(() => barText().includes("view:view 3/3"), "either pane of the split is view 3");
   Assert.deepEqual(VimmaHost.status(window).view, { index: 3, count: 3 }, "p4 is in view 3");
 
-  const none = Object.fromEntries(
-    [
-      "next_view",
-      "previous_view",
-      ...Array.from({ length: 9 }, (_, i) => `select_view_${i + 1}`),
-    ].map((name) => [name, []]),
-  );
+  const none = Object.fromEntries(VIEW_ACTIONS.map((name: string) => [name, []]));
   VimmaHost.configure({ keymap: compileKeymap({ keys: none }, MAC) });
   try {
     await waitUntil(() => !barText().includes("view:"), "no view key bound: no view segment");

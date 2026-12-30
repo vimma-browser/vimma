@@ -1719,8 +1719,8 @@ with `F11` keeps it. From the left:
 - the **pending keys**, e.g. `prefix` after `ctrl+b`;
 - the **workspace**: `● 2:work`, its number in workspace order and its name;
 - `view 3/4` while the workspace has a split: the view on screen and how many the workspace has,
-  a split counted once, the number `ctrl+b 3` takes ([A split as one stop: views](#a-split-as-one-stop-views));
-  absent when no key is bound to a view action;
+  a split counted once, the number `ctrl+b 3` takes ([views](#a-split-as-one-stop-views)); absent
+  when no key is bound to a view action;
 - `tab 2/5`: the selected tab and how many the workspace shows;
 - in a split, `pane 2/3`: the focused pane and how many there are, and `S2 pane 2/3` when the
   workspace has [several splits](#several-splits), S2 being the one shown; `split 3 hidden`

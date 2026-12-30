@@ -81,16 +81,16 @@ export function hasViewKey(keysFor: (name: string) => readonly string[]): boolea
 
 /**
  * The status bar's `view 3/4` (behaviour 10): the selected tab's view, 1-based, and how many the
- * workspace has; null without a split, without a bound view key, or for a tab outside the list.
+ * workspace has; null without a split, or for a tab outside the list. The caller checks
+ * hasViewKey first, so that a window without a split never walks the keymap.
  * @param splitOf  as for viewsOf
  * @param selected  the selected tab's index in `splitOf`
  */
 export function viewStatus(
   splitOf: readonly (number | null)[],
   selected: number,
-  keyed: boolean,
 ): { index: number; count: number } | null {
-  if (!keyed || !splitOf.some((split) => split !== null)) return null;
+  if (!splitOf.some((split) => split !== null)) return null;
   const views = viewsOf(splitOf);
   const index = viewOfTab(views, selected);
   return index < 0 ? null : { index: index + 1, count: views.length };
