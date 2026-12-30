@@ -330,6 +330,8 @@ export function createHostServices(provider: string = PROVIDER) {
    * and each is passed on when they load.
    */
   const listening: Set<() => void> = new Set();
+  /** the services being loaded now */
+  const loading: Set<LoadedName> = new Set();
   /** the services vimma.js handed over as loaders */
   const byLoader: Set<LoadedName> = new Set();
 
@@ -342,6 +344,10 @@ export function createHostServices(provider: string = PROVIDER) {
   /** Service `name` from its loader, loaded on the first call. */
   function load<K extends LoadedName>(name: K): Services[K] {
     if (Object.hasOwn(loaded, name)) return loaded[name] as Services[K];
+    // A module whose top-level code asked for its own service while it loads gets the unprovided
+    // one, uncached, so the outer load still keeps the real service and gets the listeners.
+    if (loading.has(name)) return UNPROVIDED[name];
+    loading.add(name);
     let service: Services[K];
     try {
       const value = (provided[name] as Loaders[K])();
@@ -355,7 +361,11 @@ export function createHostServices(provider: string = PROVIDER) {
     } catch (e) {
       console.error(`vimma: the host's ${name} did not load`, e);
       service = UNPROVIDED[name];
+    } finally {
+      loading.delete(name);
     }
+    // Kept for the session, a failure too: the unprovided service does the least, and the
+    // conversations' start-up work is never run twice.
     loaded[name] = service;
     if (name === "agentChat") {
       const chat = service as Services["agentChat"];
@@ -468,6 +478,7 @@ export function createHostServices(provider: string = PROVIDER) {
      * `keep_days` at every start.
      */
     load(name: LoadedName) {
+      // No caller check: loading early only runs the same start-up work sooner.
       if (byLoader.has(name)) load(name);
     },
 

@@ -684,8 +684,9 @@ for the user.
   a container named for a conversation that has no file, as after a crash between the two
   deletions, **must** be deleted, unless the conversation is in memory (once the first window
   has started up and the main thread is idle, when `vimma.js` loads `AgentChat` whether or not
-  the agent is used, startup-lazy-modules decision 5; `keep_days` runs then too); the files are judged by
-  their names alone, so a keyring that cannot be read never makes a stored conversation's
+  the agent is used, startup-lazy-modules decision 5; `keep_days` runs then too; if `AgentChat`
+  fails to load, neither runs that session and the error console says so); the files are judged
+  by their names alone, so a keyring that cannot be read never makes a stored conversation's
   logins look orphaned. `:mcp forget` **must** delete the site data of every conversation's
   container with the agent workspace's, and keep the containers. Vimma **must** delete only a
   container that still has the name it gave and that no workspace owns, never container 0.

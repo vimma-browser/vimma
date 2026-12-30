@@ -89,6 +89,10 @@ add_task(async function the_conversations_load_after_startup() {
   await TestUtils.waitForCondition(
     () => Cu.isESModuleLoaded("chrome://browser/content/vimma/agent/AgentChat.sys.mjs"),
     "the conversations load once the first window has started up",
+    // The idle task waits at most 5 s past the window's delayed startup (vimma.js); a loaded
+    // runner may reach this test sooner.
+    100,
+    200,
   );
   Assert.ok(true, "loaded after the first paint, with no use of the agent");
 });

@@ -708,3 +708,25 @@ add_task(function test_each_loader_is_provided_once() {
     "only the window script hands over loaders",
   );
 });
+
+add_task(function test_a_module_that_asks_for_its_own_service_while_loading_keeps_the_listeners() {
+  const services = createHostServices(HERE);
+  const chat: Record<string, unknown> = { ...createHostServices(HERE).agentChat };
+  const listening: Set<() => void> = new Set();
+  chat.addListener = (l: () => void) => listening.add(l);
+  chat.list = () => [{ id: 1, running: false, budget: null }];
+  let inner: unknown = null;
+  services.provideLoaders({
+    agentChat: () => {
+      // As a module's top-level code would, before its export exists.
+      inner = services.agentChat.list();
+      return chat as unknown as ReturnType<HostServicesLoaders["agentChat"]>;
+    },
+  });
+  const kept = () => {};
+  services.agentChat.addListener(kept);
+  services.load("agentChat");
+  Assert.deepEqual(inner, [], "the call made while it loads gets the unprovided answer");
+  Assert.deepEqual([...listening], [kept], "the loaded service still gets the host's listener");
+  Assert.equal(services.agentChat.list().length, 1, "and is the one served afterwards");
+});
