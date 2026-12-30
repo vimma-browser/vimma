@@ -49,6 +49,14 @@ async function opens(line: string, win: BrowserWindow = window) {
     await runCommandLine(line, win);
     await waitUntil(() => urls.length > 0, `:${line} opened an address`);
     await waitUntil(() => win.gBrowser.tabs.length === before + 1, "in one new tab");
+    // The new tab shows its initial about:blank first, not always loading yet: a command run
+    // next (runCommandLine) would then ask that document's actor, which the stand-in's load
+    // destroys mid-query ("Actor 'SpecialPowers' destroyed before query 'Spawn' was resolved").
+    const browser = win.gBrowser.selectedBrowser;
+    await waitUntil(
+      () => browser.currentURI.spec.startsWith(STAND_IN) && !browser.webProgress?.isLoadingDocument,
+      "the form's stand-in has loaded",
+    );
     return { url: urls[0] as string, urls, tab: win.gBrowser.selectedTab };
   } finally {
     w.openTrustedLinkIn = open;

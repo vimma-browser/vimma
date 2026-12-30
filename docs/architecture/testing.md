@@ -135,19 +135,19 @@ agent gate, theme and config loading. The files are `tests/browser/browser_vimma
 `file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.ts`
 also checks key-to-paint times against budgets set from CI runs.
 
-**Where.** Three jobs of `e2e.yml` on hosted Linux runners, `mochitest (artifact build, Linux,
-shard 1/3)` to `shard 3/3`, which the required check `mochitest (artifact build)` needs. Each
+**Where.** Four jobs of `e2e.yml` on hosted Linux runners, `mochitest (artifact build, Linux,
+shard 1/4)` to `shard 4/4`, which the required check `mochitest (artifact build)` needs. Each
 downloads Firefox's source for `surfer.json`'s release and checks it
 (`tools/upstream/firefox-source.sh`), runs `npm run import`, makes the artifact build
 (`tools/artifact-build/artifact-build.ts`: Vimma's front end over Mozilla's compiled binaries
-for the same release), and runs its third of the suite,
-`npm run mochitest -- --artifact --shard=N/3`, with `VIMMA_REQUIRE_CTL=1`, so the vimma-ctl task
+for the same release), and runs its quarter of the suite,
+`npm run mochitest -- --artifact --shard=N/4`, with `VIMMA_REQUIRE_CTL=1`, so the vimma-ctl task
 fails rather than skips. Files that test
 compiled-in parts are marked `skip-if = ["artifact"]` in `browser.toml` (at present the crash
 reporter, the `--version` line and the updater); `nightly.yml` runs the whole suite on a full
-build. The separate job `mochitest-macos` only reports: on three hosted Macs at once, as
-`mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3`, it runs a third of the same suite
-each (`--shard=N/3`, split by file on measured times) and `npm test` in shard 1, without
+build. The separate job `mochitest-macos` only reports: on four hosted Macs at once, as
+`mochitest (artifact build, macOS, shard 1/4)` to `shard 4/4`, it runs a quarter of the same suite
+each (`--shard=N/4`, split by file on measured times) and `npm test` in shard 1, without
 `vimma-ctl` (so `browser_vimma_control.ts` skips), and it has no draft skip.
 
 **Locally.** In a worktree, `npm run lane:setup` once (a copy of the primary checkout's engine,

@@ -8,15 +8,16 @@ import type { Job, Step } from "./workflow-types.ts";
 
 // The Linux suites in e2e.yml (issue #2005, docs/runbook/ci-pr-mochitests.md). As one job they
 // took 47.7 of its 50 minutes in December 2026, the mochitests alone growing about 0.75 min a day.
-// They now run as parallel jobs: three mochitest shards, split by file on the measured times as
+// They now run as parallel jobs: four mochitest shards, split by file on the measured times as
 // the macOS shards are (tools/mochitest-shards.ts), and one job for the e2e harness tests, the
 // scenarios, the site gate and the agent bench. The required check keeps its name: an aggregate
 // job "mochitest (artifact build)" needs them all, so ruleset "main" does not change.
 const TEXT = readFileSync(new URL("../../.github/workflows/e2e.yml", import.meta.url), "utf8");
 const REQUIRED = "mochitest (artifact build)";
 // A shard: about 3 min of setup (npm ci, vimma-ctl, the Firefox source, the artifact build) plus
-// a third of the slowest measured mochitests step, 38.2 min on #2006's head run.
-const SHARD_MINUTES = 3 + 38.2 / 3;
+// a quarter of the slowest measured mochitests, 57.8 min over the three shards of #2782's runs
+// of 30 December 2026, when shard 2 of three reached the 25-minute limit.
+const SHARD_MINUTES = 3 + 57.8 / 4;
 
 const ALL = jobs(TEXT) as Map<string, Job>;
 const all = () => ALL;
@@ -46,13 +47,14 @@ function runScript(script: string, env: Record<string, string>) {
 }
 
 describe("the Linux suites in e2e.yml", () => {
-  it("run as three mochitest shards and one e2e job, each to the end even when another fails", () => {
+  it("run as four mochitest shards and one e2e job, each to the end even when another fails", () => {
     const strategy = (suites().strategy ?? {}) as Record<string, unknown>;
     expect(strategy["fail-fast"]).toBe(false);
     expect(include()).toEqual([
-      { part: "mochitest-1", shard: 1, name: "mochitest (artifact build, Linux, shard 1/3)" },
-      { part: "mochitest-2", shard: 2, name: "mochitest (artifact build, Linux, shard 2/3)" },
-      { part: "mochitest-3", shard: 3, name: "mochitest (artifact build, Linux, shard 3/3)" },
+      { part: "mochitest-1", shard: 1, name: "mochitest (artifact build, Linux, shard 1/4)" },
+      { part: "mochitest-2", shard: 2, name: "mochitest (artifact build, Linux, shard 2/4)" },
+      { part: "mochitest-3", shard: 3, name: "mochitest (artifact build, Linux, shard 3/4)" },
+      { part: "mochitest-4", shard: 4, name: "mochitest (artifact build, Linux, shard 4/4)" },
       { part: "e2e", name: "e2e scenarios (artifact build, Linux)" },
     ]);
     expect(suites().name).toBe("${{ matrix.name }}");
