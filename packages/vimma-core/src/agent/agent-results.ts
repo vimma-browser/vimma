@@ -309,6 +309,14 @@ const KEPT_NOTE =
   "replaces none of them)";
 
 /**
+ * The last line of a `vimma_elements` list of a page still loading when the list's wait for it
+ * ran out (issue #2806; mcp/render.rs, `LOADING_NOTE`).
+ */
+const LOADING_NOTE =
+  "(the page was still loading when Vimma stopped waiting for it, so this list may lack " +
+  "elements it shows later: call vimma_elements again)";
+
+/**
  * An element list as items (agent-speed S3, S4): the intro, the list as Vimma wrapped it, and
  * the labels it left out as in the conversation's last list of the site, which are Vimma's words.
  */
@@ -967,7 +975,10 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       return keysText(tab, result);
     case "vimma_elements": {
       const header = untrustedHeader(field(result, "url"), field(result, "title"));
-      return [item(header), ...listItems(tab, filtered, result)];
+      const items = [item(header), ...listItems(tab, filtered, result)];
+      if (result.loading === undefined) return items;
+      if (result.loading !== true) throw new Broken("Vimma's result has a loading flag not true");
+      return [...items, item(LOADING_NOTE)];
     }
     case "vimma_activate": {
       const m = matchedItems(targetsOf(name, args), result);

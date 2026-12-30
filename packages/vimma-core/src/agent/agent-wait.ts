@@ -23,6 +23,13 @@ export const AGENT_WAITS = Object.freeze({
   /** The most that wait after DOMContentLoaded lasts. */
   readyBusy: 1000,
   /**
+   * Issue #2806: how long vimma_elements waits for a page that is still loading to be ready
+   * (`readyQuiet`, `readyBusy`) before it lists the page as it is and says it was loading. A
+   * vimma_open returns once its tab shows the page, which can be before the page's body has
+   * come; shorter than a step's own load wait, because the agent can ask again.
+   */
+  elementsReady: 10000,
+  /**
    * docs/specs/agent-browser-parity-2.md behaviour 22 (decision 28): before a step's element
    * list, how long after its last change the page must stay unchanged, with no request open
    * that the step started. Just over a hidden tab's timer interval (`still`), so that a view a
