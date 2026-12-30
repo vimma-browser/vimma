@@ -1229,14 +1229,25 @@ fn wrapped_list<'a>(list: Option<&'a Value>, dropped: Option<&Value>) -> Option<
 
 /// `vimma_elements`' result (mcp-forms F5, security.md M31): the page's URL and title under the
 /// untrusted header, what the list is and how to use its labels, then the list as Vimma wrapped
-/// it.
+/// it, and last whether the page was still loading (issue #2806).
 fn elements_text(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>, String> {
     let url = field(result, "url")?;
     let title = field(result, "title")?;
     let mut items = vec![text_item(&untrusted_header(url, title))];
     items.extend(list_items(tab, filtered, result)?);
+    match result.get("loading") {
+        None => {}
+        Some(Value::Bool(true)) => items.push(text_item(LOADING_NOTE)),
+        Some(_) => return Err("Vimma's result has a loading flag not true".into()),
+    }
     Ok(items)
 }
+
+/// The last line of a `vimma_elements` list of a page still loading when the list's wait for it
+/// ran out (issue #2806; vimma-core's agent-results, `LOADING_NOTE`).
+const LOADING_NOTE: &str = "(the page was still loading when Vimma stopped waiting for it, so \
+                            this list may lack elements it shows later: call vimma_elements \
+                            again)";
 
 /// An element list as items (agent-speed S3, S4): what it is, the list as Vimma wrapped it, and
 /// the labels it left out as in the conversation's last list of the site, which are Vimma's
@@ -6137,6 +6148,36 @@ mod tests {
             "No element in tab 9 of Vimma's agent workspace matches your query and kinds, on \
              screen or off it: list again with other words or without a query and kinds."
         );
+    }
+
+    // Issue #2806: a list of a page still loading when its wait ran out says so last, in the
+    // same words as vimma-core's agent-results (test/agent-results.test.ts).
+    #[test]
+    fn a_list_of_a_page_still_loading_says_so() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(plain) = handle(&mut p, &call_line(3, "vimma_elements", r#"{"tab":"9"}"#))
+        else {
+            panic!("not a call")
+        };
+        let result = |rest: &str| {
+            parse(&format!(
+                r#"{{"url":"https://a/","title":"A","elements":{},"dropped":0{rest}}}"#,
+                Value::String("<untrusted-web-content>\n\n</untrusted-web-content>".into())
+            ))
+            .unwrap()
+        };
+        let said = texts(&tool_result(&plain, Ok(&result(r#","loading":true"#))));
+        assert_eq!(
+            said.last().unwrap(),
+            "(the page was still loading when Vimma stopped waiting for it, so this list may \
+             lack elements it shows later: call vimma_elements again)",
+            "{said:?}"
+        );
+        let ready = texts(&tool_result(&plain, Ok(&result(""))));
+        assert!(!ready.join("\n").contains("still loading"), "{ready:?}");
+        let r = tool_result(&plain, Ok(&result(r#","loading":false"#)));
+        assert_eq!(at(&r, &["result", "isError"]), &Value::Bool(true), "{r}");
     }
 
     // agent-browser-parity P14, since changed: filters that match nothing leave the agent's
