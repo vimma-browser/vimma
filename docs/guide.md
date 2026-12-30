@@ -7784,6 +7784,14 @@ outside every workspace folder (in the Menu, Other Bookmarks or loose in the too
 its path from the Menu, and the prompt offers its title alone: `Enter` moves it into this
 workspace. Only `http`, `https`, `file` and `about:` pages can be bookmarked this way.
 
+**Bookmark every tab:** `ctrl+shift+d` (or `:bookmark_all_tabs`) files the current workspace's
+tabs (their `http`, `https`, `file` and `about:` pages, pinned tabs aside) in a new folder inside
+the workspace's folder, so the panel lists it. Firefox's "Bookmark All Tabs" dialog opens with
+that folder chosen: type the new folder's name and press `Enter` (its folder list can still file
+it elsewhere). Vimma then says where it went, such as `bookmarked 3 tabs in @work: Reading/`.
+With a single page you get a single bookmark. A private window, or a `root` other than
+`"workspace"` (below), files where Firefox does: the Bookmarks Toolbar by default.
+
 **The bookmarks panel:** `ctrl+b shift+b` or `:bookmarks` opens your
 bookmarks on the left, where the side panel opens; one of the two shows at a time. It works
 like neo-tree over **the current workspace's folder**: its bookmarks and subfolders are the top

@@ -20,6 +20,7 @@ import {
   parseBookmarkPath,
   pendingWorkspaceId,
   resolveFolders,
+  rootLabel,
   splitWorkspacePath,
   workspaceFolderGuid,
   workspaceTree,
@@ -457,6 +458,77 @@ export async function addFolder(win: BrowserWindow | null, text: string, base: s
   }
   await ensureFolders(to.tree, to.base, names);
   return `made ${formatBookmarkPath(names)}/`;
+}
+
+/** A browser window's Places helpers that bookmarkTabsInWorkspace uses. */
+type PlacesWindow = BrowserWindow & {
+  // browser-places.js: the tabs' pages "Bookmark All Tabs" files, one per address.
+  readonly PlacesCommandHook: {
+    getUniquePages(tabs: readonly MozTabbrowserTab[]): { uri: nsIURI; title: string }[];
+  };
+  // places/content/controller.js, which browser.js loads: where a bookmark dialog files.
+  readonly PlacesInsertionPoint: new (options: { parentGuid: string }) => object;
+};
+
+/**
+ * `bookmark_all_tabs` in a workspace: Firefox's "Bookmark All Tabs" dialog
+ * (PlacesCommandHook.bookmarkTabs, browser-places.js) for `tabs`, opened on the workspace's
+ * folder, made first when it has none. Firefox's key files under
+ * browser.bookmarks.defaultLocation, one folder for every workspace, which the panel never shows;
+ * the dialog takes another parent as `defaultInsertionPoint` (bookmarkProperties.js
+ * _determineItemInfo) and keeps its folder picker, so Firefox's dialog stays.
+ * @param scope  the window's scope, with a current workspace
+ * @returns what to tell the user, or null when the dialog was cancelled
+ */
+export async function bookmarkTabsInWorkspace(
+  win: BrowserWindow,
+  scope: Scope & { current: NonNullable<Scope["current"]> },
+  tabs: readonly MozTabbrowserTab[],
+): Promise<string | null> {
+  const w = win as PlacesWindow;
+  // As bookmarkTabs does: each address once, without a user name or password in it. Only pages
+  // the panel can open, as for `:bookmark` (currentPage): not the start page or a blank tab.
+  const pages = w.PlacesCommandHook.getUniquePages(tabs)
+    .filter((p) => isOpenable(p.uri.spec) && p.uri.spec !== "about:blank")
+    .map((p) => ({ title: p.title, uri: Services.io.createExposableURI(p.uri) }));
+  if (!pages.length) return "bookmark: no http, https, file or about: page in this workspace";
+  const { current } = scope;
+  // The scope's tree is the current workspace's folder (loadScope).
+  const made = isPendingFolder(scope.tree.guid);
+  const parentGuid = made ? await makeWorkspaceFolder(current.id) : scope.tree.guid;
+  const { PlacesUIUtils } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
+  );
+  // showBookmarkPagesDialog's two shapes: one page is a bookmark, more a folder of them.
+  const [only] = pages;
+  const guid = await PlacesUIUtils.showBookmarkDialog(
+    {
+      action: "add",
+      hiddenRows: [],
+      defaultInsertionPoint: new w.PlacesInsertionPoint({ parentGuid }),
+      ...(pages.length > 1 || !only
+        ? { type: "folder", URIList: pages }
+        : { type: "bookmark", title: only.title, uri: only.uri }),
+    },
+    win,
+  );
+  if (!guid) {
+    // Cancelled: a folder made only for the dialog goes again, as if never asked.
+    const folder = made ? await places().promiseBookmarksTree(parentGuid) : null;
+    if (folder && !folder.children?.length) {
+      await removeBookmarks([parentGuid]);
+      link(current.id, null);
+    }
+    return null;
+  }
+  const item = await places().bookmarks.fetch(guid);
+  if (!item) return null;
+  const now = await loadScope(win);
+  const path = pathIn(now, item.parentGuid, item.title) ?? item.title;
+  const where = inTree(now.tree, item.parentGuid) ? ` in ${rootLabel(now.tree)}` : "";
+  return pages.length > 1
+    ? `bookmarked ${pages.length} tabs${where}: ${path}/`
+    : `bookmarked${where}: ${path}`;
 }
 
 /**

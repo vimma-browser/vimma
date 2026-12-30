@@ -369,7 +369,9 @@ keys from c to d. Fate c keeps the conditional keys, `'` and the `alt` tap.)
    `devtools_accessibility` (ids `devtools.*`). 38 new actions. Decision 16 adds ten more for
    the keys that were fate c: "Browser" gains `web_search` (`browser.search`, Firefox's
    `Tools:Search`), `about_processes` (`browser.processes`), `bookmark_all_tabs`
-   (`browser.bookmark_all_tabs`), `toggle_bookmarks_toolbar` (`browser.bookmarks_toolbar`),
+   (`browser.bookmark_all_tabs`; since changed: in a workspace, Firefox's dialog opens on the
+   workspace's bookmarks folder with that workspace's tabs, because Firefox's key filed them
+   where the bookmarks panel never shows them, #2778), `toggle_bookmarks_toolbar` (`browser.bookmarks_toolbar`),
    `ai_chatbot_sidebar` (`browser.sidebar_chatbot`; since changed: removed, and `ctrl+alt+x` is
    unbound and off, [firefox-surfaces-trim](firefox-surfaces-trim.md) decision 12),
    `open_tabs_sidebar`
