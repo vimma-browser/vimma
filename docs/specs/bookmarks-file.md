@@ -163,7 +163,9 @@ Sync.
 11. With `write_back = "none"`, those keys refuse in a mirrored folder with
     `bookmarks.toml is read-only (write_back = "none")`, and change nothing. `:wsrename` still
     renames the workspace; its folder keeps the table's name and stays linked by its guid
-    (bookmarks decision 11). `:wsdelete`'s bookmark question offers only `k`.
+    (bookmarks decision 11). `:wsdelete`'s bookmark question offers only `k`. (Since changed:
+    `bookmark_all_tabs`, which saves through Firefox's dialog, refuses the same way, and under
+    `"vimma"` too, where Behaviour 14 would put its folder back a second later, #2778.)
 12. In a private window, a change to a mirrored folder refuses with
     `bookmarks.toml is not written from a private window`, whatever `write_back` says.
     Opening, filtering and copying work as before.

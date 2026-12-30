@@ -28,6 +28,7 @@ import {
 import {
   addBookmark,
   addFolder,
+  bookmarkTabsInWorkspace,
   bookmarkletsSetting,
   currentPage,
   fetchBookmark,
@@ -314,6 +315,28 @@ export async function openBookmarkFolderTabs(
   const view = bookmarkFolderView({ current: scope.tree, workspaces: scope.workspaces }, text);
   if (view.kind === "refuse") refuse(view.text);
   else await openBookmarkSet(ctx, view.items);
+}
+
+/**
+ * `bookmark_all_tabs`: this workspace's tabs, without the pinned ones as Firefox's key leaves
+ * them out, in a new folder in the workspace's bookmarks folder (bookmarkTabsInWorkspace). With
+ * no workspace folder (a private window, `[bookmarks] root` other than "workspace") it runs
+ * `firefoxKey`, Firefox's own "Bookmark All Tabs".
+ */
+export async function bookmarkAllTabs(ctx: BookmarkContext, firefoxKey: () => void) {
+  const scope = await loadScope(ctx.win);
+  const ww = WindowWorkspaces.get(ctx.win);
+  const model = ww?.model;
+  const { current } = scope;
+  if (!current || !ww || !model) {
+    firefoxKey();
+    return;
+  }
+  const tabs = (ctx.win.gBrowser.tabs as MozTabbrowserTab[]).filter(
+    (t) => !t.closing && !t.pinned && workspaceOfTab(model, ww.idOf(t))?.id === model.active,
+  );
+  const said = await bookmarkTabsInWorkspace(ctx.win, { ...scope, current }, tabs);
+  if (said) ctx.say(said);
 }
 
 /** The workspace a set opens in: this window's active one, or the private window. */

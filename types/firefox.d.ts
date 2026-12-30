@@ -20,6 +20,7 @@ interface FirefoxServices {
   dns: nsIDNSService;
   // engine/netwerk/base/nsIIOService.idl
   io: {
+    createExposableURI(uri: nsIURI): nsIURI;
     createExposableURI(uri: { spec: string }): { spec: string; displaySpec: string };
     newURI(spec: string): nsIURI;
     newChannelFromURIWithLoadInfo(uri: nsIURI, loadInfo: nsILoadInfo): nsIChannel;
