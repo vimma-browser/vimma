@@ -153,3 +153,25 @@ add_task(async function the_agent_workspace_gets_no_local_file() {
     tidy();
   }
 });
+
+add_task(async function a_chain_that_switches_to_the_agent_workspace_opens_nothing_there() {
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  try {
+    await runCommandLine(`viewsource ~/x.toml | workspace ${agent.name}`);
+    await waitUntil(() => ww.model.active === agent.id, "the chain went on to the agent workspace");
+    const url = `view-source:${PathUtils.toFileURI(PathUtils.join(home, "x.toml"))}`;
+    // The file opened in the workspace it was typed in, before the chain's next step.
+    const shown = (t: MozTabbrowserTab) =>
+      t.linkedBrowser.currentURI?.spec === url ||
+      (t.linkedBrowser as MozTabBrowser).userTypedValue === url;
+    await waitUntil(() => gBrowser.tabs.some(shown), "the file opened");
+    Assert.ok(
+      !gBrowser.tabs.some((t) => shown(t) && t.userContextId === agent.userContextId),
+      "not in the agent workspace",
+    );
+  } finally {
+    ww.switchTo({ id: (WorkspaceStore.definitions.workspaces[0] as ContainedWorkspace).id });
+    tidy();
+  }
+});

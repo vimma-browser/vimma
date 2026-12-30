@@ -80,9 +80,18 @@ export async function viewSourceFile(s: WindowState, text: string): Promise<void
     s.notice.show(target.text, { error: true });
     return;
   }
+  // The tab it was typed in, before the check yields: a workspace switch meanwhile (into the
+  // agent workspace, say) must not receive the file.
+  const typedIn = s.win.gBrowser.selectedBrowser;
   const why = await refusal(target.path);
   if (why) {
     s.notice.show(why, { error: true });
+    return;
+  }
+  if (s.win.gBrowser.selectedBrowser !== typedIn || inAgentWorkspace(s.win)) {
+    s.notice.show(":viewsource opened nothing: the tab changed while the file was checked", {
+      error: true,
+    });
     return;
   }
   openUrl(s.win, `view-source:${PathUtils.toFileURI(target.path)}`, "tab", { fixup: false });

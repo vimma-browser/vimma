@@ -68,13 +68,17 @@ uploaded `.toml` learns no more than the file's name tells it.
   with a host, **must** be refused; a missing path, a folder and anything but a regular file (a
   device, a pipe, a socket, which Firefox would read without end) **must** get a notice and open
   nothing; and it **must** open nothing in the agent workspace, whose tabs agents list and read
-  (M6). It is a command-line command, so a page cannot run it; what it reaches is what typing
+  (M6), checked again after the file check, so that a later step of a chain or a switch meanwhile
+  cannot send the file there (a later step waits for it). The file check is best-effort: a file
+  swapped for a device between the check and the load is read by the content process, as a
+  typed `view-source:file://…` address would be. It is a command-line command, so a page cannot run it; what it reaches is what typing
   `view-source:file://…` in the address bar reaches. Its path completion lists only the folder
-  the typed path names, in the background, at most 1,000 names, and shows them only in the
-  command line's list.
+  the typed path names, in the background, shows at most 1,000 of its names, and only in the
+  command line's list, which agents cannot read.
   [`another scheme, a file: address with a host and an empty path are refused`](../../packages/vimma-core/test/view-source-path.test.ts),
   [`a_missing_file_a_folder_and_a_device_get_a_notice`](../../tests/browser/browser_vimma_view_source_path.ts),
   [`the_agent_workspace_gets_no_local_file`](../../tests/browser/browser_vimma_view_source_path.ts),
+  [`a_chain_that_switches_to_the_agent_workspace_opens_nothing_there`](../../tests/browser/browser_vimma_view_source_path.ts),
   [`viewsource_tilde_opens_the_file_under_view_source`](../../tests/browser/browser_vimma_view_source_path.ts)
 
 What stays as it was: which addresses may open a `file:` URL (§4), the agent workspace (agents
