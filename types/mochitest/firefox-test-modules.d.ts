@@ -218,6 +218,13 @@ interface VimmaModules {
       };
     };
   };
+  // engine/toolkit/components/asyncshutdown/AsyncShutdown.sys.mjs: a barrier stands in for a
+  // shutdown phase, which a test cannot run without ending the browser.
+  "resource://gre/modules/AsyncShutdown.sys.mjs": {
+    AsyncShutdown: {
+      Barrier: new (name: string) => { client: AsyncShutdownClient; wait(): Promise<void> };
+    };
+  };
   // engine/toolkit/modules/OSKeyStore.sys.mjs: the tests replace encrypt.
   "resource://gre/modules/OSKeyStore.sys.mjs": Pick<LazyModules, "OSKeyStore">;
   // engine/toolkit/modules/Region.sys.mjs: home is null until the region is known.

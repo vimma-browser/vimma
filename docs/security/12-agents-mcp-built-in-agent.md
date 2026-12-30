@@ -545,7 +545,12 @@ for the user.
   OSKeyStore asked once per read when it cannot reach the keyring at all and the saved
   passwords' files decrypted in one call (so opening the window asks for a primary password not
   yet entered at most once, when such files exist); the folder is set to 0700 at every save, and a
-  record over 400,000 bytes keeps its newest entries, so OSKeyStore can decrypt it. A record
+  record over 400,000 bytes keeps its newest entries, so OSKeyStore can decrypt it. A quit
+  **must** wait for the saves under way, those a task that ends meanwhile starts included (a
+  blocker of `AsyncShutdown.profileBeforeChange`, while OSKeyStore, the saved passwords' key and
+  the profile's folder are still there), so a quit in the middle of a save loses no message and
+  writes nothing in clear; a keyring that does not answer holds the quit for at most the 30
+  seconds above. A record
   read back **must** be checked
   (version, a UUID id, known entry kinds, a provider of a known kind with an http or https
   endpoint) and fields it does not know dropped. A reopened conversation, and one whose context
@@ -566,6 +571,7 @@ for the user.
   [`a stored conversation's replies and summaries are labelled as Vimma's notes`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a stored reply cannot stand in for the user's message or a turn`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_only_the_final_reply_is_stored_and_temp_files_go`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_a_quit_waits_for_the_save_under_way`](../../tests/browser/browser_vimma_agent_chat_shutdown.ts),
   [`a long conversation keeps its newest entries within MAX_RECORD_BYTES`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a single entry over MAX_RECORD_BYTES is cut`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a stored conversation holds messages, replies and summaries, never tool output`](../../packages/vimma-core/test/agent-store.test.ts),
@@ -683,8 +689,8 @@ for the user.
   `ContextualIdentityService.remove`, which deletes its cookies, storage and cache. At startup
   a container named for a conversation that has no file, as after a crash between the two
   deletions, **must** be deleted, unless the conversation is in memory (once the first window
-  has started up and the main thread is idle, when `vimma.js` loads `AgentChat` whether or not
-  the agent is used, startup-lazy-modules decision 5; `keep_days` runs then too; if `AgentChat`
+  has started up and the main thread is idle, unless a quit has begun, when `vimma.js` loads
+  `AgentChat` whether or not the agent is used, startup-lazy-modules decision 5; `keep_days` runs then too; if `AgentChat`
   fails to load, neither runs that session and the error console says so); the files are judged
   by their names alone, so a keyring that cannot be read never makes a stored conversation's
   logins look orphaned. `:mcp forget` **must** delete the site data of every conversation's

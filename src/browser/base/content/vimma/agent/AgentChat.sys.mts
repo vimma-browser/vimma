@@ -93,9 +93,10 @@ import type { AgentProviderConfig } from "../core/config.mjs";
 import type { AgentConn } from "../ctl/agent-commands.mjs";
 import type { GateEvent } from "../host/AgentGate.sys.mjs";
 
-type LazyName = "clearTimeout" | "setInterval" | "setTimeout" | "VimmaControl";
+type LazyName = "AsyncShutdown" | "clearTimeout" | "setInterval" | "setTimeout" | "VimmaControl";
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
+  AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -1313,9 +1314,22 @@ export const AgentChat = {
     for (const uid of removed) if (!running.has(uid)) await deleteContainer(uid);
   },
 
-  /** Settled once every save under way is written or has failed. */
+  /**
+   * Settled once every save under way is written or has failed, those that start meanwhile (a
+   * task that ends while it waits) included.
+   */
   async flush() {
-    await Promise.allSettled([...saves]);
+    while (saves.size) await Promise.allSettled([...saves]);
+  },
+
+  /**
+   * Makes `phase` wait for the saves under way (B15): a quit in the middle of one would lose the
+   * conversation's last message.
+   */
+  blockShutdown(phase: AsyncShutdownClient) {
+    phase.addBlocker("vimma: the agent's conversations are written", () => AgentChat.flush(), {
+      fetchState: () => ({ saves: saves.size }),
+    });
   },
 
   get(id: number) {
@@ -1604,5 +1618,13 @@ export const AgentChat = {
 
 Services.obs.addObserver(onConfig, AGENT_CONFIG_TOPIC);
 if (McpHost.agentConfig) onConfig();
+try {
+  // profileBeforeChange: the profile's folder, IOUtils, OSKeyStore and the saved passwords' key
+  // are all still there (OSKeyStore refuses from xpcom-will-shutdown, OSKeyStore.cpp).
+  AgentChat.blockShutdown(lazy.AsyncShutdown.profileBeforeChange);
+} catch (e) {
+  // Loaded after the phase ended: no conversation was in memory to write.
+  console.error("vimma agent: the conversations' saves are not awaited at quit", e);
+}
 // Once a start: containers a crash or a quit left without their conversation (V26).
 AgentChat.cleanContainers();
