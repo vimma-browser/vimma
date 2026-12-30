@@ -19,6 +19,7 @@ const { ConfigHost } = ChromeUtils.importESModule(
 const { TextFiles } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/TextFiles.sys.mjs",
 );
+const { HttpServer } = ChromeUtils.importESModule("resource://testing-common/httpd.sys.mjs");
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
 
 const WEB = getRootDirectory(gTestPath).replace(
@@ -251,14 +252,40 @@ add_task(async function an_https_page_ending_in_toml_with_type_application_toml_
   Assert.deepEqual(on, off, "and it does so without the list too");
 });
 
-add_task(async function an_https_page_with_no_content_type_ending_in_toml_is_typed_as_before() {
-  const { off, on } = await withAndWithout(WEB + "file_vimma_local_text.sjs?name=config.toml");
-  Assert.deepEqual(on, off, `typed as without the list (${off.type})`);
+add_task(async function an_http_page_with_no_content_type_ending_in_toml_is_typed_as_before() {
+  // A path that really ends in .toml, with no Content-Type: httpd's path handlers set none.
+  const server: nsIHttpServer = new HttpServer();
+  server.registerPathHandler("/config.toml", (_req, res) => res.write(TOML));
+  server.start(-1);
+  try {
+    const url = `http://localhost:${server.identity.primaryPort}/config.toml`;
+    const { off, on } = await withAndWithout(url);
+    Assert.deepEqual(on, off, `typed as without the list (${off.type})`);
+    // Firefox types such a load by its extension only with network.sniff.use_extension.
+    await SpecialPowers.pushPrefEnv({ set: [["network.sniff.use_extension", true]] });
+    const both = await withAndWithout(url);
+    await SpecialPowers.popPrefEnv();
+    info(`with network.sniff.use_extension: ${both.off.type} / ${both.on.type}`);
+  } finally {
+    await new Promise((resolve) => server.stop(() => resolve(undefined)));
+  }
 });
 
-// The test's own folder is a chrome: package over files on disk, whose channel takes its type
-// from the extension as a file: one does: the mime.types file reaches it too. Only Firefox, Vimma
-// and add-ons load such addresses, and a text/plain document runs no script.
+add_task(async function an_https_toml_whose_first_bytes_hold_a_nul_byte_is_shown_as_before() {
+  // The sniffer answers file: loads only: this HTML page, served as text/html (^headers^),
+  // would become a download if it answered for https too.
+  const { off, on } = await withAndWithout(WEB + "file_vimma_local_text_nul.toml");
+  Assert.equal(off.type, "text/html", "Firefox shows the page");
+  Assert.deepEqual(on, off, "and with the list it is the same page");
+});
+
+add_task(async function text_plain_keeps_txt_as_its_first_extension() {
+  await useConfig('[files]\ntext_extensions = ["desktop", "toml"]');
+  const mime = Cc["@mozilla.org/mime;1"].getService(Ci.nsIMIMEService);
+  Assert.equal(mime.getPrimaryExtension("text/plain", ""), "txt", "a saved text file is .txt");
+  await useConfig("");
+});
+
 add_task(async function a_chrome_address_that_reaches_a_listed_file_is_text_too() {
   const { off, on } = await withAndWithout(
     getRootDirectory(gTestPath) + "file_vimma_local_text.toml",
@@ -366,7 +393,7 @@ add_task(async function the_types_file_is_the_profiles_own_and_its_pref_is_not_s
   Assert.ok(!Services.prefs.prefHasUserValue(PREF), "on the default branch: prefs.js keeps none");
   Assert.equal((await IOUtils.stat(path)).permissions, 0o600, "only the user reads the file");
   const text = await IOUtils.readUTF8(path);
-  Assert.ok(text.split("\n").includes("text/plain toml c++"), "one line types the list");
+  Assert.ok(text.split("\n").includes("text/plain txt toml c++"), "one line types the list");
   await useConfig("[files]\ntext_extensions = []");
   Assert.notEqual(Services.prefs.getStringPref(PREF), path, "an empty list gives the pref back");
   Assert.ok(!(await IOUtils.exists(path)), "and removes the file");

@@ -61,7 +61,7 @@ describe("[files] text_extensions", () => {
     expect(empty.config?.files.textExtensions).toEqual([]);
   });
 
-  test("an entry with a dot, a slash or over 20 characters is a config error naming it", () => {
+  test("an entry with a dot, a slash or over 20 characters is reported by name and left out", () => {
     const bad = [".toml", "a/b", "x".repeat(21), "", "to ml", "töml", "*"];
     const r = parseConfig(
       cfg(
@@ -139,11 +139,11 @@ describe("the mime.types file (decision 8's fallback)", () => {
   test("one line types the list as text/plain, before the user's own file", () => {
     expect(mimeTypesText(["toml", "c++"], "")).toBe(
       "# Written by Vimma from [files] text_extensions in config.toml at each change; do not edit.\n" +
-        "text/plain toml c++\n",
+        "text/plain txt toml c++\n",
     );
     const text = mimeTypesText(["toml"], "application/x-mine toml mine");
     const lines = text.split("\n");
-    expect(lines.indexOf("text/plain toml")).toBeLessThan(
+    expect(lines.indexOf("text/plain txt toml")).toBeLessThan(
       lines.indexOf("application/x-mine toml mine"),
     );
     expect(text.endsWith("application/x-mine toml mine\n")).toBe(true);

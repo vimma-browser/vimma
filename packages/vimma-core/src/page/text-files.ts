@@ -53,7 +53,8 @@ export function declinesAsText(
 export function mimeTypesText(list: readonly string[], own: string): string {
   const head = [
     "# Written by Vimma from [files] text_extensions in config.toml at each change; do not edit.",
-    `text/plain ${list.join(" ")}`,
+    // txt first: Firefox names a saved text/plain file after the line's first extension.
+    `text/plain txt ${list.filter((e) => e !== "txt").join(" ")}`,
   ];
   if (!own) return `${head.join("\n")}\n`;
   return `${head.join("\n")}\n# The lines of your own mime.types file follow.\n${own.replace(/\n?$/, "\n")}`;

@@ -249,7 +249,7 @@ Written first and seen to fail.
 - vitest (`packages/vimma-core/test/`):
   - `the text extension list defaults to the documented formats`
   - `a list in the file replaces the default, and an empty list is valid`
-  - `an entry with a dot, a slash or over 20 characters is a config error naming it`
+  - `an entry with a dot, a slash or over 20 characters is reported by name and left out`
   - `entries are lower-cased`
   - `the extension of a file name is the text after its last dot, without regard to case`
   - `a name without a dot or ending in a dot has no extension`

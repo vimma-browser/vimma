@@ -1586,7 +1586,8 @@ run-if = ["os == 'linux'"] # the list is a mime.types file, which macOS does not
 support-files = [
   "file_vimma_local_text.toml",
   "file_vimma_local_text.toml^headers^",
-  "file_vimma_local_text.sjs",
+  "file_vimma_local_text_nul.toml",
+  "file_vimma_local_text_nul.toml^headers^",
   "file_vimma_local_text_upload.html",
 ]
 

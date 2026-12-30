@@ -39,16 +39,21 @@ function expandHome(path: string): string {
   return PathUtils.join(Services.dirsvc.get("Home", Ci.nsIFile).path, path.slice(2));
 }
 
-/** The text of the user's own mime.types file; "" when it is missing, unreadable or too large. */
-async function ownText(): Promise<string> {
-  if (!ownFile) return "";
+/**
+ * The bytes of the user's own mime.types file, as Firefox reads it (not as UTF-8); empty when it
+ * is missing, unreadable, not a regular file (a FIFO would stall every later write) or larger
+ * than MAX_OWN_BYTES, which leaves it out whole.
+ */
+async function ownBytes(): Promise<Uint8Array> {
+  const none = new Uint8Array();
+  if (!ownFile) return none;
   try {
     const path = expandHome(ownFile);
-    const { size } = await IOUtils.stat(path);
-    if (size > MAX_OWN_BYTES) return "";
-    return await IOUtils.readUTF8(path);
+    const { size, type } = await IOUtils.stat(path);
+    if (type !== "regular" || size > MAX_OWN_BYTES) return none;
+    return await IOUtils.read(path);
   } catch {
-    return "";
+    return none;
   }
 }
 
@@ -60,12 +65,32 @@ async function write(next: readonly string[]): Promise<void> {
     await IOUtils.remove(path, { ignoreAbsent: true });
     return;
   }
-  const text = mimeTypesText(next, await ownText());
-  await IOUtils.writeUTF8(path, text, { tmpPath: `${path}.tmp` });
+  const own = await ownBytes();
+  const head = new TextEncoder().encode(mimeTypesText(next, own.length ? "\u0000" : ""));
+  // mimeTypesText puts a placeholder where the user's file goes; its bytes are copied as they are.
+  const at = head.indexOf(0);
+  const bytes = at < 0 ? head : concat(head.subarray(0, at), own, ensureNewline(own));
+  const tmpPath = `${path}.tmp`;
+  await IOUtils.remove(tmpPath, { ignoreAbsent: true });
+  await IOUtils.write(path, bytes, { tmpPath });
   await IOUtils.setPermissions(path, 0o600);
   // Firefox re-reads the file at each lookup; a changed pref also clears its cache of the path.
   defaults().setStringPref(PREF, path);
 }
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+/** A newline after the user's last line, when it has none. */
+const ensureNewline = (own: Uint8Array) =>
+  own.length && own[own.length - 1] !== 0x0a ? new Uint8Array([0x0a]) : new Uint8Array();
 
 /** Registers the sniffer once (`net-content-sniffers`, not persisted: each start registers it). */
 function registerSniffer(): void {
@@ -100,6 +125,8 @@ export const TextFiles = {
    */
   configure(next: readonly string[]): Promise<void> {
     if (Services.appinfo.OS !== "Linux") return queue;
+    // A pref an administrator locked keeps its value: the default branch would override it.
+    if (Services.prefs.prefIsLocked(PREF)) return queue;
     ownFile ??= defaults().getStringPref(PREF, "");
     list = new Set(next);
     registerSniffer();

@@ -325,7 +325,11 @@ interface IOUtilsNamespace {
   write(
     path: string,
     data: Uint8Array,
-    options?: { mode?: "overwrite" | "append" | "appendOrCreate" | "create"; flush?: boolean },
+    options?: {
+      mode?: "overwrite" | "append" | "appendOrCreate" | "create";
+      flush?: boolean;
+      tmpPath?: string;
+    },
   ): Promise<number>;
   setPermissions(path: string, permissions: number, honorUmask?: boolean): Promise<void>;
   makeDirectory(

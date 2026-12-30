@@ -8645,7 +8645,7 @@ the next file you open, without a restart.
   profile, read before your desktop's own, so a listed extension is `text/plain` wherever Firefox
   types a file by its name: a frame of a local page shows it as text too, and a file you pick for
   upload on a web page is sent as `text/plain`. The lines of your own `~/.mime.types`, if you
-  have one, are copied after Vimma's.
+  have one, are copied after Vimma's each time `config.toml` is read.
 - **Any other file.** Type `view-source:` in front of a `file://` address to read any local file
   as text, whatever its extension.
 - **macOS.** The list has no effect yet: macOS types files without a `mime.types` file.
