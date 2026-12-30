@@ -278,7 +278,7 @@ Side panel
   panel_open                 enter [panel]                                        Apply the marks (the marked tabs become the panes), then go to the selected row (4 Enter: row 4)
   panel_close                esc [panel]                                          End the range, clear or restore the marks, or close the side panel
   panel_close_tab            x [panel]                                            Close the selected tab; the panel stays open
-  panel_mark                 space [panel]                                        Mark or unmark the selected tab
+  panel_mark                 space [panel]                                        Mark or unmark the selected tab or bookmark
   panel_visual               V [panel]                                            Start a range of rows to mark, or mark it
   panel_move_tab             m [panel]                                            Move the selected row's tab to a workspace (picker); in bookmarks, move to a folder
   panel_sleep                z [panel]                                            Put the selected tab, or the marked tabs, to sleep
@@ -302,7 +302,8 @@ Bookmarks
   open_bookmark_folder_tabs  (unbound)                                            Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)
   bookmarks_collapse         h [panel]                                            Bookmarks: close the folder, or go to its parent
   bookmarks_expand           l [panel]                                            Bookmarks: open the folder or the bookmark
-  bookmarks_open_tab         t [panel]                                            Bookmarks: open in a new background tab
+  bookmarks_open_tab         t [panel]                                            Bookmarks: open in a background tab (a folder or the marked: all)
+  bookmarks_workspace        w [panel]                                            Bookmarks: open the marked, or this row, in a workspace (picker)
   bookmarks_vsplit           s [panel]                                            Bookmarks: open in a split right
   bookmarks_hsplit           S [panel]                                            Bookmarks: open in a split below
   bookmarks_add              a [panel]                                            Bookmarks: add this page here (a/b/ makes folders)
@@ -659,7 +660,7 @@ Side panel
   panel_open                 enter [panel]                                        Apply the marks (the marked tabs become the panes), then go to the selected row (4 Enter: row 4)
   panel_close                esc [panel]                                          End the range, clear or restore the marks, or close the side panel
   panel_close_tab            x [panel]                                            Close the selected tab; the panel stays open
-  panel_mark                 space [panel]                                        Mark or unmark the selected tab
+  panel_mark                 space [panel]                                        Mark or unmark the selected tab or bookmark
   panel_visual               V [panel]                                            Start a range of rows to mark, or mark it
   panel_move_tab             m [panel]                                            Move the selected row's tab to a workspace (picker); in bookmarks, move to a folder
   panel_sleep                z [panel]                                            Put the selected tab, or the marked tabs, to sleep
@@ -683,7 +684,8 @@ Bookmarks
   open_bookmark_folder_tabs  (unbound)                                            Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)
   bookmarks_collapse         h [panel]                                            Bookmarks: close the folder, or go to its parent
   bookmarks_expand           l [panel]                                            Bookmarks: open the folder or the bookmark
-  bookmarks_open_tab         t [panel]                                            Bookmarks: open in a new background tab
+  bookmarks_open_tab         t [panel]                                            Bookmarks: open in a background tab (a folder or the marked: all)
+  bookmarks_workspace        w [panel]                                            Bookmarks: open the marked, or this row, in a workspace (picker)
   bookmarks_vsplit           s [panel]                                            Bookmarks: open in a split right
   bookmarks_hsplit           S [panel]                                            Bookmarks: open in a split below
   bookmarks_add              a [panel]                                            Bookmarks: add this page here (a/b/ makes folders)

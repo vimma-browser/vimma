@@ -1,7 +1,7 @@
 # Spec: bookmark-folder-open
 
-Status: accepted (deliveries 1 to 3 of 5, the folder view, opening a set here and targets,
-implemented)
+Status: accepted (deliveries 1 to 4 of 5, the folder view, opening a set here, targets and
+the bookmarks panel's marks, implemented)
 · Area: core
 (`packages/vimma-core/src/ui/bookmark-folder.ts` new, `ui/bookmark-open.ts`, `ui/bookmarks.ts`,
 `ui/picker.ts`, `keys/actions.ts`, `keys/cmdline.ts`, `config/defaults.ts`), host
@@ -9,8 +9,8 @@ implemented)
 `host/runners.mts`), UI (`ui/picker.mts`, `ui/bookmarks-panel.mts`, `side-panel.css`) · Upstream
 patches: none · ADR: none
 
-Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (deliveries 1 to 3 done;
-deliveries 4 and 5 open)
+Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (deliveries 1 to 4 done;
+delivery 5 open)
 
 Builds on [bookmarks](bookmarks.md) (the panel and the folder per workspace),
 [bookmark-open](bookmark-open.md) (the bookmark picker),
@@ -367,6 +367,16 @@ Checked against Firefox 162.0.2 (`surfer.json`) as imported into `engine/`.
     a tab opens in it, and after the yes when the set asks, so a no or an empty set leaves no
     workspace behind.
 
+23. **The panel's new-workspace row is named after the folder that holds the set.** For `w` in
+    the bookmarks panel the row takes the name of the deepest folder that holds every marked row,
+    a marked folder holding itself, because marking one folder is how a folder is chosen there,
+    and marks spread over subfolders still belong to the folder above them. At the panel's top
+    that is the workspace's own folder, whose name is a workspace already listed, so no row is
+    added; the Bookmarks Toolbar and the Menu have no name of their own, so the row makes a
+    `ws-N`. Rejected: the highlighted row's folder, because the highlight can rest anywhere after
+    marking. Rows inside a marked folder show a dim `●` and are announced as checked, because
+    opening the folder opens them too.
+
 ## Security and privacy
 
 - No new way to run script: a set skips bookmarklets (decision 10), and the single open goes
@@ -466,6 +476,10 @@ picker, in the Omarchy theme and a stock theme.
    the agent and private rules, and the security rule with its review (9, 10, 11, 16).
    (Since changed: delivery 3 adds decisions 21 and 22, and the security rule is
    `docs/security/12-agents-mcp.md` M136.)
+   (Since changed: delivery 4 adds decision 23. The shared mark helpers are functions of core
+   `ui/sidepanel.ts` rather than a module of their own, because the side panel loads before the
+   first paint and a new module would load with it (docs/specs/startup-lazy-modules.md). The
+   action of `w` is named `bookmarks_workspace` in `[keys]`, after the panel's other actions.)
 4. The bookmarks panel: the shared mark helper, `space` and `V`, `Enter` and `t` with marks,
    `t` on a folder, and `w` (6, 7, 8).
 5. The guide's section on working without tab groups (decision 20).
