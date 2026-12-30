@@ -870,7 +870,7 @@
         },
         {
           "name": "last_workspace",
-          "description": "Previous workspace you were in; again toggles back (Vim's ctrl+^)",
+          "description": "Previous workspace you were in; again toggles back",
           "keys": [
             {
               "keys": "ctrl+b ^",

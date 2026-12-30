@@ -1,7 +1,7 @@
 // docs/specs/tutor.md, Delivery 1 and the lessons after it: the lesson table of lessons 1 to 14, the keys its text names
-// filled per action and mode from the keymap in force (decision 6), the tmux lines shown only
-// while their keys are the defaults (behaviour 10), the checks as pure reducers over observed
-// state (decision 10), and the progress pref's value (decision 13).
+// filled per action and mode from the keymap in force (decision 6), the opening lines of lessons
+// 5 to 8 (behaviour 26), the notes that name a default shown only while it is one (behaviour
+// 10), the checks as pure reducers over observed state (decision 10), and the progress pref's value (decision 13).
 import { describe, expect, test } from "vitest";
 import {
   COPY_BLOCK,
@@ -24,7 +24,7 @@ import {
   strayLine,
   strayPane,
   taughtKeys,
-  tmuxLines,
+  introLines,
   tutorLesson,
 } from "../src/system/tutor.ts";
 import { stepKeys } from "../src/system/setup-steps.ts";
@@ -62,7 +62,7 @@ const allText = (l: TutorLesson) => [
   l.goal,
   ...l.steps.map((s) => s.text),
   ...l.notes,
-  ...(l.tmux ? [l.tmux.tmux, l.tmux.plain] : []),
+  ...(l.intro === null ? [] : [l.intro]),
 ];
 const keysPlaceholders = (text: string) =>
   [...text.matchAll(/\{keys:([a-z_0-9]+)\}/g)].map((m) => m[1] ?? "");
@@ -203,9 +203,9 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       [3, "page", "Type, and get unstuck"],
       [4, "page", "Go somewhere"],
       [5, "window", "The prefix, and every other key"],
-      [6, "window", "Tabs, as tmux windows"],
+      [6, "window", "Tabs"],
       [7, "window", "Panes"],
-      [8, "window", "Workspaces, as tmux sessions"],
+      [8, "window", "Workspaces"],
       [9, "day", "Find"],
       [10, "day", "Copy"],
       [11, "day", "The side panel and bookmarks"],
@@ -214,8 +214,8 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       [14, "reading", "Where next"],
     ]);
     expect(HALVES).toEqual({
-      page: "On the page: Vim-style keys",
-      window: "In the window: tmux-style keys",
+      page: "On the page: move, follow links, type and go somewhere",
+      window: "In the window: the prefix, tabs, panes and workspaces",
       day: "Every day: find, copy, the side panel and bookmarks",
       reading: "To read: your keys, colours and where next",
     });
@@ -336,9 +336,9 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
     }
   });
 
-  test("the goal and the steps name no key that may be hidden: only notes and tmux lines do", () => {
+  test("the goal, the steps and the opening line name no key that may be hidden: notes do", () => {
     for (const l of LESSONS) {
-      for (const t of [l.goal, ...l.steps.map((s) => s.text)]) {
+      for (const t of [l.goal, ...l.steps.map((s) => s.text), ...(l.intro ? [l.intro] : [])]) {
         expect(keyPlaceholders(t), `${l.n}: ${t}`).toEqual([]);
       }
     }
@@ -356,8 +356,8 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
     ]);
   });
 
-  test("lessons 5 to 8 have a tmux line and a line for everyone else; the others have none", () => {
-    expect(LESSONS.map((l) => l.tmux !== null)).toEqual([
+  test("lessons 5 to 8 have an opening line; the others have none", () => {
+    expect(LESSONS.map((l) => l.intro !== null)).toEqual([
       false,
       false,
       false,
@@ -595,13 +595,13 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   test.each([
     ["linux", linux],
     ["macOS", mac],
-  ] as const)("under the defaults every note and tmux line shows (%s)", (_, keymap) => {
+  ] as const)("under the defaults every note and opening line shows (%s)", (_, keymap) => {
     for (const l of LESSONS) {
       const t = lessonText(l, keymap);
       // Of lesson 7's two notes on [panes] layout, the one for the default shows.
       const layoutNotes = l.notes.filter((n) => n.includes("{if:manual}")).length;
       expect(t.notes.length, `${l.n}`).toBe(l.notes.length - layoutNotes);
-      expect(t.tmux.length, `${l.n}`).toBe(l.tmux ? 2 : 0);
+      expect(t.intro.length, `${l.n}`).toBe(l.intro === null ? 0 : 1);
     }
   });
 
@@ -631,27 +631,20 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   });
 });
 
-describe("the tmux lines (behaviour 26)", () => {
-  test("shown with the default keys, on Linux and on macOS", () => {
+describe("the opening lines (behaviour 26)", () => {
+  test("shown with any keymap, on Linux and on macOS: they name no key", () => {
     for (const n of [5, 6, 7, 8]) {
-      expect(tmuxLines(lesson(n), linux), `${n}`).toHaveLength(2);
-      expect(tmuxLines(lesson(n), mac), `${n}`).toHaveLength(2);
+      for (const keymap of [linux, mac, remapped]) {
+        expect(introLines(lesson(n), keymap), `${n}`).toHaveLength(1);
+      }
     }
-    expect(tmuxLines(lesson(6), linux)[0]).toMatch(/^From tmux: <kbd>ctrl\+b c<\/kbd> new/);
-  });
-
-  test("hidden with another prefix", () => {
-    for (const n of [5, 6, 7, 8]) expect(tmuxLines(lesson(n), remapped), `${n}`).toEqual([]);
-  });
-
-  test("hidden when one key it names is rebound, the prefix kept", () => {
-    const own = compileKeymap({ keys: { zoom: ["prefix+m"] } });
-    expect(tmuxLines(lesson(7), own)).toEqual([]);
-    expect(tmuxLines(lesson(6), own)).toHaveLength(2);
+    expect(introLines(lesson(7), linux)).toEqual([
+      "A pane is a tab shown beside other tabs in the same window.",
+    ]);
   });
 
   test("none for lessons 1 to 4", () => {
-    for (const n of [1, 2, 3, 4]) expect(tmuxLines(lesson(n), linux)).toEqual([]);
+    for (const n of [1, 2, 3, 4]) expect(introLines(lesson(n), linux)).toEqual([]);
   });
 });
 
@@ -718,7 +711,7 @@ describe("the lesson text (decision 15)", () => {
   test("every placeholder is filled under the defaults", () => {
     for (const l of LESSONS) {
       const t = lessonText(l, linux);
-      const flat = [t.goal, ...t.steps.map((s) => s.text), ...t.notes, ...t.tmux].join("\n");
+      const flat = [t.goal, ...t.steps.map((s) => s.text), ...t.notes, ...t.intro].join("\n");
       expect(flat, `${l.n}`).not.toMatch(/\{/);
     }
   });
