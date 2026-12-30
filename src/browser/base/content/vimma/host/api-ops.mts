@@ -54,8 +54,6 @@ import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { keptAgainNotice, replaceQuestion } from "../core/recorded-diff.mjs";
 import { forgetRecordingQuestion } from "../core/recorded-waiting.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { saveToDownloads } from "../services/SavedFile.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { openUrl } from "./tab-ops.mjs";
@@ -74,7 +72,7 @@ async function setSharedSignIn(
   name: string,
   on: boolean,
 ): Promise<{ text: string; error: boolean }> {
-  const r = await ApiHost.setSharedSignIn(name, on);
+  const r = await lazy.ApiHost.setSharedSignIn(name, on);
   if ("error" in r) return { text: r.error, error: true };
   return { text: sharedSignInNotice(name, r.site, on), error: false };
 }
@@ -104,9 +102,11 @@ interface ApiUi {
 /** the notice */
 type Say = (text: string, options?: { error?: boolean; ms?: number }) => void;
 
-const lazy = {} as Lazy<"PrivateBrowsingUtils">;
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "ApiHost" | "ApiRecorder">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+  ApiRecorder: "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
 });
 
 /**
@@ -127,8 +127,8 @@ const OUTCOME_MS = 5000;
  * (behaviour 64).
  */
 export async function apiListRows(): Promise<ApiItem[]> {
-  const [rows, unused] = await Promise.all([ApiHost.list(), ApiHost.unusedTokens()]);
-  return [...apiItems(rows, ApiHost.today()), ...tokenItems(unused)];
+  const [rows, unused] = await Promise.all([lazy.ApiHost.list(), lazy.ApiHost.unusedTokens()]);
+  return [...apiItems(rows, lazy.ApiHost.today()), ...tokenItems(unused)];
 }
 
 /**
@@ -144,7 +144,7 @@ export async function askForgetUnused(
   after: () => void = () => {},
 ) {
   const shown = shownName(name);
-  const token = (await ApiHost.unusedTokens()).find((t) => t.name === name);
+  const token = (await lazy.ApiHost.unusedTokens()).find((t) => t.name === name);
   if (!token) {
     say(`${shown}: no longer a token without a service; the list is read again`, {
       error: true,
@@ -156,7 +156,7 @@ export async function askForgetUnused(
   const asked = ask?.(
     forgetTokenQuestion(token),
     () => {
-      ApiHost.forgetUnused(token).then(
+      lazy.ApiHost.forgetUnused(token).then(
         (said) => {
           say(said.text, { error: said.error, ms: OUTCOME_MS });
           after();
@@ -178,8 +178,8 @@ export async function askForgetUnused(
 
 /** The view of the list's row `id` (behaviour 60, decision 53), or null when it is gone. */
 export async function apiView(id: string) {
-  const data = await ApiHost.view(id);
-  return data && serviceView(data, ApiHost.today());
+  const data = await lazy.ApiHost.view(id);
+  return data && serviceView(data, lazy.ApiHost.today());
 }
 
 /**
@@ -192,7 +192,7 @@ export async function apiView(id: string) {
 export async function apiPick(id: string): Promise<{ state: PickState } | { error: string }> {
   const stem = id.startsWith(SEEN_ID) ? null : serviceStem(id);
   if (stem && id === serviceFileName(stem)) {
-    const kept = await ApiHost.keptPick(stem);
+    const kept = await lazy.ApiHost.keptPick(stem);
     if ("error" in kept) return kept;
     const { service, description } = kept;
     return {
@@ -209,11 +209,11 @@ export async function apiPick(id: string): Promise<{ state: PickState } | { erro
     return { error: "only a seen list's or a recorded service's operations are picked" };
   }
   const name = id.slice(SEEN_ID.length);
-  const seen = ApiRecorder.seen(name);
-  if (!seen || !ApiHost.hasSeen(name)) {
+  const seen = lazy.ApiRecorder.seen(name);
+  if (!seen || !lazy.ApiHost.hasSeen(name)) {
     return { error: `${shownName(name)}: the seen list is gone; the list is read again` };
   }
-  if (ApiRecorder.running?.name === name) {
+  if (lazy.ApiRecorder.running?.name === name) {
     return { error: `the recording of ${name} still runs: :api record stop ends it` };
   }
   return { state: pickState(name, seen.description, seen.constants, null, isPostSearch) };
@@ -232,7 +232,7 @@ export async function keepRepicked(
 ): Promise<void> {
   if (!pick.kept) return;
   try {
-    const r = await ApiHost.keepRepicked(keep, pick.description, pick.kept);
+    const r = await lazy.ApiHost.keepRepicked(keep, pick.description, pick.kept);
     if ("error" in r) ui.say(r.error, { error: true, ms: OUTCOME_MS });
     else ui.say(r.notice || `kept ${keep.name}`, { ms: OUTCOME_MS });
   } catch (e) {
@@ -272,14 +272,14 @@ export function askKeepPicked(
 ) {
   const fallback = pickDefaultPurpose(pick);
   ui.prompt({
-    label: pickKeepLabel(pick, ApiHost.askMode()),
+    label: pickKeepLabel(pick, lazy.ApiHost.askMode()),
     // Behaviour 60: no question follows, so the values the keep writes are listed here.
     above: pickKeptValues(pick),
     value,
     placeholder: `what agents may use it for (Enter alone: ${fallback})`,
     submit: (typed) => {
       const purpose = typed.trim() === "" ? fallback : typed;
-      ApiHost.keepPicked({ ...keep, purpose }, pick.description).then(
+      lazy.ApiHost.keepPicked({ ...keep, purpose }, pick.description).then(
         (r) => {
           if ("error" in r) {
             ui.say(r.error, { error: true, ms: OUTCOME_MS });
@@ -309,7 +309,7 @@ export function askKeepPicked(
  * `record` also with MCP off, since its refusal names `:mcp on`.
  */
 export function apiCompletions(): string[] {
-  const names = ApiHost.rows.flatMap((r) => {
+  const names = lazy.ApiHost.rows.flatMap((r) => {
     const stem = serviceStem(r.fileName);
     return stem && /^[a-z][a-z0-9-]{0,31}$/.test(stem) ? [stem] : [];
   });
@@ -318,7 +318,7 @@ export function apiCompletions(): string[] {
     "add ",
     // recorded-apis behaviours 1 and 4: one recording at a time. Beside `add`, the other way a
     // service comes, so that both show in the list's first rows.
-    ApiRecorder.running ? "record stop" : "record ",
+    lazy.ApiRecorder.running ? "record stop" : "record ",
     "export ",
     // Alone, `refresh` refreshes every kept service that is on (behaviour 65).
     "refresh",
@@ -328,13 +328,13 @@ export function apiCompletions(): string[] {
     ...["refresh", "token", "remove"].flatMap((verb) => names.map((n) => `${verb} ${n}`)),
     ...names.map((n) => `token ${n} --forget`),
     // Behaviour 62: a try's calls are in the log as a kept service's are.
-    ...[...new Set([...names, ...ApiHost.triedNames])].map((n) => `log ${n}`),
+    ...[...new Set([...names, ...lazy.ApiHost.triedNames])].map((n) => `log ${n}`),
     // A kept service's name alone: a file with an error is refused.
-    ...ApiHost.services.map((s) => `rename ${s.name} `),
-    ...ApiHost.services.filter((s) => s.proposed).map((s) => `confirm ${s.name}`),
+    ...lazy.ApiHost.services.map((s) => `rename ${s.name} `),
+    ...lazy.ApiHost.services.filter((s) => s.proposed).map((s) => `confirm ${s.name}`),
     // `write on` waits for `:api confirm` on a proposed service (behaviour 44); on or off, the
     // one that changes something (behaviour 58).
-    ...ApiHost.services.flatMap((s) => [
+    ...lazy.ApiHost.services.flatMap((s) => [
       `set ${s.name} ${s.enabled ? "off" : "on"}`,
       ...(s.proposed ? [] : [`set ${s.name} write on`]),
       `set ${s.name} write off`,
@@ -349,20 +349,22 @@ export function apiCompletions(): string[] {
         (key) => `set ${s.name} ${key}`,
       ),
     ]),
-    ...ApiHost.removedNames.map((n) => `restore ${n}`),
+    ...lazy.ApiHost.removedNames.map((n) => `restore ${n}`),
     // recorded-api-export behaviour 1: the recorded services, kept or seen, but the one that
     // still records; MCP plays no part.
     ...[
       ...new Set([
-        ...ApiHost.services.filter((s) => s.source === "recorded").map((s) => s.name),
-        ...ApiRecorder.seenNames,
+        ...lazy.ApiHost.services.filter((s) => s.source === "recorded").map((s) => s.name),
+        ...lazy.ApiRecorder.seenNames,
       ]),
     ]
-      .filter((n) => n !== ApiRecorder.running?.name)
+      .filter((n) => n !== lazy.ApiRecorder.running?.name)
       .sort()
       .map((n) => `export ${n}`),
     // Behaviour 59: `remove` ends a try as `drop` does.
-    ...["keep", "drop", "remove"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
+    ...["keep", "drop", "remove"].flatMap((verb) =>
+      lazy.ApiHost.triedNames.map((n) => `${verb} ${n}`),
+    ),
   ];
 }
 
@@ -378,7 +380,7 @@ export function askRemove(
   ask: ApiUi["ask"],
   after: () => void = () => {},
 ): { text: string; error: boolean; ms: number } | null {
-  const plan = ApiHost.removal(fileName);
+  const plan = lazy.ApiHost.removal(fileName);
   const stem = shownName(serviceStem(fileName) ?? fileName);
   if (!plan) return { text: `${stem}: no such service file in apis/`, error: true, ms: OUTCOME_MS };
   if (!ask)
@@ -387,7 +389,7 @@ export function askRemove(
   // Never decrypts: a question must not ask for the primary password first (ApiKeys.peek).
   // A broken file with a valid name may have a stored token, which the removal forgets too.
   const tokenAsked = service
-    ? ApiHost.mayHaveToken(service.name)
+    ? lazy.ApiHost.mayHaveToken(service.name)
     : Promise.resolve(/^[a-z][a-z0-9-]{0,31}$/.test(stem));
   tokenAsked
     .catch(() => false)
@@ -395,7 +397,7 @@ export function askRemove(
       const asked = ask(
         removeQuestion(stem, plan.files, !!token),
         () => {
-          ApiHost.remove(fileName, plan.files).then(
+          lazy.ApiHost.remove(fileName, plan.files).then(
             (said) => {
               say(said.text, { error: said.error, ms: OUTCOME_MS });
               after();
@@ -437,8 +439,8 @@ export function askForgetRecording(
   ask: ApiUi["ask"],
   after: () => void = () => {},
 ): { text: string; error: boolean; ms: number } | null {
-  const seen = ApiRecorder.seen(name);
-  if (!seen || !ApiHost.hasSeen(name)) {
+  const seen = lazy.ApiRecorder.seen(name);
+  if (!seen || !lazy.ApiHost.hasSeen(name)) {
     return { text: `${name}: no recording waits under that name`, error: true, ms: OUTCOME_MS };
   }
   if (!ask)
@@ -446,12 +448,12 @@ export function askForgetRecording(
   const asked = ask(
     forgetRecordingQuestion(name, seen.description.operations.length),
     () => {
-      if (ApiRecorder.seen(name) !== seen) {
+      if (lazy.ApiRecorder.seen(name) !== seen) {
         say(`${name}: a new recording replaced it meanwhile; nothing was forgotten`, {
           error: true,
           ms: OUTCOME_MS,
         });
-      } else if (ApiHost.forgetSeen(name)) {
+      } else if (lazy.ApiHost.forgetSeen(name)) {
         say(`${name}: recording forgotten`, { ms: OUTCOME_MS });
       } else {
         say(`${name}: kept or gone meanwhile; nothing was forgotten`, { ms: OUTCOME_MS });
@@ -509,7 +511,7 @@ function askAdd(
   const tell = (said: { text: string; error: boolean }) =>
     say(said.text, { error: said.error, ms: OUTCOME_MS });
   say("api add: downloading the description…");
-  ApiHost.prepareAdd(spec, name, { fromTab, base }).then(
+  lazy.ApiHost.prepareAdd(spec, name, { fromTab, base }).then(
     (prepared) => {
       if ("error" in prepared) {
         tell({ text: `api add: ${prepared.error}`, error: true });
@@ -520,9 +522,9 @@ function askAdd(
       const asked = choose?.(
         addQuestion(prepared.proposal, prepared.operations, prepared.signIn.text, prepared.outside),
         {
-          t: () => tell(ApiHost.tryAdded(prepared)),
+          t: () => tell(lazy.ApiHost.tryAdded(prepared)),
           k: () => {
-            ApiHost.keepAdded(prepared).then(tell, (e) => {
+            lazy.ApiHost.keepAdded(prepared).then(tell, (e) => {
               console.error("vimma: :api add failed", e);
               tell({ text: `${shown}: could not be kept`, error: true });
             });
@@ -585,7 +587,7 @@ function openTokenField(
         const checked = target.basic ? checkBasic(text) : checkToken(text);
         return "error" in checked ? checked.error : null;
       },
-      date: (text) => checkExpiry(text, ApiHost.today()),
+      date: (text) => checkExpiry(text, lazy.ApiHost.today()),
     },
   );
   if (!opened) {
@@ -606,7 +608,7 @@ function askConfirm(
 ) {
   const tell = (said: { text: string; error: boolean }) =>
     say(said.text, { error: said.error, ms: OUTCOME_MS });
-  ApiHost.confirmPlan(name).then(
+  lazy.ApiHost.confirmPlan(name).then(
     (plan) => {
       if ("error" in plan) {
         tell({ text: plan.error, error: true });
@@ -614,7 +616,7 @@ function askConfirm(
       }
       // Behaviour 56: recording what the user has seen changes nothing an agent can call.
       if ("seen" in plan) {
-        ApiHost.confirmSeen(plan.seen, plan.ids, plan).then(tell, (e) => {
+        lazy.ApiHost.confirmSeen(plan.seen, plan.ids, plan).then(tell, (e) => {
           console.error("vimma: :api confirm failed", e);
           tell({ text: `${name}: could not be confirmed`, error: true });
         });
@@ -626,10 +628,10 @@ function askConfirm(
           ...service,
           operations,
           recorded: plan.recorded,
-          mode: ApiHost.askMode(),
+          mode: lazy.ApiHost.askMode(),
         }),
         () => {
-          ApiHost.confirm(service, ids).then(tell, (e) => {
+          lazy.ApiHost.confirm(service, ids).then(tell, (e) => {
             console.error("vimma: :api confirm failed", e);
             tell({ text: `${name}: could not be confirmed`, error: true });
           });
@@ -661,20 +663,20 @@ function askBase(
 ): { text: string; error: boolean; ms: number } | null {
   const tell = (said: { text: string; error: boolean }) =>
     say(said.text, { error: said.error, ms: OUTCOME_MS });
-  const plan = ApiHost.basePlan(name, base);
+  const plan = lazy.ApiHost.basePlan(name, base);
   if ("error" in plan) return { text: plan.error, error: true, ms: OUTCOME_MS };
   const { service } = plan;
   // Without decrypting (ApiKeys.peek): the question must not ask for the primary password, and
   // speaks of the token only when one may be stored for the origin the service leaves.
   const token =
     plan.newOrigin && service.auth !== "none"
-      ? ApiHost.mayHaveToken(name).catch(() => true)
+      ? lazy.ApiHost.mayHaveToken(name).catch(() => true)
       : Promise.resolve(false);
   token.then((stays) => {
     const asked = ask(
       baseQuestion({ name, from: service.base, to: base, token: stays ? service.origin : null }),
       () => {
-        ApiHost.setBase(service, base).then(tell, (e) => {
+        lazy.ApiHost.setBase(service, base).then(tell, (e) => {
           console.error("vimma: :api set base failed", e);
           tell({ text: `${name}: base could not be set`, error: true });
         });
@@ -699,7 +701,7 @@ function askRecord(
   say: (text: string, options?: { error?: boolean; ms?: number }) => void,
   choose: ApiUi["choose"],
 ): { text: string; error: boolean; ms: number } | null {
-  const checked = ApiRecorder.check(win, given);
+  const checked = lazy.ApiRecorder.check(win, given);
   if ("error" in checked)
     return { text: `api record: ${checked.error}`, error: true, ms: OUTCOME_MS };
   const { name } = checked;
@@ -712,7 +714,7 @@ function askRecord(
     recordQuestion(checked.site, name, checked.keptAs ?? null),
     {
       y: () => {
-        const again = ApiRecorder.check(win, name);
+        const again = lazy.ApiRecorder.check(win, name);
         if ("error" in again) return tell(`api record: ${again.error}`, true);
         if (again.site !== checked.site) {
           return tell(
@@ -720,7 +722,7 @@ function askRecord(
             true,
           );
         }
-        const started = ApiRecorder.start(win, name);
+        const started = lazy.ApiRecorder.start(win, name);
         if ("error" in started) return tell(`api record: ${started.error}`, true);
         return tell(recordStartNotice(name, started.site), false);
       },
@@ -754,7 +756,7 @@ type ChooseFn = (
  * nothing can be asked; a refusal is said.
  */
 async function replacePlan(name: string, say: SayFn) {
-  const plan = await ApiHost.replacePlan(name);
+  const plan = await lazy.ApiHost.replacePlan(name);
   if (plan && "error" in plan) {
     say(plan.error, { error: true, ms: OUTCOME_MS });
     return null;
@@ -787,7 +789,7 @@ function askPlan(plan: PreparedReplace, say: SayFn, choose: ChooseFn) {
     }),
     {
       y: once(() => {
-        ApiHost.replaceRecorded(plan).then(
+        lazy.ApiHost.replaceRecorded(plan).then(
           (r) => tell(r.text, r.error),
           (e) => {
             console.error("vimma: a recorded description was not replaced", e?.name);
@@ -850,7 +852,7 @@ export function askReplaceLater(name: string, host: RecorderHost) {
     (plan) => {
       if (!plan) return;
       whenFree(host, (win) => {
-        if (ApiRecorder.seen(name)?.description !== plan.fresh) return;
+        if (lazy.ApiRecorder.seen(name)?.description !== plan.fresh) return;
         askPlan(
           plan,
           (text, options) => host.say(win, text, { ms: options?.ms }),
@@ -870,13 +872,13 @@ function stopRecording(
   say: (text: string, options?: { error?: boolean; ms?: number }) => void,
   choose: ApiUi["choose"],
 ): { text: string; error: boolean; ms: number } {
-  const running = ApiRecorder.running;
-  const caps = ApiRecorder.caps;
+  const running = lazy.ApiRecorder.running;
+  const caps = lazy.ApiRecorder.caps;
   if (!running || !caps)
     return { text: "api record: no recording runs", error: true, ms: OUTCOME_MS };
   // This stop's own list: after one that saw nothing (decision 72), an earlier list of the name
   // may still wait, and it is neither this recording's count nor its diff.
-  const seen = ApiRecorder.stop("command")?.description;
+  const seen = lazy.ApiRecorder.stop("command")?.description;
   if (seen && choose) {
     askReplace(running.name, say, choose).catch((e) =>
       console.error("vimma: the recording's diff was not asked", e?.name),
@@ -963,7 +965,7 @@ export function runApi(
     return null;
   }
   if (command.kind === "keep") {
-    ApiHost.keep(name).then(
+    lazy.ApiHost.keep(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
         console.error("vimma: :api keep failed", e);
@@ -974,7 +976,7 @@ export function runApi(
   }
   if (command.kind === "rename") {
     const { to } = command;
-    ApiHost.rename(name, to).then(
+    lazy.ApiHost.rename(name, to).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
         console.error("vimma: :api rename failed", e);
@@ -984,7 +986,7 @@ export function runApi(
     return null;
   }
   if (command.kind === "drop") {
-    const said = ApiHost.drop(name);
+    const said = lazy.ApiHost.drop(name);
     return { text: said.text, error: said.error, ms: OUTCOME_MS };
   }
   if (command.kind === "confirm") {
@@ -1003,16 +1005,16 @@ export function runApi(
   if (command.kind === "set" || command.kind === "only") {
     const set =
       command.kind === "only"
-        ? ApiHost.setOnly(name, command.add, command.entry)
+        ? lazy.ApiHost.setOnly(name, command.add, command.entry)
         : command.key === "write"
-          ? ApiHost.setWrite(name, command.value)
+          ? lazy.ApiHost.setWrite(name, command.value)
           : command.key === "write_allowance"
-            ? ApiHost.setWriteAllowance(name, command.value)
+            ? lazy.ApiHost.setWriteAllowance(name, command.value)
             : command.key === "shared_sign_in"
               ? setSharedSignIn(name, command.value)
               : command.key === "enabled"
-                ? ApiHost.setEnabled(name, command.value)
-                : ApiHost.setValue(name, command);
+                ? lazy.ApiHost.setEnabled(name, command.value)
+                : lazy.ApiHost.setValue(name, command);
     set.then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
@@ -1022,10 +1024,10 @@ export function runApi(
     );
     return null;
   }
-  if (command.kind === "token" && ApiHost.hasTry(name)) {
+  if (command.kind === "token" && lazy.ApiHost.hasTry(name)) {
     // agent-apis behaviour 45, decision 38: a try of `:api add` holds a token in memory; a try of
     // an agent's proposal takes none until it is kept (decision 35).
-    const target = ApiHost.tryTokenTarget(name);
+    const target = lazy.ApiHost.tryTokenTarget(name);
     if ("error" in target) return { text: `api ${target.error}`, error: true, ms: OUTCOME_MS };
     return openTokenField(name, command, say, field, {
       target: {
@@ -1038,13 +1040,13 @@ export function runApi(
         note: `held in memory until the try ends; :api keep ${name} stores it`,
       },
       store: (token, expires) => {
-        const said = ApiHost.holdTriedToken(name, token, target.service.origin, expires);
+        const said = lazy.ApiHost.holdTriedToken(name, token, target.service.origin, expires);
         say(said.text, { error: said.error, ms: OUTCOME_MS });
       },
     });
   }
   if (command.kind === "restore") {
-    ApiHost.restore(name).then(
+    lazy.ApiHost.restore(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
         console.error("vimma: :api restore failed", e);
@@ -1057,17 +1059,17 @@ export function runApi(
     const fileName = serviceFileName(name);
     // Behaviour 59, decision 52: one verb in any state; a try wrote nothing, so it ends at once,
     // as `:api drop` ends it, with nothing to move aside or ask about.
-    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.hasTry(name)) {
-      const said = ApiHost.drop(name);
+    if (!lazy.ApiHost.rows.some((r) => r.fileName === fileName) && lazy.ApiHost.hasTry(name)) {
+      const said = lazy.ApiHost.drop(name);
       return { text: said.text, error: said.error, ms: OUTCOME_MS };
     }
     // docs/specs/recorded-apis.md behaviour 14, decision 67: a recording that was not kept is
     // asked about, since nothing brings it back.
-    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.hasSeen(name)) {
+    if (!lazy.ApiHost.rows.some((r) => r.fileName === fileName) && lazy.ApiHost.hasSeen(name)) {
       return askForgetRecording(name, say, ask);
     }
-    if (!ApiHost.rows.some((r) => r.fileName === fileName)) {
-      const names = ApiHost.rows.map((r) => serviceStem(r.fileName) ?? r.fileName);
+    if (!lazy.ApiHost.rows.some((r) => r.fileName === fileName)) {
+      const names = lazy.ApiHost.rows.map((r) => serviceStem(r.fileName) ?? r.fileName);
       return {
         text: `no service ${name} in apis/: ${names.length ? names.join(", ") : "none is added"}`,
         error: true,
@@ -1080,7 +1082,7 @@ export function runApi(
     // Any name, in force or not, so a token whose entry was removed can still go (it would come
     // back with an entry of the same name and origin). Never repeated: a token typed in place
     // of the name may fit one.
-    ApiHost.forgetToken(name).then(
+    lazy.ApiHost.forgetToken(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
         console.error("vimma: :api token --forget failed", (e as Thrown)?.name);
@@ -1089,7 +1091,7 @@ export function runApi(
     );
     return null;
   }
-  if (!ApiHost.services.some((s) => s.name === name)) {
+  if (!lazy.ApiHost.services.some((s) => s.name === name)) {
     // `:api token <x>`: x may be a token typed in place of the name, so it is not repeated.
     return command.kind === "token"
       ? {
@@ -1100,7 +1102,7 @@ export function runApi(
       : { text: `no service ${name} in apis/ (:api lists them)`, error: true, ms: OUTCOME_MS };
   }
   if (command.kind === "token") {
-    const target = ApiHost.tokenTarget(name);
+    const target = lazy.ApiHost.tokenTarget(name);
     if ("error" in target) {
       return { text: `api ${name}: ${target.error}`, error: true, ms: OUTCOME_MS };
     }
@@ -1119,7 +1121,7 @@ export function runApi(
           : {}),
       },
       store: (token, expires) => {
-        ApiHost.storeToken(name, token, service.origin, expires, {
+        lazy.ApiHost.storeToken(name, token, service.origin, expires, {
           ...(setsAuth ? { setsAuth: service } : {}),
           basic: service.auth === "basic",
         }).then(
@@ -1139,7 +1141,7 @@ export function runApi(
 
 /** `:api refresh <name>`'s download and its notice (behaviour 65). */
 function refreshOne(name: string, say: Say) {
-  return ApiHost.refresh(name).then(
+  return lazy.ApiHost.refresh(name).then(
     (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
     (e) => {
       console.error("vimma: :api refresh failed", e);
@@ -1159,7 +1161,7 @@ function refreshOne(name: string, say: Say) {
  * @returns the notice
  */
 async function exportApi(name: string): Promise<{ text: string; error: boolean }> {
-  const source = await ApiHost.exportSource(name);
+  const source = await lazy.ApiHost.exportSource(name);
   if ("error" in source) return { text: `api export: ${source.error}`, error: true };
   const plan = exportPlan(name, source.description);
   if ("refused" in plan) return { text: `api export: ${plan.refused}`, error: true };
@@ -1189,7 +1191,7 @@ async function exportApi(name: string): Promise<{ text: string; error: boolean }
  * `:messages` keeps.
  */
 function refreshAll(say: Say): { text: string; error: boolean; ms: number } | null {
-  const names = ApiHost.services.filter((s) => s.enabled).map((s) => s.name);
+  const names = lazy.ApiHost.services.filter((s) => s.enabled).map((s) => s.name);
   if (!names.length) {
     return { text: "api: no service to refresh (:api lists them)", error: true, ms: OUTCOME_MS };
   }
@@ -1208,15 +1210,15 @@ function refreshAll(say: Say): { text: string; error: boolean; ms: number } | nu
 function keyRow(id: string): ApiKeyRow | null {
   if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
     const name = id.slice(SEEN_ID.length);
-    if (!ApiHost.hasSeen(name)) return null;
+    if (!lazy.ApiHost.hasSeen(name)) return null;
     return { fileName: "", name, state: "recorded, not kept", write: false, path: null, file: "" };
   }
   if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
     const name = id.slice(TRIED_ID.length);
-    if (!ApiHost.hasTry(name)) return null;
+    if (!lazy.ApiHost.hasTry(name)) return null;
     return { fileName: "", name, state: "tried", write: false, path: null, file: "" };
   }
-  const row = ApiHost.rows.find((r) => r.fileName === id);
+  const row = lazy.ApiHost.rows.find((r) => r.fileName === id);
   if (!row) return null;
   const s = row.service;
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;

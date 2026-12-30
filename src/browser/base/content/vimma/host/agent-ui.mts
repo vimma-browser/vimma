@@ -53,7 +53,6 @@ import {
   handoffNotice,
   handoffStatus,
 } from "../core/agent-handoff.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -64,11 +63,12 @@ import type { AgentPrompt } from "../ui/agent-prompt.mjs";
 import type { ConnId } from "../core/agent.mjs";
 import type { ChatNotices } from "../core/agent-notices.mjs";
 
-const lazy = {} as Lazy<"PrivateBrowsingUtils" | "clearTimeout" | "setTimeout">;
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "clearTimeout" | "setTimeout" | "ApiHost">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 });
 
 /** Firefox's own arming delay for security dialogs (modules/libpref/init/all.js). */
@@ -794,7 +794,7 @@ export const AgentUi = {
     HostServices.agentChat.stopAll();
     const ended = AgentGate.revoke();
     // agent-apis decision 36: every agent's tried API ends with its grants.
-    const tries = ApiHost.endAgentTries();
+    const tries = lazy.ApiHost.endAgentTries();
     w.notice(
       ended || tries
         ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}${triesEnded(tries)}`

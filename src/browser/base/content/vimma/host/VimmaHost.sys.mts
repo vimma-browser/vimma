@@ -42,9 +42,6 @@ import { TabStrip } from "../ui/tabstrip.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookmark-ops.mjs";
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
-import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectableTabs } from "./tab-ops.mjs";
 import { workspaceHoldsPage } from "./whats-new-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
@@ -139,6 +136,19 @@ import type { UpdateNotice } from "../core/updates.mjs";
 import type { ElementStatus, HintStatus, HoverStatus } from "../core/statusbar.mjs";
 import type { PdfState } from "../core/pdf.mjs";
 import type { DownloadSegment } from "../core/downloads.mjs";
+
+// The update client and recorded APIs start in the after-startup step, after the first paint
+// (docs/specs/startup-lazy-modules.md, decision 6): the status bar reads them once
+// VimmaHost.afterStartup has subscribed to them, and a command loads them on its first use.
+const lazy = {} as Lazy<"ApiHost" | "ApiRecorder" | "VimmaUpdates">;
+ChromeUtils.defineESModuleGetters(lazy, {
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+  ApiRecorder: "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+  VimmaUpdates: "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
+});
+
+/** VimmaHost.afterStartup has run: the status bar reads the update client and recordings. */
+let servicesWatched = false;
 
 const DEBUG_PREF = "vimma.debug.keys";
 const MAX_RECORDED = 50;
@@ -1003,6 +1013,39 @@ export const VimmaHost = {
     };
   },
 
+  /**
+   * The after-startup step (vimma.js; docs/specs/startup-lazy-modules.md, decision 6), once per
+   * process: the status bars follow the update client and recorded APIs from now on, and redraw
+   * once for whatever they did before. Until then neither module is loaded by the host, and the
+   * bars show no update and no recording, as these modules say before their own start.
+   */
+  afterStartup() {
+    if (servicesWatched) return;
+    servicesWatched = true;
+    const redrawAll = () => {
+      for (const win of windows) {
+        const state = states.get(win);
+        if (state) this._emit(state);
+      }
+    };
+    // Each on its own, so that one module that fails to load leaves the others followed.
+    const follow = (what: string, subscribe: () => void) => {
+      try {
+        subscribe();
+      } catch (e) {
+        console.error(`vimma: the status bar does not follow ${what}`, e);
+      }
+    };
+    // A finished update check redraws every status bar (docs/specs/m6a-updater.md §5).
+    follow("the update client", () => lazy.VimmaUpdates.addListener(redrawAll));
+    // A recording's start, stop, new operations and forget redraw every status bar's marks, and
+    // so does a read of the services folder, where a keep's file ends `○ not kept`
+    // (docs/specs/recorded-apis.md behaviour 3).
+    follow("the recordings", () => lazy.ApiRecorder.onChanged(redrawAll));
+    follow("the services folder", () => lazy.ApiHost.onRead(redrawAll));
+    redrawAll();
+  },
+
   init(win: BrowserWindow) {
     if (states.has(win)) return;
     const keymap = settings.keymap ?? defaultKeymap();
@@ -1090,7 +1133,7 @@ export const VimmaHost = {
         },
         restartLoses: () => ({
           privateTabs: privateTabCount() > 0,
-          tabsKept: tabsKeptBy(VimmaUpdates.ownAppImageNow),
+          tabsKept: tabsKeptBy(lazy.VimmaUpdates.ownAppImageNow),
         }),
       });
     });
@@ -1508,7 +1551,7 @@ export const VimmaHost = {
       // docs/specs/agent-browser-parity.md behaviour 13: `◇ claude-code working here`.
       agentHere: AgentTabMarks.who(win.gBrowser?.selectedTab),
       // docs/specs/m6a-updater.md §5: `⇡ 0.3.1 available`, or an update problem.
-      update: VimmaUpdates.notice(),
+      update: servicesWatched ? lazy.VimmaUpdates.notice() : null,
       // docs/specs/element-focus.md decision 5: `paragraph · 412 chars`.
       element: state.element.status(),
       // docs/specs/hover.md decision 8: `hover · Settings`.
@@ -1526,9 +1569,12 @@ export const VimmaHost = {
       // docs/specs/downloads.md decision 9: `↓ 42%`, `↓ 3 · 42%`, `↓ paused`.
       downloads: state.downloads.segment(),
       // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9 seen` in every window.
-      recording: ApiRecorder.status(),
+      // Nothing records before the after-startup step: only an agent or `:api record` starts one.
+      recording: servicesWatched ? lazy.ApiRecorder.status() : null,
       // Behaviour 3: `○ shop not kept` while a stopped recording waits; a kept one has its file.
-      unkept: ApiRecorder.seenNames.filter((name) => ApiHost.hasSeen(name)),
+      unkept: servicesWatched
+        ? lazy.ApiRecorder.seenNames.filter((name) => lazy.ApiHost.hasSeen(name))
+        : [],
       // docs/specs/unbind-all.md behaviour 11: the key the waiting request's line names.
       agentKey: state.keymap.howToRun("agent_prompt"),
     };
@@ -3235,23 +3281,3 @@ HoverOps.onChange((browser) => {
   const state = stateOfBrowser(browser);
   if (state) VimmaHost._emit(state);
 });
-
-// A finished update check redraws every status bar (docs/specs/m6a-updater.md §5).
-VimmaUpdates.addListener(() => {
-  for (const win of windows) {
-    const state = states.get(win);
-    if (state) VimmaHost._emit(state);
-  }
-});
-
-// A recording's start, stop, new operations and forget redraw every status bar's marks, and so
-// does a read of the services folder, where a keep's file ends `○ not kept`
-// (docs/specs/recorded-apis.md behaviour 3).
-const redrawRecordingMarks = () => {
-  for (const win of windows) {
-    const state = states.get(win);
-    if (state) VimmaHost._emit(state);
-  }
-};
-ApiRecorder.onChanged(redrawRecordingMarks);
-ApiHost.onRead(redrawRecordingMarks);

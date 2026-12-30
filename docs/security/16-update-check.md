@@ -66,10 +66,13 @@ _Pages_ and _extensions_ cannot reach it.
   `check` keeps the setting in effect, never turning checks on: checks held stay held, and
   checks stay on only when both the setting in effect and the config in force have them on, so
   a readable `check = false` from an earlier file with errors in the same session holds (#967).
-  A file that parses applies its `check` as a valid file would. Apart from `:update`, an attempt
+  A file that parses applies its `check` as a valid file would. A `:update` typed before
+  `config.toml` has been read and handed to the update client waits for it, so the file's
+  `check = false` holds for it too. Apart from `:update`, an attempt
   that got no answer is **never** repeated within 10 minutes, so restarts send no burst of
   requests.
   [`off_by_pref_or_config_sends_nothing`](../../tests/browser/browser_vimma_update_check.ts),
+  [`an_update_asked_for_before_the_config_is_known_waits_for_it`](../../tests/browser/browser_vimma_update_check.ts),
   [`updates_step_says_what_the_check_sends`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
   [`nothing_at_all_with_checks_off`](../../tests/browser/browser_vimma_update_notices.ts),
   [`checks off or a source build: never due`](../../packages/vimma-core/test/update-notices.test.ts),
