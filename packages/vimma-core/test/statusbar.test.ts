@@ -372,6 +372,31 @@ describe("status bar segments", () => {
     expect(seg.priority).toBeGreaterThan(title.priority);
   });
 
+  // docs/specs/next-view.md behaviour 10 and decision 14.
+  test("the view segment reads view N/M before the tab's place", () => {
+    const segs = statusSegments({ ...base, view: { index: 3, count: 4 } });
+    expect(segs.map((s) => [s.id, s.text]).slice(0, 4)).toEqual([
+      ["mode", "NORMAL"],
+      ["workspace", "● 1:work"],
+      ["view", "view 3/4"],
+      ["tab", "tab 2/5"],
+    ]);
+    const view = segs.find((s) => s.id === "view");
+    const title = segs.find((s) => s.id === "title");
+    if (!view || !title) throw new Error("no view or title segment");
+    expect(view.fg).toBe("--vimma-statusbar-fg");
+    // The title says more about the page; the view gives way first.
+    expect(view.priority).toBeGreaterThan(title.priority);
+  });
+
+  test("no view segment without a view, and it stays when the tab line has the tab", () => {
+    expect(texts(statusSegments(base)).view).toBeUndefined();
+    expect(texts(statusSegments({ ...base, view: null })).view).toBeUndefined();
+    // The tab line numbers tabs, not views.
+    const line = statusSegments({ ...base, tabLineHasTab: true, view: { index: 1, count: 2 } });
+    expect(texts(line).view).toBe("view 1/2");
+  });
+
   // docs/specs/zoom-next-pane.md behaviour 11, design decision 7.
   test("the pane segment ends in zoomed while a pane is zoomed", () => {
     const pane = (pane: StatusInput["pane"]) => statusSegments({ ...base, pane });

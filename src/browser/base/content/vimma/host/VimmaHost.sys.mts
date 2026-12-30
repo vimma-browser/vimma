@@ -53,7 +53,7 @@ import { selectedTabId, tabById, tabIdOf } from "./goto.mjs";
 import { DEFAULT_FIREFOX_KEYS, FirefoxKeys } from "./firefox-keys.mjs";
 import { boundChords, firefoxShortcuts, pageFirst } from "../core/firefox-keys.mjs";
 import { focusedChromeField, runChromeEdit } from "./edit-keys.mjs";
-import { hasPanes, splitStatus } from "./pane-ops.mjs";
+import { hasPanes, splitStatus, viewSegment } from "./pane-ops.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { focus as focusToward, leaves, paneOfTab } from "../core/panes.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -1451,6 +1451,7 @@ export const VimmaHost = {
     pending: string[];
     find?: FindStatus | null;
     pane?: { index: number; count: number; zoomed?: boolean } | null;
+    view?: { index: number; count: number } | null;
     configErrors?: readonly ConfigError[];
     configFile?: string;
     alerts?: readonly string[];
@@ -1480,6 +1481,8 @@ export const VimmaHost = {
       // docs/specs/pdf-mode.md decision 13: `page 3/12` while the selected tab shows a PDF.
       pdf: browser ? PdfOps.state(browser) : null,
       pane: paneStatus(win),
+      // docs/specs/next-view.md behaviour 10: `view 3/4` with a split and a bound view key.
+      view: viewSegment(win, state.keymap.keysFor),
       workspace: privateStatus(win) ?? WindowWorkspaces.get(win)?.status() ?? null,
       // docs/specs/temporary-containers.md decision 16: `◇ tmp1` on a temporary tab.
       temporary: win.gBrowser?.selectedTab

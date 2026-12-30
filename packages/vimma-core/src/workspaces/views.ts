@@ -63,3 +63,35 @@ export function viewTarget(action: Action, current: number, length: number): num
   const target = tabTarget({ ...action, id }, from, length);
   return target === current ? null : target;
 }
+
+/** The actions that move between views, by name: what a key must be bound to (decision 14). */
+export const VIEW_ACTIONS: readonly string[] = Object.freeze([
+  "next_view",
+  "previous_view",
+  ...Array.from({ length: 9 }, (_, i) => `select_view_${i + 1}`),
+]);
+
+/**
+ * Whether a key is bound to a view action, in any mode (keymap.keysFor): the status bar shows
+ * the view only to someone who can move between views (decision 14).
+ */
+export function hasViewKey(keysFor: (name: string) => readonly string[]): boolean {
+  return VIEW_ACTIONS.some((name) => keysFor(name).length > 0);
+}
+
+/**
+ * The status bar's `view 3/4` (behaviour 10): the selected tab's view, 1-based, and how many the
+ * workspace has; null without a split, without a bound view key, or for a tab outside the list.
+ * @param splitOf  as for viewsOf
+ * @param selected  the selected tab's index in `splitOf`
+ */
+export function viewStatus(
+  splitOf: readonly (number | null)[],
+  selected: number,
+  keyed: boolean,
+): { index: number; count: number } | null {
+  if (!keyed || !splitOf.some((split) => split !== null)) return null;
+  const views = viewsOf(splitOf);
+  const index = viewOfTab(views, selected);
+  return index < 0 ? null : { index: index + 1, count: views.length };
+}

@@ -119,6 +119,11 @@ export type StatusInput = {
    * (docs/specs/multiple-splits.md decision 14)
    */
   pane?: PaneStatus | null;
+  /**
+   * the selected tab's view and how many the workspace has, `view 3/4`; null without a split or
+   * a key bound to a view action (docs/specs/next-view.md behaviour 10, views.ts viewStatus)
+   */
+  view?: { index: number; count: number } | null;
   loading?: boolean;
   /** 0..1 */
   progress?: number | null;
@@ -494,6 +499,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     temporary = null,
     tab = null,
     pane = null,
+    view = null,
     loading = false,
     progress = null,
     configErrors = [],
@@ -636,6 +642,18 @@ export function statusSegments(input: StatusInput): Segment[] {
     );
   }
   let urlShownAsTitle = false;
+  if (view) {
+    // Before the tab's place (next-view behaviour 10), and kept with the tab line drawn, which
+    // numbers tabs, not views; it gives way before the title, which says more about the page.
+    left.push(
+      seg({
+        id: "view",
+        text: `view ${view.index}/${view.count}`,
+        fg: "--vimma-statusbar-fg",
+        priority: 6,
+      }),
+    );
+  }
   if (tab && !tabLineHasTab) {
     left.push(
       seg({

@@ -1,6 +1,14 @@
 import { describe, test, expect } from "vitest";
 import * as fc from "fast-check";
-import { viewOfTab, viewsOf, viewTarget } from "../src/workspaces/views.ts";
+import {
+  VIEW_ACTIONS,
+  hasViewKey,
+  viewOfTab,
+  viewStatus,
+  viewsOf,
+  viewTarget,
+} from "../src/workspaces/views.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 import { tabTarget } from "../src/workspaces/tabs.ts";
 import { ACTIONS } from "../src/keys/actions.ts";
 import { DEFAULT_CONFIG, defaultKeys } from "../src/config/defaults.ts";
@@ -145,5 +153,47 @@ describe("the view actions", () => {
     // gt and gT stay on tabs (decision 13).
     const normal = Object.values(DEFAULT_CONFIG.modal?.normal ?? {});
     expect(normal.filter((id) => String(id).endsWith("_view"))).toEqual([]);
+  });
+});
+
+// Behaviour 10 and decision 14: `view 3/4` only while the workspace has a split and a key is bound
+// to a view action.
+describe("the status bar's view", () => {
+  test("viewStatus gives the view on screen and how many there are", () => {
+    expect(viewStatus(EXAMPLE, 0, true)).toEqual({ index: 1, count: 3 });
+    expect(viewStatus(EXAMPLE, 1, true)).toEqual({ index: 2, count: 3 });
+    // Either pane of the split is the split's view.
+    expect(viewStatus(EXAMPLE, 2, true)).toEqual({ index: 3, count: 3 });
+    expect(viewStatus(EXAMPLE, 3, true)).toEqual({ index: 3, count: 3 });
+    expect(viewStatus([2, 2, null, 1, 1, null], 4, true)).toEqual({ index: 3, count: 4 });
+  });
+
+  test("no view without a split, or without a bound key", () => {
+    expect(viewStatus([null, null, null], 1, true)).toBeNull();
+    expect(viewStatus([], 0, true)).toBeNull();
+    expect(viewStatus(EXAMPLE, 2, false)).toBeNull();
+    // A selected tab outside the list has no view to show.
+    expect(viewStatus(EXAMPLE, -1, true)).toBeNull();
+  });
+
+  test("the view actions are next_view, previous_view and select_view_1 to 9", () => {
+    expect(VIEW_ACTIONS).toEqual([
+      "next_view",
+      "previous_view",
+      ...Array.from({ length: 9 }, (_, i) => `select_view_${i + 1}`),
+    ]);
+    const names = new Set(ACTIONS.map((a) => a.name));
+    for (const name of VIEW_ACTIONS) expect(names.has(name), name).toBe(true);
+  });
+
+  test("hasViewKey: the defaults bind them, and any one bound key counts", () => {
+    expect(hasViewKey(compileKeymap().keysFor)).toBe(true);
+    const none = Object.fromEntries(VIEW_ACTIONS.map((name) => [name, []]));
+    expect(hasViewKey(compileKeymap({ keys: none }).keysFor)).toBe(false);
+    const one = { ...none, select_view_4: ["alt+shift+4"] };
+    expect(hasViewKey(compileKeymap({ keys: one }).keysFor)).toBe(true);
+    // A normal-mode binding counts as one under [keys] does.
+    const gt = compileKeymap({ keys: none, modal: { normal: { gt: "tab.next_view" } } });
+    expect(hasViewKey(gt.keysFor)).toBe(true);
   });
 });

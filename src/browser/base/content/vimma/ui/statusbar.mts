@@ -71,6 +71,7 @@ interface StatusBarHost {
     pending: readonly string[];
     find?: FindStatus | null;
     pane?: { index: number; count: number } | null;
+    view?: { index: number; count: number } | null;
     workspace?: { name: string; index: number; color?: string } | null;
     temporary?: number | null;
     configErrors?: readonly ConfigError[];
@@ -341,6 +342,7 @@ export class StatusBar {
       progress: this.load.render(browser, loading).percent,
       find,
       pane,
+      view: status.view ?? null,
       workspace,
       temporary: status.temporary ?? null,
       configErrors: status.configErrors ?? [],

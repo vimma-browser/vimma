@@ -199,6 +199,48 @@ add_task(async function two_splits_and_lone_tabs_between_them() {
   Assert.deepEqual(visited, ["p2:-", "p3:1", "p5:-", "p6:2", "p1:-"], "each split is one stop");
 });
 
+/** The drawn status bar's segments in order, as `id:text`. */
+const barText = (win: BrowserWindow = window) =>
+  [...win.document.querySelectorAll<HTMLElement>("#vimma-statusbar [data-segment]")]
+    .map((el) => `${el.dataset.segment}:${el.textContent}`)
+    .join(" ");
+
+// Behaviour 10 and decision 14: `view N/M` before `tab N/M` while the workspace has a split and
+// a key is bound to a view action; otherwise no segment.
+add_task(async function the_status_bar_counts_views() {
+  await example();
+  Assert.deepEqual(VimmaHost.status(window).view, { index: 1, count: 3 }, "p1 is view 1 of 3");
+  await waitUntil(
+    () => barText().includes("view:view 1/3 tab:tab 1/4"),
+    "the bar reads view 1/3 just before tab 1/4",
+  );
+  await lands("gt", "p2");
+  await waitUntil(() => barText().includes("view:view 2/3"), "the bar follows to view 2/3");
+  await select(tab("p4"));
+  await waitUntil(() => barText().includes("view:view 3/3"), "either pane of the split is view 3");
+  Assert.deepEqual(VimmaHost.status(window).view, { index: 3, count: 3 }, "p4 is in view 3");
+
+  const none = Object.fromEntries(
+    [
+      "next_view",
+      "previous_view",
+      ...Array.from({ length: 9 }, (_, i) => `select_view_${i + 1}`),
+    ].map((name) => [name, []]),
+  );
+  VimmaHost.configure({ keymap: compileKeymap({ keys: none }, MAC) });
+  try {
+    await waitUntil(() => !barText().includes("view:"), "no view key bound: no view segment");
+    Assert.equal(VimmaHost.status(window).view, null, "no view without a bound view key");
+  } finally {
+    VimmaHost.configure({ keymap: VIEW_GT });
+  }
+  await waitUntil(() => barText().includes("view:view 3/3"), "bound again, the segment is back");
+
+  await reset();
+  Assert.equal(VimmaHost.status(window).view, null, "no view without a split");
+  await waitUntil(() => !barText().includes("view:"), "no split: no view segment");
+});
+
 add_task(async function the_tab_keys_still_walk_the_panes() {
   await example();
   await select(tab("p3"));

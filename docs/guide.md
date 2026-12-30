@@ -1718,6 +1718,9 @@ with `F11` keeps it. From the left:
   its text stays readable;
 - the **pending keys**, e.g. `prefix` after `ctrl+b`;
 - the **workspace**: `● 2:work`, its number in workspace order and its name;
+- `view 3/4` while the workspace has a split: the view on screen and how many the workspace has,
+  a split counted once, the number `ctrl+b 3` takes ([A split as one stop: views](#a-split-as-one-stop-views));
+  absent when no key is bound to a view action;
 - `tab 2/5`: the selected tab and how many the workspace shows;
 - in a split, `pane 2/3`: the focused pane and how many there are, and `S2 pane 2/3` when the
   workspace has [several splits](#several-splits), S2 being the one shown; `split 3 hidden`
@@ -2545,6 +2548,9 @@ alone and a split `c | d`, the views are `a`, `b` and `c | d`, numbered 1 to 3 i
   `previous_view` goes back that many views, as `{N}gt` and `{N}gT` do for tabs.
 - Views stay within the workspace on screen. Without a split each view is one tab, so the view
   keys do what the tab keys do.
+- While the workspace has a split, the status bar shows `view 2/3` before `tab 4/5`: the view on
+  screen and how many there are, so you can read the number `ctrl+b 2` takes. Leave every view
+  action without a key and the segment goes too.
 - The tab keys count each pane of a split as a tab: `gt` / `gT`, `{N}gt`, `ctrl+tab`,
   `ctrl+pagedown`, `alt+1..8`, `:tab N`, the tab line and the side panel, so a number read from
   the tab line is the one `{N}gt` takes. `ctrl+b ;`, `]s` / `[s` and the pane keys keep their
