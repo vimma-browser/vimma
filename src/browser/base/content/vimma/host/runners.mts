@@ -107,9 +107,9 @@ import {
 } from "./tab-ops.mjs";
 import { NO_ALTERNATE_TAB } from "../core/tabs.mjs";
 import { setBookmarksToolbar, setToolbar } from "./toolbar-ops.mjs";
-import { checkUpdates } from "./update-ui.mjs";
 import { openTutor } from "./tutor-ops.mjs";
 import { openWhatsNew } from "./whats-new-ops.mjs";
+import { loadUpdateUi } from "./window-state.mjs";
 import {
   NO_WORKSPACES,
   activeWorkspaceName,
@@ -761,10 +761,13 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       });
     },
     "app.update_check": (s: WindowState) => {
-      checkUpdates(s).catch((e) => {
-        console.error("vimma: :update failed", e);
-        s.notice.show(`update check failed: ${e?.message ?? e}`, { error: true });
-      });
+      // Loaded on `:update`, not before the first paint (startup-lazy-modules, decision 4).
+      loadUpdateUi()
+        .checkUpdates(s)
+        .catch((e) => {
+          console.error("vimma: :update failed", e);
+          s.notice.show(`update check failed: ${e?.message ?? e}`, { error: true });
+        });
     },
     // `:whatsnew` (docs/specs/whats-new.md behaviour 4).
     "app.whats_new": (s: WindowState) => {
@@ -1005,7 +1008,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       s.panel.close();
       s.bookmarks.close();
       s.outline.close();
-      runAgentCommand(s.agentChat, t, (text, error) => s.notice.show(text, { error: !!error }));
+      runAgentCommand(s.openChat(), t, (text, error) => s.notice.show(text, { error: !!error }));
     },
     // prefix+shift+a (docs/specs/vimma-mcp.md decision 14): the waiting agent question, or with
     // none, revoke the grants after y/N.

@@ -86,7 +86,7 @@ const $ = (id: string) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
 const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 const hostState = () => found(VimmaHost._state(window));
-const openId = () => hostState().agentChat.conversation as number;
+const openId = () => hostState().openChat().conversation as number;
 
 /** `:agent` from a page in normal mode; the window opens with its input focused. */
 async function openChat() {
@@ -139,7 +139,7 @@ async function clean() {
 }
 
 async function tidy() {
-  hostState().agentChat.close();
+  hostState().openChat().close();
   if (input()) input().value = "";
   AgentChat.stopAll();
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });

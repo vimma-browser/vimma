@@ -1,6 +1,6 @@
 # Spec: startup-lazy-modules
 
-Status: accepted (deliveries 1 to 3 of 7, the ratchet, the about pages' registrar and the host's loaders, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
+Status: accepted (deliveries 1 to 4 of 7, the ratchet, the about pages' registrar, the host's loaders and the window's chat window and update line, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
 `host/VimmaHost.sys.mts`, `host/host-services.mts`, `ctl/VimmaControl.sys.mts`,
 `host/control-ops.mts`, `workspaces/WorkspaceRouter.sys.mts`, `updates/`, `tutor/`, `setup/`,
 `agent/`, `services/ApiHost.sys.mts`, `services/ApiRecorder.sys.mts`,
@@ -173,6 +173,22 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    first load. Types are imported with `import type`, which costs nothing at run time. Rejected:
    dynamic `import()` everywhere, because it would make key handling asynchronous in places where
    Vimma relies on handling a key before the next one arrives.
+   (Since changed: a getter alone moves nothing where the host calls the module as a window
+   starts, draws its status bar or takes a key, so delivery 4 moves the call as well. The agent's
+   chat window (`ui/agent-chat.mts` and the eleven modules only it imports) is built when `:agent`
+   first opens it: until then the host reads a closed window's answers, so a key, a redraw or a
+   window that closes never builds it. The update message and question (`host/update-ui.mts`) are
+   registered once the window has finished its delayed startup, because a check is due seconds
+   after it; until then the line has no question open and takes no key, and `:update` loads it
+   itself. `ApiHost`, `ApiRecorder` and `VimmaUpdates` stay static imports of the host until
+   delivery 5: `vimma.js` and the control server import them before the first paint whatever the
+   host does, and the host's status bar listens to them from its first window, so their
+   listeners move with the after-startup step that starts them. The agent line
+   (`host/agent-ui.mts`) stays with them, because the control server's page commands import it and
+   it shows the agent gate's questions, an order delivery 5's review covers. The pickers'
+   module (`ui/picker.mts`) stays, because each window builds its tab search and the other
+   pickers as it starts. The ratchet goes from 310 to 297 eager modules and from 312 to 299 at the
+   first paint.)
 5. **The host is handed loaders, not modules.** `HostServices.provide` in `vimma.js` receives
    functions that import `AgentChat`, `AgentCli`, `AgentKeys`, `AgentDownloads` and the
    `ConfigHost` commands on first call, so that handing a service over no longer loads it. The

@@ -69,8 +69,7 @@ import { PromptKeys } from "./prompt-keys.mjs";
 import { McpLogPicker } from "../ui/picker.mjs";
 import { UrlbarCommands } from "./urlbar-commands.mjs";
 import { UrlbarQueries } from "./urlbar-queries.mjs";
-import { newWindowState } from "./window-state.mjs";
-import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
+import { loadUpdateUi, loadedUpdateUi, newWindowState } from "./window-state.mjs";
 import { KeyLog } from "./key-log.mjs";
 import { addonNames } from "./addon-ops.mjs";
 import { LoginGuard } from "./login-guard.mjs";
@@ -115,6 +114,7 @@ import type { SidePanel } from "../ui/side-panel.mjs";
 import type { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import type { OutlinePanel } from "../ui/pdf-outline.mjs";
 import type { AgentChatWindow } from "../ui/agent-chat.mjs";
+import type { ChatSurface } from "./window-state.mjs";
 import type { GrepSession } from "./grep.mjs";
 import type { Direction } from "../core/panes.mjs";
 import type { AgentPrompt } from "../ui/agent-prompt.mjs";
@@ -329,7 +329,9 @@ export interface WindowState {
    * `:agent`, the built-in agent's window in the side panel's slot; its keys are its own while
    * focus is in it (docs/specs/builtin-agent.md)
    */
-  agentChat: AgentChatWindow;
+  agentChat: ChatSurface;
+  /** builds the chat window on its first use (docs/specs/startup-lazy-modules.md, decision 4) */
+  openChat: () => AgentChatWindow;
   /** the built-in agent's conversations changed: the status bar redraws */
   onAgentChat: () => void;
   /** `/`, `?`, `n`, `N` over Firefox's find bar (m1-find) */
@@ -1042,7 +1044,7 @@ export const VimmaHost = {
     AgentUi.register(win, {
       prompt: state.agentPrompt,
       inField: () => this._mode(state) === "insert",
-      otherOpen: () => keysHeld(state) || UpdateUi.isOpen(win),
+      otherOpen: () => keysHeld(state) || !!loadedUpdateUi()?.isOpen(win),
       pending: () => state.dispatcher.pending().length > 0,
       notice: (text, ms) => state.notice.show(text, ms ? { ms } : undefined),
       noticeOpen: () => !!state.notice.el?.matches(":popover-open"),
@@ -1050,7 +1052,9 @@ export const VimmaHost = {
       emit: () => this._emit(state),
       agentKey: () => state.keymap.howToRun("agent_prompt"),
       // docs/specs/builtin-agent.md Behaviour 27: the open conversation's questions, in its window.
-      slot: state.agentChat.slot,
+      get slot() {
+        return state.agentChat.slot;
+      },
       slotConn: () => state.agentChat.conn,
       chatFocused: () => state.agentChat.focused,
       chatNormal: () => {
@@ -1064,25 +1068,31 @@ export const VimmaHost = {
     HostServices.agentChat.addListener(state.onAgentChat);
     // The update message and the security update question (docs/specs/update-notices.md): the
     // same guards as the agent question, which goes first.
-    UpdateUi.register(win, {
-      prompt: state.updatePrompt,
-      inField: () => this._mode(state) === "insert",
-      otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || !!state.promptKeys?.current,
-      pending: () => state.dispatcher.pending().length > 0,
-      notice: (text) => state.notice.show(text, { ms: ANNOUNCE_MS }),
-      hideNotice: (text) => {
-        if (state.notice.el?.textContent === text) state.notice.hide();
-      },
-      agentWorkspace: () => workspaceHoldsPage(win),
-      openSteps: () => openOrSay(state, "about:vimma#updates", "tab"),
-      restart: (confirmed) => {
-        if (confirmed) restartOrSay(state);
-        else restartAsking(state).catch((e) => console.error("vimma: restart failed", e));
-      },
-      restartLoses: () => ({
-        privateTabs: privateTabCount() > 0,
-        tabsKept: tabsKeptBy(VimmaUpdates.ownAppImageNow),
-      }),
+    // Registered once the window has started up, which loads the line's module after the first
+    // paint (docs/specs/startup-lazy-modules.md, decision 4): a check is due seconds later.
+    win.delayedStartupPromise.then(() => {
+      if (states.get(win) !== state) return;
+      const { ANNOUNCE_MS, UpdateUi } = loadUpdateUi();
+      UpdateUi.register(win, {
+        prompt: state.updatePrompt,
+        inField: () => this._mode(state) === "insert",
+        otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || !!state.promptKeys?.current,
+        pending: () => state.dispatcher.pending().length > 0,
+        notice: (text) => state.notice.show(text, { ms: ANNOUNCE_MS }),
+        hideNotice: (text) => {
+          if (state.notice.el?.textContent === text) state.notice.hide();
+        },
+        agentWorkspace: () => workspaceHoldsPage(win),
+        openSteps: () => openOrSay(state, "about:vimma#updates", "tab"),
+        restart: (confirmed) => {
+          if (confirmed) restartOrSay(state);
+          else restartAsking(state).catch((e) => console.error("vimma: restart failed", e));
+        },
+        restartLoses: () => ({
+          privateTabs: privateTabCount() > 0,
+          tabsKept: tabsKeptBy(VimmaUpdates.ownAppImageNow),
+        }),
+      });
     });
     // After the page and in the system group, as Tabbrowser's own key handling: text-field keys
     // the page left alone (key-handling-batch § 2).
@@ -1155,7 +1165,8 @@ export const VimmaHost = {
     try {
       const promptKeys = new PromptKeys(win, {
         inField: () => this._mode(state) === "insert",
-        otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || UpdateUi.isOpen(win),
+        otherOpen: () =>
+          keysHeld(state) || state.agentPrompt.isOpen || !!loadedUpdateUi()?.isOpen(win),
         pending: () => state.dispatcher.pending().length > 0,
         modeKeys: () => KEY_KEEPING_MODES.has(this._mode(state)),
         unreached: () => {
@@ -1268,7 +1279,7 @@ export const VimmaHost = {
     win.removeEventListener("keydown", state.onKeyDown, true);
     win.removeEventListener("focus", state.onFocus, true);
     AgentUi.unregister(win);
-    UpdateUi.unregister(win);
+    loadedUpdateUi()?.unregister(win);
     win.removeEventListener("keydown", state.onKeyDownAfter, SYSTEM_GROUP);
     win.removeEventListener("keypress", state.onKeyPress, SYSTEM_GROUP_CAPTURE);
     win.document.documentElement?.removeEventListener(
@@ -1584,7 +1595,7 @@ export const VimmaHost = {
           view: ui.view,
           rows: count("vimma-agent-chat-row"),
           entries: count("vimma-agent-chat-entry"),
-          question: ui.slot.isOpen ? { armed: ui.slot.armed } : null,
+          question: ui.slot?.isOpen ? { armed: ui.slot.armed } : null,
         }
       : null;
     const grep = state.grep.drawn();
@@ -2000,7 +2011,7 @@ export const VimmaHost = {
     // Into a field: the agent question goes back to waiting (vimma-mcp decision 14), and so
     // does the update question.
     if (state) AgentUi.onFocusChange(state.win);
-    if (state) UpdateUi.onFocusChange(state.win);
+    if (state) loadedUpdateUi()?.onFocusChange(state.win);
   },
 
   /**
@@ -2116,7 +2127,7 @@ export const VimmaHost = {
       return;
     }
     // Then the security update question's (docs/specs/update-notices.md).
-    if (UpdateUi.onKey(win, e)) {
+    if (loadedUpdateUi()?.onKey(win, e)) {
       this._emit(state);
       return;
     }

@@ -21,6 +21,10 @@ const REGISTRAR = "about/about-pages.sys.mjs";
 const AGENT_LOADERS = "agent/host-loaders.mjs";
 /** Loaded for its start-up sweep until delivery 5 of the spec. */
 const AGENT_CLI = "agent/AgentCli.sys.mjs";
+/** The built-in agent's window, built on `:agent` (delivery 4). */
+const CHAT_WINDOW = "ui/agent-chat.mjs";
+/** The update message and question, registered once the window is up (delivery 4). */
+const UPDATE_LINE = "host/update-ui.mjs";
 
 interface Ratchet {
   limit: number;
@@ -130,6 +134,15 @@ describe("the modules vimma.js loads before the first paint", () => {
       .filter(([m]) => m.startsWith("agent/") && m !== AGENT_LOADERS && m !== AGENT_CLI)
       .map(([m, chain]) => `${m}, loaded by ${chain.join(" > ")}`);
     expect(agent).toEqual([]);
+  });
+
+  // Delivery 4 (decision 4): the window builds the agent's chat window and registers the update
+  // line on first use or once it is up, so neither module loads before the first paint.
+  test("no_agent_chat_window_or_update_line_module_loads_before_the_first_paint", () => {
+    const later = [...reached]
+      .filter(([m]) => m === CHAT_WINDOW || m === UPDATE_LINE)
+      .map(([m, chain]) => `${m}, loaded by ${chain.join(" > ")}`);
+    expect(later).toEqual([]);
   });
 
   test("the ratchet is lowered when modules leave the first paint", () => {
