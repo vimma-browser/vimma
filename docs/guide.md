@@ -992,9 +992,9 @@ own, opens it.
 | 3   | Type, and get unstuck           | `gi` or `f` into a field, `esc` back to normal mode, the mode in the status bar                                               |
 | 4   | Go somewhere                    | the address bar (`I`, `ctrl+l`; `cmd+l` on macOS) and one `esc` back, the command line (`:`, `tab`, `:open`), then `:tutor 5` |
 | 5   | The prefix, and every other key | `ctrl+b ?` for the key list, `/` to filter it, `q` or `esc` to close it                                                       |
-| 6   | Tabs, as tmux windows           | `ctrl+b c`, `ctrl+b p`, `ctrl+b n`, `ctrl+b 1` to `9`, `ctrl+b shift+x`                                                       |
+| 6   | Tabs                            | `ctrl+b c`, `ctrl+b p`, `ctrl+b n`, `ctrl+b 1` to `9`, `ctrl+b shift+x`                                                       |
 | 7   | Panes                           | `ctrl+b enter`, `ctrl+b v`, `ctrl+b -`, `ctrl+b h` `j` `k` `l`, `ctrl+b z`, `ctrl+b space`, `ctrl+b shift+x`, `ctrl+b x`      |
-| 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n`, `ctrl+^`, `ctrl+b )` and `ctrl+b (`, `ctrl+b w`, `:wsdelete`                                                |
+| 8   | Workspaces                      | `ctrl+b shift+n`, `ctrl+^`, `ctrl+b )` and `ctrl+b (`, `ctrl+b w`, `:wsdelete`                                                |
 | 9   | Find                            | `/`, `enter`, `n` and `N`, `esc` to cancel; `?` backwards, `ctrl+b f g` across the workspace's tabs                           |
 | 10  | Copy                            | `yy` for the address, `F` and `y` for a block of text, `v`, a motion, `iw` and `y` for a word                                 |
 | 11  | The side panel and bookmarks    | `ctrl+b b`, `j`, `k`, `enter`, `esc`, `ctrl+b shift+b`; `ctrl+b a` described, never asked for                                 |

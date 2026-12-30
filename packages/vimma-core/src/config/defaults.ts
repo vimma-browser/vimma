@@ -892,7 +892,7 @@ function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
   const keyLines = [
     "[keys]",
     ...annotate([
-      set("prefix", keys.prefix, "the tmux-style prefix: prefix+c means ctrl+b, then c"),
+      set("prefix", keys.prefix, "the prefix: prefix+c means ctrl+b, then c"),
       full
         ? say("Each action's keys, in place of its defaults; ctrl+b ? lists every action by name.")
         : set(
@@ -943,8 +943,8 @@ function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
       ),
     ]),
     "",
-    "# Bindings by mode, in Vim notation (<C-d> is ctrl+d): normal, insert, visual, command, hint,",
-    "# element, help, panel, index, resize and pdf (the PDF viewer).",
+    "# Bindings by mode, in angle-bracket notation (<C-d> is ctrl+d): normal, insert, visual,",
+    "# command, hint, element, help, panel, index, resize and pdf (the PDF viewer).",
   ];
   if (!full) {
     modalLines.push(
@@ -1376,7 +1376,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     {
       name: "mcp",
       lines: [
-        "# AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.",
+        "# AI agents over MCP (any MCP client), only in the agent workspace.",
         "[mcp]",
         ...annotate([
           example(

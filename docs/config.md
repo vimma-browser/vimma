@@ -20,7 +20,7 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 | Key       | Default                  | What it does                                                   |
 | --------- | ------------------------ | -------------------------------------------------------------- |
-| `prefix`  | `"ctrl+b"`               | the tmux-style prefix: prefix+c means ctrl+b, then c           |
+| `prefix`  | `"ctrl+b"`               | the prefix: prefix+c means ctrl+b, then c                      |
 | `new_tab` | `["prefix+c", "ctrl+t"]` | an action's keys, in place of its defaults; ctrl+b ? lists all |
 
 ### `[modal]`
@@ -35,8 +35,8 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 ### `[modal.normal]`
 
-Bindings by mode, in Vim notation (`<C-d>` is ctrl+d): normal, insert, visual, command, hint,
-element, help, panel, index, resize and pdf (the PDF viewer).
+Bindings by mode, in angle-bracket notation (`<C-d>` is ctrl+d): normal, insert, visual, command,
+hint, element, help, panel, index, resize and pdf (the PDF viewer).
 
 | Key            | Default      | What it does                                                              |
 | -------------- | ------------ | ------------------------------------------------------------------------- |
@@ -312,7 +312,7 @@ See also: [Workspaces](guide.md#workspaces),
 
 ### `[mcp]`
 
-AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
+AI agents over MCP (any MCP client), only in the agent workspace.
 
 | Key                       | Default                     | What it does                                                                    |
 | ------------------------- | --------------------------- | ------------------------------------------------------------------------------- |

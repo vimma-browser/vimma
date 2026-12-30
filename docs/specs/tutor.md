@@ -82,7 +82,11 @@ behaviour holds in every profile and behaviour 7 no longer applies.)
 8. **One page, a section per lesson.** The page starts with a contents list in two halves
    ("On the page: Vim-style keys", "In the window: tmux-style keys") that links to every lesson
    and shows which are done; the later lessons follow in parts of their own (decisions 26 and
-   29).
+   29). (Since changed: the halves are "On the page: move, follow links, type and go somewhere"
+   and "In the window: the prefix, tabs, panes and workspaces", because the text Vimma shows
+   describes its keys in its own terms and names no other program; the README, the guide and
+   vimma.dev keep the Vim- and tmux-style framing. `tools/test/in-app-names.test.ts` holds every
+   string Vimma ships to that.)
    Each lesson has a goal in one sentence, its keys, a practice area and its checks. After
    lesson 4 one line says that the reader can now read and follow pages, and that the second
    half is the window. After lesson 8 one line says that the rest is there
@@ -94,6 +98,8 @@ behaviour holds in every profile and behaviour 7 no longer applies.)
     of the platform plus the user's `config.toml`. A rebound key shows as bound; an action with
     no key is named by its `:` command; the page is redrawn when `config.toml` is read again. A
     line that compares a key with tmux's or Vim's shows only while that key is the default.
+    (Since changed: no line compares with another program; a note that names a default key
+    still shows only while that key is the default.)
 11. **Checks look at the result.** A step is ticked when its result is observed (the page
     scrolled, a field lost focus, a pane exists), **never** because a certain key was pressed,
     so a remapped key, a typed command or the mouse passes too. A tick is the word "done"
@@ -186,7 +192,11 @@ the checks observe (behaviour 11).
     that existed before. One line says that the picker's `agent` row is the agent workspace.
 26. **What differs from tmux.** Lessons 5 to 8 each open with one line for a tmux user and one
     for everyone else, from this table, shown only while the keys are the defaults
-    (behaviour 10).
+    (behaviour 10). (Since changed: each of lessons 5 to 8 opens with one line that says what
+    its subject is, the same for every reader and every keymap, and names no other program; the
+    comparison with tmux lives in the guide. Lessons 6 and 8 are titled "Tabs" and
+    "Workspaces", and the notes of lessons 1, 5, 6 and 10 compare with no other program;
+    behaviour 8 says why.)
 
     | tmux    | Vimma                             | The same                                                                                  | Different                                                                                                                                                                                                           |
     | ------- | --------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -627,7 +637,7 @@ Written first and seen to fail.
   exists in `actions.ts`; every key resolves under the Linux defaults, the macOS defaults and a
   remapped keymap with another prefix; a key of another mode (`help_close`) is filled from that
   mode; an unbound action is named by its command; a tmux line shows only with the default
-  keys; snapshots of the lesson text under the Linux and the macOS defaults; each lesson's
+  keys (since changed: lessons 5 to 8 have one opening line each, under every keymap); snapshots of the lesson text under the Linux and the macOS defaults; each lesson's
   checks tick on the observations of its result and on no others, in any order of steps;
   `:tutor` picks the lesson after the highest finished one, and `:tutor N` refuses a number out
   of range; the progress value round-trips and an unreadable one reads as nothing finished.

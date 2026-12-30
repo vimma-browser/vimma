@@ -4,10 +4,11 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
 [
   {
     "goal": "Move through a page from the keyboard.",
+    "intro": [],
     "n": 1,
     "notes": [
       "A count before a key repeats it: <kbd>3</kbd> and then <kbd>j</kbd> scroll three lines.",
-      "For a Vim user: <kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
+      "<kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
     ],
     "steps": [
       {
@@ -19,10 +20,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>gg</kbd> to come back to the top.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Follow a link without the mouse, and come back.",
+    "intro": [],
     "n": 2,
     "notes": [
       "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
@@ -38,10 +39,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>H</kbd> to go back; <kbd>L</kbd> goes forward again.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Type into a field, and give the keys back to the page.",
+    "intro": [],
     "n": 3,
     "notes": [
       "When keys do nothing, press <kbd>esc</kbd> and read the mode in the status bar.",
@@ -56,10 +57,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>esc</kbd> to leave the field. The status bar shows normal mode again and the keys act on the page; <kbd>i</kbd> gives them to the page once more.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Open an address or a search, and run a command.",
+    "intro": [],
     "n": 4,
     "notes": [
       "No key is bound to <kbd>o</kbd>: <code>:open</code> with an address or words to search loads them in this tab, and <code>:tabnew</code> in a new one.",
@@ -78,14 +79,16 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>:</kbd>, type <code>tut</code>, press <kbd>tab</kbd> to complete it, add <code> 5</code> and press <kbd>enter</kbd>: <code>:tutor 5</code> opens lesson 5, the second half.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Find any key in the key list.",
+    "intro": [
+      "The keys after the prefix act on the window: its tabs, panes and workspaces, and the list of every key.",
+    ],
     "n": 5,
     "notes": [
       "<kbd>ctrl+b</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "<kbd>?</kbd> alone searches backwards in the page, as in Vim.",
+      "<kbd>?</kbd> alone searches backwards in the page, without the prefix.",
     ],
     "steps": [
       {
@@ -101,16 +104,15 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>q</kbd> or <kbd>esc</kbd> to close it.",
       },
     ],
-    "tmux": [
-      "From tmux: the same prefix, with no timeout, and <kbd>ctrl+b ?</kbd> for the keys. The key list filters with <kbd>/</kbd>, and bare keys act too: that is the Vim layer.",
-      "The keys after the prefix follow tmux, a program that splits a terminal into windows and panes.",
-    ],
   },
   {
     "goal": "Open a tab, move between tabs and close one.",
+    "intro": [
+      "A tab holds one page; the prefix keys open tabs, move between them and close them.",
+    ],
     "n": 6,
     "notes": [
-      "The Vim-style keys do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
+      "Keys without the prefix do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
     ],
     "steps": [
       {
@@ -130,13 +132,12 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
       },
     ],
-    "tmux": [
-      "From tmux: <kbd>ctrl+b c</kbd> new, <kbd>ctrl+b n</kbd> and <kbd>ctrl+b p</kbd> next and previous, a digit to jump. Tabs count from 1 and tmux's windows from 0; close is <kbd>ctrl+b shift+x</kbd>, not <code>&</code>, and rename is <kbd>ctrl+b shift+t</kbd>, not <code>,</code>.",
-      "A tab is what tmux calls a window, and the prefix keys for tabs are tmux's.",
-    ],
   },
   {
     "goal": "Show tabs side by side, move between them and close them again.",
+    "intro": [
+      "A pane is a tab shown beside other tabs in the same window.",
+    ],
     "n": 7,
     "notes": [
       "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
@@ -164,13 +165,12 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+b shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
       },
     ],
-    "tmux": [
-      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b !</kbd> break pane, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
-      "A pane is a tab shown beside another, as tmux shows panes side by side.",
-    ],
   },
   {
     "goal": "Make a workspace, move between workspaces and close it again.",
+    "intro": [
+      "A workspace is a set of tabs with its own cookies and logins.",
+    ],
     "n": 8,
     "notes": [
       "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
@@ -198,13 +198,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Type <code>:wsdelete</code> and the name of the workspace you made, press <kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its container, here an empty one.",
       },
     ],
-    "tmux": [
-      "From tmux: <kbd>ctrl+b )</kbd> and <kbd>ctrl+b (</kbd> next and previous, <kbd>ctrl+b w</kbd> to pick one. A workspace has its own cookies and logins; <kbd>ctrl+^</kbd> returns to the last one; new is <kbd>ctrl+b shift+n</kbd>; and there is nothing to detach from: <kbd>ctrl+b d</kbd> lists downloads.",
-      "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a set of windows.",
-    ],
   },
   {
     "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "intro": [],
     "n": 9,
     "notes": [
       "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
@@ -225,14 +222,14 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "intro": [],
     "n": 10,
     "notes": [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "<kbd>yy</kbd> copies the page's address, not a line of its text.",
       "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
     ],
     "steps": [
@@ -249,10 +246,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, a selection starts there, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "intro": [],
     "n": 11,
     "notes": [
       "<kbd>ctrl+b a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
@@ -277,10 +274,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
         "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "intro": [],
     "n": 12,
     "notes": [
       "Every key on this page is yours to change, the prefix <kbd>ctrl+b</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
@@ -290,10 +287,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
     ],
     "steps": [],
-    "tmux": [],
   },
   {
     "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "intro": [],
     "n": 13,
     "notes": [
       "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
@@ -303,10 +300,10 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       "This page changes no colour: a theme you set stays until you set another.",
     ],
     "steps": [],
-    "tmux": [],
   },
   {
     "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "intro": [],
     "n": 14,
     "notes": [
       "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
@@ -318,7 +315,6 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       "<code>:tutor</code> and a lesson's number come back to any lesson here.",
     ],
     "steps": [],
-    "tmux": [],
   },
 ]
 `;
@@ -327,10 +323,11 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
 [
   {
     "goal": "Move through a page from the keyboard.",
+    "intro": [],
     "n": 1,
     "notes": [
       "A count before a key repeats it: <kbd>3</kbd> and then <kbd>j</kbd> scroll three lines.",
-      "For a Vim user: <kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
+      "<kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
     ],
     "steps": [
       {
@@ -342,10 +339,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>gg</kbd> to come back to the top.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Follow a link without the mouse, and come back.",
+    "intro": [],
     "n": 2,
     "notes": [
       "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
@@ -361,10 +358,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>H</kbd> to go back; <kbd>L</kbd> goes forward again.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Type into a field, and give the keys back to the page.",
+    "intro": [],
     "n": 3,
     "notes": [
       "When keys do nothing, press <kbd>esc</kbd> and read the mode in the status bar.",
@@ -379,10 +376,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>esc</kbd> to leave the field. The status bar shows normal mode again and the keys act on the page; <kbd>i</kbd> gives them to the page once more.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Open an address or a search, and run a command.",
+    "intro": [],
     "n": 4,
     "notes": [
       "No key is bound to <kbd>o</kbd>: <code>:open</code> with an address or words to search loads them in this tab, and <code>:tabnew</code> in a new one.",
@@ -401,14 +398,16 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>:</kbd>, type <code>tut</code>, press <kbd>tab</kbd> to complete it, add <code> 5</code> and press <kbd>enter</kbd>: <code>:tutor 5</code> opens lesson 5, the second half.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Find any key in the key list.",
+    "intro": [
+      "The keys after the prefix act on the window: its tabs, panes and workspaces, and the list of every key.",
+    ],
     "n": 5,
     "notes": [
       "<kbd>ctrl+b</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "<kbd>?</kbd> alone searches backwards in the page, as in Vim.",
+      "<kbd>?</kbd> alone searches backwards in the page, without the prefix.",
     ],
     "steps": [
       {
@@ -424,16 +423,15 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>q</kbd> or <kbd>esc</kbd> to close it.",
       },
     ],
-    "tmux": [
-      "From tmux: the same prefix, with no timeout, and <kbd>ctrl+b ?</kbd> for the keys. The key list filters with <kbd>/</kbd>, and bare keys act too: that is the Vim layer.",
-      "The keys after the prefix follow tmux, a program that splits a terminal into windows and panes.",
-    ],
   },
   {
     "goal": "Open a tab, move between tabs and close one.",
+    "intro": [
+      "A tab holds one page; the prefix keys open tabs, move between them and close them.",
+    ],
     "n": 6,
     "notes": [
-      "The Vim-style keys do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
+      "Keys without the prefix do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
     ],
     "steps": [
       {
@@ -453,13 +451,12 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
       },
     ],
-    "tmux": [
-      "From tmux: <kbd>ctrl+b c</kbd> new, <kbd>ctrl+b n</kbd> and <kbd>ctrl+b p</kbd> next and previous, a digit to jump. Tabs count from 1 and tmux's windows from 0; close is <kbd>ctrl+b shift+x</kbd>, not <code>&</code>, and rename is <kbd>ctrl+b shift+t</kbd>, not <code>,</code>.",
-      "A tab is what tmux calls a window, and the prefix keys for tabs are tmux's.",
-    ],
   },
   {
     "goal": "Show tabs side by side, move between them and close them again.",
+    "intro": [
+      "A pane is a tab shown beside other tabs in the same window.",
+    ],
     "n": 7,
     "notes": [
       "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
@@ -487,13 +484,12 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+b shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
       },
     ],
-    "tmux": [
-      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b !</kbd> break pane, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
-      "A pane is a tab shown beside another, as tmux shows panes side by side.",
-    ],
   },
   {
     "goal": "Make a workspace, move between workspaces and close it again.",
+    "intro": [
+      "A workspace is a set of tabs with its own cookies and logins.",
+    ],
     "n": 8,
     "notes": [
       "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
@@ -521,13 +517,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Type <code>:wsdelete</code> and the name of the workspace you made, press <kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its container, here an empty one.",
       },
     ],
-    "tmux": [
-      "From tmux: <kbd>ctrl+b )</kbd> and <kbd>ctrl+b (</kbd> next and previous, <kbd>ctrl+b w</kbd> to pick one. A workspace has its own cookies and logins; <kbd>ctrl+^</kbd> returns to the last one; new is <kbd>ctrl+b shift+n</kbd>; and there is nothing to detach from: <kbd>ctrl+b d</kbd> lists downloads.",
-      "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a set of windows.",
-    ],
   },
   {
     "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "intro": [],
     "n": 9,
     "notes": [
       "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
@@ -548,14 +541,14 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "intro": [],
     "n": 10,
     "notes": [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "<kbd>yy</kbd> copies the page's address, not a line of its text.",
       "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
     ],
     "steps": [
@@ -572,10 +565,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, a selection starts there, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "intro": [],
     "n": 11,
     "notes": [
       "<kbd>ctrl+b a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
@@ -600,10 +593,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
         "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "intro": [],
     "n": 12,
     "notes": [
       "Every key on this page is yours to change, the prefix <kbd>ctrl+b</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
@@ -613,10 +606,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
     ],
     "steps": [],
-    "tmux": [],
   },
   {
     "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "intro": [],
     "n": 13,
     "notes": [
       "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
@@ -626,10 +619,10 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       "This page changes no colour: a theme you set stays until you set another.",
     ],
     "steps": [],
-    "tmux": [],
   },
   {
     "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "intro": [],
     "n": 14,
     "notes": [
       "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
@@ -641,7 +634,6 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       "<code>:tutor</code> and a lesson's number come back to any lesson here.",
     ],
     "steps": [],
-    "tmux": [],
   },
 ]
 `;
@@ -650,10 +642,11 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
 [
   {
     "goal": "Move through a page from the keyboard.",
+    "intro": [],
     "n": 1,
     "notes": [
       "A count before a key repeats it: <kbd>3</kbd> and then <kbd>e</kbd> or <kbd>ctrl+e</kbd> scroll three lines.",
-      "For a Vim user: <kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
+      "<kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
     ],
     "steps": [
       {
@@ -665,10 +658,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>gg</kbd> to come back to the top.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Follow a link without the mouse, and come back.",
+    "intro": [],
     "n": 2,
     "notes": [
       "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
@@ -684,10 +677,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>H</kbd> to go back; <kbd>L</kbd> goes forward again.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Type into a field, and give the keys back to the page.",
+    "intro": [],
     "n": 3,
     "notes": [
       "When keys do nothing, press <kbd>esc</kbd> and read the mode in the status bar.",
@@ -702,10 +695,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>esc</kbd> to leave the field. The status bar shows normal mode again and the keys act on the page; <kbd>i</kbd> gives them to the page once more.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Open an address or a search, and run a command.",
+    "intro": [],
     "n": 4,
     "notes": [
       "No key is bound to <kbd>o</kbd>: <code>:open</code> with an address or words to search loads them in this tab, and <code>:tabnew</code> in a new one.",
@@ -724,14 +717,16 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>:</kbd>, type <code>tut</code>, press <kbd>tab</kbd> to complete it, add <code> 5</code> and press <kbd>enter</kbd>: <code>:tutor 5</code> opens lesson 5, the second half.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Find any key in the key list.",
+    "intro": [
+      "The keys after the prefix act on the window: its tabs, panes and workspaces, and the list of every key.",
+    ],
     "n": 5,
     "notes": [
       "<kbd>ctrl+a</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "<kbd>?</kbd> alone searches backwards in the page, as in Vim.",
+      "<kbd>?</kbd> alone searches backwards in the page, without the prefix.",
     ],
     "steps": [
       {
@@ -747,10 +742,12 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>q</kbd> or <kbd>esc</kbd> to close it.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Open a tab, move between tabs and close one.",
+    "intro": [
+      "A tab holds one page; the prefix keys open tabs, move between them and close them.",
+    ],
     "n": 6,
     "notes": [],
     "steps": [
@@ -771,10 +768,12 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "There, press <kbd>ctrl+a shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Show tabs side by side, move between them and close them again.",
+    "intro": [
+      "A pane is a tab shown beside other tabs in the same window.",
+    ],
     "n": 7,
     "notes": [
       "<kbd>ctrl+a enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
@@ -802,10 +801,12 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+a shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Make a workspace, move between workspaces and close it again.",
+    "intro": [
+      "A workspace is a set of tabs with its own cookies and logins.",
+    ],
     "n": 8,
     "notes": [
       "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
@@ -833,10 +834,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Type <code>:wsdelete</code> and the name of the workspace you made, press <kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its container, here an empty one.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "intro": [],
     "n": 9,
     "notes": [
       "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
@@ -857,14 +858,14 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "intro": [],
     "n": 10,
     "notes": [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "<kbd>yy</kbd> copies the page's address, not a line of its text.",
       "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
     ],
     "steps": [
@@ -881,10 +882,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, a selection starts there, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "intro": [],
     "n": 11,
     "notes": [
       "<kbd>ctrl+a a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
@@ -909,10 +910,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
       },
     ],
-    "tmux": [],
   },
   {
     "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "intro": [],
     "n": 12,
     "notes": [
       "Every key on this page is yours to change, the prefix <kbd>ctrl+a</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
@@ -922,10 +923,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
     ],
     "steps": [],
-    "tmux": [],
   },
   {
     "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "intro": [],
     "n": 13,
     "notes": [
       "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
@@ -935,10 +936,10 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       "This page changes no colour: a theme you set stays until you set another.",
     ],
     "steps": [],
-    "tmux": [],
   },
   {
     "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "intro": [],
     "n": 14,
     "notes": [
       "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
@@ -950,7 +951,6 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       "<code>:tutor</code> and a lesson's number come back to any lesson here.",
     ],
     "steps": [],
-    "tmux": [],
   },
 ]
 `;
