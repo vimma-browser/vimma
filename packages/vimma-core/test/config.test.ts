@@ -846,6 +846,7 @@ describe("[downloads] notice", () => {
     }
     expect(oneError(toml("[downloads]", 'notify = "name"'))).toMatchObject({
       path: "downloads.notify",
+      message: 'must be "plain", "names" or "off"',
       suggestion: "names",
     });
     expect(oneError(toml("[downloads]", "notify = false"))).toMatchObject({
