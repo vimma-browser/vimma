@@ -29,6 +29,9 @@ const { SessionStore } = ChromeUtils.importESModule(
 const { TabStateFlusher } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
 );
+const { ControlHost, CONTROL_UNTIL_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/control-ops.mjs",
+);
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 
@@ -1347,6 +1350,82 @@ add_task(async function test_stale_discovery_file_removed_at_start() {
     await disable();
     await IOUtils.remove(target, { recursive: true });
   }
+});
+
+// docs/specs/startup-lazy-modules.md, decision 6: the server is set up in the after-startup step,
+// so the built-in agent's CLI can ask for a ticket before it. The ticket waits for the set-up,
+// whose removal of a stale file then never takes the file of the server the ticket started.
+add_task(async function a_ticket_asked_for_before_the_server_is_set_up_waits_for_it() {
+  Services.prefs.setBoolPref(ENABLED, true);
+  await VimmaControl._resetForTests();
+  await IOUtils.writeUTF8(DISCOVERY, '{"protocol":1,"port":1,"token":"x","pid":1}');
+  let issued = false;
+  const asked = VimmaControl.issueTicket({
+    conn: "early-ticket",
+    state: { agent: { client: "claude-code" } },
+    label: "claude-code",
+  }).then((t: { ticket: string; port: number }) => {
+    issued = true;
+    return t;
+  });
+  await TestUtils.waitForCondition(() => VimmaControl._tickets === 1, "the ticket is made");
+  await VimmaControl.settled();
+  Assert.ok(!issued, "no ticket before the server is set up");
+  Assert.equal(VimmaControl.port, null, "and nothing listens");
+
+  VimmaControl.init(window);
+  const { ticket, port } = await asked;
+  await VimmaControl.settled();
+  Assert.equal(VimmaControl.port, port, "the ticket's server listens once it is set up");
+  const discovery = await readDiscovery();
+  Assert.equal(discovery.port, port, "and the discovery file names it, not the stale port");
+  VimmaControl.revokeTicket(ticket);
+  await disable();
+  Assert.ok(!(await IOUtils.exists(DISCOVERY)), "no discovery file once it is off");
+});
+
+// docs/specs/startup-lazy-modules.md, decision 6.5 and behaviour 7: `:control on <minutes>` that
+// ended while Vimma was closed is off before the server reads the switch, so a start never
+// listens with full control past its end.
+add_task(
+  async function control_on_minutes_that_ended_while_closed_is_off_before_the_server_reads_it() {
+    await VimmaControl._resetForTests();
+    // As a start finds the prefs: written before this run, with nothing watching them yet.
+    ControlHost._resetForTests();
+    Services.prefs.setBoolPref(ENABLED, true);
+    Services.prefs.setStringPref(CONTROL_UNTIL_PREF, String(Date.now() - 60_000));
+    try {
+      VimmaControl.init(window);
+      await VimmaControl.settled();
+      Assert.equal(VimmaControl.port, null, "nothing listens");
+      Assert.ok(!Services.prefs.getBoolPref(ENABLED, true), "full control is off");
+      Assert.ok(!(await IOUtils.exists(DISCOVERY)), "and no discovery file was written");
+    } finally {
+      ControlHost.init();
+      Services.prefs.clearUserPref(CONTROL_UNTIL_PREF);
+      await disable();
+    }
+  },
+);
+
+// Decision 6: a ticket revoked before the set-up (a run stopped at once) starts no server either.
+add_task(async function a_ticket_revoked_before_the_set_up_starts_no_server() {
+  Services.prefs.setBoolPref(ENABLED, true);
+  await VimmaControl._resetForTests();
+  const asked = VimmaControl.issueTicket({
+    conn: "early-revoked",
+    state: { agent: { client: "claude-code" } },
+    label: "claude-code",
+  }).catch(() => null);
+  await TestUtils.waitForCondition(() => VimmaControl._tickets === 1, "the ticket is made");
+  VimmaControl.revokeTickets("early-revoked");
+  await VimmaControl.settled();
+  Assert.equal(VimmaControl.port, null, "nothing listens before the set-up");
+  VimmaControl.init(window);
+  await asked;
+  await VimmaControl.settled();
+  Assert.ok(VimmaControl.port, "the switch starts it once set up");
+  await disable();
 });
 
 add_task(async function test_shutdown_does_not_wait_for_a_window_that_never_started() {

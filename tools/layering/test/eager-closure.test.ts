@@ -19,12 +19,21 @@ const RECORD = "tests/browser/startup-modules.json";
 const REGISTRAR = "about/about-pages.sys.mjs";
 /** The one module of agent/ the window loads: the loaders it hands the host. */
 const AGENT_LOADERS = "agent/host-loaders.mjs";
-/** Loaded for its start-up sweep until delivery 5 of the spec. */
-const AGENT_CLI = "agent/AgentCli.sys.mjs";
 /** The built-in agent's window, built on `:agent` (delivery 4). */
 const CHAT_WINDOW = "ui/agent-chat.mjs";
 /** The update message and question, registered once the window is up (delivery 4). */
 const UPDATE_LINE = "host/update-ui.mjs";
+/**
+ * The agent workspace's page guards and what they import, which stay before the first paint
+ * (decisions 6.6 and 11): the only modules of ctl/ the window loads.
+ */
+const PAGE_GUARDS = new Set([
+  "ctl/AgentPages.sys.mjs",
+  "ctl/AgentDownloads.sys.mjs",
+  "ctl/agent-errors.mjs",
+]);
+/** Started by the after-startup step (decision 1, delivery 5), and loaded by it or later. */
+const AFTER_STARTUP = new Set(["services/ApiHost.sys.mjs", "services/ApiRecorder.sys.mjs"]);
 
 interface Ratchet {
   limit: number;
@@ -127,11 +136,11 @@ describe("the modules vimma.js loads before the first paint", () => {
   });
 
   // Behaviour 3, for the built-in agent (decision 5, delivery 3): the window hands the host
-  // loaders, so the conversations and the API keys load when first used or after startup.
-  // AgentCli loads until delivery 5 moves its init to the after-startup step.
+  // loaders, so the conversations, the CLI and the API keys load when first used or after
+  // startup.
   test("no_agent_chat_or_keys_module_loads_before_the_first_paint", () => {
     const agent = [...reached]
-      .filter(([m]) => m.startsWith("agent/") && m !== AGENT_LOADERS && m !== AGENT_CLI)
+      .filter(([m]) => m.startsWith("agent/") && m !== AGENT_LOADERS)
       .map(([m, chain]) => `${m}, loaded by ${chain.join(" > ")}`);
     expect(agent).toEqual([]);
   });
@@ -143,6 +152,26 @@ describe("the modules vimma.js loads before the first paint", () => {
       .filter(([m]) => m === CHAT_WINDOW || m === UPDATE_LINE)
       .map(([m, chain]) => `${m}, loaded by ${chain.join(" > ")}`);
     expect(later).toEqual([]);
+  });
+
+  // Behaviour 3 and decision 6 (delivery 5): the control server, the agent console and CLI, the
+  // update client, the setup's offer and recorded APIs start in the after-startup step, so none
+  // of their modules loads before the first paint; the page guards stay (decision 11).
+  test("no_control_server_update_setup_or_api_module_loads_before_the_first_paint", () => {
+    const later = [...reached]
+      .filter(
+        ([m]) =>
+          (m.startsWith("ctl/") && !PAGE_GUARDS.has(m)) ||
+          (m.startsWith("agent/") && m !== AGENT_LOADERS) ||
+          m.startsWith("updates/") ||
+          m.startsWith("setup/") ||
+          AFTER_STARTUP.has(m),
+      )
+      .map(([m, chain]) => `${m}, loaded by ${chain.join(" > ")}`);
+    expect(later).toEqual([]);
+    for (const m of PAGE_GUARDS) {
+      expect(reached.has(m), `${m} guards the agent workspace from the first paint`).toBe(true);
+    }
   });
 
   test("the ratchet is lowered when modules leave the first paint", () => {

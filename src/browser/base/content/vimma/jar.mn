@@ -126,6 +126,7 @@ browser.jar:
         content/browser/vimma/services/ApiRecorder.sys.mjs (erased/services/ApiRecorder.sys.mjs)
         content/browser/vimma/services/SavedFile.sys.mjs (erased/services/SavedFile.sys.mjs)
         content/browser/vimma/services/api-index-worker.mjs (erased/services/api-index-worker.mjs)
+        content/browser/vimma/services/api-hooks.mjs (erased/services/api-hooks.mjs)
         content/browser/vimma/services/api-net.mjs (erased/services/api-net.mjs)
         content/browser/vimma/services/end-process.mjs (erased/services/end-process.mjs)
         content/browser/vimma/services/TextFiles.sys.mjs (erased/services/TextFiles.sys.mjs)

@@ -153,104 +153,138 @@
   // [sites] and [theme]. Read asynchronously; until then the built-in defaults apply.
   ConfigHost.init(win);
 
-  // Tabs unseen for `[tabs] sleep_after` minutes go to sleep (docs/specs/tab-sleep.md), once per
-  // process. What it needs of higher folders is handed over here (ADR-026).
-  const { TabSleep } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/services/TabSleep.sys.mjs",
-  );
-  const { McpHost } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs");
-  const { CONFIG_READ_TOPIC } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
-  );
-  // Module singletons, not functions of this window's scope, which would keep the first window's
-  // global alive and stop working once it closes.
-  TabSleep.init({
-    configHost: ConfigHost,
-    configTopic: CONFIG_READ_TOPIC,
-    mcp: McpHost,
-    workspaces: WorkspaceStore,
-    panes: PaneViews,
-  });
-  TabSleep.watch(win);
-
-  // Recorded site APIs (docs/specs/recorded-apis.md): the recorder learns whether MCP is on, the
-  // agent workspace, the caps, a page's card fields and the notice from the higher folders,
-  // handed over here (ADR-026).
-  const { ApiRecorder } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
-  );
-  const { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/host/mcp-ops.mjs",
-  );
-  const { CHANGED_TOPIC: WORKSPACES_CHANGED_TOPIC } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
-  );
-  const { AgentActors } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
-  );
-  const { askReplaceLater } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/host/api-ops.mjs",
-  );
-  ApiRecorder.init({
-    mcp: McpHost,
-    mcpTopic: MCP_CHANGED_TOPIC,
-    mcpPref: MCP_ENABLED_PREF,
-    workspaces: WorkspaceStore,
-    workspacesTopic: WORKSPACES_CHANGED_TOPIC,
-    configHost: ConfigHost,
-    actors: AgentActors,
-    host: VimmaHost,
-    // Behaviour 30: a new recording of a kept service stopped by anything but the command.
-    stopped: askReplaceLater,
-  });
-
-  // The first-run setup (docs/specs/first-run-setup.md): the welcome screen in front on a
-  // profile's first start, after the window's own first tab.
-  const { SetupHost } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/setup/SetupHost.sys.mjs",
-  );
-  if (!SetupHost.offerBlocked) {
-    win.delayedStartupPromise.then(() => SetupHost.offer(win));
-  }
-
-  // Update checks (spec m6a-updater), once per process: one a few seconds after the first
-  // window is ready when due (spec update-notices), then every 12 hours. config.toml's
-  // [updates] check comes with ConfigHost above.
-  const { VimmaUpdates } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
-  );
-  VimmaUpdates.init();
-
-  // One control server per app (spec m0-control-server); off unless vimma.control.enabled.
-  const { VimmaControl } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
-  );
-  VimmaControl.init(win);
-
-  // docs/specs/vimma-mcp.md decision 29 D: `:control on <minutes>` ends, also across a restart.
-  const { ControlHost } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/host/control-ops.mjs",
-  );
-  ControlHost.init();
-
-  // Decision 30: the agent workspace's pages ask for no permission and open no pop-up.
+  // Decision 30: the agent workspace's pages ask for no permission and open no pop-up. Before the
+  // first paint, since session restore may load an agent workspace's tab as soon as the window is
+  // up (docs/specs/startup-lazy-modules.md, decision 11).
   const { AgentPages } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/ctl/AgentPages.sys.mjs",
   );
   AgentPages.init();
   AgentPages.watchWindow(win);
 
-  // docs/specs/mcp-forms.md F22: the agent workspace's failed requests, for vimma_console.
-  const { AgentConsole } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/ctl/AgentConsole.sys.mjs",
+  const { McpHost, MCP_CHANGED_TOPIC, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/mcp-ops.mjs",
   );
-  AgentConsole.init();
+  const { CONFIG_READ_TOPIC } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+  );
 
-  // docs/specs/builtin-agent-cli.md C5: what Gemini CLI kept of runs a crash ended.
-  const { AgentCli } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
-  );
-  AgentCli.init();
+  // The after-startup step (docs/specs/startup-lazy-modules.md, decisions 1 and 6): what every
+  // start needs but nothing shows before the window is up, as this window's delayed startup ends,
+  // when the control server started before. Each init is once per process, so a later window's
+  // step only watches that window. The order is the security model's
+  // (docs/security/01-control-socket.md, S16): the agent console records before any agent can
+  // connect. A part that fails is logged and the others still run (behaviour 10). Not once a
+  // quit has begun: nothing of it is needed to quit.
+  win.delayedStartupPromise.then(() => {
+    if (Services.startup.shuttingDown) return;
+    /** @param {string} what  @param {() => void} run */
+    const part = (what, run) => {
+      try {
+        run();
+      } catch (e) {
+        console.error(`vimma: ${what} did not start`, e);
+      }
+    };
+
+    // docs/specs/mcp-forms.md F22: the agent workspace's failed requests, for vimma_console.
+    part("the agent console", () => {
+      const { AgentConsole } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/ctl/AgentConsole.sys.mjs",
+      );
+      AgentConsole.init();
+    });
+
+    // Update checks (spec m6a-updater), once per process: one a few seconds after the first
+    // window is ready when due (spec update-notices), then every 12 hours. config.toml's
+    // [updates] check comes with ConfigHost above.
+    part("the update client", () => {
+      const { VimmaUpdates } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
+      );
+      VimmaUpdates.init();
+    });
+
+    // One control server per app (spec m0-control-server); off unless vimma.control.enabled. Its
+    // init first ends `:control on <minutes>` whose time passed, also across a restart
+    // (docs/specs/vimma-mcp.md decision 29 D), then removes a discovery file a crash left,
+    // whatever the prefs say (S6).
+    part("the control server", () => {
+      const { VimmaControl } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+      );
+      VimmaControl.init(win);
+    });
+
+    // docs/specs/builtin-agent-cli.md C5: what Gemini CLI kept of runs a crash ended.
+    part("the agent CLI's sweep", () => {
+      const { AgentCli } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
+      );
+      AgentCli.init();
+    });
+
+    // Tabs unseen for `[tabs] sleep_after` minutes go to sleep (docs/specs/tab-sleep.md), once
+    // per process. What it needs of higher folders is handed over here (ADR-026): module
+    // singletons, not functions of this window's scope, which would keep the first window's
+    // global alive and stop working once it closes.
+    part("tab sleep", () => {
+      const { TabSleep } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/services/TabSleep.sys.mjs",
+      );
+      TabSleep.init({
+        configHost: ConfigHost,
+        configTopic: CONFIG_READ_TOPIC,
+        mcp: McpHost,
+        workspaces: WorkspaceStore,
+        panes: PaneViews,
+      });
+      TabSleep.watch(win);
+    });
+
+    // Recorded site APIs (docs/specs/recorded-apis.md): the recorder learns whether MCP is on,
+    // the agent workspace, the caps, a page's card fields and the notice from the higher
+    // folders, handed over here (ADR-026). Nothing records before it: a recording starts only by
+    // `:api record` or an agent, and none survives a restart.
+    part("recorded APIs", () => {
+      const { ApiRecorder } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+      );
+      const { CHANGED_TOPIC: WORKSPACES_CHANGED_TOPIC } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+      );
+      const { AgentActors } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+      );
+      const { askReplaceLater } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/host/api-ops.mjs",
+      );
+      ApiRecorder.init({
+        mcp: McpHost,
+        mcpTopic: MCP_CHANGED_TOPIC,
+        mcpPref: MCP_ENABLED_PREF,
+        workspaces: WorkspaceStore,
+        workspacesTopic: WORKSPACES_CHANGED_TOPIC,
+        configHost: ConfigHost,
+        actors: AgentActors,
+        host: VimmaHost,
+        // Behaviour 30: a new recording of a kept service stopped by anything but the command.
+        stopped: askReplaceLater,
+      });
+    });
+
+    // The status bars follow the update client and the recordings from now on.
+    part("the status bar's update and recording marks", () => VimmaHost.afterStartup());
+
+    // The first-run setup (docs/specs/first-run-setup.md): the welcome screen in front on a
+    // profile's first start, after the window's own first tab.
+    part("the first-run setup", () => {
+      const { SetupHost } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/setup/SetupHost.sys.mjs",
+      );
+      if (!SetupHost.offerBlocked) SetupHost.offer(win);
+    });
+  });
 
   // The built-in agent's conversations, once the window is up and idle (startup-lazy-modules,
   // decision 1): their module clears the containers a crash left (agent-chat-v2 V26) and runs

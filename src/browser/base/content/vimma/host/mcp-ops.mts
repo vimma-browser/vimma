@@ -23,7 +23,7 @@ import { sitesEndText, sitesItems, sitesRow } from "../core/mcp-sites.mjs";
 import { MCP_NOTES_CLEAR_QUESTION, noteItemSite, noteItems } from "../core/agent-site-notes.mjs";
 import { AgentSiteNotes, SITE_NOTES_TOPIC } from "../services/AgentSiteNotes.sys.mjs";
 import { siteKey } from "../core/task-sites.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { ApiHooks } from "../services/api-hooks.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
@@ -39,10 +39,11 @@ export const MCP_CHANGED_TOPIC = "vimma-mcp-changed";
 /** Told when `[agent]` was (re)read: the built-in agent's `keep_days` may have to run. */
 export const AGENT_CONFIG_TOPIC = "vimma-agent-config";
 
-const lazy = {} as Lazy<"AgentGate">;
+const lazy = {} as Lazy<"AgentGate" | "ApiHost">;
 // Lazily, at call time: AgentGate reads `[mcp]` from this module too.
 ChromeUtils.defineESModuleGetters(lazy, {
   AgentGate: "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 });
 
 /**
@@ -398,7 +399,7 @@ export const McpHost = {
         const n = lazy.AgentGate.revoke();
         // agent-apis decision 36: every agent's tried API ends with its grants; a try the user
         // made with `:api add` stays.
-        const tries = ApiHost.endAgentTries();
+        const tries = lazy.ApiHost.endAgentTries();
         return n || tries
           ? `mcp: ended ${n} agent grant${n === 1 ? "" : "s"}${triesEnded(tries)}`
           : "mcp: no agent grants to end";
@@ -500,7 +501,7 @@ export const McpHost = {
 };
 
 // The notices of a keep and of `:api set <name> write on` say what `[mcp] ask` does to a write.
-ApiHost.useAskMode(() => McpHost.askMode);
+ApiHooks.useAskMode(() => McpHost.askMode);
 
 /** What `:mcp on|off` and `state` decide from: the pref, the file, and `:mcp off`'s hold. */
 function switchState() {

@@ -130,6 +130,7 @@ import {
 import { keptFor } from "../core/recorded-constants.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { ApiRecorder } from "./ApiRecorder.sys.mjs";
+import { ApiHooks } from "./api-hooks.mjs";
 import { ApiNet } from "./api-net.mjs";
 import {
   MAX_DESCRIPTION_CHARS,
@@ -172,6 +173,7 @@ import type {
 } from "../core/apis-file.mjs";
 import type { ConfigError } from "../core/config.mjs";
 import type { AskMode } from "../core/agent.mjs";
+import type { ApisWriter } from "./api-hooks.mjs";
 import type { GraphqlShape, RecordedDescription } from "../core/recorded-description.mjs";
 import type { NotCovered } from "../core/recorded-uncovered.mjs";
 import type { RecordedProposal } from "../core/recorded-propose.mjs";
@@ -461,43 +463,6 @@ type PreparedAdd = {
   outside: number;
   signIn: SignIn;
 };
-/**
- * The folder apis/'s one writer, which ConfigHost hands in (ADR-026: services/ reaches config/
- * through an interface object), every step in ConfigHost's one edit queue: `create` writes a new
- * file from `compute` (handed "" when the name is taken, null when it is free) and never over one,
- * with `beside` first when given (a recorded service's description, recorded-apis behaviour 21),
- * which it takes back when the file cannot be written;
- * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
- * back; `rename` moves one file to a free name when `check` accepts its text as read now; `edit`
- * rewrites one file in place with what `compute` makes of its text as read now (behaviours 43 to
- * 45), never a file that is gone nor one over `maxBytes` (a service file's cap by default);
- * `reload` reads the folder again.
- */
-type ApisWriter = {
-  dir: () => string;
-  create: (
-    fileName: string,
-    compute: (text: string | null) => { text: string } | { error: string },
-    beside?: { fileName: string; text: string },
-  ) => Promise<{ text: string } | { error: string }>;
-  trash: (fileNames: string[]) => Promise<{ moved: [string, string][] } | { error: string }>;
-  restore: (
-    fileName: string,
-    withIt: string[],
-  ) => Promise<{ restored: string[]; kept: string[] } | { error: string }>;
-  rename: (
-    fromFile: string,
-    toFile: string,
-    check: ((text: string) => boolean) | null,
-  ) => Promise<{ ok: true } | { error: string }>;
-  edit: (
-    fileName: string,
-    compute: (text: string) => { text: string } | { error: string },
-    maxBytes?: number,
-  ) => Promise<{ ok: true } | { error: string }>;
-  reload: () => Promise<void>;
-};
-let writer: ApisWriter | null = null;
 
 const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
 
@@ -580,8 +545,8 @@ async function asVimmaWrite<T>(fileNames: string[], write: () => Promise<T>): Pr
       (f) => !writing.has(f) && known.has(f) !== rows.some((r) => r.fileName === f),
     );
     // Caught here: a failed read must not replace the write's own result.
-    if (differs && writer) {
-      await writer.reload().catch((e) => console.error("vimma: apis/ not read again", e));
+    if (differs && ApiHooks.writer) {
+      await ApiHooks.writer.reload().catch((e) => console.error("vimma: apis/ not read again", e));
     }
   }
 }
@@ -1209,7 +1174,8 @@ function registrable(host: string) {
  * (agent-one-question decision 7, api-allowance.ts writeAsk).
  */
 const accessText = (s: ApiService) => {
-  const mode = askModeNow() === "start" && (!signsIn(s) || s.writeOn === true) ? "start" : "sends";
+  const mode =
+    ApiHooks.askMode() === "start" && (!signsIn(s) || s.writeOn === true) ? "start" : "sends";
   return (
     `${s.write ? `writes ${changesAsked(2, mode)}` : "reads only"}, ` +
     `${signsIn(s) ? "with your token" : "no token"}`
@@ -1408,16 +1374,16 @@ async function editKept(
     relabel = false,
   }: { joinLists?: boolean; values?: KeptValueLines; relabel?: boolean } = {},
 ): Promise<{ ok: true } | { error: string }> {
-  if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  if (!ApiHooks.writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(asRead.name);
-  const r = await writer.edit(fileName, (text) => {
+  const r = await ApiHooks.writer.edit(fileName, (text) => {
     if (!sameService(parseServiceFile(fileName, text).service, asRead)) {
       return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
     }
     return editServiceFile(fileName, text, edits, { joinLists, values, relabel });
   });
   if ("error" in r) return r;
-  await writer.reload();
+  await ApiHooks.writer.reload();
   return { ok: true };
 }
 
@@ -1459,7 +1425,7 @@ async function writeKept(
     signIn = NO_SIGN_IN,
   }: { proposed: boolean; keeping?: Try; signIn?: SignInKeys },
 ): Promise<{ ok: true } | { error: string }> {
-  if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  if (!ApiHooks.writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(p.name);
   if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
     return { error: `${APIS_DIR}/${fileName} exists now; nothing was written` };
@@ -1474,7 +1440,7 @@ async function writeKept(
       error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
     };
   }
-  const w = writer;
+  const w = ApiHooks.writer;
   const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
   // Vimma writes it: no notice of a new file (decision 61), also for a poll during the write. It
   // is seen only once written: a file that took the name meanwhile is not Vimma's.
@@ -1624,7 +1590,7 @@ async function writeRecorded(
   description: RecordedDescription,
   { keeping, readOps = [] }: { keeping?: Try; readOps?: readonly string[] } = {},
 ): Promise<{ ok: true } | { error: string }> {
-  if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  if (!ApiHooks.writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(p.name);
   const json = recordedName(p.name);
   if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
@@ -1657,7 +1623,7 @@ async function writeRecorded(
   ) {
     return { error: "the service would not read back as proposed; nothing was written" };
   }
-  const w = writer;
+  const w = ApiHooks.writer;
   const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
   const written = await asVimmaWrite([fileName], async () => {
     const r = await w.create(
@@ -1702,7 +1668,7 @@ function keptNotice(
     write: service.write,
     writeAllowance: service.writeAllowance,
     values: service.headers.length + (service.defaults?.length ?? 0),
-    mode: askModeNow(),
+    mode: ApiHooks.askMode(),
   });
 }
 
@@ -1718,7 +1684,7 @@ async function renameNow(
   { fromFile, toFile }: { fromFile: string; toFile: string },
   asRead: ApiService,
 ): Promise<{ text: string; error: boolean }> {
-  const w = writer as ApisWriter;
+  const w = ApiHooks.writer as ApisWriter;
   // Never over a token: it would send the other service's token to this one's base. Listing
   // decrypts nothing of OSKeyStore, but a locked login store asks for its primary password.
   let taken;
@@ -2628,25 +2594,12 @@ const SENT_WORDS = {
   error: "network error",
 } as Record<string, string>;
 
-/**
- * `[mcp] ask` in force, for the notices that say what becomes of a write
- * (docs/specs/agent-one-question.md decision 7): handed in by host/mcp-ops.mts, which imports this
- * module, so that this one imports nothing of the host; `sends`, whose notices say that each write
- * asks, until it is.
- */
-let askModeNow: () => AskMode = () => "sends";
-
 export const ApiHost = {
   rates,
 
-  /** Hands in how to read `[mcp] ask` (askModeNow); called once, by host/mcp-ops.mts. */
-  useAskMode(read: () => AskMode) {
-    askModeNow = read;
-  },
-
   /** `[mcp] ask` as McpHost reads it, for the `:api` questions that say what a write does. */
   askMode(): AskMode {
-    return askModeNow();
+    return ApiHooks.askMode();
   },
 
   /**
@@ -2856,15 +2809,6 @@ export const ApiHost = {
   },
 
   /**
-   * ConfigHost hands in the folder's writer once, when it loads; a second writer is refused, so
-   * no other module can put its own in the proposal's path.
-   */
-  connectFile(files: ApisWriter) {
-    if (writer) throw new Error("apis/ already has its writer");
-    writer = files;
-  },
-
-  /**
    * An agent's proposal before its question (behaviour 35, decision 31): the description is
    * downloaded and indexed, and refused, with nothing asked, when it does not name `base`'s
    * origin, or when, cut to `only`, it holds no operation or more than 100, the refusal then
@@ -2875,7 +2819,8 @@ export const ApiHost = {
   async prepareProposal(p: Proposal): Promise<PreparedProposal | { error: string }> {
     // A keep could not be written: refused before the download and the question, as writeKept
     // would refuse it after the user's `k`.
-    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked: ${SOON}` };
+    if (!ApiHooks.writer)
+      return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked: ${SOON}` };
     if (rows.length >= MAX_SERVICES) {
       return {
         error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked: ${TELL}`,
@@ -2965,7 +2910,8 @@ export const ApiHost = {
   ): Promise<PreparedRecorded | { error: string; args?: true }> {
     const { name } = args;
     const revoked = apiTries.revision;
-    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked: ${SOON}` };
+    if (!ApiHooks.writer)
+      return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked: ${SOON}` };
     const kept = serviceNamed(name);
     const t = kept ? null : liveTry(name, owner);
     const taken = {
@@ -3550,7 +3496,7 @@ export const ApiHost = {
       text: `${name} changed while you were asked; nothing was replaced`,
       error: true,
     };
-    if (!writer) {
+    if (!ApiHooks.writer) {
       return { text: `${APIS_DIR}/ cannot be written yet; nothing was replaced`, error: true };
     }
     if (
@@ -3616,7 +3562,7 @@ export const ApiHost = {
       const r = await editKept(service, narrowing, { joinLists: true, values });
       if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     }
-    const written = await writer.edit(
+    const written = await ApiHooks.writer.edit(
       json,
       (text) => {
         // Checked again in the writer's queue, where the file is read and replaced.
@@ -4100,12 +4046,12 @@ export const ApiHost = {
     asked: string[] | null = null,
   ): Promise<{ text: string; error: boolean }> {
     const shown = shownName(serviceStem(fileName) ?? fileName);
-    if (!writer) return { text: `${shown}: apis/ cannot be written yet`, error: true };
+    if (!ApiHooks.writer) return { text: `${shown}: apis/ cannot be written yet`, error: true };
     const plan = ApiHost.removal(fileName);
     if (!plan) return { text: `${shown}: no such file in ${APIS_DIR}/`, error: true };
     // Only the files the question named: a spec changed while it waited moves nothing more.
     const files = asked ? plan.files.filter((f) => asked.includes(f)) : plan.files;
-    const w = writer;
+    const w = ApiHooks.writer;
     const name = serviceStem(fileName);
     let tokenKept = false;
     const moved = await asVimmaWrite([fileName], async () => {
@@ -4149,7 +4095,7 @@ export const ApiHost = {
    * with its `<name>.json` copy when there is one, never over a file that is there.
    */
   async restore(stem: string): Promise<{ text: string; error: boolean }> {
-    if (!writer) return { text: `${stem}: apis/ cannot be written yet`, error: true };
+    if (!ApiHooks.writer) return { text: `${stem}: apis/ cannot be written yet`, error: true };
     const fileName = serviceFileName(stem);
     if (rows.some((r) => r.fileName === fileName)) {
       return {
@@ -4157,7 +4103,7 @@ export const ApiHost = {
         error: true,
       };
     }
-    const w = writer;
+    const w = ApiHooks.writer;
     const r = await asVimmaWrite([fileName], async () => {
       const back = await w.restore(fileName, [`${stem}.json`, recordedName(stem)]);
       if ("error" in back) return back;
@@ -4183,7 +4129,8 @@ export const ApiHost = {
    * @param to  as parseApiCommand took them
    */
   async rename(from: string, to: string): Promise<{ text: string; error: boolean }> {
-    if (!writer) return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
+    if (!ApiHooks.writer)
+      return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
     // recorded-apis gap G11: a recorded service keeps the name its operations were approved and
     // recorded under; a new name is a new recording.
     if (isRecorded(serviceNamed(from))) {
@@ -5227,8 +5174,8 @@ export const ApiHost = {
     if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     // recorded-apis behaviour 26: a recorded service's notice says what `m` allows, as a keep's.
     const onText = isRecorded(service)
-      ? recordedWriteOnNotice(name, service.writeAllowance, askModeNow())
-      : writeOnNotice(name, askModeNow());
+      ? recordedWriteOnNotice(name, service.writeAllowance, ApiHooks.askMode())
+      : writeOnNotice(name, ApiHooks.askMode());
     return { text: on ? onText : `${name}: write off; every write is refused`, error: false };
   },
 

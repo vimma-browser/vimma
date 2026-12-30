@@ -5844,3 +5844,15 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   [`the new actions are not agent key actions`](../../packages/vimma-core/test/bookmark-folder.test.ts)
   Not covered: a set opened in another workspace takes that workspace's container, so its pages
   see that workspace's logins, as a bookmark opened after switching there does.
+- M137. The agent workspace's page guards (M10: no permission prompt, no pop-up, guarded
+  downloads, external protocols and modified clicks) **must** be in place before the window's
+  first paint, so that a tab session restore loads into the agent workspace is guarded from its
+  first load; they are not part of the after-startup step that sets up the control server, the
+  agent console, the agent CLI's sweep and recorded APIs (S16,
+  [startup-lazy-modules](../specs/startup-lazy-modules.md) decisions 6 and 11). Nothing an agent
+  can reach exists before that step: no listener runs, and no recording can be active (one starts
+  only by `:api record` or an agent's call). The writer of `apis/` is still the one `ConfigHost`
+  hands in as it loads, now held by `services/api-hooks.mts`, which refuses a second.
+  [`no_control_server_update_setup_or_api_module_loads_before_first_paint`](../../tests/browser/browser_vimma_startup_modules.ts),
+  [`no_control_server_update_setup_or_api_module_loads_before_the_first_paint`](../../tools/layering/test/eager-closure.test.ts),
+  [`test_the_agent_container_asks_for_nothing`](../../tests/browser/browser_vimma_mcp_agent_pages.ts)

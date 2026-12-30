@@ -939,6 +939,7 @@ interface LazyModules {
   // (docs/specs/startup-lazy-modules.md, decision 4).
   AboutVimma: typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mts").AboutVimma;
   ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mts").ApiHost;
+  ApiRecorder: typeof import("../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").ApiRecorder;
   AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
   AgentChatWindow: typeof import("../src/browser/base/content/vimma/ui/agent-chat.mts").AgentChatWindow;
   AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;
@@ -950,8 +951,10 @@ interface LazyModules {
   TextFiles: typeof import("../src/browser/base/content/vimma/services/TextFiles.sys.mts").TextFiles;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
+  VimmaUpdates: typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mts").VimmaUpdates;
   VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts").VimmaHost;
   VimmaActors: typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs").VimmaActors;
+  WhatsNew: typeof import("../src/browser/base/content/vimma/updates/WhatsNew.sys.mts").WhatsNew;
   WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts").WorkspaceRouter;
 }
 

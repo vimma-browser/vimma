@@ -222,3 +222,24 @@ full control`; a client without one is "a client with no code"), so a racing cli
   [`test_send_keys_answer_the_dialog_they_open`](../../tests/browser/browser_vimma_control.ts),
   [`test_send_keys_answer_with_no_modifier_held`](../../tests/browser/browser_vimma_control.ts),
   [`send_keys_says_when_a_key_opened_a_dialog`](../../tools/vimma-ctl/tests/cli.rs)
+- S16. The server **must** be set up only after a browser window has finished its delayed
+  startup, in one after-startup step ([startup-lazy-modules](../specs/startup-lazy-modules.md)
+  decisions 1, 6 and 12), and in this order: the agent console starts first when it can, so the
+  agent workspace's failed requests are recorded from the first agent connection; then the end of
+  `:control on <minutes>` is checked, and an end that passed while Vimma was closed turns full
+  control off before the server reads the switch (a failed check leaves the server off); then a
+  discovery file left by a crash is removed (S6) before any server of this run writes one, and
+  never the file of a server this run started. A one-time ticket (M51) asked for before the
+  set-up **must** wait for it, and one revoked meanwhile starts nothing, so no listener starts
+  earlier. The server's module imports the
+  agent gate statically, so no server accepts an agent hello while the gate is not loaded.
+  Before the step no listener and no discovery file of this run exist, so a `vimma-ctl` started
+  early finds nothing to connect to, or a stale file whose port no one listens on, which S4 keeps
+  from a squatter.
+  [`control_on_minutes_that_ended_while_closed_is_off_before_the_server_reads_it`](../../tests/browser/browser_vimma_control.ts),
+  [`a_ticket_asked_for_before_the_server_is_set_up_waits_for_it`](../../tests/browser/browser_vimma_control.ts),
+  [`a_ticket_revoked_before_the_set_up_starts_no_server`](../../tests/browser/browser_vimma_control.ts),
+  [`test_stale_discovery_file_removed_at_start`](../../tests/browser/browser_vimma_control.ts),
+  [`test_shutdown_does_not_wait_for_a_window_that_never_started`](../../tests/browser/browser_vimma_control.ts),
+  [`no_control_server_update_setup_or_api_module_loads_before_first_paint`](../../tests/browser/browser_vimma_startup_modules.ts),
+  [`the_after_startup_step_starts_the_control_server_and_updates`](../../tests/browser/browser_vimma_startup_modules.ts)
