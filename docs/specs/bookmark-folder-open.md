@@ -1,6 +1,7 @@
 # Spec: bookmark-folder-open
 
-Status: accepted (deliveries 1 and 2 of 5, the folder view and opening a set here, implemented)
+Status: accepted (deliveries 1 to 3 of 5, the folder view, opening a set here and targets,
+implemented)
 · Area: core
 (`packages/vimma-core/src/ui/bookmark-folder.ts` new, `ui/bookmark-open.ts`, `ui/bookmarks.ts`,
 `ui/picker.ts`, `keys/actions.ts`, `keys/cmdline.ts`, `config/defaults.ts`), host
@@ -8,8 +9,8 @@ Status: accepted (deliveries 1 and 2 of 5, the folder view and opening a set her
 `host/runners.mts`), UI (`ui/picker.mts`, `ui/bookmarks-panel.mts`, `side-panel.css`) · Upstream
 patches: none · ADR: none
 
-Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (deliveries 1 and 2 done;
-deliveries 3 to 5 open)
+Issue: [#2694](https://github.com/vimma-browser/vimma/issues/2694) (deliveries 1 to 3 done;
+deliveries 4 and 5 open)
 
 Builds on [bookmarks](bookmarks.md) (the panel and the folder per workspace),
 [bookmark-open](bookmark-open.md) (the bookmark picker),
@@ -349,6 +350,22 @@ Checked against Firefox 162.0.2 (`surfer.json`) as imported into `engine/`.
     describes keys that exist. Rejected: leaving it out, because the "Bookmarks" section's own
     paragraphs do not answer a reader who looks for tab groups. Rejected: a short section now,
     extended with each delivery, because it would describe a half-built workflow in between.
+21. **The target is the last word only when the rest names a folder.** `:bookmarkfoldertabs`
+    reads its whole text as a path first, and only when that names no folder reads the last
+    word as the target, provided the text before it names a folder. A folder name may hold
+    spaces, and the target syntax has no quoting, so this keeps `:bookmarkfoldertabs my reading`
+    meaning the folder `my reading`. Neither reading: the refusal names the whole text, as
+    behaviour 3's does. Naming the agent workspace is refused even from inside it, where it is
+    the current workspace, because one rule with no exception is easier to check (decision 12);
+    a set opens there without a target. A `+name` that the workspace rules refuse is refused
+    before anything is asked. Rejected: a separator such as `>` between path and target, because a
+    folder name may hold that too and the binding would be longer.
+22. **A set with nothing new still goes to its workspace.** When every bookmark of a set is
+    already open in an existing target workspace, the notice says
+    `nothing to open: 3 already open` and the window switches there, because the key's purpose
+    is to reach the set, and the tabs are there. A workspace still to be made is made only when
+    a tab opens in it, and after the yes when the set asks, so a no or an empty set leaves no
+    workspace behind.
 
 ## Security and privacy
 
@@ -447,6 +464,8 @@ picker, in the Omarchy theme and a stock theme.
    target follows with delivery 3.)
 3. Targets: the target picker, the new-workspace row, `:bookmarkfoldertabs <path> <target>`,
    the agent and private rules, and the security rule with its review (9, 10, 11, 16).
+   (Since changed: delivery 3 adds decisions 21 and 22, and the security rule is
+   `docs/security/12-agents-mcp.md` M136.)
 4. The bookmarks panel: the shared mark helper, `space` and `V`, `Enter` and `t` with marks,
    `t` on a folder, and `w` (6, 7, 8).
 5. The guide's section on working without tab groups (decision 20).

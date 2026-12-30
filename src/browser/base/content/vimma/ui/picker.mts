@@ -215,6 +215,9 @@ const WORKSPACES: PickerLook = {
   },
 };
 
+/** The target picker's hint (docs/specs/bookmark-folder-open.md behaviour 9). */
+const TARGET_HINT = "j/k move · / search · Enter open here · Esc back";
+
 /** The hint of the picker opened after the window's last tab closed (close-last-tab, 3). */
 const LAST_TAB_HINT = "j/k move · / search · Enter go · Esc keep the new tab";
 
@@ -377,7 +380,8 @@ const BOOKMARKS: PickerLook = {
 };
 
 /** The folder view's keys (docs/specs/bookmark-folder-open.md behaviours 4, 5 and 8). */
-const FOLDER_HINT = "type to search · ctrl+space mark · ctrl+a all · Enter open";
+const FOLDER_HINT =
+  "type to search · ctrl+space mark · ctrl+a all · Enter open · ctrl+o open in workspace";
 
 /**
  * docs/specs/multiple-splits.md decision 12: the workspace's splits, each with its colour, its
@@ -774,6 +778,15 @@ export class WorkspacePicker extends GotoPicker {
   declare row: Element | null;
   /** Its rows and Enter while opened after the window's last tab closed. */
   declare lastTab: { rows: WorkspaceItem[]; choose: (id: string) => void } | null;
+  /**
+   * While opened to choose where a set of bookmarks opens (docs/specs/bookmark-folder-open.md
+   * behaviour 9): its rows, Enter, and what Esc returns to.
+   */
+  declare target: {
+    rows: WorkspaceItem[];
+    choose: (id: string) => void;
+    back: () => void;
+  } | null;
 
   /**
    * @param win  a browser window
@@ -785,6 +798,7 @@ export class WorkspacePicker extends GotoPicker {
     super(win, host, WORKSPACES);
     this.row = null;
     this.lastTab = null;
+    this.target = null;
   }
 
   /**
@@ -799,8 +813,20 @@ export class WorkspacePicker extends GotoPicker {
     this.#heading(LAST_TAB_TITLE, LAST_TAB_HINT);
   }
 
+  /**
+   * The target picker (docs/specs/bookmark-folder-open.md behaviour 9): `rows` are where a set
+   * can open, the current workspace first selected; Enter runs `choose`, Esc closes and runs
+   * `back` (the view or the panel again, with its marks), `m` does nothing.
+   */
+  openTarget(rows: WorkspaceItem[], title: string, choose: (id: string) => void, back: () => void) {
+    if (this.isOpen) this.close();
+    this.target = { rows, choose, back };
+    this.open();
+    this.#heading(title, TARGET_HINT);
+  }
+
   override openingItems() {
-    return this.lastTab?.rows ?? super.openingItems();
+    return this.target?.rows ?? this.lastTab?.rows ?? super.openingItems();
   }
 
   override openingId() {
@@ -808,7 +834,7 @@ export class WorkspacePicker extends GotoPicker {
   }
 
   override selecting(): (id: string) => void {
-    return this.lastTab?.choose ?? super.selecting();
+    return this.target?.choose ?? this.lastTab?.choose ?? super.selecting();
   }
 
   /**
@@ -826,8 +852,15 @@ export class WorkspacePicker extends GotoPicker {
    * Opened for a row, Enter and `m` both mean "move it here": Enter must not switch workspace.
    */
   override key(key: string) {
-    // After the last tab closed, `m` has no tab to move but the new one (behaviour 3).
-    if (this.lastTab && key === "m") return;
+    // After the last tab closed, `m` has no tab to move but the new one (behaviour 3); a set
+    // has no tab to move either.
+    if ((this.lastTab || this.target) && key === "m") return;
+    const target = this.target;
+    if (target && this.state?.mode === "browse" && (key === "esc" || key === "q")) {
+      this.close();
+      target.back();
+      return;
+    }
     super.key(this.row && key === "enter" ? "m" : key);
   }
 
@@ -839,9 +872,10 @@ export class WorkspacePicker extends GotoPicker {
   }
 
   override close(options?: { tabChanged?: boolean }) {
-    if (this.row || this.lastTab) {
+    if (this.row || this.lastTab || this.target) {
       this.row = null;
       this.lastTab = null;
+      this.target = null;
       this.#heading(WORKSPACES.title, WORKSPACES.hint);
     }
     super.close(options);
@@ -1431,6 +1465,9 @@ export class BookmarkPicker extends GotoPicker {
   declare marks: ReadonlySet<string> | null;
   /** the folder view's Enter with marks: the marked rows in tree order, and the view's query */
   declare onSet: ((rows: BookmarkItem[], marks: ReadonlySet<string>, query: string) => void) | null;
+  /** the folder view's ctrl+o: the marked rows, or the selected one, and the view's marks and query */
+  declare onTarget:
+    ((rows: BookmarkItem[], marks: ReadonlySet<string>, query: string) => void) | null;
   /** the head's `3 marked` */
   declare marked: HTMLElement | null;
 
@@ -1449,28 +1486,30 @@ export class BookmarkPicker extends GotoPicker {
     this.choose = null;
     this.marks = null;
     this.onSet = null;
+    this.onTarget = null;
     this.marked = null;
   }
 
   /**
-   * The folder view's `ctrl+space`, `ctrl+a` and Enter with marks
-   * (docs/specs/bookmark-folder-open.md behaviours 5 and 8); every other key, and every key of
+   * The folder view's `ctrl+space`, `ctrl+a`, `ctrl+o` and Enter with marks
+   * (docs/specs/bookmark-folder-open.md behaviours 5, 8 and 9); every other key, and every key of
    * the other bookmark pickers, is the picker's (behaviour 19).
    */
   override key(key: string) {
     const marks = this.marks;
-    if (!marks || !this.state || (key !== "ctrl+space" && key !== "ctrl+a" && key !== "enter")) {
+    const own = ["ctrl+space", "ctrl+a", "ctrl+o", "enter"];
+    if (!marks || !this.state || !own.includes(key)) {
       super.key(key);
       return;
     }
     const next = folderViewKey(this.state, marks, key);
-    if (next.effect?.type === "openSet") {
+    if (next.effect?.type === "openSet" || next.effect?.type === "target") {
       const ids = new Set(next.effect.ids);
       const rows = this.rows.filter((r) => ids.has(r.bookmarkId));
-      const { onSet } = this;
+      const run = next.effect.type === "openSet" ? this.onSet : this.onTarget;
       const query = this.state.query;
       this.close();
-      onSet?.(rows, marks, query);
+      run?.(rows, marks, query);
       return;
     }
     if (next.effect) {
@@ -1517,7 +1556,8 @@ export class BookmarkPicker extends GotoPicker {
    * @param choose  what Enter does with the row's guid, in place of opening it
    * @param title  the heading, `Bookmarks: <folder>` for `:bookmarkfolder`
    *   (docs/specs/bookmark-folder-open.md behaviour 1)
-   * @param folder  the folder view's marks, and what its Enter with marks runs (behaviours 5, 8)
+   * @param folder  the folder view's marks, what its Enter with marks runs and what its ctrl+o
+   *   runs (behaviours 5, 8 and 9)
    */
   openWith(
     items: BookmarkItem[],
@@ -1529,6 +1569,7 @@ export class BookmarkPicker extends GotoPicker {
     folder: {
       marks: ReadonlySet<string>;
       onSet: (rows: BookmarkItem[], marks: ReadonlySet<string>, query: string) => void;
+      onTarget: (rows: BookmarkItem[], marks: ReadonlySet<string>, query: string) => void;
     } | null = null,
   ) {
     if (this.isOpen) return;
@@ -1539,6 +1580,7 @@ export class BookmarkPicker extends GotoPicker {
     this.choose = choose;
     this.marks = folder?.marks ?? null;
     this.onSet = folder?.onSet ?? null;
+    this.onTarget = folder?.onTarget ?? null;
     // The look is read as the dialog is built: set before opening, and the built heading after.
     this.look = folder
       ? {

@@ -2,12 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/bookmark-folder-open.md, deliveries 1 and 2. `:bookmarkfolder <path>` opens
+// Spec: docs/specs/bookmark-folder-open.md, deliveries 1 to 3. `:bookmarkfolder <path>` opens
 // the bookmark picker over one folder's bookmarks and its subfolders', named exactly as quick add
 // names it; without a path, the current workspace's folder. Enter opens the selected bookmark in
 // this tab, as `:bookmarkopen`'s picker does. `ctrl+space` and `ctrl+a` mark rows, and Enter with
 // marks opens them as tabs after the current tab; `:bookmarkfoldertabs <path>` opens a whole
-// folder so.
+// folder so. `ctrl+o` and a target after the path open a set in another workspace, or in a new
+// one named after the folder, and switch there.
 
 "use strict";
 
@@ -485,4 +486,210 @@ add_task(async function bookmarkopen_is_unchanged() {
   Assert.ok(!selectedRow()?.hasAttribute("aria-checked"), "and no checked state");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
+});
+
+const WS_PICKER = "vimma-workspace-picker";
+const wsPicker = () => document.getElementById(WS_PICKER) as HTMLDialogElement | null;
+const wsPickerOpen = () => !!wsPicker()?.open;
+const wsRows = () => [
+  ...((wsPicker()?.querySelectorAll(".vimma-picker-row") ?? []) as
+    NodeListOf<HTMLElement> | never[]),
+];
+const wsRowTitles = () => wsRows().map(rowTitle);
+const wsHeading = () => wsPicker()?.querySelector("h1")?.textContent ?? "";
+
+/** A workspace of the window by name, made at once when missing. */
+function workspaceNamed(name: string) {
+  return (
+    WorkspaceStore.definitions.workspaces.find((d) => d.name === name) ??
+    WorkspaceStore.newWorkspace(name)
+  );
+}
+
+/** Back in the first workspace, with every other workspace but the agent's deleted. */
+async function onlyMain(main: string, keep: MozTabbrowserTab) {
+  if (wsPickerOpen()) wsPicker()?.close();
+  ww().switchTo({ name: main });
+  await waitUntil(() => activeName() === main, `back in "${main}"`);
+  gBrowser.selectedTab = keep;
+  for (const d of WorkspaceStore.definitions.workspaces.filter(
+    (w) => w.name !== main && w.id !== WorkspaceStore.agent?.id,
+  )) {
+    await WorkspaceStore.deleteWorkspace(d.id, { confirmed: true });
+  }
+  closeOthers(keep);
+}
+
+/** The tabs of workspace `name` in tab order. */
+const tabsOf = (name: string) => {
+  const { model } = ww();
+  const w = model.workspaces.find((x) => x.name === name);
+  return (gBrowser.tabs as MozTabbrowserTab[]).filter((t) =>
+    w?.tabs.includes(ww().idOf(t) as string),
+  );
+};
+
+// Behaviours 9 and 12: ctrl+o in the view opens the target picker for the marked rows; Esc
+// returns to the view with its marks; Enter on a workspace opens the set there, after its last
+// tab, in its container, and the window switches there with the first tab selected.
+add_task(async function the_target_picker_opens_a_set_in_another_workspace_with_its_container() {
+  const tab = await openPage();
+  const main = activeName();
+  const other = workspaceNamed("other");
+  ww().switchTo({ id: other.id });
+  await waitUntil(() => activeName() === "other", "in the other workspace");
+  const there = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?there`);
+  ww().switchTo({ name: main });
+  await waitUntil(() => activeName() === main, "back in the first workspace");
+  gBrowser.selectedTab = tab;
+
+  await runCommandLine("bookmarkfolder reading");
+  await waitUntil(pickerOpen, "the folder view opens");
+  // Article one and Article three: ctrl+space moves down a row.
+  EventUtils.synthesizeKey(" ", { ctrlKey: true });
+  EventUtils.synthesizeKey("KEY_ArrowDown");
+  EventUtils.synthesizeKey(" ", { ctrlKey: true });
+  await waitUntil(() => picker()?.textContent?.includes("2 marked"), "two marked");
+  EventUtils.synthesizeKey("o", { ctrlKey: true });
+  await waitUntil(wsPickerOpen, "ctrl+o opens the target picker");
+  Assert.ok(!pickerOpen(), "over the view, which closed");
+  Assert.equal(wsHeading(), "open 2 bookmarks in", "headed with the count");
+  const agentName = (WorkspaceStore.agent as ContainedWorkspace).name;
+  Assert.ok(!wsRowTitles().some((t) => t.includes(agentName)), "the agent workspace is not listed");
+  Assert.equal(wsRowTitles().at(-1), '+ new workspace "reading"', "the last row makes one");
+  Assert.equal(rowTitle(wsPicker()?.querySelector("[aria-selected=true]")), main, "current first");
+
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(pickerOpen, "Esc returns to the view");
+  Assert.ok(!wsPickerOpen(), "the target picker closed");
+  Assert.ok(picker()?.textContent?.includes("2 marked"), "with its marks");
+
+  const tabs = gBrowser.tabs.length;
+  EventUtils.synthesizeKey("o", { ctrlKey: true });
+  await waitUntil(wsPickerOpen, "ctrl+o again");
+  const at = wsRowTitles().indexOf("other");
+  for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+  await waitUntil(
+    () => rowTitle(wsPicker()?.querySelector("[aria-selected=true]")) === "other",
+    "j moves to the other workspace",
+  );
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => gBrowser.tabs.length === tabs + 2, "two tabs open");
+  await waitUntil(() => activeName() === "other", "the window switches there");
+  await waitForNotice('opened 2 in "other"');
+  const own = tabsOf("other");
+  Assert.equal(own.indexOf(there), own.length - 3, "its own tabs first");
+  const opened = own.slice(-2);
+  Assert.deepEqual(after(there, 2), opened, "right after its last tab");
+  Assert.equal(gBrowser.selectedTab, opened[0], "the first tab opened is selected");
+  await loadedFirst(opened[0] as MozTabbrowserTab, `${PAGE}?one`);
+  Assert.deepEqual(opened.map(urlOf), [`${PAGE}?one`, `${PAGE}?three`], "in the tree's order");
+  Assert.ok(!(opened[1] as MozTabbrowserTab).linkedPanel, "the other is asleep");
+  Assert.ok(
+    own.every((t) => t.userContextId === other.userContextId),
+    "in the other workspace's container",
+  );
+  await onlyMain(main, tab);
+});
+
+// Behaviour 10: the row `+ new workspace "<folder>"` makes a workspace of that name and opens the
+// set there; a folder name the rules refuse makes a ws-N.
+add_task(async function the_new_workspace_row_makes_a_workspace_named_after_the_folder() {
+  const tab = await openPage();
+  const main = activeName();
+  await runCommandLine("bookmarkfolder reading");
+  await waitUntil(pickerOpen, "the folder view opens");
+  EventUtils.synthesizeKey("o", { ctrlKey: true });
+  await waitUntil(wsPickerOpen, "the target picker for the selected row");
+  Assert.equal(wsHeading(), "open 1 bookmark in");
+  for (let i = 0; i < wsRows().length; i++) EventUtils.synthesizeKey("j");
+  await waitUntil(
+    () =>
+      rowTitle(wsPicker()?.querySelector("[aria-selected=true]")) === '+ new workspace "reading"',
+    "the last row",
+  );
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => activeName() === "reading", "a workspace named after the folder, shown");
+  await waitForNotice('opened 1 in "reading"');
+  const made = WorkspaceStore.definitions.workspaces.find((d) => d.name === "reading");
+  await loadedFirst(gBrowser.selectedTab, `${PAGE}?one`);
+  Assert.deepEqual(tabsOf("reading").map(urlOf), [`${PAGE}?one`], "the set alone, no home tab");
+  Assert.equal(gBrowser.selectedTab.userContextId, made?.userContextId ?? -1, "in its container");
+  await onlyMain(main, tab);
+});
+
+// Behaviour 11: `+` makes the workspace named after the folder once, then reuses it; a name or
+// number opens in that workspace; a plain unknown name is an error and makes nothing.
+add_task(async function bookmarkfoldertabs_plus_makes_the_workspace_once_and_reuses_it() {
+  const tab = await openPage();
+  const main = activeName();
+  const count = WorkspaceStore.definitions.workspaces.length;
+  await runCommandLine("bookmarkfoldertabs set +");
+  await waitUntil(() => activeName() === "set", "the workspace set is made and shown");
+  await waitForNotice('opened 3 in "set", 2 skipped');
+  await loadedFirst(gBrowser.selectedTab, SET[0] as string);
+  Assert.deepEqual(tabsOf("set").map(urlOf), SET, "the set, alone");
+  ww().switchTo({ name: main });
+  await waitUntil(() => activeName() === main, "back");
+  gBrowser.selectedTab = tab;
+  await runCommandLine("bookmarkfoldertabs set +");
+  await waitUntil(() => activeName() === "set", "the same workspace is shown");
+  await waitForNotice("nothing to open: 3 already open, 2 skipped");
+  Assert.equal(WorkspaceStore.definitions.workspaces.length, count + 1, "made once");
+  Assert.equal(tabsOf("set").length, 3, "no tab doubled");
+
+  ww().switchTo({ name: main });
+  await waitUntil(() => activeName() === main, "back again");
+  gBrowser.selectedTab = tab;
+  await runCommandLine("bookmarkfoldertabs reading set");
+  await waitUntil(() => activeName() === "set", "a plain name opens there");
+  await waitForNotice('opened 3 in "set"');
+  ww().switchTo({ name: main });
+  await waitUntil(() => activeName() === main, "back once more");
+  gBrowser.selectedTab = tab;
+  await runCommandLine("bookmarkfoldertabs reading nowhere");
+  await waitForNotice('bookmark folder: no workspace "nowhere"');
+  Assert.equal(activeName(), main, "no switch");
+  Assert.equal(WorkspaceStore.definitions.workspaces.length, count + 1, "and no workspace made");
+  await onlyMain(main, tab);
+});
+
+// Behaviour 16 and decision 12: the agent workspace is never a target.
+add_task(async function the_agent_workspace_is_not_a_target() {
+  const tab = await openPage();
+  const tabs = gBrowser.tabs.length;
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  await runCommandLine(`bookmarkfoldertabs set ${agent.name}`);
+  await waitForNotice(
+    "bookmark folder: the agent workspace is not a target: open the set from inside it",
+  );
+  await runCommandLine(`bookmarkfoldertabs set +${agent.name}`);
+  await waitForNotice(
+    "bookmark folder: the agent workspace is not a target: open the set from inside it",
+  );
+  Assert.equal(gBrowser.tabs.length, tabs, "nothing opened");
+  BrowserTestUtils.removeTab(tab);
+});
+
+// Behaviour 16: a private window opens a set only in itself.
+add_task(async function a_private_window_opens_a_set_only_there() {
+  const main = activeName();
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  await SimpleTest.promiseFocus(priv);
+  const ptab = await BrowserTestUtils.openNewForegroundTab(priv.gBrowser, PAGE);
+  // A private window's bookmarks start at the toolbar: it has no workspaces.
+  await runCommandLine(`bookmarkfoldertabs ${main}/set +`, priv);
+  await waitForNotice("private: bookmarks open in this private window only", priv);
+  await runCommandLine(`bookmarkfolder ${main}/reading`, priv);
+  const pview = () => priv.document.getElementById(PICKER) as HTMLDialogElement | null;
+  await waitUntil(() => !!pview()?.open, "the view opens in the private window");
+  EventUtils.synthesizeKey("o", { ctrlKey: true }, priv);
+  await waitForNotice("private: bookmarks open in this private window only", priv);
+  Assert.ok(
+    !(priv.document.getElementById(WS_PICKER) as HTMLDialogElement | null)?.open,
+    "no target picker",
+  );
+  void ptab;
+  await BrowserTestUtils.closeWindow(priv);
+  await SimpleTest.promiseFocus(window);
 });

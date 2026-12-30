@@ -38,8 +38,10 @@ import {
   openBookmarkFolder,
   openBookmarkFolderTabs,
   openBookmarkSet,
+  privateSetRefusal,
   quickAdd,
 } from "./bookmark-actions.mjs";
+import { NEW_WORKSPACE_ROW, bookmarkSetTargets, setTargetTitle } from "../core/bookmark-folder.mjs";
 import {
   BROWSER_KEYS,
   browserRunners,
@@ -118,10 +120,13 @@ import {
   openTemporaryPane,
   openTemporaryTab,
   renameWorkspace,
+  workspacePickerItems,
   workspaceRef,
 } from "./workspace-ops.mjs";
 
 import type { Action } from "../core/dispatcher.mjs";
+import type { BookmarkItem } from "../core/bookmark-open.mjs";
+import type { SetDestination } from "./bookmark-actions.mjs";
 import type { ElementFocus } from "./element-focus.mjs";
 import type { Find } from "./find.mjs";
 import type { LoginInsert } from "./login-ops.mjs";
@@ -321,30 +326,65 @@ function openByTitle(s: WindowState, text: string | undefined, where: "current" 
 }
 
 /**
- * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 5 and 8): the
- * view, whose Enter with marks opens the marked bookmarks as a set; a set that asks and is
- * answered no brings the view back with its marks and query (behaviour 15).
+ * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 5, 8 and 9): the
+ * view, whose Enter with marks opens the marked bookmarks as a set, and whose ctrl+o opens the
+ * target picker for them; a set that asks and is answered no, and Esc in the target picker,
+ * bring the view back with its marks and query (behaviours 9 and 15).
  */
 function openFolder(s: WindowState, text: string | undefined) {
   s.notice.hide();
   const say = (t: string) => s.notice.show(t, { error: true });
   const ctx = { ...bookmarkContext(s), say };
-  openBookmarkFolder(ctx, text, (items, title, page) => {
+  openBookmarkFolder(ctx, text, (items, title, page, name) => {
     const show = (marks: ReadonlySet<string>, query: string) => {
       // As openByTitle's: another picker, the help or a prompt opened while the bookmarks loaded
       // keeps the keys.
       const busy =
         s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
       if (busy) return;
-      s.bookmarkPicker.openWith(items, query, "current", page, null, title, {
-        marks,
-        onSet: (rows, kept, typed) => {
+      const open =
+        (rows: BookmarkItem[], kept: ReadonlySet<string>, typed: string) =>
+        (to?: SetDestination) => {
           openBookmarkSet(bookmarkContext(s), rows, {
             declined: () => show(kept, typed),
+            ...(to ? { to } : {}),
           }).catch((e) => {
             console.error("vimma: a bookmark set could not be opened", e);
             say(`bookmark folder: ${e?.message ?? e}`);
           });
+        };
+      s.bookmarkPicker.openWith(items, query, "current", page, null, title, {
+        marks,
+        onSet: (rows, kept, typed) => open(rows, kept, typed)(),
+        onTarget: (rows, kept, typed) => {
+          const refused = privateSetRefusal(s.win);
+          if (refused) {
+            say(refused);
+            show(kept, typed);
+            return;
+          }
+          const targets = bookmarkSetTargets(workspacePickerItems(s.win), name);
+          const active = WindowWorkspaces.get(s.win)?.model?.active ?? null;
+          s.wsPicker.openTarget(
+            targets,
+            setTargetTitle(rows.length),
+            (id) => {
+              const row = targets.find((t) => t.workspaceId === id);
+              if (!row) return;
+              open(
+                rows,
+                kept,
+                typed,
+              )(
+                id === NEW_WORKSPACE_ROW
+                  ? { kind: "new", name: row.workspaceName || null }
+                  : id === active
+                    ? { kind: "here" }
+                    : { kind: "workspace", id, name: row.workspaceName },
+              );
+            },
+            () => show(kept, typed),
+          );
         },
       });
     };
@@ -355,7 +395,7 @@ function openFolder(s: WindowState, text: string | undefined) {
   });
 }
 
-/** `:bookmarkfoldertabs [path]` (docs/specs/bookmark-folder-open.md, behaviour 11). */
+/** `:bookmarkfoldertabs [path] [target]` (docs/specs/bookmark-folder-open.md, behaviour 11). */
 function openFolderTabs(s: WindowState, text: string | undefined) {
   s.notice.hide();
   const say = (t: string) => s.notice.show(t, { error: true });

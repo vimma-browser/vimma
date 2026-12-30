@@ -8,13 +8,17 @@
 // code and bookmark-ops.mts (Places).
 
 import {
+  PRIVATE_SET_TEXT,
   bookmarkFolderPaths,
   bookmarkFolderView,
   bookmarkSetNotice,
   bookmarkSetQuestion,
   planBookmarkSet,
+  resolveSetTarget,
+  splitFolderTarget,
 } from "../core/bookmark-folder.mjs";
 import { workspaceOfTab } from "../core/workspaces.mjs";
+import { unnamedWorkspaceName } from "../core/workspacedefs.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { bookmarkOpenItems, bookmarkOpenTarget } from "../core/bookmark-open.mjs";
@@ -50,7 +54,10 @@ import type { RenamePrompt } from "../ui/rename-prompt.mjs";
 import type { WindowState } from "./VimmaHost.sys.mjs";
 import type { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import type { BookmarkItem } from "../core/bookmark-open.mjs";
-import type { SetBookmark, SetPlan } from "../core/bookmark-folder.mjs";
+import type { SetBookmark, SetPlan, SetTargetRef } from "../core/bookmark-folder.mjs";
+
+/** Where a set opens: this workspace, another one, or one made for it (`name` null: `ws-N`). */
+export type SetDestination = Exclude<SetTargetRef, { kind: "refuse" }>;
 
 const lazy = {} as Lazy<"PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -292,19 +299,20 @@ export async function openBookmarkByTitle(
 export async function openBookmarkFolder(
   ctx: BookmarkContext,
   text: string | undefined,
-  show: (items: BookmarkItem[], title: string, page: PageSeen) => void,
+  show: (items: BookmarkItem[], title: string, page: PageSeen, name: string) => void,
 ) {
   const page = pageSeen(ctx.win);
   const scope = await loadScope(ctx.win);
   const view = bookmarkFolderView({ current: scope.tree, workspaces: scope.workspaces }, text);
   if (view.kind === "refuse") ctx.say(view.text);
-  else show(view.items, view.title, page);
+  else show(view.items, view.title, page, view.name);
 }
 
 /**
- * `:bookmarkfoldertabs [path]` (docs/specs/bookmark-folder-open.md behaviour 11): every bookmark
- * of the folder the path names, as one set in this workspace, without the view; a path that
- * names no folder goes to `refuse`.
+ * `:bookmarkfoldertabs [path] [target]` (docs/specs/bookmark-folder-open.md behaviour 11): every
+ * bookmark of the folder the path names, as one set, without the view: in this workspace, or in
+ * the target (a name or number, `+name`, `+`; core resolveSetTarget). A path that names no folder,
+ * or a target that is refused, goes to `refuse`.
  */
 export async function openBookmarkFolderTabs(
   ctx: BookmarkContext,
@@ -312,10 +320,31 @@ export async function openBookmarkFolderTabs(
   refuse: (text: string) => void,
 ) {
   const scope = await loadScope(ctx.win);
-  const view = bookmarkFolderView({ current: scope.tree, workspaces: scope.workspaces }, text);
-  if (view.kind === "refuse") refuse(view.text);
-  else await openBookmarkSet(ctx, view.items);
+  const trees = { current: scope.tree, workspaces: scope.workspaces };
+  const { path, target } = splitFolderTarget(trees, text);
+  const view = bookmarkFolderView(trees, path);
+  if (view.kind === "refuse") {
+    refuse(view.text);
+    return;
+  }
+  const to = resolveSetTarget(target, {
+    model: windowModel(ctx.win),
+    agentId: WorkspaceStore.agent?.id ?? null,
+    folderName: view.name,
+  });
+  if (to.kind === "refuse") refuse(to.text);
+  else await openBookmarkSet(ctx, view.items, { to });
 }
+
+/** The window's workspaces, or null in a private window, which has none (behaviour 16). */
+function windowModel(win: BrowserWindow) {
+  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return null;
+  return WindowWorkspaces.get(win)?.model ?? null;
+}
+
+/** Whether `win` is private: a set opens only there (behaviour 16). */
+export const privateSetRefusal = (win: BrowserWindow) =>
+  lazy.PrivateBrowsingUtils.isWindowPrivate(win) ? PRIVATE_SET_TEXT : null;
 
 /**
  * `bookmark_all_tabs`: this workspace's tabs, without the pinned ones as Firefox's key leaves
@@ -339,8 +368,11 @@ export async function bookmarkAllTabs(ctx: BookmarkContext, firefoxKey: () => vo
   if (said) ctx.say(said);
 }
 
-/** The workspace a set opens in: this window's active one, or the private window. */
-type SetTarget = { id: string | null; name: string; agent: boolean };
+/**
+ * The workspace a set opens in: this window's active one, another, the private window (`id`
+ * null), or one to make (`make`, `id` null).
+ */
+type SetTarget = { id: string | null; name: string; agent: boolean; make?: true };
 
 function setTarget(win: BrowserWindow): SetTarget {
   const model = WindowWorkspaces.get(win)?.model;
@@ -362,14 +394,15 @@ function setTarget(win: BrowserWindow): SetTarget {
 const setTabUrls = new WeakMap<MozTabbrowserTab, string>();
 
 /**
- * The addresses the target's tabs show, asleep ones included (behaviour 13); a set's tab whose
- * page has not committed yet counts with the address it is loading.
+ * The addresses the tabs of workspace `id` show (the active one when null), asleep ones included
+ * (behaviour 13); a set's tab whose page has not committed yet counts with the address it is
+ * loading.
  */
-function targetUrls(win: BrowserWindow): string[] {
+function targetUrls(win: BrowserWindow, id: string | null = null): string[] {
   const ww = WindowWorkspaces.get(win);
   const model = ww?.model;
   const here = (t: MozTabbrowserTab) =>
-    !ww || !model || workspaceOfTab(model, ww.idOf(t))?.id === model.active;
+    !ww || !model || workspaceOfTab(model, ww.idOf(t))?.id === (id ?? model.active);
   return (win.gBrowser.tabs as MozTabbrowserTab[])
     .filter((t) => !t.closing && here(t))
     .map((t) => {
@@ -379,8 +412,11 @@ function targetUrls(win: BrowserWindow): string[] {
     .filter(Boolean);
 }
 
-/** Each listed bookmark read again by its guid, in the rows' (tree) order (decision 11). */
-async function planOf(win: BrowserWindow, rows: readonly BookmarkItem[]): Promise<SetPlan> {
+/**
+ * Each listed bookmark read again by its guid, in the rows' (tree) order (decision 11), against
+ * the addresses `urls` the target's tabs show.
+ */
+async function planOf(rows: readonly BookmarkItem[], urls: readonly string[]): Promise<SetPlan> {
   const read = await Promise.all(rows.map((r) => fetchBookmark(r.bookmarkId)));
   return planBookmarkSet(
     rows.map((r, i) => ({
@@ -389,32 +425,58 @@ async function planOf(win: BrowserWindow, rows: readonly BookmarkItem[]): Promis
       listed: r.listed,
       url: read[i]?.url ?? null,
     })),
-    targetUrls(win),
+    urls,
   );
 }
+
+/**
+ * The workspace a set opens in, as it stands now: `id` null for this window's active one (or the
+ * private window), a workspace to make for "new". Null when an existing target is gone.
+ */
+function destinationNow(win: BrowserWindow, to: SetDestination): SetTarget | null {
+  if (to.kind === "here") return setTarget(win);
+  if (to.kind === "workspace") {
+    const w = windowModel(win)?.workspaces.find((x) => x.id === to.id);
+    return w ? { id: w.id, name: w.name, agent: false } : null;
+  }
+  const names = WorkspaceStore.definitions.workspaces.map((d) => d.name);
+  return { id: null, name: to.name ?? unnamedWorkspaceName(names), agent: false, make: true };
+}
+
+/** The addresses already open in the target: none in a workspace still to be made. */
+const urlsOf = (win: BrowserWindow, target: SetTarget) =>
+  target.make ? [] : targetUrls(win, target.id);
 
 const sameSet = (a: readonly SetBookmark[], b: readonly SetBookmark[]) =>
   a.length === b.length && a.every((x, i) => x.id === b[i]?.id && x.url === b[i]?.url);
 
 /**
- * Opens a set of bookmarks as tabs in this workspace (docs/specs/bookmark-folder-open.md,
- * behaviours 8 and 11 to 16): in the rows' order, after the selected tab, the first selected and
- * loaded and the rest asleep with their titles (decision 18). Bookmarklets, unopenable addresses
- * and bookmarks changed since listed are skipped, and those a tab already shows are left out
- * (behaviour 13). A large set, or one of two or more in the agent workspace, asks first; the
- * yes stands only for the set and the workspace it named, so one that changed by then opens
- * nothing (behaviour 15). `declined`: what a no runs (the view comes back with its marks).
+ * Opens a set of bookmarks as tabs (docs/specs/bookmark-folder-open.md, behaviours 8 to 16): in
+ * the rows' order, the first selected and loaded and the rest asleep with their titles (decision
+ * 18). In this workspace they go after the selected tab; in another (`to`), after its last tab,
+ * and the window switches there (decision 16); a workspace to make is made only once the set is
+ * sure to open, so a no or a set with nothing to open leaves none behind. Bookmarklets,
+ * unopenable addresses and bookmarks changed since listed are skipped, and those a tab of the
+ * target already shows are left out (behaviour 13). A large set, or one of two or more in the
+ * agent workspace, asks first; the yes stands only for the set and the workspace it named, so
+ * one that changed by then opens nothing (behaviour 15). `declined`: what a no runs (the view
+ * comes back with its marks).
  */
 export async function openBookmarkSet(
   ctx: BookmarkContext,
   rows: readonly BookmarkItem[],
-  { declined }: { declined?: () => void } = {},
+  { declined, to = { kind: "here" } }: { declined?: () => void; to?: SetDestination } = {},
 ) {
   const win = ctx.win;
-  const target = setTarget(win);
-  const plan = await planOf(win, rows);
+  const target = destinationNow(win, to);
+  if (!target) {
+    ctx.say("bookmark folder: that workspace is gone");
+    return;
+  }
+  const plan = await planOf(rows, urlsOf(win, target));
   if (!plan.open.length) {
     ctx.say(bookmarkSetNotice(target.name, plan));
+    if (target.id !== null && to.kind === "workspace") showWorkspace(win, target.id);
     return;
   }
   const question = bookmarkSetQuestion({
@@ -425,23 +487,27 @@ export async function openBookmarkSet(
     agent: target.agent,
   });
   if (!question) {
-    openSet(win, plan.open);
-    ctx.say(bookmarkSetNotice(target.name, plan));
+    openPlanned(ctx, target, plan);
     return;
   }
   const asked = ctx.prompt.ask(
     question,
     () => {
-      planOf(win, rows)
+      const there = destinationNow(win, to);
+      if (!there) {
+        ctx.say("bookmark folder: the set or the workspace changed: open it again");
+        return;
+      }
+      planOf(rows, urlsOf(win, there))
         .then((now) => {
           if (win.closed) return;
-          const there = setTarget(win);
-          if (there.id !== target.id || !sameSet(now.open, plan.open)) {
+          const same =
+            there.id === target.id && there.name === target.name && sameSet(now.open, plan.open);
+          if (!same || destinationNow(win, to)?.id !== there.id) {
             ctx.say("bookmark folder: the set or the workspace changed: open it again");
             return;
           }
-          openSet(win, now.open);
-          ctx.say(bookmarkSetNotice(there.name, now));
+          openPlanned(ctx, there, now);
         })
         .catch((e) => {
           console.error("vimma: a bookmark set could not be opened", e);
@@ -451,6 +517,78 @@ export async function openBookmarkSet(
     () => declined?.(),
   );
   if (!asked) declined?.();
+}
+
+/** Opens a planned set in its target, making the workspace first when it is new, and says so. */
+function openPlanned(ctx: BookmarkContext, target: SetTarget, plan: SetPlan) {
+  const win = ctx.win;
+  const here = setTarget(win);
+  if (!target.make && target.id === here.id) {
+    openSet(win, plan.open);
+    ctx.say(bookmarkSetNotice(target.name, plan));
+    return;
+  }
+  let id = target.id;
+  if (target.make) {
+    try {
+      id = WorkspaceStore.newWorkspace(target.name).id;
+    } catch (e) {
+      ctx.say(`new workspace: ${(e as Error).message}`);
+      return;
+    }
+  }
+  const refused =
+    id === null ? "bookmark folder: that workspace is gone" : openSetIn(win, id, plan.open);
+  ctx.say(refused ?? bookmarkSetNotice(target.name, plan));
+}
+
+/** Shows workspace `id`, its selected tab as it was: a set with nothing new still goes there. */
+function showWorkspace(win: BrowserWindow, id: string) {
+  WindowWorkspaces.get(win)?.switchTo({ id });
+}
+
+/**
+ * The set's tabs after the last tab of workspace `id`, in order and in its container, then that
+ * workspace shown with the first selected and loading, the others asleep (decision 18). The
+ * tabs open quietly: the set's own notice says where they went. Returns why not, or null.
+ */
+function openSetIn(win: BrowserWindow, id: string, open: readonly SetBookmark[]): string | null {
+  const ww = WindowWorkspaces.get(win);
+  const w = ww?.model?.workspaces.find((x) => x.id === id);
+  const userContextId = WorkspaceStore.definitions.workspaces.find(
+    (d) => d.id === id,
+  )?.userContextId;
+  if (!ww || !w || userContextId == null) return "bookmark folder: that workspace is gone";
+  // The last check before a tab is made, whatever the target picker and resolveSetTarget did:
+  // the store's own test also knows the agent containers recorded before this start (M136).
+  if (WorkspaceStore.isAgentContainer(userContextId)) {
+    return "bookmark folder: the agent workspace is not a target: open the set from inside it";
+  }
+  const gBrowser = win.gBrowser;
+  const tabs = gBrowser.tabs as MozTabbrowserTab[];
+  let last = -1;
+  tabs.forEach((t, i) => {
+    if (w.tabs.includes(ww.idOf(t))) last = i;
+  });
+  const at = last < 0 ? tabs.length : last + 1;
+  const made = ww.quietly(() =>
+    open.map((bm, i) => {
+      const tab = gBrowser.addTrustedTab(bm.url, {
+        tabIndex: at + i,
+        skipAnimation: true,
+        userContextId,
+        ...(i === 0 ? {} : { createLazyBrowser: true, lazyTabTitle: bm.title }),
+      }) as MozTabbrowserTab;
+      setTabUrls.set(tab, bm.url);
+      return tab;
+    }),
+  );
+  const first = made[0];
+  if (!first) return null;
+  const refused = ww.showTab(first);
+  if (refused) return refused;
+  gBrowser.selectedBrowser.focus();
+  return null;
 }
 
 /**
