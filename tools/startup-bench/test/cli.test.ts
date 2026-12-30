@@ -23,11 +23,12 @@ const sample = (over: Partial<Sample> = {}): Sample => ({
   ...over,
 });
 
-function fakeRun(lost = 0, pairs = 4): BenchRun {
+function fakeRun(lost = 0, pairs = 4, slower = 0): BenchRun {
   return {
     head: HEAD,
     base: HEAD,
     build: "/engine/obj-artifact/dist/bin/vimma",
+    baseBuild: "/engine/obj-artifact/dist/bin/vimma",
     machine: "test machine",
     pairs,
     cases: [
@@ -37,7 +38,7 @@ function fakeRun(lost = 0, pairs = 4): BenchRun {
         pairs: Array.from({ length: pairs - lost }, (_, i) => ({
           pair: i,
           first: i % 2 ? "base" : "head",
-          head: sample({ firstPaint2: 1180 + i }),
+          head: sample({ firstPaint2: 1180 + i, vimmaScript: 110 * (1 + slower) }),
           base: sample({ firstPaint2: 1170 + i }),
         })),
         errors: Array.from({ length: lost }, (_, i) => `pair ${i}: head: read timeout`),
@@ -54,7 +55,14 @@ function deps(over: Partial<Deps> = {}): Deps & { out: string[]; err: string[] }
     err,
     log: (s) => out.push(s),
     error: (s) => err.push(s),
-    resolveCommit: (ref) => ({ HEAD, [HEAD]: HEAD, main: OTHER })[ref] ?? null,
+    resolveCommit: (ref) => ({ HEAD, [HEAD]: HEAD, main: OTHER, [OTHER]: OTHER })[ref] ?? null,
+    baseline: () => OTHER,
+    firefoxVersion: () => "162.0.2",
+    prepareBase: vi.fn(async (target) =>
+      target.kind === "lane"
+        ? { build: { binary: `/lanes/${target.commit}/vimma`, env: {} }, commit: target.commit }
+        : { build: { binary: `${target.dir}/vimma`, env: {} }, commit: null },
+    ),
     run: vi.fn(async () => fakeRun()),
     ...over,
   };
@@ -76,13 +84,6 @@ describe("startup-bench's command line", () => {
     expect(d.run).not.toHaveBeenCalled();
   });
 
-  it("refuses a baseline other than the working tree's commit until the baseline build exists", async () => {
-    const d = deps();
-    expect(await main(["--base", "main"], d)).toBe(2);
-    expect(d.err.join("\n")).toMatch(/--base HEAD/);
-    expect(d.run).not.toHaveBeenCalled();
-  });
-
   it("refuses an unknown option and a pair count that is not a whole positive number", () => {
     expect(() => parseArgs(["--gate"])).toThrow(/unknown option --gate/);
     expect(() => parseArgs(["--pairs", "0"])).toThrow(/--pairs/);
@@ -90,18 +91,32 @@ describe("startup-bench's command line", () => {
     expect(() => parseArgs(["--json"])).toThrow(/--json/);
   });
 
-  it("defaults to 20 pairs of the warm case against HEAD", () => {
-    expect(parseArgs([])).toMatchObject({ base: "HEAD", cases: ["warm"], pairs: 20, json: null });
+  it("defaults to 20 pairs of the warm case against the pinned baseline, without a gate", () => {
+    expect(parseArgs([])).toMatchObject({
+      base: null,
+      baseBuild: null,
+      cases: ["warm"],
+      pairs: 20,
+      json: null,
+      gate: null,
+    });
   });
 
   it("prints a row a case and metric and writes the samples as JSON", async () => {
     dir = mkdtempSync(join(tmpdir(), "startup-bench-cli-"));
     const json = join(dir, "out.json");
     const d = deps();
-    expect(await main(["--pairs", "4", "--json", json], d)).toBe(0);
+    expect(await main(["--pairs", "4", "--json", json, "--base", "HEAD"], d)).toBe(0);
     expect(d.run).toHaveBeenCalledWith(
-      expect.objectContaining({ cases: ["warm"], pairs: 4, head: HEAD, base: HEAD }),
+      expect.objectContaining({
+        cases: ["warm"],
+        pairs: 4,
+        head: HEAD,
+        base: HEAD,
+        baseBuild: null,
+      }),
     );
+    expect(d.prepareBase).not.toHaveBeenCalled();
     const table = d.out.join("\n");
     for (const metric of [
       "main",
@@ -141,5 +156,78 @@ describe("startup-bench's command line", () => {
       }),
     });
     expect(await main([], stopped)).toBe(130);
+  });
+
+  it("measures against the commit baseline.json pins, in a lane built for it", async () => {
+    const d = deps();
+    expect(await main([], d)).toBe(0);
+    expect(d.prepareBase).toHaveBeenCalledWith({ kind: "lane", commit: OTHER });
+    expect(d.run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        head: HEAD,
+        base: OTHER,
+        baseBuild: { binary: `/lanes/${OTHER}/vimma`, env: {} },
+      }),
+    );
+  });
+
+  it("measures against another commit with --base, and the commit's own build", async () => {
+    const d = deps();
+    expect(await main(["--base", "main", "--pairs", "2"], d)).toBe(0);
+    expect(d.prepareBase).toHaveBeenCalledWith({ kind: "lane", commit: OTHER });
+    expect(d.run).toHaveBeenCalledWith(expect.objectContaining({ base: OTHER, pairs: 2 }));
+  });
+
+  it("measures against a build that exists with --base-build, building nothing", async () => {
+    const d = deps();
+    expect(await main(["--base-build", "/w/other-lane"], d)).toBe(0);
+    expect(d.prepareBase).toHaveBeenCalledWith({ kind: "dir", dir: "/w/other-lane" });
+    expect(d.run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        base: "unknown",
+        baseBuild: { binary: "/w/other-lane/vimma", env: {} },
+      }),
+    );
+  });
+
+  it("refuses --base with --base-build, and a baseline on another Firefox, before any launch", async () => {
+    const d = deps();
+    expect(await main(["--base", "main", "--base-build", "/w/x"], d)).toBe(2);
+    expect(d.err.join("\n")).toMatch(/--base and --base-build exclude each other/);
+    const bumped = deps({ firefoxVersion: (c) => (c === HEAD ? "163.0" : "162.0.2") });
+    expect(await main(["--base", "main"], bumped)).toBe(2);
+    expect(bumped.err.join("\n")).toMatch(
+      /bbbbbbbbbbbb builds on Firefox 162\.0\.2 and HEAD on 163\.0.*baseline\.json/s,
+    );
+    expect(d.prepareBase).not.toHaveBeenCalled();
+    expect(bumped.prepareBase).not.toHaveBeenCalled();
+    expect(d.run).not.toHaveBeenCalled();
+  });
+
+  it("a baseline lane that cannot be built exits 3 before any launch", async () => {
+    const d = deps({
+      prepareBase: vi.fn(async () => {
+        throw new Error("npm ci failed");
+      }),
+    });
+    expect(await main([], d)).toBe(3);
+    expect(d.err).toEqual(["startup-bench: npm ci failed"]);
+    expect(d.run).not.toHaveBeenCalled();
+  });
+
+  it("check_exits_1_on_a_regression_and_names_it", async () => {
+    const d = deps({ run: vi.fn(async () => fakeRun(0, 10, 0.2)) });
+    expect(await main(["--check"], d)).toBe(1);
+    expect(d.err.join("\n")).toMatch(/warm vimmaScript: \+20\.0 % .*past \+10 %/);
+    const fine = deps({ run: vi.fn(async () => fakeRun(0, 10, 0)) });
+    expect(await main(["--check"], fine)).toBe(0);
+  });
+
+  it("report_only_exits_0_on_a_regression", async () => {
+    const d = deps({ run: vi.fn(async () => fakeRun(0, 10, 0.2)) });
+    expect(await main(["--report-only"], d)).toBe(0);
+    expect(d.out.join("\n")).toMatch(/warm vimmaScript: \+20\.0 % .*past \+10 %/);
+    expect(parseArgs(["--check"]).gate).toBe("check");
+    expect(() => parseArgs(["--check", "--report-only"])).toThrow(/exclude each other/);
   });
 });
