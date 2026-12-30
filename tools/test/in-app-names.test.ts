@@ -112,17 +112,25 @@ describe("Vimma's own text names no other program", () => {
     expect(files.length).toBeGreaterThan(100);
     const found: string[] = [];
     for (const file of files) {
+      const source = readFileSync(ROOT + file, "utf8");
+      // A string token is a slice of the source, quotes included, so a name with word boundaries
+      // in it has them in the source too: a file whose text names no program has no string that
+      // does. About one file in six names one, mostly in comments; tokenizing every file took
+      // this test past five seconds on a loaded CI runner with coverage on.
+      if (!names(source)) continue;
       // strip-only keeps every offset, so the lines reported are the source's
-      const js = transformSync(readFileSync(ROOT + file, "utf8"), { mode: "strip-only" }).code;
+      const js = transformSync(source, { mode: "strip-only" }).code;
+      // offsets, not lines: a line for every token cost a third of the tokenizing
       const tokens = espree.tokenize(js, {
         ecmaVersion: "latest",
         sourceType: "module",
-        loc: true,
+        range: true,
       });
       for (const t of tokens) {
         if (t.type !== "String" && t.type !== "Template") continue;
         if (!names(t.value) || ALLOWED[file]?.test(t.value.slice(1, -1))) continue;
-        found.push(`${file}:${t.loc?.start.line}: ${t.value}`);
+        const line = js.slice(0, t.range?.[0]).split("\n").length;
+        found.push(`${file}:${line}: ${t.value}`);
       }
     }
     expect(found).toEqual([]);
