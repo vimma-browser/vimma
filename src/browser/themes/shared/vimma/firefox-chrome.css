@@ -246,6 +246,17 @@
     background-color: var(--vimma-bg) !important;
     color: var(--vimma-fg) !important;
   }
+
+  /* Behind a tab's page until the page paints (a slow page, a new tab, the start page opening, a
+   * new window's first tab). Firefox paints .browserContainer with --tabpanel-background-color
+   * (content-area.css), near-white or grey by its own content scheme, which does not see the
+   * scheme Vimma fixes on the <browser>: a dark theme on a desktop that reports light flashed
+   * near-white. A private window's first tab is the start page too, so it takes the theme's
+   * colour rather than Firefox's private one. What a page paints itself stays the page's. */
+  :root,
+  :root[privatebrowsingmode="temporary"] {
+    --tabpanel-background-color: var(--vimma-bg) !important;
+  }
 }
 
 /* Web pages in the theme's colour scheme (docs/specs/content-color-scheme.md). A tab's page takes
