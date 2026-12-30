@@ -109,7 +109,8 @@ add_task(async function end_keeps_firefoxs_place() {
 /** The routes of behaviour 3: each opens one tab with no place of its own. */
 const ROUTES: [string, () => unknown][] = [
   ["t", () => EventUtils.synthesizeKey("t")],
-  ["ctrl+t", () => EventUtils.synthesizeKey("t", { accelKey: true })],
+  // new_tab's key is control+t on macOS too; Firefox's cmd+t is off there (firefox-keys.ts).
+  ["ctrl+t", () => EventUtils.synthesizeKey("t", { ctrlKey: true })],
   [":tabnew", () => runCommandLine("tabnew")],
   [":tabnew <address>", () => runCommandLine(`tabnew ${PAGE}?typed`)],
   [
