@@ -192,6 +192,8 @@ support-files = ["file_vimma_plain.html"]
 ["browser_vimma_tab_keys.js"]
 support-files = ["file_vimma_test.pdf"]
 
+["browser_vimma_new_tab_place.js"]
+
 ["browser_vimma_tab_move.js"]
 
 ["browser_vimma_tab_number.js"]

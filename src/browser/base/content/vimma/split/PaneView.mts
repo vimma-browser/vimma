@@ -1096,7 +1096,8 @@ export class PaneView {
    * Moves a new tab shown alone right after the split's tabs (docs/specs/new-tab-in-split.md
    * decision 3), so it sits next to the work it came from. Only a tab Firefox put at the end of
    * the strip, its place for a tab with no index and no opener (ctrl+t, :tabnew, P, a link from
-   * another app, with `browser.tabs.insertAfterCurrent` off): a tab given its own index keeps it,
+   * another app, with `browser.tabs.insertAfterCurrent` off and `[tabs] new_tab = "end"`; with "after" or "before"
+   * Tabbrowser-sys-mjs.patch has placed it already): a tab given its own index keeps it,
    * such as one reopened with ctrl+shift+t (SessionStore's undoCloseTab passes its old index), or
    * any tab with insertAfterCurrent on. A tab opened from a link keeps Firefox's place too: with
    * `browser.tabs.insertRelatedAfterCurrent` that is after the split's wrapper already, chained

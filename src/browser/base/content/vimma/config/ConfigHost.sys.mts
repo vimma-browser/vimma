@@ -65,7 +65,7 @@ import {
   PDF_OUTLINE_PREF,
   VimmaHost,
 } from "../host/VimmaHost.sys.mjs";
-import { openUrl } from "../host/tab-ops.mjs";
+import { NewTabPlacement, openUrl } from "../host/tab-ops.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { CloseLastTab } from "../host/close-last-ops.mjs";
@@ -324,6 +324,7 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   ThemeHost.setConfig(config.theme);
   PrivateSwap.configure(config.private.placement);
   CloseLastTab.configure(config.tabs.closeLast);
+  NewTabPlacement.configure(config.tabs.newTab);
   TabSearch.configure(config.tabs.searchClosed);
   // A file with errors keeps the saved-password prefs in force even before any good read
   // (Passwords.sys.mts): the defaults would turn saving and fill on load back on.

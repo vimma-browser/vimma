@@ -130,3 +130,26 @@ export function tabIds<T extends { linkedPanel: string | null }>(prefix = "lazy-
     },
   };
 }
+
+// `[tabs] new_tab` (docs/specs/new-tab-place.md): where a new tab without a place of its own goes
+// in the tab line.
+
+export type NewTabPlace = "end" | "after" | "before";
+
+/** The values `new_tab` takes (behaviour 1), in the order the docs list them. */
+export const NEW_TAB_PLACE_VALUES = Object.freeze<NewTabPlace[]>(["end", "after", "before"]);
+/** Decisions 2 and 7: nothing moves for anyone on upgrade. */
+export const NEW_TAB_PLACE_DEFAULT: NewTabPlace = "end";
+
+/**
+ * The index in the window's tabs a new tab takes, or null to leave it to Firefox.
+ * @param current  the indices of the current tab's span: the tab itself, or the first and last
+ *   tab of the split it is in, so that a new tab never lands inside a split (behaviour 6)
+ */
+export function newTabIndex(
+  place: NewTabPlace,
+  current: { first: number; last: number } | null,
+): number | null {
+  if (!current || place === "end") return null;
+  return place === "after" ? current.last + 1 : current.first;
+}

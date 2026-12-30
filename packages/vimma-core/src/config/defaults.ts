@@ -21,6 +21,7 @@ import {
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
+import { NEW_TAB_PLACE_DEFAULT } from "../workspaces/tabs.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT } from "../ui/tabsearch-closed.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
@@ -28,6 +29,7 @@ import { MAX_TABS } from "../agent/agent-owners.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
+import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { DownloadNotify } from "../ui/downloads.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
@@ -115,13 +117,15 @@ export type UserConfig = {
    * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
    * (docs/specs/tab-sleep.md); what closing a window's last tab does
    * (docs/specs/close-last-tab.md); where tab search lists recently closed tabs
-   * (docs/specs/tab-search.md, decision 3)
+   * (docs/specs/tab-search.md, decision 3); where a new tab goes in the tab line
+   * (docs/specs/new-tab-place.md)
    */
   tabs?: {
     sleep_after?: number;
     sleep_on_low_memory?: boolean;
     close_last?: CloseLast;
     search_closed?: TabSearchClosed;
+    new_tab?: NewTabPlace;
   };
   /** `[[routes]]` (workspace-routing) */
   routes?: Record<string, string>[];
@@ -1384,6 +1388,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "search_closed",
             TAB_SEARCH_CLOSED_DEFAULT,
             'closed tabs in tab search: "last" (after open), "ranked" or "off"',
+          ),
+          set(
+            "new_tab",
+            NEW_TAB_PLACE_DEFAULT,
+            'where a new tab opens: "end", "after" or "before"',
           ),
         ]),
       ],

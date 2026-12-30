@@ -410,6 +410,19 @@ export class WindowWorkspacesImpl {
     }
   }
 
+  /**
+   * Whether `tab`, being opened, joins the shown workspace as the user's own open: false for a
+   * tab of another workspace's container and for an agent's quiet background open, which
+   * `[tabs] new_tab` never places by the user's current tab (docs/specs/new-tab-place.md,
+   * decision 4).
+   */
+  opensHere(tab: Tab) {
+    if (this.#quiet) return false;
+    const model = this.#model;
+    if (!model) return true;
+    return (this.#home(tab.userContextId) ?? activeWorkspace(model)).id === model.active;
+  }
+
   isForeign(tab: Tab) {
     return this.#foreign.has(this.#idOf(tab));
   }

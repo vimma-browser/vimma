@@ -21,6 +21,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Action                                                             | Config name       | Bindings                              |
 | ------------------------------------------------------------------ | ----------------- | ------------------------------------- |
 | New tab                                                            | `new_tab`         | `ctrl+b c`, `ctrl+t`, `t`             |
+| New tab right after this one                                       | `new_tab_after`   | —                                     |
+| New tab right before this one                                      | `new_tab_before`  | —                                     |
 | Next tab (with a count: go to tab N)                               | `next_tab`        | `ctrl+tab`, `ctrl+pagedown`, `gt`     |
 | Previous tab                                                       | `previous_tab`    | `ctrl+shift+tab`, `ctrl+pageup`, `gT` |
 | Jump to tab 1 in this workspace                                    | `select_tab_1`    | `alt+1`                               |
