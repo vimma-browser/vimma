@@ -63,6 +63,7 @@ function deps(over: Partial<Deps> = {}): Deps & { out: string[]; err: string[] }
         ? { build: { binary: `/lanes/${target.commit}/vimma`, env: {} }, commit: target.commit }
         : { build: { binary: `${target.dir}/vimma`, env: {} }, commit: null },
     ),
+    syncHead: vi.fn(),
     run: vi.fn(async () => fakeRun()),
     ...over,
   };
@@ -201,6 +202,27 @@ describe("startup-bench's command line", () => {
     );
     expect(d.prepareBase).not.toHaveBeenCalled();
     expect(bumped.prepareBase).not.toHaveBeenCalled();
+    expect(d.run).not.toHaveBeenCalled();
+  });
+
+  it("syncs HEAD's sources into the lane's build before any launch, so it never measures stale copies", async () => {
+    const d = deps();
+    expect(await main(["--base-build", "/w/other-lane"], d)).toBe(0);
+    expect(d.syncHead).toHaveBeenCalledTimes(1);
+    const synced = (d.syncHead as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0] as number;
+    const ran = (d.run as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0] as number;
+    expect(synced).toBeLessThan(ran);
+  });
+
+  it("a sync that fails exits 3 with its message, before any launch", async () => {
+    const d = deps({
+      syncHead: vi.fn(() => {
+        throw new Error("erased/ui/x.mjs: Type annotation in a .mjs");
+      }),
+    });
+    expect(await main([], d)).toBe(3);
+    expect(d.err).toEqual(["startup-bench: erased/ui/x.mjs: Type annotation in a .mjs"]);
+    expect(d.prepareBase).not.toHaveBeenCalled();
     expect(d.run).not.toHaveBeenCalled();
   });
 
