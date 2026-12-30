@@ -81,7 +81,7 @@ interface BookmarkContext {
    * The workspace picker as a target picker (docs/specs/bookmark-folder-open.md behaviour 9):
    * `choose` gets the row's id, `back` runs on Esc.
    */
-  pickTarget?: (
+  pickTarget: (
     rows: WorkspaceItem[],
     title: string,
     choose: (id: string) => void,
@@ -377,8 +377,8 @@ export function chooseSetTarget(
   back: () => void,
 ) {
   const refused = privateSetRefusal(ctx.win);
-  if (refused || !ctx.pickTarget) {
-    ctx.say(refused ?? PRIVATE_SET_TEXT);
+  if (refused) {
+    ctx.say(refused);
     back();
     return;
   }
