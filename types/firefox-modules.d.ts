@@ -34,8 +34,18 @@ interface VimmaModules {
   "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs": {
     PlacesUIUtils: {
       BookmarkState: new (options: { autosave?: boolean }) => { save(): Promise<string> };
+      // bookmarkProperties.js documents the fields; these are the ones Vimma passes.
       showBookmarkDialog(
-        info: { bookmarkState?: unknown },
+        info: {
+          bookmarkState?: unknown;
+          action?: "add" | "edit";
+          type?: "bookmark" | "folder";
+          title?: string;
+          uri?: nsIURI;
+          URIList?: readonly { uri: nsIURI; title: string }[];
+          hiddenRows?: readonly string[];
+          defaultInsertionPoint?: unknown;
+        },
         parent?: Window | null,
       ): Promise<string | undefined>;
     };

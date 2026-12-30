@@ -20,7 +20,7 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 | Key       | Default                  | What it does                                                   |
 | --------- | ------------------------ | -------------------------------------------------------------- |
-| `prefix`  | `"ctrl+b"`               | the tmux-style prefix: prefix+c means ctrl+b, then c           |
+| `prefix`  | `"ctrl+b"`               | the prefix: prefix+c means ctrl+b, then c                      |
 | `new_tab` | `["prefix+c", "ctrl+t"]` | an action's keys, in place of its defaults; ctrl+b ? lists all |
 
 ### `[modal]`
@@ -35,8 +35,8 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 ### `[modal.normal]`
 
-Bindings by mode, in Vim notation (`<C-d>` is ctrl+d): normal, insert, visual, command, hint,
-element, help, panel, index, resize and pdf (the PDF viewer).
+Bindings by mode, in angle-bracket notation (`<C-d>` is ctrl+d): normal, insert, visual, command,
+hint, element, help, panel, index, resize and pdf (the PDF viewer).
 
 | Key            | Default      | What it does                                                              |
 | -------------- | ------------ | ------------------------------------------------------------------------- |
@@ -187,6 +187,15 @@ its length, an error at least 6 s.
 | `notice` | `true`    | false: no notice when a download ends; the status bar still shows it      |
 | `notify` | `"plain"` | desktop notification when away: "plain", "names" (with the file) or "off" |
 
+### `[files]`
+
+Local files whose extension is listed open in the tab as text instead of as a download, for file://
+addresses only; a file whose first bytes hold a NUL byte still downloads.
+
+| Key               | Default                                                                                                                                                                                                               | What it does                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `text_extensions` | `["toml", "yaml", "yml", "ini", "conf", "cfg", "env", "lock", "json5", "jsonc", "sql", "rb", "pl", "pm", "php", "fish", "nu", "ps1", "bat", "cmd", "m4", "desktop", "ts", "mts", "cts", "tsx", "jsx", "dart", "srt"]` | extensions without the dot; a list here replaces this one, [] turns it off |
+
 ### `[panel]`
 
 | Key       | Default      | What it does                                                             |
@@ -265,11 +274,11 @@ See also: [Several splits](guide.md#several-splits), [Picking a tab during a
 split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and
 themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Firefox's
 Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line),
-[Downloads](guide.md#downloads), [Side panel](guide.md#side-panel), [Private
-workspace](guide.md#private-workspace), [Bookmarks](guide.md#bookmarks), [Bookmarks in a
-file](guide.md#bookmarks-in-a-file), [Search engines](guide.md#search-engines), [Sleeping
-tabs](guide.md#sleeping-tabs), [Saved passwords](guide.md#saved-passwords),
-[Updates](guide.md#updates).
+[Downloads](guide.md#downloads), [Local text files](guide.md#local-text-files), [Side
+panel](guide.md#side-panel), [Private workspace](guide.md#private-workspace),
+[Bookmarks](guide.md#bookmarks), [Bookmarks in a file](guide.md#bookmarks-in-a-file), [Search
+engines](guide.md#search-engines), [Sleeping tabs](guide.md#sleeping-tabs), [Saved
+passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
 
 ## Workspaces and routing
 
@@ -312,7 +321,7 @@ See also: [Workspaces](guide.md#workspaces),
 
 ### `[mcp]`
 
-AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
+AI agents over MCP (any MCP client), only in the agent workspace.
 
 | Key                       | Default                     | What it does                                                                    |
 | ------------------------- | --------------------------- | ------------------------------------------------------------------------------- |

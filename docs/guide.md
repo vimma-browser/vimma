@@ -48,6 +48,9 @@ What works today. Each line links to the section that explains it.
   `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter, marks,
   presentation with `:present`, and `page 3/12` with the match count in the status bar. The
   viewer follows your theme, and Vimma's own keys keep their meaning there.
+- **[Local text files](#local-text-files):** a local `config.toml`, `compose.yaml`, `.mts`
+  module and other text formats open in the tab as text, where hints, find and copy mode work,
+  instead of offering to save themselves (Linux).
 
 **In the window, tmux-style keys after the prefix `ctrl+b`**
 
@@ -992,9 +995,9 @@ own, opens it.
 | 3   | Type, and get unstuck           | `gi` or `f` into a field, `esc` back to normal mode, the mode in the status bar                                               |
 | 4   | Go somewhere                    | the address bar (`I`, `ctrl+l`; `cmd+l` on macOS) and one `esc` back, the command line (`:`, `tab`, `:open`), then `:tutor 5` |
 | 5   | The prefix, and every other key | `ctrl+b ?` for the key list, `/` to filter it, `q` or `esc` to close it                                                       |
-| 6   | Tabs, as tmux windows           | `ctrl+b c`, `ctrl+b p`, `ctrl+b n`, `ctrl+b 1` to `9`, `ctrl+b shift+x`                                                       |
+| 6   | Tabs                            | `ctrl+b c`, `ctrl+b p`, `ctrl+b n`, `ctrl+b 1` to `9`, `ctrl+b shift+x`                                                       |
 | 7   | Panes                           | `ctrl+b enter`, `ctrl+b v`, `ctrl+b -`, `ctrl+b h` `j` `k` `l`, `ctrl+b z`, `ctrl+b space`, `ctrl+b shift+x`, `ctrl+b x`      |
-| 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n`, `ctrl+^`, `ctrl+b )` and `ctrl+b (`, `ctrl+b w`, `:wsdelete`                                                |
+| 8   | Workspaces                      | `ctrl+b shift+n`, `ctrl+^`, `ctrl+b )` and `ctrl+b (`, `ctrl+b w`, `:wsdelete`                                                |
 | 9   | Find                            | `/`, `enter`, `n` and `N`, `esc` to cancel; `?` backwards, `ctrl+b f g` across the workspace's tabs                           |
 | 10  | Copy                            | `yy` for the address, `F` and `y` for a block of text, `v`, a motion, `iw` and `y` for a word                                 |
 | 11  | The side panel and bookmarks    | `ctrl+b b`, `j`, `k`, `enter`, `esc`, `ctrl+b shift+b`; `ctrl+b a` described, never asked for                                 |
@@ -7784,6 +7787,16 @@ outside every workspace folder (in the Menu, Other Bookmarks or loose in the too
 its path from the Menu, and the prompt offers its title alone: `Enter` moves it into this
 workspace. Only `http`, `https`, `file` and `about:` pages can be bookmarked this way.
 
+**Bookmark every tab:** `ctrl+shift+d` (or `:bookmark_all_tabs`) files the current workspace's
+tabs (their `http`, `https`, `file` and `about:` pages, pinned tabs aside) in a new folder inside
+the workspace's folder, so the panel lists it. Firefox's "Bookmark All Tabs" dialog opens with
+that folder chosen: type the new folder's name and press `Enter` (its folder list can still file
+it elsewhere). Vimma then says where it went, such as `bookmarked 3 tabs in @work: Reading/`.
+With a single page you get a single bookmark. A private window, or a `root` other than
+`"workspace"` (below), files where Firefox does: the Bookmarks Toolbar by default. A workspace
+whose folder is kept in [bookmarks.toml](#bookmarks-in-a-file) takes it only with
+`write_back = "all"`, the default; otherwise use `:bookmark` for each page.
+
 **The bookmarks panel:** `ctrl+b shift+b` or `:bookmarks` opens your
 bookmarks on the left, where the side panel opens; one of the two shows at a time. It works
 like neo-tree over **the current workspace's folder**: its bookmarks and subfolders are the top
@@ -8611,6 +8624,41 @@ manager) shows nothing: `Y` copies the path to paste in a terminal instead.
 `ctrl+b d` is the `downloads_picker` binding: like every binding, the prefix and the leader, it
 can be remapped in [config.toml](#configtoml). The keys inside the picker are fixed, as in the
 other pickers.
+
+## Local text files
+
+Your own config files, scripts and notes open in the tab as plain text, so you can read them
+with the same keys as any page: `/` finds, `f` follows a link in a listing, copy mode and `y`
+copy, and the address stays the `file://` address. Without this, Firefox offers to save a file
+whose type your desktop gives as something other than text, such as `config.toml`
+(`application/toml`), `compose.yaml` or a TypeScript module typed as video.
+
+It applies to `file://` addresses with an extension on `text_extensions` in `[files]`. The
+list comes filled with common text formats: `toml`, `yaml`, `yml`, `ini`, `conf`, `cfg`, `env`,
+`lock`, `json5`, `jsonc`, `sql`, `rb`, `pl`, `pm`, `php`, `fish`, `nu`, `ps1`, `bat`, `cmd`,
+`m4`, `desktop`, `ts`, `mts`, `cts`, `tsx`, `jsx`, `dart` and `srt`. A list of your own replaces
+it, so you can add and remove entries, and an empty list turns it off:
+
+```toml
+[files]
+text_extensions = ["toml", "yaml", "nix", "conf"]
+```
+
+An entry is the extension without its dot, compared without regard to case. A change applies to
+the next file you open, without a restart.
+
+- **What stays as it was.** Files Firefox already shows (`.txt`, `.md`, `.json`, `.html`,
+  images, PDFs) and extensions not on the list open as before. On the web the server's type
+  decides, whatever the address ends in. A listed file whose first bytes hold a NUL byte, such
+  as a video named `.ts`, is offered for saving instead of shown.
+- **The same type elsewhere.** Vimma gives the list to Firefox as a `mime.types` file in your
+  profile, read before your desktop's own, so a listed extension is `text/plain` wherever Firefox
+  types a file by its name: a frame of a local page shows it as text too, and a file you pick for
+  upload on a web page is sent as `text/plain`. The lines of your own `~/.mime.types`, if you
+  have one, are copied after Vimma's each time `config.toml` is read.
+- **Any other file.** Type `view-source:` in front of a `file://` address to read any local file
+  as text, whatever its extension.
+- **macOS.** The list has no effect yet: macOS types files without a `mime.types` file.
 
 ## Site permissions
 

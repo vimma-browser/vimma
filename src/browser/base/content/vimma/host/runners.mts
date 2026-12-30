@@ -32,6 +32,7 @@ import { downloadLastKey } from "./download-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import {
+  bookmarkAllTabs,
   bookmarkContext,
   openBookmarkByTitle,
   openBookmarkFolder,
@@ -39,7 +40,13 @@ import {
   openBookmarkSet,
   quickAdd,
 } from "./bookmark-actions.mjs";
-import { browserRunners, openSettings, xulElementById } from "./browser-ops.mjs";
+import {
+  BROWSER_KEYS,
+  browserRunners,
+  openSettings,
+  runKey,
+  xulElementById,
+} from "./browser-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { dropTab } from "./drop-ops.mjs";
 import { ControlHost } from "./control-ops.mjs";
@@ -677,6 +684,14 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     // Firefox's key ran (browser-ops.mts).
     // What they say is a refusal, an error so that a chain ends there (command-chains decision 16).
     ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text, { error: true })),
+    // Firefox's dialog, but filed in the workspace's bookmarks folder (bookmark-actions.mts).
+    "browser.bookmark_all_tabs": (s: WindowState) => {
+      const key = () => void runKey(s.win, BROWSER_KEYS["browser.bookmark_all_tabs"]);
+      bookmarkAllTabs(bookmarkContext(s), key).catch((e) => {
+        console.error("vimma: bookmark all tabs failed", e);
+        s.notice.show(`bookmark: ${e?.message ?? e}`, { error: true });
+      });
+    },
     // ctrl+shift+b and `:bookmarkstoolbar [show|hide|newtab]` (bookmarks-toolbar-hidden decision
     // 5): Firefox's own toggle, or a known state, with a notice.
     "browser.bookmarks_toolbar": (s: WindowState, _a: Action, text: string | undefined) =>

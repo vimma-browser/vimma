@@ -136,6 +136,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [agent-browser-parity-2](specs/agent-browser-parity-2.md),
   [agent-one-question](specs/agent-one-question.md),
   [agent-tools-core](specs/agent-tools-core.md),
+  [agent-help](specs/agent-help.md),
   [recorded-api-export](specs/recorded-api-export.md).
 - **Firefox under Vimma:** [m0-mozilla-services](specs/m0-mozilla-services.md),
   [m0-user-agent](specs/m0-user-agent.md), [m0-safebrowsing-key](specs/m0-safebrowsing-key.md),

@@ -195,6 +195,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/tabsleep.mjs": typeof import("../src/browser/base/content/vimma/core/tabsleep.mjs");
   "chrome://browser/content/vimma/core/task-sites.mjs": typeof import("../src/browser/base/content/vimma/core/task-sites.mjs");
   "chrome://browser/content/vimma/core/tempcontainers.mjs": typeof import("../src/browser/base/content/vimma/core/tempcontainers.mjs");
+  "chrome://browser/content/vimma/core/text-files.mjs": typeof import("../src/browser/base/content/vimma/core/text-files.mjs");
   "chrome://browser/content/vimma/core/textwidth.mjs": typeof import("../src/browser/base/content/vimma/core/textwidth.mjs");
   "chrome://browser/content/vimma/core/theme.mjs": typeof import("../src/browser/base/content/vimma/core/theme.mjs");
   "chrome://browser/content/vimma/core/token-refusals.mjs": typeof import("../src/browser/base/content/vimma/core/token-refusals.mjs");
@@ -300,6 +301,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/services/SavedFile.sys.mjs": typeof import("../src/browser/base/content/vimma/services/SavedFile.sys.mts");
   "chrome://browser/content/vimma/services/StartupSnapshot.sys.mjs": typeof import("../src/browser/base/content/vimma/services/StartupSnapshot.sys.mts");
   "chrome://browser/content/vimma/services/TabSleep.sys.mjs": typeof import("../src/browser/base/content/vimma/services/TabSleep.sys.mts");
+  "chrome://browser/content/vimma/services/TextFiles.sys.mjs": typeof import("../src/browser/base/content/vimma/services/TextFiles.sys.mts");
   "chrome://browser/content/vimma/services/ViewedDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ViewedDownloads.sys.mts");
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mts");
   "chrome://browser/content/vimma/services/api-index-worker.mjs": typeof import("../src/browser/base/content/vimma/services/api-index-worker.mts");

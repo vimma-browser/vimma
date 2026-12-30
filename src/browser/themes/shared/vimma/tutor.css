@@ -42,7 +42,7 @@ section[data-lesson]:last-of-type {
 }
 
 .tutor-notes,
-.tutor-tmux {
+.tutor-intro {
   color: var(--vimma-fg-dim, #9197b2);
 }
 

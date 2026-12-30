@@ -463,6 +463,111 @@ add_task(async function root_all_and_toolbar_show_the_other_trees() {
   await closePanel();
 });
 
+/** The dialog of Firefox's "Bookmark All Tabs" key, as bookmark_all_tabs opens it, ready. */
+async function bookmarkAllTabsDialog() {
+  const dialogOpen = BrowserTestUtils.promiseAlertDialogOpen(
+    null,
+    "chrome://browser/content/places/bookmarkProperties.xhtml",
+    { isSubDialog: true },
+  );
+  await runCommandLine("bookmark_all_tabs");
+  const dialog = (await dialogOpen) as Window & { gEditItemOverlay: { initialized: boolean } };
+  const box = dialog.document.querySelector("dialog") as unknown as {
+    getButton(type: string): XULElement & { disabled: boolean };
+    acceptDialog(): void;
+    cancelDialog(): void;
+  };
+  // The dialog enables its button once its fields are filled in (bookmarkProperties.js).
+  await waitUntil(
+    () => dialog.gEditItemOverlay.initialized && !box.getButton("accept").disabled,
+    "the dialog is ready",
+  );
+  return { dialog, box };
+}
+
+add_task(async function bookmark_all_tabs_files_the_workspaces_tabs_in_its_folder() {
+  await switchTo("main");
+  await loadPage("mainside");
+  await create("reading");
+  Assert.equal(await toolbarFolder("reading"), null, "no folder for the new workspace yet");
+  await loadPage("one");
+  await BrowserTestUtils.openNewForegroundTab(gBrowser, START);
+  await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  await loadPage("two");
+
+  const { dialog, box } = await bookmarkAllTabsDialog();
+  const name = dialog.document.getElementById("editBMPanel_namePicker") as HTMLInputElement;
+  name.focus();
+  name.select();
+  EventUtils.sendString("Later", dialog);
+  box.acceptDialog();
+  await waitUntil(async () => !!(await placeOf(`${PAGE}?two`)), "the tabs are bookmarked");
+  Assert.deepEqual(
+    await placeOf(`${PAGE}?one`),
+    ["toolbar", "reading", "Later"],
+    "in a folder inside the workspace's own folder",
+  );
+  Assert.deepEqual(await placeOf(`${PAGE}?two`), ["toolbar", "reading", "Later"], "both tabs");
+  Assert.equal(await placeOf(`${PAGE}?mainside`), null, "not another workspace's tab");
+  const later = (await PlacesUtils.promiseBookmarksTree(
+    (await PlacesUtils.bookmarks.fetch({ url: `${PAGE}?one` }))?.parentGuid,
+  )) as BookmarkNode;
+  Assert.equal(later.children?.length, 2, "not the start page, which the panel cannot open");
+  const folder = await madeFolder("reading");
+  Assert.equal(known("reading").bookmarksFolder, folder.guid, "the folder is the workspace's");
+  await waitUntil(
+    () => shownNoticeText().includes("Later"),
+    "the notice says where the folder went",
+  );
+  Assert.stringContains(shownNoticeText(), "@reading", "naming the workspace's folder");
+
+  await openPanel();
+  await waitUntil(() => titles().includes("Later"), "the workspace's panel lists the folder");
+  await closePanel();
+});
+
+add_task(async function a_cancelled_bookmark_all_tabs_leaves_no_folder_behind() {
+  await create("idle");
+  await loadPage("three");
+  await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  await loadPage("four");
+  const { box } = await bookmarkAllTabsDialog();
+  box.cancelDialog();
+  await waitUntil(
+    async () => !(await toolbarFolder("idle")) && !known("idle").bookmarksFolder,
+    "the workspace's folder made for the dialog is gone again",
+  );
+  Assert.equal(await placeOf(`${PAGE}?three`), null, "nothing bookmarked");
+});
+
+add_task(async function bookmark_all_tabs_refuses_where_bookmarks_toml_puts_it_back() {
+  const ops = ChromeUtils.importESModule("chrome://browser/content/vimma/host/bookmark-ops.mjs");
+  // browser.js: the window's box for tab-modal dialogs such as the bookmark one.
+  const dialogOpen = () =>
+    (window as unknown as { gDialogBox: { isOpen: boolean } }).gDialogBox.isOpen;
+  await switchTo("reading");
+  const folder = await madeFolder("reading");
+  const before = (await PlacesUtils.promiseBookmarksTree(folder.guid)) as BookmarkNode;
+  // As bookmarks.toml mirrors a table under write_back = "vimma": Vimma's keys write, Firefox's
+  // dialogs are put back.
+  ops.setMirroredFolders(new Set([folder.guid]), ops.MIRRORED_REFUSAL, async () => ({
+    error: "not written in this test",
+  }));
+  try {
+    await runCommandLine("bookmark_all_tabs");
+    await waitUntil(() => shownNoticeText() === ops.OUTSIDE_PUT_BACK, "refused, saying why");
+    Assert.ok(!dialogOpen(), "no dialog");
+    ops.setMirroredFolders(new Set([folder.guid]), "bookmarks.toml is paused", null);
+    await runCommandLine("bookmark_all_tabs");
+    await waitUntil(() => shownNoticeText() === "bookmarks.toml is paused", "a key's refusal");
+    Assert.ok(!dialogOpen(), "no dialog either");
+  } finally {
+    ops.setMirroredFolders(new Set());
+  }
+  const after = (await PlacesUtils.promiseBookmarksTree(folder.guid)) as BookmarkNode;
+  Assert.equal(after.children?.length, before.children?.length, "nothing added");
+});
+
 add_task(async function the_link_survives_a_restart() {
   const path = PathUtils.join(PathUtils.profileDir, "vimma-workspaces-bookmarks-test.json");
   files.push(path, `${path}.bak`, `${path}.tmp`);
