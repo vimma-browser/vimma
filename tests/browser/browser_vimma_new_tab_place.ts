@@ -310,3 +310,19 @@ add_task(async function new_tab_after_and_before_ignore_the_key() {
   const next = await opened(() => EventUtils.synthesizeKey("t"));
   Assert.equal(at(next), 5, "the next new tab follows the key");
 });
+
+// A new pane's tab is the split's own, placed right after the pane it was split from
+// (docs/specs/m4-split-panes.md), whatever `[tabs] new_tab` says.
+add_task(async function a_new_panes_tab_keeps_the_split_order() {
+  for (const place of ["after", "before"] as const) {
+    const tabs = await fresh(3);
+    NewTabPlacement.configure(place);
+    await selectPage(tabs[1]);
+    const view = PaneViews.get(window) as { split(d: string): { ok: boolean } };
+    const pane = await opened(() => Assert.ok(view.split("vertical").ok, "t2 | new pane"));
+    await waitUntil(() => !!pane.splitview && pane.splitview === tabs[1].splitview, "split");
+    Assert.equal(at(pane), at(tabs[1]) + 1, `"${place}": the pane's tab right after t2`);
+    Assert.equal(at(tabs[0]) + 1, at(tabs[1]), `"${place}": t1 still right before t2`);
+    Assert.equal(at(tabs[2]), at(pane) + 1, `"${place}": t3 right after the split`);
+  }
+});
