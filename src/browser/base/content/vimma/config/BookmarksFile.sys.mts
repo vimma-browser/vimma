@@ -326,7 +326,12 @@ type BookmarksFileOptions = {
   ask?: Ask;
   whenFree?: (fn: (win: BrowserWindow | null) => void) => () => void;
   showErrors?: (errors: BookmarksFileError[]) => void;
-  mirrored?: (guids: ReadonlySet<string>, refusal: string, write: FileWriter | null) => void;
+  mirrored?: (
+    guids: ReadonlySet<string>,
+    refusal: string,
+    write: FileWriter | null,
+    keepsOutside: boolean,
+  ) => void;
   queue?: ReturnType<typeof serialQueue>;
   writeFile?: WriteFile;
   reloadConfig?: () => void;
@@ -345,7 +350,12 @@ export class BookmarksFileImpl {
   declare ask: Ask;
   declare whenFree: (fn: (win: BrowserWindow | null) => void) => () => void;
   declare showErrors: (errors: BookmarksFileError[]) => void;
-  declare mirrored: (guids: ReadonlySet<string>, refusal: string, write: FileWriter | null) => void;
+  declare mirrored: (
+    guids: ReadonlySet<string>,
+    refusal: string,
+    write: FileWriter | null,
+    keepsOutside: boolean,
+  ) => void;
   declare edits: ReturnType<typeof serialQueue>;
   declare writeFile: WriteFile | null;
   declare reloadConfig: () => void;
@@ -595,7 +605,7 @@ export class BookmarksFileImpl {
     this.privateMeta = new Map();
     this.metaWarnings = [];
     this.keywordWaits = false;
-    this.mirrored(new Set(), MIRRORED_REFUSAL, null);
+    this.mirrored(new Set(), MIRRORED_REFUSAL, null, false);
     this.held.clear();
     this.putBacks.clear();
     this.privateAdded = new Set();
@@ -1059,7 +1069,7 @@ export class BookmarksFileImpl {
    */
   keys(folders: Iterable<string>) {
     const write = !this.paused && this.writable() ? this.writer : null;
-    this.mirrored(new Set(folders), this.refusal(), write);
+    this.mirrored(new Set(folders), this.refusal(), write, !!write && this.writeBack === "all");
   }
 
   /** What a key refused in a mirrored folder says now (Behaviour 11, D9). */

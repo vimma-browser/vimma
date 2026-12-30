@@ -7790,7 +7790,9 @@ the workspace's folder, so the panel lists it. Firefox's "Bookmark All Tabs" dia
 that folder chosen: type the new folder's name and press `Enter` (its folder list can still file
 it elsewhere). Vimma then says where it went, such as `bookmarked 3 tabs in @work: Reading/`.
 With a single page you get a single bookmark. A private window, or a `root` other than
-`"workspace"` (below), files where Firefox does: the Bookmarks Toolbar by default.
+`"workspace"` (below), files where Firefox does: the Bookmarks Toolbar by default. A workspace
+whose folder is kept in [bookmarks.toml](#bookmarks-in-a-file) takes it only with
+`write_back = "all"`, the default; otherwise use `:bookmark` for each page.
 
 **The bookmarks panel:** `ctrl+b shift+b` or `:bookmarks` opens your
 bookmarks on the left, where the side panel opens; one of the two shows at a time. It works

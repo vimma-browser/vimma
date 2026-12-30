@@ -540,6 +540,34 @@ add_task(async function a_cancelled_bookmark_all_tabs_leaves_no_folder_behind() 
   Assert.equal(await placeOf(`${PAGE}?three`), null, "nothing bookmarked");
 });
 
+add_task(async function bookmark_all_tabs_refuses_where_bookmarks_toml_puts_it_back() {
+  const ops = ChromeUtils.importESModule("chrome://browser/content/vimma/host/bookmark-ops.mjs");
+  // browser.js: the window's box for tab-modal dialogs such as the bookmark one.
+  const dialogOpen = () =>
+    (window as unknown as { gDialogBox: { isOpen: boolean } }).gDialogBox.isOpen;
+  await switchTo("reading");
+  const folder = await madeFolder("reading");
+  const before = (await PlacesUtils.promiseBookmarksTree(folder.guid)) as BookmarkNode;
+  // As bookmarks.toml mirrors a table under write_back = "vimma": Vimma's keys write, Firefox's
+  // dialogs are put back.
+  ops.setMirroredFolders(new Set([folder.guid]), ops.MIRRORED_REFUSAL, async () => ({
+    error: "not written in this test",
+  }));
+  try {
+    await runCommandLine("bookmark_all_tabs");
+    await waitUntil(() => shownNoticeText() === ops.OUTSIDE_PUT_BACK, "refused, saying why");
+    Assert.ok(!dialogOpen(), "no dialog");
+    ops.setMirroredFolders(new Set([folder.guid]), "bookmarks.toml is paused", null);
+    await runCommandLine("bookmark_all_tabs");
+    await waitUntil(() => shownNoticeText() === "bookmarks.toml is paused", "a key's refusal");
+    Assert.ok(!dialogOpen(), "no dialog either");
+  } finally {
+    ops.setMirroredFolders(new Set());
+  }
+  const after = (await PlacesUtils.promiseBookmarksTree(folder.guid)) as BookmarkNode;
+  Assert.equal(after.children?.length, before.children?.length, "nothing added");
+});
+
 add_task(async function the_link_survives_a_restart() {
   const path = PathUtils.join(PathUtils.profileDir, "vimma-workspaces-bookmarks-test.json");
   files.push(path, `${path}.bak`, `${path}.tmp`);

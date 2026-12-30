@@ -93,6 +93,10 @@ export const MIRRORED_REFUSAL =
   "bookmarks.toml is read-only: edit the file to change these bookmarks";
 /** Behaviour 11. */
 export const NONE_REFUSAL = 'bookmarks.toml is read-only (write_back = "none")';
+/** Firefox's dialogs in a mirrored folder whose outside changes are put back (Behaviour 14). */
+export const OUTSIDE_PUT_BACK =
+  'bookmarks.toml takes only single bookmarks here (write_back = "vimma"): use :bookmark';
+
 /** Behaviour 12: nothing done in private browsing reaches a file that may be committed. */
 export const PRIVATE_REFUSAL = "bookmarks.toml is not written from a private window";
 
@@ -130,19 +134,26 @@ export type FileWriter = (change: FileChange) => Promise<FileChangeResult>;
 
 let writer: FileWriter | null = null;
 
+/** Whether a change Firefox makes in a mirrored folder is written to the file (`"all"`). */
+let outsideKept = false;
+
 /**
  * @param guids  the tables' folders
  * @param why  what a refused key says
  * @param write  writes a change to the file and then Places; null refuses
+ * @param keepsOutside  a change from Firefox's own dialogs is written to the file too, rather
+ *   than put back (bookmarks-file.md Behaviours 13 and 14)
  */
 export function setMirroredFolders(
   guids: ReadonlySet<string>,
   why: string = MIRRORED_REFUSAL,
   write: FileWriter | null = null,
+  keepsOutside = false,
 ) {
   mirrored = new Set(guids);
   refusal = why;
   writer = write;
+  outsideKept = keepsOutside;
 }
 
 /** Whether a change in a mirrored folder is written to the file now (`write_back = "all"` or "vimma"). */
@@ -486,41 +497,55 @@ export async function bookmarkTabsInWorkspace(
   tabs: readonly MozTabbrowserTab[],
 ): Promise<string | null> {
   const w = win as PlacesWindow;
-  // As bookmarkTabs does: each address once, without a user name or password in it. Only pages
-  // the panel can open, as for `:bookmark` (currentPage): not the start page or a blank tab.
+  // As bookmarkTabs does: each address once, without a user name or password in it. As for
+  // `:bookmark` (currentPage): Reader View's article address, and only pages the panel can open,
+  // not the start page or a blank tab.
   const pages = w.PlacesCommandHook.getUniquePages(tabs)
-    .filter((p) => isOpenable(p.uri.spec) && p.uri.spec !== "about:blank")
-    .map((p) => ({ title: p.title, uri: Services.io.createExposableURI(p.uri) }));
+    .map((p) => ({ title: p.title, url: pageUrl(p.uri.spec) }))
+    .filter((p) => isOpenable(p.url) && p.url !== "about:blank")
+    .map((p) => ({
+      title: p.title,
+      uri: Services.io.createExposableURI(Services.io.newURI(p.url)),
+    }));
   if (!pages.length) return "bookmark: no http, https, file or about: page in this workspace";
   const { current } = scope;
   // The scope's tree is the current workspace's folder (loadScope).
   const made = isPendingFolder(scope.tree.guid);
+  if (!made) {
+    // The dialog saves to Places itself: a change bookmarks.toml would refuse, or put back a
+    // second later, is refused before it opens.
+    const route = await routeMirrored(win, scope.tree.guid);
+    if (route && "refused" in route) return route.refused;
+    if (route && !outsideKept) return OUTSIDE_PUT_BACK;
+  }
   const parentGuid = made ? await makeWorkspaceFolder(current.id) : scope.tree.guid;
   const { PlacesUIUtils } = ChromeUtils.importESModule(
     "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
   );
   // showBookmarkPagesDialog's two shapes: one page is a bookmark, more a folder of them.
-  const [only] = pages;
-  const guid = await PlacesUIUtils.showBookmarkDialog(
-    {
-      action: "add",
-      hiddenRows: [],
-      defaultInsertionPoint: new w.PlacesInsertionPoint({ parentGuid }),
-      ...(pages.length > 1 || !only
-        ? { type: "folder", URIList: pages }
-        : { type: "bookmark", title: only.title, uri: only.uri }),
-    },
-    win,
-  );
-  if (!guid) {
-    // Cancelled: a folder made only for the dialog goes again, as if never asked.
+  const only = pages.length === 1 ? pages[0] : undefined;
+  let guid: string | undefined;
+  try {
+    guid = await PlacesUIUtils.showBookmarkDialog(
+      {
+        action: "add",
+        hiddenRows: [],
+        defaultInsertionPoint: new w.PlacesInsertionPoint({ parentGuid }),
+        ...(only
+          ? { type: "bookmark", title: only.title, uri: only.uri }
+          : { type: "folder", URIList: pages }),
+      },
+      win,
+    );
+  } finally {
+    // A folder made only for the dialog and left empty (cancelled, or filed elsewhere) goes.
     const folder = made ? await places().promiseBookmarksTree(parentGuid) : null;
     if (folder && !folder.children?.length) {
       await removeBookmarks([parentGuid]);
       link(current.id, null);
     }
-    return null;
   }
+  if (!guid) return null;
   const item = await places().bookmarks.fetch(guid);
   if (!item) return null;
   const now = await loadScope(win);
