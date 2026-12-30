@@ -855,6 +855,7 @@ interface LazyModules {
   };
   // engine/toolkit/components/asyncshutdown/AsyncShutdown.sys.mjs
   AsyncShutdown: {
+    appShutdownConfirmed: AsyncShutdownClient;
     profileBeforeChange: AsyncShutdownClient;
   };
   // engine/toolkit/modules/E10SUtils.sys.mjs

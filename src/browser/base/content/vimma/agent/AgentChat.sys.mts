@@ -1324,12 +1324,27 @@ export const AgentChat = {
 
   /**
    * Makes `phase` wait for the saves under way (B15): a quit in the middle of one would lose the
-   * conversation's last message.
+   * conversation's last message. From then on a save waits for the keyring until `keyringMs`
+   * after the phase began, no longer, and then uses the saved passwords' key; the phase waits
+   * at most `waitMs`, so that a task still writing lines, or a keyring that answers just in time
+   * to be asked again, never reaches AsyncShutdown's crash after 60 s.
    */
-  blockShutdown(phase: AsyncShutdownClient) {
-    phase.addBlocker("vimma: the agent's conversations are written", () => AgentChat.flush(), {
-      fetchState: () => ({ saves: saves.size }),
-    });
+  blockShutdown(phase: AsyncShutdownClient, { keyringMs = 20_000, waitMs = 40_000 } = {}) {
+    phase.addBlocker(
+      "vimma: the agent's conversations are written",
+      () => {
+        AgentStore.quitBy(keyringMs);
+        let timer: number | undefined;
+        const late = new Promise<void>((resolve) => {
+          timer = lazy.setTimeout(() => {
+            console.error("vimma agent: a conversation's save was still under way at quit");
+            resolve();
+          }, waitMs);
+        });
+        return Promise.race([AgentChat.flush(), late]).finally(() => lazy.clearTimeout(timer));
+      },
+      { fetchState: () => ({ saves: saves.size }) },
+    );
   },
 
   get(id: number) {
@@ -1619,9 +1634,11 @@ export const AgentChat = {
 Services.obs.addObserver(onConfig, AGENT_CONFIG_TOPIC);
 if (McpHost.agentConfig) onConfig();
 try {
-  // profileBeforeChange: the profile's folder, IOUtils, OSKeyStore and the saved passwords' key
-  // are all still there (OSKeyStore refuses from xpcom-will-shutdown, OSKeyStore.cpp).
-  AgentChat.blockShutdown(lazy.AsyncShutdown.profileBeforeChange);
+  // quit-application, not profileBeforeChange: the saved passwords' key, the fallback when the
+  // keyring does not answer, is out of reach from profile-change-teardown, where LoginManager
+  // drops its storage and `isLoggedIn` reads false (LoginManager.sys.mjs). The profile's folder,
+  // IOUtils and OSKeyStore (which refuses from xpcom-will-shutdown, OSKeyStore.cpp) stay later.
+  AgentChat.blockShutdown(lazy.AsyncShutdown.appShutdownConfirmed);
 } catch (e) {
   // Loaded after the phase ended: no conversation was in memory to write.
   console.error("vimma agent: the conversations' saves are not awaited at quit", e);
