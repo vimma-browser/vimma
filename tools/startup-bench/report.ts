@@ -1,6 +1,6 @@
 // What a startup benchmark run measured, and the table it prints
 // (docs/specs/startup-benchmark.md, behaviours 1 and 4, decision 6).
-import { lostTooMany, summarise } from "./stats.ts";
+import { isRegression, lostTooMany, summarise } from "./stats.ts";
 import type { Kind, Summary } from "./stats.ts";
 import type { Side } from "./order.ts";
 
@@ -62,6 +62,8 @@ export interface BenchRun {
   head: string;
   base: string;
   build: string;
+  /** The baseline side's binary: the same as `build` when both sides run one build. */
+  baseBuild: string;
   machine: string;
   pairs: number;
   cases: CaseRun[];
@@ -78,6 +80,35 @@ export function summariseCase(c: CaseRun): Record<Metric, Summary> {
     out[name] = summarise(pairs, kind);
   }
   return out;
+}
+
+/**
+ * The gated metrics and their thresholds (decisions 6 and 11): a time regresses when its whole
+ * interval lies above it, the module count on any increase. These are the spec's estimates until
+ * the nightly's report-only nights have measured a hosted runner's spread; `main` and
+ * `createTopLevelWindow` run before Vimma's code and are not gated.
+ */
+export const THRESHOLDS: ReadonlyArray<{ name: Metric; threshold: number }> = [
+  { name: "firstPaint2", threshold: 0.05 },
+  { name: "delayedStartupFinished", threshold: 0.05 },
+  { name: "sessionRestored", threshold: 0.05 },
+  { name: "vimmaScript", threshold: 0.1 },
+  { name: "vimmaModules", threshold: 0 },
+];
+
+/** The case and metric pairs past their threshold, as lines saying by how much (behaviour 6). */
+export function regressions(run: BenchRun): string[] {
+  return run.cases.flatMap((c) => {
+    const summary = summariseCase(c);
+    return THRESHOLDS.filter(({ name, threshold }) => isRegression(summary[name], threshold)).map(
+      ({ name, threshold }) => {
+        const s = summary[name];
+        const [change, interval] = changeText(s);
+        const limit = s.kind === "count" ? `+${threshold}` : pct(threshold).replace(".0 ", " ");
+        return `${c.name} ${name}: ${change}${interval ? ` ${interval}` : ""}, past ${limit}`;
+      },
+    );
+  });
 }
 
 /** The cases that lost more than one pair in ten, as lines saying so (behaviour 5). */
@@ -123,7 +154,9 @@ export function formatTable(run: BenchRun): string {
   const errors = run.cases.flatMap((c) => c.errors.map((e) => `${c.name}: ${e}`));
   const notes = [
     `head ${run.head.slice(0, 12)}, base ${run.base.slice(0, 12)}, ${run.pairs} pairs a case`,
-    `build ${run.build}`,
+    run.baseBuild === run.build
+      ? `build ${run.build} (both sides)`
+      : `head build ${run.build}\nbase build ${run.baseBuild}`,
     `machine ${run.machine}`,
   ];
   return [...lines, "", ...notes, ...(errors.length ? ["", "lost pairs:", ...errors] : [])].join(
