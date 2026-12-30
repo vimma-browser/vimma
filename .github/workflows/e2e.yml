@@ -137,7 +137,7 @@ jobs:
             name: mochitest (artifact build, Linux, shard 4/4)
           - part: e2e
             name: e2e scenarios (artifact build, Linux)
-    # About 1.5 times a shard's run on the slowest measured runner (3 min of setup and a quarter
+    # About 1.4 times a shard's run on the slowest measured runner (3 min of setup and a quarter
     # of the 57.8 min of mochitests measured on 30 December 2026), so a hung run still fails here
     # with its own log. The
     # e2e job takes about 11 min, its scenarios held to 10 by tools/e2e/runner.ts.

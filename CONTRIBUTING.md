@@ -269,8 +269,8 @@ run". The artifact build's app is `engine/obj-artifact/dist/Vimma.app`, with its
 (`dev.vimma.browser.artifact`) and no `http` or `https` handlers, so links clicked in other apps
 keep going to the installed Vimma while it runs.
 
-Pull requests run the same steps on hosted Macs, split into three shards
-(`mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3` in `e2e.yml`); those checks are
+Pull requests run the same steps on hosted Macs, split into four shards
+(`mochitest (artifact build, macOS, shard 1/4)` to `shard 4/4` in `e2e.yml`); those checks are
 informational, and a failure there blocks a merge only in a file the pull request touches
 ([runbook](docs/runbook/ci-macos-mochitests.md#macos-mochitests-e2eyml-spec-macos-build)).
 

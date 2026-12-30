@@ -11,9 +11,9 @@ import { jobs } from "./workflow-runners.ts";
 // macos.yml's build, each shard stops at about 1.5 times its measured run.
 const TEXT = readFileSync(new URL("../../.github/workflows/e2e.yml", import.meta.url), "utf8");
 // Shard 1, which also runs Vitest: about 8 min of setup, Vitest and the artifact build, plus a
-// quarter of the 3563 s of test time measured on the green macOS shards of 29 and 30 December
+// quarter of the 3562 s of test time measured on the green macOS shards of 29 and 30 December
 // 2026 (tools/mochitest-times.json).
-const SHARD_MINUTES = 8 + 3563 / 60 / 4;
+const SHARD_MINUTES = 8 + 3562 / 60 / 4;
 
 const mac = () => jobs(TEXT).get("mochitest-macos") ?? {};
 

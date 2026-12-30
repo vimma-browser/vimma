@@ -24,7 +24,7 @@ sequenceDiagram
   Dev->>CI: push the pull request
   CI->>CI: lint, typecheck, Vitest with coverage, bench, cargo, licences, commitlint
   Dev->>E2E: the same push
-  E2E->>E2E: artifact build; three mochitest shards; e2e, site snapshots, agent bench
+  E2E->>E2E: artifact build; four mochitest shards; e2e, site snapshots, agent bench
   Dev->>Scan: the same push
   CI-->>Main: required: lint, typecheck, test, commitlint, licences
   E2E-->>Main: required: mochitest (artifact build)

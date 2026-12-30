@@ -35,7 +35,7 @@ shard holds the same files on both.
 
 **Why four.** On 30 December 2026 the Linux shards of the same split reached their 25-minute
 limit ([ci-pr-mochitests.md](ci-pr-mochitests.md), "Why four"), and the counts stay equal. The
-macOS shards then held 59.4 minutes of tests in all (3563 s), so four hold about 15 minutes each,
+macOS shards then held 59.4 minutes of tests in all (3562 s), so four hold about 15 minutes each,
 and a shard job takes about 20 to 23 minutes with its setup.
 
 **How the files are split.** `--shard=N/M` (`tools/mochitest-shards.ts`) takes the test files of
