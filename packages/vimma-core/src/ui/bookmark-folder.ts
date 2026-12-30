@@ -10,6 +10,8 @@
  */
 import { bookmarkOpenItems } from "./bookmark-open.ts";
 import { itemId, pickerKey, pickerSelection } from "./picker.ts";
+import { isNewWorkspaceName } from "../workspaces/workspacedefs.ts";
+import { findWorkspace, workspaceRefFor } from "../workspaces/workspaces.ts";
 import {
   bookmarkKind,
   formatBookmarkPath,
@@ -22,7 +24,8 @@ import {
 
 import type { BookmarkItem } from "./bookmark-open.ts";
 import type { Folder } from "./bookmarks.ts";
-import type { PickerEffect, PickerState } from "./picker.ts";
+import type { PickerEffect, PickerState, WorkspaceItem } from "./picker.ts";
+import type { Workspaces } from "../workspaces/workspaces.ts";
 
 /** The window's trees as the panel reads them: its root, and each workspace's folder. */
 export type FolderTrees = {
@@ -76,7 +79,9 @@ const topTitle = (tree: Folder) => (tree.root === "workspace" ? tree.title : roo
 export function bookmarkFolderView(
   trees: FolderTrees,
   text?: string,
-): { kind: "view"; title: string; items: BookmarkItem[] } | { kind: "refuse"; text: string } {
+):
+  | { kind: "view"; title: string; name: string; items: BookmarkItem[] }
+  | { kind: "refuse"; text: string } {
   const typed = (text ?? "").trim();
   const none = { kind: "refuse", text: `bookmark folder: none at "${cut(typed)}"` } as const;
   const { workspace, rest } = splitWorkspacePath(typed);
@@ -97,8 +102,8 @@ export function bookmarkFolderView(
     const named = typed || rootLabel(tree);
     return { kind: "refuse", text: `bookmark folder: "${cut(named)}" is empty` };
   }
-  const title = folder === tree ? topTitle(tree) : folder.title;
-  return { kind: "view", title: `Bookmarks: ${title}`, items: bookmarkFolderItems(folder) };
+  const name = folder === tree ? topTitle(tree) : folder.title;
+  return { kind: "view", title: `Bookmarks: ${name}`, name, items: bookmarkFolderItems(folder) };
 }
 
 /** Every folder path below `tree`'s top, depth first, as `:bookmarkfolder` reads them back. */
@@ -134,14 +139,16 @@ export function bookmarkFolderPaths(trees: FolderTrees): string[] {
 }
 
 /** What a key in the folder view does: the picker's effect, or Enter's open of the marked set. */
-export type FolderViewEffect = PickerEffect | { type: "openSet"; ids: string[] };
+export type FolderViewEffect =
+  PickerEffect | { type: "openSet"; ids: string[] } | { type: "target"; ids: string[] };
 
 /**
  * One key in the folder view (behaviours 5 and 8). `ctrl+space` marks the selected row, or
  * unmarks it, and moves down; `ctrl+a` marks every row shown, or unmarks them when all are
  * marked. Marks are bookmark guids, so a row the query hides stays marked (behaviour 5). Enter
  * with marks opens the marked bookmarks in the tree's order, the order of the view's rows,
- * whatever order they were marked in (decision 9); every other key is the picker's.
+ * whatever order they were marked in (decision 9); `ctrl+o` asks where to open them, or the
+ * selected row (behaviour 9); every other key is the picker's.
  */
 export function folderViewKey(
   state: PickerState,
@@ -166,6 +173,15 @@ export function folderViewKey(
   if (key === "enter" && marks.size) {
     const ids = state.items.map(itemId).filter((id) => marks.has(id));
     return { state, marks, effect: { type: "openSet", ids } };
+  }
+  // Behaviour 9: the marked rows, or the selected row when none is marked.
+  if (key === "ctrl+o") {
+    if (marks.size) {
+      const ids = state.items.map(itemId).filter((id) => marks.has(id));
+      return { state, marks, effect: { type: "target", ids } };
+    }
+    const m = pickerSelection(state);
+    return { state, marks, effect: m ? { type: "target", ids: [itemId(m.item)] } : null };
   }
   return { ...pickerKey(state, key), marks };
 }
@@ -257,4 +273,117 @@ export function bookmarkSetQuestion({
   const head = `open ${count} tabs in "${name}"?`;
   if (agent && count >= 2) return `${head} Agents you allow can read them there. y/N`;
   return warnOnOpen && count >= maxOpenBeforeWarn ? `${head} y/N` : null;
+}
+
+/** The heading of the target picker (behaviour 9): `open 3 bookmarks in`. */
+export const setTargetTitle = (count: number) =>
+  `open ${count} ${count === 1 ? "bookmark" : "bookmarks"} in`;
+
+/** The id of the target picker's last row, which makes a workspace; minted ids never start so. */
+export const NEW_WORKSPACE_ROW = "+new";
+
+/**
+ * The name a workspace made for a set takes (decision 15): the folder's, trimmed, or null where
+ * the workspace rules refuse it (only digits, empty, too long), which makes a `ws-N`.
+ */
+export function setWorkspaceName(folderName: string): string | null {
+  const name = folderName.trim();
+  return isNewWorkspaceName(name) ? name : null;
+}
+
+/** The target picker's new-workspace row: a workspace row with no number or count. */
+type NewWorkspaceRow = WorkspaceItem & { countText: string };
+
+/**
+ * The target picker's rows (behaviours 9 and 10): the workspace picker's, without the agent
+ * workspace (decision 12), then `+ new workspace "<folder name>"`, or `+ new workspace` for a
+ * `ws-N` when the rules refuse the name; not listed when a workspace has that name, because it
+ * is in the list. `items`: the window's workspace rows, the private one never among them.
+ */
+export function bookmarkSetTargets(
+  items: readonly WorkspaceItem[],
+  folderName: string,
+): WorkspaceItem[] {
+  const rows = items.filter((w) => !w.agent);
+  const name = setWorkspaceName(folderName);
+  if (name !== null && items.some((w) => w.workspaceName === name)) return rows;
+  const row: NewWorkspaceRow = Object.freeze({
+    kind: "workspace",
+    workspaceId: NEW_WORKSPACE_ROW,
+    workspaceName: name ?? "",
+    workspaceIndex: 0,
+    tabCount: 0,
+    foreignCount: 0,
+    display: name === null ? "+ new workspace" : `+ new workspace "${name}"`,
+    active: false,
+    countText: "",
+  });
+  return [...rows, row];
+}
+
+/**
+ * `:bookmarkfoldertabs <path> [target]` (behaviour 11): a text that names a folder whole is the
+ * path, so a folder name with a space never loses its last word; otherwise the last word is the
+ * target when the text before it names a folder. Neither: the whole text is the path, so its
+ * refusal names what was typed.
+ */
+export function splitFolderTarget(
+  trees: FolderTrees,
+  text: string | undefined,
+): { path: string; target: string | null } {
+  const typed = (text ?? "").trim();
+  const folder = (path: string) => {
+    const v = bookmarkFolderView(trees, path);
+    return v.kind === "view" || !v.text.startsWith("bookmark folder: none at");
+  };
+  if (folder(typed)) return { path: typed, target: null };
+  const at = typed.search(/\s\S*$/);
+  if (at < 0) return { path: typed, target: null };
+  const path = typed.slice(0, at).trim();
+  return folder(path) ? { path, target: typed.slice(at).trim() } : { path: typed, target: null };
+}
+
+/** Where a set opens: here, an existing workspace, or a new one (`name` null: a `ws-N`). */
+export type SetTargetRef =
+  | { kind: "here" }
+  | { kind: "workspace"; id: string; name: string }
+  | { kind: "new"; name: string | null }
+  | { kind: "refuse"; text: string };
+
+export const PRIVATE_SET_TEXT = "private: bookmarks open in this private window only";
+const AGENT_TARGET_TEXT =
+  "bookmark folder: the agent workspace is not a target: open the set from inside it";
+
+/**
+ * A target as `:bookmarkfoldertabs` reads it (behaviour 11, decisions 8 and 12): a workspace name
+ * or number as `:wsmove` reads it, the current one meaning here; `+name` that workspace, made when
+ * it does not exist; `+` alone the folder's name (`ws-N` when the rules refuse it). A plain name
+ * that matches no workspace is an error, so a typo never makes a workspace. The agent workspace is
+ * never a target, and a private window (`model` null) opens a set only in itself (behaviour 16).
+ */
+export function resolveSetTarget(
+  target: string | null,
+  {
+    model,
+    agentId,
+    folderName,
+  }: { model: Workspaces | null; agentId: string | null; folderName: string },
+): SetTargetRef {
+  if (target === null) return { kind: "here" };
+  if (!model) return { kind: "refuse", text: PRIVATE_SET_TEXT };
+  const found = (id: string, name: string): SetTargetRef =>
+    id === agentId
+      ? { kind: "refuse", text: AGENT_TARGET_TEXT }
+      : id === model.active
+        ? { kind: "here" }
+        : { kind: "workspace", id, name };
+  if (target.startsWith("+")) {
+    const typed = target.slice(1);
+    const name = typed ? typed : setWorkspaceName(folderName);
+    const w = name === null ? undefined : model.workspaces.find((x) => x.name === name);
+    return w ? found(w.id, w.name) : { kind: "new", name };
+  }
+  const w = findWorkspace(model, workspaceRefFor(model, target));
+  if (!w) return { kind: "refuse", text: `bookmark folder: no workspace "${cut(target)}"` };
+  return found(w.id, w.name);
 }

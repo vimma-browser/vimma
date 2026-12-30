@@ -9,9 +9,15 @@ import {
   bookmarkFolderView,
   bookmarkSetNotice,
   bookmarkSetQuestion,
+  bookmarkSetTargets,
   folderViewKey,
   markedText,
+  NEW_WORKSPACE_ROW,
   planBookmarkSet,
+  resolveSetTarget,
+  setTargetTitle,
+  setWorkspaceName,
+  splitFolderTarget,
 } from "../src/ui/bookmark-folder.ts";
 import { fromPlaces, PLACES_ROOTS, workspaceTree } from "../src/ui/bookmarks.ts";
 import { filterItems, openPicker, pickerKey, pickerSelection } from "../src/ui/picker.ts";
@@ -19,6 +25,8 @@ import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
 import { ACTIONS } from "../src/keys/actions.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.ts";
+import { createWorkspaces } from "../src/workspaces/workspaces.ts";
+import { workspaceItems } from "../src/ui/picker.ts";
 
 import type { Folder, PlacesItem } from "../src/ui/bookmarks.ts";
 import type { PickerState } from "../src/ui/picker.ts";
@@ -462,5 +470,141 @@ describe(":bookmarkfoldertabs", () => {
       args: { bookmarkfolder: bookmarkFolderPaths(trees) },
     }).candidates.map((c) => c.value);
     expect(values[0]).toBe("bookmarkfoldertabs reading");
+  });
+});
+
+describe("folderViewKey: ctrl+o (behaviour 9)", () => {
+  test("ctrl+o asks for a target for the marked rows in tree order, or the selected row", () => {
+    expect(
+      press(["down", "down", "ctrl+space", "up", "up", "up", "ctrl+space", "ctrl+o"]).effect,
+    ).toEqual({ type: "target", ids: ["r1", "r3"] });
+    expect(press(["down", "ctrl+o"]).effect).toEqual({ type: "target", ids: ["r2"] });
+    // Nothing shown and nothing marked: nothing to open.
+    expect(press(["x", "x", "x", "ctrl+o"]).effect).toBe(null);
+    // ctrl+o types nothing.
+    expect(press(["ctrl+o"]).state.query).toBe("");
+  });
+
+  test("the target picker's heading counts the bookmarks", () => {
+    expect(setTargetTitle(1)).toBe("open 1 bookmark in");
+    expect(setTargetTitle(3)).toBe("open 3 bookmarks in");
+  });
+});
+
+/** A window's workspaces: work (active), home, the agent's, and one named only by digits. */
+const model = () => {
+  const m = createWorkspaces([
+    { name: "work", container: "c1", id: "w-work" },
+    { name: "home", container: "c2", id: "w-home" },
+    { name: "agent", container: "c3", id: "w-agent" },
+    { name: "2024", container: "c4", id: "w-2024" },
+  ]);
+  return m;
+};
+const AGENT = "w-agent";
+
+describe("bookmarkSetTargets (behaviours 9 and 10)", () => {
+  const rows = (folderName: string) =>
+    bookmarkSetTargets(
+      workspaceItems(model(), () => false, AGENT),
+      folderName,
+    );
+
+  test("the target list has the new-workspace row unless the name exists, and no agent or private row", () => {
+    const list = rows("reading");
+    expect(list.map((r) => r.display)).toEqual([
+      "work",
+      "home",
+      "2024",
+      '+ new workspace "reading"',
+    ]);
+    expect(list[0]?.active).toBe(true);
+    const last = list.at(-1);
+    expect(last?.workspaceId).toBe(NEW_WORKSPACE_ROW);
+    expect(last?.workspaceName).toBe("reading");
+    // A workspace of the folder's name is in the list, so no row makes one.
+    expect(rows("home").map((r) => r.display)).toEqual(["work", "home", "2024"]);
+    // Nor for the agent workspace's name, which is not listed and cannot be made again.
+    expect(rows("agent").map((r) => r.display)).toEqual(["work", "home", "2024"]);
+  });
+
+  test("a folder name the workspace rules refuse gives ws-N", () => {
+    expect(setWorkspaceName("reading")).toBe("reading");
+    expect(setWorkspaceName("  reading  ")).toBe("reading");
+    expect(setWorkspaceName("2024")).toBe(null);
+    expect(setWorkspaceName("   ")).toBe(null);
+    expect(setWorkspaceName("x".repeat(33))).toBe(null);
+    expect(setWorkspaceName("a\u0007b")).toBe(null);
+    const list = rows("2025");
+    expect(list.at(-1)?.display).toBe("+ new workspace");
+    expect(list.at(-1)?.workspaceName).toBe("");
+  });
+});
+
+describe(":bookmarkfoldertabs <path> <target> (behaviour 11)", () => {
+  const split = (text: string) => splitFolderTarget(trees, text);
+
+  test("the whole text names a folder first, else its last word is the target", () => {
+    expect(split("reading")).toEqual({ path: "reading", target: null });
+    expect(split("reading +")).toEqual({ path: "reading", target: "+" });
+    expect(split("reading  +home ")).toEqual({ path: "reading", target: "+home" });
+    expect(split("reading/deep 2")).toEqual({ path: "reading/deep", target: "2" });
+    expect(split("@home/reading work")).toEqual({ path: "@home/reading", target: "work" });
+    // A whole text that names a folder is never split: the last word stays in the path.
+    expect(split("reading/deep")).toEqual({ path: "reading/deep", target: null });
+    expect(split("Slash\\/name")).toEqual({ path: "Slash\\/name", target: null });
+    // An empty folder is still a folder: its own refusal says it is empty.
+    expect(split("empty +")).toEqual({ path: "empty", target: "+" });
+    // Neither reads as a folder: the whole text, so the refusal names what was typed.
+    expect(split("readin +")).toEqual({ path: "readin +", target: null });
+    expect(split("")).toEqual({ path: "", target: null });
+  });
+
+  const resolve = (target: string | null, folderName = "reading") =>
+    resolveSetTarget(target, { model: model(), agentId: AGENT, folderName });
+
+  test(":bookmarkfoldertabs reads a name, a number, +name and +", () => {
+    expect(resolve(null)).toEqual({ kind: "here" });
+    expect(resolve("home")).toEqual({ kind: "workspace", id: "w-home", name: "home" });
+    expect(resolve("2")).toEqual({ kind: "workspace", id: "w-home", name: "home" });
+    // A workspace named by digits is read by its name first, as :wsmove reads it.
+    expect(resolve("2024")).toEqual({ kind: "workspace", id: "w-2024", name: "2024" });
+    // The current workspace is here: after the current tab, no switch.
+    expect(resolve("work")).toEqual({ kind: "here" });
+    expect(resolve("1")).toEqual({ kind: "here" });
+    expect(resolve("+home")).toEqual({ kind: "workspace", id: "w-home", name: "home" });
+    expect(resolve("+later")).toEqual({ kind: "new", name: "later" });
+    expect(resolve("+")).toEqual({ kind: "new", name: "reading" });
+    expect(resolve("+", "home")).toEqual({ kind: "workspace", id: "w-home", name: "home" });
+    expect(resolve("+", "work")).toEqual({ kind: "here" });
+    // The folder's name refused by the workspace rules: ws-N.
+    expect(resolve("+", "2025")).toEqual({ kind: "new", name: null });
+  });
+
+  test("a plain unknown name is an error", () => {
+    expect(resolve("later")).toEqual({
+      kind: "refuse",
+      text: 'bookmark folder: no workspace "later"',
+    });
+    expect(resolve("9")).toEqual({ kind: "refuse", text: 'bookmark folder: no workspace "9"' });
+  });
+
+  test("the agent workspace is never a target, and a private window has none", () => {
+    const agent = {
+      kind: "refuse",
+      text: "bookmark folder: the agent workspace is not a target: open the set from inside it",
+    };
+    expect(resolve("agent")).toEqual(agent);
+    expect(resolve("3")).toEqual(agent);
+    expect(resolve("+agent")).toEqual(agent);
+    expect(resolve("+", "agent")).toEqual(agent);
+    const priv = { kind: "refuse", text: "private: bookmarks open in this private window only" };
+    expect(resolveSetTarget("home", { model: null, agentId: AGENT, folderName: "x" })).toEqual(
+      priv,
+    );
+    expect(resolveSetTarget("+", { model: null, agentId: AGENT, folderName: "x" })).toEqual(priv);
+    expect(resolveSetTarget(null, { model: null, agentId: AGENT, folderName: "x" })).toEqual({
+      kind: "here",
+    });
   });
 });

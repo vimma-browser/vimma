@@ -62,7 +62,8 @@ What works today. Each line links to the section that explains it.
   [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
   wherever it is, or opens it.
   A [bookmark folder](#bookmarks) opens as a set of tabs with one key
-  (`:bookmarkfoldertabs reading`), the pages you already have open left as they are.
+  (`:bookmarkfoldertabs reading`), the pages you already have open left as they are, here or in
+  a workspace of its own (`:bookmarkfoldertabs reading +`).
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, `shift+z` zoom
   the next pane, `!` out of the split, swap, resize), in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
@@ -7921,6 +7922,19 @@ opened twice. Bookmarklets are never run from a set, and bookmarks Vimma does no
 list back with its marks. In the agent workspace a set of two or more always asks, because the
 agents you allow can read the pages there.
 
+**Open a set in another workspace:** in the list, `ctrl+o` asks where to open the marked
+bookmarks (or the selected one): the workspace picker, headed `open 3 bookmarks in`, with a last
+row `+ new workspace "reading"` that makes a workspace named after the folder. `j` / `k` and `/`
+work as in `ctrl+b w`, `Enter` opens the set there, and `Esc` goes back to the list with its
+marks. The tabs go after that workspace's last tab and the window switches to it, with the first
+one selected; `ctrl+^` takes you back. On the command line, a workspace after the path does the
+same: `:bookmarkfoldertabs reading work` (or its number), `:bookmarkfoldertabs reading +work`
+to make `work` when it does not exist, and `:bookmarkfoldertabs reading +` for a workspace named
+after the folder. A plain name that no workspace has is refused rather than made. A folder name
+that the workspace rules refuse, such as `2024`, gives a workspace named `ws-1`, `ws-2` and so
+on. Sets are not sent into the agent workspace from another one: open them from inside it.
+In a private window a set opens only in that window.
+
 Neither command has a default key; give a folder you open often a key of its own. A relative
 path means the current workspace's folder of that name, so each workspace can keep its own
 `reading` folder under the same key:
@@ -7928,7 +7942,7 @@ path means the current workspace's folder of that name, so each workspace can ke
 ```toml
 [modal.normal]
 "<leader>r" = ":bookmarkfolder reading"
-"<leader>R" = ":bookmarkfoldertabs reading"         # the whole folder as tabs
+"<leader>R" = ":bookmarkfoldertabs reading +"       # the folder in a workspace of its own
 "<leader>W" = ":bookmarkfolder @work/dashboards"    # the same folder from any workspace
 ```
 
@@ -8888,7 +8902,7 @@ give the rest.
 | `:bookmarkopen [title]`                                                | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                                                                                     |
 | `:bookmarktab [title]`                                                 | The same in a new tab in front.                                                                                                                                                                                   |
 | `:bookmarkfolder [path]`                                               | Lists one bookmark folder and its subfolders in a picker; without a path, the workspace's folder ([Bookmarks](#bookmarks)).                                                                                       |
-| `:bookmarkfoldertabs [path]`                                           | Opens every bookmark of the folder as tabs after this one, skipping those already open ([Bookmarks](#bookmarks)).                                                                                                 |
+| `:bookmarkfoldertabs [path] [workspace]`                               | Opens every bookmark of the folder as tabs, here or in a workspace (`+name` makes it), skipping those already open ([Bookmarks](#bookmarks)).                                                                     |
 | `:source`                                                              | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
 | `:source path`                                                         | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
 | `:config`                                                              | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
