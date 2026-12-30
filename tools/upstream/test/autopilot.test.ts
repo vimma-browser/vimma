@@ -427,7 +427,7 @@ describe("autopilot body", () => {
     expect(line).toContain("Linux shard");
     expect(line).toContain("`e2e scenarios (artifact build, Linux)`");
     expect(e2e).toContain("name: e2e scenarios (artifact build, Linux)\n");
-    expect(e2e).toContain("name: mochitest (artifact build, Linux, shard 1/3)\n");
+    expect(e2e).toContain("name: mochitest (artifact build, Linux, shard 1/4)\n");
   });
 
   it("reads patch-audit.py's totals and register verdict", () => {

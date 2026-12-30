@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { applyShard, manifestTests, shardTests } from "../mochitest-shards.ts";
 
-// The macOS and Linux mochitest jobs run as three shards each (issues #1569 and #2005,
+// The macOS and Linux mochitest jobs run as four shards each (issues #1569 and #2005,
 // docs/runbook/ci-macos-mochitests.md, docs/runbook/ci-pr-mochitests.md).
 // The split is by file, balanced on the measured per-file times in tools/mochitest-times.json.
 const MANIFEST = readFileSync(new URL("../../tests/browser/browser.toml", import.meta.url), "utf8");
@@ -93,14 +93,17 @@ describe("shardTests", () => {
     expect(shardTests(files, times, 2, 2)).toEqual(["browser_vimma_b.js", "browser_vimma_d.js"]);
   });
 
-  it.each([2, 3])("splits the real manifest into %i disjoint shards that cover every file", (m) => {
-    const files = manifestTests(MANIFEST);
-    const shards = Array.from({ length: m }, (_, i) => shardTests(files, TIMES, i + 1, m));
-    expect(shards.flat().sort()).toEqual([...files].sort());
-    expect(new Set(shards.flat()).size).toBe(files.length);
-  });
+  it.each([2, 3, 4])(
+    "splits the real manifest into %i disjoint shards that cover every file",
+    (m) => {
+      const files = manifestTests(MANIFEST);
+      const shards = Array.from({ length: m }, (_, i) => shardTests(files, TIMES, i + 1, m));
+      expect(shards.flat().sort()).toEqual([...files].sort());
+      expect(new Set(shards.flat()).size).toBe(files.length);
+    },
+  );
 
-  it.each([2, 3])("balances the measured times of %i shards within 2 per cent", (m) => {
+  it.each([2, 3, 4])("balances the measured times of %i shards within 2 per cent", (m) => {
     const files = manifestTests(MANIFEST);
     // A file the table does not name counts as the median file, as in the split itself.
     const known = Object.values(TIMES).sort((a, b) => a - b);
@@ -121,8 +124,8 @@ describe("shardTests", () => {
 
   it("puts a new file, with no measured time, in exactly one shard", () => {
     const files = [...manifestTests(MANIFEST), "browser_vimma_zz_new.js"];
-    const hits = [1, 2, 3].filter((n) =>
-      shardTests(files, TIMES, n, 3).includes("browser_vimma_zz_new.js"),
+    const hits = [1, 2, 3, 4].filter((n) =>
+      shardTests(files, TIMES, n, 4).includes("browser_vimma_zz_new.js"),
     );
     expect(hits).toHaveLength(1);
   });

@@ -4,7 +4,7 @@
  * mode the checks and suites run with continue-on-error, so every one of them runs; this records
  * what each step did and what failed, for the Beta canary's issue.
  *
- * The Linux suites run as parallel jobs (issue #2005): three mochitest shards and one job for the
+ * The Linux suites run as parallel jobs (issue #2005): four mochitest shards and one job for the
  * e2e scenarios, the site gate and the agent bench. Each job hands over its part, a folder with
  * its steps context (steps.json) and its mochitest TBPL log or e2e report; the aggregate job
  * "mochitest (artifact build)" combines them into one suite-results.json:
