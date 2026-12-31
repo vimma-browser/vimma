@@ -44,9 +44,11 @@ describe("Stryker's instrumenter on the core's sources", () => {
     for (const { path } of files) {
       const name = join(root, path);
       try {
+        // The options the mutation run passes: Stryker's own defaults for `mutator`, which
+        // stryker.config.mjs does not set (legacyDecorators defaults to true there).
         await instrumenter.instrument(
           [{ name, content: readFileSync(name, "utf8"), mutate: true }],
-          { plugins: null, excludedMutations: [], ignorers: [] },
+          { plugins: null, excludedMutations: [], legacyDecorators: true, ignorers: [] },
         );
       } catch (e) {
         failures.push(`${path}: ${e instanceof Error ? e.message : String(e)}`);
