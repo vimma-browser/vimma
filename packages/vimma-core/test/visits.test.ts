@@ -57,14 +57,25 @@ describe("visits", () => {
   });
 
   test("leaves the prototypes as they were, also when the work throws", () => {
-    const has = Set.prototype.has;
-    const get = Map.prototype.get;
+    const patched: [object, (string | symbol)[]][] = [
+      [Array.prototype, ["map", "sort", "values", "keys", "entries", Symbol.iterator]],
+      [
+        Map.prototype,
+        ["get", "has", "set", "delete", "values", "keys", "entries", Symbol.iterator],
+      ],
+      [Set.prototype, ["has", "add", "delete", "values", "keys", "entries", Symbol.iterator]],
+    ];
+    const before = patched.flatMap(([target, keys]) =>
+      keys.map((key) => Object.getOwnPropertyDescriptor(target, key)),
+    );
     expect(() =>
       visits(() => {
         throw new Error("x");
       }),
     ).toThrow("x");
-    expect(Set.prototype.has).toBe(has);
-    expect(Map.prototype.get).toBe(get);
+    const after = patched.flatMap(([target, keys]) =>
+      keys.map((key) => Object.getOwnPropertyDescriptor(target, key)),
+    );
+    expect(after).toEqual(before);
   });
 });

@@ -73,9 +73,9 @@ const CLOCK_BOUNDS: Record<string, number> = {
   "updates.test.ts": 1,
 };
 
-/** `expect(<clock> - start).toBeLessThan(budget(…)` in `source`. */
+/** Each `.toBeLessThan(budget(…)` in `source`, also of a time kept in a variable first. */
 function budgetBounds(source: string): number {
-  return [...source.matchAll(BOUND)].filter((m) => (m[1] ?? "").startsWith("budget(")).length;
+  return [...source.matchAll(/\.toBeLessThan(?:OrEqual)?\(\s*budget\(/g)].length;
 }
 
 /** The line of each wall-clock bound in `source` that neither budget() nor `timing` covers. */
@@ -118,6 +118,8 @@ describe("core tests' wall-clock bounds under load", () => {
     const bound = (clock: string) =>
       `const t = ${clock};\nexpect(${clock} - t).toBeLessThan(budget(3000));\n`;
     expect(budgetBounds(bound("Date.now()") + bound("performance.now()"))).toBe(2);
+    const kept = "const ms = performance.now() - t;\nexpect(ms).toBeLessThan(budget(500));\n";
+    expect(budgetBounds(kept)).toBe(1);
     expect(budgetBounds("expect(visits(() => run())).toBeLessThanOrEqual(8 * small);\n")).toBe(0);
   });
 

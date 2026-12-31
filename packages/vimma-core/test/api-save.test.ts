@@ -20,6 +20,7 @@ import {
 import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { saveAsProblem, saveWhat } from "../src/agent/agent-save.ts";
 import { budget } from "./budget.ts";
+import { visits } from "./visits.ts";
 
 const URL_ = "https://petstore.example/api/pets?status=available";
 const PETS = [
@@ -232,13 +233,19 @@ describe("the review of Delivery 3", () => {
     expect(performance.now() - start).toBeLessThan(budget(1500));
   });
 
-  // Counted, not timed: by the clock, 200,000 strings took over 3 s when the suite shared the
-  // machine. A pattern built for each string is built as many times as the reply has strings.
+  // Counted, not timed (visits.ts): by the clock, 200,000 strings took over 3 s when the suite
+  // shared the machine. A pattern built for each string is built as many times as the reply has
+  // strings, and a walk that copies what it has done for each string takes 64 times the steps for
+  // eight times the strings.
   test("the token's pattern is built once for a reply of many strings", () => {
     const token = "tok_0123456789abcdefghijklmnopqrstuvwxyz";
     const built = (rows: number) => {
-      const text = JSON.stringify(Array.from({ length: rows }, (_, i) => ({ s: `v${i}` })));
+      // Values of one length, so that a string's own work is the same at either size.
+      const text = JSON.stringify(
+        Array.from({ length: rows }, (_, i) => ({ s: `v${String(i).padStart(6, "0")}` })),
+      );
       let count = 0;
+      let steps: number;
       const original = globalThis.RegExp;
       globalThis.RegExp = new Proxy(original, {
         construct(target, args, newTarget) {
@@ -247,15 +254,20 @@ describe("the review of Delivery 3", () => {
         },
       });
       try {
-        expect(save({ name: "many.json", text, token }).file.rows).toBe(rows);
+        let saved: ReturnType<typeof save> | undefined;
+        steps = visits(() => (saved = save({ name: "many.json", text, token })));
+        expect(saved?.file.rows).toBe(rows);
       } finally {
         globalThis.RegExp = original;
       }
-      return count;
+      return { count, steps };
     };
-    const few = built(10);
-    expect(few).toBeGreaterThan(0);
-    expect(built(20_000)).toBe(few);
+    const few = built(2500);
+    expect(few.count).toBeGreaterThan(0);
+    expect(few.steps).toBeGreaterThan(2500);
+    const many = built(20_000);
+    expect(many.count).toBe(few.count);
+    expect(many.steps).toBeLessThanOrEqual(8 * few.steps);
   });
 
   test("a control character is refused in both types, with no hint that .json takes it", () => {

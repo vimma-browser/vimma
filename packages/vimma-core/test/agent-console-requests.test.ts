@@ -112,7 +112,8 @@ describe("a tab's request logs (P18)", () => {
 
   // Counted, not timed (visits.ts): by the clock, 10,000 stops of a long address took 0.6 s on an
   // idle machine and over 3 s when the suite shared the machine, nearly all of it redactUrl's
-  // fixed work per address, which agent-keys.test.ts bounds. What a stop costs the logs is
+  // fixed work per address, which reads at most 4 × AGENT_CONSOLE.url characters of it (agentUrl,
+  // whose bounded read agent-keys.test.ts checks through agentTitle). What a stop costs the logs is
   // counted here: once both logs are full, every stop costs the same steps however many came
   // before, so eight times the stops take eight times the steps. A log that kept every channel, or
   // scanned every entry it ever had, would take more for each stop than for the last.

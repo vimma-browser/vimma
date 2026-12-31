@@ -13,10 +13,11 @@ export default defineConfig({
     // second alone (the refusal walk over the agent modules, the status bar's properties) and
     // launches whose own deadlines are longer (30 s for a control socket, 5 s for a process
     // group's exit) passed alone and timed out when other suites and builds shared the machine.
-    // A timeout cannot stop synchronous code, so for most tests it was only a speed bound; what
-    // code costs is checked by counting its work (packages/vimma-core/test/visits.ts), and a
-    // launch's own deadline reports a hang with its output. 60 s, as the core's config gives
-    // Stryker; a test that hangs on a promise still ends.
+    // A timeout cannot stop synchronous code, so for most tests it was only a speed bound, one
+    // that no test chose; that bound is given up on purpose. What code costs is checked where a
+    // test means to, by counting its work (packages/vimma-core/test/visits.ts), and a launch's own
+    // deadline reports a hang with its output. 60 s, as the core's config gives Stryker; a test
+    // that hangs on a promise still ends.
     testTimeout: 60_000,
     // A temp dir per run, removed after it; the run fails if a test left anything in it (#207).
     globalSetup: ["tools/test/tmp-guard.ts"],
