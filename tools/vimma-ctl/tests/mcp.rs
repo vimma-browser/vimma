@@ -2247,3 +2247,129 @@ fn a_held_step_is_not_sent_after_the_batch_s_time_runs_out() {
     );
     drop(tx);
 }
+
+/// A `tools/call` of `vimma_activate` on tab 3 with MCP id `id`, as a stdin line.
+fn activate_call(id: u64) -> Vec<u8> {
+    format!(
+        "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"tools/call\",\"params\":{{\"name\":\"vimma_activate\",\"arguments\":{{\"tab\":\"3\",\"label\":\"sd\"}}}}}}\n"
+    )
+    .into_bytes()
+}
+
+/// A fake Vimma that takes every request and answers only `agent-cancel`.
+fn silent_vimma() -> FakeVimma {
+    FakeVimma::start(Box::new(|req| match str_of(req, "command") {
+        "agent-cancel" => Some(format!(
+            r#"{{"type":"response","id":{},"ok":true,"result":{{"cancelled":true}}}}"#,
+            id_of(req)
+        )),
+        _ => None,
+    }))
+}
+
+// agent-browser-parity-2 behaviour 17: a click that reached Vimma and got no answer before the
+// wait ended may have run, so the agent is told to check the tab, not that it was denied.
+#[test]
+fn an_acting_call_whose_wait_ended_may_have_run() {
+    let vimma = silent_vimma();
+    let (tx, out) = serve_in_thread(
+        &vimma.profile,
+        short(Duration::from_secs(30), Duration::from_millis(300)),
+    );
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    tx.send(activate_call(2)).unwrap();
+    let lines = out.wait_lines(2);
+    assert_eq!(id_of(&lines[1]), 2);
+    let t = &content_texts(&lines[1])[0];
+    assert!(
+        t.starts_with("Vimma did not answer within 0 s after the request was sent"),
+        "{t}"
+    );
+    assert!(t.contains("so this vimma_activate may have run"), "{t}");
+    assert!(t.contains("on tab 3"), "{t}");
+    assert!(!t.contains("denied"), "{t}");
+    drop(tx);
+}
+
+// Behaviour 17: the connection closed after a click was sent: it may have run.
+#[test]
+fn an_acting_call_whose_connection_closed_may_have_run() {
+    let vimma = silent_vimma();
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    mcp.send(
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vimma_activate","arguments":{"tab":"3","label":"sd"}}}"#,
+    );
+    vimma.wait_for("the click", |s| sent(s, "agent-activate").len() == 1);
+    vimma.drop_connection();
+    let r = mcp.next();
+    assert_eq!(id_of(&r), 2);
+    let t = &content_texts(&r)[0];
+    assert!(t.starts_with("The connection to Vimma closed after"), "{t}");
+    assert!(t.contains("so this vimma_activate may have run"), "{t}");
+    assert!(!t.contains("try again"), "{t}");
+    mcp.finish();
+}
+
+// Behaviour 17: a click held here behind another, never sent, did nothing and says so as before.
+#[test]
+fn a_held_acting_call_keeps_its_wording() {
+    let vimma = silent_vimma();
+    let settings = Settings {
+        max_in_flight: 1,
+        ..short(Duration::from_secs(30), Duration::from_millis(300))
+    };
+    let (tx, out) = serve_in_thread(&vimma.profile, settings);
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    tx.send(activate_call(2)).unwrap();
+    tx.send(activate_call(3)).unwrap();
+    let lines = out.wait_lines(3);
+    assert_eq!(
+        sent(&vimma.seen(), "agent-activate").len(),
+        1,
+        "one was sent"
+    );
+    let text_of = |id| {
+        let line = lines.iter().find(|l| id_of(l) == id).unwrap();
+        content_texts(line)[0].clone()
+    };
+    assert!(text_of(2).contains("may have run"), "{}", text_of(2));
+    assert_eq!(
+        text_of(3),
+        "Vimma did not answer within 0 s; treated as denied."
+    );
+    drop(tx);
+}
+
+// Behaviour 17: a batch whose click lost its answer names that step and the check.
+#[test]
+fn a_batch_step_whose_answer_was_lost_names_it() {
+    let vimma = silent_vimma();
+    let (tx, out) = serve_in_thread(
+        &vimma.profile,
+        short(Duration::from_secs(30), Duration::from_millis(300)),
+    );
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    tx.send(
+        br#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vimma_batch","arguments":{"steps":[{"tool":"vimma_activate","args":{"tab":"3","label":"sd"}},{"tool":"vimma_activate","args":{"tab":"3","label":"sf"}}]}}}
+"#
+        .to_vec(),
+    )
+    .unwrap();
+    let lines = out.wait_lines(2);
+    assert!(is_error(&lines[1]), "{:?}", lines[1]);
+    let texts = content_texts(&lines[1]);
+    assert!(
+        texts[1].contains("so this vimma_activate may have run"),
+        "{texts:?}"
+    );
+    assert_eq!(
+        texts.last().unwrap(),
+        "step 1 of 2 (vimma_activate) got no answer and may have run, so step 2 \
+         (vimma_activate) was not run: check with vimma_elements or vimma_read_page on step 1's \
+         tab whether it ran before you call it again"
+    );
+    assert_eq!(sent(&vimma.seen(), "agent-activate").len(), 1);
+    drop(tx);
+}

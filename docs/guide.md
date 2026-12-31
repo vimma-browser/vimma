@@ -3171,6 +3171,10 @@ first request asks you, and `a` lets it work without asking until it quits, exce
   workspace, and the workspace's last tab, which shows the start page again so that the next
   agent starts there. Ending a grant (`ctrl+b shift+a`, `:mcp revoke`) closes nothing, since the
   agent may ask again.
+- **A lost answer is not a no.** When Vimma quits, `:mcp off` closes the connection, or Vimma
+  does not answer in time, while an agent's click, fill, key or hover is under way, the agent is
+  told that the step may have run and to look at the page before doing it again, so that a click
+  that did run is not sent twice (an item added to a basket twice, a switch turned back).
 - **Its pages open no tabs or windows of their own.** Pop-ups are blocked there, and a link you
   ctrl-click (cmd-click on macOS), shift-click or middle-click in an agent tab opens nothing,
   because a page can script those clicks while you are using it; the status bar says so, at most

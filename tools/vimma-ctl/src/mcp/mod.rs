@@ -34,7 +34,7 @@ pub use args::{MAX_FILL_FIELDS, MAX_FILL_VALUE};
 pub use batch::{Batch, MAX_RATE_WAITS, Stop, step_failure};
 pub use instructions::INSTRUCTIONS;
 pub use instructions_core::{CORE_API_INSTRUCTIONS, CORE_INSTRUCTIONS};
-pub use render::{failure_text, tool_result, with_note};
+pub use render::{acts_on_page, failure_text, tool_result, with_note};
 pub use server::{Protocol, clean_label, parse_error, too_long};
 pub use tool_list::tools;
 pub use tool_list_core::{ToolProfile, core_tools, in_core};

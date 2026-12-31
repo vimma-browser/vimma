@@ -391,7 +391,13 @@ impl Server<'_> {
             }
         }
         running.waits = 0;
-        if running.batch.record(Some(call), &reply, outcome.ok()) {
+        let more = running.batch.record(Some(call), &reply, outcome.ok());
+        if matches!(outcome, Err(Failure::Lost(_) | Failure::LostLink))
+            && mcp::acts_on_page(&call.tool)
+        {
+            running.batch.lost();
+        }
+        if more {
             self.next_step(key)
         } else {
             self.end_batch(key, Stop::Ran)
@@ -616,7 +622,7 @@ impl Server<'_> {
         self.close_link();
         log(&format!("the connection to Vimma closed ({why})"));
         for (_, pending) in std::mem::take(&mut self.pending) {
-            self.answer(&pending.call, pending.batch, Err(&Failure::Dropped), false)?;
+            self.answer(&pending.call, pending.batch, Err(&Failure::LostLink), false)?;
         }
         Ok(())
     }
@@ -721,7 +727,9 @@ impl Server<'_> {
             .collect();
         for id in expired {
             if let Some(pending) = self.pending.remove(&id) {
-                let failure = Failure::NoAnswer(self.settings.answer_wait);
+                // How long it waited once sent: a call held here first had less of its wait.
+                let failure =
+                    Failure::Lost(pending.deadline.saturating_duration_since(pending.sent));
                 self.answer(&pending.call, pending.batch, Err(&failure), false)?;
                 self.withdraw(id)?;
             }

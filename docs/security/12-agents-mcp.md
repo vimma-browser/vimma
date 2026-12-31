@@ -5861,3 +5861,31 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   [`no_control_server_update_setup_or_api_module_loads_before_first_paint`](../../tests/browser/browser_vimma_startup_modules.ts),
   [`no_control_server_update_setup_or_api_module_loads_before_the_first_paint`](../../tools/layering/test/eager-closure.test.ts),
   [`test_the_agent_container_asks_for_nothing`](../../tests/browser/browser_vimma_mcp_agent_pages.ts)
+- M138. A step that acts on a page (`vimma_activate`, `vimma_fill`, `vimma_press`,
+  `vimma_hover` and `vimma_keys`, alone or as a step of `vimma_batch`) that `vimma-ctl mcp` sent
+  to Vimma and got no answer for, because its own wait ended or the connection closed, **must**
+  be reported as a step that may have run, naming the check (`vimma_elements` or
+  `vimma_read_page` on its tab), and **must not** be reported as denied or with "try again"
+  ([agent-browser-parity-2](../specs/agent-browser-parity-2.md) behaviour 17, decision 21). An
+  agent told that a click was denied sends it again, and a click that ran then runs twice: an
+  item added to a basket twice, a toggle switched back, a form sent twice. A batch whose step
+  lost its answer names that step and the check in its last line, rather than "did not
+  succeed". The words are `vimma-ctl`'s own, since only it knows that the request left it; they
+  hold no page text, and a call held in `vimma-ctl` and never sent, a read, and every refusal
+  Vimma sends keep their words. `vimma-ctl` never sends a step again on its own, since it
+  cannot know whether the first one ran. A `vimma_api_call` sent before the connection closed
+  says, as one past vimma-ctl's wait already did, that a write may have been made.
+  [`a_lost_answer_of_an_acting_call_says_it_may_have_run`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_lost_answer_of_a_read_keeps_its_wording`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_call_never_sent_says_nothing_ran`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_batch_names_the_step_whose_answer_was_lost`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`an_acting_call_whose_wait_ended_may_have_run`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`an_acting_call_whose_connection_closed_may_have_run`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_held_acting_call_keeps_its_wording`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_step_whose_answer_was_lost_names_it`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`api_batch_result_lists_each_item_and_a_stop_is_a_tool_error`](../../tools/vimma-ctl/src/mcp/render.rs)
+  Not covered: an agent can ignore the words and send the step again; the rule makes a second
+  click less likely, never impossible, and the gate's own questions (pay, send) still ask
+  again for a second step that would pay or send. `vimma_bookmarklet`, which runs one of the
+  user's own bookmarklets, and a reply Vimma sent malformed keep their words. Vimma's built-in
+  agent calls the commands in the browser's process, with no socket to lose an answer on.
