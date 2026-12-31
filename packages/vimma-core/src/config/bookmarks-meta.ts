@@ -757,6 +757,7 @@ export function planMeta(
     state.name(url, meta);
     const now = state.at(url);
     // The tags the first run left beside the line, kept while the line stays as it was.
+    // Stryker disable next-line ArrayDeclaration: a stand-in string is no tag Places has here
     const keepTags: string[] = [];
     for (const { first, was } of of) {
       const left = first
@@ -943,6 +944,7 @@ export function recordKeywords(
   done: { set: readonly FileKeyword[]; removed: readonly string[] },
 ): FileKeyword[] | undefined {
   const set = new Map(done.set.map((k) => [k.keyword, k.url]));
+  // Stryker disable next-line MethodExpression: `set` keeps a keyword the run set out of the list too
   const gone = new Set(done.removed.filter((k) => !set.has(k)));
   const list = (record ?? []).filter((k) => !gone.has(k.keyword) && !set.has(k.keyword));
   for (const [keyword, url] of set) list.push({ keyword, url });
@@ -1088,6 +1090,7 @@ export function agreeMarks<M extends Mark>(
 
   const taken = new Map<string, string>();
   for (const { url, meta } of fixed) if (meta.keyword !== null) taken.set(meta.keyword, url);
+  // Stryker disable next-line ArrayDeclaration: a stand-in takes key undefined, which no lookup asks
   const pending: { url: string; of: M[]; keyword: string; rank: number }[] = [];
   for (const [url, of] of groups) {
     const keyword = of.find((m) => m.meta)?.meta?.keyword ?? null;
