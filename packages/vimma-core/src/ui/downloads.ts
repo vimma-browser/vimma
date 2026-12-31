@@ -597,6 +597,7 @@ const NAME_MIN = 8;
 /** A file name as the bar shows it: one plain line (the page chose it), at most NAME_COLUMNS. */
 function barName(name: string) {
   const text = name.replace(UNSAFE, " ").replace(/ {2,}/g, " ").trim();
+  // Stryker disable next-line StringLiteral: truncate cuts in the middle for any `how` but "end"
   return truncate(text, NAME_COLUMNS, "middle");
 }
 
