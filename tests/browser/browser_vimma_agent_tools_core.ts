@@ -2,15 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-tools-core.md behaviours 1 and 2, decisions 11 and 17. With the pref
+// Spec: docs/specs/agent-tools-core.md behaviours 1, 2, 6 and 7, decisions 11 and 17. With the pref
 // vimma.feature.agent_tools_core on, a conversation whose provider sets `tools = "core"` sends
 // the model the core tools and instructions; `[agent] tools` applies to a provider without its
 // own; unset, and with the pref off, the model gets the full list as before. The model is the
-// scripted server of head_vimma_agent_model.js, whose request log holds what was sent.
+// scripted server of head_vimma_agent_model.js, whose request log holds what was sent. A core
+// task whose click changes nothing, or whose list holds a widget that takes keys, gets
+// vimma_hover and vimma_press from its next request on; a call to one before that is refused and
+// the tool added.
 
 "use strict";
 
-/* global requests, PROVIDER, script -- from head_vimma_agent_model.js */
+/* global requests, held, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global runCommandLine, waitUntil -- head.js */
 
 Services.scriptloader.loadSubScript(
@@ -122,4 +125,96 @@ add_task(async function with_the_pref_off_tools_is_not_read() {
   const body = await firstRequest({ tools: "core", provider: "core" });
   Assert.ok(names(body).includes("vimma_console"), "the full list");
   Assert.equal(system(body), AGENT_INSTRUCTIONS, "the full instructions");
+});
+
+const DIR = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+
+/** The bodies of the requests a task of `steps` sent, under a `tools = "core"` provider. */
+async function coreTask(steps: ScriptStep[]): Promise<Sent[]> {
+  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
+  const before = requests.length;
+  const c = AgentChat.create({ provider: { ...PROVIDER, tools: "core" } });
+  try {
+    await AgentChat.send(c.id, script([...steps, { reply: "done" }]));
+    const result = await AgentChat.done(c.id);
+    Assert.equal(result.outcome, "done", `the task ended: ${result.error}`);
+    return requests
+      .slice(before)
+      .filter((r) => r.body)
+      .map((r) => r.body as unknown as Sent);
+  } finally {
+    AgentChat.stopAll();
+    for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
+    for (const conv of AgentChat.list()) AgentChat.delete(conv.id);
+    AgentGate.revoke();
+    for (const release of held.values()) release();
+    held.clear();
+    await SpecialPowers.popPrefEnv();
+  }
+}
+
+/** The text of the tool results a request carried after the model's last turn. */
+const lastResults = (body: Sent) => {
+  const at = body.messages.findLastIndex((m) => m.role === "assistant");
+  return body.messages.slice(at + 1).map((m) => String(m.content));
+};
+
+add_task(async function a_click_that_changed_nothing_adds_hover_and_press() {
+  const bodies = await coreTask([
+    openStep(`${DIR}file_vimma_agent_match.html`),
+    {
+      call: "vimma_activate",
+      args: { tab: "$tab", match: { query: "subscribe", kind: "button" } },
+    },
+  ]);
+  Assert.equal(bodies.length, 3, "the open, the click and the reply");
+  Assert.ok(!names(bodies[1]!).includes("vimma_hover"), "not offered after the open");
+  Assert.ok(names(bodies[2]!).includes("vimma_hover"), "offered after the click");
+  Assert.ok(names(bodies[2]!).includes("vimma_press"), "with vimma_press");
+  Assert.ok(!names(bodies[2]!).includes("vimma_console"), "a public page adds no console");
+  const [result] = lastResults(bodies[2]!);
+  Assert.ok(
+    result?.includes("nothing on the page changed within 2 seconds of the click"),
+    `the click changed nothing: ${result}`,
+  );
+  Assert.ok(
+    result?.endsWith("(Vimma added vimma_hover and vimma_press to your tools for this task.)"),
+    "the result names the tools added",
+  );
+});
+
+add_task(async function a_listed_widget_that_takes_keys_adds_hover_and_press() {
+  const bodies = await coreTask([
+    openStep(`${DIR}file_vimma_agent_parity2_widgets.html`),
+    // A list of a page still loading may be empty: the open answers before its load ends.
+    { call: "vimma_wait", args: { tab: "$tab", text: "Pear" } },
+    { call: "vimma_elements", args: { tab: "$tab" } },
+  ]);
+  Assert.ok(!names(bodies[2]!).includes("vimma_press"), "not offered after the open and wait");
+  Assert.ok(names(bodies[3]!).includes("vimma_press"), "offered after the list");
+  const [list] = lastResults(bodies[3]!);
+  Assert.stringContains(list ?? "", '"kind":"widget","role":"listbox"', "the list holds a widget");
+  Assert.ok(
+    list?.endsWith("(Vimma added vimma_hover and vimma_press to your tools for this task.)"),
+    "the list names the tools added",
+  );
+});
+
+add_task(async function a_call_to_a_tool_not_offered_is_refused_and_then_offered() {
+  const bodies = await coreTask([
+    openStep(`${DIR}file_vimma_agent_match.html`),
+    { call: "vimma_press", args: { tab: "$tab", label: "a", key: "Escape" } },
+  ]);
+  const [refusal] = lastResults(bodies[2]!);
+  Assert.stringContains(
+    refusal ?? "",
+    "Vimma could not do it: vimma_press is not offered in the core tool profile " +
+      '(tools = "core" in config.toml; tools = "full" offers every tool): call vimma_press ' +
+      "again, since Vimma has added it for this task.",
+    "the one refusal form, naming the setting",
+  );
+  Assert.ok(names(bodies[2]!).includes("vimma_press"), "offered from the next request");
 });
