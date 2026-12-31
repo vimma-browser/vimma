@@ -2,6 +2,48 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
+## [0.1.37](https://github.com/vimma-browser/vimma/compare/v0.1.36...v0.1.37) (2026-12-31)
+
+
+### Added
+
+* **agent:** a core task adds a left-out tool when it can apply ([#2802](https://github.com/vimma-browser/vimma/issues/2802)) ([e17efb6](https://github.com/vimma-browser/vimma/commit/e17efb6206f4dac29b6497e6655c162ffed7670d))
+* **bookmarks:** mark bookmarks in the panel and open them in a workspace ([#2803](https://github.com/vimma-browser/vimma/issues/2803)) ([a4ef7f6](https://github.com/vimma-browser/vimma/commit/a4ef7f655f1f69fc17b35a64e2a81a27b7a915a4))
+* **bookmarks:** open a bookmark folder in another or a new workspace ([#2792](https://github.com/vimma-browser/vimma/issues/2792)) ([63177c3](https://github.com/vimma-browser/vimma/commit/63177c3812139ce28c1d36dd8221fc0c3f7ffa59))
+* **bookmarks:** the panel's footer names what each key does ([#2761](https://github.com/vimma-browser/vimma/issues/2761)) ([46a0e87](https://github.com/vimma-browser/vimma/commit/46a0e873da9a75fe532d4793851c0d664337b4d4))
+* **files:** :viewsource opens any local file as text ([#2795](https://github.com/vimma-browser/vimma/issues/2795)) ([28db4fc](https://github.com/vimma-browser/vimma/commit/28db4fcc108a6a1f94d418d122c8b64d1c1217e6)), refs [#2744](https://github.com/vimma-browser/vimma/issues/2744)
+* **files:** local toml, yaml and other text files open as text ([#2783](https://github.com/vimma-browser/vimma/issues/2783)) ([a97cf5a](https://github.com/vimma-browser/vimma/commit/a97cf5a9d3bf332e18b52e7b4fef2cd96de462e0))
+* **keys:** ctrl+b n, p and 1 to 9 step between views, a split one stop ([#2787](https://github.com/vimma-browser/vimma/issues/2787)) ([1c2ef7e](https://github.com/vimma-browser/vimma/commit/1c2ef7ef721341d3f7fab13b41987bc289bbb9ea))
+* **mcp:** a click whose answer was lost says that it may have run ([#2804](https://github.com/vimma-browser/vimma/issues/2804)) ([d113a53](https://github.com/vimma-browser/vimma/commit/d113a5372e600ded07da897457d69047d4015a0d)), refs [#2623](https://github.com/vimma-browser/vimma/issues/2623)
+* **statusbar:** the status bar shows view 3/4 while the workspace has a split ([#2797](https://github.com/vimma-browser/vimma/issues/2797)) ([ef84fe3](https://github.com/vimma-browser/vimma/commit/ef84fe34367442f5eb1abfb71cf50771d625f1c5)), refs [#2687](https://github.com/vimma-browser/vimma/issues/2687)
+* **tabs:** [tabs] new_tab opens a new tab at the end, after or before the current tab ([#2791](https://github.com/vimma-browser/vimma/issues/2791)) ([f5a7e9c](https://github.com/vimma-browser/vimma/commit/f5a7e9c227eb2fb41ff74e656a9296cc65900ae5)), refs [#2743](https://github.com/vimma-browser/vimma/issues/2743)
+
+
+### Fixed
+
+* **agent:** a click whose result is not an object fails as a protocol error ([#2820](https://github.com/vimma-browser/vimma/issues/2820)) ([250a541](https://github.com/vimma-browser/vimma/commit/250a541835d3bd3ffaf24fed3914eb167c02e1b8)), refs [#2818](https://github.com/vimma-browser/vimma/issues/2818)
+* **agent:** a press, click or fill field with no label or match says one is missing ([#2847](https://github.com/vimma-browser/vimma/issues/2847)) ([ac9746e](https://github.com/vimma-browser/vimma/commit/ac9746e40c646a7525b110432c1166a82757546e)), refs [#2845](https://github.com/vimma-browser/vimma/issues/2845)
+* **agent:** a quit waits for the conversation's save under way ([#2794](https://github.com/vimma-browser/vimma/issues/2794)) ([f196524](https://github.com/vimma-browser/vimma/commit/f1965243231a9db7ffc40a64ab42d9015d29e25b))
+* **agent:** vimma_elements waits for a page that is still loading ([#2807](https://github.com/vimma-browser/vimma/issues/2807)) ([322cf2b](https://github.com/vimma-browser/vimma/commit/322cf2bb83e4abe04adac6cbc02e9cad513eea5a)), refs [#2806](https://github.com/vimma-browser/vimma/issues/2806)
+* **bookmarks:** bookmark all tabs files the folder in the workspace's bookmarks ([#2784](https://github.com/vimma-browser/vimma/issues/2784)) ([b2c33f8](https://github.com/vimma-browser/vimma/commit/b2c33f822e07434c8fdf2ec906ca0d983b5376ee)), refs [#2778](https://github.com/vimma-browser/vimma/issues/2778)
+* **cmdline:** an action typed with text names the command that takes it ([#2788](https://github.com/vimma-browser/vimma/issues/2788)) ([c40fb3b](https://github.com/vimma-browser/vimma/commit/c40fb3b5833221e2530384047926745d5abcdeda)), refs [#2777](https://github.com/vimma-browser/vimma/issues/2777)
+* **core:** the api service file checks refuse a fractional number instead of throwing ([#2854](https://github.com/vimma-browser/vimma/issues/2854)) ([a730acf](https://github.com/vimma-browser/vimma/commit/a730acf399cd41cd2aff568dc428b4c4a99e3131)), refs [#2853](https://github.com/vimma-browser/vimma/issues/2853)
+* **downloads:** an export's own notice is the only one it gives ([#2771](https://github.com/vimma-browser/vimma/issues/2771)) ([ceb5d50](https://github.com/vimma-browser/vimma/commit/ceb5d50cb78907274584bd261f5c463c324bae39))
+* **release:** read only the needed fields of large gh replies in the security-release job ([#2774](https://github.com/vimma-browser/vimma/issues/2774)) ([0f226e0](https://github.com/vimma-browser/vimma/commit/0f226e0c973ee697ee3e07be19f282b5a80d7b49))
+* **startup-bench:** sync the browser and core copies before measuring ([#2810](https://github.com/vimma-browser/vimma/issues/2810)) ([8834335](https://github.com/vimma-browser/vimma/commit/883433593deaece68d3cc8a6683169bc0b8055a1)), refs [#2808](https://github.com/vimma-browser/vimma/issues/2808)
+* **statusbar:** a narrow bar marks a cut before a bare domain only after one ([#2829](https://github.com/vimma-browser/vimma/issues/2829)) ([345357a](https://github.com/vimma-browser/vimma/commit/345357ab71db8aaded3e46dec16eb74f05416c42)), refs [#2828](https://github.com/vimma-browser/vimma/issues/2828)
+* **statusbar:** the view and pane segments follow a split changed outside the keys ([#2801](https://github.com/vimma-browser/vimma/issues/2801)) ([ba434b7](https://github.com/vimma-browser/vimma/commit/ba434b7ca60e8d35c4c3655a23895c66602a47e9)), refs [#2798](https://github.com/vimma-browser/vimma/issues/2798)
+* **theme:** the backdrop behind a loading page follows the theme's background ([#2786](https://github.com/vimma-browser/vimma/issues/2786)) ([ff04f73](https://github.com/vimma-browser/vimma/commit/ff04f73ffc9a516b7d4ad874c1cc6c726cc8fc9b)), refs [#2769](https://github.com/vimma-browser/vimma/issues/2769)
+* **ui:** vimma's own text no longer names tmux, vim or other programs ([#2779](https://github.com/vimma-browser/vimma/issues/2779)) ([b82aff0](https://github.com/vimma-browser/vimma/commit/b82aff0639ee85e1415726ad672c07dc9f9aac68))
+
+
+### Changed
+
+* **startup:** hand the host loaders for the built-in agent's services ([#2790](https://github.com/vimma-browser/vimma/issues/2790)) ([d197f73](https://github.com/vimma-browser/vimma/commit/d197f7398af1eef8c968f7662712611295dac96e))
+* **startup:** load the agent chat window on first use and the update line after start ([#2805](https://github.com/vimma-browser/vimma/issues/2805)) ([e3268f3](https://github.com/vimma-browser/vimma/commit/e3268f3de4a07f202d5269ef5a2cc93d34de356b))
+* **startup:** register the about pages without loading their modules ([#2782](https://github.com/vimma-browser/vimma/issues/2782)) ([cf70eb2](https://github.com/vimma-browser/vimma/commit/cf70eb2481a3b109c6c4bfb4547194a02fcb68c8))
+* **startup:** start the control server, updates and recorded apis after the window is up ([#2812](https://github.com/vimma-browser/vimma/issues/2812)) ([78de099](https://github.com/vimma-browser/vimma/commit/78de099111e5464ed8b31433685b66c257fae06c))
+
 ## [Unreleased]
 
 ## [0.1.36](https://github.com/vimma-browser/vimma/compare/v0.1.35...v0.1.36) · Firefox 162.0.2 (2026-12-29)
