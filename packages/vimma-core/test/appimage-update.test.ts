@@ -11,6 +11,7 @@ import {
   stagedSteps,
 } from "../src/updates/appimage-update.ts";
 import { RELEASES_URL } from "../src/updates/updates.ts";
+import { budget } from "./budget.ts";
 import type { Offer } from "../src/updates/updates.ts";
 
 const H = (c: string) => c.repeat(128);
@@ -327,6 +328,6 @@ describe("$APPDIR's trailing slashes (ownership, #1196)", () => {
       base.appImage,
     );
     expect(ownAppImage({ ...where, appDir, greDir: "/x/usr/lib/vimma" })).toBeNull();
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(performance.now() - start).toBeLessThan(budget(500));
   });
 });

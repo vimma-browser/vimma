@@ -27,6 +27,7 @@ import {
 } from "./bookmarks-merge-fixtures.ts";
 import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 import { Store, applyPlan, load, metaOf, plan } from "./bookmarks-meta-fixtures.ts";
+import { visits } from "./visits.ts";
 
 import type { MirrorPlan } from "../src/config/bookmarks-file.ts";
 
@@ -958,33 +959,39 @@ describe("what the reader and the plan check", () => {
     expect(p.metaOps).toEqual([{ op: "untag", url: U, tags: ["x"], table: "work" }]);
   });
 
-  test(
-    "planning many tables is linear",
-    () => {
-      const g = growth((size) => {
-        const n = Math.ceil(size / 6);
-        const empty = Array.from({ length: 5 * n }, (_, i) => `[bookmarks.e${i}]`);
-        const full = Array.from(
-          { length: n },
-          (_, i) => `[bookmarks.w${i}]\n"a" = { url = "https://x${i}.example/", tags = ["t"] }`,
-        );
-        const { tables } = parseBookmarksFile([...empty, ...full].join("\n"), { meta: true });
-        const input = {
-          tables,
-          base: null,
-          places: places(),
-          workspaces: [],
-          bookmarklets: "none" as const,
-          approved: 1000,
-          makeGuid,
-          meta: { keywords: [], tags: new Map() },
-        };
-        return () => expect(planMirror(input).metaOps).toHaveLength(n);
-      }, 60_000);
-      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
-    },
-    budget(60_000),
-  );
+  // Counted, not timed (visits.ts, #2823): by the clock this linear planner read 12 to 14 at
+  // 60,000 tables on an idle machine, as its Sets and Maps of that many keys slow every step, and
+  // so failed Stryker's dry run. Five tables without lines to each with one make tables far more
+  // than lines, so a step that scans the tables for each line or table costs 64 times the work for
+  // eight times the tables; linear code takes eight times, plus less than its fixed cost.
+  test("planning many tables is linear", () => {
+    const work = (size: number) => {
+      const n = size / 6;
+      const empty = Array.from({ length: 5 * n }, (_, i) => `[bookmarks.e${i}]`);
+      const full = Array.from(
+        { length: n },
+        (_, i) => `[bookmarks.w${i}]\n"a" = { url = "https://x${i}.example/", tags = ["t"] }`,
+      );
+      const { tables } = parseBookmarksFile([...empty, ...full].join("\n"), { meta: true });
+      const input = {
+        tables,
+        base: null,
+        places: places(),
+        workspaces: [],
+        bookmarklets: "none" as const,
+        approved: 1000,
+        makeGuid,
+        meta: { keywords: [], tags: new Map() },
+      };
+      let planned: MirrorPlan | undefined;
+      const steps = visits(() => (planned = planMirror(input)));
+      expect(planned?.metaOps).toHaveLength(n);
+      return steps;
+    };
+    const small = work(1500);
+    expect(small).toBeGreaterThan(1500);
+    expect(work(12_000)).toBeLessThanOrEqual(8 * small);
+  });
 });
 
 describe("write-back of a keyword that stands in place of the line's own", () => {

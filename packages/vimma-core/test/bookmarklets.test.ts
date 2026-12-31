@@ -12,6 +12,7 @@ import {
 } from "../src/ui/bookmarks.ts";
 import { parseConfig } from "../src/config/config.ts";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
+import { budget } from "./budget.ts";
 
 import type { ResolvedConfig } from "../src/config/config.ts";
 import type { PlacesItem } from "../src/ui/bookmarks.ts";
@@ -86,7 +87,7 @@ describe("bookmarkKind reads a long URL in linear time (B4)", () => {
     const start = performance.now();
     expect(bookmarkKind(url)).toBe("refused");
     expect(bookmarkKind(`${" ".repeat(100_000)}javascript:void(0)`)).toBe("bookmarklet");
-    expect(performance.now() - start).toBeLessThan(200);
+    expect(performance.now() - start).toBeLessThan(budget(200));
   });
 });
 
