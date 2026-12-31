@@ -13,7 +13,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startFakeServer } from "../fake-server.ts";
 
 const argv = process.argv.slice(2);
 const profile = argv[argv.indexOf("-profile") + 1];
@@ -67,5 +66,9 @@ if (mode === "serve") {
   if (coldMarker) writeFileSync(coldMarker, "");
   const coldMs = cold ? Number(process.env.FAKE_BROWSER_COLD_MS ?? 0) : 0;
   const delay = Number(process.env.FAKE_BROWSER_DELAY_MS ?? 0) + coldMs;
+  // Loaded only to serve: the server's module brings the control protocol's validator, a quarter
+  // of a second of loading on a quiet machine, which delayed the stderr and the files the tests of
+  // the other modes look for, past a launch's discovery timeout of a second or so under load.
+  const { startFakeServer } = await import("../fake-server.ts");
   setTimeout(() => startFakeServer(profile), delay);
 }
