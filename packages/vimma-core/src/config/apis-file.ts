@@ -966,6 +966,14 @@ function readRecorded(
 }
 
 /**
+ * `value` as the file read with integersAsBigInt holds it: a whole number as a bigint, any other
+ * number (a TOML float, which the tables refuse) as it is, since BigInt throws on a fraction.
+ */
+function asParsed(value: string | number | boolean) {
+  return Number.isInteger(value) ? BigInt(value as number) : value;
+}
+
+/**
  * Whether the service file's reader refuses `name = value` as a line of `table` on its own (its
  * name, its value; not the table's cap or a second spelling of the name), so that the `y` to a new
  * recording's diff never offers a line that would make the file an error (recorded-apis
@@ -979,8 +987,7 @@ export function keptLineRefused(
 ) {
   const problems: Problem[] = [];
   // A computed key is an own property, `__proto__` included, as the TOML parser makes it.
-  // Stryker disable next-line StringLiteral: a number stays a safe integer either way; diffValues passes no other
-  const raw = { [name]: typeof value === "number" ? BigInt(value) : value };
+  const raw = { [name]: asParsed(value) };
   if (table === "headers") readHeaders(raw, tokenHeader, problems);
   else readDefaults(raw, problems);
   return problems.length > 0;
@@ -1606,7 +1613,7 @@ function setValueLines(
   for (const { table, key, value } of edits) {
     want[table] = {
       ...(want[table] as Record<string, unknown> | undefined),
-      [key]: typeof value === "number" ? BigInt(value) : value,
+      [key]: asParsed(value),
     };
   }
   return { text: r.text };
