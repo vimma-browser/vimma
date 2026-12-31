@@ -334,6 +334,7 @@ export function readLineTable(
 
 /** Every bookmark of a table, in file order, without recursion. */
 function bookmarksOf(table: FileTable): FileBookmark[] {
+  // Stryker disable next-line ArrayDeclaration: every caller drops an item with no URL and no meta
   const out: FileBookmark[] = [];
   const stack: FileItem[] = [...table.children].reverse();
   while (stack.length) {
@@ -462,6 +463,7 @@ function readTable(
       let text = value as string;
       if (asTable) {
         const at = ["bookmarks", name, key];
+        // Stryker disable next-line OptionalChaining: asTable is set only with `inline`
         const t = inline?.(at) ? readLineTable(asTable) : { error: NOT_INLINE };
         if ("error" in t) {
           const where = t.key === undefined ? line : (lineOf([...at, t.key]) ?? line);
@@ -1074,6 +1076,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const folderInserts: MirrorOp[] = [];
   const updates: MirrorOp[] = [];
   const bookmarkInserts: MirrorOp[] = [];
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const removes: MirrorOp[] = [];
   /** tables whose folder an operation changes */
   const touched = new Set<string>();
@@ -1081,12 +1084,16 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const orderTable = new Map<string, string>();
   /** folder guid → its children's guids once the run is done */
   const finalOrder = new Map<string, string[]>();
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const removed: { table: string; count: number; cause: "file" | "outside" | "adopt" }[] = [];
   const skipped: { table: string; line: number }[] = [];
   const links: { name: string; folder: string }[] = [];
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const counts: { removed: number; had: number }[] = [];
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const removingTables: string[] = [];
   let adoptCount = 0;
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const adoptTables: string[] = [];
 
   // D6, for every table before any is filled (folderOf), else a new one.
@@ -1230,6 +1237,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         const n = all.get(g)?.node;
         return n?.typeCode === TYPE_BOOKMARK ? normUrl(n.uri) : undefined;
       },
+      // Stryker disable next-line ArrayDeclaration: a guid no tree holds has no URL to mark
       input.putBackGuids ?? [],
       ownedLines,
     );
@@ -1262,10 +1270,12 @@ export function planMirror(input: MirrorInput): MirrorPlan {
    * to set them again, since it does not set a paused table's.
    */
   const pausedKeywords = new Map<string, { keyword: string; table: string }[]>();
+  // Stryker disable next-line ArrayDeclaration: hold names no such table, so it is passed over
   for (const t of base?.tables ?? []) {
     if (!input.hold?.has(t.name)) continue;
     for (const e of t.entries) {
       if (e.url === undefined || !e.meta?.owned || e.meta.keyword === null) continue;
+      // Stryker disable next-line ArrayDeclaration: its reader's filter drops one with no keyword
       const list = pausedKeywords.get(e.url) ?? [];
       list.push({ keyword: e.meta.keyword, table: t.name });
       pausedKeywords.set(e.url, list);
@@ -1372,7 +1382,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           const leaves = item.kind === "bookmark" && from !== item.url;
           const inWay = state && leaves ? state.othersAt(from) : [];
           // A paused table's keyword at the URL holds the line the same way, until the pause ends.
+          // Stryker disable next-line ArrayDeclaration: read only with `state`, and no keyword has a space
           const here = state && leaves ? state.foundAt(from) : [];
+          // Stryker disable next-line ArrayDeclaration: the filter drops an item without a keyword
           const paused = (pausedKeywords.get(from) ?? []).filter((k) => here.includes(k.keyword));
           if (state && item.kind === "bookmark" && (inWay.length || paused.length)) {
             heldAt = from;
@@ -1441,6 +1453,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
             held: true as const,
           };
           const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid, inPlaces };
+          // Stryker disable next-line OptionalChaining: a held bookmark's guid is a base entry's
           if (was?.url === heldAt && was.meta) entry.meta = was.meta;
           entries.push(entry);
           heldEntries.push(entry);
