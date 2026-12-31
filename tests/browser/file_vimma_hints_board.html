@@ -1,0 +1,148 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_hints.ts and browser_vimma_agent_board.ts: clickable parts with no
+   - name inside a container that listens for the mouse itself, as visual editors build their
+   - boards (pan, zoom and selection on the container, a click listener on each part).
+   - - `board`: a `div` with `pointerdown`, `mousedown`, `click` and `wheel` listeners holding an
+   -   `svg` with a `click` listener of its own. Each of six keys is a drawing group and, beside
+   -   it, a hit group with `cursor: pointer` holding one transparent `rect` with a `click`
+   -   listener: no text, title or label. `key-6` is twice as wide. Row and size marks are SVG
+   -   text that nothing listens on.
+   - - `grid`: the same in HTML, a `div` with a `mousedown` listener holding four empty cells,
+   -   each with a `click` listener.
+   - - `card`: a `div` with a `click` listener whose text holds no listener of its own: one
+   -   target, as before.
+   - Each part counts its clicks in `data-clicks`. `?many` adds `big`, a `div` with a
+   - `mousedown` listener holding 300 empty cells, each with a `click` listener. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma hints board</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 8px;
+        font: 14px/1.4 sans-serif;
+      }
+      #board {
+        position: relative;
+        width: 420px;
+        height: 130px;
+        background: #eee;
+      }
+      #board .hit {
+        cursor: pointer;
+      }
+      #grid,
+      #big {
+        margin-top: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        width: 420px;
+        padding: 4px;
+        background: #eee;
+      }
+      #grid > div {
+        width: 30px;
+        height: 30px;
+        background: #9ab;
+      }
+      #big > div {
+        width: 10px;
+        height: 10px;
+        background: #9ab;
+      }
+      #card {
+        margin-top: 8px;
+        width: 200px;
+        padding: 4px;
+        border: 1px solid #888;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="board">
+      <svg id="board-svg" width="420" height="130" xmlns="http://www.w3.org/2000/svg">
+        <text x="2" y="12" font-size="10">R1</text>
+        <text x="2" y="72" font-size="10">R2</text>
+      </svg>
+    </div>
+    <div id="grid">
+      <div class="cell" id="cell-1"></div>
+      <div class="cell" id="cell-2"></div>
+      <div class="cell" id="cell-3"></div>
+      <div class="cell" id="cell-4"></div>
+    </div>
+    <div id="card"><b>Plain card</b> <span>nothing inside listens</span></div>
+    <div id="big" hidden></div>
+    <script>
+      const SVG = "http://www.w3.org/2000/svg";
+      const count = (el) => (el.dataset.clicks = String(Number(el.dataset.clicks ?? 0) + 1));
+      const listen = (el) => el.addEventListener("click", () => count(el));
+
+      const svg = document.getElementById("board-svg");
+      // Two rows of three keys; the last key is twice as wide (a 2u key).
+      const keys = [
+        [20, 20, 50],
+        [80, 20, 50],
+        [140, 20, 50],
+        [20, 80, 50],
+        [80, 80, 50],
+        [140, 80, 110],
+      ];
+      keys.forEach(([x, y, w], i) => {
+        const art = document.createElementNS(SVG, "g");
+        const cap = document.createElementNS(SVG, "rect");
+        for (const [k, v] of Object.entries({ x, y, width: w, height: 40, rx: 4, fill: "#fff" })) {
+          cap.setAttribute(k, v);
+        }
+        const legend = document.createElementNS(SVG, "path");
+        legend.setAttribute("d", `M${x + 10} ${y + 10} h10 v10 h-10 z`);
+        legend.setAttribute("fill", "#333");
+        art.append(cap, legend);
+        const hit = document.createElementNS(SVG, "g");
+        hit.setAttribute("class", "hit");
+        const rect = document.createElementNS(SVG, "rect");
+        for (const [k, v] of Object.entries({ x, y, width: w, height: 40, fill: "transparent" })) {
+          rect.setAttribute(k, v);
+        }
+        rect.id = `key-${i + 1}`;
+        listen(rect);
+        hit.append(rect);
+        svg.append(art, hit);
+      });
+      const mark = document.createElementNS(SVG, "text");
+      mark.setAttribute("x", "200");
+      mark.setAttribute("y", "128");
+      mark.setAttribute("font-size", "8");
+      mark.textContent = "2u";
+      svg.append(mark);
+      svg.addEventListener("click", () => {});
+      const board = document.getElementById("board");
+      for (const type of ["pointerdown", "mousedown", "click", "wheel"]) {
+        board.addEventListener(type, () => {});
+      }
+
+      document.getElementById("grid").addEventListener("mousedown", () => {});
+      for (const cell of document.querySelectorAll("#grid > div")) listen(cell);
+      const card = document.getElementById("card");
+      listen(card);
+
+      if (location.search.includes("many")) {
+        const big = document.getElementById("big");
+        big.hidden = false;
+        big.addEventListener("mousedown", () => {});
+        for (let i = 0; i < 300; i++) {
+          const cell = document.createElement("div");
+          cell.id = `big-${i + 1}`;
+          cell.className = "dot";
+          listen(cell);
+          big.append(cell);
+        }
+      }
+    </script>
+  </body>
+</html>

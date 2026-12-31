@@ -115,6 +115,18 @@ function segment() {
   return document.querySelector('#vimma-statusbar [data-segment="update"]') as HTMLElement | null;
 }
 
+// Behaviour 9 of docs/specs/startup-lazy-modules.md: the update client starts in the after-startup
+// step, once the first window has finished its delayed startup, and its startup check is still
+// timed (spec update-notices).
+add_task(async function the_startup_check_is_timed_when_the_client_starts_after_startup() {
+  Assert.ok(window.gBrowserInit.delayedStartupFinished, "the first window has started up");
+  await TestUtils.waitForCondition(
+    () => Cu.isESModuleLoaded("chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs"),
+    "the update client is loaded",
+  );
+  Assert.ok(VimmaUpdates._startupCheckArmed, "the startup check is timed");
+});
+
 add_task(async function setup() {
   key = await makeKey();
   stranger = await makeKey();
@@ -304,6 +316,26 @@ add_task(async function a_host_that_does_not_answer_is_quiet() {
     Assert.ok(text.includes("no update manifest is published for this channel (404)"), text);
     Assert.equal(doc.querySelector("#updates .error"), null, "nothing shown as an error");
   });
+});
+
+// docs/specs/startup-lazy-modules.md, decision 6.7: config.toml reaches the update client once a
+// window is up, so `:update` can come before its `[updates] check` is known; it waits for it, and
+// sends nothing when the file turns checks off.
+add_task(async function an_update_asked_for_before_the_config_is_known_waits_for_it() {
+  await fetch(`${HOST}?reset`);
+  await serve(await manifest());
+  VimmaUpdates._forgetConfigForTests();
+  let done = false;
+  const asked = VimmaUpdates.check({ asked: true }).then((r: { outcome: string }) => {
+    done = true;
+    return r;
+  });
+  for (let i = 0; i < 10; i++) await TestUtils.waitForTick();
+  Assert.ok(!done, "no check while the config is unknown");
+  VimmaUpdates.configure({ check: false });
+  Assert.equal((await asked).outcome, "off", "the config said off");
+  Assert.deepEqual(await requests(), [], "and nothing was sent");
+  VimmaUpdates.configure({ check: true });
 });
 
 add_task(async function off_by_pref_or_config_sends_nothing() {

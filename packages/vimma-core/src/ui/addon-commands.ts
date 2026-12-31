@@ -108,18 +108,24 @@ export function noCommandsText({
   id,
   enabled,
   running,
+  picker,
 }: {
   name: string;
   id: string;
   enabled: boolean;
   running: boolean;
+  /** how the user opens the add-on picker, key-hints' addonsHow */
+  picker: string;
 }): string {
   const subject = shown(name) || shown(id) || "This add-on";
   if (!enabled) {
     // Stryker disable next-line ArrayDeclaration,BooleanLiteral: a disabled add-on is refused before its permission or commands are read
     const state = { name: subject, enabled, privateAllowed: true, commands: [] };
     // Stryker disable next-line BooleanLiteral: a disabled add-on is refused before the window is read
-    const off = planAddonRun({ id: subject, command: null }, state, { privateWindow: false });
+    const off = planAddonRun({ id: subject, command: null }, state, {
+      privateWindow: false,
+      picker,
+    });
     if ("refuse" in off) return off.refuse;
   }
   return running ? `${subject} has no commands` : `${subject} is not running`;

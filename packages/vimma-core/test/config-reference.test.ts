@@ -10,6 +10,7 @@ import {
   MCP_BOUNDS,
   parseConfig,
 } from "../src/config/config.ts";
+import { THEME_COLOR_KEYS } from "../src/config/theme.ts";
 
 /** `table.key` for every key line, commented or not, outside the keymap's own tables. */
 function settingNames(toml: string): string[] {
@@ -28,7 +29,7 @@ function settingNames(toml: string): string[] {
     if (["keys", "search.aliases", "commands"].includes(table) || table.startsWith("modal.")) {
       continue;
     }
-    const key = /^(?:# )?([a-z_]+) = /.exec(line);
+    const key = /^(?:# )?([a-z][a-z0-9_]*) = /.exec(line);
     // A key above the first table is a top-level key (import, docs/specs/config-imports.md).
     if (key?.[1]) names.push(table ? `${table}.${key[1]}` : key[1]);
   }
@@ -54,6 +55,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "modal.hint_chars",
         "modal.hint_filter",
         "modal.insert_editing",
+        "unbind.all",
         "unbind.normal",
         "firefox.disable",
         "firefox.enable",
@@ -66,7 +68,8 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "theme.appearance",
         "theme.font",
         "theme.font_size",
-        "theme.colors.accent",
+        // Every colour key, the logo's included (#2675).
+        ...THEME_COLOR_KEYS.map((k) => `theme.colors.${k}`),
         "panes.max",
         "panes.max_splits",
         "panes.layout",
@@ -77,6 +80,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "bookmarks.write_back",
         "panel.numbers",
         "scroll.step",
+        "files.text_extensions",
         "private.placement",
         "ui.toolbar",
         "ui.bookmarks_toolbar",
@@ -87,10 +91,13 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "ui.notice_ms",
         "statusbar.tab",
         "statusbar.progress",
+        "downloads.notice",
+        "downloads.notify",
         "tabs.sleep_after",
         "tabs.sleep_on_low_memory",
         "tabs.close_last",
         "tabs.search_closed",
+        "tabs.new_tab",
         "passwords.save",
         "passwords.fill_on_load",
         "passwords.manager",
@@ -110,6 +117,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "mcp.open_per_minute",
         "mcp.load_per_minute",
         "mcp.max_tabs",
+        "mcp.ask",
         "mcp.api_per_minute",
         "mcp.api_propose",
         "mcp.save_max_chars",
@@ -126,6 +134,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "agent.max_cost",
         "agent.keep_days",
         "agent.keep_results",
+        "agent.tools",
         "agent.providers.name",
         "agent.providers.kind",
         "agent.providers.endpoint",
@@ -133,6 +142,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "agent.providers.vision",
         "agent.providers.price_in",
         "agent.providers.price_out",
+        "agent.providers.tools",
         "agent.providers.cli",
         "agent.providers.max_minutes",
         "sites.<host>.insert",
@@ -213,5 +223,13 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
     expect(r.errors).toEqual([]);
     expect(r.config?.panes.maxSplits).toBe(9);
     expect(r.config?.agent.providers.map((p) => p.name)).toEqual(["local", "claude"]);
+  });
+});
+
+describe("the config file's words match its keys", () => {
+  // The keys are spelt `color` and `[theme.colors]`, as in CSS, so the notes beside them are too.
+  test("defaults.toml and the :config template spell color as the keys do", () => {
+    expect(formatDefaultsToml()).not.toMatch(/colour/i);
+    expect(formatConfigTemplate()).not.toMatch(/colour/i);
   });
 });

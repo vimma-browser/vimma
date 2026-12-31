@@ -9,6 +9,8 @@
  * here knows Firefox.
  */
 import { AGENT_GLYPH } from "../agent/agent.ts";
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
+import { truncate } from "./statusbar.ts";
 
 /**
  * Firefox's legacy states, as `DownloadsCommon.stateOfDownload` returns them
@@ -517,25 +519,56 @@ export function downloadKey(
   return { type: "run", op };
 }
 
-/** The window's downloads in progress or paused, as Firefox's `summarizeDownloads` counts them. */
-export type DownloadSummary = { count: number; paused: number; percent: number | null };
+/**
+ * The window's downloads in progress or paused, as Firefox's `summarizeDownloads` counts them.
+ * `left`: seconds until the last running one ends, null when one has no estimate (no known size,
+ * or no speed yet). `name`: the file's name when the only download runs, null for an agent
+ * download (download-notifications decision 14: it keeps its place in the count only).
+ */
+export type DownloadSummary = {
+  count: number;
+  paused: number;
+  percent: number | null;
+  left: number | null;
+  name: string | null;
+};
 
 export function downloadSummary(records: readonly DownloadRecord[]): DownloadSummary {
   let count = 0;
   let paused = 0;
   let total = 0;
   let done = 0;
+  let left: number | null = null;
+  let unknown = false;
+  let only: DownloadRecord | null = null;
   for (const r of records) {
     const state = downloadState(r);
     if (state !== S.DOWNLOADING && state !== S.PAUSED) continue;
     count++;
-    if (state === S.PAUSED) paused++;
+    only = r;
     if (r.hasProgress && r.totalBytes > 0) {
       total += r.totalBytes;
       done += r.currentBytes;
     }
+    // A paused download never ends by itself: the time is the running ones'.
+    if (state === S.PAUSED) {
+      paused++;
+      continue;
+    }
+    if (r.hasProgress && r.totalBytes > 0 && r.speed > 0) {
+      left = Math.max(left ?? 0, Math.max(0, r.totalBytes - r.currentBytes) / r.speed);
+    } else {
+      unknown = true;
+    }
   }
-  return { count, paused, percent: total > 0 ? Math.floor((done / total) * 100) : null };
+  const running = count === 1 && paused === 0 && only && !only.agent;
+  return {
+    count,
+    paused,
+    percent: total > 0 ? Math.floor((done / total) * 100) : null,
+    left: unknown ? null : left,
+    name: running ? only!.name : null,
+  };
 }
 
 export type DownloadEndState = "done" | "failed" | "blocked";
@@ -550,7 +583,74 @@ export type DownloadSegment = {
   label: string;
   problem: boolean;
   kind: "progress" | "paused" | "done" | "failed" | "blocked";
+  /** where the file's name is in `text`, cut before the rest gives way (statusbar Segment.part) */
+  part?: { start: number; end: number; min: number };
+  /** the shorter texts the segment falls back to before it gives way (statusbar Segment.shorter) */
+  shorter?: string[];
 };
+
+/** The most columns the file's name takes on the bar, so that it never crowds out the title. */
+const NAME_COLUMNS = 32;
+/** Cut further than this, the name says too little: the segment leaves it out instead. */
+const NAME_MIN = 8;
+
+/** A file name as the bar shows it: one plain line (the page chose it), at most NAME_COLUMNS. */
+function barName(name: string) {
+  const text = name.replace(UNSAFE, " ").replace(/ {2,}/g, " ").trim();
+  // Stryker disable next-line StringLiteral: truncate cuts in the middle for any `how` but "end"
+  return truncate(text, NAME_COLUMNS, "middle");
+}
+
+/**
+ * The segment while downloads run (download-notifications behaviour 10, decision 16): the
+ * percentage, the time left when every running download has an estimate, and the name of a
+ * single one; each falls away, the name first, before the segment gives way.
+ */
+function progressSegment(summary: DownloadSummary): DownloadSegment {
+  const { count, percent: p, left } = summary;
+  const time = left === null || p === null ? null : `${clock(left)} left`;
+  const tail = [p === null ? null : `${p}%`, time].filter(Boolean).join(" · ");
+  const name = summary.name === null ? "" : barName(summary.name);
+  if (count > 1) {
+    const counted = p === null ? `↓ ${count}` : `↓ ${count} · ${p}%`;
+    const words = [`${count} downloads`, p === null ? null : `${p}%`, time].filter(Boolean);
+    const text = time ? `${counted} · ${time}` : counted;
+    return {
+      text,
+      label: words.join(", "),
+      problem: false,
+      kind: "progress",
+      ...(time ? { shorter: [counted] } : {}),
+    };
+  }
+  const plain = p === null ? "↓ 1" : `↓ ${p}%`;
+  const label =
+    !name && p === null
+      ? "1 download"
+      : ["downloading", name, p === null ? null : `${p}%`].filter(Boolean).join(" ") +
+        (time ? `, ${time}` : "");
+  const unnamed = tail ? `↓ ${tail}` : plain;
+  const shorter = [unnamed, plain].filter((t, i, all) => all.indexOf(t) === i);
+  if (!name) {
+    const rest = shorter.slice(1);
+    return {
+      text: unnamed,
+      label,
+      problem: false,
+      kind: "progress",
+      ...(rest.length ? { shorter: rest } : {}),
+    };
+  }
+  const text = tail ? `↓ ${name} ${tail}` : `↓ ${name}`;
+  return {
+    text,
+    label,
+    problem: false,
+    kind: "progress",
+    part: { start: 2, end: 2 + name.length, min: NAME_MIN },
+    shorter,
+  };
+}
 
 /**
  * The status bar's `↓` segment (Behaviour 12, decision 9): downloads in progress, else the last
@@ -561,7 +661,7 @@ export function downloadSegment(
   end: { state: DownloadEndState; at: number } | null,
   now: number,
 ): DownloadSegment | null {
-  const { count, paused, percent: p } = summary;
+  const { count, paused } = summary;
   if (count > 0) {
     if (paused === count) {
       return {
@@ -571,19 +671,7 @@ export function downloadSegment(
         kind: "paused",
       };
     }
-    if (count === 1) {
-      return p === null
-        ? { text: "↓ 1", label: "1 download", problem: false, kind: "progress" }
-        : { text: `↓ ${p}%`, label: `downloading ${p}%`, problem: false, kind: "progress" };
-    }
-    return p === null
-      ? { text: `↓ ${count}`, label: `${count} downloads`, problem: false, kind: "progress" }
-      : {
-          text: `↓ ${count} · ${p}%`,
-          label: `${count} downloads, ${p}%`,
-          problem: false,
-          kind: "progress",
-        };
+    return progressSegment(summary);
   }
   if (!end) return null;
   if (end.state === "done") {
@@ -617,9 +705,15 @@ export function downloadEnds(
   seen: ReadonlyMap<number, number>,
   records: readonly DownloadRecord[],
   { seed = false, since = -Infinity }: { seed?: boolean; since?: number } = {},
-): { texts: string[]; end: DownloadEndState | null; seen: Map<number, number> } {
+): {
+  texts: string[];
+  ends: DownloadEnd[];
+  end: DownloadEndState | null;
+  seen: Map<number, number>;
+} {
   const next = new Map<number, number>();
   const texts: string[] = [];
+  const ends: DownloadEnd[] = [];
   let worst: DownloadEndState | null = null;
   for (const r of records) {
     const state = downloadState(r);
@@ -631,7 +725,186 @@ export function downloadEnds(
     if (before === S.CANCELED) continue;
     if (before === undefined && r.startTime > 0 && r.startTime < since) continue;
     texts.push(`download ${END_WORDS[end]}: ${r.name}`);
+    ends.push({ id: r.id, name: r.name, size: r.size, end, agent: r.agent, named: !!r.path });
     if (worst === null || END_RANK[end] > END_RANK[worst]) worst = end;
   }
-  return { texts, end: worst, seen: next };
+  return { texts, ends, end: worst, seen: next };
+}
+
+/** One download that ended, as the notice reads it (docs/specs/download-notifications.md). */
+export type DownloadEnd = {
+  id: number;
+  /** the file's leaf name, the page's choice */
+  name: string;
+  /** bytes, 0 when Firefox gave none */
+  size: number;
+  end: DownloadEndState;
+  /** an agent workspace download: its own notice reports it (decision 14) */
+  agent: boolean;
+  /**
+   * whether `name` is the file's own: without a path it comes from the URL, at worst its host,
+   * which the desktop notification never shows (docs/security/21-downloads-picker.md D8)
+   */
+  named?: boolean;
+};
+
+/**
+ * How the notice names the commands, each as `keymap.howToRun` gives it (the user's first key,
+ * else the `:` command), or null when nothing runs it.
+ */
+export type DownloadNoticeKeys = {
+  open: string | null;
+  show: string | null;
+  picker: string | null;
+};
+
+/** Ends this close together share one notice (decision 13). */
+export const NOTICE_JOIN_MS = 1000;
+
+const UNSAFE = new RegExp(`${UNSAFE_TO_SHOW}+`, "g");
+
+/**
+ * A file name as the notice shows it: one line, without control or bidi characters, at most 60
+ * characters, because the page chose it and it must not read as a second line of Vimma's own.
+ */
+function noticeName(name: string) {
+  const text = name.replace(UNSAFE, " ").replace(/ {2,}/g, " ").trim();
+  const chars = [...text];
+  return chars.length > 60 ? `${chars.slice(0, 59).join("")}…` : text;
+}
+
+const withKeys = (text: string, ...keys: (string | null)[]) =>
+  [text, ...keys.filter((k): k is string => !!k)].join(" · ");
+
+/**
+ * The notice for downloads that ended (Behaviour 1 and 4, decisions 8 and 13): one finished file
+ * by name and size with the commands that act on it, a failed or blocked one as an error naming
+ * the picker, several joined. Agent downloads are left out (decision 14); null when none is left.
+ */
+export function downloadEndNotice(
+  ends: readonly DownloadEnd[],
+  keys: DownloadNoticeKeys,
+): { text: string; error: boolean } | null {
+  const own = ends.filter((e) => !e.agent);
+  if (own.length === 0) return null;
+  const failed = own.filter((e) => e.end === "failed").length;
+  const blocked = own.filter((e) => e.end === "blocked").length;
+  const error = failed + blocked > 0;
+  if (own.length === 1) {
+    const [e] = own as [DownloadEnd];
+    const name = noticeName(e.name);
+    if (e.end !== "done")
+      return { text: withKeys(`download ${e.end}: ${name}`, keys.picker), error };
+    const sized = e.size > 0 ? `${name} (${size(e.size)})` : name;
+    return { text: withKeys(`downloaded ${sized}`, keys.open, keys.show), error };
+  }
+  if (!error) return { text: withKeys(`downloaded ${own.length} files`, keys.picker), error };
+  const problems = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean);
+  return {
+    text: withKeys(`${own.length} downloads ended: ${problems.join(", ")}`, keys.picker),
+    error,
+  };
+}
+
+/**
+ * The ends the window's next notice shows, or null when nothing new is to be shown (no end, or
+ * only agent downloads). New ends join the notice still on screen when they come within
+ * NOTICE_JOIN_MS of its last one, and always while it reports a failed or blocked download, so
+ * that a later `downloaded` never hides one (Behaviour 4, decision 13).
+ * @param prev  the ends of the last notice, and when it last changed
+ * @param shown  whether that notice is still on screen
+ */
+export function downloadNoticeBatch(
+  prev: { ends: DownloadEnd[]; at: number } | null,
+  ends: readonly DownloadEnd[],
+  now: number,
+  shown: boolean,
+): { ends: DownloadEnd[]; at: number } | null {
+  const own = ends.filter((e) => !e.agent);
+  if (own.length === 0) return null;
+  const joins =
+    prev !== null &&
+    shown &&
+    (now - prev.at < NOTICE_JOIN_MS || prev.ends.some((e) => e.end !== "done"));
+  if (!joins) return { ends: own, at: now };
+  // A download that ends again (retried after a failure) counts once, as it ended last.
+  const again = new Set(own.map((e) => e.id));
+  return { ends: [...prev.ends.filter((e) => !again.has(e.id)), ...own], at: now };
+}
+
+/**
+ * The download `:downloadopen` and `:downloadshow` act on (Behaviour 2, decision 9): the newest
+ * to finish since `since` (when Vimma started), never an agent's (decision 14), or null.
+ */
+export function downloadLast(
+  records: readonly DownloadRecord[],
+  since: number,
+): DownloadRecord | null {
+  let last: DownloadRecord | null = null;
+  for (const r of records) {
+    if (r.agent || downloadState(r) !== S.FINISHED) continue;
+    if (r.endTime === null || r.endTime < since) continue;
+    if (!last || r.endTime > (last.endTime as number)) last = r;
+  }
+  return last;
+}
+
+/** `[downloads] notify` (decisions 10 and 11): the desktop notification, and whether it names. */
+export type DownloadNotify = "plain" | "names" | "off";
+export const DOWNLOAD_NOTIFY_VALUES: readonly DownloadNotify[] = Object.freeze([
+  "plain",
+  "names",
+  "off",
+]);
+
+/**
+ * The downloads the desktop notification waits for (decision 13): those still running, not an
+ * agent's (decision 14), and not a paused one, which never ends by itself.
+ */
+export function downloadsRunning(records: readonly DownloadRecord[]) {
+  return records.filter((r) => !r.agent && downloadState(r) === S.DOWNLOADING).length;
+}
+
+const ALERT_WORDS = { done: "finished", failed: "failed", blocked: "blocked" };
+
+function alertText(ends: readonly DownloadEnd[], named: boolean) {
+  if (ends.length === 1) {
+    const [e] = ends as [DownloadEnd];
+    if (named && e.named !== false) return `Download ${ALERT_WORDS[e.end]}: ${noticeName(e.name)}`;
+    if (e.end === "done") return "Download finished";
+  }
+  const failed = ends.filter((e) => e.end === "failed").length;
+  const blocked = ends.filter((e) => e.end === "blocked").length;
+  const plural = ends.length === 1 ? "download" : "downloads";
+  if (failed + blocked === 0) return `${ends.length} ${plural} finished`;
+  if (failed === ends.length || blocked === ends.length) {
+    return `${ends.length} ${plural} ${failed ? "failed" : "blocked"}`;
+  }
+  const problems = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean);
+  return `${ends.length} downloads ended: ${problems.join(", ")}`;
+}
+
+/**
+ * The desktop notification's text for downloads that ended, or null (behaviours 5 to 8). It is
+ * raised only while no Vimma window is in use (decision 10), once the last running download has
+ * ended, and at once for a failed or blocked one (decision 13); `pending` holds the ends that
+ * wait for it, which a later notification, replacing the earlier, reports again. It names the
+ * file only for `notify = "names"`, a single end, and never in a private window (decisions 11
+ * and 15); an agent download is left out (decision 14).
+ * @param pending  the ends not yet reported by a notification that cleared them
+ * @param ends  the ends just seen
+ */
+export function downloadAlert(
+  pending: readonly DownloadEnd[],
+  ends: readonly DownloadEnd[],
+  ctx: { notify: DownloadNotify; inUse: boolean; private: boolean; running: number },
+): { pending: DownloadEnd[]; text: string | null } {
+  if (ctx.notify === "off" || ctx.inUse) return { pending: [], text: null };
+  const own = ends.filter((e) => !e.agent);
+  const again = new Set(own.map((e) => e.id));
+  const all = [...pending.filter((e) => !again.has(e.id)), ...own];
+  const problem = own.some((e) => e.end !== "done");
+  if (all.length === 0 || (ctx.running > 0 && !problem)) return { pending: all, text: null };
+  const text = alertText(all, ctx.notify === "names" && !ctx.private);
+  return { pending: ctx.running > 0 ? all : [], text };
 }

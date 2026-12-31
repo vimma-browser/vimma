@@ -280,8 +280,8 @@ add_task(async function out_of_keyset_keys_unbound_change_nothing() {
   await useConfig(
     [
       "[keys]",
-      'next_tab = ["prefix+n"]',
-      'previous_tab = ["prefix+p"]',
+      "next_tab = []",
+      "previous_tab = []",
       'close_tab = ["prefix+shift+x"]',
       "move_tab_left = []",
       "move_tab_right = []",

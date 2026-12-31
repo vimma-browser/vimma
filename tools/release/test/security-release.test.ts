@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { SLOW_CHECKS, commands, decide, gather, slowChecksStarted } from "../security-release.ts";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  SLOW_CHECKS,
+  commands,
+  decide,
+  gather,
+  ghApi,
+  ghRunner,
+  slowChecksStarted,
+} from "../security-release.ts";
 
 // Spec firefox-versions, decisions 11 to 15; docs/security/10-firefox-updates.md G9 and G10. The
 // fixtures are recorded API responses: the merge of #186 (upstream: firefox 158.0, labelled
@@ -249,6 +259,23 @@ describe("gather", () => {
     expect(asked).toHaveLength(Object.keys(responses).length);
   });
 
+  // The commit of a large squash merge, with every file's patch, once overflowed the 1 MiB
+  // that execFileSync reads by default (spawnSync gh ENOBUFS).
+  it("asks for only the fields it reads of the replies that grow with a change", async () => {
+    const filters: Record<string, string | undefined> = {};
+    const api = async (path: string, jq?: string) => {
+      filters[path] = jq;
+      return responses[path];
+    };
+    await gather(env, api);
+    const repo = "repos/vimma-browser/vimma";
+    expect(filters[`${repo}/commits/${recorded.sha}`]).toBe("{commit: {message: .commit.message}}");
+    expect(
+      filters[`${repo}/compare/${recorded.sha}...cec9a520593c407d909a4a9352865dddb1805496`],
+    ).toBe("{status}");
+    expect(filters[`${repo}/releases?per_page=1`]).toBe("[.[] | {tag_name}]");
+  });
+
   it("asks the API nothing while the variable is off or outside main", async () => {
     const api = async () => {
       throw new Error("no API call expected");
@@ -256,5 +283,41 @@ describe("gather", () => {
     expect(decide(await gather({ ...env, AUTO_SECURITY_RELEASE: "" }, api)).action).toBe("skip");
     expect(decide(await gather({ ...env, GITHUB_REF: "refs/heads/x" }, api)).action).toBe("skip");
     expect(decide(await gather({ ...env, RELEASE_TOKEN: "" }, api)).action).toBe("fail");
+  });
+});
+
+describe("ghApi", () => {
+  /** A stand-in gh on PATH that records its arguments and prints `reply`. */
+  function fakeGh(reply: string) {
+    const dir = mkdtempSync(join(tmpdir(), "security-release-gh-"));
+    writeFileSync(join(dir, "reply.json"), reply);
+    const script = `#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/args"\ncat "${dir}/reply.json"\n`;
+    writeFileSync(join(dir, "gh"), script);
+    chmodSync(join(dir, "gh"), 0o755);
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+    return { dir, env, args: () => readFileSync(join(dir, "args"), "utf8").trim().split("\n") };
+  }
+
+  it("passes the jq filter to gh api", async () => {
+    const gh = fakeGh('{"status":"ahead"}');
+    try {
+      const api = ghApi(ghRunner(gh.env));
+      expect(await api("repos/o/r/compare/a...b", "{status}")).toEqual({ status: "ahead" });
+      expect(gh.args()).toEqual(["api", "repos/o/r/compare/a...b", "--jq", "{status}"]);
+    } finally {
+      rmSync(gh.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a reply larger than Node's default 1 MiB buffer", async () => {
+    const big = JSON.stringify({ commit: { message: "x" }, files: ["y".repeat(2 << 20)] });
+    const gh = fakeGh(big);
+    try {
+      const reply = await ghApi(ghRunner(gh.env))("repos/o/r/commits/abc");
+      expect(reply.commit.message).toBe("x");
+      expect(gh.args()).toEqual(["api", "repos/o/r/commits/abc"]);
+    } finally {
+      rmSync(gh.dir, { recursive: true, force: true });
+    }
   });
 });

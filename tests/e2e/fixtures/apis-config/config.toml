@@ -1,0 +1,6 @@
+# The scenario m0-agent-apis checks the questions of API writes and the allowance `m`, which the
+# mode "sends" keeps for every write (docs/specs/agent-one-question.md decision 7); the default,
+# "start", runs a write under the grant unless it reads as irreversible (browser mochitest
+# browser_vimma_api_write_start.ts).
+[mcp]
+ask = "sends"

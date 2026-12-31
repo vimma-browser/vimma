@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import { OpenApiError, buildIndex, indexDescription } from "../src/api/openapi-index.ts";
 import { addBase, namesBase } from "../src/api/api-propose.ts";
 import { liftSwagger } from "../src/api/swagger-lift.ts";
+import { budget } from "./budget.ts";
 
 type Index = ReturnType<typeof buildIndex>;
 
@@ -969,7 +970,7 @@ describe("references and versions behave as for 3.x", () => {
     );
     const t0 = performance.now();
     const index = buildIndex(swagger({ paths }));
-    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(performance.now() - t0).toBeLessThan(budget(2000));
     expect(index.operations).toHaveLength(2000);
   });
 

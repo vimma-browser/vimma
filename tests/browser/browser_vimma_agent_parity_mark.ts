@@ -95,10 +95,14 @@ const hereText = () =>
   document.getElementById("vimma-statusbar")?.querySelector('[data-segment="agent-here"]')
     ?.textContent ?? "";
 
-/** `tab`'s entry in the drawn tab line. */
+/**
+ * `tab`'s entry in the drawn tab line. A hidden line is not drawn: with one tab in view it keeps
+ * the entries of its last drawing, which may be an earlier test's, agent marks and all, until
+ * the next frame draws it again.
+ */
 const lineEntry = (tab: MozTabbrowserTab) =>
   document
-    .getElementById("vimma-tabline")
+    .querySelector("#vimma-tabline:not([hidden])")
     ?.querySelector(`.vimma-tabline-tab[data-number="${gBrowser.visibleTabs.indexOf(tab) + 1}"]`);
 
 /** The agent mark of `tab`'s entry in the tab line, or null. */
@@ -107,6 +111,8 @@ const lineMark = (tab: MozTabbrowserTab) =>
 
 /** Whether `tab` shows as marked: its entry's mark, and the bar's words while it is selected. */
 const marked = (tab: MozTabbrowserTab) => !!lineMark(tab);
+/** Whether `tab` shows as unmarked: its entry is drawn, without the mark. */
+const unmarked = (tab: MozTabbrowserTab) => !!lineEntry(tab) && !lineMark(tab);
 
 /** A connection with a grant for the session, after its first call on `tab`. */
 async function granted(tab: MozTabbrowserTab, name = "example-agent") {
@@ -124,7 +130,7 @@ addTidyTask(async function tab_marks_agent_at_work() {
   const other = await openAgentTab();
   await show(tab);
   await waitUntil(() => !!lineEntry(tab) && !!lineEntry(other), "the tab line lists both tabs");
-  Assert.ok(!marked(tab) && !marked(other), "no mark before any agent call");
+  Assert.ok(unmarked(tab) && unmarked(other), "no mark before any agent call");
   Assert.equal(hereText(), "", "and no words in the status bar");
 
   const c = await granted(tab);
@@ -132,7 +138,7 @@ addTidyTask(async function tab_marks_agent_at_work() {
   const ended = Date.now();
   await waitUntil(() => marked(tab), "the tab is marked after the call");
   Assert.equal(hereText(), "◇ \u2068example-agent\u2069 working here", "the bar names the agent");
-  Assert.ok(!marked(other), "a tab the call did not act in is not marked");
+  Assert.ok(unmarked(other), "a tab the call did not act in is not marked");
   const mark = lineMark(tab) as Element;
   Assert.equal(mark.getAttribute("aria-hidden"), "true", "the glyph is not read alone");
   Assert.stringContains(
@@ -140,7 +146,7 @@ addTidyTask(async function tab_marks_agent_at_work() {
     "agent at work",
     "its words are read in its place",
   );
-  await waitUntil(() => !marked(tab), "the mark ends after the call");
+  await waitUntil(() => unmarked(tab), "the mark ends after the call");
   Assert.greaterOrEqual(Date.now() - ended, MARK_MS - 50, "not before 3 s after the call");
   await waitUntil(() => hereText() === "", "and the bar's words with it");
 
@@ -158,19 +164,19 @@ addTidyTask(async function tab_marks_agent_at_work() {
   const r = await c.response(id);
   Assert.ok(r.ok, `the wait answers: ${r.error?.message}`);
   Assert.ok(marked(tab), "marked just after the call ends");
-  await waitUntil(() => !marked(tab), "then the mark ends");
+  await waitUntil(() => unmarked(tab), "then the mark ends");
 
   // A call that waits for the user's answer, or is denied, acts nowhere.
   const asker = await connectAgent("other-agent", { track: clients });
   const asked = asker.request("agent-elements", { tab: idOf(other) });
   const q = await question();
   await new Promise((resolve) => setTimeout(resolve, 300));
-  Assert.ok(!marked(other), "no mark while the question waits");
+  Assert.ok(unmarked(other), "no mark while the question waits");
   AgentGate.answer(q.id, { kind: "deny" });
   const denied = await asker.response(asked);
   Assert.ok(!denied.ok, "the call is denied");
   await new Promise((resolve) => setTimeout(resolve, 300));
-  Assert.ok(!marked(other), "a denied call marks nothing");
+  Assert.ok(unmarked(other), "a denied call marks nothing");
   gBrowser.selectedTab = other;
   await new Promise((resolve) => setTimeout(resolve, 300));
   Assert.equal(hereText(), "", "and the bar names no agent");
@@ -210,7 +216,7 @@ addTidyTask(async function mark_lasts_for_each_call() {
   await openAgentTab();
   await show(tab);
   const c = await granted(tab);
-  await waitUntil(() => !marked(tab), "the first call's mark ended");
+  await waitUntil(() => unmarked(tab), "the first call's mark ended");
   // A second request under the id of one in flight is refused, so a quick call cannot end the
   // mark of a long one that runs under the same id.
   const id = c.request("agent-wait", { tab: idOf(tab), text: "never on this page", timeout: 6 });

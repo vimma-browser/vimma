@@ -4,8 +4,9 @@
 
 // Spec: docs/specs/mcp-drive.md, sub-PR 4: `agent-show` (`vimma_show`) asks, and on a yes switches
 // the window that holds the agent tab to the agent workspace with that tab selected, through the
-// ordinary workspace switch, so ctrl+^ returns to the user's workspace and split (D2, D3). It
-// always asks and no grant covers it (D4), its question waits while the user types (D5), a private
+// ordinary workspace switch, so ctrl+^ returns to the user's workspace and split (D2, D3). Without
+// a grant it always asks and its answer grants nothing (D4; under a grant it is a hand-off,
+// agent-one-question behaviour 8), its question waits while the user types (D5), a private
 // window never changes and no window is raised or focused (D5, D6), and 6 a minute is the most
 // (D7). security.md M19, M20.
 
@@ -174,32 +175,23 @@ add_task(async function test_show_switches_to_the_agent_tab_and_ctrl_caret_retur
   await mcp(false);
 });
 
-// D4 (M19): a grant of any tool never covers a show, a grant answer to its question is refused
-// and leaves it waiting, `x` is a plain no, and the next show asks again.
-add_task(async function test_show_always_asks_even_under_a_grant() {
+// D4 (since changed by agent-one-question behaviour 8): without a grant a show asks every time, a
+// grant given as its answer is refused, and `x` is a plain no. Under a grant it is a hand-off,
+// tested in browser_vimma_mcp_handoff.ts.
+add_task(async function test_show_without_a_grant_asks_and_its_answer_grants_nothing() {
   await mcp(true);
   const tab = await openAgentTab();
   const c = await agentClient();
-  // A grant for this connection, which covers every tool but a show (mcp-grants G2).
-  const listed = c.request("agent-tabs");
-  AgentGate.answer((await question()).id, { kind: "grant", minutes: 10 });
-  Assert.ok((await c.response(listed)).ok, "the tab list ran under its grant");
-  const [granted] = AgentGate.grants();
-
   const id = c.request("agent-show", { tab: idOf(tab) });
   const q = await question();
-  Assert.equal(q.tool, "vimma_show", "the show asks although the connection holds a grant");
+  Assert.equal(q.tool, "vimma_show", "the show asks");
   Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 10 }), null, "no grant for it");
   Assert.equal(AgentGate.waiting[0]?.id, q.id, "the question still waits");
   AgentGate.answer(q.id, { kind: "mute" });
   const r = await c.response(id);
   Assert.equal(r.error?.reason, "user", "x is a plain no");
   Assert.equal(activeName(), "main", "and nothing was shown");
-  Assert.deepEqual(
-    AgentGate.grants().map((g: GateGrant) => g.until),
-    [granted.until],
-    "and the grant is the one given before, unchanged",
-  );
+  Assert.equal(AgentGate.grants().length, 0, "and no grant was made");
 
   Assert.ok((await show(c, tab)).ok, "a yes shows it");
   ww().switchTo({ id: mainId() });

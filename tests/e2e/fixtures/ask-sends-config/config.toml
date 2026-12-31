@@ -1,0 +1,5 @@
+# The scenarios of the questions at each send (docs/specs/agent-one-question.md decision 9):
+# the default, "start", runs those sends under the grant, and API writes that read as neither
+# irreversible nor paying (decision 7).
+[mcp]
+ask = "sends"

@@ -200,7 +200,7 @@ export function commands({ release, head, bump, ready }: Merge): string[][] {
  */
 export async function gather(
   env: Record<string, string | undefined>,
-  api: (path: string) => Promise<any>,
+  api: (path: string, jq?: string) => Promise<any>,
 ): Promise<Input> {
   const input: Input = {
     enabled: env.AUTO_SECURITY_RELEASE,
@@ -212,7 +212,9 @@ export async function gather(
   };
   if (gate(input) || !SHA.test(input.sha ?? "")) return input;
   const repo = `repos/${REPOSITORY}`;
-  const commit = await api(`${repo}/commits/${input.sha}`);
+  // A commit's and a comparison's replies carry every changed file's patch, and a release its
+  // notes: only the fields decide() reads are asked for, so a large change keeps them small.
+  const commit = await api(`${repo}/commits/${input.sha}`, "{commit: {message: .commit.message}}");
   input.subject = String(commit?.commit?.message ?? "").split("\n")[0] ?? "";
   if (!BUMP_SUBJECT.test(input.subject)) return input;
   input.bumpPulls = await api(`${repo}/commits/${input.sha}/pulls`);
@@ -222,16 +224,36 @@ export async function gather(
   input.user = await api("user");
   const releaseHead = input.releasePulls?.[0]?.head?.sha;
   if (input.releasePulls?.length === 1 && SHA.test(releaseHead ?? "")) {
-    input.compare = await api(`${repo}/compare/${input.sha}...${releaseHead}`);
+    input.compare = await api(`${repo}/compare/${input.sha}...${releaseHead}`, "{status}");
   }
-  input.releases = await api(`${repo}/releases?per_page=1`);
+  input.releases = await api(`${repo}/releases?per_page=1`, "[.[] | {tag_name}]");
   return input;
+}
+
+/**
+ * Runs gh with `env`. The explicit buffer is a backstop above any reply the filters leave:
+ * execFileSync reads 1 MiB by default, and the commit of a large squash merge once overflowed
+ * it (spawnSync gh ENOBUFS).
+ */
+export function ghRunner(env: Record<string, string | undefined>) {
+  return (args: string[]) =>
+    execFileSync("gh", args, { env, encoding: "utf8", maxBuffer: 64 << 20 });
+}
+
+/**
+ * `gh api` on `path`, parsed. `jq` trims the reply to the fields the caller reads; it must
+ * yield an object or an array, which gh prints as JSON.
+ */
+export function ghApi(gh: (args: string[]) => string) {
+  return async (path: string, jq?: string) =>
+    JSON.parse(gh(["api", path, ...(jq ? ["--jq", jq] : [])]));
 }
 
 /* c8 ignore start: the CLI around the tested functions, exercised by the dry run */
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = { ...process.env, GH_TOKEN: process.env.RELEASE_TOKEN ?? "" };
-  const gh = (args: string[]) => execFileSync("gh", args, { env, encoding: "utf8" });
+  const gh = ghRunner(env);
+  const api = ghApi(gh);
   /**
    * Polls the head's check runs for up to 3 minutes (the job has 5). On a timeout the job fails
    * before auto-merge is set: the release PR is ready, and a person merges it once green.
@@ -239,13 +261,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const waitForSlowChecks = async (head: string) => {
     const path = `repos/${REPOSITORY}/commits/${head}/check-runs?per_page=100`;
     for (let i = 0; i < 18; i++) {
-      if (slowChecksStarted(JSON.parse(gh(["api", path])).check_runs ?? [])) return;
+      const jq = "{check_runs: [.check_runs[]? | {id, name, status, conclusion}]}";
+      if (slowChecksStarted((await api(path, jq)).check_runs ?? [])) return;
       await new Promise((resolve) => setTimeout(resolve, 10_000));
     }
     console.log(`::error::The checks of the ready release PR did not start on ${head} in 3 min`);
     process.exit(1);
   };
-  const decision = decide(await gather(process.env, async (path) => JSON.parse(gh(["api", path]))));
+  const decision = decide(await gather(process.env, api));
   if (decision.action === "fail") {
     console.log(`::error::${decision.reason}`);
     process.exit(1);

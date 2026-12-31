@@ -97,25 +97,39 @@ function headingKey(s: string): string {
   const line = flat(s);
   let from = 0;
   let to = line.length;
+  // Stryker disable next-line EqualityOperator: at from === to, the line's length, the code point
+  // read is undefined, no mark, so the loop stops there either way
   while (from < to) {
     const c = line.codePointAt(from)!;
     if (!MARK.has(c)) break;
+    // Stryker disable next-line EqualityOperator: `c` is a mark here, and U+FFFF is none
     from += c > 0xffff ? 2 : 1;
   }
+  // Stryker disable next-line EqualityOperator: at to === from every unit left is a mark the
+  // first loop took, so cutting `to` back further still slices an empty key
   while (to > from) {
     // The last code point: a surrogate pair when a high surrogate inside the key comes before a
     // low one, as `[...line]` pairs them.
     const low = line.charCodeAt(to - 1);
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: the
+    // unit before `from` is a mark the first loop took, BMP or a pair's low half, never a high
+    // surrogate; and a pair starting at `from` is no mark, or the first loop would have taken it
     const high = to - 2 >= from ? line.charCodeAt(to - 2) : 0;
     const pair =
+      // Stryker disable next-line EqualityOperator: a pair whose low half is 0xdc00 is no mark
+      // (U+1F517 is the only mark past the BMP, 0xd83d 0xdd17), nor is that low half read alone
       low >= 0xdc00 &&
-      // Stryker disable next-line ConditionalExpression: a unit past 0xdfff after a high surrogate
-      // would read as that lone high surrogate, and reads as itself here: neither is a mark (the
-      // BMP ones lie below U+2700), so the loop stops either way
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a unit past 0xdfff after
+      // a high surrogate would read as that lone high surrogate, and reads as itself here: neither
+      // is a mark (the BMP ones lie below U+2700), so the loop stops either way; nor is a pair
+      // ending in 0xdfff
       low <= 0xdfff &&
+      // Stryker disable next-line EqualityOperator: a pair whose high half is 0xd800 lies below
+      // U+10400, where no mark is, nor is that half read alone
       high >= 0xd800 &&
-      // Stryker disable next-line ConditionalExpression: a unit past 0xdbff before a low surrogate
-      // reads as itself, else the low one reads alone: neither is a mark, so the loop stops
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a unit past 0xdbff before
+      // a low surrogate reads as itself, else the low one reads alone: neither is a mark, so the
+      // loop stops; nor is a pair starting with 0xdbff
       high <= 0xdbff;
     const c = line.codePointAt(pair ? to - 2 : to - 1)!;
     if (!MARK.has(c)) break;
@@ -154,12 +168,16 @@ function linksAsText(text: string, depth = 0): string {
   let from = 0;
   for (const m of text.matchAll(LINK_TARGET)) {
     const close = m.index;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: text[-1] is undefined, no
+    // backslash, so the bound only skips that read
     if (close > 0 && text[close - 1] === "\\") continue;
     let open = -1;
     for (let i = close - 1; i >= from; i--) {
       const c = text.charAt(i);
       if (c === "\n") break;
       if ("[]()".includes(c)) {
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: as above, text[-1] is
+        // no backslash
         if (i > 0 && text[i - 1] === "\\") {
           i--;
           continue;
@@ -169,6 +187,7 @@ function linksAsText(text: string, depth = 0): string {
       }
     }
     if (open < 0) continue;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: text[-1] is undefined, no `!`
     const image = open > 0 && text[open - 1] === "!" && text[open - 2] !== "\\";
     const inner = text.slice(open + 1, close).replace(ESCAPED, "$1");
     out += text.slice(from, image ? open - 1 : open);
@@ -293,6 +312,8 @@ function sectionSpans(
     const line = firstFrom(lines, next);
     // The later headings that would be left without a line: theirs all lie before this one.
     let stranded = 0;
+    // Stryker disable next-line ConditionalExpression: a heading with no line gets no start
+    // whatever the count, and firstFrom(later, null) compares as 0 without throwing
     for (let k = i + 1; line !== null && k < keys.length; k++) {
       const later = keys[k]!;
       if (firstFrom(later, next) !== null && firstFrom(later, line) === null) stranded++;
@@ -320,6 +341,9 @@ function sectionAt(
 ): number | null {
   let n: number | null = null;
   spans.forEach((s, i) => {
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty span starts where
+    // the next found section does, and that later span overwrites `n`, or at the text's end,
+    // where no passage starts
     if (s.length > 0 && s.offset <= offset) n = i + 1;
   });
   return n;
@@ -329,8 +353,9 @@ function sectionAt(
 function charBoundary(text: string, i: number): number {
   if (
     i <= 0 ||
-    // Stryker disable next-line ConditionalExpression: no caller passes more than the length, and
-    // at the length itself the unit read is NaN, no low surrogate, so `i` is kept all the same
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: no caller passes more than
+    // the length, and at the length itself the unit read is NaN, no low surrogate, so `i` is kept
+    // all the same
     i >= text.length
   )
     return Math.max(0, Math.min(i, text.length));
@@ -465,15 +490,17 @@ export function pageSection(
     return null;
   const whole = pageText(text, how);
   const span = sectionSpans(whole, texts)[n - 1];
+  // Stryker disable next-line ConditionalExpression: `n` is checked against the texts above, and
+  // sectionSpans gives one span per text, so the span is always found
   if (!span) return null;
   const { offset, length } = span;
   const end = charBoundary(whole, offset + Math.min(length, maxChars));
   const heading = entries.find((e) => "n" in e && e.n === n);
   return {
     n,
-    // Stryker disable next-line LogicalOperator: pageOutline gives every numbered heading an entry
-    // with its heading, so `heading` is always found and `||` picks the same one
     heading:
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: pageOutline gives every
+      // numbered heading an entry with its heading, so `heading` is always found with one
       heading && "heading" in heading
         ? heading.heading
         : // Stryker disable next-line StringLiteral: never reached, as `heading` is always found
@@ -536,6 +563,8 @@ export function pageFind(
   for (const line of whole.split("\n")) {
     const start = at;
     at += line.length + 1;
+    // Stryker disable next-line ConditionalExpression: only saves the search: once `more` is set,
+    // add() takes no passage, and the window loop below stops on it
     if (more) break;
     if (line.length <= width) {
       if (!patterns.every((p) => matchFrom(p, line, 0))) continue;
@@ -544,6 +573,8 @@ export function pageFind(
       continue;
     }
     const [first, ...others] = patterns;
+    // Stryker disable next-line ConditionalExpression: `wanted` is not empty here, so there is a
+    // first pattern
     if (!first) continue;
     const next: ({ at: number; end: number } | null)[] = others.map(() => ({
       at: -1,
@@ -561,6 +592,8 @@ export function pageFind(
       let fits = hit.end <= to;
       for (const [k, p] of others.entries()) {
         let h = next[k];
+        // Stryker disable next-line EqualityOperator: a match at `from` searched again from `from`
+        // is the same match
         if (h && h.at < from) next[k] = h = matchFrom(p, line, from);
         if (!h) {
           hit = null;
@@ -573,8 +606,8 @@ export function pageFind(
         if (add(start + from, start + to)) break;
         hit = matchFrom(first, line, to);
       } else {
-        // Stryker disable next-line ArithmeticOperator: a word is a run of non-space, so no match
-        // is empty and hit.end is always past hit.at
+        // Stryker disable next-line ArithmeticOperator,ConditionalExpression,EqualityOperator: a
+        // word is a run of non-space, so no match is empty and hit.end is always past hit.at
         hit = matchFrom(first, line, hit.end > hit.at ? hit.end : hit.at + 1);
       }
     }
@@ -600,8 +633,8 @@ export function pageRange(
   let to = charBoundary(whole, Math.min(from + maxChars, total));
   if (
     to === from &&
-    // Stryker disable next-line ConditionalExpression: `from` never passes `total`, and at the end
-    // the range of two is cut back to it, so `to` stays `from`
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: `from` never passes
+    // `total`, and at the end the range of two is cut back to it, so `to` stays `from`
     from < total &&
     maxChars > 0
   )
@@ -652,7 +685,12 @@ export function parseOutlineReply(raw: unknown): {
     if (typeof e.text === "string" && (Number as IntegerTest).isInteger(e.level)) {
       const level = e.level;
       if (level >= 1 && level <= 6) outline.push({ level, text: e.text.slice(0, C.text) });
-    } else if (typeof e.landmark === "string" && LANDMARKS.has(e.landmark)) {
+    } else if (
+      // Stryker disable next-line ConditionalExpression: LANDMARKS holds only strings, so the type
+      // test only narrows the type
+      typeof e.landmark === "string" &&
+      LANDMARKS.has(e.landmark)
+    ) {
       const name = str(e.name, C.text);
       outline.push({ landmark: e.landmark, ...(name ? { name } : {}) });
     }

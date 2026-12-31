@@ -6,7 +6,7 @@ import {
   reloadConfig,
 } from "../src/config/config.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
-import { formatDefaultsToml } from "../src/config/defaults.ts";
+import { TEXT_EXTENSIONS_DEFAULT, formatDefaultsToml } from "../src/config/defaults.ts";
 import { MODES } from "../src/keys/modes.ts";
 
 import type { ConfigError } from "../src/config/config.ts";
@@ -102,6 +102,7 @@ describe("parseConfig: valid input", () => {
         'accent = "#ABC"',
         'mode = "light"',
         'split_9 = "#F80"',
+        'logo_text = "#8A8A8A"',
       ),
     );
     expect(r.errors).toEqual([]);
@@ -110,7 +111,7 @@ describe("parseConfig: valid input", () => {
       name: "vimma",
       font: "CaskaydiaMono Nerd Font",
       fontSize: 13,
-      colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800" },
+      colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800", logo_text: "#8a8a8a" },
     });
   });
 
@@ -257,7 +258,7 @@ describe("parseConfig: errors carry line numbers", () => {
   });
 
   test("[unbind] with a string instead of a list is an error", () => {
-    expect(oneError(toml("[unbind]", 'normal = "x"')).message).toMatch(/list of key strings/);
+    expect(oneError(toml("[unbind]", 'normal = "x"')).message).toMatch(/list of keys or "all"/);
   });
 
   test("an unknown mode table suggests the closest mode", () => {
@@ -375,6 +376,7 @@ describe("parseConfig: errors carry line numbers", () => {
     // docs/specs/multiple-splits.md decision 11.
     ['split_3 = "orange"', "theme.colors.split_3", /hex colour/, undefined],
     ['split_10 = "#ffffff"', "theme.colors.split_10", /unknown colour/, "split_1"],
+    ['logo_text = "grey"', "theme.colors.logo_text", /hex colour/, undefined],
   ])("[theme.colors] %s is an error", (line, path, msg, suggestion) => {
     const e = oneError(toml("[theme.colors]", line));
     expect(e).toMatchObject({ line: 2, path });
@@ -439,6 +441,7 @@ describe("mergeWithDefaults", () => {
         openPerMinute: 15,
         loadPerMinute: 60,
         maxTabs: 6,
+        ask: "start",
         apiPerMinute: 120,
         apiPropose: "ask",
         saveMaxChars: 500000,
@@ -459,7 +462,15 @@ describe("mergeWithDefaults", () => {
         noticeMs: 1500,
       },
       statusbar: { tab: true, progress: "off" },
-      tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
+      downloads: { notice: true, notify: "plain" },
+      files: { textExtensions: [...TEXT_EXTENSIONS_DEFAULT] },
+      tabs: {
+        sleepAfter: 120,
+        sleepOnLowMemory: true,
+        closeLast: "picker",
+        searchClosed: "last",
+        newTab: "end",
+      },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
       updates: { check: true, releaseNotes: true },
       search: null,
@@ -472,6 +483,7 @@ describe("mergeWithDefaults", () => {
         maxCost: 2,
         keepDays: null,
         keepResults: null,
+        tools: null,
         providers: [],
       },
     });
@@ -533,6 +545,7 @@ describe("[tabs] and [sites] sleep", () => {
       sleepOnLowMemory: true,
       closeLast: "picker",
       searchClosed: "last",
+      newTab: "end",
     });
     for (const v of [0, 5, 120, 10080]) {
       expect(parseConfig(toml("[tabs]", `sleep_after = ${v}`)).config?.tabs).toEqual({
@@ -540,6 +553,7 @@ describe("[tabs] and [sites] sleep", () => {
         sleepOnLowMemory: true,
         closeLast: "picker",
         searchClosed: "last",
+        newTab: "end",
       });
     }
     for (const v of ["1", "4", "10081", "-5"]) {
@@ -572,11 +586,18 @@ describe("[tabs] and [sites] sleep", () => {
         sleepOnLowMemory: v,
         closeLast: "picker",
         searchClosed: "last",
+        newTab: "end",
       });
     }
     expect(
       parseConfig(toml("[tabs]", "sleep_after = 0", "sleep_on_low_memory = true")).config?.tabs,
-    ).toEqual({ sleepAfter: 0, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" });
+    ).toEqual({
+      sleepAfter: 0,
+      sleepOnLowMemory: true,
+      closeLast: "picker",
+      searchClosed: "last",
+      newTab: "end",
+    });
     expect(oneError(toml("[tabs]", 'sleep_on_low_memory = "no"'))).toEqual({
       line: 2,
       path: "tabs.sleep_on_low_memory",
@@ -682,6 +703,47 @@ describe("[tabs] search_closed", () => {
   });
 });
 
+// docs/specs/new-tab-place.md behaviour 1: where a new tab goes in the tab line.
+describe("[tabs] new_tab", () => {
+  test('defaults to "end" when absent, and the defaults file lists it', () => {
+    expect(parseConfig("").config?.tabs.newTab).toBe("end");
+    expect(mergeWithDefaults({}).tabs.newTab).toBe("end");
+    expect(formatDefaultsToml()).toMatch(/^new_tab = "end" +# .*$/m);
+  });
+
+  test.each([["end"], ["after"], ["before"]])('new_tab = "%s" is accepted', (value) => {
+    const r = parseConfig(toml("[tabs]", `new_tab = "${value}"`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.tabs.newTab).toBe(value);
+  });
+
+  test("any other value or type is an error, with the nearest value when one is close", () => {
+    expect(oneError(toml("[tabs]", 'new_tab = "left"'))).toEqual({
+      line: 2,
+      path: "tabs.new_tab",
+      message: 'must be "end", "after" or "before"',
+    });
+    expect(oneError(toml("[tabs]", 'new_tab = "afte"'))).toEqual({
+      line: 2,
+      path: "tabs.new_tab",
+      message: 'must be "end", "after" or "before"',
+      suggestion: "after",
+    });
+    expect(oneError(toml("[tabs]", "new_tab = 1"))).toEqual({
+      line: 2,
+      path: "tabs.new_tab",
+      message: "expected a string, got an integer",
+    });
+  });
+
+  test("a near miss of the key names it", () => {
+    expect(oneError(toml("[tabs]", 'new_tabs = "after"'))).toMatchObject({
+      path: "tabs.new_tabs",
+      suggestion: "new_tab",
+    });
+  });
+});
+
 // docs/specs/ui-font-size.md: an integer in CSS pixels, 9 to 32, 13 when left out.
 describe("[theme] font_size", () => {
   test.each([9, 13, 32])("[theme] font_size accepts %i", (n) => {
@@ -734,5 +796,74 @@ describe("[mcp] max_tabs", () => {
         message: "must be an integer between 1 and 30",
       });
     }
+  });
+});
+
+// docs/specs/agent-one-question.md behaviour 14, decision 9, security.md new rule D.
+describe("[mcp] ask", () => {
+  test("[mcp] ask takes start and sends, and anything else is sends with a warning", () => {
+    expect(parseConfig("").config?.mcp.ask).toBe("start");
+    expect(mergeWithDefaults({}).mcp.ask).toBe("start");
+    expect(formatDefaultsToml()).toMatch(/^ask = "start" +# .*$/m);
+    for (const mode of ["start", "sends"]) {
+      const r = parseConfig(toml("[mcp]", `ask = "${mode}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([]);
+      expect(r.config?.mcp.ask).toBe(mode);
+    }
+    for (const value of ['"never"', '"Start"', '""', "true", "1"]) {
+      const r = parseConfig(toml("[mcp]", `ask = ${value}`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.mcp.ask).toBe("sends");
+      expect(r.warnings.map((w) => [w.line, w.path, w.message])).toEqual([
+        [2, "mcp.ask", 'must be "start" or "sends": Vimma asks at each send until it is'],
+      ]);
+    }
+  });
+});
+
+// docs/specs/download-notifications.md, decision 8: the notice when a download ends.
+describe("[downloads] notice", () => {
+  test("defaults to true when absent", () => {
+    expect(parseConfig("").config?.downloads).toEqual({ notice: true, notify: "plain" });
+    expect(mergeWithDefaults({}).downloads).toEqual({ notice: true, notify: "plain" });
+    expect(formatDefaultsToml()).toMatch(/^\[downloads\]\nnotice = true +# .*$/m);
+  });
+
+  test("notice = false turns it off", () => {
+    const r = parseConfig(toml("[downloads]", "notice = false"));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.downloads).toEqual({ notice: false, notify: "plain" });
+  });
+
+  // decisions 10 and 11: the desktop notification, without a name by default.
+  test('[downloads] notify takes "plain", "names" or "off"', () => {
+    expect(formatDefaultsToml()).toMatch(/^notify = "plain" +# .*$/m);
+    for (const v of ["plain", "names", "off"]) {
+      const r = parseConfig(toml("[downloads]", `notify = "${v}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.downloads.notify).toBe(v);
+    }
+    expect(oneError(toml("[downloads]", 'notify = "name"'))).toMatchObject({
+      path: "downloads.notify",
+      message: 'must be "plain", "names" or "off"',
+      suggestion: "names",
+    });
+    expect(oneError(toml("[downloads]", "notify = false"))).toMatchObject({
+      path: "downloads.notify",
+      message: "expected a string, got a boolean",
+    });
+  });
+
+  test("another type is an error, a near miss names the key", () => {
+    expect(oneError(toml("[downloads]", 'notice = "off"'))).toEqual({
+      line: 2,
+      path: "downloads.notice",
+      message: "expected a boolean, got a string",
+    });
+    expect(oneError(toml("[downloads]", "notices = false"))).toMatchObject({
+      path: "downloads.notices",
+      suggestion: "notice",
+    });
   });
 });

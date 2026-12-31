@@ -18,8 +18,13 @@ export class McpClient {
   declare stderr: string;
   declare exitCode: number | null;
 
-  constructor({ bin, profile }: { bin: string; profile: string }) {
-    this.child = spawn(bin, ["--profile", profile, "mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+  /**
+   * `tools`: `vimma-ctl mcp --tools` (docs/specs/agent-tools-core.md behaviour 9: an agent run
+   * with `[agent] tools = "core"` gets the core server), left out for `full`.
+   */
+  constructor({ bin, profile, tools = "full" }: { bin: string; profile: string; tools?: string }) {
+    const args = ["--profile", profile, "mcp", ...(tools === "full" ? [] : ["--tools", tools])];
+    this.child = spawn(bin, args, { stdio: ["pipe", "pipe", "pipe"] });
     this.nextId = 0;
     this.waiting = new Map();
     this.stderr = "";

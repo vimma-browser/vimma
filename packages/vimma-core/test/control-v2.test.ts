@@ -469,8 +469,10 @@ describe("agent commands: args", () => {
   // docs/specs/mcp-forms.md F8: a click names one tab and one label from vimma_elements.
   test("agent-activate: a tab and a label of hint characters, nothing else", () => {
     expect(errorsOf(req("agent-activate", { tab: "12", label: "sd" }))).toEqual([]);
+    // docs/specs/agent-act-by-match.md behaviour 1: a click names its element by a label or a
+    // match.
     expect(errorsOf(req("agent-activate", { tab: "12" }))).toEqual([
-      "label must be 1 to 3 of the hint characters asdfghjkl",
+      "agent-activate takes a label or a match, not both",
     ]);
     for (const label of ["", "x", "SD", "asdf", 3]) {
       expect(errorsOf(req("agent-activate", { tab: "12", label })), String(label)).toEqual([
@@ -492,7 +494,7 @@ describe("agent commands: args", () => {
     const hover = (args: Record<string, unknown>) => errorsOf(req("agent-hover", args));
     expect(hover({ tab: "12", label: "sd" })).toEqual([]);
     expect(hover({ tab: "12", release: true })).toEqual([]);
-    const one = "agent-hover takes a label or release: true, not both";
+    const one = "agent-hover takes a label, a match or release: true, one of them";
     expect(hover({ tab: "12" })).toEqual([one]);
     expect(hover({ tab: "12", label: "sd", release: true })).toEqual([one]);
     expect(hover({ tab: "12", release: false })).toEqual(["release must be true when present"]);
@@ -1157,9 +1159,9 @@ describe("element list filters and compact lists (agent-speed S4)", () => {
       "query must be 1 to 200 characters of one line",
     ]);
     expect(els({ query: "oat\ndrink" })).toEqual(["query must be 1 to 200 characters of one line"]);
-    for (const kinds of [[], ["menu"], "button", ["button", "button"], [1]]) {
+    for (const kinds of [[], ["menu"], ["listbox"], "button", ["button", "button"], [1]]) {
       expect(els({ kinds }), JSON.stringify(kinds)).toEqual([
-        "kinds must be distinct kinds of link, button, field, checkbox, radio, select, click, hover",
+        "kinds must be distinct kinds of link, button, field, checkbox, radio, select, click, hover, option, tab, menuitem, slider, widget, region",
       ]);
     }
   });

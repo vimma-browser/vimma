@@ -190,6 +190,11 @@ export default [
     languageOptions: { globals: { Components: "readonly", Cu: "readonly" } },
   },
   {
+    // The local text files' content sniffer registers its factory through the component registrar.
+    files: ["src/**/vimma/services/TextFiles.sys.{mjs,mts}"],
+    languageOptions: { globals: { Components: "readonly" } },
+  },
+  {
     // Only vimma.js may provide the host's services: the caller's frame, Components.stack.
     files: ["src/**/vimma/host/host-services.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
@@ -204,6 +209,12 @@ export default [
     // only under a harness (Cu.isInAutomation).
     files: ["src/**/vimma/services/ApiHost.sys.{mjs,mts}"],
     languageOptions: { globals: { ChromeWorker: "readonly", Cu: "readonly" } },
+  },
+  {
+    // The startup test's snapshot (docs/specs/startup-lazy-modules.md, decision 7):
+    // Cu.loadedESModules at the first window's first paint.
+    files: ["src/**/vimma/services/StartupSnapshot.sys.{mjs,mts}"],
+    languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // Recorded site APIs (docs/specs/recorded-apis.md): a seen list seeded without a recording,

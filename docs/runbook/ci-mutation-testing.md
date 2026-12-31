@@ -102,5 +102,9 @@ shows only in the dry run. Tests that assert a tight speed budget carry the Vite
 which the mutation run leaves out: Stryker's instrumented code runs several times slower.
 Linear-time checks (a 200,000-character input under 500 ms) stay in and take their limit from
 `budget()` in `packages/vimma-core/test/budget.ts`, which is 20 times longer under Stryker, so
-a mutant that makes the code quadratic still fails them. To check the setup without testing any
-mutant: `npx stryker run --dryRunOnly` (about 5 minutes: the whole suite once, instrumented).
+a mutant that makes the code quadratic still fails them; `tools/mutation/test/wall-clock.test.ts`
+fails on a fixed bound that neither `budget()` nor the tag covers. Code whose speed depends on
+the size of its Sets and Maps, not only on its steps, is checked by counting those steps
+(`visits()` in `packages/vimma-core/test/visits.ts`), the same on any machine and under Stryker.
+To check the setup without testing any mutant: `npx stryker run --dryRunOnly` (about 5 minutes:
+the whole suite once, instrumented).

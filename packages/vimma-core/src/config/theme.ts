@@ -36,12 +36,14 @@ export type ThemeToken = {
   /** a status-bar badge: `from`, unless an earlier badge already has that colour (badgeColors) */
   badge?: boolean;
   /**
-   * the `[theme.colors]` key that sets this token alone (`split_N`), over `from`; adjusted like
-   * `from` would be
+   * the `[theme.colors]` key that sets this token alone (`split_N`, `logo_text`), over `from`;
+   * adjusted as `from` would be (a split's 3:1), and as given for a token with no adjustment
    */
   override?: string;
   /** `[theme] font_size` as a factor of the default size */
   fontScale?: boolean;
+  /** the logo's letters: white on a dark theme, the text colour (--vimma-fg) on a light one */
+  logoText?: boolean;
   description: string;
 };
 
@@ -281,8 +283,19 @@ export const SPLIT_COLOR_KEYS = Object.freeze([
 /** `[theme.colors]` keys that set one split's colour: `split_1` to `split_9`. */
 export const SPLIT_OVERRIDE_KEYS = Object.freeze(SPLIT_COLOR_KEYS.map((_, i) => `split_${i + 1}`));
 
-/** Every key `[theme.colors]` accepts: the palette's, then the split overrides. */
-export const THEME_COLOR_KEYS = Object.freeze([...PALETTE_KEYS, ...SPLIT_OVERRIDE_KEYS]);
+/**
+ * The `[theme.colors]` key for the logo's "imma" letters (spec start-page, "Logo colours"): set,
+ * the letters take it as given; unset, they stay white on a dark theme and the text colour on a
+ * light one.
+ */
+export const LOGO_TEXT_KEY = "logo_text";
+
+/** Every key `[theme.colors]` accepts: the palette's, the split overrides, then the logo's. */
+export const THEME_COLOR_KEYS = Object.freeze([
+  ...PALETTE_KEYS,
+  ...SPLIT_OVERRIDE_KEYS,
+  LOGO_TEXT_KEY,
+]);
 
 const ANSI = ["red", "yellow", "orange", "green", "cyan", "blue", "magenta", "brown"];
 const BRIGHT = ["red", "yellow", "green", "cyan", "blue", "magenta"];
@@ -387,6 +400,15 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze([
     override: SPLIT_OVERRIDE_KEYS[i],
     description: `split ${i + 1}'s colour, at 3:1 on every surface`,
   })),
+  // White is the artwork's own colour and reads on any dark background; a light one needs the
+  // theme's text colour. A user's own colour is used as given: it is a decoration, not text to
+  // read, and the point of setting it is to tone the white down.
+  {
+    name: "--vimma-logo-text",
+    logoText: true,
+    override: LOGO_TEXT_KEY,
+    description: 'the logo\'s "imma" letters',
+  },
 ]);
 
 /**
@@ -463,6 +485,7 @@ function linearRgb(hex: string): [number, number, number] {
   const h = normalizeHex(hex);
   const channel = (at: number) => {
     const c = parseInt(h.slice(at, at + 2), 16) / 255;
+    // Stryker disable next-line EqualityOperator: no 8-bit channel n / 255 equals 0.04045
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
   return [channel(1), channel(3), channel(5)];
@@ -526,7 +549,7 @@ export function parseOmarchyColors(
   }
   const palette: Palette = {};
   for (const key of PALETTE_KEYS) {
-    // Stryker disable next-line StringLiteral: no key is "", and palette.mode is set again below
+    // Stryker disable next-line StringLiteral,ConditionalExpression: no key is "", no file gives "mode", and palette.mode is set below
     if (key === "mode") continue;
     const from = [
       key,
@@ -602,6 +625,7 @@ function deriveMissing(p: Palette, given: Record<string, string>) {
  * @param texts #rrggbb
  */
 function towardReadable(color: string, to: string, texts: readonly string[]) {
+  // Stryker disable next-line EqualityOperator: step 20 is `to`, which the loop returns after it
   for (let step = 0; step <= 20; step++) {
     const c = mix(color, to, step / 20);
     if (texts.every((t) => contrastRatio(t, c) >= MIN_CONTRAST)) return c;
@@ -674,7 +698,7 @@ function textOn(bg: string, palette: Palette) {
  * @param palette complete: every PALETTE_KEYS entry
  * @param scale --vimma-font-scale (fontScale)
  * @param roles token → palette key, over THEME_TOKENS' from
- * @param overrides validated `split_N` colours, by key
+ * @param overrides validated `split_N` and `logo_text` colours, by key
  */
 function paletteToTokens(
   palette: Palette,
@@ -691,6 +715,8 @@ function paletteToTokens(
       tokens[t.name] = overrides[t.override]!;
     } else if (t.fontScale) tokens[t.name] = scale;
     else if (t.badge) tokens[t.name] = badges[t.name]!;
+    else if (t.logoText)
+      tokens[t.name] = palette.mode === "light" ? tokens["--vimma-fg"]! : "#ffffff";
     else if (t.textOn) tokens[t.name] = textOn(tokens[t.textOn]!, palette);
     else if (from) tokens[t.name] = palette[from]!;
     else tokens[t.name] = cssFontFamily(font);
@@ -747,6 +773,7 @@ function badgeColors(palette: Palette): Record<string, string> {
  */
 function lab(hex: string): [number, number, number] {
   const [r, g, b] = linearRgb(hex);
+  // Stryker disable next-line EqualityOperator: CIELAB's two branches meet at 216 / 24389
   const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
   const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
   const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
@@ -777,6 +804,7 @@ function readable(color: string, surfaces: readonly string[], min: number): stri
   const worst = (c: string) => Math.min(...surfaces.map((s) => contrastRatio(c, s)));
   if (worst(color) >= min) return color;
   const target = worst("#000000") >= worst("#ffffff") ? "#000000" : "#ffffff";
+  // Stryker disable next-line EqualityOperator: step 20 is `target`, which the loop returns after it
   for (let step = 1; step < 20; step++) {
     const c = mix(color, target, step / 20);
     if (worst(c) >= min) return c;
@@ -898,13 +926,14 @@ export function resolveTheme({
     }
   }
   const palette: Palette = { ...base };
+  /** `split_N` and `logo_text`: they set one token each, not a palette colour */
   const overrides: Record<string, string> = {};
   // Validated again here: these values become CSS, and callers other than parseConfig exist.
   for (const [key, v] of Object.entries(theme.colors)) {
     const path = formatPath(["theme", "colors", key]);
     if (!THEME_COLOR_KEYS.includes(key)) {
       errors.push({ path, message: `unknown colour key "${key}"` });
-    } else if (SPLIT_OVERRIDE_KEYS.includes(key)) {
+    } else if (SPLIT_OVERRIDE_KEYS.includes(key) || key === LOGO_TEXT_KEY) {
       if (isHexColor(v)) overrides[key] = normalizeHex(v);
       else
         errors.push({ path, message: `must be a hex colour like "#7aa2f7", got ${describe(v)}` });

@@ -33,6 +33,7 @@ import {
 } from "../core/agent.mjs";
 import {
   ListedSites,
+  agentMatchNone,
   actDetail,
   doubleRefusal,
   fillDetail,
@@ -55,6 +56,7 @@ import { redactCut, redactUrl } from "../core/agent-redact.mjs";
 import { actingName, fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { MAX_LINE_LENGTH, MAX_READ_CHARS } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
+import { AGENT_WAITS } from "../core/agent-wait.mjs";
 import { PAGE_PARTS, readPart } from "../core/page-parts.mjs";
 import { AGENTS_OFF, AGENT_NOT_BOOKMARKLET, bookmarkletDecision } from "../core/bookmarks.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
@@ -83,6 +85,7 @@ import {
 } from "../core/agent-save.mjs";
 import { downloadSavedNotice } from "../core/agent-downloads.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
+import { AgentSiteNotes } from "../services/AgentSiteNotes.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentHandoff } from "../host/agent-handoff.mjs";
 import { HANDED_TAB, payRefusal, secretRefusal } from "../core/agent-handoff.mjs";
@@ -90,17 +93,20 @@ import { MAX_TABS, NOT_YOUR_TAB, tabCapRefusal } from "../core/agent-owners.mjs"
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
 import type { ShotCrop } from "./AgentShot.sys.mjs";
-import { AgentError, denied } from "./agent-errors.mjs";
+import { AgentError, AgentStepAnswer, denied } from "./agent-errors.mjs";
 import {
   agentPrincipal,
   agentTabs,
   agentUri,
   agentWorkspace,
+  claimMainTab,
   describeTab,
   findAgentTab,
   idleTab,
   isAgentTab,
   isOwnTab,
+  loadingInto,
+  mainTabOf,
   normalWindows,
   opened as openedTab,
   ownTabs,
@@ -122,7 +128,8 @@ import {
   watchLoads,
   within,
 } from "./agent-waits.mjs";
-import { AGENT_WAIT_FOR } from "../core/agent-wait.mjs";
+import { AGENT_WAIT_FOR, waitEnd, watchChanges } from "../core/agent-wait.mjs";
+import type { ChangeLine, LineReply, WaitEnd, WaitLook } from "../core/agent-wait.mjs";
 import { RedirectGuard, siteOfHost, siteOfUrl } from "./agent-sites.mjs";
 import type { ConnId, LogOutcome } from "../core/agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
@@ -130,6 +137,7 @@ import type { AgentArgs } from "../core/control.mjs";
 import type { OffscreenCount } from "../core/hints.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
+import type { AgentMatch } from "../core/agent-act.mjs";
 import {
   allowanceKey,
   isConsequential,
@@ -154,6 +162,21 @@ let ask: PageLent["ask"];
 let askAddress: PageLent["askAddress"];
 let granted: PageLent["granted"];
 let isTaskSite: PageLent["isTaskSite"];
+
+/**
+ * Whether a send runs under the grant as any step does (docs/specs/agent-one-question.md
+ * behaviour 3, decision 5): in the mode `start`, a form with text or personal details and a
+ * script's send of typed text, unless the form goes to one of the user's own hosts the task has
+ * not used, which asks as before (behaviour 12). A payment and a secret were refused before this
+ * (behaviours 5 and 6), and the child refuses a secret entered since (M116).
+ * @param action  the form's destination, or null for a script's send
+ */
+function sendRunsUnderGrant(conn: ConnId, action: string | null): boolean {
+  if (McpHost.askMode !== "start") return false;
+  if (action === null) return true;
+  const site = siteOfUrl(action);
+  return !site || isTaskSite(conn, site);
+}
 let rateDenied: PageLent["rateDenied"];
 let AgentTabOwners: PageLent["AgentTabOwners"];
 
@@ -168,8 +191,9 @@ export function lendPageCommands(lent: PageLent) {
 /**
  * A screenshot saved with `save_as` (agent-browser-parity P19; security.md M106), once the image
  * is made: written as a vimma_save file is (AgentDownloads.writeSave) to the agent download
- * folder, checked now (M12), after a question every time, under any grant, with y and n only,
- * showing the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
+ * folder, checked now (M12), under the connection's grant, and without one after a question
+ * each time with y and n only (agent-one-question row 26; core's COVERED_UNDER_GRANT), showing
+ * the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
  * `:mcp request` has no text to show for it. The agent gets one line with the name used, or a
  * refusal; nothing of the image either way. The save was counted (AgentDownloads.takeSave)
  * before the screenshot was asked.
@@ -217,8 +241,6 @@ async function saveScreenshot(
       { name, data: shot.png, bytes: shot.png.length, type: SCREENSHOT_SAVE_TYPE },
       {
         dir: folder.dir,
-        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
-        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
       },
     );
   } catch (e) {
@@ -232,6 +254,9 @@ async function saveScreenshot(
   }
   AgentGate.notify(
     downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+    // agent-one-question decision 20: a file saved and scanned is routine; a scan that
+    // failed or was partial is said.
+    { routine: written.scan === "clean" || written.scan === "none" },
   );
   return screenshotSavedLine({
     name: written.saved,
@@ -259,6 +284,21 @@ const DEFAULT_MAX_READ = 200000;
 type PayFound = NonNullable<Awaited<ReturnType<typeof AgentAct.payment>>>;
 
 /**
+ * A step's action, as AgentShot.acting runs it; a step that `counts` makes the first download in
+ * its tab soon after it the connection's under its grant (docs/specs/agent-one-question.md
+ * behaviour 10; security.md M120).
+ */
+function actingStep<T>(
+  conn: ConnId,
+  browser: MozTabBrowser,
+  counts: boolean,
+  run: () => Promise<T>,
+): Promise<T> {
+  const step = counts ? AgentDownloads.stepped(browser, conn) : null;
+  return AgentShot.acting(browser, run).finally(() => AgentDownloads.stepDone(browser, step));
+}
+
+/**
  * A payment step (docs/specs/agent-one-question.md behaviour 5, security.md M111): refused for
  * every agent, with or without a grant, before anything is asked, and its tab handed to the user
  * (behaviour 7). The refusal names the agent's own label or keys, never the page's words.
@@ -274,6 +314,8 @@ function refusePayment(
 ) {
   AgentHandoff.hand(conn, tab, pay, index);
   AgentGate.note(conn, tool, { ...what, pay }, "payment");
+  // docs/specs/agent-site-notes.md behaviour 7: one refusal makes the site's hand-off line.
+  void AgentSiteNotes.refused(tab.linkedBrowser, "hand-off", AgentAct.payDoc(pay));
   return new AgentError(
     "failed",
     payRefusal({ ...step, site: pay.site, ...(pay.top ? { top: pay.top } : {}) }),
@@ -311,8 +353,28 @@ function refuseHanded(conn: ConnId, tool: string, what: GateWhat, tab: MozTabbro
   throw new AgentError("failed", HANDED_TAB);
 }
 
+/**
+ * docs/specs/agent-site-notes.md behaviour 4: an open's end, for the site's search line. Never
+ * fails the open: a note is a hint, and the open's result is the agent's.
+ */
+async function noteOpen(
+  browser: MozBrowser,
+  opened: string,
+  came: ReturnType<typeof AgentSiteNotes.before>,
+) {
+  try {
+    await AgentSiteNotes.opened(browser, {
+      opened,
+      came,
+      loadError: !!AgentAct.loadError(browser),
+    });
+  } catch (e) {
+    console.error("vimma site notes:", e);
+  }
+}
+
 /** What an open without a tab adds to its result (agent-one-question behaviours 15, 16). */
-type OpenExtra = { idle?: true; count?: number };
+type OpenExtra = { idle?: true; count?: number; main?: true };
 
 /**
  * An open of a new tab past `[mcp] max_tabs` (docs/specs/agent-one-question.md behaviour 16,
@@ -372,18 +434,20 @@ export const inspectCalls = new CallRate(INSPECT_RATE);
 const waiting = new Set<ConnId>();
 
 /**
- * One look of a wait (docs/specs/agent-browser-parity.md behaviour 10), bounded by
- * AGENT_WAIT_FOR.frameMs: the text in the top document's rendered text only, as a read reads
- * it, and, only when the text has not answered, the query among the elements a list would show,
- * collected in a mode that keeps nothing (VimmaActors `probe`). A label is never matched, as
- * the probe gives none.
+ * One look of a wait (docs/specs/agent-browser-parity.md behaviour 10;
+ * docs/specs/agent-browser-parity-2.md behaviours 8 to 10), each part bounded by
+ * AGENT_WAIT_FOR.frameMs: the texts in the top document's rendered text only, as a read reads
+ * it; the queries among the elements a list would show, collected once, only when a query is
+ * asked, in a mode that keeps nothing (VimmaActors `probe`); the watched element's line. A label
+ * is never matched, as the probe gives none. A part that did not answer is null, which ends no
+ * wait (core waitEnd).
  */
 async function lookOnce(
   browser: MozBrowser,
   wg: WindowGlobalParent | null,
-  text: string | undefined,
-  query: string | undefined,
-): Promise<"text" | "element" | null> {
+  asked: { text?: string; query?: string; textGone?: string; queryGone?: string },
+  watched: HintTarget | null,
+): Promise<{ look: WaitLook; line: LineReply | null }> {
   /** A part of a look, or `fallback` once its time is up. */
   const bounded = async <T,>(work: Promise<T>, fallback: T): Promise<T> => {
     let timer: number | undefined;
@@ -396,17 +460,46 @@ async function lookOnce(
       lazy.clearTimeout(timer);
     }
   };
-  if (text !== undefined && wg && (await bounded(AgentActors.agentWaitText(wg, text), false))) {
-    return "text";
+  const onPage = (text: string | undefined) =>
+    text === undefined || !wg ? null : bounded(AgentActors.agentWaitText(wg, text), null);
+  const look: WaitLook = {};
+  if (asked.text !== undefined) look.text = await onPage(asked.text);
+  if (asked.textGone !== undefined) look.textGone = await onPage(asked.textGone);
+  if (asked.query !== undefined || asked.queryGone !== undefined) {
+    const collected = await bounded<HintTarget[] | null>(
+      VimmaActors.collectHints(browser, "hint.follow", {
+        agent: true,
+        elements: true,
+        probe: true,
+      }),
+      null,
+    );
+    const items = (collected ?? []).flatMap((t) =>
+      t.info ? [{ label: "", target: { info: t.info } }] : [],
+    );
+    const matches = (query: string | undefined) =>
+      query === undefined || !collected ? null : filterAgentElements(items, { query }).length > 0;
+    if (asked.query !== undefined) look.element = matches(asked.query);
+    if (asked.queryGone !== undefined) look.queryGone = matches(asked.queryGone);
   }
-  if (query === undefined) return null;
-  const collected = await bounded(
-    VimmaActors.collectHints(browser, "hint.follow", { agent: true, elements: true, probe: true }),
-    [] as HintTarget[],
-  );
-  const items = collected.flatMap((t) => (t.info ? [{ label: "", target: { info: t.info } }] : []));
-  return filterAgentElements(items, { query }).length ? "element" : null;
+  const line = watched ? await bounded(AgentActors.agentLine(watched), null) : null;
+  return { look, line };
 }
+/**
+ * What `agent-wait` answers (control.ts, `checkWaitResult`): the page, the condition that held
+ * or null, the time waited, `absent` and `changed` where they belong, and, once a condition
+ * held, the list and the read a step returns. Written out, so that the commands' result type
+ * stays one a caller can narrow.
+ */
+type WaitResult = {
+  url: string;
+  title: string;
+  found: WaitEnd["found"] | null;
+  waited: number;
+  absent?: true;
+  changed?: string[];
+} & Record<string, unknown>;
+
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -433,6 +526,9 @@ const KEYS_CALL_MS = 60000;
  */
 const STEP_READ_MS = 330000;
 
+/** An agent's last element list of a page, as a screenshot draws its labels. */
+type ElementLabels = NonNullable<ReturnType<typeof AgentDrive.elementLabels>>;
+
 /**
  * The element `label` names for an image of it (agent-browser-parity behaviour 9): its box as
  * the connection's current `vimma_elements` list of the page gave it, while the page has not
@@ -445,10 +541,13 @@ async function labelCrop(
   conn: ConnId,
   browser: MozTabBrowser,
   label: string,
+  /** Set to the list whose checks the crop passed, so that its labels are the ones drawn. */
+  checked: { list?: ElementLabels } = {},
 ): Promise<ShotCrop | string> {
   const found = AgentDrive.element(conn, browser, label);
   if ("refused" in found) return found.refused;
   const list = AgentDrive.elementLabels(conn, browser);
+  checked.list = list ?? undefined;
   const now = list?.scroll ? await answered(VimmaActors.scrollPosition(browser), null) : null;
   if (!list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y) {
     return labelRefusal(label, "moved");
@@ -461,7 +560,15 @@ async function labelCrop(
   // agent-browser-parity P14: a query's match off screen is on no image until it is scrolled in.
   if (found.target.offscreen) return labelRefusal(label, "elsewhere");
   const refused = await AgentAct.shown(found.target, label);
-  return refused ?? { label, rect: found.target.rect, scroll: now };
+  return (
+    refused ?? {
+      label,
+      rect: found.target.rect,
+      scroll: now,
+      // agent-browser-parity-2 behaviour 15: a region larger than its frame's viewport.
+      ...(found.target.info?.clipped ? { clipped: true } : {}),
+    }
+  );
 }
 
 /**
@@ -521,6 +628,7 @@ async function pageElements(
       dropped: number;
       repeated?: string[];
       offscreen?: OffscreenCount;
+      alike?: number;
       kept?: true;
     }
   | { refused: string }
@@ -552,11 +660,15 @@ async function pageElements(
   }
   if ("refused" in listed) return listed;
   still();
+  // docs/specs/agent-site-notes.md behaviour 4: the page's search forms, a witness for an open
+  // from it.
+  AgentSiteNotes.listed(tab.linkedBrowser, listed.topFields);
   const common = {
     elements: listed.elements,
     dropped: listed.dropped,
     ...(listed.repeated.length ? { repeated: listed.repeated } : {}),
     ...(listed.offscreen ? { offscreen: listed.offscreen } : {}),
+    ...(listed.alike ? { alike: listed.alike } : {}),
   };
   // agent-browser-parity P14, since changed: filters that match nothing leave the agent's labels
   // as they were, so a search that found nothing does not cost the list before it. Its labels
@@ -596,6 +708,160 @@ function takeListSlot(conn: ConnId, tool: string, what: GateWhat) {
   throw rateDenied(elementCalls, conn, "vimma_elements calls");
 }
 
+/** How long a match waits for its page to finish loading before it searches. */
+const MATCH_LOAD_MS = 10_000;
+
+/** A log row's detail: the labels, then the matches' words when the call named any. */
+function withWords(labels: string, words: string): string {
+  return labels && words ? `${labels} · ${words}` : labels || words;
+}
+
+const matchWords = (matches: readonly AgentMatch[]) =>
+  matches.map((m) => `match ${m.kind} ${JSON.stringify(m.query)}`).join(" ");
+
+/**
+ * The elements a step's matches name (docs/specs/agent-act-by-match.md behaviours 3 to 12): the
+ * page searched once, as a `vimma_elements` list with each match's words and kind would search
+ * it, and counted against the list rate as one (behaviour 10, M32). When every match is exactly
+ * one element, its labels replace the connection's on the tab, as a list's would (behaviour 11,
+ * M25), and the step goes on with them as if the agent had given them: the same checks,
+ * questions and log. No match is a refusal (behaviour 5). Several, or a count the search could
+ * not finish, is `ambiguous` (behaviours 6 and 7): nothing is done, and only a connection that
+ * may list the page (a grant, or its own list of this page) gets the candidates, whose labels
+ * then replace its own. `field` names a fill's field.
+ */
+async function resolveMatches(
+  conn: ConnId,
+  tool: string,
+  what: GateWhat,
+  agent: AgentWorkspace,
+  { win, tab }: { win: Win; tab: Tab },
+  matches: readonly AgentMatch[],
+  fill: boolean,
+  allow: () => Promise<unknown>,
+): Promise<
+  | { labels: string[]; elements: string }
+  | {
+      url: string;
+      title: string;
+      ambiguous: { count: number; complete?: false; elements?: string; field?: number };
+    }
+> {
+  // Decision 25, M129: a connection without a grant is asked, in the match's words, before the
+  // page is searched, so that one the user has not allowed learns nothing of the page, not even
+  // a count. A no throws the denial here; a grant leaves the step's own questions as they were.
+  if (!granted(conn)) await allow();
+  takeListSlot(conn, tool, what);
+  const browser = tab.linkedBrowser;
+  const fail = (why: string, message: string) => {
+    AgentGate.note(conn, tool, what, "failed", why);
+    return new AgentError("failed", message);
+  };
+  /** M8: the tab is still this connection's agent tab, its page the one the call was asked on. */
+  const still = (url: string) => {
+    if (!(sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn))) {
+      AgentGate.note(conn, tool, what, "stopped", "changed");
+      throw new AgentError(
+        "failed",
+        "the tab left the agent workspace while the match was searched for: list the tabs " +
+          "again with vimma_tabs",
+      );
+    }
+    if (tabUrl(tab) !== url) {
+      throw fail("changed", "the page changed while the match was searched for: call it again");
+    }
+  };
+  const asked = tabUrl(tab);
+  // agent-act-by-match decision 18: a page still loading may not hold its second match yet, and
+  // vimma_open returns once the page is shown, not loaded. This waits for no match to appear,
+  // and a tab closed meanwhile ends it at once.
+  let unlisten: () => void = () => {};
+  const closed = new Promise<boolean>((resolve) => {
+    const onClose = () => resolve(false);
+    tab.addEventListener("TabClose", onClose, { once: true });
+    unlisten = () => tab.removeEventListener("TabClose", onClose);
+  });
+  let loaded: boolean;
+  try {
+    loaded = await Promise.race([
+      AgentAct.ready(browser, (wg) => !wg.isInitialDocument, Date.now() + MATCH_LOAD_MS),
+      closed,
+    ]);
+  } finally {
+    unlisten();
+  }
+  // The question names the page as it was asked: one that moved during the wait is refused
+  // rather than shown with another page's element.
+  still(asked);
+  if (!loaded) {
+    throw fail(
+      "loading",
+      "the page is still loading, so a match cannot tell that it is the only one: call " +
+        "vimma_wait with query, then call this again",
+    );
+  }
+  // Asked before the search: whether this connection may read the page's elements, which a
+  // refusal's candidates are (decision 8). Labels an earlier match bound do not count: no one
+  // asked the user for them, whatever became of that match's step (M129).
+  const session = AgentDrive.current(conn, browser);
+  const mayList = granted(conn) || (session?.source === "elements" && !session.matched);
+  const scroll = await answered(VimmaActors.scrollPosition(browser), null);
+  const view = AgentDrive.viewOf(browser);
+  const url = tabUrl(tab);
+  let listed;
+  try {
+    listed = await AgentAct.elements(tab, { matches, hrefs: false });
+  } catch (e) {
+    // Fixed text: an error's message could carry the page's words past the untrusted header.
+    console.error(`vimma ${tool} match:`, e);
+    listed = {
+      refused:
+        "this page could not be searched for the match: try again in a moment, or list it " +
+        "with vimma_elements",
+    };
+  }
+  if ("refused" in listed) throw fail("unlisted", listed.refused);
+  still(url);
+  if (!listed.answered) throw fail("unlisted", "the page did not answer in time: try again");
+  const resolved = listed.resolved ?? [];
+  const open = resolved.findIndex((r) => r.verdict !== "one");
+  if (open === -1) {
+    const labels = resolved.map((r) => r.label ?? "");
+    if (new Set(labels).size !== labels.length) {
+      throw fail(
+        "ambiguous match",
+        "two of the fields' matches name the same element: give one of them more words",
+      );
+    }
+    AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view, true);
+    return { labels, elements: listed.elements };
+  }
+  const r = resolved[open]!;
+  const m = matches[open]!;
+  if (r.verdict === "none") {
+    let host = "";
+    try {
+      host = Services.io.newURI(url).host;
+    } catch {
+      // a page without a host is named "this tab"
+    }
+    throw fail("no match", agentMatchNone(m, wf(host)));
+  }
+  AgentGate.note(conn, tool, what, "failed", "ambiguous match");
+  const give = mayList && listed.labels.size > 0;
+  if (give) AgentDrive.remember(conn, browser, listed.labels, "elements", scroll, view, true);
+  return {
+    url: pageUrl(url),
+    title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+    ambiguous: {
+      count: r.count,
+      ...(r.complete ? {} : { complete: false as const }),
+      ...(give ? { elements: listed.elements } : {}),
+      ...(fill ? { field: open } : {}),
+    },
+  };
+}
+
 /**
  * A step's element list, asked with `elements` (issue #584): the page in `tab` after the step,
  * once `ready` says it is, listed as `agent-elements` lists it, with the tab's URL and title as
@@ -616,6 +882,7 @@ async function stepList(
   tab: Tab,
   ready: () => Promise<boolean>,
   filters: ListOptions,
+  settle = false,
 ): Promise<
   { url: string; title: string } & (
     | {
@@ -623,6 +890,7 @@ async function stepList(
         dropped: number;
         repeated?: string[];
         offscreen?: OffscreenCount;
+        alike?: number;
         kept?: true;
       }
     | { unlisted: string; loadError?: string }
@@ -645,6 +913,9 @@ async function stepList(
     };
   };
   if (!(await ready())) return { ...page(), unlisted: "loading" };
+  // agent-browser-parity-2 behaviour 22: after a step that opened or changed the page, the
+  // list waits for it to settle, so that a view drawn after the step's own wait is listed.
+  if (settle) await AgentAct.listSettle(tab.linkedBrowser);
   const before = page();
   const loadError = AgentAct.loadError(tab.linkedBrowser);
   if (loadError) {
@@ -807,6 +1078,299 @@ async function loadedPage(win: Win, tab: Tab, url: string, userContextId: number
       "the page did not load in time: wait for it with vimma_wait, then try again",
     );
   return wg;
+}
+
+/**
+ * `agent-open` (agent-main-tab behaviours 1 to 3): into the tab named, else into `main`, the
+ * session's main tab, else into the idle tab or a new one.
+ */
+async function openStep(
+  conn: ConnId,
+  state: AgentConn,
+  { url, tab: id, elements = false, query, kinds, hrefs, read = false }: AgentArgs["agent-open"],
+  rid: number | undefined,
+  main: Tab | null,
+) {
+  // The call's end for a read after the step (lean-page-reading Design 13).
+  const readBy = Date.now() + STEP_READ_MS;
+  let agent = agentWorkspace(conn);
+  const uri = agentUri(url);
+  const mainId = main ? tabId(main) : undefined;
+  const into =
+    id !== undefined
+      ? findAgentTab(agent, id, conn)
+      : mainId
+        ? findAgentTab(agent, mainId, conn)
+        : null;
+  const current = into ? describeTab(into.tab) : null;
+  // The tab's own URL is `current`; `url` is what it would load.
+  const what = {
+    url: uri.spec,
+    host: uri.host,
+    ...(current ? { tab: current.tab, title: current.title, current: current.url } : {}),
+    ...(elements ? { elements: true } : {}),
+  };
+  // Checked before the question too, as clicks and fills are: without a grant every open
+  // asks, and an open over the rate must not be asked. Only the take after it counts. A load
+  // into a tab adds none, so it has the load rate (decision 46).
+  const [rate, calls] = into ? [loads, "loads"] : [opens, "new tabs"];
+  if (!rate.can(conn, Date.now())) {
+    throw rateDenied(rate, conn, calls);
+  }
+  if (elements) takeListSlot(conn, "vimma_open", what);
+  // agent-one-question behaviour 7: a load would take the page from under the user.
+  if (into) refuseHanded(conn, "vimma_open", what, into.tab);
+  else refuseTabCap(conn, agent, what);
+  const site = siteOfUrl(uri.spec);
+  await askAddress(conn, "agent-open", what, state, rid, site);
+  if (!rate.take(conn, Date.now())) {
+    throw rateDenied(rate, conn, calls);
+  }
+  /**
+   * The open's result, once the tab shows the page it loaded (or the load ended with none, as
+   * a download does): with `elements`, once that page is ready, its list too; with `read`,
+   * then its overview (lean-page-reading Design 13).
+   * @param watch  the window's loads, watched from before this one started
+   * @param before  the top document it replaces
+   */
+  /** The tab's last list before this open, its search forms a witness (site notes, behaviour 4). */
+  let came: ReturnType<typeof AgentSiteNotes.before> = null;
+  const openedIn = async (
+    watch: ReturnType<typeof watchLoads>,
+    win: Win,
+    tab: Tab,
+    before: number,
+    from = "",
+    extra: OpenExtra = {},
+  ) => {
+    const browser = tab.linkedBrowser;
+    // agent-task-sites T6: under a grant, a redirect of this load to a site outside the task's
+    // is stopped before it is sent; the agent may open that address, which asks.
+    if (granted(conn)) {
+      RedirectGuard.watch(browser, site, {
+        taskSite: (s) => isTaskSite(conn, s),
+        onStop: (host) =>
+          AgentGate.note(
+            conn,
+            "vimma_open",
+            {
+              ...what,
+              detail: RedirectGuard.stoppedAtHome(browser)
+                ? `${uri.spec} · stopped: ${host} answered from the user's own network`
+                : `${uri.spec} · stopped a redirect to ${host}`,
+            },
+            "stopped",
+            "redirect",
+          ),
+      });
+    }
+    /** The host of a redirect the guard stopped, which ends the wait. */
+    let stopped = "";
+    const guard = RedirectGuard.stopped(browser).then((host) => {
+      stopped = host;
+      // A watch that ended without a stop leaves the wait to the load.
+      return host ? false : new Promise(() => {});
+    });
+    const until = Date.now() + LOAD_TIMEOUT_MS;
+    // A URL that differs from the page's only by its fragment stays in the same document.
+    const unhashed = (u: string) => u.replace(/#.*$/s, "");
+    const sameDocument = uri.spec.includes("#") && unhashed(uri.spec) === unhashed(from);
+    // A tab closed during the wait ends it at once: stepList then refuses it.
+    let unlisten: () => void = () => {};
+    const closed = new Promise((resolve) => {
+      const onClose = () => resolve(false);
+      tab.addEventListener("TabClose", onClose, { once: true });
+      unlisten = () => tab.removeEventListener("TabClose", onClose);
+    });
+    // The page this open loaded, once the tab's address has changed to it: a document current
+    // before its location change still has the old address (issue #2593).
+    const landed = (wg: WindowGlobalParent) =>
+      !wg.isInitialDocument &&
+      (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)) &&
+      watch.located(browser, wg);
+    const ready = () =>
+      Promise.race([
+        AgentAct.ready(browser, landed, until),
+        closed as Promise<boolean>,
+        guard as Promise<boolean>,
+      ]);
+    try {
+      if (!elements && !read) {
+        await Promise.race([watch.shown(browser, landed, until), closed, guard]);
+      }
+      const list = elements
+        ? await stepList(
+            conn,
+            "vimma_open",
+            what,
+            agent,
+            win,
+            tab,
+            ready,
+            {
+              query,
+              kinds,
+              hrefs,
+            },
+            true,
+          )
+        : null;
+      const page =
+        read && !stopped
+          ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
+          : null;
+      if (stopped && RedirectGuard.stoppedAtHome(browser)) {
+        // M117: its name has a public suffix, its address is the user's own.
+        throw new AgentError(
+          "failed",
+          `Vimma stopped ${wf(stopped)}: it answered from an address of the user's own ` +
+            "machine or network: open that address with vimma_open again to ask the user",
+        );
+      }
+      if (stopped) {
+        // agent-one-question behaviour 12: in the mode `start` only the user's own hosts are
+        // guarded.
+        const which =
+          McpHost.askMode === "start"
+            ? "one of the user's own hosts (a local address)"
+            : "a site this task has not used";
+        throw new AgentError(
+          "failed",
+          `Vimma stopped a redirect to ${wf(stopped)}, ${which}: ` +
+            "open that address with vimma_open to ask the user",
+        );
+      }
+      await noteOpen(browser, uri.spec, came);
+      return { tab: tabId(tab), ...list, ...page, ...extra };
+    } finally {
+      unlisten();
+    }
+  };
+  /** The open as a step in its tab (security.md M120), set as its load starts. */
+  let step: object | null = null;
+  /** openedIn, and the load watch ended however it ends. */
+  const opened = async (
+    watch: ReturnType<typeof watchLoads>,
+    win: Win,
+    tab: Tab,
+    before: number,
+    from = "",
+    extra: OpenExtra = {},
+  ) => {
+    try {
+      return await openedIn(watch, win, tab, before, from, extra);
+    } finally {
+      watch.end();
+      AgentDownloads.stepDone(tab.linkedBrowser, step);
+    }
+  };
+  if (current) {
+    const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
+    // Again after the question: a hand-off may have come meanwhile (M112).
+    refuseHanded(conn, "vimma_open", what, tab);
+    const before = docOf(tab.linkedBrowser);
+    came = AgentSiteNotes.before(tab.linkedBrowser);
+    // A download of this load is this connection's (decision 31): its grant covers it.
+    AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+    step = AgentDownloads.stepped(tab.linkedBrowser, conn);
+    const watch = watchLoads(win, uri);
+    try {
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
+    } catch (e) {
+      watch.end();
+      throw e;
+    }
+    return opened(watch, win, tab, before, current.url, mainId ? { main: true } : {});
+  }
+  if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
+  // A conversation deleted while the open was asked gets no tab, and no container made for it.
+  if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
+  // Again after the question: another open of the session may have come meanwhile.
+  refuseTabCap(conn, agent, what);
+  // agent-one-question behaviour 15: the tab already open in the agent workspace, chosen now,
+  // after the question, and the session's at once, so that two opens never share it.
+  const idle = idleTab();
+  if (idle && !isBuiltinConn(conn) && idle.tab.linkedPanel && !idle.tab.hasAttribute("pending")) {
+    const { win, tab } = idle;
+    openedTab(tab, conn);
+    claimMainTab(tab, conn, agentWorkspace(conn), (t) => AgentHandoff.locked(t));
+    AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
+    const before = docOf(tab.linkedBrowser);
+    AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+    step = AgentDownloads.stepped(tab.linkedBrowser, conn);
+    const watch = watchLoads(win, uri);
+    let release: () => void;
+    try {
+      // In place: no focus taken and no workspace switched (M6), whether or not it is shown.
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
+      release = raisePriority(tab.linkedBrowser);
+    } catch (e) {
+      watch.end();
+      throw e;
+    }
+    return loadingInto(
+      tab,
+      opened(watch, win, tab, before, tabUrl(tab), { idle: true }).finally(release),
+    );
+  }
+  // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
+  agent = agentWorkspace(conn, { create: true });
+  const principal = agentPrincipal(agent.userContextId);
+  // The most recently focused normal window, in the background (decision 10): the agent's
+  // container explicitly, so no routing rule moves it, and no workspace switch. An idle tab a
+  // conversation, or a tab not loaded yet, cannot load in place is reopened as the new tab, in
+  // its window and place (behaviour 15).
+  const win =
+    idle?.win ??
+    lazy.BrowserWindowTracker.getTopWindow({ private: false, allowPopups: false }) ??
+    normalWindows()[0];
+  const ww = win && WindowWorkspaces.get(win);
+  if (!win || !ww?.model)
+    throw new AgentError(
+      "failed",
+      "there is no normal browser window to open in: ask the user to open a Vimma window, " +
+        "then try again",
+    );
+  const watch = watchLoads(win, uri);
+  let tab: Tab;
+  let release: () => void;
+  try {
+    tab = ww.quietly(() =>
+      win.gBrowser.addTab(uri.spec, {
+        triggeringPrincipal: principal,
+        userContextId: agent.userContextId,
+        inBackground: true,
+        skipAnimation: true,
+        ...(idle ? { tabIndex: idle.tab.index + 1 } : {}),
+      }),
+    );
+    openedTab(tab, conn);
+    if (isBuiltinConn(conn)) {
+      AgentTabOwners.give(tab, conn);
+      usedTab(tab, conn);
+    }
+    // agent-main-tab behaviour 1: the session's first tab is its main tab.
+    claimMainTab(tab, conn, agentWorkspace(conn), (t) => AgentHandoff.locked(t));
+    if (idle) {
+      // The idle tab's place, and its selection when the user sees it, as a given tab's is.
+      if (idle.tab.selected) win.gBrowser.selectedTab = tab;
+      win.gBrowser.removeTab(idle.tab, { animate: false, skipPermitUnload: true });
+    }
+    // agent-browser-parity behaviour 13: the call acts in the tab it opened.
+    AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
+    AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+    step = AgentDownloads.stepped(tab.linkedBrowser, conn);
+    // The page it waits for loads at foreground priority, as on a tab the command names.
+    release = raisePriority(tab.linkedBrowser);
+  } catch (e) {
+    watch.end();
+    throw e;
+  }
+  // agent-one-question behaviour 16: how many tabs the session holds now.
+  const extra: OpenExtra = idle
+    ? { idle: true }
+    : { count: Math.max(1, ownTabs(agentWorkspace(conn), conn).length) };
+  return loadingInto(tab, opened(watch, win, tab, 0, "", extra).finally(release));
 }
 
 const COMMANDS = {
@@ -984,238 +1548,19 @@ const COMMANDS = {
   async "agent-open"(
     conn: ConnId,
     state: AgentConn,
-    { url, tab: id, elements = false, query, kinds, hrefs, read = false }: AgentArgs["agent-open"],
+    args: AgentArgs["agent-open"],
     rid: number | undefined,
   ) {
-    // The call's end for a read after the step (lean-page-reading Design 13).
-    const readBy = Date.now() + STEP_READ_MS;
-    let agent = agentWorkspace(conn);
-    const uri = agentUri(url);
-    const into = id === undefined ? null : findAgentTab(agent, id, conn);
-    const current = into ? describeTab(into.tab) : null;
-    // The tab's own URL is `current`; `url` is what it would load.
-    const what = {
-      url: uri.spec,
-      host: uri.host,
-      ...(current ? { tab: current.tab, title: current.title, current: current.url } : {}),
-      ...(elements ? { elements: true } : {}),
-    };
-    // Checked before the question too, as clicks and fills are: without a grant every open
-    // asks, and an open over the rate must not be asked. Only the take after it counts. A load
-    // into a tab adds none, so it has the load rate (decision 46).
-    const [rate, calls] = into ? [loads, "loads"] : [opens, "new tabs"];
-    if (!rate.can(conn, Date.now())) {
-      throw rateDenied(rate, conn, calls);
-    }
-    if (elements) takeListSlot(conn, "vimma_open", what);
-    // agent-one-question behaviour 7: a load would take the page from under the user.
-    if (into) refuseHanded(conn, "vimma_open", what, into.tab);
-    else refuseTabCap(conn, agent, what);
-    const site = siteOfUrl(uri.spec);
-    await askAddress(conn, "agent-open", what, state, rid, site);
-    if (!rate.take(conn, Date.now())) {
-      throw rateDenied(rate, conn, calls);
-    }
-    /**
-     * The open's result, once the tab shows the page it loaded (or the load ended with none, as
-     * a download does): with `elements`, once that page is ready, its list too; with `read`,
-     * then its overview (lean-page-reading Design 13).
-     * @param watch  the window's loads, watched from before this one started
-     * @param before  the top document it replaces
-     */
-    const openedIn = async (
-      watch: ReturnType<typeof watchLoads>,
-      win: Win,
-      tab: Tab,
-      before: number,
-      from = "",
-      extra: OpenExtra = {},
-    ) => {
-      const browser = tab.linkedBrowser;
-      // agent-task-sites T6: under a grant, a redirect of this load to a site outside the task's
-      // is stopped before it is sent; the agent may open that address, which asks.
-      if (granted(conn)) {
-        RedirectGuard.watch(browser, site, {
-          taskSite: (s) => isTaskSite(conn, s),
-          onStop: (host) =>
-            AgentGate.note(
-              conn,
-              "vimma_open",
-              { ...what, detail: `${uri.spec} · stopped a redirect to ${host}` },
-              "stopped",
-              "redirect",
-            ),
-        });
-      }
-      /** The host of a redirect the guard stopped, which ends the wait. */
-      let stopped = "";
-      const guard = RedirectGuard.stopped(browser).then((host) => {
-        stopped = host;
-        // A watch that ended without a stop leaves the wait to the load.
-        return host ? false : new Promise(() => {});
-      });
-      const until = Date.now() + LOAD_TIMEOUT_MS;
-      // A URL that differs from the page's only by its fragment stays in the same document.
-      const unhashed = (u: string) => u.replace(/#.*$/s, "");
-      const sameDocument = uri.spec.includes("#") && unhashed(uri.spec) === unhashed(from);
-      // A tab closed during the wait ends it at once: stepList then refuses it.
-      let unlisten: () => void = () => {};
-      const closed = new Promise((resolve) => {
-        const onClose = () => resolve(false);
-        tab.addEventListener("TabClose", onClose, { once: true });
-        unlisten = () => tab.removeEventListener("TabClose", onClose);
-      });
-      // The page this open loaded, once the tab's address has changed to it: a document current
-      // before its location change still has the old address (issue #2593).
-      const landed = (wg: WindowGlobalParent) =>
-        !wg.isInitialDocument &&
-        (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)) &&
-        watch.located(browser, wg);
-      const ready = () =>
-        Promise.race([
-          AgentAct.ready(browser, landed, until),
-          closed as Promise<boolean>,
-          guard as Promise<boolean>,
-        ]);
-      try {
-        if (!elements && !read) {
-          await Promise.race([watch.shown(browser, landed, until), closed, guard]);
-        }
-        const list = elements
-          ? await stepList(conn, "vimma_open", what, agent, win, tab, ready, {
-              query,
-              kinds,
-              hrefs,
-            })
-          : null;
-        const page =
-          read && !stopped
-            ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
-            : null;
-        if (stopped) {
-          throw new AgentError(
-            "failed",
-            `Vimma stopped a redirect to ${wf(stopped)}, a site this task has not used: ` +
-              "open that address with vimma_open to ask the user",
-          );
-        }
-        return { tab: tabId(tab), ...list, ...page, ...extra };
-      } finally {
-        unlisten();
-      }
-    };
-    /** openedIn, and the load watch ended however it ends. */
-    const opened = async (
-      watch: ReturnType<typeof watchLoads>,
-      win: Win,
-      tab: Tab,
-      before: number,
-      from = "",
-      extra: OpenExtra = {},
-    ) => {
-      try {
-        return await openedIn(watch, win, tab, before, from, extra);
-      } finally {
-        watch.end();
-      }
-    };
-    if (current) {
-      const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
-      // Again after the question: a hand-off may have come meanwhile (M112).
-      refuseHanded(conn, "vimma_open", what, tab);
-      const before = docOf(tab.linkedBrowser);
-      // A download of this load is this connection's (decision 31): its grant covers it.
-      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      const watch = watchLoads(win, uri);
-      try {
-        tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
-      } catch (e) {
-        watch.end();
-        throw e;
-      }
-      return opened(watch, win, tab, before, current.url);
-    }
-    if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
-    // A conversation deleted while the open was asked gets no tab, and no container made for it.
-    if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
-    // Again after the question: another open of the session may have come meanwhile.
-    refuseTabCap(conn, agent, what);
-    // agent-one-question behaviour 15: the tab already open in the agent workspace, chosen now,
-    // after the question, and the session's at once, so that two opens never share it.
-    const idle = idleTab();
-    if (idle && !isBuiltinConn(conn) && idle.tab.linkedPanel && !idle.tab.hasAttribute("pending")) {
-      const { win, tab } = idle;
-      openedTab(tab, conn);
-      AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
-      const before = docOf(tab.linkedBrowser);
-      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      const watch = watchLoads(win, uri);
-      let release: () => void;
-      try {
-        // In place: no focus taken and no workspace switched (M6), whether or not it is shown.
-        tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
-        release = raisePriority(tab.linkedBrowser);
-      } catch (e) {
-        watch.end();
-        throw e;
-      }
-      return opened(watch, win, tab, before, tabUrl(tab), { idle: true }).finally(release);
-    }
-    // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
-    agent = agentWorkspace(conn, { create: true });
-    const principal = agentPrincipal(agent.userContextId);
-    // The most recently focused normal window, in the background (decision 10): the agent's
-    // container explicitly, so no routing rule moves it, and no workspace switch. An idle tab a
-    // conversation, or a tab not loaded yet, cannot load in place is reopened as the new tab, in
-    // its window and place (behaviour 15).
-    const win =
-      idle?.win ??
-      lazy.BrowserWindowTracker.getTopWindow({ private: false, allowPopups: false }) ??
-      normalWindows()[0];
-    const ww = win && WindowWorkspaces.get(win);
-    if (!win || !ww?.model)
-      throw new AgentError(
-        "failed",
-        "there is no normal browser window to open in: ask the user to open a Vimma window, " +
-          "then try again",
-      );
-    const watch = watchLoads(win, uri);
-    let tab: Tab;
-    let release: () => void;
-    try {
-      tab = ww.quietly(() =>
-        win.gBrowser.addTab(uri.spec, {
-          triggeringPrincipal: principal,
-          userContextId: agent.userContextId,
-          inBackground: true,
-          skipAnimation: true,
-          ...(idle ? { tabIndex: idle.tab.index + 1 } : {}),
-        }),
-      );
-      openedTab(tab, conn);
-      if (isBuiltinConn(conn)) {
-        AgentTabOwners.give(tab, conn);
-        usedTab(tab, conn);
-      }
-      if (idle) {
-        // The idle tab's place, and its selection when the user sees it, as a given tab's is.
-        if (idle.tab.selected) win.gBrowser.selectedTab = tab;
-        win.gBrowser.removeTab(idle.tab, { animate: false, skipPermitUnload: true });
-      }
-      // agent-browser-parity behaviour 13: the call acts in the tab it opened.
-      AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
-      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      // The page it waits for loads at foreground priority, as on a tab the command names.
-      release = raisePriority(tab.linkedBrowser);
-    } catch (e) {
-      watch.end();
-      throw e;
-    }
-    // agent-one-question behaviour 16: how many tabs the session holds now.
-    const extra: OpenExtra = idle
-      ? { idle: true }
-      : { count: Math.max(1, ownTabs(agentWorkspace(conn), conn).length) };
-    return opened(watch, win, tab, 0, "", extra).finally(release);
+    // docs/specs/agent-main-tab.md behaviours 1 to 3: without a tab named, the session's main
+    // tab, as if the agent had named it, unless it asked for a new tab. A main tab handed to the
+    // user, or one another open loads into now, is passed by: a new tab opens instead. It is
+    // marked before the first await, so that an open sent meanwhile passes it by too.
+    const main =
+      args.tab === undefined && !args.new_tab
+        ? mainTabOf(agentWorkspace(conn), conn, (t) => AgentHandoff.locked(t))
+        : null;
+    const step = openStep(conn, state, args, rid, main);
+    return main ? loadingInto(main, step) : step;
   },
 
   /**
@@ -1277,9 +1622,12 @@ const COMMANDS = {
     const countLoad = (url: string) => {
       if (!loads.take(conn, Date.now())) return false;
       AgentDownloads.openedBy(tab.linkedBrowser, conn, url);
+      // A load the keys made (a follow, gu, gU, H, L) is the call's step for its download; a
+      // scroll or a find is not, so that a page cannot answer one with a file (security.md M120).
+      AgentDownloads.stepDone(tab.linkedBrowser, AgentDownloads.stepped(tab.linkedBrowser, conn));
       return true;
     };
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, false, () =>
       AgentDrive.run(tab, steps, {
         conn,
         // D18: a follow to another site is a vimma_open of its URL, asked unless the connection's
@@ -1347,9 +1695,11 @@ const COMMANDS = {
 
   /**
    * The agent workspace brought to the front with one agent tab selected (mcp-drive D2-D7):
-   * always asked, never under a grant, and applied only to the normal window that holds the
-   * tab, through the ordinary workspace switch, so ctrl+^ returns. No window is raised or
-   * focused.
+   * asked without a grant, and applied only to the normal window that holds the tab, through the
+   * ordinary workspace switch, so ctrl+^ returns. No window is raised or focused. Under the
+   * connection's grant nothing is asked and the view does not change: the tab is handed to the
+   * user, marked and offered on a line whose `y` makes the same switch, and nothing is locked
+   * (docs/specs/agent-one-question.md behaviour 8, security.md M19).
    */
   async "agent-show"(
     conn: ConnId,
@@ -1366,17 +1716,30 @@ const COMMANDS = {
       throw rateDenied(showCalls, conn, "vimma_show calls");
     }
     // agent-task-sites T7: whether the page is on a site the task has not used, and asks for a
-    // password or a card.
+    // password or a card; the question says so, and so does the hand-off's line.
     Object.assign(what, await pageFacts(conn, asked.tab));
-    // AgentQueue asks vimma_show every time whatever is passed (ALWAYS_ASK); always is said here
-    // too, so the gate's own options agree (D4).
-    await ask(conn, "agent-show", what, state, rid, { always: true });
+    // AgentQueue asks vimma_show unless the connection holds a grant, and its answer never makes
+    // one (ALWAYS_ASK, HANDED_UNDER_GRANT); under the grant it runs, as a hand-off.
+    const outcome = await ask(conn, "agent-show", what, state, rid);
+    const handed = outcome.allow && !!outcome.grant && !outcome.answered;
+    // Judged again for the line: a grant made while the page was read would have left out the
+    // word about a site the task has not used.
+    const facts = handed ? await pageFacts(conn, asked.tab) : {};
     let found;
     try {
       found = stillAsAsked(agent, id, what.url, conn);
     } catch (e) {
       AgentGate.note(conn, "vimma_show", what, "changed");
       throw e;
+    }
+    if (handed) {
+      AgentHandoff.hand(
+        conn,
+        found.tab,
+        { site: siteOfTab(found.tab) ?? "", kind: "show", url: what.url, ...facts },
+        found.index,
+      );
+      return { handed: true };
     }
     const { win, tab } = found;
     // normalWindows() never lists a private window, so this is a normal one (D5).
@@ -1506,8 +1869,17 @@ const COMMANDS = {
     if (!tab.linkedPanel || tab.hasAttribute("pending")) {
       await loadedPage(win, tab, what.url, agent.userContextId);
     }
+    // Issue #2806: a page still loading (a vimma_open returns once its tab shows the page) is
+    // listed once it is ready; one still loading at the bound is listed as it is, and said to be.
+    const ready = await AgentAct.shownReady(
+      tab.linkedBrowser,
+      Date.now() + AGENT_WAITS.elementsReady,
+    );
+    // Found again after the wait: a tab moved to another window meanwhile is a new tab object,
+    // and a page that moved on is refused before anything of it is listed (M8).
+    const { tab: now } = still();
     // Only once the tab is as asked: a list of a page that moved on leaves no labels (M25).
-    const listed = await pageElements(conn, tab, still, { query, kinds, hrefs, full });
+    const listed = await pageElements(conn, now, still, { query, kinds, hrefs, full });
     if ("refused" in listed) {
       AgentGate.note(conn, "vimma_elements", what, "failed");
       throw new AgentError("failed", listed.refused);
@@ -1515,8 +1887,9 @@ const COMMANDS = {
     // A page sets its URL and title: capped, so the reply stays within its 1 MiB line.
     return {
       url: pageUrl(what.url),
-      title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+      title: pageTitle(now, ELEMENTS_TITLE_MAX),
       ...listed,
+      ...(ready ? {} : { loading: true as const }),
     };
   },
 
@@ -1582,18 +1955,24 @@ const COMMANDS = {
     const browser = tab.linkedBrowser;
     let drawn: Map<string, HintTarget> | null = null;
     let stale = false;
-    if (labels) {
+    // Checked again after the question: the page may have moved or hidden it meanwhile.
+    const checked: { list?: ElementLabels } = {};
+    const crop = label === undefined ? null : await labelCrop(conn, browser, label, checked);
+    if (typeof crop === "string") {
+      AgentGate.note(conn, "vimma_screenshot", what, "failed");
+      throw new AgentError("failed", crop);
+    }
+    if (labels && crop) {
+      // agent-browser-parity-2 behaviour 20: the labels of the very list whose scroll, view and
+      // age the crop passed, never a list another call made meanwhile.
+      drawn = checked.list?.byLabel ?? null;
+      if (!drawn) throw new AgentError("failed", labelRefusal(label as string, "moved"));
+    } else if (labels) {
       const list = AgentDrive.elementLabels(conn, browser);
       const now = list ? await answered(VimmaActors.scrollPosition(browser), null) : null;
       const moved = !list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y;
       if (list && !moved) drawn = list.byLabel;
       else stale = true;
-    }
-    // Checked again after the question: the page may have moved or hidden it meanwhile.
-    const crop = label === undefined ? null : await labelCrop(conn, browser, label);
-    if (typeof crop === "string") {
-      AgentGate.note(conn, "vimma_screenshot", what, "failed");
-      throw new AgentError("failed", crop);
     }
     let shot;
     try {
@@ -1621,7 +2000,11 @@ const COMMANDS = {
         width: shot.width,
         height: shot.height,
         site: new URL(what.url).host,
-        ...(crop ? { part: `element ${label}` } : drawn ? { part: "with labels" } : {}),
+        ...(crop
+          ? { part: `element ${label}${drawn ? " with labels" : ""}` }
+          : drawn
+            ? { part: "with labels" }
+            : {}),
       });
       return {
         url: pageUrl(what.url),
@@ -1632,6 +2015,7 @@ const COMMANDS = {
         ...(labels ? { labels: shot.drawn } : {}),
         ...(stale ? { stale: true } : {}),
         ...(crop ? { crop: true } : {}),
+        ...(shot.clipped ? { clipped: true } : {}),
       };
     }
     return {
@@ -1644,6 +2028,7 @@ const COMMANDS = {
       ...(labels ? { labels: shot.drawn } : {}),
       ...(stale ? { stale: true } : {}),
       ...(crop ? { crop: true } : {}),
+      ...(shot.clipped ? { clipped: true } : {}),
     };
   },
 
@@ -1722,9 +2107,20 @@ const COMMANDS = {
   async "agent-wait"(
     conn: ConnId,
     state: AgentConn,
-    { tab: id, text, query, timeout = AGENT_WAIT_FOR.defaultS }: AgentArgs["agent-wait"],
+    {
+      tab: id,
+      text,
+      query,
+      text_gone: textGone,
+      query_gone: queryGone,
+      changes: label,
+      timeout = AGENT_WAIT_FOR.defaultS,
+      elements,
+      hrefs,
+      read,
+    }: AgentArgs["agent-wait"],
     rid: number | undefined,
-  ) {
+  ): Promise<WaitResult> {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
@@ -1736,6 +2132,31 @@ const COMMANDS = {
         "a wait runs only on http and https pages: open one with vimma_open",
       );
     }
+    /**
+     * agent-browser-parity-2 behaviour 10: the label's element in `browser` now, by the
+     * connection's current list and while it is in its document (M25), or the refusal in the
+     * one form; a sensitive field's label is refused outright (decision 9), since its changes
+     * are the user's typing.
+     */
+    const watchedIn = async (browser: MozTabBrowser): Promise<HintTarget | null> => {
+      if (label === undefined) return null;
+      const found = AgentDrive.element(conn, browser, label);
+      let refused: string | null = null;
+      if ("refused" in found) refused = found.refused;
+      else if (found.target.info?.sensitive) {
+        refused =
+          `${label} is a password, payment card or one-time-code field, which a wait does not ` +
+          "watch since it changes as the user types: call vimma_wait with another element or a text";
+      } else if (!(await AgentActors.agentElementAlive(found.target))) {
+        refused = labelRefusal(label, "gone");
+      }
+      if (refused !== null || "refused" in found) {
+        AgentGate.note(conn, "vimma_wait", what, "failed");
+        throw new AgentError("failed", refused as string);
+      }
+      return found.target;
+    };
+    await watchedIn(asked.tab.linkedBrowser);
     // One wait at a time per connection: the rate alone would let fifteen run at once, each
     // looking at its page four times a second.
     if (waiting.has(conn)) {
@@ -1751,6 +2172,8 @@ const COMMANDS = {
       AgentGate.note(conn, "vimma_wait", what, "busy");
       throw rateDenied(waitCalls, conn, "vimma_wait calls");
     }
+    // A list asked with the wait takes a slot of the list's own rate when asked (decision 19).
+    if (elements) takeListSlot(conn, "vimma_wait", what);
     await ask(conn, "agent-wait", what, state, rid);
     /** After the yes, and around every look, the tab must still be as asked (M8). */
     const still = () => {
@@ -1767,6 +2190,8 @@ const COMMANDS = {
       await loadedPage(win, tab, what.url, agent.userContextId);
     }
     const browser = tab.linkedBrowser;
+    // Checked again after the question: the page may have removed it or listed anew meanwhile.
+    const watched = await watchedIn(browser);
     // The document asked about: one that replaces it, even at the same address (a reload, a
     // form sent back to itself, a navigation whose address has not shown yet), ends the wait.
     const wg = browser.browsingContext?.currentWindowGlobal ?? null;
@@ -1777,18 +2202,52 @@ const COMMANDS = {
         throw denied("changed");
       }
     };
+    const conditions = {
+      text: text !== undefined,
+      query: query !== undefined,
+      textGone: textGone !== undefined,
+      queryGone: queryGone !== undefined,
+      changes: watched !== null,
+    };
     const started = Date.now();
     const until = started + Math.min(timeout, AGENT_WAIT_FOR.maxS) * 1000;
-    let found: "text" | "element" | null;
+    let ended: WaitEnd | null;
+    /** The watched element's line at the wait's first look that gave one (behaviour 10). */
+    let first: { line: ChangeLine; shown: boolean } | null = null;
+    /** Whether a look saw the text or the match a `gone` condition waits on (decision 10). */
+    const seen = { textGone: false, queryGone: false };
     waiting.add(conn);
     try {
       for (;;) {
         same();
-        found = await lookOnce(browser, wg, text, query);
+        const { look, line } = await lookOnce(
+          browser,
+          wg,
+          { text, query, textGone, queryGone },
+          watched,
+        );
         // What the look saw counts only while the tab still shows the document asked about.
         same();
+        if (line && "sensitive" in line) {
+          // The field became one since the list (its type changed): no wait watches it.
+          AgentGate.note(conn, "vimma_wait", what, "failed");
+          throw new AgentError(
+            "failed",
+            `${label} is now a password, payment card or one-time-code field, which a wait does ` +
+              "not watch: call vimma_wait with another element or a text",
+          );
+        }
+        if (watched && line) {
+          if (first || "removed" in line)
+            look.changed = first ? watchChanges(first, line) : ["removed"];
+          else first = line;
+        }
+        ended = waitEnd(conditions, look, seen);
+        // A gone condition is `absent` only if no look before the one that ended it saw it.
+        seen.textGone ||= look.textGone === true;
+        seen.queryGone ||= look.queryGone === true;
         // The user took the tab for a login (M93): the look stops, and the command's end says so.
-        if (found || Date.now() >= until || LoginGuard.isOn(browser)) break;
+        if (ended || Date.now() >= until || LoginGuard.isOn(browser)) break;
         // The connection that asked is gone: nobody waits for the answer.
         if (!AgentGate.isConnected(conn)) throw denied("cancelled");
         await new Promise((resolve) =>
@@ -1798,11 +2257,43 @@ const COMMANDS = {
     } finally {
       waiting.delete(conn);
     }
+    const waited = Math.min(Date.now() - started, 2 * AGENT_WAIT_FOR.maxS * 1000);
+    // Decision 19: once a condition held, the list and the overview as a step makes them, by
+    // the list's and the read's own code; a wait that ran out of time returns neither.
+    const ready = async () => notLoading(tab);
+    const list =
+      ended && elements
+        ? await stepList(conn, "vimma_wait", what, agent, win, tab, ready, {
+            ...(hrefs === undefined ? {} : { hrefs }),
+          })
+        : null;
+    const page =
+      ended && read
+        ? await stepRead(
+            conn,
+            state,
+            rid,
+            "vimma_wait",
+            what,
+            agent,
+            win,
+            tab,
+            ready,
+            Date.now() + STEP_READ_MS,
+          )
+        : null;
+    // The page and title of what the result carries win over the wait's own: the page may have
+    // moved on (a pushState, a quick load) between the last look and the list or the read, and
+    // their header must name the page they were made of, as a step's result does.
     return {
       url: pageUrl(what.url),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
-      found,
-      waited: Math.min(Date.now() - started, 2 * AGENT_WAIT_FOR.maxS * 1000),
+      ...(page ?? {}),
+      ...(list ?? {}),
+      found: ended?.found ?? null,
+      waited,
+      ...(ended?.absent ? { absent: true as const } : {}),
+      ...(ended?.changed ? { changed: ended.changed } : {}),
     };
   },
 
@@ -1899,7 +2390,8 @@ const COMMANDS = {
     state: AgentConn,
     {
       tab: id,
-      label,
+      label: given,
+      match,
       elements = false,
       query,
       kinds,
@@ -1916,11 +2408,14 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
-    const base = {
+    // docs/specs/agent-act-by-match.md behaviour 9: the log row holds the match's words.
+    const words = match ? matchWords([match]) : "";
+    let label = given ?? "";
+    let base = {
       ...describeTab(asked.tab),
       index: asked.index,
       label,
-      detail: label,
+      detail: withWords(label, words),
       ...(elements ? { elements: true } : {}),
     };
     /** A refusal outside the gate goes into `:mcp log` too (M23, M32). */
@@ -1935,7 +2430,25 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, "vimma_activate", base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
     refuseHanded(conn, "vimma_activate", base, asked.tab);
-    const found = AgentDrive.element(conn, browser, label);
+    // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
+    let matched: { labels: string[]; elements: string } | undefined;
+    if (match) {
+      const r = await resolveMatches(
+        conn,
+        "vimma_activate",
+        base,
+        agent,
+        asked,
+        [match],
+        false,
+        () => ask(conn, "agent-activate", base, state, rid),
+      );
+      if ("ambiguous" in r) throw new AgentStepAnswer(r);
+      matched = r;
+      label = r.labels[0]!;
+      base = { ...base, label, detail: withWords(label, words) };
+    }
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2014,11 +2527,17 @@ const COMMANDS = {
       null;
     /** The generation of the typed fields the question shows, which the click names (Y4). */
     let typedGen = undefined as number | undefined;
+    /**
+     * Asks in any mode (M117): a script's step beside a secret the user entered (M116), or one
+     * whose fields a frame did not report in time, which a page could stall on purpose.
+     */
+    let typedAsks = false;
     const sends = element.kind === "button" ? !element.href : scriptLink;
     if (!element.submit && !pay && sends) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
+      typedAsks = !left || left.unread === true || !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2060,12 +2579,18 @@ const COMMANDS = {
       });
       if (no) throw refuse("failed", new AgentError("failed", no));
     }
+    // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
+    const underGrant =
+      (!!submit || !!typed) &&
+      !typedAsks &&
+      sendRunsUnderGrant(conn, element.submit?.action ?? null);
+    if (underGrant) covered = true;
     const grantedNow = granted(conn);
     const what = {
       ...base,
       kind: element.kind,
       text: wf(element.text ?? ""),
-      detail: wf(actDetail(label, element, double ? 2 : 1)),
+      detail: withWords(wf(actDetail(label, element, double ? 2 : 1)), words),
       ...(double ? { count: 2 } : {}),
       ...(submit ? { submit } : {}),
       // The marks of K2 decided whether it asks; the question and the log show what it sends.
@@ -2091,7 +2616,7 @@ const COMMANDS = {
     // Again after the question and the awaits before it: a hand-off may have come meanwhile.
     refuseHanded(conn, "vimma_activate", what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, true, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
         label,
         // agent-typed-sends Y4: the child clicks only while no fill came after the question.
@@ -2101,8 +2626,9 @@ const COMMANDS = {
           ? {
               method: element.submit.method,
               action: element.submit.action,
-              // mcp-consequence K1, K5: what the child checks again just before the press.
-              ...(covered === true ? { check: "harmless" } : {}),
+              // mcp-consequence K1, K5: what the child checks again just before the press; a
+              // send the grant covers in the mode `start` is checked there for a secret only.
+              ...(covered === true && !underGrant ? { check: "harmless" } : {}),
               ...(typeof covered === "string" ? { check: "allowed" } : {}),
             }
           : null,
@@ -2110,6 +2636,9 @@ const COMMANDS = {
         // #2618: what a state change turned on is named by this list's labels.
         labels: AgentDrive.current(conn, tab.linkedBrowser)?.byLabel ?? null,
         inUse: () => inUse(tab.linkedBrowser),
+        // agent-one-question behaviour 3 (M117): a form the page's script submits as this step's
+        // result runs as the step does, when the grant ran the step unasked in the mode `start`.
+        open: McpHost.askMode === "start" && granted(conn) && (underGrant || !(submit || typed)),
         double,
       }),
     );
@@ -2142,11 +2671,21 @@ const COMMANDS = {
     if (result.stopped) AgentGate.note(conn, "vimma_activate", what, "stopped", result.stopped);
     // The page the click left, once it is ready: a page still loading is not listed (#584).
     const list = elements
-      ? await stepList(conn, "vimma_activate", what, agent, win, tab, async () => notLoading(tab), {
-          query,
-          kinds,
-          hrefs,
-        })
+      ? await stepList(
+          conn,
+          "vimma_activate",
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          {
+            query,
+            kinds,
+            hrefs,
+          },
+          true,
+        )
       : null;
     // Then its overview (lean-page-reading Design 13), asked as a read of that page.
     const page = read
@@ -2163,7 +2702,11 @@ const COMMANDS = {
           readBy,
         )
       : null;
-    return stepAnswer(tab, list, page, result);
+    const answer = stepAnswer(tab, list, page, result);
+    // docs/specs/agent-act-by-match.md behaviour 9: what a match acted on. Added to the answer
+    // rather than to its literal, which keeps the step's inferred result type as it was.
+    if (matched) Object.assign(answer, { matched });
+    return answer;
   },
 
   /**
@@ -2181,7 +2724,8 @@ const COMMANDS = {
     state: AgentConn,
     {
       tab: id,
-      label,
+      label: given,
+      match,
       key,
       elements = false,
       query,
@@ -2197,12 +2741,15 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
-    const base = {
+    // docs/specs/agent-act-by-match.md behaviour 9: the log row holds the match's words.
+    const words = match ? matchWords([match]) : "";
+    let label = given ?? "";
+    let base = {
       ...describeTab(asked.tab),
       index: asked.index,
       label,
       key,
-      detail: `${key} on ${label}`,
+      detail: withWords(label ? `${key} on ${label}` : key, words),
       ...(elements ? { elements: true } : {}),
     };
     /** A refusal outside the gate goes into `:mcp log` too (M23, M32). */
@@ -2218,7 +2765,18 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, tool, base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
     refuseHanded(conn, tool, base, asked.tab);
-    const found = AgentDrive.element(conn, browser, label);
+    // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
+    let matched: { labels: string[]; elements: string } | undefined;
+    if (match) {
+      const r = await resolveMatches(conn, tool, base, agent, asked, [match], false, () =>
+        ask(conn, "agent-press", base, state, rid),
+      );
+      if ("ambiguous" in r) throw new AgentStepAnswer(r);
+      matched = r;
+      label = r.labels[0]!;
+      base = { ...base, label, detail: withWords(`${key} on ${label}`, words) };
+    }
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2288,10 +2846,16 @@ const COMMANDS = {
       (import("../core/agent-checkpoint.mjs").SentFields & { text: string; site: string }) | null =
       null;
     let typedGen = undefined as number | undefined;
+    /**
+     * Asks in any mode (M117): a script's step beside a secret the user entered (M116), or one
+     * whose fields a frame did not report in time, which a page could stall on purpose.
+     */
+    let typedAsks = false;
     if (!submit && !pay && (key === "Enter" || key === "Space")) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
       const left = withOtherFrames(own, await others());
+      typedAsks = !left || left.unread === true || !!secretSend(left);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -2309,12 +2873,18 @@ const COMMANDS = {
         };
       }
     }
+    // agent-one-question behaviour 3: in the mode `start` the grant covers this send.
+    const underGrant =
+      (!!submit || !!typed) &&
+      !typedAsks &&
+      sendRunsUnderGrant(conn, element.submit?.action ?? null);
+    if (underGrant) covered = true;
     const grantedNow = granted(conn);
     const what = {
       ...base,
       kind: element.kind,
       text: wf(element.text ?? ""),
-      detail: wf(pressDetail(label, key, element)),
+      detail: withWords(wf(pressDetail(label, key, element)), words),
       ...(submit ? { submit } : {}),
       ...(sent ? { sent: unmarked(sent) } : {}),
       ...(pay ? { pay } : {}),
@@ -2338,7 +2908,7 @@ const COMMANDS = {
     // Again after the question and the awaits before it: a hand-off may have come meanwhile.
     refuseHanded(conn, tool, what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, true, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
         label,
         press: key,
@@ -2348,7 +2918,7 @@ const COMMANDS = {
           ? {
               method: element.submit.method,
               action: element.submit.action,
-              ...(covered === true ? { check: "harmless" } : {}),
+              ...(covered === true && !underGrant ? { check: "harmless" } : {}),
               ...(typeof covered === "string" ? { check: "allowed" } : {}),
             }
           : null,
@@ -2356,6 +2926,9 @@ const COMMANDS = {
         // #2618: what a state change turned on is named by this list's labels.
         labels: AgentDrive.current(conn, tab.linkedBrowser)?.byLabel ?? null,
         inUse: () => inUse(tab.linkedBrowser),
+        // agent-one-question behaviour 3 (M117): a form the page's script submits as this step's
+        // result runs as the step does, when the grant ran the step unasked in the mode `start`.
+        open: McpHost.askMode === "start" && granted(conn) && (underGrant || !(submit || typed)),
       }),
     );
     if ("refused" in result) {
@@ -2384,11 +2957,21 @@ const COMMANDS = {
     }
     if (result.stopped) AgentGate.note(conn, tool, what, "stopped", result.stopped);
     const list = elements
-      ? await stepList(conn, tool, what, agent, win, tab, async () => notLoading(tab), {
-          query,
-          kinds,
-          hrefs,
-        })
+      ? await stepList(
+          conn,
+          tool,
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          {
+            query,
+            kinds,
+            hrefs,
+          },
+          true,
+        )
       : null;
     const page = read
       ? await stepRead(
@@ -2404,7 +2987,10 @@ const COMMANDS = {
           readBy,
         )
       : null;
-    return stepAnswer(tab, list, page, result);
+    const answer = stepAnswer(tab, list, page, result);
+    // Behaviour 9, as for a click.
+    if (matched) Object.assign(answer, { matched });
+    return answer;
   },
 
   /**
@@ -2435,16 +3021,19 @@ const COMMANDS = {
         released,
       };
     }
-    const { label, elements = false, query, kinds, hrefs } = args;
+    const { label: given, match, elements = false, query, kinds, hrefs } = args;
     // A release or the connection's end that overtakes this call ends it (M67).
     const call = HoverOps.agentCall(browser, conn);
     /** The user's own hover in the tab is theirs: an agent's would replace it. */
     const usersTab = (b: MozBrowser) => inUse(b) || HoverOps.userHovering(b);
-    const base = {
+    // docs/specs/agent-act-by-match.md behaviour 9: the log row holds the match's words.
+    const words = match ? matchWords([match]) : "";
+    let label = given ?? "";
+    let base = {
       ...describeTab(asked.tab),
       index: asked.index,
       label,
-      detail: label,
+      detail: withWords(label, words),
       ...(elements ? { elements: true } : {}),
     };
     /** A refusal outside the gate goes into `:mcp log` too (M23, M32). */
@@ -2458,7 +3047,20 @@ const COMMANDS = {
     }
     if (elements) takeListSlot(conn, "vimma_hover", base);
     if (usersTab(browser)) throw refuse("in-use", denied("in-use"));
-    const found = AgentDrive.element(conn, browser, label);
+    // A hover moves the page under the user, so a handed tab refuses it before the search too.
+    if (match) refuseHanded(conn, "vimma_hover", base, asked.tab);
+    // Behaviour 8: a match is resolved to a label first, and the step is then the labelled one.
+    let matched: { labels: string[]; elements: string } | undefined;
+    if (match) {
+      const r = await resolveMatches(conn, "vimma_hover", base, agent, asked, [match], false, () =>
+        ask(conn, "agent-hover", base, state, rid),
+      );
+      if ("ambiguous" in r) throw new AgentStepAnswer(r);
+      matched = r;
+      label = r.labels[0]!;
+      base = { ...base, label, detail: withWords(label, words) };
+    }
+    const found = AgentDrive.element(conn, browser, label, { acts: true });
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
@@ -2476,7 +3078,7 @@ const COMMANDS = {
       ...base,
       kind: wf(element.kind),
       text: wf(element.text),
-      detail: wf(`${label} ${element.kind} "${element.text}"`),
+      detail: withWords(wf(`${label} ${element.kind} "${element.text}"`), words),
     };
     await ask(conn, "agent-hover", what, state, rid);
     let found2;
@@ -2565,6 +3167,8 @@ const COMMANDS = {
       // the step; not with a new list, which may give those labels to other elements.
       ...(result.on && !list ? { on: result.on } : {}),
       ...(result.focused && !list ? { focused: result.focused } : {}),
+      // Behaviour 9, as for a click.
+      ...(matched ? { matched } : {}),
     };
   },
 
@@ -2595,11 +3199,14 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
-    const labels = fields.map((f) => f.label).join(" ");
-    const base = {
+    const matches = fields.flatMap((f) => (f.match ? [f.match] : []));
+    // docs/specs/agent-act-by-match.md behaviour 9: the log row holds the matches' words.
+    const words = matches.length ? matchWords(matches) : "";
+    const labels = fields.flatMap((f) => (f.label ? [f.label] : [])).join(" ");
+    let base = {
       ...describeTab(asked.tab),
       index: asked.index,
-      detail: labels,
+      detail: withWords(labels, words),
       ...(elements ? { elements: true } : {}),
     };
     /** A refusal outside the gate goes into `:mcp log` too (M23, M32). */
@@ -2614,6 +3221,29 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, "vimma_fill", base);
     if (inUse(browser)) throw refuse("in-use", denied("in-use"));
     refuseHanded(conn, "vimma_fill", base, asked.tab);
+    // Behaviour 12: every match is resolved before any field is set, and one that is not
+    // exactly one element sets none.
+    let matched: { labels: string[]; elements: string } | undefined;
+    let resolvedLabels: string[] = [];
+    if (matches.length) {
+      const r = await resolveMatches(conn, "vimma_fill", base, agent, asked, matches, true, () =>
+        ask(conn, "agent-fill", base, state, rid),
+      );
+      if ("ambiguous" in r) {
+        // The field the refusal names, counted among all fields, not only the matched ones.
+        const at = r.ambiguous.field ?? 0;
+        const field = fields.findIndex((f) => f.match === matches[at]);
+        throw new AgentStepAnswer({ ...r, ambiguous: { ...r.ambiguous, field } });
+      }
+      matched = r;
+      resolvedLabels = r.labels;
+      base = { ...base, detail: withWords(resolvedLabels.join(" "), words) };
+    }
+    let nextMatched = 0;
+    const named = fields.map((f) => ({
+      label: f.label ?? resolvedLabels[nextMatched++]!,
+      value: f.value,
+    }));
     const steps: {
       label: string;
       target: HintTarget;
@@ -2621,10 +3251,11 @@ const COMMANDS = {
       name: string;
       field: import("../core/agent-act.mjs").FillTarget;
     }[] = [];
-    for (const { label, value } of fields) {
-      const found = AgentDrive.element(conn, browser, label);
+    for (const { label, value } of named) {
+      const found = AgentDrive.element(conn, browser, label, { acts: true });
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
+      const doc = AgentSiteNotes.docOf(browser);
       try {
         checked = await AgentAct.fillable(browser, found.target, label, value);
       } catch (e) {
@@ -2632,7 +3263,14 @@ const COMMANDS = {
         console.error("vimma agent-fill:", e);
         checked = { refused: "this field could not be checked: call vimma_elements again" };
       }
-      if ("refused" in checked) throw refuse("failed", new AgentError("failed", checked.refused));
+      if ("refused" in checked) {
+        // docs/specs/agent-site-notes.md behaviour 7: a password or one-time code only the user
+        // has makes the site's sign-in line.
+        if ("secret" in checked && (checked.secret === "password" || checked.secret === "code")) {
+          void AgentSiteNotes.refused(browser, "sign-in", doc);
+        }
+        throw refuse("failed", new AgentError("failed", checked.refused));
+      }
       steps.push({ label, target: found.target, value, name: checked.name, field: checked.field });
     }
     let submitting: {
@@ -2641,7 +3279,7 @@ const COMMANDS = {
       submit: { method: string; action: string; fields: number };
     } | null = null;
     if (typeof submitArg === "string") {
-      const found = AgentDrive.element(conn, browser, submitArg);
+      const found = AgentDrive.element(conn, browser, submitArg, { acts: true });
       if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
       let checked;
       try {
@@ -2766,8 +3404,17 @@ const COMMANDS = {
       ...(pay ? { pay } : {}),
       ...(pay ? await pageFacts(conn, asked.tab) : {}),
     };
-    // F15: one yes sends what the question shows, so it must show every value whole.
-    if (submit && !fillFits(what)) {
+    // Each site the fields belong to asks for itself, one after another.
+    const sites = [...new Set(steps.map((s) => frameSite(s.target, asked.tab)))];
+    const off = sites.filter((x) => !isTaskSite(conn, x));
+    // agent-one-question behaviour 3: in the mode `start` the grant covers a fill that submits,
+    // but for one into a frame, or to a destination, on the user's own hosts the task has not used
+    // (behaviour 12), whose site asks first, once.
+    const underGrant =
+      !!submitting && granted(conn) && sendRunsUnderGrant(conn, submitting.submit.action);
+    // F15: one yes sends what the question shows, so it must show every value whole; a send the
+    // grant covers shows no question.
+    if (submit && !underGrant && !fillFits(what)) {
       const message =
         "a fill that submits must show every value whole in its question, and this one does not fit: fill first with vimma_fill, then submit with fewer or shorter values, or activate the submit button";
       throw refuse("failed", new AgentError("failed", message), what);
@@ -2775,12 +3422,12 @@ const COMMANDS = {
     // F15, mcp-checkpoints C1: a submission asks every time, also under a grant, and its yes
     // neither makes nor ends a grant. agent-task-sites T5: under a grant, text typed into a frame
     // of a site outside the task's asks once for that site.
-    if (submit) {
+    if (underGrant) {
+      for (const site of off) await askAddress(conn, "agent-fill", what, state, rid, site);
+      await ask(conn, "agent-fill", what, state, rid, { always: true, covered: true });
+    } else if (submit) {
       await ask(conn, "agent-fill", what, state, rid, { always: true });
     } else {
-      // Each site the fields belong to asks for itself, one after another.
-      const sites = [...new Set(steps.map((s) => frameSite(s.target, asked.tab)))];
-      const off = sites.filter((x) => !isTaskSite(conn, x));
       for (const site of off.length ? off : sites.slice(0, 1)) {
         await askAddress(conn, "agent-fill", what, state, rid, site);
       }
@@ -2795,7 +3442,7 @@ const COMMANDS = {
     // Again after the question and the awaits before it: a hand-off may have come meanwhile.
     refuseHanded(conn, "vimma_fill", what, tab);
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
-    const result = await AgentShot.acting(tab.linkedBrowser, () =>
+    const result = await actingStep(conn, tab.linkedBrowser, !!submitting, () =>
       AgentAct.fill(
         tab.linkedBrowser,
         steps.map((s) => ({
@@ -2814,6 +3461,9 @@ const COMMANDS = {
               }
             : null,
           inUse: () => inUse(tab.linkedBrowser),
+          // agent-one-question behaviour 3 (M117): a select that submits its form as it changes
+          // runs when the grant ran the fill unasked in the mode `start`.
+          open: McpHost.askMode === "start" && granted(conn) && (underGrant || !submit),
           still: () => {
             try {
               stillAsAsked(agent, id, what.url, conn);
@@ -2885,7 +3535,7 @@ const COMMANDS = {
           readBy,
         )
       : null;
-    return {
+    const answer = {
       url: pageUrl(tabUrl(tab)),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...list,
@@ -2898,6 +3548,9 @@ const COMMANDS = {
       ...(result.blocked ? { blocked: result.blocked } : {}),
       ...(result.stopped ? { stopped: result.stopped } : {}),
     };
+    // As a click's (stepAnswer's caller): what the matches acted on.
+    if (matched) Object.assign(answer, { matched });
+    return answer;
   },
 
   async "agent-close"(

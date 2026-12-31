@@ -13,6 +13,7 @@ import {
   moveTabQuestion,
   unpinnedNotice,
   newWorkspaceLooks,
+  unnamedWorkspaceName,
   planContainers,
   readDefinitions,
   reconcileDefinitions,
@@ -465,6 +466,26 @@ describe("workspace lifecycle", () => {
     const blue = addRuntimeWorkspace(d, { id: "b", name: "b", color: "blue", icon: "circle" });
     expect(newWorkspaceLooks(blue).color).toBe("green");
     expect(newWorkspaceLooks(emptyDefinitions()).color).toBe("blue");
+  });
+
+  // Issue #2674: `:wsnew` without a name. Not digits alone, which name a place (`:ws 2`).
+  test("a workspace made without a name takes the first free ws-N", () => {
+    expect(unnamedWorkspaceName([])).toBe("ws-1");
+    expect(unnamedWorkspaceName(["main", "work"])).toBe("ws-1");
+    expect(unnamedWorkspaceName(["ws-1", "ws-2"])).toBe("ws-3");
+    expect(unnamedWorkspaceName(["ws-1", "ws-3"])).toBe("ws-2");
+    expect(unnamedWorkspaceName(["ws-2"])).toBe("ws-1");
+  });
+
+  test("ws-N in another case counts as taken, so no two names differ only in case", () => {
+    expect(unnamedWorkspaceName(["WS-1", "Ws-2"])).toBe("ws-3");
+  });
+
+  test("the name it gives is one a new workspace may take", () => {
+    const d = twoKinds();
+    const name = unnamedWorkspaceName(d.workspaces.map((w) => w.name));
+    const added = addRuntimeWorkspace(d, { id: "n", name, color: "blue", icon: "circle" });
+    expect(added.workspaces.some((w) => w.name === name)).toBe(true);
   });
 });
 

@@ -372,6 +372,31 @@ describe("status bar segments", () => {
     expect(seg.priority).toBeGreaterThan(title.priority);
   });
 
+  // docs/specs/next-view.md behaviour 10 and decision 14.
+  test("the view segment reads view N/M before the tab's place", () => {
+    const segs = statusSegments({ ...base, view: { index: 3, count: 4 } });
+    expect(segs.map((s) => [s.id, s.text]).slice(0, 4)).toEqual([
+      ["mode", "NORMAL"],
+      ["workspace", "● 1:work"],
+      ["view", "view 3/4"],
+      ["tab", "tab 2/5"],
+    ]);
+    const view = segs.find((s) => s.id === "view");
+    const title = segs.find((s) => s.id === "title");
+    if (!view || !title) throw new Error("no view or title segment");
+    expect(view.fg).toBe("--vimma-statusbar-fg");
+    // The title says more about the page; the view gives way first.
+    expect(view.priority).toBeGreaterThan(title.priority);
+  });
+
+  test("no view segment without a view, and it stays when the tab line has the tab", () => {
+    expect(texts(statusSegments(base)).view).toBeUndefined();
+    expect(texts(statusSegments({ ...base, view: null })).view).toBeUndefined();
+    // The tab line numbers tabs, not views.
+    const line = statusSegments({ ...base, tabLineHasTab: true, view: { index: 1, count: 2 } });
+    expect(texts(line).view).toBe("view 1/2");
+  });
+
   // docs/specs/zoom-next-pane.md behaviour 11, design decision 7.
   test("the pane segment ends in zoomed while a pane is zoomed", () => {
     const pane = (pane: StatusInput["pane"]) => statusSegments({ ...base, pane });
@@ -839,7 +864,32 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     expect(truncateUrl(t, 13, o)).toBe("…example.com…");
     // Narrower than the base domain: cut at the end as the last resort, never dropped.
     expect(truncateUrl(t, 12, o)).toBe("…example.co…");
-    expect(truncateUrl(t, 2, o)).toBe("……");
+    expect(truncateUrl(t, 3, o)).toBe("…e…");
+    // Too narrow for both marks: the domain's first letter stays, with the mark of its cut end.
+    expect(truncateUrl(t, 2, o)).toBe("e…");
+    expect(truncateUrl(t, 1, o)).toBe("e");
+  });
+
+  // Issue #2828: a host that is its own registrable domain was marked cut with nothing cut before it.
+  test("a bare domain is marked cut in front only when something before it was cut", () => {
+    const o = { host: "example.com", base: "example.com" };
+    expect(truncateUrl("example.com/path", 12, o)).toBe("example.com…");
+    expect(truncateUrl("example.com/path", 8, o)).toBe("example…");
+    expect(truncateUrl("example.com/path", 2, o)).toBe("e…");
+    expect(truncateUrl("example.com/path", 1, o)).toBe("e");
+    expect(truncateUrl("https://example.com/path", 13, o)).toBe("…example.com…");
+    expect(truncateUrl("https://example.com/path", 8, o)).toBe("…exampl…");
+    expect(truncateUrl("https://example.com/path", 2, o)).toBe("e…");
+  });
+
+  test("a bare domain whose first character is wide never loses it to the narrowest cut", () => {
+    const wide = { host: "例ab.com", base: "例ab.com" };
+    expect(truncateUrl("例ab.com/path", 3, wide)).toBe("例…");
+    expect(truncateUrl("例ab.com/path", 2, wide)).toBe("…");
+    expect(truncateUrl("例ab.com/path", 1, wide)).toBe("…");
+    const emoji = { host: "😀ab.ws", base: "😀ab.ws" };
+    expect(truncateUrl("😀ab.ws/path", 2, emoji)).toBe("…");
+    expect(truncateUrl("😀ab.ws/path", 3, emoji)).toBe("😀…");
   });
 
   test("a scheme is kept while it fits, then goes with the leftmost labels", () => {
@@ -916,9 +966,11 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
           };
           const out = texts(renderBar(input, width));
           if (out.url !== undefined && !out.url.includes(base)) {
-            // The last resort: a bar narrower than `…<base>…` next to the mode cuts its end.
+            // The last resort: a bar narrower than `…<base>…` next to the mode cuts its end,
+            // marked, or at one column shows the domain's first letter.
             expect(width).toBeLessThan(textWidth(base) + 10);
-            expect(out.url.endsWith("…")).toBe(true);
+            if (textWidth(out.url) === 1) expect(out.url).toBe(base[0]);
+            else expect(out.url.endsWith("…")).toBe(true);
           } else if (out.url !== undefined) {
             expect(out.url).toContain(base);
             const at = out.url.lastIndexOf(base);
@@ -1096,7 +1148,10 @@ describe("the security cues outrank the kept URL", () => {
           expect(out.sharing).toBe("using camera, mic");
           expect(out.private).toBe("private");
           expect(out.url?.length).toBeGreaterThan(0);
-          if (out.url && !out.url.includes(base)) expect(out.url.endsWith("…")).toBe(true);
+          if (out.url && !out.url.includes(base)) {
+            if (textWidth(out.url) === 1) expect(out.url).toBe(base[0]);
+            else expect(out.url.endsWith("…")).toBe(true);
+          }
           // The mode is never dropped, and gives up its full word only once the less important
           // segments are gone; it keeps its one-column short form.
           expect(out.mode?.length).toBeGreaterThan(0);
@@ -1408,6 +1463,12 @@ describe("the URL segment's narrowest width", () => {
     expect(url("https://a.io", null)?.min).toBe(4);
   });
 
+  test("a bare domain is marked in front only after a scheme kept before it (#2828)", () => {
+    const ex = { host: "example.com", base: "example.com" };
+    expect(url("https://example.com/path", ex)?.min).toBe(12);
+    expect(url("http://example.com/path", ex)?.min).toBe(13);
+  });
+
   test("the whole segment: on the right, dim, cut as a URL, never dropped", () => {
     expect(url("https://www.example.com/path", www)).toEqual({
       id: "url",
@@ -1676,8 +1737,8 @@ describe("fitStatus: every width from 33 to 90 columns, with every cue", () => {
     ).toEqual([
       "I|not secure|using camera|private",
       "I…|not secure|using camera|private",
-      "I|not secure|using camera|private|…",
-      "I|not secure|using camera|private|……",
+      "I|not secure|using camera|private|e",
+      "I|not secure|using camera|private|e…",
       "I|not secure|using camera|private|…e…",
       "I|not secure|using camera|private|…ex…",
       "I|not secure|using camera|private|…exa…",
@@ -1739,7 +1800,7 @@ describe("fitStatus: every width from 33 to 90 columns, with every cue", () => {
 describe("statusSegments and truncateUrl: small cases", () => {
   test("a URL without a scheme keeps its base domain unmarked at the start", () => {
     const origin = { host: "example.com", base: "example.com" };
-    expect(truncateUrl("example.com/path/long", 11, origin)).toBe("…example.c…");
+    expect(truncateUrl("example.com/path/long", 11, origin)).toBe("example.co…");
     expect(truncateUrl("example.com/path/long", 12, origin)).toBe("example.com…");
   });
 
@@ -1846,8 +1907,10 @@ describe("truncateUrl and the agent and hover segments: exact edges", () => {
     expect(
       agent({ handoffs: "▲ agent 2 for you", allowance: "▲ github 7 more writes" })?.text,
     ).toBe("▲ agent 2 for you");
+    // The question's own colour, not the warning's: the handed tab is not said yet.
     expect(agent({ handoffs: "▲ agent 1 for you", waiting: 1 })).toMatchObject({
       text: "◇ agent 1?",
+      fg: "--vimma-text-cyan",
     });
     expect(agent({ handoffs: null })?.text).toBe("◇ agent ·");
   });
@@ -1974,17 +2037,17 @@ describe("fitStatus: the mode, the cues, the recording mark and the kept URL sha
     expect(widths.map((w) => at(segs, w).join("|"))).toEqual([
       "N",
       "N…",
-      "N|…",
+      "N|e",
       "N|…e…",
       "N|● rec…",
       "N…|● rec…",
       "N|● rec s…",
       "N|config error",
       "N…|config error",
-      "N|config error|…",
+      "N|config error|e",
       "N|config error|● rec…",
       "N…|config error|● rec…",
-      "N|config error|● rec…|…",
+      "N|config error|● rec…|e",
       "N|config error|● rec…|…example…",
       "N|config error|● rec…|…example.com…",
       "N…|config error|● rec…|…example.com…",
@@ -2013,8 +2076,8 @@ describe("truncateUrl: the host's brackets and its registrable domain", () => {
     expect(truncateUrl("https://[example.com/abc", 14, ex)).toBe("…example.com…");
   });
 
-  test("a host that is its registrable domain is shown after an ellipsis when cut", () => {
-    expect(truncateUrl("example.com/abcdef", 5, ex)).toBe("…exa…");
+  test("a host that is its registrable domain is cut at its end, with nothing cut before it", () => {
+    expect(truncateUrl("example.com/abcdef", 5, ex)).toBe("exam…");
   });
 
   test("the scroll area's word is shown whole or not at all", () => {

@@ -109,6 +109,13 @@
     font-size: 0.85em;
   }
 
+  /* docs/specs/unbind-all.md behaviour 10: in the colour of the * that marks config.toml's keys. */
+  & .vimma-help-defaults-off {
+    margin: 0 0 0.25rem;
+    color: var(--vimma-text-warning, inherit);
+    font-size: 0.85em;
+  }
+
   & .vimma-help-override {
     color: var(--vimma-text-warning, inherit);
   }
@@ -127,5 +134,26 @@
     /* An [addons.keys] row is named after an add-on id, which can be one long word
        (uBlock0@raymondhill.net) and would run into the description. */
     overflow-wrap: anywhere;
+  }
+
+  /* The rows bound to the key the filter names (m0-help-overlay, "Looking a key up"): set off by
+     the accent bar of the theme's focus colour, and their keys in bold, so they read as the
+     answer rather than as one more match. */
+  & .vimma-help-key-matches {
+    /* Drawn in the dialog's padding, so the columns line up with the groups below. */
+    margin-left: calc(-0.5rem - 2px);
+    padding-left: 0.5rem;
+    border-left: 2px solid var(--vimma-focus, AccentColor);
+  }
+
+  /* The key as typed: the heading's capitals would show p as P, another key. */
+  & .vimma-help-key-name {
+    font-family: var(--vimma-font, monospace);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  & .vimma-help-key-match .vimma-help-keys {
+    font-weight: bold;
   }
 }

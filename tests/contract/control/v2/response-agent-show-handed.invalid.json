@@ -1,0 +1,14 @@
+{
+  "description": "handed and shown are never both in one result",
+  "kind": "response",
+  "command": "agent-show",
+  "message": {
+    "type": "response",
+    "id": 9,
+    "ok": true,
+    "result": {
+      "handed": true,
+      "shown": true
+    }
+  }
+}

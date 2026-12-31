@@ -72,12 +72,15 @@ referring pages are chosen by the sites the files came from.
   provided nothing can replace it, because the registry is frozen and refuses a second value. Its
   check that the caller is `vimma.js` only catches mistakes: code that already runs with the
   system principal can run under that file name. Asked before it is provided, every download
-  counts as an agent's. The registry has no observer topic, control-socket command or agent
+  counts as an agent's. `vimma.js` hands it over as a loader (`agent/host-loaders.mts`), called on
+  the picker's first question; a loader is provided once like a value, and if `AgentDownloads`
+  fails to load, every download counts as an agent's too. The registry has no observer topic, control-socket command or agent
   command, and pages cannot load chrome modules.
   [`test_the_picker_never_opens_an_agent_download`](../../tests/browser/browser_vimma_downloads.ts),
   [`test_vimma_js_provided_every_service_before_the_window_started`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_only_vimma_js_provides_and_nothing_swaps_a_service`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_code_named_vimma_js_still_cannot_replace_a_service`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_a_service_that_fails_to_load_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_the_question_then_yes_saves_to_the_quarantine_0600_unopened`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_u_opens_the_referring_page`](../../tests/browser/browser_vimma_downloads.ts),
@@ -101,3 +104,56 @@ referring pages are chosen by the sites the files came from.
   `ctl/` or `agent/` module imports the picker's ops.
   [`downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`opens and reveals downloads only through Firefox's Download, from download-ops`](../../tools/security/test/chrome-source.test.ts)
+- D7. The notice when a download ends and `:downloadopen` / `:downloadshow`
+  ([download-notifications](../specs/download-notifications.md), delivery 1). The notice's file
+  name **must** be one line without control or bidi characters and cut at 60 characters, set as
+  text, and **never** carry the URL, the host or the path, because the site chose the name and it
+  must not read as a second line of Vimma's own. A private download's notice **must** show only in
+  a private window, and an agent download **must** raise none. Nothing **may** open by itself
+  when a download ends: the notice takes no key and names a command. `download_open_last` and
+  `download_show_last` **must** act only on the newest download of the window's own kind that
+  finished since Vimma started, **never** on an agent download, and **must** run through the
+  picker's own `downloadKey`, so D2 and D4 hold, and Firefox's executable prompt stays on `o`;
+  neither is one of `vimma_keys`' actions (D6).
+  [`a name is cut to 60 characters and one line`](../../packages/vimma-core/test/downloads.test.ts),
+  [`an agent download raises no notice`](../../packages/vimma-core/test/downloads.test.ts),
+  [`the last finished download is the newest to end since Vimma started, never an agent's`](../../packages/vimma-core/test/downloads.test.ts),
+  [`download_open_last and download_show_last are not agent key actions`](../../packages/vimma-core/test/agent-keys.test.ts),
+  [`test_a_private_download_is_never_noticed_in_a_normal_window`](../../tests/browser/browser_vimma_download_notices.ts),
+  [`test_an_agent_download_raises_no_notice_and_is_never_the_last`](../../tests/browser/browser_vimma_download_notices.ts)
+- D8. The desktop notification when downloads end
+  ([download-notifications](../specs/download-notifications.md), delivery 2). It can show on a
+  lock screen, a shared screen and in the notification server's history, which Vimma cannot
+  clear, so what reaches it is kept to the least. It **must** be raised only while no Vimma
+  window has the focus, and **never** for an agent download. Its title **must** be `Vimma` and
+  its text a count and an outcome (`Download finished`, `2 downloads ended: 1 failed`), with no
+  file name unless `[downloads] notify = "names"`; even then only a single download's own file
+  name, made one line without control or bidi characters and cut at 60 characters as in D7, and
+  **never** a private download's name, the URL, the host or the path: a download that ended
+  before it had a file, whose row is named from its URL, is counted, not named. Firefox's libnotify
+  backend escapes `&`, `<` and `>` in the text for a server that renders markup
+  (`nsAlertsIconListener.cpp`), so a name cannot add a link or formatting. The ends a
+  notification waits to report **must** be dropped with the private session (Firefox's
+  `last-pb-context-exited`) and once their download leaves the list, so a later notification
+  never counts an earlier private session's downloads. It **must** be plain text, silent, and
+  flagged private for a private download, so that macOS removes it with the private session. A
+  click **must** only focus Vimma's most recent window of the download's kind and open the
+  downloads picker there, **never** open a file or its folder, so a page that starts a download
+  and a habitual click on the bubble do not together run a program: `o` in the picker keeps
+  Firefox's executable prompt and D4. On Linux a notification server without the `actions`
+  capability refuses a clickable alert, and Vimma then shows the same text without the click.
+  It goes through Firefox's alerts service only (`nsIAlertsService`), never a second path such
+  as `notify-send` or D-Bus. No agent role, control-socket or MCP command raises, reads or
+  clicks it (D6).
+  [`the alert carries no name unless notify is names`](../../packages/vimma-core/test/downloads.test.ts),
+  [`a private download's alert never carries a name`](../../packages/vimma-core/test/downloads.test.ts),
+  [`a named alert cuts the name to 60 characters and one line`](../../packages/vimma-core/test/downloads.test.ts),
+  [`the alert is null while a Vimma window is in use`](../../packages/vimma-core/test/downloads.test.ts),
+  [`an agent download raises no alert and is not waited for`](../../packages/vimma-core/test/downloads.test.ts),
+  [`test_no_alert_while_the_window_is_active`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_an_alert_without_a_name_while_no_window_is_active`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`a named alert never shows a host in place of a file name`](../../packages/vimma-core/test/downloads.test.ts),
+  [`test_a_private_download_is_never_named`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_a_private_sessions_ends_go_with_it`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_clicking_the_alert_opens_the_picker_and_no_file`](../../tests/browser/browser_vimma_download_alerts.ts),
+  [`test_an_agent_download_raises_no_alert`](../../tests/browser/browser_vimma_download_alerts.ts)

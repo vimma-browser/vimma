@@ -48,6 +48,13 @@ export interface Found {
    * (findOffScreen), its `rect` its first box, not clipped.
    */
   offscreen?: true;
+  /**
+   * An agent's list asked with the kind region: a figure, a table or an image, listed for its
+   * image only (docs/specs/agent-browser-parity-2.md behaviour 12); `clipped` when its box
+   * reaches past the viewport (behaviour 15).
+   */
+  region?: true;
+  clipped?: true;
 }
 export type FoundFrame = { bc: BrowsingContext; el: Element; rect: Rect };
 
@@ -61,6 +68,8 @@ const MAX_FRAMES = HINT_REPLY_MAX_FRAMES;
  * loses the rest of its clipped controls' labels, not its time.
  */
 const CLIP_WALK_MAX_READS = 10000;
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
  * Hintable by what they are: the HTML and ARIA vocabulary Vimium (`LocalHints.isClickable`) and
@@ -116,7 +125,57 @@ const ENTRIES = ["menuitem", "menuitemcheckbox", "menuitemradio", "option", "tre
   .map((r) => `[role=${r}]`)
   .join(",");
 
+/** What makes a widget's own text no name of it: its entries, and what a person types in. */
+const NOT_WIDGET_TEXT = [
+  ENTRIES,
+  // A radio group's entries.
+  "[role=radio]",
+  "input",
+  "select",
+  "textarea",
+  "[contenteditable]:not([contenteditable=false])",
+].join(",");
+
+/**
+ * Whether the widget `el` holds an entry or a field (docs/specs/agent-browser-parity-2.md
+ * behaviour 1): its text would then repeat its entries' own lines, or carry what the user typed
+ * into an editor inside it, so it is listed with none. One query, so that it costs no walk.
+ */
+export const holdsEntryOrField = (el: Element): boolean => !!el.querySelector(NOT_WIDGET_TEXT);
+
 const LINKS = "a[href]";
+
+/**
+ * The roles of a widget that takes keys (docs/specs/agent-browser-parity-2.md behaviour 1): an
+ * agent sends its keys to the widget, so an agent's list gives it a line of its own even when its
+ * entries make it yield above (decision 1).
+ */
+const KEY_WIDGETS = [
+  "listbox",
+  "menu",
+  "menubar",
+  "tablist",
+  "tree",
+  "radiogroup",
+  "combobox",
+  "slider",
+]
+  .map((r) => `[role=${r}]`)
+  .join(",");
+
+/**
+ * Whether `el` is a widget that takes keys (agent-browser-parity-2 behaviour 1): one of
+ * KEY_WIDGETS' roles, in the tab order or naming an active descendant. Decided by its role and
+ * attributes only, never by its entries or its text (decision 2), so that a key that rewrites
+ * its options or moves its active one cannot take it out of the list.
+ */
+export function isKeyWidget(el: Element): boolean {
+  if (!el.matches(KEY_WIDGETS)) return false;
+  const tabIndex = (el as HTMLElement).tabIndex;
+  return (
+    (typeof tabIndex === "number" && tabIndex >= 0) || el.hasAttribute("aria-activedescendant")
+  );
+}
 
 /** Listener types that make an element clickable (Tridactyl watches addEventListener for these). */
 const LISTENER_TYPES = ["click", "mousedown"];
@@ -234,7 +293,10 @@ function onScreenElements(win: Window, vw: number, vh: number): Set<Element> {
   // (`unoccluded`), whose point hit tests do check the clip, decides which of them show. Others
   // are walked too, since a clipped element may sit inside one that takes no pointer events or
   // has no box (`display: contents`). The walk reads at most CLIP_WALK_MAX_READS boxes
-  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path").
+  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path"). The shapes inside an
+  // `svg` are hit-tested the same way, by the area's centre alone (#2681: the keys of a board
+  // drawn as SVG; DisplaySVGItem::HitTest, layout/svg/DisplaySVGItem.cpp, asks for the rect's
+  // centre), so they are walked and added as a clipped element's children are.
   /** Element, and whether a left-out clip holds it. */
   const queue: [Element, boolean][] = [...out].map((el) => [el, false] as [Element, boolean]);
   let reads = 0;
@@ -247,7 +309,10 @@ function onScreenElements(win: Window, vw: number, vh: number): Set<Element> {
         if (++reads > CLIP_WALK_MAX_READS) break walk;
         const box = boxOnScreen(win, child, vw, vh);
         if (box === undefined) continue;
-        const inClip = clipped || (!!box && win.getComputedStyle(child)?.clipPath !== "none");
+        const inClip =
+          clipped ||
+          (!!box &&
+            (child.namespaceURI === SVG_NS || win.getComputedStyle(child)?.clipPath !== "none"));
         // A subframe gets no occlusion check later (visibleFrames): one the walk finds must
         // take a click now, or it would be labelled in the part a clip hides.
         if (inClip && box && (!FRAMES_SET.has(child.localName) || unoccluded(child, box))) {
@@ -463,7 +528,10 @@ export function viewportSize(win: Window): { vw: number; vh: number } {
  *   focus); `disabled` keeps disabled controls (an agent's `vimma_elements`,
  *   docs/specs/mcp-forms.md F5); `hover` hints what can be hovered (docs/specs/hover.md);
  *   `hoverToo` adds to what can be clicked what only hovering does something with (an agent's
- *   list asked with the kind hover, hover.md decision 10)
+ *   list asked with the kind hover, hover.md decision 10); `widgets` adds each widget that takes
+ *   keys (isKeyWidget) that is not a target already, wherever it is (an agent's list,
+ *   docs/specs/agent-browser-parity-2.md behaviours 1 and 2; the user's hints stay as they are,
+ *   decision 1)
  */
 export function collectTargets(
   win: Window,
@@ -473,16 +541,25 @@ export function collectTargets(
     disabled = false,
     hover = false,
     hoverToo = false,
+    widgets = false,
+    regions = false,
   }: {
     linksOnly: boolean;
     blocks?: boolean;
     disabled?: boolean;
     hover?: boolean;
     hoverToo?: boolean;
+    widgets?: boolean;
+    regions?: boolean;
   },
 ): { targets: Found[]; frames: FoundFrame[] } {
   if (hover) return collectHover(win);
-  if (hoverToo) return withHoverOnly(win, collectTargets(win, { linksOnly: false, disabled }));
+  if (regions && !linksOnly && !blocks) {
+    return withRegions(win, collectTargets(win, { linksOnly: false, disabled, hoverToo, widgets }));
+  }
+  if (hoverToo) {
+    return withHoverOnly(win, collectTargets(win, { linksOnly: false, disabled, widgets }));
+  }
   const { vw, vh } = viewportSize(win);
   if (blocks) {
     const onScreen = onScreenElements(win, vw, vh);
@@ -493,12 +570,17 @@ export function collectTargets(
   const strong = new Set<Element>();
   const declared = new Set<Element>();
   const inferred = new Set<Element>();
+  /** Inferred targets with a click or mousedown listener of their own (listeningParts). */
+  const listening: Element[] = [];
   const frameEls: Element[] = [];
   /** On screen and none of the above: looked at for a delegated handler. */
   const rest: Element[] = [];
+  /** Widgets that take keys, for an agent's list (`widgets`). */
+  const keyWidgets: Element[] = [];
   const strongSelector = linksOnly ? LINKS : STRONG;
   for (const el of onScreenElements(win, vw, vh)) {
     const name = el.localName;
+    if (widgets && !linksOnly && !NEVER.has(name) && isKeyWidget(el)) keyWidgets.push(el);
     if (name === "iframe" || name === "frame") {
       frameEls.push(el);
     } else if (el.matches(strongSelector)) {
@@ -506,10 +588,10 @@ export function collectTargets(
     } else if (!linksOnly && !NEVER.has(name)) {
       if (el.matches(DECLARED)) {
         declared.add(el);
-      } else if (
-        el.matches(FOCUSABLE) ||
-        LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))
-      ) {
+      } else if (LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))) {
+        inferred.add(el);
+        listening.push(el);
+      } else if (el.matches(FOCUSABLE)) {
         inferred.add(el);
       } else {
         rest.push(el);
@@ -529,6 +611,34 @@ export function collectTargets(
     for (let p = parentOf(el); p && !yielded.has(p); p = parentOf(p)) {
       yielded.add(p);
       if (!delegated.has(p)) inferred.delete(p);
+    }
+  }
+  // A container that listens for the mouse itself (a board's pan, zoom and selection) yields
+  // to the parts inside it that listen for a click of their own (docs/specs/m1-hints.md,
+  // "Follow-up: parts of a listening container"): a label of the container sends its events to
+  // the container, never to a part, so it would leave every part unreachable.
+  const shownAt = new Map<Element, Rect | null>();
+  const shownRect = (el: Element) => {
+    let r = shownAt.get(el);
+    if (r === undefined) {
+      const box = visibleRect(el, vw, vh);
+      r = box && unoccluded(el, box) ? box : null;
+      shownAt.set(el, r);
+    }
+    return r;
+  };
+  if (listening.length > 1) {
+    const named = new Set<Element>([...strong, ...declared]);
+    /** Ancestors already made to yield: each is walked past once. */
+    const passed = new Set<Element>();
+    for (const el of listening) {
+      // A part of a link or button is dropped below as before, and one that does not show
+      // would leave the container's area without any label.
+      if (insideCandidate(el, named) || !shownRect(el)) continue;
+      for (let p = parentOf(el); p && !passed.has(p); p = parentOf(p)) {
+        passed.add(p);
+        inferred.delete(p);
+      }
     }
   }
   if (inferred.size) {
@@ -556,9 +666,8 @@ export function collectTargets(
       continue; // only the editing host of a contenteditable region
     }
     if (!disabled && (el as HTMLInputElement).disabled) continue;
-    const rect = visibleRect(el, vw, vh);
+    const rect = shownRect(el);
     if (!rect) continue;
-    if (!unoccluded(el, rect)) continue;
     const found: Found = { el, rect, kind: kindOf(el) };
     // An SVG <a> has an SVGAnimatedString href, and F cannot open a URL over the cap: no href.
     const href = (el as HTMLAnchorElement).href;
@@ -577,6 +686,17 @@ export function collectTargets(
     }),
   );
   const kept = dropped.size ? targets.filter((t) => !dropped.has(t.el)) : targets;
+  // agent-browser-parity-2 behaviour 2: a widget that takes keys is listed whatever its entries
+  // or the targets around it made of it above, so long as it shows.
+  for (const el of keyWidgets) {
+    if (kept.length >= MAX_TARGETS) break;
+    if (shown.has(el) && !dropped.has(el)) continue;
+    if (!disabled && (el as HTMLInputElement).disabled) continue;
+    // Only the editing host of a contenteditable region, as above and off screen.
+    if ((parentOf(el) as HTMLElement | null)?.isContentEditable) continue;
+    const rect = shownRect(el);
+    if (rect) kept.push({ el, rect, kind: kindOf(el) });
+  }
 
   return { targets: kept, frames: visibleFrames(win, frameEls) };
 }
@@ -584,6 +704,8 @@ export function collectTargets(
 /** What the off-screen count reads: the targets by what they are and by declared behaviour. */
 const NAMED = [STRONG, DECLARED].join(",");
 const COUNTED = [NAMED, FOCUSABLE].join(",");
+/** What the off-screen walk reads: COUNTED, and the widgets that take keys (isKeyWidget). */
+const WALKED = [COUNTED, KEY_WIDGETS].join(",");
 /**
  * The longest the off-screen count may take in one frame, in ms: well inside the list's own
  * time limit, whatever the page's elements cost to read.
@@ -601,6 +723,8 @@ const OFFSCREEN_MAX_MS = 50;
  * is not counted, nor a target inside another (the list keeps the outer one), a label of a
  * field (the list keeps the field), an editable region's inner elements, or a frame (its own
  * elements are counted against its own viewport by its own frame, when the list reaches it).
+ * A widget that takes keys (isKeyWidget) is counted wherever it is, as the list keeps it
+ * (docs/specs/agent-browser-parity-2.md behaviour 2).
  * Targets only a listener or a pointer cursor makes, and those only hovering does something
  * with, are not counted: finding them reads every element of the page, which the list does only
  * on screen. Nor are elements in shadow trees. An element in the viewport's band, but left out
@@ -884,16 +1008,18 @@ function walkOffScreen(
   const memo: ReachMemo = { movers: new Map(), boxes: new Map() };
   const until = ChromeUtils.now() + limits.ms;
   let reads = 0;
-  for (const el of win.document.querySelectorAll(COUNTED)) {
+  for (const el of win.document.querySelectorAll(WALKED)) {
     if (++reads > limits.reads || ChromeUtils.now() > until) return true;
     const name = el.localName;
     if (NEVER.has(name) || FRAMES_SET.has(name)) continue;
+    const widget = isKeyWidget(el);
+    if (!widget && !el.matches(COUNTED)) continue;
     if (name === "label" && (el as HTMLLabelElement).control) continue;
     // Only the editing host of a contenteditable region, as the list.
     if (name !== "a" && (parentOf(el) as HTMLElement | null)?.isContentEditable) continue;
     // As the list: a strong target is never inside another, a declared one only inside a strong
-    // or declared one, and one only focusable inside any.
-    if (!el.matches(STRONG)) {
+    // or declared one, one only focusable inside any, and a widget that takes keys inside none.
+    if (!widget && !el.matches(STRONG)) {
       const outer = el.matches(DECLARED) ? NAMED : COUNTED;
       if (parentOf(el)?.closest(outer)) continue;
     }
@@ -1087,6 +1213,113 @@ function withHoverOnly(
     }));
   const targets = [...clickable.targets, ...extra].slice(0, MAX_TARGETS);
   return { targets, frames: clickable.frames };
+}
+
+/**
+ * What can be a region of an agent's list (docs/specs/agent-browser-parity-2.md behaviour 12): a
+ * figure, a table, a graphic, and an element whose role says it is one of these or a landmark
+ * region.
+ */
+const REGIONS =
+  "figure, table, img, svg, canvas, video, [role~='figure'], [role~='img'], [role~='table'], " +
+  "[role~='region']";
+/**
+ * Regions that hold what is inside them: a graphic or a table inside one of these is shown by
+ * its image and named by its caption, so it is not listed apart. A landmark region (`region`)
+ * is not one, since a page's section holds figures an agent wants alone.
+ */
+const HOLDING =
+  "figure, table, img, svg, canvas, video, [role~='figure'], [role~='img'], [role~='table']";
+/** The least width and height of a region's box, in CSS pixels (behaviour 12). */
+const REGION_MIN = 48;
+/** The most regions one frame lists: as many as a list holds lines. */
+const REGIONS_MAX = 200;
+
+/**
+ * What can be clicked, with the regions on screen after it (docs/specs/agent-browser-parity-2.md
+ * behaviours 12 and 21, decision 25), each marked `region`: a REGIONS element at least
+ * REGION_MIN by REGION_MIN, shown (the occlusion check of a target), not inside another region
+ * that holds what is in it (HOLDING), and not inside a listed element, nor one itself, unless
+ * that element holds another listed element: a graphic inside a link or a button is that
+ * control, whose label already gives its image, while one inside a listed container whose parts
+ * are listed (a board, a list box drawn as a picture) is the picture of those parts. Their kind
+ * for the overlay is `click`; the agent's list says `region` (agent-fields
+ * describeAgentElements). The user's hints never collect them.
+ */
+function withRegions(
+  win: Window,
+  clickable: { targets: Found[]; frames: FoundFrame[] },
+): { targets: Found[]; frames: FoundFrame[] } {
+  const listed = new Set(clickable.targets.map((t) => t.el));
+  /** Listed elements that hold another listed element. */
+  const containers = new Set<Element>();
+  for (const t of clickable.targets) {
+    for (let p = parentOf(t.el); p; p = parentOf(p)) {
+      if (containers.has(p)) break;
+      if (listed.has(p)) containers.add(p);
+    }
+  }
+  const { vw, vh } = viewportSize(win);
+  // The document's own regions, and those in shadow trees that the viewport's hit test found.
+  const candidates = new Set<Element>(win.document.querySelectorAll(REGIONS));
+  for (const el of onScreenElements(win, vw, vh)) if (el.matches(REGIONS)) candidates.add(el);
+  const regions: Found[] = [];
+  const chosen = new Set<Element>();
+  /** Whether a listed element, or a region that holds what is in it, has `el` (or is it). */
+  const held = (el: Element) => {
+    for (let p: Element | null = el; p; p = parentOf(p)) {
+      if (listed.has(p) && !containers.has(p)) return true;
+      if (p !== el && chosen.has(p) && p.matches(HOLDING)) return true;
+    }
+    return false;
+  };
+  // Only those on screen go on to the sort and the ancestor walks, which a page of many
+  // figures would otherwise make long.
+  const onScreen = [...candidates].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+  });
+  // Document order, so that an outer region is chosen before what it holds.
+  const ordered = onScreen.sort((a, b) =>
+    a === b ? 0 : a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */ ? -1 : 1,
+  );
+  for (const el of ordered) {
+    if (regions.length >= REGIONS_MAX) break;
+    if (NEVER.has(el.localName) || held(el)) continue;
+    let b: Rect = el.getBoundingClientRect();
+    // A table's caption is drawn outside the table's own box (in Gecko's table wrapper), so its
+    // image would cut off the words that name it.
+    const caption = isHTML(el, "table") ? el.caption : null;
+    if (caption) b = union(b, caption.getBoundingClientRect());
+    if (b.width < REGION_MIN || b.height < REGION_MIN) continue;
+    const shown = visibleRect(el, vw, vh);
+    if (!shown || !unoccluded(el, shown)) continue;
+    const rect = clip(b, vw, vh) ?? shown;
+    chosen.add(el);
+    const clipped = b.x < 0 || b.y < 0 || b.x + b.width > vw || b.y + b.height > vh;
+    regions.push({ el, rect, kind: "click", region: true, ...(clipped ? { clipped: true } : {}) });
+  }
+  const targets = [...clickable.targets, ...regions].slice(0, MAX_TARGETS);
+  return { targets, frames: clickable.frames };
+}
+
+/** The smallest box holding both. */
+function union(a: Rect, b: Rect): Rect {
+  if (!(b.width > 0 && b.height > 0)) return { x: a.x, y: a.y, width: a.width, height: a.height };
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  const right = Math.max(a.x + a.width, b.x + b.width);
+  const bottom = Math.max(a.y + a.height, b.y + b.height);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** The part of `r` in a viewport `vw` by `vh`, or null when none of it is. */
+function clip(r: Rect, vw: number, vh: number): Rect | null {
+  const x = Math.max(r.x, 0);
+  const y = Math.max(r.y, 0);
+  const right = Math.min(r.x + r.width, vw);
+  const bottom = Math.min(r.y + r.height, vh);
+  return right - x >= 1 && bottom - y >= 1 ? { x, y, width: right - x, height: bottom - y } : null;
 }
 
 const FRAMES_SET = new Set(["iframe", "frame"]);

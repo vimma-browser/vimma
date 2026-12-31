@@ -841,6 +841,7 @@ describe("[mcp]", () => {
       openPerMinute: 15,
       loadPerMinute: 60,
       maxTabs: 6,
+      ask: "start",
       apiPerMinute: 120,
       apiPropose: "ask",
       saveMaxChars: 500000,
@@ -864,6 +865,8 @@ describe("[mcp]", () => {
       open_per_minute: 15,
       load_per_minute: 60,
       max_tabs: 6,
+      // docs/specs/agent-one-question.md decision 9.
+      ask: "start",
       // docs/specs/agent-apis.md decision 17 and behaviour 22.
       api_per_minute: 120,
       api_propose: "ask",
@@ -909,6 +912,7 @@ describe("[mcp]", () => {
         "open_per_minute = 600",
         "load_per_minute = 1",
         "max_tabs = 30",
+        'ask = "sends"',
         "api_per_minute = 5",
         'api_propose = "off"',
         "save_max_chars = 5000000",
@@ -933,6 +937,7 @@ describe("[mcp]", () => {
       openPerMinute: 600,
       loadPerMinute: 1,
       maxTabs: 30,
+      ask: "sends",
       apiPerMinute: 5,
       apiPropose: "off",
       saveMaxChars: 5000000,

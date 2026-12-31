@@ -231,11 +231,11 @@ add_task(async function a_refused_workspace_switch_is_an_error_notice_and_ends_t
 add_task(async function a_step_that_opens_the_command_line_ends_the_chain() {
   await inMain();
   const from = noticeCount();
-  await runCommandLine("wsnew | tabline");
+  await runCommandLine("wsmove | tabline");
   await waitUntil(() => state().cmdline.isOpen, "the line is open again");
-  Assert.equal(input()?.value, "wsnew ", ":wsnew asks for the name");
+  Assert.equal(input()?.value, "wsmove ", ":wsmove asks for the workspace");
   await waitUntil(() => noticesSince(from).length > 0, "a notice");
-  Assert.equal(noticesSince(from).at(-1)?.text, ":wsnew asks; 1 command not run");
+  Assert.equal(noticesSince(from).at(-1)?.text, ":wsmove asks; 1 command not run");
   Assert.ok(!tablineRan(from), "the tab line did not toggle");
   await closeAll();
 });

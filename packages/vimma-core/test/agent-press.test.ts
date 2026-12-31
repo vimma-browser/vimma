@@ -112,7 +112,10 @@ describe("agent-press requests (P16)", () => {
       );
     }
     expect(checkMessage(req({ tab: "7", label: "sd" })).join(" ")).toMatch(/key must be one of/);
-    expect(checkMessage(req({ tab: "7", key: "Enter" })).join(" ")).toMatch(/label must be/);
+    // docs/specs/agent-act-by-match.md delivery 3: a label or a match, one of them.
+    expect(checkMessage(req({ tab: "7", key: "Enter" })).join(" ")).toMatch(
+      /agent-press takes a label or a match, not both/,
+    );
     expect(
       checkMessage(req({ tab: "7", label: "sd", key: "Enter", text: "hi" })).join(" "),
     ).toMatch(/text/);

@@ -30,7 +30,7 @@ import {
   labelAgentLinks,
   labelsCurrent,
 } from "../core/agent-keys.mjs";
-import { AGENT_ELEMENTS, labelRefusal } from "../core/agent-act.mjs";
+import { AGENT_ELEMENTS, labelRefusal, regionRefusal } from "../core/agent-act.mjs";
 import { isBuiltinConn, wrapUntrusted } from "../core/agent.mjs";
 import { isCaseSensitive } from "../core/find.mjs";
 import { urlRoot, urlUp } from "../core/pageurl.mjs";
@@ -86,6 +86,11 @@ type LinkSession = {
    * elements without a scroll (agent-browser-parity behaviour 9)
    */
   view?: { zoom: number; width: number; height: number } | null;
+  /**
+   * bound by a match (docs/specs/agent-act-by-match.md), not by a list the connection asked for:
+   * no list the user allowed, so it does not let the connection see the page's candidates (M129)
+   */
+  matched?: boolean;
 };
 type DriveContext = {
   /** the agent connection: its labels are its own */
@@ -187,6 +192,14 @@ const KIND_NAMES = {
   select: "a select",
   click: "a clickable element",
   link: "a link without an address",
+  // docs/specs/agent-browser-parity-2.md behaviour 4.
+  option: "an option",
+  tab: "a tab",
+  menuitem: "a menu item",
+  slider: "a slider",
+  widget: "a widget that takes keys",
+  // Behaviour 14: a region's label is followed by nothing, even when its element is a link.
+  region: "a region",
 } as Record<string, string>;
 
 /** How long one query to the page's child may take: a hung content process must not hold a call. */
@@ -308,6 +321,7 @@ export const AgentDrive = {
    * (D12; mcp-forms F3).
    * @param scroll the top frame's scroll position when they were collected
    * @param view the page zoom and viewport size then
+   * @param matched bound by a match rather than by a list the connection asked for
    */
   remember(
     conn: unknown,
@@ -316,6 +330,7 @@ export const AgentDrive = {
     source: "links" | "elements",
     scroll: { x: number; y: number } | null = null,
     view: { zoom: number; width: number; height: number } | null = null,
+    matched = false,
   ) {
     let labels = sessions.get(conn);
     if (!labels) sessions.set(conn, (labels = new WeakMap()));
@@ -326,6 +341,7 @@ export const AgentDrive = {
       byLabel,
       scroll,
       view,
+      ...(matched ? { matched } : {}),
     });
   },
 
@@ -380,6 +396,7 @@ export const AgentDrive = {
     conn: unknown,
     browser: Browser,
     label: string,
+    { acts = false }: { acts?: boolean } = {},
   ): { target: HintTarget } | { refused: string } {
     const session = this.current(conn, browser);
     if (!session) {
@@ -402,6 +419,8 @@ export const AgentDrive = {
     if (target.bc.currentWindowGlobal !== target.wg) {
       return { refused: labelRefusal(label, "new-page") };
     }
+    // agent-browser-parity-2 behaviour 14, decision 12: a region is listed for its image only.
+    if (acts && target.info?.kind === "region") return { refused: regionRefusal(label) };
     return { target };
   },
 
@@ -636,7 +655,7 @@ export const AgentDrive = {
             Object.assign(result, { ok: false, note: "stale labels: send f again" });
           } else if (!target) {
             Object.assign(result, { ok: false, note: `no link has the label "${label}"` });
-          } else if (target.kind !== "link") {
+          } else if (target.kind !== "link" || target.info?.kind === "region") {
             // mcp-forms F3: a label of a button never becomes a load.
             const what = KIND_NAMES[target.info?.kind ?? "click"] ?? "a clickable element";
             const note = `label "${label}" is ${what}, not a link: f follows links only`;

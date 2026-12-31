@@ -26,7 +26,11 @@ const BUILDS = [
   { name: "release.yml", block: job(workflow("release.yml"), "build") },
   { name: "macos.yml", block: job(workflow("macos.yml"), "build") },
   { name: "release.yml macos-build", block: job(workflow("release.yml"), "macos-build") },
+  // Spec release-pgo-lto, decision 11: the optimised build's trial is a full build like these.
+  { name: "release-pgo-trial.yml", block: job(workflow("release-pgo-trial.yml"), "build") },
 ];
+/** The two macOS cross builds. */
+const MACOS_BUILDS = BUILDS.slice(2, 4);
 
 /** How both macOS builds end the call of fetch-macos-sdk.sh, wherever its copy lies. */
 const SDK_FETCH = ' engine "$RUNNER_TEMP/macos-sdk"';
@@ -50,7 +54,7 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
   // Firefox's --enable-bootstrap fetches the SDK in one try and stops the build on Apple's
   // CDN's first 403 or cut-off transfer (#2511). fetch-macos-sdk.sh fetches the same package,
   // pinned by the SHA-512 in the verified source, so the build must find it before configure.
-  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+  it.each([...MACOS_BUILDS.map(({ name, block }) => [name, block])])(
     "%s fetches the macOS SDK itself before building",
     (_name, block) => {
       const sdk = at(block, SDK_FETCH);
@@ -147,7 +151,7 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
 
   // A refusal that lasts to the script's deadline ends with its own message, so the step's timeout
   // leaves room for one last try (300 seconds at most) and the unpacking after it.
-  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+  it.each([...MACOS_BUILDS.map(({ name, block }) => [name, block])])(
     "%s gives the macOS SDK step its own timeout",
     (_name, block) => {
       const start = at(block, SDK_FETCH);
@@ -339,15 +343,27 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(mozconfig).not.toMatch(/^ac_add_options --enable-debug-symbols/m);
   });
 
+  /**
+   * A job's timeouts: one number, or, for release.yml's build (spec release-pgo-lto), the
+   * optimised build's and the plain build's, chosen by RELEASE_PGO_ENABLED.
+   */
+  const limits = (block: string) => {
+    const value = /^ {4}timeout-minutes: (.*)$/m.exec(block)?.[1] ?? "";
+    const pgo = /^\$\{\{ vars\.RELEASE_PGO_ENABLED == 'true' && (\d+) \|\| (\d+) \}\}$/.exec(value);
+    return pgo ? { off: Number(pgo[2]), use: Number(pgo[1]) } : { off: Number(value) };
+  };
+
   it("the Linux builds' timeouts leave room for a 3-job build", () => {
-    const minutes = (block: string) => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(block)?.[1]);
-    expect(minutes(BUILDS[0]?.block ?? "")).toBe(240);
-    expect(minutes(BUILDS[1]?.block ?? "")).toBe(230);
+    expect(limits(BUILDS[0]?.block ?? "")).toEqual({ off: 240 });
+    // The optimised release build compiled for 140 minutes where the plain one took 76 (trial
+    // runs 52561391690 and 52561396731).
+    expect(limits(BUILDS[1]?.block ?? "")).toEqual({ off: 230, use: 300 });
   });
 
   it.each(BUILDS)("$name stops itself before GitHub's 6-hour job limit", ({ block }) => {
-    const minutes = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(block)?.[1]);
-    expect(minutes).toBeGreaterThan(0);
-    expect(minutes).toBeLessThanOrEqual(345);
+    for (const minutes of Object.values(limits(block))) {
+      expect(minutes).toBeGreaterThan(0);
+      expect(minutes).toBeLessThanOrEqual(345);
+    }
   });
 });

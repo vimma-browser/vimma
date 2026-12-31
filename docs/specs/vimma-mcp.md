@@ -753,13 +753,18 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
     minutes without an answer (the process is killed and not waited for), keeping the file is
     asked: y/N, no grant, a no deletes it. This is chrome code's one process start (security.md
     C2's one exception), confined to `ctl/AgentDownloads.sys.mjs`. (Since changed: decisions
-    43-45 add the definitions' age, `clamdscan` and a `statx` call.)
+    43-45 add the definitions' age, `clamdscan` and a `statx` call. Since changed again, at
+    [agent-one-question](agent-one-question.md) delivery 5: such a file is kept without a
+    question and its notice says so, as a file is without ClamAV; security.md M122.)
     **Whose download it is.** A download is a connection's when its tab was opened or loaded by
     that connection's `agent-open`, it is that load (its URL before redirects, within 60 s,
     once), and the connection is still open; the record is dropped as soon as the tab shows a
     page. Anything else (a page's own download, the user's clicks in the agent workspace, an
     agent gone) asks as `a page in the agent workspace`: `y` or `n` only, no grant, `x` a plain
-    no. A grant therefore never covers what an agent's pages download later.
+    no. A grant therefore never covers what an agent's pages download later. (Since changed, at
+    [agent-one-question](agent-one-question.md) delivery 6: the first download that starts in
+    the tab of an agent's granted step within 10 s of it is that agent's, and its grant covers
+    it; security.md M120.)
     **The user's own saves are the user's.** Save Page, Save Link As and Save Image As create
     their download with no container, so they are not agent downloads: no question, saved where
     the user picks. The agent role cannot press chrome commands, so such a save is always the
@@ -1012,7 +1017,9 @@ nsIFile give no file owner (Firefox 158.0).
     `ClamAV's definitions have no date`. A yes keeps the file with the notice `scanned with
 outdated definitions (ClamAV)`. An infected verdict is refused however old the definitions
     are, and a date in the future is not stale. This is so because a scan by stale definitions
-    reported clean is false confidence: the file was checked only against old threats.
+    reported clean is false confidence: the file was checked only against old threats. (Since
+    changed, at [agent-one-question](agent-one-question.md) delivery 5: the file is kept
+    without a question, with that notice; security.md M122.)
 44. **The age limit is a config key, `[mcp] clamav_max_age_days`** (default 7, an integer from 1
     to 90), and the date is read from the scanner's `--version` output (`clamdscan` with the
     same `--config-file` as its scan). A key, because mirrors and distributions update at

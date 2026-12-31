@@ -60,7 +60,9 @@ selected tabs become a split, three or more are arranged as a split or dwindle l
    `<Space>` → `panel.mark` (`panel_mark`), `V` → `panel.visual` (`panel_visual`). `Enter`
    (`panel.open`) and `Esc` (`panel.close`) keep their actions and gain the mark-aware meaning
    below, so one binding still does "go" and "back". The bookmarks panel ignores both new
-   actions, as it ignores `x`.
+   actions, as it ignores `x`. (Since changed: the bookmarks panel marks with both, to open
+   several bookmarks together, through the same mark helpers in core `ui/sidepanel.ts`;
+   [bookmark-folder-open](bookmark-folder-open.md) behaviour 6 and decision 5.)
 2. **`space`:** toggles the mark on the highlighted row, then moves down one row (stays on the
    last). In a range it marks the range instead and ends it. (Since changed: `space` leaves the
    highlight on the row it marks, because the next row to mark may be above or below; docs/guide.md,

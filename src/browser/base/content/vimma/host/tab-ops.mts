@@ -8,12 +8,20 @@
 
 import { refusedScheme } from "../core/pageurl.mjs";
 import { parseTabMove, TABMOVE_REFUSAL } from "../core/cmdline.mjs";
-import { alternateTabIndex, tabMoveTarget, tabTarget } from "../core/tabs.mjs";
+import {
+  alternateTabIndex,
+  NEW_TAB_PLACE_DEFAULT,
+  newTabIndex,
+  tabMoveTarget,
+  tabTarget,
+} from "../core/tabs.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
+import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { xulElementById } from "./browser-ops.mjs";
 
 import type { Action } from "../core/dispatcher.mjs";
+import type { NewTabPlace } from "../core/tabs.mjs";
 import type { LastTabRule } from "./close-last-ops.mjs";
 import type { WindowState } from "./VimmaHost.sys.mjs";
 
@@ -46,8 +54,9 @@ const isBrowserWindowGlobal = (win: Window): win is BrowserWindow =>
 const gBrowserOf = (win: BrowserWindow) => win.gBrowser;
 
 /**
- * The tabs prefix+n/p and prefix+1..9 count through, in order. Firefox's visible tabs: hidden
- * tabs (an extension's, or another workspace's from M3) are skipped.
+ * The tabs gt/gT, ctrl+tab and alt+1..8 count through, in order, and that the views are made of.
+ * Firefox's visible tabs: hidden tabs (an extension's, or another workspace's from M3) are
+ * skipped.
  */
 export function selectableTabs(win: BrowserWindow): MozTabbrowserTab[] {
   return gBrowserOf(win).visibleTabs;
@@ -59,6 +68,65 @@ export function selectableTabs(win: BrowserWindow): MozTabbrowserTab[] {
 export function newTab(win: BrowserWindow) {
   win.BrowserCommands.openTab();
 }
+
+let newTabSetting: NewTabPlace = NEW_TAB_PLACE_DEFAULT;
+/** The place `beside` asked for, until the tab it opens has taken it. */
+let forced: NewTabPlace | null = null;
+
+/**
+ * `[tabs] new_tab` (docs/specs/new-tab-place.md). Firefox's `#insertTabAtIndex` asks `tabIndex`
+ * for a tab given no index, no opener and no bulk order (Tabbrowser-sys-mjs.patch, decision
+ * 10), so a link, a reopened tab, a restored session and a bookmark-folder set keep their own
+ * place (behaviour 5).
+ */
+export const NewTabPlacement = {
+  /** The value of the config just read; it applies from the next new tab (behaviour 1). */
+  configure(value: NewTabPlace) {
+    newTabSetting = value;
+  },
+
+  get setting() {
+    return newTabSetting;
+  },
+
+  /**
+   * Runs `open`, which opens one tab at once, with that tab put right after or right before the
+   * current tab whatever the key says (behaviour 9).
+   */
+  beside(place: "after" | "before", open: () => void) {
+    forced = place;
+    try {
+      open();
+    } finally {
+      forced = null;
+    }
+  },
+
+  /**
+   * The index in `win`'s tabs for `tab`, opened without a place of its own, or null for
+   * Firefox's. Null for a tab that does not join the shown workspace or that an agent opens
+   * (decision 4), and with `[panes] new_tab = "pane"` beside a shown split, where the tab takes
+   * the focused pane (decision 8). A split counts as one: a tab never lands inside it
+   * (behaviour 6). Pinned tabs need nothing here: Firefox clamps the index past them
+   * (behaviour 7).
+   */
+  tabIndex(win: BrowserWindow, tab: MozTabbrowserTab): number | null {
+    const place = forced ?? newTabSetting;
+    forced = null;
+    if (place === "end") return null;
+    if (WindowWorkspaces.get(win)?.opensHere(tab) === false) return null;
+    const gBrowser = gBrowserOf(win);
+    const current = gBrowser.selectedTab as MozTabbrowserTab & {
+      splitview?: { tabs: MozTabbrowserTab[] } | null;
+    };
+    if (!current || current === tab || current.hidden || current.closing) return null;
+    if (current.splitview && PaneViews.get(win)?.newTab === "pane") return null;
+    const span = current.splitview?.tabs.length ? current.splitview.tabs : [current];
+    const first = gBrowser.tabs.indexOf(span[0] as MozTabbrowserTab);
+    const last = gBrowser.tabs.indexOf(span.at(-1) as MozTabbrowserTab);
+    return newTabIndex(place, first < 0 || last < 0 ? null : { first, last });
+  },
+};
 
 /**
  * tab.close: what Firefox's ctrl+w does (BrowserCommands.closeTabOrWindow with a modifier
@@ -175,7 +243,7 @@ export function noteTabSelect(e: Event) {
 
 /**
  * tab.alternate (ctrl+b ;, issue #2615): the workspace's tab used before this one. A pane of a
- * split is a tab here as for ctrl+b n, so in a split it goes back to the pane used before, as
+ * split is a tab here as for gt, so in a split it goes back to the pane used before, as
  * tmux's prefix ; does, and to a tab in another split it shows that split.
  * @returns false when there is no other tab to go to
  */

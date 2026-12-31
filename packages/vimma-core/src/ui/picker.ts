@@ -483,6 +483,7 @@ export function matchItem(item: AnyItem, query: string): Match | null {
 }
 
 const agentRank = (m: Match) => ("agent" in m.item && m.item.agent ? 1 : 0);
+// Stryker disable next-line LogicalOperator: `closed`, when present, is always true (`closed?: true`)
 const closedRank = (m: Match) => ("closed" in m.item && m.item.closed ? 1 : 0);
 
 /**
@@ -497,6 +498,7 @@ export function filterItems(
   { closedLast = false }: { closedLast?: boolean } = {},
 ): Match[] {
   if (!query.trim()) return items.map((item) => ({ item, score: 0, highlights: {} }));
+  // Stryker disable next-line ArrowFunction: an undefined group makes the difference NaN, which || passes over as it does 0
   const group = closedLast ? closedRank : () => 0;
   return items
     .map((item) => matchItem(item, query))
@@ -693,6 +695,7 @@ function setQuery(s: PickerState, query: string) {
 function jumpSection(s: PickerState, dir: 1 | -1) {
   if (s.query.trim()) return s;
   const ws = (i: number) => {
+    // Stryker disable next-line OptionalChaining: the loops below read only rows 0 to length - 1, and an empty list never reaches them
     const item = s.matches[i]?.item;
     return item ? sectionOf(item) : undefined;
   };
@@ -740,6 +743,7 @@ function closeSelected(s: PickerState) {
   if (m.item.pinned) return { state: s, effect: { type: "refuse" as const, text: PINNED_TEXT } };
   // The next open tab's row, else the one before: a closed row would end a run of ctrl+x.
   const open = (i: number) => {
+    // Stryker disable next-line OptionalChaining: the loops below test the index against the list's ends before they call it
     const item = s.matches[i]?.item;
     return !!item && !("kind" in item) && !item.closed;
   };

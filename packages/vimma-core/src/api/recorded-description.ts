@@ -18,6 +18,7 @@ import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.ts";
 
 import type { BodyFormat } from "./recorded-constants.ts";
 import type { NotCovered } from "./recorded-uncovered.ts";
+import type { AskMode } from "../agent/agent.ts";
 
 export const DESCRIPTION_FORMAT = 1;
 /** `apis/<name>.recorded.json`, written with mode 0600 (behaviour 21). */
@@ -686,10 +687,19 @@ export function routeTexts(
 }
 
 /**
- * What a question says of its writes (behaviour 26): `:api confirm`'s and a proposal's alike.
+ * What a question says of its writes (behaviour 26): `:api confirm`'s and a proposal's alike. In
+ * the mode `start` a kept write runs under an agent's grant unless it reads as irreversible
+ * (agent-one-question decision 7), which the words say, so that a keep is not agreed to on a
+ * promise of questions.
  */
-export const changesWord = (n: number) =>
-  `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} change${n === 1 ? "" : "s"}, asked each time`;
+export const changesWord = (n: number, mode: AskMode = "sends") =>
+  `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} change${n === 1 ? "" : "s"}, ${changesAsked(n, mode)}`;
+
+/** When changesWord's writes ask: every time, or in the mode `start` only some. */
+export const changesAsked = (n: number, mode: AskMode = "sends") =>
+  mode === "start"
+    ? `asked only if ${n === 1 ? "it deletes, sends" : "they delete, send"} or the like`
+    : "asked each time";
 
 /**
  * The days since 1970 of a "YYYY-MM-DD" that names a real day, or null.

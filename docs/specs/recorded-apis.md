@@ -542,7 +542,11 @@ time`, in the words of behaviour 17's.) (Since changed: a widening of a kept rec
     of unknown type it also says `Vimma cannot tell whether it reads or writes`. A batch of
     writes (agent-apis behaviours 38 and 51) is allowed and asks once for the batch, with
     `y` and `n` only. Each of these questions names the sign-in (behaviour 25) and, for a
-    description older than 30 days, its age (behaviour 31). `write` says whether the
+    description older than 30 days, its age (behaviour 31). (Since changed, at
+    [agent-one-question](agent-one-question.md) delivery 8: in the default mode
+    `[mcp] ask = "start"` a write and a batch that read as neither paying nor irreversible run
+    under the grant, the notices of a keep and of `write on` say so, and a write that reads as
+    paying is refused in both modes; security.md M128.) `write` says whether the
     service's writes may be called at all: a keep sets it to `true` when it keeps a write
     (behaviours 18 to 20), `:api set <name> write on|off` changes it afterwards, and while it
     is `false` a write is a tool error before anything is asked, as for a published service.
@@ -1050,7 +1054,9 @@ the agent containers of decision 36.
     49), so that asking again tells such an agent nothing either. A start that passes the
     checks asks only its own question.
 
-48. A start asks the user, every time and under any grant, with `y` and `n` only. The
+48. A start asks the user, every time and under any grant, with `y` and `n` only. (Since
+    changed, at [agent-one-question](agent-one-question.md) delivery 5: the caller's grant
+    covers a start, which asks as written here only without one; security.md M122.) The
     question is that of `:api record` (behaviour 2), with who asks in front:
 
     ```text

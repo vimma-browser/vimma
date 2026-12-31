@@ -135,7 +135,10 @@ export function render(chat: AgentChatWindow) {
     chat.drawn = -1;
   } else {
     const t = chat.services.chat.transcript(c.id);
-    const key = t.version * 1000 + Math.max(chat.entry, -1) + 1;
+    const intro = !t.entries.length && chat.services.chat.firstUse;
+    // Doubled for the starter tasks: they go when a task is sent elsewhere or a stored message
+    // is read, which changes no version of this transcript.
+    const key = (t.version * 1000 + Math.max(chat.entry, -1) + 1) * 2 + (intro ? 1 : 0);
     if (key !== chat.drawn || chat.drawnId !== c.id) {
       const selected = focusedLog(chat) ? chat.entry : -2;
       log.replaceChildren(
@@ -152,7 +155,7 @@ export function render(chat: AgentChatWindow) {
                 ),
               ),
             )
-          : introNodes(doc)),
+          : introNodes(doc, intro)),
       );
       if (chat.drawnId !== c.id) chat.follow = true;
       if (chat.follow) log.scrollTop = log.scrollHeight;
@@ -170,10 +173,10 @@ export function render(chat: AgentChatWindow) {
 /**
  * The empty transcript (agent-chat-v2 Behaviour 28, V21): starter tasks and keys as plain lines,
  * none of them an entry, a button or a link, so that `j`, `k`, `Enter` and `y` find nothing to
- * act on and no key sends a task.
+ * act on and no key sends a task. The starter tasks only until the profile's first task.
  */
-function introNodes(doc: Document) {
-  const { lead, tasks, keys } = emptyTranscript();
+function introNodes(doc: Document, firstUse: boolean) {
+  const { lead, tasks, keys } = emptyTranscript({ firstUse });
   return [
     el(doc, "div", "vimma-agent-chat-empty", lead),
     ...tasks.map((task) => el(doc, "div", "vimma-agent-chat-empty vimma-agent-chat-starter", task)),

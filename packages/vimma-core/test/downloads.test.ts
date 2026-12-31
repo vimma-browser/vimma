@@ -15,12 +15,18 @@ import {
   downloadSummary,
   downloadSegment,
   downloadEnds,
+  downloadEndNotice,
+  downloadNoticeBatch,
+  downloadLast,
+  downloadAlert,
+  downloadsRunning,
+  NOTICE_JOIN_MS,
   nameFromUrl,
 } from "../src/ui/downloads.ts";
-import { statusSegments } from "../src/ui/statusbar.ts";
+import { fitStatus, statusSegments, statusWidth } from "../src/ui/statusbar.ts";
 import { DOWNLOAD_SEGMENTS } from "../src/control/control.ts";
 
-import type { DownloadRecord } from "../src/ui/downloads.ts";
+import type { DownloadEnd, DownloadRecord } from "../src/ui/downloads.ts";
 
 const MB = 1024 * 1024;
 
@@ -466,10 +472,13 @@ describe("downloadSegment", () => {
   ) => downloadSegment(downloadSummary(list), ends, now);
 
   test("the segment shows one, several, unknown size and paused", () => {
-    expect(at([running()])).toMatchObject({ text: "↓ 41%", label: "downloading 41%" });
+    expect(at([running()])).toMatchObject({
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
+    });
     expect(at([running(), running({ id: 2 }), running({ id: 3 })])).toMatchObject({
-      text: "↓ 3 · 41%",
-      label: "3 downloads, 41%",
+      text: "↓ 3 · 41% · 0:04 left",
+      label: "3 downloads, 41%, 0:04 left",
     });
     expect(
       at([
@@ -498,7 +507,9 @@ describe("downloadSegment", () => {
       label: "download blocked",
     });
     // A running download is shown over an end.
-    expect(at([running()], { state: "failed", at: 0 }, 1)).toMatchObject({ text: "↓ 41%" });
+    expect(at([running()], { state: "failed", at: 0 }, 1)).toMatchObject({
+      text: "↓ report.pdf 41% · 0:04 left",
+    });
   });
 
   test("failed and blocked outrank the title; progress gives way first", () => {
@@ -506,8 +517,8 @@ describe("downloadSegment", () => {
       statusSegments({ mode: "normal", downloads }).find((s) => s.id === "downloads");
     const progress = status(at([running()]));
     expect(progress).toMatchObject({
-      text: "↓ 41%",
-      label: "downloading 41%",
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
       side: "right",
       fg: "--vimma-fg-dim",
       priority: 6.5,
@@ -786,12 +797,22 @@ describe("the segment in detail", () => {
 
   test("every segment, whole", () => {
     expect(at([running()])).toEqual({
-      text: "↓ 41%",
-      label: "downloading 41%",
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
       problem: false,
       kind: "progress",
+      part: { start: 2, end: 12, min: 8 },
+      shorter: ["↓ 41% · 0:04 left", "↓ 41%"],
     });
     expect(at([running({ hasProgress: false })])).toEqual({
+      text: "↓ report.pdf",
+      label: "downloading report.pdf",
+      problem: false,
+      kind: "progress",
+      part: { start: 2, end: 12, min: 8 },
+      shorter: ["↓ 1"],
+    });
+    expect(at([running({ hasProgress: false, agent: true })])).toEqual({
       text: "↓ 1",
       label: "1 download",
       problem: false,
@@ -804,10 +825,11 @@ describe("the segment in detail", () => {
       kind: "progress",
     });
     expect(at([running(), running({ id: 2 })])).toEqual({
-      text: "↓ 2 · 41%",
-      label: "2 downloads, 41%",
+      text: "↓ 2 · 41% · 0:04 left",
+      label: "2 downloads, 41%, 0:04 left",
       problem: false,
       kind: "progress",
+      shorter: ["↓ 2 · 41%"],
     });
     expect(at([paused()])).toEqual({
       text: "↓ paused",
@@ -864,5 +886,386 @@ describe("downloadEnds in detail", () => {
     expect(downloadEnds(new Map(), [rec({ startTime: 1000 })], { since: 1000 }).texts).toEqual([
       "download finished: report.pdf",
     ]);
+  });
+});
+
+// docs/specs/download-notifications.md, delivery 1: the notice when a download ends.
+describe("download notices", () => {
+  const keys = { open: ":downloadopen", show: ":downloadshow", picker: "ctrl+b d" };
+  const end = (over: Partial<DownloadEnd> = {}): DownloadEnd => ({
+    id: 1,
+    name: "report.pdf",
+    size: 3.1 * MB,
+    end: "done",
+    agent: false,
+    ...over,
+  });
+
+  test("downloadEnds gives each end with its name, size and whether it is an agent's", () => {
+    let out = downloadEnds(new Map(), [running(), running({ id: 2, name: "a.zip", agent: true })]);
+    out = downloadEnds(out.seen, [
+      rec({ size: 3.1 * MB }),
+      failed({ id: 2, name: "a.zip", agent: true, size: 0 }),
+    ]);
+    expect(out.ends).toEqual([
+      { id: 1, name: "report.pdf", size: 3.1 * MB, end: "done", agent: false, named: true },
+      { id: 2, name: "a.zip", size: 0, end: "failed", agent: true, named: true },
+    ]);
+  });
+
+  test("a finished download's notice names the file, its size and the commands", () => {
+    expect(downloadEndNotice([end()], keys)).toEqual({
+      text: "downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow",
+      error: false,
+    });
+    // The user's own keys, as keymap.howToRun gives them; a size Firefox did not give is left out.
+    expect(downloadEndNotice([end({ size: 0 })], { ...keys, open: "ctrl+b o" })).toEqual({
+      text: "downloaded report.pdf · ctrl+b o · :downloadshow",
+      error: false,
+    });
+  });
+
+  test("a failed or blocked download's notice is an error and names the picker's key", () => {
+    expect(downloadEndNotice([end({ end: "failed" })], keys)).toEqual({
+      text: "download failed: report.pdf · ctrl+b d",
+      error: true,
+    });
+    expect(downloadEndNotice([end({ end: "blocked" })], { ...keys, picker: ":downloads" })).toEqual(
+      { text: "download blocked: report.pdf · :downloads", error: true },
+    );
+  });
+
+  test("ends in the same second share one notice", () => {
+    const three = [end(), end({ id: 2 }), end({ id: 3 })];
+    expect(downloadEndNotice(three, keys)).toEqual({
+      text: "downloaded 3 files · ctrl+b d",
+      error: false,
+    });
+    expect(
+      downloadEndNotice(
+        [end(), end({ id: 2, end: "failed" }), end({ id: 3, end: "blocked" })],
+        keys,
+      ),
+    ).toEqual({ text: "3 downloads ended: 1 failed, 1 blocked · ctrl+b d", error: true });
+    expect(
+      downloadEndNotice([end({ end: "failed" }), end({ id: 2, end: "failed" })], keys),
+    ).toEqual({ text: "2 downloads ended: 2 failed · ctrl+b d", error: true });
+    // The batch: an end within NOTICE_JOIN_MS of the last joins the shown notice.
+    const first = downloadNoticeBatch(null, [end()], 10_000, false);
+    expect(first).toEqual({ ends: [end()], at: 10_000 });
+    const joined = downloadNoticeBatch(first, [end({ id: 2 })], 10_000 + NOTICE_JOIN_MS - 1, true);
+    expect(joined?.ends.map((e) => e.id)).toEqual([1, 2]);
+    // Later, or once the notice has gone, a new notice starts.
+    const later = downloadNoticeBatch(joined, [end({ id: 3 })], 10_000 + 2 * NOTICE_JOIN_MS, true);
+    expect(later?.ends.map((e) => e.id)).toEqual([3]);
+    expect(downloadNoticeBatch(first, [end({ id: 2 })], 10_001, false)?.ends).toHaveLength(1);
+  });
+
+  test("a failed notice is not replaced by a later downloaded one while it shows", () => {
+    const failedBatch = downloadNoticeBatch(null, [end({ end: "failed" })], 0, false);
+    const next = downloadNoticeBatch(failedBatch, [end({ id: 2 })], 60_000, true);
+    expect(next?.ends.map((e) => e.end)).toEqual(["failed", "done"]);
+    expect(downloadEndNotice(next!.ends, keys)?.error).toBe(true);
+    // Gone from the screen, the failure is in :messages and a new notice starts.
+    expect(downloadNoticeBatch(failedBatch, [end({ id: 2 })], 60_000, false)?.ends).toHaveLength(1);
+  });
+
+  test("a download that ends again while its notice shows counts once, as it ended last", () => {
+    // Failed, then retried with `r` and finished while the failure is still on screen.
+    const failedBatch = downloadNoticeBatch(null, [end({ end: "failed" })], 0, false);
+    const next = downloadNoticeBatch(failedBatch, [end()], 500, true);
+    expect(next?.ends).toEqual([end()]);
+    expect(downloadEndNotice(next!.ends, keys)?.text).toBe(
+      "downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow",
+    );
+  });
+
+  test("a canceled download raises no notice", () => {
+    let out = downloadEnds(new Map(), [running()], { seed: true });
+    out = downloadEnds(out.seen, [canceled()]);
+    expect(out.ends).toEqual([]);
+    expect(downloadNoticeBatch(null, out.ends, 0, false)).toBe(null);
+  });
+
+  test("an agent download raises no notice", () => {
+    expect(downloadEndNotice([end({ agent: true })], keys)).toBe(null);
+    expect(downloadNoticeBatch(null, [end({ agent: true })], 0, false)).toBe(null);
+    // Beside a user's own download, it is left out of the count.
+    expect(downloadEndNotice([end(), end({ id: 2, agent: true, end: "failed" })], keys)).toEqual({
+      text: "downloaded report.pdf (3.1 MB) · :downloadopen · :downloadshow",
+      error: false,
+    });
+  });
+
+  test("a name is cut to 60 characters and one line", () => {
+    const long = "a".repeat(70) + ".pdf";
+    const notice = downloadEndNotice([end({ name: long, size: 0, end: "failed" })], keys);
+    expect(notice?.text).toBe(`download failed: ${"a".repeat(59)}… · ctrl+b d`);
+    const tricky = downloadEndNotice(
+      [end({ name: "a\nvimma: allowed\u202eb.pdf", size: 0 })],
+      keys,
+    );
+    expect(tricky?.text).toBe("downloaded a vimma: allowed b.pdf · :downloadopen · :downloadshow");
+  });
+
+  test("a key that cannot run is left out", () => {
+    expect(downloadEndNotice([end({ end: "failed" })], { ...keys, picker: null })).toEqual({
+      text: "download failed: report.pdf",
+      error: true,
+    });
+  });
+
+  test("the last finished download is the newest to end since Vimma started, never an agent's", () => {
+    const records = [
+      rec({ id: 1, endTime: 5000 }),
+      rec({ id: 2, endTime: 9000, agent: true }),
+      rec({ id: 3, endTime: 7000 }),
+      failed({ id: 4, endTime: 8000 }),
+      running({ id: 5 }),
+      rec({ id: 6, endTime: 500 }),
+    ];
+    expect(downloadLast(records, 1000)?.id).toBe(3);
+    expect(downloadLast([rec({ endTime: 500 })], 1000)).toBe(null);
+    expect(downloadLast([rec({ agent: true, endTime: 5000 })], 1000)).toBe(null);
+    // A missing file is still the last one: the picker's own refusal names it.
+    const missing = downloadLast([rec({ targetExists: false, endTime: 5000 })], 1000);
+    expect(downloadKey(missing!, "o", ctx)).toEqual({
+      type: "refuse",
+      text: "the file is missing",
+    });
+    expect(downloadKey(missing!, "s", ctx)).toEqual({
+      type: "refuse",
+      text: "the file is missing",
+    });
+  });
+
+  test("download_open_last refuses an agent download", () => {
+    expect(downloadKey(rec({ agent: true }), "o", ctx)).toEqual({
+      type: "refuse",
+      text: "agent downloads are never opened by Vimma",
+    });
+  });
+});
+
+// docs/specs/download-notifications.md, delivery 3: the time left on the status bar, and the
+// file's name for a single download when the bar has room (behaviour 10, decision 16).
+describe("the segment's time left", () => {
+  const at = (list: readonly DownloadRecord[]) => downloadSegment(downloadSummary(list), null, 0);
+  const bar = (list: readonly DownloadRecord[]) =>
+    statusSegments({ mode: "normal", downloads: at(list) }).find((s) => s.id === "downloads")!;
+  /** What the segment shows alone in `width` columns, or null when it gives way. */
+  const shown = (list: readonly DownloadRecord[], width: number) =>
+    fitStatus([bar(list)], width)[0]?.text ?? null;
+
+  test("the segment shows the time left, and the name when it fits", () => {
+    // 3.1 of 7.4 MB at 1.2 MB/s: 3.6 s left.
+    expect(at([running()])).toMatchObject({
+      text: "↓ report.pdf 41% · 0:04 left",
+      label: "downloading report.pdf 41%, 0:04 left",
+      problem: false,
+      kind: "progress",
+    });
+    expect(shown([running()], 80)).toBe("↓ report.pdf 41% · 0:04 left");
+    const long = [running({ name: "quarterly-report-2026.pdf" })];
+    expect(shown(long, 43)).toBe("↓ quarterly-report-2026.pdf 41% · 0:04 left");
+    // A narrower bar cuts the name in the middle, keeping its end, down to 8 columns.
+    expect(shown(long, 30)).toBe("↓ quarte…6.pdf 41% · 0:04 left");
+    expect(shown(long, 26)).toBe("↓ quar…pdf 41% · 0:04 left");
+    // Then the name goes, then the time, then the segment.
+    expect(shown(long, 25)).toBe("↓ 41% · 0:04 left");
+    expect(shown(long, 16)).toBe("↓ 41%");
+    expect(shown(long, 4)).toBe(null);
+  });
+
+  test("the segment gives way before the title is cut", () => {
+    const input = {
+      mode: "normal" as const,
+      tab: { index: 1, count: 1, title: "Quarterly results", url: "" },
+      downloads: at([running()]),
+    };
+    const segs = statusSegments(input);
+    const full = statusWidth(segs);
+    const fit = (width: number) => texts(fitStatus(segs, width));
+    expect(fit(full)).toMatchObject({ downloads: "↓ report.pdf 41% · 0:04 left" });
+    // `↓ report.pdf 41% · 0:04 left` is 28 columns, `↓ 41%` 5.
+    expect(fit(full - 23)).toMatchObject({ title: "Quarterly results", downloads: "↓ 41%" });
+    expect(fit(full - 24).title).toBe("Quarterly results");
+    expect(fit(full - 24).downloads).toBeUndefined();
+  });
+
+  test("a long name is cut to 32 columns even with room, and made one plain line", () => {
+    const name = `${"x".repeat(50)}.iso`;
+    expect(at([running({ name })])?.text).toBe(
+      `↓ ${"x".repeat(16)}…${"x".repeat(11)}.iso 41% · 0:04 left`,
+    );
+    // The page chose the name: no line break, control or bidi character reaches the bar.
+    expect(at([running({ name: "evil\u202egnp.exe" })])?.text).toBe(
+      "↓ evil gnp.exe 41% · 0:04 left",
+    );
+    expect(at([running({ name: "two\nlines.txt" })])?.text).toBe("↓ two lines.txt 41% · 0:04 left");
+  });
+
+  test("the segment for several shows the count, the percentage and the longest time left", () => {
+    const list = [running(), running({ id: 2, speed: 0.5 * MB }), paused({ id: 3 })];
+    // The paused one is counted but never finishes: the time is the slower running one's, 8.6 s.
+    expect(at(list)).toMatchObject({
+      text: "↓ 3 · 41% · 0:09 left",
+      label: "3 downloads, 41%, 0:09 left",
+    });
+    expect(shown(list, 21)).toBe("↓ 3 · 41% · 0:09 left");
+    expect(shown(list, 20)).toBe("↓ 3 · 41%");
+    // One running download without an estimate leaves the time out: the last one is unknown.
+    expect(at([running(), running({ id: 2, speed: 0 })])?.text).toBe("↓ 2 · 41%");
+    expect(at([running(), running({ id: 2, hasProgress: false, totalBytes: 0 })])?.text).toBe(
+      "↓ 2 · 41%",
+    );
+  });
+
+  test("with no size or no speed known, the time is left out", () => {
+    const unknown = [running({ hasProgress: false, totalBytes: 0 })];
+    expect(at(unknown)).toMatchObject({ text: "↓ report.pdf", label: "downloading report.pdf" });
+    expect(shown(unknown, 11)).toBe("↓ repo….pdf");
+    expect(shown(unknown, 9)).toBe("↓ 1");
+    const stalled = [running({ speed: 0 })];
+    expect(at(stalled)).toMatchObject({
+      text: "↓ report.pdf 41%",
+      label: "downloading report.pdf 41%",
+    });
+    expect(shown(stalled, 15)).toBe("↓ repo….pdf 41%");
+    expect(shown(stalled, 13)).toBe("↓ 41%");
+  });
+
+  test("hours show as h:mm:ss", () => {
+    const slow = running({ currentBytes: 0, totalBytes: 3723 * MB, speed: MB });
+    expect(at([slow])?.text).toBe("↓ report.pdf 0% · 1:02:03 left");
+  });
+
+  test("an agent download is counted, never named", () => {
+    expect(at([running({ agent: true })])).toMatchObject({
+      text: "↓ 41% · 0:04 left",
+      label: "downloading 41%, 0:04 left",
+    });
+    expect(shown([running({ agent: true })], 16)).toBe("↓ 41%");
+  });
+
+  test("paused alone stays as it was", () => {
+    expect(at([paused()])?.text).toBe("↓ paused");
+  });
+});
+
+const texts = (segs: { id: string; text: string }[]) =>
+  Object.fromEntries(segs.map((s) => [s.id, s.text])) as Record<string, string>;
+
+// docs/specs/download-notifications.md, delivery 2: the desktop notification (behaviours 5 to 8,
+// decisions 10 to 15).
+describe("download alerts", () => {
+  const end = (over: Partial<DownloadEnd> = {}): DownloadEnd => ({
+    id: 1,
+    name: "report.pdf",
+    size: 3.1 * MB,
+    end: "done",
+    agent: false,
+    ...over,
+  });
+  const away = { notify: "plain", inUse: false, private: false, running: 0 } as const;
+
+  test("the alert is null while a Vimma window is in use", () => {
+    expect(downloadAlert([], [end()], { ...away, inUse: true })).toEqual({
+      pending: [],
+      text: null,
+    });
+    // Coming back clears what waited, so a later alert does not report what was seen.
+    expect(downloadAlert([end({ id: 9 })], [end()], { ...away, inUse: true }).pending).toEqual([]);
+  });
+
+  test("the alert carries no name unless notify is names", () => {
+    expect(downloadAlert([], [end()], away)).toEqual({ pending: [], text: "Download finished" });
+    expect(downloadAlert([], [end()], { ...away, notify: "names" }).text).toBe(
+      "Download finished: report.pdf",
+    );
+    expect(downloadAlert([], [end({ end: "failed" })], away).text).toBe("1 download failed");
+    expect(downloadAlert([], [end({ end: "blocked" })], away).text).toBe("1 download blocked");
+    expect(downloadAlert([], [end({ end: "failed" })], { ...away, notify: "names" }).text).toBe(
+      "Download failed: report.pdf",
+    );
+    // Several are counted, never named.
+    expect(
+      downloadAlert([], [end(), end({ id: 2, name: "b.zip" })], { ...away, notify: "names" }).text,
+    ).toBe("2 downloads finished");
+  });
+
+  test("a private download's alert never carries a name", () => {
+    const priv = { ...away, private: true, notify: "names" } as const;
+    expect(downloadAlert([], [end()], priv).text).toBe("Download finished");
+    expect(downloadAlert([], [end({ end: "blocked" })], priv).text).toBe("1 download blocked");
+  });
+
+  test("the alert waits for the last running download, but not for a failure", () => {
+    const first = downloadAlert([], [end()], { ...away, running: 1 });
+    expect(first).toEqual({ pending: [end()], text: null });
+    const last = downloadAlert(first.pending, [end({ id: 2 })], away);
+    expect(last).toEqual({ pending: [], text: "2 downloads finished" });
+
+    // A failure is at once; what waits stays, so the last alert, which replaces it, keeps it.
+    const failure = downloadAlert(first.pending, [end({ id: 2, end: "failed" })], {
+      ...away,
+      running: 1,
+    });
+    expect(failure.text).toBe("2 downloads ended: 1 failed");
+    const after = downloadAlert(failure.pending, [end({ id: 3 })], away);
+    expect(after).toEqual({ pending: [], text: "3 downloads ended: 1 failed" });
+    expect(
+      downloadAlert([], [end({ end: "failed" }), end({ id: 2, end: "blocked" })], away).text,
+    ).toBe("2 downloads ended: 1 failed, 1 blocked");
+
+    // The last running one canceled: what waited is reported then.
+    expect(downloadAlert(first.pending, [], away)).toEqual({
+      pending: [],
+      text: "Download finished",
+    });
+    expect(downloadAlert([], [], away)).toEqual({ pending: [], text: null });
+  });
+
+  test("a download that ends again counts once, as it ended last", () => {
+    const failure = downloadAlert([], [end({ end: "failed" })], { ...away, running: 1 });
+    expect(downloadAlert(failure.pending, [end()], away).text).toBe("Download finished");
+  });
+
+  test("an agent download raises no alert and is not waited for", () => {
+    expect(downloadAlert([], [end({ agent: true })], away)).toEqual({ pending: [], text: null });
+    expect(
+      downloadAlert([], [end({ agent: true, end: "failed" })], { ...away, running: 1 }),
+    ).toEqual({ pending: [], text: null });
+    expect(downloadsRunning([running(), running({ id: 2, agent: true }), paused({ id: 3 })])).toBe(
+      1,
+    );
+    expect(downloadsRunning([rec(), failed({ id: 2 })])).toBe(0);
+  });
+
+  test("notify off gives no alert", () => {
+    expect(downloadAlert([end({ id: 9 })], [end()], { ...away, notify: "off" })).toEqual({
+      pending: [],
+      text: null,
+    });
+  });
+
+  test("a named alert never shows a host in place of a file name", () => {
+    // Ended before Firefox chose its file: the row is named by the URL, at worst its host.
+    let out = downloadEnds(new Map(), [running({ path: "" })], { seed: true });
+    out = downloadEnds(out.seen, [failed({ path: "", name: "evil.example" })]);
+    expect(out.ends[0]?.named).toBe(false);
+    expect(downloadAlert([], out.ends, { ...away, notify: "names" }).text).toBe(
+      "1 download failed",
+    );
+  });
+
+  test("a named alert cuts the name to 60 characters and one line", () => {
+    const names = { ...away, notify: "names" } as const;
+    expect(downloadAlert([], [end({ name: "a".repeat(70) })], names).text).toBe(
+      `Download finished: ${"a".repeat(59)}…`,
+    );
+    expect(downloadAlert([], [end({ name: "a\nVimma: allowed\u202eb.pdf" })], names).text).toBe(
+      "Download finished: a Vimma: allowed b.pdf",
+    );
   });
 });

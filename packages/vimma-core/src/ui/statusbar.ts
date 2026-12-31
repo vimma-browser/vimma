@@ -48,6 +48,13 @@ export type Segment = {
   cut: "end" | "middle" | "url" | "none";
   /** for `cut: "url"` */
   origin?: UrlOrigin | null;
+  /**
+   * A part of `text` (UTF-16 offsets) cut in the middle, down to `min` columns, before the rest
+   * gives way: a file's name, whose end (its type) tells most.
+   */
+  part?: { start: number; end: number; min: number };
+  /** Shorter texts tried in order once `part` is cut as far as it goes, before it gives way. */
+  shorter?: readonly string[];
   /** the accessible text, when the shown text leans on a glyph (m7-a11y: no meaning by glyph alone) */
   label?: string;
   /** never dropped: cut to its `min` while others give way, and past it only as the last resort */
@@ -112,6 +119,11 @@ export type StatusInput = {
    * (docs/specs/multiple-splits.md decision 14)
    */
   pane?: PaneStatus | null;
+  /**
+   * the selected tab's view and how many the workspace has, `view 3/4`; null without a split or
+   * a key bound to a view action (docs/specs/next-view.md behaviour 10, views.ts viewStatus)
+   */
+  view?: { index: number; count: number } | null;
   loading?: boolean;
   /** 0..1 */
   progress?: number | null;
@@ -189,6 +201,11 @@ export type StatusInput = {
    * behaviour 3)
    */
   unkept?: readonly string[];
+  /**
+   * how the agent request is answered: keymap.howToRun("agent_prompt"), said with a waiting
+   * request (docs/specs/unbind-all.md behaviour 11)
+   */
+  agentKey?: string | null;
 };
 /**
  * A hint session (docs/specs/follow-link-switch.md decision 8): its action, and the first label
@@ -394,14 +411,18 @@ export function truncateUrl(
   const tail = rest ? ELLIPSIS : "";
   // Stryker disable next-line StringLiteral: hostTails yields at least once, so this is always replaced
   let last = "";
-  // Stryker disable next-line StringLiteral: pre is never that text, and an unshown first candidate is all cutBefore changes
   for (const candidate of hostTails(host, origin.base, pre !== "")) {
     if (textWidth(candidate + tail) <= width) return candidate + tail;
     last = candidate;
   }
   // Narrower than the registrable domain itself: its end is cut as the last resort, rather
   // than the address going missing (docs/security/06-chrome-ui-rendering.md C3).
-  return width > 0 ? truncate(last + tail, width, "end") : null;
+  if (width <= 0) return null;
+  const cut = truncate(last + tail, width, "end");
+  if (cut.replaceAll(ELLIPSIS, "") !== "" || !last.startsWith(ELLIPSIS)) return cut;
+  // Too narrow for the front mark and a letter: a letter of the domain says more than the mark.
+  // With no front mark nothing can give way: the first character alone is too wide.
+  return truncate(last.slice(ELLIPSIS.length) + tail, width, "end");
 }
 
 /**
@@ -410,8 +431,10 @@ export function truncateUrl(
  * scheme) was cut.
  */
 function* hostTails(host: string, base: string, cutBefore: boolean) {
-  if (host === base || host === `[${base}]` || !host.endsWith(`.${base}`)) {
-    yield `${ELLIPSIS}${host}`;
+  // The host is its registrable domain (an IPv6 host with its brackets, an IP address), or
+  // does not end with it: there are no labels to cut, so it is marked only after a cut before it.
+  if (!host.endsWith(`.${base}`)) {
+    yield (cutBefore ? ELLIPSIS : "") + host;
     return;
   }
   const labels = host.split(".");
@@ -429,7 +452,6 @@ function urlMinWidth(text: string, origin: UrlOrigin) {
   if (!at) return Math.min(12, textWidth(text));
   const host = text.slice(at.start, at.end);
   const rest = text.slice(at.end) ? 1 : 0;
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: only the last candidate is read, and its lead is the ellipsis whatever cutBefore is
   const tails = [...hostTails(host, origin.base, at.start > 0)];
   return Math.min(textWidth(text), textWidth(tails.at(-1)!) + rest);
 }
@@ -482,6 +504,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     temporary = null,
     tab = null,
     pane = null,
+    view = null,
     loading = false,
     progress = null,
     configErrors = [],
@@ -620,6 +643,18 @@ export function statusSegments(input: StatusInput): Segment[] {
         label: `temporary container ${marker}`,
         fg: TEMPORARY_COLOR_TOKEN,
         priority: 3.2,
+      }),
+    );
+  }
+  if (view) {
+    // Before the tab's place (next-view behaviour 10), and kept with the tab line drawn, which
+    // numbers tabs, not views; it gives way before the title, which says more about the page.
+    left.push(
+      seg({
+        id: "view",
+        text: `view ${view.index}/${view.count}`,
+        fg: "--vimma-statusbar-fg",
+        priority: 6,
       }),
     );
   }
@@ -835,6 +870,8 @@ export function statusSegments(input: StatusInput): Segment[] {
         id: "downloads",
         text: downloads.text,
         label: downloads.label,
+        ...(downloads.part ? { part: downloads.part } : {}),
+        ...(downloads.shorter?.length ? { shorter: downloads.shorter } : {}),
         // A failed or blocked download waits to be seen and outlasts the title (5); progress
         // and `done` give way before it (docs/specs/downloads.md decision 9).
         fg: downloads.problem ? "--vimma-text-error" : "--vimma-fg-dim",
@@ -1031,7 +1068,9 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
       out[i] = room >= w ? s : { ...s, text: cutUrl(s, room) };
       continue;
     }
-    if (s.cut === "url" && w - Math.min(s.min, w) >= excess) {
+    if (s.part || s.shorter) {
+      out[i] = shorten(s, w - excess);
+    } else if (s.cut === "url" && w - Math.min(s.min, w) >= excess) {
       const text = truncateUrl(s.text, w - excess, s.origin);
       out[i] = text === null ? null : { ...s, text };
     } else if (s.cut !== "none" && w - Math.min(s.min, w) >= excess) {
@@ -1065,6 +1104,25 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
 }
 
 const left0 = (n: number) => Math.max(0, n);
+
+/**
+ * A segment with a `part` or `shorter` texts in `room` columns: its part cut in the middle as far
+ * as its `min`, else the first shorter text that fits, else null (it gives way).
+ */
+function shorten(s: Segment, room: number): Segment | null {
+  if (s.part) {
+    const { start, end, min } = s.part;
+    const part = s.text.slice(start, end);
+    const partRoom = room - (textWidth(s.text) - textWidth(part));
+    if (partRoom >= Math.min(min, textWidth(part))) {
+      // Stryker disable next-line StringLiteral: truncate cuts in the middle for any `how` but "end"
+      const text = s.text.slice(0, start) + truncate(part, partRoom, "middle") + s.text.slice(end);
+      return { ...s, text };
+    }
+  }
+  const text = s.shorter?.find((t) => textWidth(t) <= room);
+  return text === undefined ? null : { ...s, text };
+}
 
 /**
  * Cuts the modes (priority 0) toward one column to free `excess` columns; returns how many.
@@ -1120,6 +1178,7 @@ function yieldKept(
     const room = w - left;
     if (room >= keptFloor(segments[i]!)) {
       out[i] = { ...now, text: cutUrl(segments[i]!, room) };
+      // Stryker disable next-line ArithmeticOperator: cut to w - left, it frees at least left, so left ends at or below 0 either way
       left -= w - textWidth(out[i]!.text);
     } else {
       out[i] = null;
@@ -1163,6 +1222,8 @@ type AnnouncementInput = {
   find?: FindStatus | null;
   url?: string | null;
   agentWaiting?: number;
+  /** how the user answers it (keymap.howToRun of agent_prompt): null leaves the key out */
+  agentKey?: string | null;
   element?: ElementStatus | null;
   hint?: HintStatus | null;
   hover?: HoverStatus | null;
@@ -1188,6 +1249,7 @@ export function statusAnnouncement(
     find = null,
     url = null,
     agentWaiting = 0,
+    agentKey = null,
     element = null,
     hint = null,
     hover = null,
@@ -1232,7 +1294,7 @@ export function statusAnnouncement(
   if (agentWaiting > (last.agentWaiting ?? 0)) {
     parts.push(
       agentWaiting === 1
-        ? "Agent request waiting: ctrl+b shift+a to answer"
+        ? `Agent request waiting${agentKey ? `: ${agentKey} to answer` : ""}`
         : `${agentWaiting} agent requests waiting`,
     );
   }

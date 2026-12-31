@@ -20,7 +20,7 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 | Key       | Default                  | What it does                                                   |
 | --------- | ------------------------ | -------------------------------------------------------------- |
-| `prefix`  | `"ctrl+b"`               | the tmux-style prefix: prefix+c means ctrl+b, then c           |
+| `prefix`  | `"ctrl+b"`               | the prefix: prefix+c means ctrl+b, then c                      |
 | `new_tab` | `["prefix+c", "ctrl+t"]` | an action's keys, in place of its defaults; ctrl+b ? lists all |
 
 ### `[modal]`
@@ -35,8 +35,8 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 ### `[modal.normal]`
 
-Bindings by mode, in Vim notation (`<C-d>` is ctrl+d): normal, insert, visual, command, hint,
-element, help, panel, index, resize and pdf (the PDF viewer).
+Bindings by mode, in angle-bracket notation (`<C-d>` is ctrl+d): normal, insert, visual, command,
+hint, element, help, panel, index, resize and pdf (the PDF viewer).
 
 | Key            | Default      | What it does                                                              |
 | -------------- | ------------ | ------------------------------------------------------------------------- |
@@ -45,9 +45,13 @@ element, help, panel, index, resize and pdf (the PDF viewer).
 
 ### `[unbind]`
 
-| Key      | Default | What it does                                                    |
-| -------- | ------- | --------------------------------------------------------------- |
-| `normal` | `[]`    | default bindings removed in normal mode; one such line per mode |
+Each mode keeps a key that leaves it, and normal mode one for the : line and one for the key list:
+removing the last is an error until another key has that action.
+
+| Key      | Default | What it does                                                              |
+| -------- | ------- | ------------------------------------------------------------------------- |
+| `all`    | `false` | true removes every default binding: the keys are the file's               |
+| `normal` | `[]`    | default bindings removed in normal mode, or "all"; one such line per mode |
 
 ### `[commands]`
 
@@ -107,16 +111,51 @@ site keeps](guide.md#keys-a-site-keeps).
 | Key          | Default       | What it does                                                                     |
 | ------------ | ------------- | -------------------------------------------------------------------------------- |
 | `source`     | `"omarchy"`   | "omarchy" follows Omarchy where installed; "file" always uses name               |
-| `name`       | `"vimma"`     | the built-in palette: "vimma", vimma.dev's colours, dark and light               |
+| `name`       | `"vimma"`     | the built-in palette: "vimma", vimma.dev's colors, dark and light                |
 | `appearance` | unset         | "system", "dark" or "light" variant; unset, :theme sets it (example: `"system"`) |
 | `font`       | `"monospace"` | the font of Vimma's interface: font names, separated by commas                   |
 | `font_size`  | `13`          | px, 9 to 32: the command line and pickers; the other text in proportion          |
 
 ### `[theme.colors]`
 
-| Key      | Default | What it does                                                                               |
-| -------- | ------- | ------------------------------------------------------------------------------------------ |
-| `accent` | unset   | one colour over the theme: a colors.toml key, or split_1 to split_9 (example: `"#7aa2f7"`) |
+| Key                  | Default | What it does                                                                          |
+| -------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `mode`               | unset   | "dark" or "light": keeps the palette so, over [theme] appearance (example: `"dark"`)  |
+| `accent`             | unset   | focus rings, the NORMAL badge, matched letters, the logo's V (example: `"#2cf5d2"`)   |
+| `selection`          | unset   | a selected row in pickers, the command line and the panel (example: `"#1a3a36"`)      |
+| `muted`              | unset   | borders, and the gap between split panes (example: `"#2a4444"`)                       |
+| `background`         | unset   | the side panel, the start page and Firefox's pages (example: `"#0a1213"`)             |
+| `dark_background`    | unset   | the status bar, command line, pickers and notices (example: `"#0a0e0f"`)              |
+| `darker_background`  | unset   | the darkest surface; no Vimma surface uses it (example: `"#0a0b0c"`)                  |
+| `lighter_background` | unset   | a raised surface; no Vimma surface uses it (example: `"#0e1b1c"`)                     |
+| `foreground`         | unset   | text (example: `"#c2d6d3"`)                                                           |
+| `dark_foreground`    | unset   | secondary text, such as a sleeping tab (example: `"#7f9a96"`)                         |
+| `light_foreground`   | unset   | light text; no Vimma surface uses it (example: `"#dbeae8"`)                           |
+| `bright_foreground`  | unset   | emphasised text: the page title, a selected row (example: `"#f5fffd"`)                |
+| `red`                | unset   | terminal red; errors, the prefix badge (example: `"#ff6b6b"`)                         |
+| `yellow`             | unset   | terminal yellow; warnings, COMMAND badge, Omarchy's link hints (example: `"#f2c94c"`) |
+| `orange`             | unset   | terminal orange; the HINT badge (example: `"#f59e5b"`)                                |
+| `green`              | unset   | terminal green; success, the INSERT badge (example: `"#9be37a"`)                      |
+| `cyan`               | unset   | terminal cyan; the HELP badge (example: `"#5cc8f0"`)                                  |
+| `blue`               | unset   | terminal blue; the PANEL badge (example: `"#7b9cf5"`)                                 |
+| `magenta`            | unset   | terminal magenta; link hints (built-in palette), VISUAL badge (example: `"#ff4fb8"`)  |
+| `brown`              | unset   | terminal brown; the RESIZE badge (example: `"#a67c52"`)                               |
+| `bright_red`         | unset   | terminal bright red; no Vimma surface uses it (example: `"#ff8f8f"`)                  |
+| `bright_yellow`      | unset   | terminal bright yellow; no Vimma surface uses it (example: `"#ffdd7a"`)               |
+| `bright_green`       | unset   | terminal bright green; a temporary tab's marker (example: `"#c0f29e"`)                |
+| `bright_cyan`        | unset   | terminal bright cyan; no Vimma surface uses it (example: `"#9af2e2"`)                 |
+| `bright_blue`        | unset   | terminal bright blue; the INDEX badge (example: `"#a9c0ff"`)                          |
+| `bright_magenta`     | unset   | terminal bright magenta; the ELEMENT badge (example: `"#c79bf0"`)                     |
+| `split_1`            | unset   | split 1's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_2`            | unset   | split 2's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_3`            | unset   | split 3's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_4`            | unset   | split 4's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_5`            | unset   | split 5's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_6`            | unset   | split 6's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_7`            | unset   | split 7's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_8`            | unset   | split 8's color in the panel and picker (example: `"#ff8800"`)                        |
+| `split_9`            | unset   | split 9's color in the panel and picker (example: `"#ff8800"`)                        |
+| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text color on light (example: `"#8a8a8a"`)   |
 
 ### `[ui]`
 
@@ -140,6 +179,22 @@ its length, an error at least 6 s.
 | ---------- | ------- | --------------------------------------------------------------------------- |
 | `tab`      | `true`  | false drops the bar's tab number and title while the tab line shows them    |
 | `progress` | `"off"` | page load progress: "off", "line", "percent" or "both" (Firefox's estimate) |
+
+### `[downloads]`
+
+| Key      | Default   | What it does                                                              |
+| -------- | --------- | ------------------------------------------------------------------------- |
+| `notice` | `true`    | false: no notice when a download ends; the status bar still shows it      |
+| `notify` | `"plain"` | desktop notification when away: "plain", "names" (with the file) or "off" |
+
+### `[files]`
+
+Local files whose extension is listed open in the tab as text instead of as a download, for file://
+addresses only; a file whose first bytes hold a NUL byte still downloads.
+
+| Key               | Default                                                                                                                                                                                                               | What it does                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `text_extensions` | `["toml", "yaml", "yml", "ini", "conf", "cfg", "env", "lock", "json5", "jsonc", "sql", "rb", "pl", "pm", "php", "fish", "nu", "ps1", "bat", "cmd", "m4", "desktop", "ts", "mts", "cts", "tsx", "jsx", "dart", "srt"]` | extensions without the dot; a list here replaces this one, [] turns it off |
 
 ### `[panel]`
 
@@ -192,6 +247,7 @@ Typed as @gh before the words: address bar, :open, :tabnew.
 | `sleep_on_low_memory` | `true`     | false: Firefox never unloads tabs when memory runs low             |
 | `close_last`          | `"picker"` | closing the last tab: "picker", "new_tab", "ask", "quit" or "keep" |
 | `search_closed`       | `"last"`   | closed tabs in tab search: "last" (after open), "ranked" or "off"  |
+| `new_tab`             | `"end"`    | where a new tab opens: "end", "after" or "before"                  |
 
 ### `[passwords]`
 
@@ -218,7 +274,8 @@ the platform.
 See also: [Several splits](guide.md#several-splits), [Picking a tab during a
 split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and
 themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Firefox's
-Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line), [Side
+Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line),
+[Downloads](guide.md#downloads), [Local text files](guide.md#local-text-files), [Side
 panel](guide.md#side-panel), [Private workspace](guide.md#private-workspace),
 [Bookmarks](guide.md#bookmarks), [Bookmarks in a file](guide.md#bookmarks-in-a-file), [Search
 engines](guide.md#search-engines), [Sleeping tabs](guide.md#sleeping-tabs), [Saved
@@ -228,7 +285,7 @@ passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
 
 ### `[workspaces.work]`
 
-Workspaces in ctrl+b ) order, each a Firefox container. None by default. Colours: gray, yellow,
+Workspaces in ctrl+b ) order, each a Firefox container. None by default. Colors: gray, yellow,
 orange, red, pink, purple, violet, blue, cyan, green. Icons: circle, fingerprint, briefcase, dollar,
 cart, vacation, gift, food, fruit, pet, tree, chill, fence.
 
@@ -236,7 +293,7 @@ A workspace named work (1 to 32 characters).
 
 | Key     | Example                   | What it does                                         |
 | ------- | ------------------------- | ---------------------------------------------------- |
-| `color` | `"gray"`                  | the container's colour, from the list above          |
+| `color` | `"gray"`                  | the container's color, from the list above           |
 | `icon`  | `"circle"`                | the container's icon, from the list above            |
 | `home`  | `"https://intra.example"` | opens when you go to the workspace and it has no tab |
 
@@ -265,7 +322,7 @@ See also: [Workspaces](guide.md#workspaces),
 
 ### `[mcp]`
 
-AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
+AI agents over MCP (any MCP client), only in the agent workspace.
 
 | Key                       | Default                     | What it does                                                                    |
 | ------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
@@ -282,6 +339,7 @@ AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent wo
 | `open_per_minute`         | `15`                        | new tabs an agent may open a minute (1–600)                                     |
 | `load_per_minute`         | `60`                        | pages an agent may load into its open tabs a minute (1–600)                     |
 | `max_tabs`                | `6`                         | tabs one agent may hold open; an open past it is refused (1–30)                 |
+| `ask`                     | `"start"`                   | "start" asks once a task; "sends" also at each form and site                    |
 | `api_per_minute`          | `120`                       | API reads (apis/) of one agent or service a minute (1–600)                      |
 | `api_propose`             | `"ask"`                     | "off" refuses an agent's proposal of an API for apis/                           |
 | `save_max_chars`          | `500000`                    | the most characters in a file the agent saves (1000–5000000)                    |
@@ -305,6 +363,7 @@ Vimma's own agent (ctrl+b i). A model you pick in its window is added here, neve
 | `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000)                      |
 | `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
 | `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
+| `tools`        | unset     | "core": the tools most tasks use, in short texts; unset, "full" (example: `"core"`)   |
 
 ### `[[agent.providers]]` for a model behind an API
 
@@ -319,16 +378,17 @@ A model behind an API, one table each; never its key.
 | `vision`    | `false`                       | true: the model reads images, so the agent gets screenshots      |
 | `price_in`  | `3`                           | the price per million input tokens, for max_cost; with price_out |
 | `price_out` | `15`                          | the price per million output tokens                              |
+| `tools`     | `"full"`                      | this model's tool texts, which win over [agent] tools            |
 
 ### `[[agent.providers]]` for an agent CLI
 
-An agent CLI (Claude Code, Codex, Gemini CLI) on its own login.
+An agent CLI (named by cli below) on its own login.
 
 | Key           | Example         | What it does                                                 |
 | ------------- | --------------- | ------------------------------------------------------------ |
 | `name`        | `"claude"`      | the provider's name                                          |
 | `kind`        | `"cli"`         | an agent CLI: no endpoint, the CLI decides where requests go |
-| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex" or "gemini"                |
+| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex", "gemini" or "vibe"        |
 | `model`       | `"sonnet"`      | the CLI's own model option; unset, its default               |
 | `max_minutes` | `30`            | the longest one task may run, in minutes (1–1440)            |
 

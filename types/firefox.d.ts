@@ -20,6 +20,7 @@ interface FirefoxServices {
   dns: nsIDNSService;
   // engine/netwerk/base/nsIIOService.idl
   io: {
+    createExposableURI(uri: nsIURI): nsIURI;
     createExposableURI(uri: { spec: string }): { spec: string; displaySpec: string };
     newURI(spec: string): nsIURI;
     newChannelFromURIWithLoadInfo(uri: nsIURI, loadInfo: nsILoadInfo): nsIChannel;
@@ -52,6 +53,8 @@ interface FirefoxServices {
     readonly mainThread: unknown;
     // `priority`: one of nsIRunnablePriority's (engine/xpcom/threads/nsIRunnable.idl)
     dispatchToMainThread(task: () => void, priority?: number): void;
+    // Runs `task` once the main thread is idle, or after `timeout` ms at the latest.
+    idleDispatchToMainThread(task: () => void, timeout?: number): void;
   };
   // engine/docshell/base/nsIURIFixup.idl
   uriFixup: {
@@ -75,6 +78,13 @@ interface FirefoxServices {
   // engine/toolkit/components/cleardata/nsIClearDataService.idl
   clearData: {
     deleteDataFromOriginAttributesPattern(pattern: { userContextId?: number }): void;
+    deleteDataFromSite(
+      schemelessSite: string,
+      pattern: { userContextId?: number },
+      isUserRequest: boolean,
+      flags: number,
+      callback: () => void,
+    ): void;
   };
   // engine/toolkit/components/enterprisepolicies/nsIEnterprisePolicies.idl
   policies: { isAllowed(feature: string): boolean };
@@ -117,6 +127,8 @@ declare const Services: FirefoxServices;
 interface nsIPrefDefaultBranch {
   getBoolPref(name: string, defaultValue?: boolean): boolean;
   setBoolPref(name: string, value: boolean): void;
+  getStringPref(name: string, defaultValue?: string): string;
+  setStringPref(name: string, value: string): void;
 }
 
 // engine/modules/libpref/nsIPrefBranch.idl; a default branch has the same interface.
@@ -316,7 +328,11 @@ interface IOUtilsNamespace {
   write(
     path: string,
     data: Uint8Array,
-    options?: { mode?: "overwrite" | "append" | "appendOrCreate" | "create"; flush?: boolean },
+    options?: {
+      mode?: "overwrite" | "append" | "appendOrCreate" | "create";
+      flush?: boolean;
+      tmpPath?: string;
+    },
   ): Promise<number>;
   setPermissions(path: string, permissions: number, honorUmask?: boolean): Promise<void>;
   makeDirectory(
@@ -360,6 +376,10 @@ interface XPCComponentsUtils {
   /** A function of the target's scope that calls `fn`, with the same parameters and result. */
   exportFunction<F extends (...args: unknown[]) => unknown>(fn: F, target: object): F;
   cloneInto<T>(obj: T, target: object, options?: { cloneFunctions?: boolean }): T;
+  /** The URLs of the ES modules loaded so far, for startup tests (services/StartupSnapshot). */
+  readonly loadedESModules: string[];
+  /** Whether the ES module at `url` is loaded (the startup tests). */
+  isESModuleLoaded(url: string): boolean;
 }
 declare const Cu: XPCComponentsUtils;
 
@@ -699,6 +719,18 @@ interface ClickHandlerData {
   href: string | null;
 }
 
+/**
+ * A shutdown phase's client, or a barrier's (AsyncShutdown.sys.mjs): the phase waits for each
+ * blocker's condition. Throws once the phase is over.
+ */
+interface AsyncShutdownClient {
+  addBlocker(
+    name: string,
+    condition: () => unknown,
+    details?: { fetchState?: () => unknown },
+  ): void;
+}
+
 interface LazyModules {
   // engine/toolkit/modules/Timer.sys.mjs: ids are numbers; clearing an unknown id (null, a
   // finished timer) does nothing. The callback gets the extra arguments (a promise's resolve
@@ -823,7 +855,8 @@ interface LazyModules {
   };
   // engine/toolkit/components/asyncshutdown/AsyncShutdown.sys.mjs
   AsyncShutdown: {
-    profileBeforeChange: { addBlocker(name: string, condition: () => unknown): void };
+    appShutdownConfirmed: AsyncShutdownClient;
+    profileBeforeChange: AsyncShutdownClient;
   };
   // engine/toolkit/modules/E10SUtils.sys.mjs
   // deserializePrincipal: null for a missing or empty one, else the principal (JSONToPrincipal
@@ -902,19 +935,26 @@ interface LazyModules {
     bodyLimit?: number;
   }) => { destroy(): void };
 
-  // Vimma's own modules, imported lazily to break a load cycle.
+  // Vimma's own modules, imported lazily to break a load cycle or to load on first use
+  // (docs/specs/startup-lazy-modules.md, decision 4).
+  AboutVimma: typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mts").AboutVimma;
   ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mts").ApiHost;
+  ApiRecorder: typeof import("../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").ApiRecorder;
   AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
+  AgentChatWindow: typeof import("../src/browser/base/content/vimma/ui/agent-chat.mts").AgentChatWindow;
   AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;
   AgentDownloads: typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs").AgentDownloads;
   AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mts").AgentGate;
   AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts").AgentKeys;
   ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mts").ConfigHost;
   McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mts").McpHost;
+  TextFiles: typeof import("../src/browser/base/content/vimma/services/TextFiles.sys.mts").TextFiles;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
+  VimmaUpdates: typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mts").VimmaUpdates;
   VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts").VimmaHost;
   VimmaActors: typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs").VimmaActors;
+  WhatsNew: typeof import("../src/browser/base/content/vimma/updates/WhatsNew.sys.mts").WhatsNew;
   WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts").WorkspaceRouter;
 }
 
@@ -2798,6 +2838,9 @@ interface XPCOMInterfaces {
   };
   nsICommandLineHandler: nsIJSIID<nsICommandLineHandler>;
   nsIComponentRegistrar: nsIJSIID<nsIComponentRegistrar>;
+  // engine/netwerk/base/nsIContentSniffer.idl: a sniffer is a plain object; only its QI names it.
+  nsIContentSniffer: nsIJSIID<nsISupports>;
+  nsIFileURL: nsIJSIID<nsIFileURL>;
   nsIConsoleAPIStorage: nsIJSIID<nsIConsoleAPIStorage>;
   nsIContentDispatchChooser: nsIJSIID<nsISupports>;
   nsIContentPolicy: nsIJSIID<nsISupports> & {
@@ -2829,6 +2872,8 @@ interface XPCOMInterfaces {
   nsIHttpChannel: nsIJSIID<nsIHttpChannel>;
   nsIHttpChannelInternal: nsIJSIID<nsIHttpChannelInternal>;
   nsIInterfaceRequestor: nsIJSIID<nsIInterfaceRequestor>;
+  /** engine/dom/interfaces/base/nsIDOMWindow.idl: an app window's DOM window (getInterface). */
+  nsIDOMWindow: nsIJSIID<Window>;
   nsILoadContext: nsIJSIID<nsILoadContext>;
   nsILoadInfo: nsIJSIID<nsILoadInfo> & {
     readonly Public: number;
@@ -2958,7 +3003,12 @@ interface nsIAboutModule extends nsISupports {
 // engine/xpcom/io/nsIFile.idl
 interface nsIFile extends nsISupports {
   readonly path: string;
+  readonly leafName: string;
   initWithPath(path: string): void;
+}
+// engine/netwerk/base/nsIFileURL.idl: a file: URL's file, made from the URL without reading it.
+interface nsIFileURL extends nsIURI {
+  readonly file: nsIFile;
 }
 // engine/netwerk/base/nsIRequest.idl, nsIChannel.idl and engine/netwerk/protocol/http/
 // nsIHttpChannel.idl, nsIEncodedChannel.idl
@@ -2997,6 +3047,8 @@ interface nsIEncodedChannel extends nsISupports {
 interface nsILoadInfo {
   /** Null for a top-level load. */
   readonly loadingPrincipal: nsIPrincipal | null;
+  /** The load is a tab's (or a window's) own document, not a frame's or a subresource. */
+  readonly isTopLevelLoad: boolean;
   /** The frame's id; 0 for a load no frame made (a system request). */
   readonly browsingContextID: number;
   /** The URI the document takes its URL and principal from; null: the channel's own. */
@@ -3245,7 +3297,21 @@ interface nsIDOMProcessParent extends nsISupports {
 }
 // engine/toolkit/components/alerts/nsIAlertsService.idl
 interface nsIAlertNotification extends nsISupports {
-  init(name?: string, imageURL?: string, title?: string, text?: string, clickable?: boolean): void;
+  init(
+    name?: string,
+    imageURL?: string,
+    title?: string,
+    text?: string,
+    clickable?: boolean,
+    cookie?: string,
+    dir?: string,
+    lang?: string,
+    data?: string,
+    principal?: nsIPrincipal | null,
+    inPrivateBrowsing?: boolean,
+    requireInteraction?: boolean,
+    silent?: boolean,
+  ): void;
 }
 interface nsIAlertsService extends nsISupports {
   showAlert(alert: nsIAlertNotification, listener?: unknown): void;

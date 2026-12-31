@@ -73,10 +73,12 @@ export function otherPolicies(list: { name: string; type: string }[]) {
     .map((p) => `${p.type} ${p.name}`);
 }
 
+/** The explicit buffer: execFileSync reads only 1 MiB of a reply by default (ENOBUFS). */
 function gh(args: string[], input?: string) {
   return execFileSync("gh", args, {
     input,
     encoding: "utf8",
+    maxBuffer: 64 << 20,
     stdio: ["pipe", "pipe", "inherit"],
   });
 }

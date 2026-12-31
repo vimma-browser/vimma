@@ -11,7 +11,10 @@
 // over here before the first window's host starts, and the host calls them through here or
 // hands them to the window (host/agent-chat-ops.mts). Only host/ imports this registry. Each
 // service is provided once and never replaced, and the registry is frozen: that is the
-// guarantee. The check that the caller is vimma.js only catches mistakes, since code that
+// guarantee. The built-in agent's services come as loaders (agent/host-loaders.mts), which the
+// registry calls on the services' first use, so that handing them over loads none of their
+// modules before the window's first paint (docs/specs/startup-lazy-modules.md, decision 5); one
+// that fails to load does the least, as an unprovided one does. The check that the caller is vimma.js only catches mistakes, since code that
 // already runs with the system principal can run under that file name. The object services
 // (AgentChat, AgentCli, AgentKeys) are served narrowed to the members the host and the chat
 // window use: the registry never hands out AgentKeys.get, which returns a key, AgentCli.start,
@@ -125,6 +128,17 @@ interface Services {
 
 type ServiceName = keyof Services;
 
+/** The services vimma.js hands over as loaders (decision 5): the built-in agent's. */
+type LoadedName = "agentChat" | "agentCli" | "agentKeys" | "isAgentDownload";
+const LOADED: readonly LoadedName[] = Object.freeze([
+  "agentChat",
+  "agentCli",
+  "agentKeys",
+  "isAgentDownload",
+]);
+/** A loader for each: called once, on the service's first use, it returns the service. */
+type Loaders = { [K in LoadedName]: () => Services[K] };
+
 /**
  * The one caller expected to provide the services: the window script, at startup. A guard
  * against a mistaken caller, not a boundary (see the header).
@@ -182,6 +196,8 @@ const UNPROVIDED: Readonly<Services> = Object.freeze({
     // true: nothing to restore, so the window never waits for a restore that brings nothing.
     restored: true,
     chosen: null,
+    // Nothing can be sent, so there is no first task to wait for.
+    firstUse: false,
     restore: async () => {},
     get: notStarted,
     create: notStarted,
@@ -302,11 +318,98 @@ function narrow(name: ObjectServiceName, service: Record<string, unknown>) {
  * @param provider  the script URL whose top-level code may call `provide`
  */
 export function createHostServices(provider: string = PROVIDER) {
-  /** what vimma.js handed over, to tell a second value from the same */
-  const provided: Partial<Services> = {};
-  /** what the host gets: the same, the objects narrowed (`narrow`) */
+  /** what vimma.js handed over, a service or its loader, to tell a second value from the same */
+  const provided: Partial<Record<ServiceName, unknown>> = {};
+  /** what the host gets: the same, the objects narrowed (`narrow`), a loader's stand-in */
   const served: Partial<Services> = {};
   const reported: Set<ServiceName> = new Set();
+  /** each loader's service once loaded, narrowed, or the unprovided one if it failed */
+  const loaded: Partial<Services> = {};
+  /**
+   * The conversations' listeners the host added before they loaded: nothing changes until then,
+   * and each is passed on when they load.
+   */
+  const listening: Set<() => void> = new Set();
+  /** the services being loaded now */
+  const loading: Set<LoadedName> = new Set();
+  /** the services vimma.js handed over as loaders */
+  const byLoader: Set<LoadedName> = new Set();
+
+  function check(caller: string | undefined) {
+    if (caller !== provider) {
+      throw new Error(`HostServices: only ${provider} provides the host's services, not ${caller}`);
+    }
+  }
+
+  /** Service `name` from its loader, loaded on the first call. */
+  function load<K extends LoadedName>(name: K): Services[K] {
+    if (Object.hasOwn(loaded, name)) return loaded[name] as Services[K];
+    // A module whose top-level code asked for its own service while it loads gets the unprovided
+    // one, uncached, so the outer load still keeps the real service and gets the listeners.
+    if (loading.has(name)) return UNPROVIDED[name];
+    loading.add(name);
+    let service: Services[K];
+    try {
+      const value = (provided[name] as Loaders[K])();
+      const why = refusal(name, value);
+      if (why) throw new Error(`HostServices: ${why}`);
+      service = (
+        Object.hasOwn(SHAPES, name)
+          ? narrow(name as ObjectServiceName, value as unknown as Record<string, unknown>)
+          : value
+      ) as Services[K];
+    } catch (e) {
+      console.error(`vimma: the host's ${name} did not load`, e);
+      service = UNPROVIDED[name];
+    } finally {
+      loading.delete(name);
+    }
+    // Kept for the session, a failure too: the unprovided service does the least, and the
+    // conversations' start-up work is never run twice.
+    loaded[name] = service;
+    if (name === "agentChat") {
+      const chat = service as Services["agentChat"];
+      for (const listener of listening) chat.addListener(listener);
+      listening.clear();
+    }
+    return service;
+  }
+
+  /**
+   * What the host gets for a service vimma.js handed over as a loader: the service's members,
+   * each loading it when first called or read. Adding or removing a listener of the
+   * conversations does not load them.
+   */
+  function deferred(name: LoadedName) {
+    if (!Object.hasOwn(SHAPES, name)) {
+      const fn = name as "isAgentDownload";
+      return (...args: Parameters<Services[typeof fn]>) => load(fn)(...args);
+    }
+    const { methods, properties } = SHAPES[name as ObjectServiceName];
+    const members: PropertyDescriptorMap = {};
+    for (const m of methods) {
+      let value = (...args: unknown[]) =>
+        (load(name) as unknown as Record<string, (...a: unknown[]) => unknown>)[m]!(...args);
+      if (name === "agentChat" && (m === "addListener" || m === "removeListener")) {
+        const through = value;
+        value = (...args: unknown[]) => {
+          if (Object.hasOwn(loaded, name)) return through(...args);
+          const listener = args[0] as () => void;
+          if (m === "addListener") listening.add(listener);
+          else listening.delete(listener);
+          return undefined;
+        };
+      }
+      members[m] = { value, enumerable: true };
+    }
+    for (const p of properties) {
+      members[p] = {
+        get: () => (load(name) as unknown as Record<string, unknown>)[p],
+        enumerable: true,
+      };
+    }
+    return Object.freeze(Object.defineProperties({}, members));
+  }
 
   function get<K extends ServiceName>(name: K): Services[K] {
     const service = served[name];
@@ -325,12 +428,7 @@ export function createHostServices(provider: string = PROVIDER) {
      * use or a value of the wrong shape throws, and then nothing of the call is provided.
      */
     provide(services: Partial<Services>) {
-      const caller = Components.stack.caller?.filename;
-      if (caller !== provider) {
-        throw new Error(
-          `HostServices: only ${provider} provides the host's services, not ${caller}`,
-        );
-      }
+      check(Components.stack.caller?.filename);
       for (const [name, value] of Object.entries(services)) {
         const why = refusal(name, value);
         if (why) throw new Error(`HostServices: ${why}`);
@@ -345,6 +443,43 @@ export function createHostServices(provider: string = PROVIDER) {
           ? narrow(key as ObjectServiceName, value as Record<string, unknown>)
           : value;
       }
+    },
+
+    /**
+     * Hands the host loaders for the built-in agent's services, from vimma.js only, under the
+     * same rules as `provide`: each is called on its service's first use, never here.
+     */
+    provideLoaders(loaders: Partial<Loaders>) {
+      check(Components.stack.caller?.filename);
+      for (const [name, value] of Object.entries(loaders)) {
+        if (!NAMES.includes(name as ServiceName))
+          throw new Error(`HostServices: there is no service ${name}`);
+        if (!LOADED.includes(name as LoadedName)) {
+          throw new Error(`HostServices: ${name} is not loaded lazily`);
+        }
+        if (typeof value !== "function") {
+          throw new Error(`HostServices: ${name}'s loader must be a function`);
+        }
+        const known = provided[name as ServiceName];
+        if (known && known !== value) throw new Error(`HostServices: ${name} is already provided`);
+      }
+      for (const [name, value] of Object.entries(loaders)) {
+        const key = name as LoadedName;
+        if (provided[key]) continue;
+        provided[key] = value;
+        byLoader.add(key);
+        (served as Record<string, unknown>)[key] = deferred(key);
+      }
+    },
+
+    /**
+     * Loads service `name` now if vimma.js handed it over as a loader: the after-startup step's
+     * for the conversations, whose module clears what a crash left (agent-chat-v2 V26) and runs
+     * `keep_days` at every start.
+     */
+    load(name: LoadedName) {
+      // No caller check: loading early only runs the same start-up work sooner.
+      if (byLoader.has(name)) load(name);
     },
 
     /** The services not provided yet, in a fixed order. */

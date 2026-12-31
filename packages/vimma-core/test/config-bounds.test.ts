@@ -352,7 +352,7 @@ describe("[agent]", () => {
     const r = parseConfig(cfg(...cli().map((l) => l.replace("claude-code", "nope"))));
     expect(r.errors).toEqual([]);
     expect(r.warnings.map((w) => w.message)).toEqual([
-      'unknown agent CLI "nope": this provider is skipped (this version knows "claude-code", "codex" or "gemini")',
+      'unknown agent CLI "nope": this provider is skipped (this version knows "claude-code", "codex", "gemini" or "vibe")',
     ]);
   });
 });
@@ -369,7 +369,7 @@ describe("keymap errors name the action as written", () => {
 
   test("unbind takes a list", () => {
     expect(problems('[unbind]\nnormal = "x"\n')).toEqual([
-      [2, "unbind.normal", "expected a list of key strings, got a string"],
+      [2, "unbind.normal", 'expected a list of keys or "all", got a string'],
     ]);
   });
 });

@@ -37,6 +37,7 @@ export { holds, wordsOf };
 import type { ApiRequest } from "./api-request.ts";
 import type { Operation } from "./openapi-index.ts";
 import type { ApiService } from "../config/apis-file.ts";
+import type { AskMode } from "../agent/agent.ts";
 
 /**
  * How many writes after the one asked an allowance covers (decision 37): fixed, half of a batch's
@@ -178,6 +179,283 @@ export function readsAsLasting(
     return [...names, ...parts.names].some(account);
   }
   return names.some(lasting) || names.some(account);
+}
+
+/**
+ * How a single write reads (docs/specs/agent-one-question.md decision 7): `pays` when it reads as
+ * paying, which is refused for every agent in every mode (security.md M128); `asks` when it reads
+ * as irreversible, which asks with M72's question under a grant too; `runs` for any other, which
+ * the mode `start` runs under a grant. Read from:
+ * - the method: `DELETE` asks, whatever its names say;
+ * - the operation's id, path template, summary and GraphQL name, and the path of the address with
+ *   its arguments, decoded (for a recorded operation, also readsAsLasting's account words): a
+ *   payment phrase of mcp-checkpoints C6, or `paid` or `bought`, pays; a word of LASTING_WORDS, or
+ *   one of its irregular forms, asks;
+ * - a short value (ACTION_VALUE: one token of at most 128 characters) at any depth of the body, a
+ *   GraphQL operation's variables or a form's fields, and every query value: a payment phrase
+ *   pays, a word of LASTING_WORDS asks. Text with spaces (a title, a note) is free text and not
+ *   read, so that `Pay the invoice` as an issue's title is an issue, not a payment;
+ * - a name that makes a server read the request as another method (METHOD_OVERRIDE) asks.
+ * A body Vimma cannot read value by value (not JSON or a form, or past FIELD_DEPTH or
+ * FIELD_NAMES) asks, since a doubt keeps the question. Like the payment phrases the lists are
+ * never complete (mcp-consequence K6); `write = false` remains for a service they do not fit.
+ * @param base  the service's base address, whose own path is the user's and is not read
+ */
+export function writeReading(
+  op: Pick<Operation, "id" | "path" | "summary" | "recorded" | "method">,
+  request: Readonly<ApiRequest>,
+  base?: string,
+): "pays" | "asks" | "runs" {
+  const url = new URL(request.url);
+  const names = [op.id, op.path, op.summary ?? "", op.recorded?.graphql?.name ?? ""];
+  const basePath = base ? new URL(base).pathname.replace(/\/$/, "") : "";
+  const tail =
+    basePath && url.pathname.startsWith(basePath)
+      ? url.pathname.slice(basePath.length)
+      : url.pathname;
+  const address = tail.split("/").filter(Boolean).map(decoded);
+  const baseParts = basePath.split("/").filter(Boolean).map(decoded);
+  const values = shortValues(op, request, url);
+  const among = (list: readonly string[]) => (text: string) => {
+    const words = readWords(text);
+    return list.some((p) => holds(words, p));
+  };
+  const paysText = (text: string) =>
+    readWords(text).some((w) => PAID.includes(w)) || among(PAY_PHRASES)(text);
+  const lasting = (text: string) =>
+    readWords(text).some((w) => IRREGULAR.includes(w)) || among(LASTING_WORDS)(text);
+  if (values !== null && values.values.some(among(PAY_PHRASES))) return "pays";
+  if ([...names, ...address].some(paysText)) return "pays";
+  if (values === null || values.override) return "asks";
+  if (request.method.toUpperCase() === "DELETE" || op.method?.toUpperCase() === "DELETE") {
+    return "asks";
+  }
+  if (readsAsLasting(op, request)) return "asks";
+  if (address.some(lasting)) return "asks";
+  // Values are read by phrase only: an irregular form (`paid`, `sent`) is too common a state to
+  // cost a question.
+  if (values.values.some(among(LASTING_WORDS))) return "asks";
+  const trade = among(TRADE_WORDS);
+  if ([...names, ...address, ...baseParts, ...values.values].some(trade)) return "asks";
+  if (baseParts.some(paysText)) return "asks";
+  if ([...address, ...values.values].some(runTogether)) return "asks";
+  const field = (name: string) => lasting(name) || paysText(name) || trade(name);
+  if (values.names.some((n) => field(n) || among(SHOWN_WORDS)(n))) return "asks";
+  return "runs";
+}
+
+/**
+ * Words of an order, a charge or a subscription (writeReading): recorded-apis behaviour 8's words
+ * of a checkout but `card`, which names a board's card as often, and those of the money an API
+ * moves without a payment phrase (`POST /v1/charges`, `createOrder`). A write that names one
+ * asks, as a doubt keeps the question; a payment phrase refuses it.
+ */
+const TRADE_WORDS = Object.freeze([
+  "order",
+  "checkout",
+  "check out",
+  "purchase",
+  "payment",
+  "billing",
+  "charge",
+  "payout",
+  "subscribe",
+  "subscription",
+  "donate",
+  "donation",
+  "tip",
+  "capture",
+  "refund",
+]);
+/** A field that makes what was private seen by others (`visibility`, `private: false`). */
+const SHOWN_WORDS = Object.freeze(["visibility", "public", "private"]);
+/**
+ * The words read run together in one value (runTogether): an action, a payment, an order or a
+ * charge; not `tip`, which too many words hold (`multiple`).
+ */
+const RUN_WORDS = Object.freeze([
+  ...LASTING_WORDS,
+  ...["pay", "buy", "order", "checkout", "purchase", "charge", "payout", "subscribe"],
+  ...["refund", "capture", "donate"],
+]);
+
+/**
+ * The words of `text` as wordsOf reads them, and those of its lower case besides, so that a value
+ * in mixed case (`dElEtE`, which wordsOf splits at each change of case) reads as its word.
+ */
+function readWords(text: string) {
+  const words = wordsOf(text);
+  const lower = text.toLowerCase();
+  return lower === text ? words : [...words, "", ...wordsOf(lower)];
+}
+
+/**
+ * Whether a run of letters of a value or a segment, however its case runs, holds an action's, a
+ * payment's or an order's word run together with others (`deleteall`, `cart:removeall`,
+ * `paynow`): it asks, since a server may read it as the action and a question costs less than a
+ * wrong guess (`border` asks too).
+ */
+function runTogether(text: string) {
+  const plain = withoutInvisible(text.normalize("NFKC")).toLowerCase();
+  return (plain.match(/\p{L}+/gu) ?? []).some((run) =>
+    RUN_WORDS.some((w) => run !== w && run.includes(w)),
+  );
+}
+
+/**
+ * How the gate asks a write (docs/specs/agent-one-question.md decision 7; security.md M72, M89 and
+ * M128), or `pays` for one that is refused before anything is asked. A write that reads as
+ * paying (writeReading) is refused in every mode, for every agent. In the mode `start` a write
+ * that reads as neither paying nor irreversible runs under the grant as a covered checkpoint
+ * (`covered: true`): without a grant it still asks with `y` and `n`, its yes making no grant. A
+ * token service's write runs so only when its file says `write = true` (`writeOn`), since Vimma
+ * never sets that for a token service, and only under the cover of its token (the start
+ * question named the service, or `a` on its first read), so that the user has seen that the
+ * token goes with the agent's calls. A service still marked `proposed` asks, since its description
+ * is the agent's until `:api confirm`. Any other write, and every write in the mode `sends`,
+ * asks every time, as agent-apis behaviour 17 says.
+ * @param op  the request's operation, as the index describes it
+ */
+export function writeAsk(
+  service: Pick<ApiService, "name" | "origin" | "auth" | "proposed" | "base"> & {
+    source?: string;
+    site?: string | null;
+    writeOn?: boolean;
+  },
+  op: Parameters<typeof writeReading>[0],
+  request: Readonly<ApiRequest>,
+  { mode }: { mode: AskMode },
+): { pays: true } | { always: true; covered?: true | string } {
+  const recorded = service.source === "recorded" || !!service.site;
+  const reading = writeReading(op, request, recorded ? undefined : service.base);
+  if (reading === "pays") return { pays: true };
+  if (mode !== "start" || reading === "asks" || service.proposed) return { always: true };
+  if (recorded || service.auth === "none") return { always: true, covered: true };
+  const cover = writeCover(service);
+  return cover ? { always: true, covered: cover } : { always: true };
+}
+
+/**
+ * The cover under which a token service's writes run in the mode `start` (decision 7, M128), or
+ * null: a published service with a token whose file says `write = true` itself and is not
+ * `proposed`. Apart from its reads' cover, because only the start question gives it, for a
+ * service it names as one the agent may change things through; `a` on a first read, whose
+ * question says read, covers the reads alone.
+ */
+export function writeCover(
+  service: Pick<ApiService, "name" | "origin" | "auth" | "proposed"> & {
+    source?: string;
+    site?: string | null;
+    writeOn?: boolean;
+  },
+): string | null {
+  if (service.auth === "none" || service.proposed || service.writeOn !== true) return null;
+  if (service.source === "recorded" || service.site) return null;
+  return `api-write:${service.name}:${service.origin}:${service.auth}`;
+}
+
+/**
+ * How the gate asks a batch of writes (agent-apis behaviour 38; agent-one-question decision 7): the
+ * first item that reads as paying refuses the whole batch (`pays`, its place); otherwise the
+ * batch runs under the grant only when every item would (writeAsk), and asks once, with `y`
+ * and `n`, when any item would ask.
+ */
+export function batchAsk(
+  service: Parameters<typeof writeAsk>[0],
+  items: readonly { op: Parameters<typeof writeReading>[0]; request: Readonly<ApiRequest> }[],
+  options: { mode: AskMode },
+): { pays: number } | { always: true; covered?: true | string } {
+  const asks = items.map(({ op, request }) => writeAsk(service, op, request, options));
+  const paid = asks.findIndex((a) => "pays" in a);
+  if (paid >= 0) return { pays: paid };
+  const covers = new Set(asks.map((a) => ("covered" in a ? a.covered : undefined)));
+  const [only] = covers;
+  return covers.size === 1 && only !== undefined
+    ? { always: true, covered: only }
+    : { always: true };
+}
+
+/** The query parameters of a GraphQL request sent by `GET` (GraphQL over HTTP). */
+const GRAPHQL_PARAMS = Object.freeze(["query", "variables", "operationName", "extensions"]);
+
+/** Payment forms that are not a stem with an ending (IRREGULAR's). */
+const PAID = Object.freeze(["paid", "bought"]);
+
+/**
+ * The short values of a write (writeReading): every query value, and each string of ACTION_VALUE's
+ * shape at any depth of its body (a recorded GraphQL operation's variables standing for it, a
+ * form's fields as formTree reads them); `override`: a query or top-level body name of
+ * METHOD_OVERRIDE. Null when the body cannot be read value by value, or holds more than
+ * FIELD_NAMES values or is deeper than FIELD_DEPTH.
+ */
+function shortValues(
+  op: Pick<Operation, "recorded">,
+  request: Readonly<ApiRequest>,
+  url: URL,
+): { values: string[]; names: string[]; override: boolean } | null {
+  let body: unknown = null;
+  if (op.recorded?.graphql) {
+    body = recordedBody(op, request, url);
+    if (body === null) return null;
+  } else if (request.body !== null) {
+    const type = (String(request.contentType ?? "").split(";")[0] ?? "").trim().toLowerCase();
+    if (type === FORM_TYPE) {
+      body = formTree(request.body);
+    } else {
+      try {
+        body = JSON.parse(request.body);
+      } catch {
+        body = null;
+      }
+    }
+    if (body === null || typeof body !== "object") return null;
+  }
+  const values: string[] = [];
+  const names: string[] = [];
+  let count = 0;
+  let overflow = false;
+  const walk = (v: unknown, depth: number) => {
+    if (overflow) return;
+    if (depth > FIELD_DEPTH || ++count > FIELD_NAMES) {
+      overflow = true;
+      return;
+    }
+    if (typeof v === "string") {
+      // The value as sent: wordsOf reads an invisible character both ways, as a break and as
+      // nothing, so `pay\u200Border` is read as `pay order` too.
+      const t = v.trim();
+      const bare = withoutInvisible(t).trim();
+      if (ACTION_VALUE.test(bare)) {
+        values.push(t);
+        // Without its invisible characters, so that one beside a space is read as nothing too.
+        if (bare !== t) values.push(bare);
+      }
+    } else if (Array.isArray(v)) {
+      for (const item of v) walk(item, depth + 1);
+    } else if (isObj(v)) {
+      for (const [name, inner] of Object.entries(v)) {
+        names.push(name);
+        walk(inner, depth + 1);
+      }
+    }
+  };
+  walk(body, 0);
+  // A GraphQL call's `query`, `variables`, `operationName` and `extensions` are Vimma's own
+  // wrapping of the variables, read above; any other query parameter is read as any query's.
+  const query = [...url.searchParams].filter(
+    ([n]) => !op.recorded?.graphql || !GRAPHQL_PARAMS.includes(n),
+  );
+  for (const [n, v] of query) {
+    if (++count > FIELD_NAMES) overflow = true;
+    else {
+      values.push(v);
+      names.push(n);
+    }
+  }
+  if (overflow) return null;
+  const top = isObj(body) ? Object.keys(body) : [];
+  const override = [...query.map(([n]) => n), ...top].some((n) => METHOD_OVERRIDE.test(n));
+  return { values, names, override };
 }
 
 /**

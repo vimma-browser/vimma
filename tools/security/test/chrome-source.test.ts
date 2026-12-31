@@ -209,7 +209,7 @@ describe("chrome code", () => {
     // The run, runFixed, and on macOS the login shell that gives setup its PATH (C4).
     expect(text.match(/Subprocess\.call\(/g)).toHaveLength(3);
     expect(text).toMatch(
-      /const run = \{ mcpConfig: file, vimmaCtl: ctl\.path, dir, model: o\.provider\.model, others \};\s*proc = await lazy\.Subprocess\.call\(\{\s*command: checked\.path,\s*arguments: cli\.args\(run\),\s*(\/\/[^\n]*\n\s*)*environment: \{\s*\.\.\.\(await runEnvironment\(\)\),\s*...cli\.env\(\{ ticket: issued\.ticket, port: issued\.port, dir \}\),\s*\},\s*workdir: dir,\s*stderr: "pipe",\s*\}\)/,
+      /const run = \{ mcpConfig: file, vimmaCtl: ctl\.path, dir, model: o\.provider\.model, others \};\s*proc = await lazy\.Subprocess\.call\(\{\s*command: checked\.path,\s*arguments: cli\.args\(run\),\s*(\/\/[^\n]*\n\s*)*environment: cliRunEnvironment\(cli, await runEnvironment\(\), \{\s*ticket: issued\.ticket,\s*port: issued\.port,\s*dir,\s*others,\s*\}\),\s*workdir: dir,\s*stderr: "pipe",\s*\}\)/,
     );
     expect(text).toMatch(
       /lazy\.Subprocess\.call\(\{\s*command: path,\s*arguments: \[\.\.\.args\],\s*environment: await runEnvironment\(\),\s*workdir,\s*stderr: "pipe",\s*\}\)/,
@@ -384,8 +384,12 @@ describe("chrome code", () => {
     const text = readFileSync(join(ROOT, OPS), "utf8");
     expect(
       all.filter((h) => h.startsWith(`${OPS}:`)).map((h) => at(h).slice(OPS.length + 2)),
-    ).toEqual(["await download.showContainingDirectory();", "lazy.DownloadsCommon.openDownload("]);
-    // Each runs in the key handler only: one call each.
+    ).toEqual([
+      "await download.showContainingDirectory();",
+      "lazy.DownloadsCommon.openDownload(d, options).catch(console.error);",
+    ]);
+    // Each runs from one place, which the picker's keys and `:downloadopen` / `:downloadshow`
+    // share behind core downloadKey: one call each.
     expect(text.match(/openDownload\(/g)).toHaveLength(1);
     expect(text.match(/showContainingDirectory\(/g)).toHaveLength(1);
     const reach = sources().filter(

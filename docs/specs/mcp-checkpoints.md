@@ -19,6 +19,8 @@ M111 and M112, [#2625](https://github.com/vimma-browser/vimma/issues/2625)). Pay
 longer make a payment step: the page must also state a total (decision 4 there); card fields
 still do. The form checkpoint of this spec is unchanged.
 
+Since changed: in the default mode `[mcp] ask = "start"` the form checkpoint no longer asks under a grant, but for a form to one of the user's own hosts the task has not used; `ask = "sends"` keeps it as written ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Issue: [#508](https://github.com/vimma-browser/vimma/issues/508)
 
 Builds on [mcp-grants](mcp-grants.md) (one grant covers every agent tool of a connection) and

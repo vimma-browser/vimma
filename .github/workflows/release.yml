@@ -25,6 +25,14 @@
 # it is started on, so every job requires main; that guard stops accidental runs, while the
 # real control is the signature: it names release.yml at refs/heads/main, the one identity users
 # verify, which no other branch's workflow can obtain (tools/package/test/release-workflow.test.ts).
+#
+# Spec release-pgo-lto (delivery 2): while the repository variable RELEASE_PGO_ENABLED is `true`
+# (GitHub compares it without regard to case),
+# the Linux build is optimised as release-pgo-trial.yml builds it: Mozilla's published profile
+# for the pinned Firefox revision, cross-language thin LTO with the Rust version Mozilla builds
+# that Firefox with, and a jar log from one offline start of the package. Unset or anything else,
+# a release builds as before and none of the added steps runs. Rollback: set the variable to
+# `false` and run release.yml again for the tag (docs/runbook/ci-releases.md, "Releases").
 name: release
 
 on:
@@ -67,14 +75,19 @@ jobs:
     runs-on: ubuntu-24.04
     # About 1.5 times the measured job, 117 min, plus room for the 3-job build (#1033;
     # docs/runbook/ci-full-builds.md, "Full builds"), well under GitHub's 6 hours, so a hung build
-    # fails here with its own log and failure handling.
-    timeout-minutes: 230
+    # fails here with its own log and failure handling. The optimised build compiled for 140 min
+    # where the same commit took 76 without it (trial runs 52561391690 and 52561396731): about
+    # 175 min for this job, so 300 leaves the same margin for a slower runner, still under 6 hours.
+    timeout-minutes: ${{ vars.RELEASE_PGO_ENABLED == 'true' && 300 || 230 }}
     permissions:
       contents: read
     env:
       # Firefox's updater with Vimma's channel, update host and certificates
       # (configs/common/mozconfig, spec m6a-updater §6); every mach call of this job reads it.
       VIMMA_UPDATES: "1"
+      # Spec release-pgo-lto, decision 6: the optimised build only while the repository variable
+      # says so. Empty is unset for configs/common/mozconfig, and every step it adds checks it.
+      VIMMA_PGO: ${{ vars.RELEASE_PGO_ENABLED == 'true' && 'use' || '' }}
     outputs:
       sha: ${{ steps.tag.outputs.sha }}
     steps:
@@ -159,6 +172,32 @@ jobs:
       - name: Firefox source (surfer.json), verified and freshly extracted
         run: tools/upstream/firefox-source.sh
 
+      # Spec release-pgo-lto, decisions 9 and 12: Mozilla's profile for the revision the verified
+      # source names, checked against the SHA-256 in its task's chain-of-trust file (B29). The
+      # task and the hash go to this step's log and to the record the SBOM names it by.
+      - name: Mozilla's PGO profile for this Firefox revision
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pgo"
+          profile=$(node tools/release/pgo-profile.ts --sourcestamp engine/sourcestamp.txt --out "$RUNNER_TEMP/pgo" \
+            --record "$RUNNER_TEMP/pgo/profile.json")
+          [ -s "$profile" ] || { echo "::error::no profile at '$profile'"; exit 1; }
+          echo "VIMMA_PGO_PROFILE=$profile" >> "$GITHUB_ENV"
+
+      # Decision 18: cross-language LTO needs rustc's LLVM to read the bootstrapped clang's
+      # bitcode, so the build takes the Rust version Mozilla builds this Firefox with, from the
+      # verified source's toolchain list; rustup checks each component against the SHA-256 in the
+      # channel's manifest. RUSTUP_TOOLCHAIN reaches every later step's rustc and cargo.
+      - name: Rust as Mozilla builds this Firefox
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          version=$(node tools/release/rust-toolchain.ts --toolchains engine/taskcluster/kinds/toolchain/rust.yml)
+          rustup toolchain install "$version" --profile minimal --no-self-update
+          actual=$(RUSTUP_TOOLCHAIN="$version" rustc --version)
+          case "$actual" in "rustc $version "*) ;; *) echo "::error::rustc is '$actual', want $version"; exit 1 ;; esac
+          RUSTUP_TOOLCHAIN="$version" rustc --version --verbose
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+
       # As nightly.yml: the secret goes to a mode-600 file through a shell builtin, never echoed;
       # configs/common/mozconfig reads VIMMA_SAFEBROWSING_KEYFILE. It stays until the last mach
       # call (package): mach re-reads the mozconfig, which fails on a missing file.
@@ -197,6 +236,22 @@ jobs:
           trap 'kill "$watch" 2>/dev/null || true; wait "$watch" || true' EXIT
           npx --no -- surfer build --jobs 3
 
+      # Decision 18: the rustc configure resolved, not only the proxy the Rust step checked, from
+      # configure's own log and from what it handed the build.
+      - name: Configure used the pinned Rust
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          # config.log gives the answer on the check's line, or on the first INFO line after the
+          # DEBUG lines of the rustc call it made.
+          logged=$(awk '/checking rustc version\.\.\./ { sub(/.*checking rustc version\.\.\. */, ""); if ($0 != "") { print; exit } found = 1; next }
+            found && /^INFO: / { print $2; exit }' "$MOZ_OBJDIR/config.log")
+          substituted=$(sed -n "s/^ *'RUSTC_VERSION': '\(.*\)',\$/\1/p" "$MOZ_OBJDIR/config.status")
+          echo "configure: rustc $logged (config.log), $substituted (config.status)"
+          if [ "$logged" != "$RUSTUP_TOOLCHAIN" ] || [ "$substituted" != "$RUSTUP_TOOLCHAIN" ]; then
+            echo "::error::configure did not use Rust $RUSTUP_TOOLCHAIN"
+            exit 1
+          fi
+
       - name: Smoke check
         run: |
           # stdout alone: on ubuntu-24.04 AppArmor denies unprivileged user namespaces, and the
@@ -233,6 +288,48 @@ jobs:
           node tools/release/build-id.ts --binary "$unpacked/vimma/vimma" --ini "$unpacked/vimma/application.ini"
           rm -rf "$unpacked"
 
+      # Decisions 4 and 5: one start of the package itself, offline, in a new profile and HOME,
+      # records which members of omni.ja and browser/omni.ja startup reads, where `./mach package`
+      # looks for it (R3). jarlog-run.ts passes the browser only PATH, DISPLAY and locale
+      # variables, never the key file's path. Before the key file is deleted: mach re-reads the
+      # mozconfig, which needs it.
+      - name: Jar log from a start of the package
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          unpacked="$RUNNER_TEMP/jarlog-package"
+          rm -rf "$unpacked" && mkdir -p "$unpacked"
+          tar -xJf release/vimma-*.en-US.linux-x86_64.tar.xz -C "$unpacked"
+          xvfb-run -a -s "-screen 0 1280x800x24" node tools/release/jarlog-run.ts \
+            --binary "$unpacked/vimma/vimma" --log "$MOZ_OBJDIR/jarlog/en-US.log"
+          rm -rf "$unpacked"
+
+      # The same MOZ_BUILD_DATE as the first package, so binary and application.ini still name one
+      # build ID (decision 7, #563); this package replaces the first in release/.
+      - name: Package again with the jar log
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          rm -f "$MOZ_OBJDIR"/dist/vimma-*.tar.xz
+          (cd engine && ./mach package)
+          rm -rf release && mkdir release
+          cp "$MOZ_OBJDIR"/dist/vimma-*.en-US.linux-x86_64.tar.xz release/
+          unpacked=$(mktemp -d)
+          tar -xJf release/vimma-*.en-US.linux-x86_64.tar.xz -C "$unpacked"
+          node tools/release/build-id.ts --binary "$unpacked/vimma/vimma" --ini "$unpacked/vimma/application.ini"
+          rm -rf "$unpacked"
+
+      # Behaviours 1 and 2, on the tarball the release ships: about:buildconfig lists
+      # --enable-profile-use=cross and --enable-lto=cross, and each omni.ja starts with the jar
+      # log's reads in order.
+      - name: Check the optimised package
+        if: env.VIMMA_PGO == 'use'
+        run: |
+          unpacked=$(mktemp -d)
+          tar -xJf release/vimma-*.en-US.linux-x86_64.tar.xz -C "$unpacked"
+          node tools/release/pgo-checks.ts buildconfig --dir "$unpacked/vimma" --expect use
+          node tools/release/pgo-checks.ts jar-order --log "$MOZ_OBJDIR/jarlog/en-US.log" --dir "$unpacked/vimma"
+          rm -rf "$unpacked"
+          cp "$MOZ_OBJDIR/jarlog/en-US.log" "$RUNNER_TEMP/pgo/en-US.log"
+
       - name: Delete the Safe Browsing key file
         if: always()
         run: rm -f "$RUNNER_TEMP/vimma-safebrowsing.key"
@@ -256,9 +353,12 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # Decision 9: an optimised release's SBOM also names the profile it was compiled with.
       - name: SBOM (CycloneDX), checked against the official 1.6 schema
         run: |
-          node tools/package/sbom.ts --engine engine --out "release/vimma-${TAG#v}.cdx.json"
+          pgo=()
+          if [ "$VIMMA_PGO" = use ]; then pgo=(--pgo-profile "$RUNNER_TEMP/pgo/profile.json"); fi
+          node tools/package/sbom.ts --engine engine --out "release/vimma-${TAG#v}.cdx.json" "${pgo[@]}"
           node tools/package/validate-sbom.ts "release/vimma-${TAG#v}.cdx.json"
 
       - name: Stop the release compiler cache
@@ -272,6 +372,20 @@ jobs:
           name: build
           path: release/
           retention-days: 7
+          if-no-files-found: error
+
+      # Spec release-pgo-lto, "Reproducibility": the profile's record and the jar log stay with
+      # the run, for a rebuild of the tag to compare against. No job downloads this artifact, so
+      # no release asset changes.
+      - name: Keep the profile record and the jar log
+        if: env.VIMMA_PGO == 'use'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgo
+          path: |
+            ${{ runner.temp }}/pgo/profile.json
+            ${{ runner.temp }}/pgo/en-US.log
+          retention-days: 90
           if-no-files-found: error
 
   # vimma-ctl (spec ship-vimma-ctl), from the commit build checked, after it so there is one

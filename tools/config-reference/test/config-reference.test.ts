@@ -171,3 +171,10 @@ describe("docs/guide.md's config.toml section", () => {
     expect(section()).not.toMatch(/^max_splits = /m);
   });
 });
+
+test("docs/config.md spells color as the keys do", () => {
+  // The keys are spelt `color` and `[theme.colors]`, as in CSS, so the notes beside them are too.
+  // Links to docs/guide.md sections keep the guide's own headings.
+  const guideLinks = /\[[^\]]*\]\(guide\.md#[^)]*\)/g;
+  expect(configMd().replace(guideLinks, "")).not.toMatch(/colour/i);
+});

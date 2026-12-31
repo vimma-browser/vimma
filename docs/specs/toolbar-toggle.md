@@ -707,6 +707,13 @@ buttons`), shows once the prompt is armed and hides while it is not, as the agen
         rises from 3 for this) outrank it, so against them it is cut further, its domain's end as
         the last resort, and the mode's full word gives way before it. An attacker chooses the
         domain's length (up to 63 characters a label), so a long one must not push the cues off.
+        (Since changed, issue #2828: a host that is its own registrable domain is marked `…` in
+        front only when something before it, such as the scheme, was cut, so `example.com/path`
+        cuts to `example.com…`, not `…example.com…`, because a front mark with nothing cut
+        before it suggests labels the host does not have. Too narrow for both marks, the domain's
+        first character stays with its end mark (`e…`), and alone in one column (`e`), rather
+        than marks alone; a first character wider than one column needs room for itself and the
+        mark (`例…`), else `…` stands in.)
       - **An about:blank a page controls is named.** Firefox's address bar shows an initial page
         (about:blank, the start page) as empty only when `BrowserUIUtils.checkEmptyPageOrigin`
         passes; otherwise it shows `about:blank`. The status bar does the same, and adds the

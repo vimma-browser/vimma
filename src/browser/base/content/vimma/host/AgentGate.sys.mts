@@ -35,17 +35,20 @@ import {
   SHOW_TOOL,
   isCheckpoint,
   isRecordAsk,
+  noGrant,
   isProposal,
   logPlace,
   offersMore,
   offersKeep,
   offersReads,
+  START_TOKENS,
 } from "../core/agent-prompt.mjs";
 import { siteKey } from "../core/task-sites.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 
 import type { Answer, ConnId, LogOutcome, Resolution } from "../core/agent.mjs";
+import type { StartWhat } from "../core/agent-prompt.mjs";
 
 const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -83,6 +86,11 @@ export type Question = {
   label: AgentLabel;
   asked: number;
   deadline: number | null;
+  /**
+   * The start question's (docs/specs/agent-one-question.md behaviours 1 and 2): the mode in force
+   * and the token services it names, set by the gate on a session's first question.
+   */
+  start?: Readonly<StartWhat>;
 };
 /**
  * What listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent download's,
@@ -104,7 +112,7 @@ export type GateEvent =
     }
   | { kind: "timeout"; question: Question }
   | { kind: "ran"; conn: ConnId; tool: string; what: GateWhat; label: AgentLabel; until: number }
-  | { kind: "notice"; text: string; hold?: boolean }
+  | { kind: "notice"; text: string; hold?: boolean; routine?: boolean }
   | {
       kind: "wrote";
       conn: ConnId;
@@ -279,9 +287,24 @@ function changed(event?: GateEvent) {
 const questionOf = (id: number): Readonly<Question> | null => {
   const p = pending.get(id);
   if (!p) return null;
-  const { conn, tool, what, label, asked, deadline } = p;
-  return Object.freeze({ id, conn, tool, what, label, asked, deadline });
+  const { conn, tool, what, label, asked, deadline, start } = p;
+  return Object.freeze({
+    id,
+    conn,
+    tool,
+    what,
+    label,
+    asked,
+    deadline,
+    ...(start ? { start } : {}),
+  });
 };
+
+/**
+ * The agent connections whose start question was asked (docs/specs/agent-one-question.md
+ * behaviour 1): the second line shows on a session's first question only.
+ */
+const introduced: Set<ConnId> = new Set();
 
 /**
  * Question `id` is denied as `timeout` after `ms`.
@@ -292,6 +315,19 @@ function expireAfter(id: number, ms: number) {
     settle(queue.expire(id, Date.now()).resolved);
     changed(question ? { kind: "timeout", question } : undefined);
   }, ms);
+}
+
+/**
+ * The longest a question of a conversation may wait while its task runs, by connection, for a
+ * provider whose calls end before the user may answer (builtin-agent-cli-vibe D6): its questions,
+ * checkpoints included, end unanswered at this, as at the ask timeout.
+ */
+const questionLimits: Map<ConnId, number> = new Map();
+
+/** How long a question of `conn` may wait: `ms` (null: no limit), within its task's limit. */
+function limitFor(conn: ConnId, ms: number | null) {
+  const cap = questionLimits.get(conn);
+  return cap === undefined ? ms : Math.min(ms ?? cap, cap);
 }
 
 function askTimeoutMs() {
@@ -400,6 +436,7 @@ export const AgentGate = {
    */
   disconnect(conn: ConnId) {
     const had = labels.delete(conn);
+    introduced.delete(conn);
     // A session's count waits for its reconnect, as its grant does; a later grant replaces it.
     if (!sessions.delete(conn)) coveredWrites.delete(countKey(conn));
     for (const id of queue.disconnect(conn, Date.now())) {
@@ -437,11 +474,13 @@ export const AgentGate = {
       covered,
       grants = false,
       onCancel,
+      tokens,
     }: {
       always?: boolean;
       covered?: true | string;
       grants?: boolean;
       onCancel?: (cancel: () => void) => void;
+      tokens?: readonly { name: string; key: string; write?: string }[];
     } = {},
   ): Promise<Outcome> {
     const label = labels.get(conn);
@@ -462,10 +501,30 @@ export const AgentGate = {
     }
     const what = frozenCopy(shown);
     const now = Date.now();
+    const mode = McpHost.askMode;
+    // agent-one-question behaviour 1: a session's first question that offers a grant is the start
+    // question. Vimma's own agent is granted by the user's Enter, and full control and a page's
+    // download are no agent's session.
+    const start =
+      !introduced.has(conn) &&
+      !isBuiltinConn(conn) &&
+      conn !== FULL_CONN &&
+      conn !== PAGE_CONN &&
+      !queue.grants(now).some((g) => g.conn === conn) &&
+      !noGrant({ tool, label, what } as Parameters<typeof noGrant>[0]);
+    const named = start ? (tokens ?? []) : [];
+    // agent-one-question decision 7 (M128): a token service's writes run under the grant only by
+    // a start question that names it as one the agent may change things through, which it does
+    // for the services it shows, START_TOKENS at most.
+    const writing = named.slice(0, START_TOKENS).filter((t) => t.write);
     const admission = queue.ask(conn, tool, now, {
       always,
       ...(covered === undefined ? {} : { covered }),
       ...(grants ? { grants } : {}),
+      mode,
+      ...(named.length
+        ? { startKeys: [...named.map((t) => t.key), ...writing.map((t) => t.write as string)] }
+        : {}),
     });
     if (admission.kind === "run") {
       record(conn, tool, what, "grant");
@@ -478,7 +537,8 @@ export const AgentGate = {
       return Promise.resolve({ allow: false, reason: admission.reason });
     }
     const { id } = admission;
-    const timeout = admission.untimed ? null : askTimeoutMs();
+    const timeout = limitFor(conn, admission.untimed ? null : askTimeoutMs());
+    if (start) introduced.add(conn);
     return new Promise((resolve) => {
       const timer = timeout === null ? null : expireAfter(id, timeout);
       pending.set(id, {
@@ -489,6 +549,15 @@ export const AgentGate = {
         label,
         asked: now,
         deadline: timeout === null ? null : now + timeout,
+        ...(start
+          ? {
+              start: frozenCopy({
+                mode,
+                tokens: named.map((t) => t.name),
+                ...(writing.length ? { writes: writing.map((t) => t.name) } : {}),
+              }),
+            }
+          : {}),
         resolve,
         timer,
       });
@@ -521,9 +590,12 @@ export const AgentGate = {
   /**
    * How long a question waits for its answer (`[mcp] ask_timeout`), which a hand-off line waits
    * too (docs/specs/agent-one-question.md behaviour 7).
+   * @param conn  whose question or line it is: within its task's question limit, as its questions
+   *   are (builtin-agent-cli-vibe D6)
    */
-  askTimeoutMs(): number {
-    return askTimeoutMs();
+  askTimeoutMs(conn?: ConnId): number {
+    const ms = askTimeoutMs();
+    return conn === undefined ? ms : (limitFor(conn, ms) ?? ms);
   },
 
   /**
@@ -534,10 +606,23 @@ export const AgentGate = {
   },
 
   /**
+   * Whether `conn`'s next question would be its start question (docs/specs/agent-one-question.md
+   * behaviour 2): its caller then names the token services in it.
+   */
+  wouldStart(conn: ConnId): boolean {
+    return (
+      labels.has(conn) &&
+      !introduced.has(conn) &&
+      !isBuiltinConn(conn) &&
+      !queue.grants(Date.now()).some((g) => g.conn === conn)
+    );
+  },
+
+  /**
    * A notice for the window that asks (an agent download's, decision 31).
    * @param options  hold: until no question waits (spec ship-vimma-ctl)
    */
-  notify(text: string, options?: { hold?: boolean }) {
+  notify(text: string, options?: { hold?: boolean; routine?: boolean }) {
     // Copied here: a value that cannot be copied throws to this caller, before anyone is told.
     changed(frozenCopy({ kind: "notice", text, ...options }));
   },
@@ -633,6 +718,8 @@ export const AgentGate = {
     if (question?.tool === "vimma_save" && answer.kind === "grant") return null;
     // A dangerous download is allowed for that one file only (decision 31 d): no grant.
     const asked = fieldsOf(question?.what);
+    // `unscanned` is asked by no caller since agent-one-question delivery 5 (M122); the check
+    // stays so that such a question could never make a grant.
     if (answer.kind === "grant" && (asked.danger || asked.unscanned)) return null;
     // docs/specs/agent-task-sites.md T5: under a grant, an address on a site the task has not
     // used is one yes or no, and its `y` allows that site for the rest of the grant, as `a`
@@ -728,9 +815,13 @@ export const AgentGate = {
    * A built-in conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it
    * runs, its checkpoints wait without a time limit; at its end those still waiting (a
    * download's) get the ask timeout from now. Only AgentChat calls it, for its own connections.
+   * @param questionMs  while the task runs, the longest any of its questions waits, for a
+   *   provider whose calls end sooner (builtin-agent-cli-vibe D6); none by default
    */
-  task(conn: ConnId, running: boolean) {
+  task(conn: ConnId, running: boolean, { questionMs }: { questionMs?: number | null } = {}) {
     if (!isBuiltinConn(conn)) return;
+    if (running && questionMs) questionLimits.set(conn, questionMs);
+    else questionLimits.delete(conn);
     // recorded-apis decision 50: a conversation's pay question counts its own task's writes.
     if (running) coveredWrites.delete(countKey(conn));
     const timed = queue.task(conn, running);
@@ -740,6 +831,8 @@ export const AgentGate = {
     for (const id of timed) {
       const p = pending.get(id);
       if (!p) continue;
+      // A question its task's limit timed has that timer still.
+      lazy.clearTimeout(p.timer);
       p.timer = expireAfter(id, timeout);
       p.deadline = now + timeout;
     }
@@ -819,6 +912,14 @@ export const AgentGate = {
    */
   holdsWrite(conn: ConnId, key: string, gen: number) {
     return queue.holdsWrite(conn, key, gen, Date.now());
+  },
+
+  /**
+   * The number of `conn`'s grant while it is in force and the connection is not muted, else 0
+   * (AgentQueue.grantInForce): a write that ran under it is sent only while this stays the same.
+   */
+  grantInForce(conn: ConnId) {
+    return queue.grantInForce(conn, Date.now());
   },
 
   /**

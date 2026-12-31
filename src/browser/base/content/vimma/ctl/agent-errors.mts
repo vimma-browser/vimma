@@ -29,6 +29,21 @@ export class AgentError extends Error {
   }
 }
 
+/**
+ * A step that did not run and is answered with a result, not an error, because what it says is
+ * page text, which belongs under the untrusted-content delimiters of a result: a match that named
+ * several elements, with the candidates (docs/specs/agent-act-by-match.md behaviour 6).
+ * VimmaControl writes `result` as the response's result; vimma-ctl words it as a refusal.
+ */
+export class AgentStepAnswer extends Error {
+  declare result: object;
+
+  constructor(result: object) {
+    super("the step did not run");
+    this.result = result;
+  }
+}
+
 /** The denial texts, by reason (decision 4); the MCP layer words them for the model. */
 const DENIED: Record<string, string> = {
   user: "the user denied this request in Vimma",

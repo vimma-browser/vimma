@@ -758,6 +758,14 @@ describe("config imports: errors", () => {
     // The import line itself is no unknown table to rawUpdatesCheck.
     expect(rawUpdatesCheck(`import = ["a.toml"]\n${off}`)).toBe(false);
   });
+
+  test("the update opt-out is unknown when a file the read lists has no text", () => {
+    const files = load({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": "[updates]\ncheck = true\n" });
+    expect(rawUpdatesCheckFiles(files)).toBe(true);
+    // A file in state "error" keeps no text; even a read that says it is complete gives null.
+    const unread = { ...files.files[0]!, state: "error" as const, text: undefined };
+    expect(rawUpdatesCheckFiles({ ...files, files: [unread, files.files[1]!] })).toBeNull();
+  });
 });
 
 describe("config imports: where a key is, after the merge", () => {

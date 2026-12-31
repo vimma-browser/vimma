@@ -75,8 +75,8 @@ interface Callbacks {
   run: (result: Extract<ChainResult, { kind: "run" }>) => void;
   /** after it opens, closes, loses focus to a dialog or gets it back (the status bar's mode) */
   changed?: () => void;
-  /** what commands' arguments complete to (`{ addon: names }`) */
-  args?: () => CompletionArgs;
+  /** what commands' arguments complete to (`{ addon: names }`), for the line as it stands */
+  args?: (line: string) => CompletionArgs;
   /** action ids whose commands do not exist now (an unfinished feature's, while its pref is off) */
   hidden?: () => readonly string[];
   /** `[commands]` of config.toml: names that run a chain (docs/specs/command-chains.md) */
@@ -87,7 +87,7 @@ export class CommandLine {
   declare win: BrowserWindow;
   declare run: (result: Extract<ChainResult, { kind: "run" }>) => void;
   declare changed: () => void;
-  declare args: () => CompletionArgs;
+  declare args: (line: string) => CompletionArgs;
   declare hidden: () => readonly string[];
   declare commands: () => UserCommands;
   declare el: HTMLElement | null;
@@ -255,7 +255,7 @@ export class CommandLine {
     const shown =
       this.cycle?.candidates.length ??
       completeCommandLine(input.value, {
-        args: this.args(),
+        args: this.args(input.value),
         hidden: this.hidden(),
         commands: this.commands(),
       }).candidates.length;
@@ -393,7 +393,7 @@ export class CommandLine {
     const input = this.input as HTMLInputElement;
     if (!this.cycle) {
       const { candidates } = completeCommandLine(input.value, {
-        args: this.args(),
+        args: this.args(input.value),
         hidden: this.hidden(),
         commands: this.commands(),
       });
@@ -415,6 +415,14 @@ export class CommandLine {
   }
 
   /**
+   * Draws the list again for the line as it stands, once names it completes to have come in
+   * (`:viewsource`'s folder, read in the background); not while Tab or an arrow cycles it.
+   */
+  refresh() {
+    if (this.isOpen && !this.cycle) this.refreshList();
+  }
+
+  /**
    * The list follows typing while the line is just the command word.
    */
   private refreshList() {
@@ -423,7 +431,7 @@ export class CommandLine {
     this.renderList(
       word
         ? completeCommandLine(value, {
-            args: this.args(),
+            args: this.args(value),
             hidden: this.hidden(),
             commands: this.commands(),
           }).candidates

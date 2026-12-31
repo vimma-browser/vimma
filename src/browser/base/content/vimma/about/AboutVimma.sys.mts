@@ -3,12 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // about:vimma (spec: docs/specs/m5-about-vimma.md): what Vimma is doing, for the user and for a
-// bug report. Firefox's own about: pages are a C++ table (AboutRedirector.cpp); this one is
-// registered at runtime as an nsIAboutModule factory, the way BrowserTestUtils.registerAboutPage
-// does it, so it needs no upstream patch. The page is chrome://browser/content/vimma/about/
-// about.html loaded under the about:vimma URL, in the parent process (no URI_*_IN_CHILD flag),
-// with the system principal its chrome: channel carries; web content cannot link to it (no
-// URI_SAFE_FOR_UNTRUSTED_CONTENT). `collect` gathers the data; the page only renders it.
+// bug report. The page (about.html, registered by about-pages.sys.mts) loads this module, and
+// `:bug` through the registrar's loader, so it loads on first use rather than before the window's
+// first paint (docs/specs/startup-lazy-modules.md, decision 3). `collect` gathers the data; the
+// page only renders it.
 
 import { bindingTable } from "../core/help.mjs";
 import { compileKeymap } from "../core/keymap.mjs";
@@ -44,10 +42,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 export const ABOUT_URL = "about:vimma";
-const PAGE_URL = "chrome://browser/content/vimma/about/about.html";
 /** Generated at import by tools/version-files (patchManifest) and packaged by jar.mn. */
 const PATCHES_URL = "chrome://browser/content/vimma/about/patches.json";
-const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
 
 export interface AboutData {
   version: { vimma: string; firefox: string; buildId: string; channel: string };
@@ -211,30 +207,6 @@ function mcpOf(): AboutData["mcp"] {
   };
 }
 
-/** An nsIAboutModule that is its own nsIFactory. */
-const aboutModule = {
-  QueryInterface: ChromeUtils.generateQI(["nsIAboutModule", "nsIFactory"]),
-  getURIFlags() {
-    return Ci.nsIAboutModule.ALLOW_SCRIPT | Ci.nsIAboutModule.IS_SECURE_CHROME_UI;
-  },
-  getChromeURI() {
-    return Services.io.newURI(PAGE_URL);
-  },
-  newChannel(uri: nsIURI, loadInfo: nsILoadInfo) {
-    const channel = Services.io.newChannelFromURIWithLoadInfo(
-      Services.io.newURI(PAGE_URL),
-      loadInfo,
-    );
-    channel.originalURI = uri;
-    return channel;
-  },
-  createInstance(iid: nsIJSIID<unknown>): unknown {
-    return aboutModule.QueryInterface(iid);
-  },
-};
-
-let registered = false;
-
 async function fetchJson(url: string) {
   try {
     const response = await fetch(url);
@@ -350,20 +322,6 @@ function apisLine(apis: ApisData) {
 }
 
 export const AboutVimma = {
-  /** Once per process (vimma.js): about:vimma resolves from then on. */
-  register() {
-    if (registered) return;
-    registered = true;
-    const registrar = Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
-    if (registrar.isContractIDRegistered(CONTRACT)) return;
-    registrar.registerFactory(
-      Components.ID(Services.uuid.generateUUID().toString()),
-      "about:vimma",
-      CONTRACT,
-      aboutModule,
-    );
-  },
-
   /**
    * Everything the page shows, read now. Never the control token, page URLs or titles. `win`:
    * the browser window the page is in (its workspaces are listed); `tab`: the uuid `:route`

@@ -1,0 +1,120 @@
+### Startup benchmark (`tools/startup-bench`, spec startup-benchmark)
+
+The startup benchmark launches Vimma as a user starts it and measures how long the window takes
+to appear ([docs/specs/startup-benchmark.md](../specs/startup-benchmark.md)). It compares pairs
+of launches, one of the working tree's build and one of the baseline's, seconds apart, because a
+recorded number carries the speed and load of the machine that recorded it ("Bench baseline"
+explains the same choice for the key-to-action bench).
+
+The baseline is the commit `tools/startup-bench/baseline.json` pins, built once in a lane of its
+own and reused, or a build that exists already (`--base-build`). The other cases and the nightly
+workflow follow in the spec's later deliveries.
+
+#### Running it
+
+In a worktree with a lane (`npm run lane:setup`), on Linux:
+
+```sh
+npm run startup-bench -- --pairs 20 --json /tmp/startup.json
+npm run startup-bench -- --base-build ../other-lane --pairs 10   # against a build you have
+npm run startup-bench -- --base main --pairs 10                  # against main, built once
+```
+
+- `--cases warm`: the cases to run, comma-separated. `warm` is a profile that has started once
+  before, with one tab; the start that made it is not counted.
+- `--pairs <n>`: pairs a case (default 20). A launch takes about 3 to 4 s, so 20 pairs of `warm`
+  take about 2 min 30 s.
+- `--json <file>`: every sample, the lost pairs and the summaries.
+- `--base <commit>`: the baseline commit (default: the one `baseline.json` pins). Its build is
+  made once in a baseline lane (below) and reused by every later run on the machine. `--base HEAD`
+  launches the lane's own build on both sides, which measures the tool's own noise.
+- `--base-build <dir>`: measure against a build that exists instead of building a commit: a
+  lane (a worktree with an engine), an engine, an objdir, its `dist/bin` or the binary. Use it to
+  compare against a second lane, such as one at `main`, without waiting for a build. The table
+  names the commit of the checkout the build sits in. It excludes `--base`.
+- `--check`: exit 1 when a metric of any case is past its threshold, and name it on stderr.
+  `--report-only` prints the same lines under the table and exits 0. The thresholds are the
+  spec's estimates (decision 11) until the nightly's first 30 nights measure a hosted runner's
+  spread: `vimmaScript` +10 %; `firstPaint2`, `delayedStartupFinished` and `sessionRestored`
+  +5 %, each with its whole interval past it; any increase of `vimmaModules`.
+
+Before any launch it runs sync-core and sync-browser for the working tree, as `npm start` and
+`npm run mochitest` do, so the lane's build loads the code the tree holds, never what the
+git-ignored `erased/` and `core/` copies last received, such as the code before an edit or a
+revert. A reused baseline lane runs its own commit's sync scripts the same way. A `--base-build`
+is measured as its checkout's copies stand: after an edit there, run `npm run sync-core` and
+`npm run sync-browser` in it first.
+
+It exits 0 after a run, 1 when a case lost more than one pair in ten (or, with `--check`, a metric
+regressed), 2 on a usage error, 3 when the run could not start (no build, a sync that failed, a
+baseline that would not build, no Xvfb, a profile that would not start), and 128 plus the
+signal's number after an interrupt.
+
+#### The baseline lane
+
+For `--base <commit>` other than `HEAD`, the command makes
+`.claude/worktrees/startup-bench-base-<12 hex>` in the main checkout: a detached worktree at the
+commit, its `npm ci`, and its own `npm run lane:setup -- --no-verify`, which copies the main
+checkout's engine and builds the commit's chrome into it (about 2 min, most of it `npm ci`). Build
+output goes to stderr. When it is done it writes `.startup-bench-ready` there, and every later run
+on the machine, from any lane, reuses it. A baseline lane without that file is being built by
+another run, or its build failed or was interrupted: the command refuses it and removes nothing,
+so remove it by hand (below) when no other run is building it.
+
+Both sides must run the same Firefox, because the lane copies the main checkout's engine: a
+baseline commit on another Firefox version than `HEAD` is refused. After a Firefox update, move
+`baseline.json` past it in a pull request that says why, or compare with `--base-build`.
+
+Remove a baseline lane you no longer need from inside it, then from the main checkout:
+
+```sh
+(cd .claude/worktrees/startup-bench-base-<12 hex> && npm run lane:teardown)
+git worktree remove --force .claude/worktrees/startup-bench-base-<12 hex>
+```
+
+It starts its own Xvfb from :100 up (or draws on `DISPLAY` when that is an Xvfb from :100 up),
+with throwaway profiles and `HOME` under one temporary folder, and no request leaves the machine.
+Every browser it started has exited and the folder is removed when it ends, also after an error
+or an interrupt (`ctrl+c`, `SIGTERM`, a closed terminal). It never touches an installed Vimma,
+its profile or a running Vimma.
+
+The launch tests (`tools/startup-bench/test/launch.test.ts`) start real browsers, so `npm test`
+skips them; run them with the lane's build:
+
+```sh
+VIMMA_STARTUP_BENCH_LAUNCH=1 npx vitest run tools/startup-bench
+```
+
+#### Reading the table
+
+```text
+case  metric                  head  base  change  95 % interval       pairs
+warm  firstPaint2             1129  1297  +0.0 %  [-4.9 %, +7.1 %]       20
+warm  vimmaScript               96   103  -2.4 %  [-12.9 %, +6.1 %]      20
+warm  vimmaModules             330   330      +0                         20
+```
+
+- **Metrics**, in milliseconds since the process started: `main` and `createTopLevelWindow`
+  come before any of Vimma's code and only show that both sides ran on the same machine state;
+  `firstPaint2` (the window's first paint), `delayedStartupFinished` and `sessionRestored` are what
+  the user feels; `vimmaScript` is the run of `vimma.js`, between its `vimma-script-start` and
+  `vimma-script-end` marks; `vimmaModules` counts Vimma's modules loaded once the session is
+  restored.
+- **head** and **base** are each side's median, for reading only. They can differ by more than
+  the change when the machine's load moved during the run: the change compares each pair's two
+  launches, which ran seconds apart.
+- **change** is the median of the pairs' ratios (head over base), and the **interval** is its
+  95 % bootstrap interval with a fixed seed, so the same samples print the same table. A change
+  counts only when its whole interval lies past a threshold (spec, decision 6). For
+  `vimmaModules` the change is the difference in modules, which does not vary between launches.
+- **Lost pairs** are listed under the table with their reason (a launch that failed, timed out,
+  or restored another number of tabs than the case makes). The command exits 1 when a case lost
+  more than one pair in ten.
+
+#### Noise measured so far
+
+On a developer machine (16 threads) that ran other jobs at the same time, 20 pairs of `warm`
+with both sides on one build: first paint between 957 and 5236 ms over the 40 launches, around a
+median of 1211 ms, and a paired change of 0.0 % with an interval of [-4.9 %, +7.1 %];
+`vimmaScript` between 75 and 464 ms, around 97 ms, interval [-12.9 %, +6.1 %]. The noise on a
+hosted runner is what the nightly workflow's first 30 nights measure (spec, decision 11).

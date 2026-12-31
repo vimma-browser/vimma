@@ -71,6 +71,7 @@ interface StatusBarHost {
     pending: readonly string[];
     find?: FindStatus | null;
     pane?: { index: number; count: number } | null;
+    view?: { index: number; count: number } | null;
     workspace?: { name: string; index: number; color?: string } | null;
     temporary?: number | null;
     configErrors?: readonly ConfigError[];
@@ -93,6 +94,7 @@ interface StatusBarHost {
     downloads?: DownloadSegment | null;
     recording?: { name: string; count: number } | null;
     unkept?: readonly string[];
+    agentKey?: string | null;
   };
   /** host state changes; returns unsubscribe */
   subscribe: (fn: () => void) => () => void;
@@ -340,6 +342,7 @@ export class StatusBar {
       progress: this.load.render(browser, loading).percent,
       find,
       pane,
+      view: status.view ?? null,
       workspace,
       temporary: status.temporary ?? null,
       configErrors: status.configErrors ?? [],
@@ -359,6 +362,7 @@ export class StatusBar {
       recording: status.recording ?? null,
       // Behaviour 3: `○ shop not kept` while a stopped recording waits to be kept.
       unkept: status.unkept ?? [],
+      agentKey: status.agentKey ?? null,
     };
     // docs/specs/toolbar-toggle.md decision 12: the hidden toolbar's cues; shown, none.
     const root = this.win.document.documentElement;
@@ -407,6 +411,7 @@ export class StatusBar {
       find: input.find,
       url: input.tab?.url ?? null,
       agentWaiting: input.agent?.waiting ?? 0,
+      agentKey: input.agentKey ?? null,
       element: input.element ?? null,
       hint: input.hint ?? null,
       hover: input.hover ?? null,

@@ -147,7 +147,7 @@ add_task(async function an_upgraded_profile_has_it_hidden_once() {
     Services.prefs.setCharPref(PREF, value);
     await waitUntil(() => shown() && shown(win2), `${value}: shown in both windows`);
     const said: string[] = [];
-    BookmarksToolbar.migrate(null, (text) => said.push(text));
+    BookmarksToolbar.migrate(null, (text) => said.push(text), "ctrl+b shift+b");
     Assert.equal(pref(), "never", `${value}: the pref is never`);
     await waitUntil(() => !shown() && !shown(win2), `${value}: hidden in both windows`);
     Assert.deepEqual(said, [MIGRATION_NOTICE], `${value}: the notice`);
@@ -157,7 +157,7 @@ add_task(async function an_upgraded_profile_has_it_hidden_once() {
     CustomizableUI.setToolbarVisibility("PersonalToolbar", "always");
     Services.prefs.setCharPref(PREF, "always");
     said.length = 0;
-    BookmarksToolbar.migrate(null, (text) => said.push(text));
+    BookmarksToolbar.migrate(null, (text) => said.push(text), "ctrl+b shift+b");
     Assert.equal(pref(), "always", `${value}: the next start keeps the user's choice`);
     Assert.deepEqual(said, [], `${value}: and says nothing`);
   }
@@ -171,7 +171,7 @@ add_task(async function config_overrides_the_migration() {
   CustomizableUI.setToolbarVisibility("PersonalToolbar", "always");
   Services.prefs.setCharPref(PREF, "always");
   const said: string[] = [];
-  BookmarksToolbar.migrate("shown", (text) => said.push(text));
+  BookmarksToolbar.migrate("shown", (text) => said.push(text), "ctrl+b shift+b");
   Assert.equal(pref(), "always", "the toolbar stays shown");
   Assert.ok(shown(), "and shows");
   Assert.deepEqual(said, [], "no notice");

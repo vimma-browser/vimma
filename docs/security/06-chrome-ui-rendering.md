@@ -77,8 +77,15 @@ text that pages, add-ons and bookmarks choose.
   place. The bar's order is: the mode's one-column short form, then the error, `not secure`,
   `private` and in-use cues, then the address, then the rest (the mode's full word, the title,
   the tab position, the workspace). The address takes room only from what comes after it: it
-  is cut to `…<domain>…` while the rest gives way, and cut further, its domain's end as the
-  last resort, rather than push a cue or the mode's short form off the bar. An about:blank a page opened or controls **must** read
+  is cut down to its registrable domain while the rest gives way, and cut further, its domain's
+  end as the last resort, rather than push a cue or the mode's short form off the bar. Each cut
+  is marked with `…` while there is room for the mark: after the domain when its end or the
+  path was cut, and before it only when something before it (the scheme, the leftmost labels)
+  was cut, so `example.com/path` cuts to `example.com…`, never to `…example.com…`, which would
+  suggest labels the host does not have. At its narrowest the bar keeps the domain's first
+  character with its mark (`e…`), and in a single column that character alone (`e`), rather
+  than marks alone; only a first character too wide for that (a two-column character needs
+  three columns, `例…`) leaves `…` in its place. An about:blank a page opened or controls **must** read
   `about:blank from <the origin that wrote it>`, never nothing. Reader View shows the article's
   own address, as Firefox's address bar and identity block do: the reader renders content it
   fetched from that address. This is safe to show because web content cannot link to
@@ -302,8 +309,10 @@ text that pages, add-ons and bookmarks choose.
   progress prefs, `vimma.tutor.done` and `vimma.tutor.opened`, and those never from a private
   window. They read the keymap in force, the page's own scroll position, address fragment,
   selection and practice fields, and the lesson `:tutor` asks for, which the host hands over
-  through an observer
-  topic rather than an import. Of the host they read only the tab's mode, through
+  through an observer topic to a page already drawn, and otherwise leaves in core's tutor module
+  (`askLesson`) for the page to take when it attaches, never through an import of the host: the
+  page's module loads with the page ([startup-lazy-modules](../specs/startup-lazy-modules.md),
+  decision 3). Of the host they read only the tab's mode, through
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
   S9) and its change callback, and whether the key list is open and its filter holds more than
   spaces, through `VimmaHost.keyList`: two flags, **never** the filter's text, so nothing the
