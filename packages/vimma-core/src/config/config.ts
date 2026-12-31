@@ -1922,6 +1922,7 @@ function toNumbers(v: Record<string, unknown>): ValidUserConfig;
 function toNumbers(v: unknown): unknown;
 function toNumbers(v: unknown): unknown {
   if (typeof v === "bigint") return Number(v);
+  // Stryker disable next-line ConditionalExpression: a list's integers (a provider's prices and max_minutes) are read through Number()
   if (Array.isArray(v)) return v.map(toNumbers);
   if (!isTable(v)) return v;
   const out: Record<string, unknown> = {};
@@ -2092,6 +2093,7 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
     if (!name || name === written || Object.hasOwn(user.keys!, name)) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
     const word = new RegExp(`\\b${name}\\b`, "g");
+    // Stryker disable next-line EqualityOperator: split() with one capture group gives an odd count, so i never equals the length
     for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);
   }
   return { path, message: parts.join("") };
@@ -2175,7 +2177,7 @@ export function parseConfig(
     const lineOfs = files.map((f) => locateKeys(f.text ?? ""));
     placeOf = (path, first = false) => {
       const i = (first ? merged.origins.first : merged.origins.last)(path);
-      // Stryker disable next-line ObjectLiteral,ArrayDeclaration: every problem and every workspace or site placed here is under a key some file set, so its file is known
+      // Stryker disable next-line ObjectLiteral,ArrayDeclaration,ConditionalExpression: every problem and every workspace or site placed here is under a key some file set, so its file is known
       if (i === undefined) return { order: [Infinity, Infinity] };
       const f = files[i]!;
       const line = lineOfs[i]!(path);
@@ -2230,7 +2232,7 @@ export function parseConfig(
       );
       for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
-      /* c8 ignore next */
+      /* c8 ignore next */ // Stryker disable next-line ConditionalExpression: compileKeymap throws only KeymapError
       if (!(e instanceof KeymapError)) throw e;
       const { path, message } = asWritten(e.path, e.detail, user);
       problems.push({ path, message, ...(e.suggestion ? { suggestion: e.suggestion } : {}) });
@@ -2501,6 +2503,7 @@ export function setConfigKeysText(
   if (r.text === text) return { text: null };
   const first = parse(r.text).errors[0];
   if (first) {
+    // Stryker disable next-line StringLiteral: setTomlKeys writes TOML and leaves the import line, so a problem without a path is caught above
     const where = first.path ? `${first.path}: ` : "";
     return { error: `config.toml would not load with the edit: ${where}${first.message}` };
   }
@@ -2544,6 +2547,7 @@ export function addAgentProviderText(
   }: { makeDefault: boolean; mac?: boolean; files?: ConfigReader },
 ): { text: string; name: string; added: string[] } | { error: string } {
   // What the file could not read back as given; said before the guard below would (#1284).
+  // Stryker disable next-line StringLiteral: no CLI id is "", nor the mutant's text
   if (provider.kind === "cli" && !CLI_IDS.includes(provider.cli ?? "")) {
     return { error: `unknown agent CLI ${JSON.stringify(provider.cli ?? "")}` };
   }
@@ -2595,6 +2599,7 @@ export function addAgentProviderText(
             "[[agent.providers]]",
             `name = ${tomlLiteral(name)}`,
             `kind = "cli"`,
+            // Stryker disable next-line StringLiteral: a CLI provider's cli is a known id here (the check above)
             `cli = ${tomlLiteral(provider.cli ?? "")}`,
             ...(provider.model ? [`model = ${tomlLiteral(provider.model)}`] : []),
             ...(Number.isInteger(minutes) && minutes !== DEFAULT_MAX_MINUTES
@@ -2647,6 +2652,7 @@ export function addAgentProviderText(
     read.model !== provider.model ||
     // Stryker disable next-line ConditionalExpression: a new kind reads back as written, a known one matched by kind
     read.kind !== provider.kind ||
+    // Stryker disable next-line ConditionalExpression: default is written in config.toml, whose scalars win over its imports, and names the provider read back
     (makeDefault && agent.default !== name) ||
     !rawBefore.ok ||
     !rawAfter.ok ||

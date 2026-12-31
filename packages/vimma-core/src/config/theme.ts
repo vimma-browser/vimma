@@ -485,6 +485,7 @@ function linearRgb(hex: string): [number, number, number] {
   const h = normalizeHex(hex);
   const channel = (at: number) => {
     const c = parseInt(h.slice(at, at + 2), 16) / 255;
+    // Stryker disable next-line EqualityOperator: no 8-bit channel n / 255 equals 0.04045
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
   return [channel(1), channel(3), channel(5)];
@@ -548,7 +549,7 @@ export function parseOmarchyColors(
   }
   const palette: Palette = {};
   for (const key of PALETTE_KEYS) {
-    // Stryker disable next-line StringLiteral: no key is "", and palette.mode is set again below
+    // Stryker disable next-line StringLiteral,ConditionalExpression: no key is "", no file gives "mode", and palette.mode is set below
     if (key === "mode") continue;
     const from = [
       key,
@@ -624,6 +625,7 @@ function deriveMissing(p: Palette, given: Record<string, string>) {
  * @param texts #rrggbb
  */
 function towardReadable(color: string, to: string, texts: readonly string[]) {
+  // Stryker disable next-line EqualityOperator: step 20 is `to`, which the loop returns after it
   for (let step = 0; step <= 20; step++) {
     const c = mix(color, to, step / 20);
     if (texts.every((t) => contrastRatio(t, c) >= MIN_CONTRAST)) return c;
@@ -771,6 +773,7 @@ function badgeColors(palette: Palette): Record<string, string> {
  */
 function lab(hex: string): [number, number, number] {
   const [r, g, b] = linearRgb(hex);
+  // Stryker disable next-line EqualityOperator: CIELAB's two branches meet at 216 / 24389
   const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
   const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
   const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
@@ -801,6 +804,7 @@ function readable(color: string, surfaces: readonly string[], min: number): stri
   const worst = (c: string) => Math.min(...surfaces.map((s) => contrastRatio(c, s)));
   if (worst(color) >= min) return color;
   const target = worst("#000000") >= worst("#ffffff") ? "#000000" : "#ffffff";
+  // Stryker disable next-line EqualityOperator: step 20 is `target`, which the loop returns after it
   for (let step = 1; step < 20; step++) {
     const c = mix(color, target, step / 20);
     if (worst(c) >= min) return c;

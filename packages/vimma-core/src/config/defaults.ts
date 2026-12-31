@@ -817,10 +817,12 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
 
 const tomlString = (s: string) => JSON.stringify(s);
 
+// Stryker disable next-line Regex: tomlKey gets action names, which are word characters alone
 const tomlKey = (k: string) => (/^[A-Za-z0-9_-]+$/.test(k) ? k : tomlString(k));
 
 function tomlValue(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(tomlValue).join(", ")}]`;
+  // Stryker disable next-line ConditionalExpression: JSON.stringify writes a default's numbers and booleans as String() does
   if (typeof v === "string") return tomlString(v);
   return String(v);
 }
@@ -871,7 +873,9 @@ function annotate(entries: RefLine[]): string[] {
     if (!e.note) return [code(e)];
     const line = `${code(e).padEnd(Math.max(column, code(e).length + 2))}# ${e.note}`;
     // One short line per setting: a longer note is a mistake here, not something to wrap.
+    // Stryker disable next-line ConditionalExpression: a guard for whoever adds a setting; no line of the file is that long
     if (line.length > REF_WIDTH)
+      // Stryker disable next-line StringLiteral: the guard above never throws for the file as it is
       throw new Error(`defaults.toml: over ${REF_WIDTH} columns: ${line}`);
     return [line];
   });
@@ -939,6 +943,7 @@ function themeColorLines(): RefLine[] {
     }
     const entry = THEME_COLOR_NOTES[key];
     // A key added to THEME_COLOR_KEYS without a line here would go undocumented.
+    // Stryker disable next-line ConditionalExpression,StringLiteral: a guard for whoever adds a key; every key has its note
     if (!entry) throw new Error(`defaults.toml: no note for [theme.colors] ${key}`);
     return example(`${key} = "${entry[0]}"`, entry[1]);
   });
