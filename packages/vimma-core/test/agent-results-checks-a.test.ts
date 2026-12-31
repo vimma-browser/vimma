@@ -173,6 +173,13 @@ describe("what a result adds under its first text", () => {
     expect(texts(open("x".repeat(120)))[0]).toContain(`- "${"x".repeat(120)}": saved`);
   });
 
+  test("an empty list of downloads adds no heading", () => {
+    const open = (extra: object) =>
+      toolResult("vimma_open", { url: "https://a.example/" }, { tab: "9", ...extra });
+    expect(open({ downloads: [] })).toEqual(open({}));
+    expect(texts(open({ downloads: [] }))[0]).not.toContain("Files your steps downloaded");
+  });
+
   test("downloads that are not a list", () => {
     expect(
       toolResult("vimma_open", { url: "https://a.example/" }, { tab: "9", downloads: "a.pdf" }),
