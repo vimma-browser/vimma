@@ -294,6 +294,25 @@ describe("the GraphQL a request names", () => {
     expect(ops(shapes).find((o) => o.kind === "graphql")?.read).toBe(false);
   });
 
+  test("4,096 names sent another way leave a hash by GET a read; a name besides fills the cap", () => {
+    const named = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        operationName: `N${String(i).replace(/\d/g, (d) => "abcdefghij"[Number(d)]!)}`,
+      }));
+    const extensions = encodeURIComponent(JSON.stringify(persisted));
+    const get = obs({
+      url: `https://shop.example/graphql?operationName=Q&extensions=${extensions}`,
+    });
+    const readOf = (body: unknown[]) => {
+      const shapes = record(post(body, { url: "https://shop.example/api/batch" }), get, get);
+      return ops(shapes).find((o) => o.kind === "graphql")?.read;
+    };
+    // A document without a name adds no name: 4,096 names fit under the cap.
+    expect(readOf([{ query: "{ a }" }, ...named(4096)])).toBe(true);
+    // A named request that defines another operation adds both names, and its own twice.
+    expect(readOf([...named(4094), { operationName: "Zq", query: "query Rr { a }" }])).toBe(false);
+  });
+
   test("a GET with a body is not read for GraphQL by its address", () => {
     const op = only(
       obs({
@@ -389,6 +408,11 @@ describe("GraphQL that says nothing of what it does (gap G3)", () => {
 
   test("a hash sent without a name or a document is left out", () => {
     expect(excludedBy(gql({ extensions: persisted }), SITE)).toBe("operation");
+  });
+
+  test("a document without a name or a word is kept: it is no hash sent alone", () => {
+    // Two anonymous empty selections: no name, no word, two definitions, a type of its own.
+    expect(excludedBy(gql({ query: "{}{}" }), SITE)).toBeNull();
   });
 });
 

@@ -607,7 +607,7 @@ function fieldsOf(value: unknown) {
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: without the return the function returns undefined all the same */ catch {
     return undefined;
   }
 }
@@ -851,7 +851,7 @@ function scanDocument(doc: string) {
             : { type: "other", name: null };
         } else if (
           pending.name === null &&
-          // Stryker disable next-line StringLiteral: the name of a stray definition is never read, and the stray name refuses the document
+          // Stryker disable next-line StringLiteral,ConditionalExpression: the name of a stray definition is never read, and the stray name refuses the document
           pending.type !== "other"
         ) {
           pending.name = word;
@@ -1080,7 +1080,8 @@ function readObservation(observation: unknown, site: string | null) {
   const form =
     bodyText !== null && mediaType(contentType) === "application/x-www-form-urlencoded"
       ? [Object.fromEntries(new URLSearchParams(bodyText))]
-      : [];
+      : // Stryker disable next-line ArrayDeclaration: every reader of form skips an entry that is no object
+        [];
   const sentGraphql = [...sent, ...form].flatMap((b) => {
     // Stryker disable next-line StringLiteral: graphqlParts reads a body's object whatever the method
     const p = isRecord(b) ? graphqlParts(url, "POST", b) : null;
