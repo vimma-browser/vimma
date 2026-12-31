@@ -2256,9 +2256,10 @@ const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
  * whose second press did not run says so, since the page saw one click and no dblclick
  * (agent-browser-parity P17).
  */
-function activateLine(tab: string, label: string, double: boolean, result: AgentResult): string {
+function activateLine(tab: string, label: string, double: boolean, result: Part): string {
   const where = `in tab ${tab} of Vimma's agent workspace`;
-  if (result.once !== undefined) {
+  // Read through `?.`: this line is built before afterStep checks the result is an object.
+  if (result?.once !== undefined) {
     if (result.once !== true || !double) throw new Broken("Vimma's result has a bad once");
     return (
       `Clicked ${label} ${where} once, in the background: the second click and the dblclick ` +
