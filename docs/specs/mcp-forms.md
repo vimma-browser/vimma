@@ -323,7 +323,15 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
    named a new tab and not the failed tab and its page; the error names the tab, so the agent
    can load into it with `tab`, which the user is asked about as such. The built-in agent's loop
    counts the error as a refusal (builtin-agent B10), so the same failing call three times in a
-   row ends the task.)
+   row ends the task.) (Since changed: `vimma_elements` on a tab whose page is still loading
+   waits up to 10 s (`AGENT_WAITS.elementsReady`) for that page to be ready, by F11's readiness,
+   before it lists it, because a `vimma_open` without `elements` returns once its tab shows the
+   page, which can be before the page's body has come, and a list sent right after it was empty
+   or short. A page that is complete while the tab loads the next one is listed at once, as it
+   is. A page still loading at the bound is listed as it is, and the result says so with
+   `loading: true`, which the tool result turns into a last line telling the agent to list again,
+   so that a short list is never taken for the whole page; issue
+   [#2806](https://github.com/vimma-browser/vimma/issues/2806).)
 3. **One session per tab and connection.** The labels go into the same session store as
    `vimma_keys`' `f` (`ctl/AgentDrive.sys.mjs:89-90`), bound to the document and URL and valid
    for 120 s, so a label never names an element of another page. (Since changed: an element

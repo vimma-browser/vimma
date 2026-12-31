@@ -128,7 +128,7 @@ function foldersOf(tree: PlacesNode) {
   const stack = [tree];
   while (stack.length) {
     const x = stack.pop()!;
-    // Stryker disable next-line LogicalOperator: only resolved folder guids are looked up
+    // Stryker disable next-line LogicalOperator,ConditionalExpression: only resolved folder guids are looked up
     if (x.guid && x.typeCode === TYPE_FOLDER) map.set(x.guid, x);
     for (const c of x.children ?? []) stack.push(c);
   }
@@ -367,6 +367,7 @@ export function exportBookmarks({
 
   for (const [name, folder] of resolved) {
     const node = folder ? folders.get(folder) : undefined;
+    // Stryker disable next-line LogicalOperator: a resolved folder is a folder of the tree, so node is missing exactly when folder is
     if (!folder || !node || names.has(name)) continue;
     const t = { name, folder };
     // Stryker disable next-line CallExpression: resolveTableFolders' map holds each name once
@@ -552,7 +553,7 @@ export function exportBookmarks({
   }
   // The file must read back as exactly what was meant (D10's check, for a whole file).
   const back = parseBookmarksFile(text, { meta: !!meta });
-  // Stryker disable next-line LogicalOperator,BlockStatement: the text always reads back
+  // Stryker disable next-line LogicalOperator,BlockStatement,ConditionalExpression: the text always reads back
   if (back.errors.length || !sameItems(back.tables, expected)) {
     // Stryker disable next-line ObjectLiteral,BooleanLiteral,StringLiteral: unreachable (above)
     return { ok: false, error: `${BOOKMARKS_FILE} export did not read back; nothing written` };
@@ -570,7 +571,7 @@ function sameItems(
   const shape = (items: readonly FileItem[]): unknown[] =>
     // Stryker disable next-line ArrowFunction: only a failed read-back differs
     items.map((i) =>
-      // Stryker disable next-line StringLiteral: only a failed read-back differs
+      // Stryker disable next-line StringLiteral,ConditionalExpression: only a failed read-back differs
       i.kind === "folder"
         ? // Stryker disable next-line ArrayDeclaration,StringLiteral: only a failed read-back differs
           ["f", i.title, shape(i.children)]
@@ -578,6 +579,7 @@ function sameItems(
           ["b", i.title, i.url, metaKey(i.meta)],
     );
   return (
+    // Stryker disable next-line ConditionalExpression: only a failed read-back differs
     JSON.stringify(a.map((t) => [t.name, shape(t.children)])) ===
     JSON.stringify(b.map((t) => [t.name, shape(t.children)]))
   );

@@ -117,6 +117,7 @@ function domainSuggestion(text: string) {
     .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
     .replace(/[/?#].*$/, "")
     .replace(/:\d*$/, "");
+  // Stryker disable next-line ConditionalExpression: validateRoutes asks only for a text parseDomain refused, so an unchanged host fails parseDomain too
   return host !== text && parseDomain(host) ? host : undefined;
 }
 
@@ -237,9 +238,10 @@ export function resolveRoutes(value: readonly Record<string, string>[]): Route[]
 
 function domainHit(u: URL, d: RouteDomain) {
   if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  // Stryker disable next-line Regex: a URL's hostname holds brackets only around a whole IPv6 address, so either anchor alone strips the same pair
   const host = u.hostname.replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
   if (d.ip) return host === d.host;
-  // Stryker disable next-line LogicalOperator: a domain rule's host never ends in a number or holds a colon, so it cannot equal or end an IP host either way
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: a domain rule's host never ends in a number or holds a colon, so it cannot equal or end an IP host either way
   if (IPV4.test(host) || host.includes(":")) return false;
   return d.sub ? host.endsWith(`.${d.host}`) : host === d.host || host.endsWith(`.${d.host}`);
 }
@@ -286,6 +288,7 @@ type Link = { url: string; apps?: readonly string[] };
  */
 // Stryker disable next-line ArrayDeclaration: the default stands for no program known; a name that is not a token is filtered out
 export function matchRoute(routes: Routes, { url, apps = [] }: Link, options: PassOver = {}) {
+  // Stryker disable next-line ConditionalExpression: a shortcut; with no rules the loop below finds none and returns null too
   if (!routes.length) return null;
   let u: URL | null;
   try {
@@ -334,6 +337,7 @@ function covers(j: Route, i: Route) {
   if (!j.domain && j.url === undefined) return true;
   if (j.domain) {
     if (i.domain) return domainCovers(j.domain, i.domain);
+    // Stryker disable next-line ConditionalExpression: without it new URL(undefined) throws, and the catch below returns false too
     if (i.url === undefined) return false;
     try {
       return domainHit(new URL(i.url), j.domain);
@@ -422,6 +426,7 @@ export function routeDomainFor(url: string): string | null {
     return null;
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  // Stryker disable next-line Regex: a URL's hostname holds brackets only around a whole IPv6 address, so either anchor alone strips the same pair
   const host = u.hostname.replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
   return host.startsWith("www.") ? host.slice(4) : host;
 }

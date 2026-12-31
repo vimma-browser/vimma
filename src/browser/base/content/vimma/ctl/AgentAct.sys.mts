@@ -444,6 +444,35 @@ export const AgentAct = {
   },
 
   /**
+   * Waits until the page `browser` shows is ready, as `ready` judges a new page, before a
+   * `vimma_elements` list of it (issue #2806): a `vimma_open` returns once its tab shows the
+   * page, which can be before the page's body has come. A tab not loading answers at once, and so
+   * does a page already complete while the tab loads the next one: that page is listed as it is,
+   * and the list's own check refuses it once the next one replaces it. A document that replaces
+   * the one waited for (a reload, an open of the same address) is waited for in turn. A closed
+   * tab ends the wait, for the list's own check to refuse. Never past `until`.
+   * @param until ms since the epoch
+   * @returns false when the page was still loading at `until`
+   */
+  async shownReady(browser: MozTabBrowser, until: number): Promise<boolean> {
+    /** the document last asked whether it is ready, asked once as in `ready` */
+    let asked: WindowGlobalParent | null = null;
+    for (;;) {
+      const wg = browser.browsingContext?.currentWindowGlobal;
+      if (!wg || !(browser.webProgress?.isLoadingDocument ?? false)) return true;
+      if (wg !== asked) {
+        asked = wg;
+        // Null once the time is out, or when the document went away meanwhile.
+        const ready = await this.askReady(browser, until);
+        if (ready && browser.browsingContext?.currentWindowGlobal === wg) return true;
+        if (ready) continue;
+      }
+      if (Date.now() >= until) return false;
+      await nextEvent(browser, Math.min(TICK_MS, until - Date.now()));
+    }
+  },
+
+  /**
    * Whether a step pays (docs/specs/mcp-checkpoints.md C5, C6, narrowed by
    * docs/specs/agent-one-question.md decision 4; security.md M111), and what its refusal and
    * hand-off show (C7): the tab's page shows a payment card field in any frame, or the control

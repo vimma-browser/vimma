@@ -86,7 +86,7 @@ const $ = (id: string) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
 const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 const hostState = () => found(VimmaHost._state(window));
-const openId = () => hostState().agentChat.conversation as number;
+const openId = () => hostState().openChat().conversation as number;
 
 /** `:agent` from a page in normal mode; the window opens with its input focused. */
 async function openChat() {
@@ -120,14 +120,26 @@ async function listed(name: string) {
   return (await list.getAll()).find((d) => d.target.path === PathUtils.join(saveDir, name));
 }
 
-/** A key in the window's normal mode, and the notice it leaves. */
-async function press(key: string, { shiftKey = false } = {}) {
-  // Hidden first, so that a notice the key says again is not read as the one before it.
-  vimmaStateOf(window).notice.hide();
+/**
+ * A key in the window's normal mode, and every notice it gave, one per line: a save says what
+ * it wrote in a notice of its own, and no second notice of the download list's may replace it.
+ * Waits for a notice that `done` accepts, the save's own for a save.
+ */
+async function press(
+  key: string,
+  { shiftKey = false, done = (() => true) as (text: string) => boolean } = {},
+) {
+  const before = new Set(vimmaStateOf(window).notice.history);
+  const given = () =>
+    vimmaStateOf(window)
+      .notice.history.filter((e: { text: string }) => !before.has(e))
+      .map((e: { text: string }) => e.text);
   EventUtils.synthesizeKey(key, { shiftKey });
-  await waitUntil(() => !!shownNoticeText(), `${key} says what it did`);
-  return shownNoticeText();
+  await waitUntil(() => given().some(done), `${key} says what it did`);
+  return given().join("\n");
 }
+
+const saved = (text: string) => text.startsWith("saved ");
 
 async function clean() {
   const list = await Downloads.getList(Downloads.ALL);
@@ -139,7 +151,7 @@ async function clean() {
 }
 
 async function tidy() {
-  hostState().agentChat.close();
+  hostState().openChat().close();
   if (input()) input().value = "";
   AgentChat.stopAll();
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
@@ -186,7 +198,7 @@ addTidyTask(async function test_E_and_e_save_markdown_files_listed_as_the_users_
   const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(
     day.getDate(),
   ).padStart(2, "0")}`;
-  const saidE = await press("E", { shiftKey: true });
+  const saidE = await press("E", { shiftKey: true, done: saved });
   const [convName] = await files();
   Assert.ok(
     convName?.endsWith(`-${date}.md`),
@@ -208,7 +220,7 @@ addTidyTask(async function test_E_and_e_save_markdown_files_listed_as_the_users_
   const stat = await IOUtils.stat(PathUtils.join(saveDir, found(convName)));
   Assert.equal(stat.permissions & 0o777, 0o600, "readable by the user alone");
 
-  const saidReply = await press("e");
+  const saidReply = await press("e", { done: saved });
   const replyName = `${convName?.replace(`-${date}.md`, "")}-reply-${date}.md`;
   Assert.deepEqual(await files(), [convName, replyName].sort(), "e wrote the reply's file");
   Assert.equal(saidReply, `saved "${replyName}" to ${saveDir}`, "and said so");

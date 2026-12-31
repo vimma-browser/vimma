@@ -344,7 +344,7 @@ async function inWindowSetup(task: (path: string) => Promise<void>) {
     await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
     await task(path);
   } finally {
-    hostState().agentChat.close();
+    hostState().openChat().close();
     Services.env.set("PATH", PATH);
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
@@ -355,7 +355,7 @@ async function inWindowSetup(task: (path: string) => Promise<void>) {
 /** `:agent model`, then `add: agent CLI` and the CLI it lists first. */
 async function pickFoundCli() {
   // From the page, so `:` is Vimma's command line and not text in the window's input.
-  hostState().agentChat.close();
+  hostState().openChat().close();
   await runCommandLine("agent model");
   await waitUntil(
     () =>
@@ -417,7 +417,7 @@ addTidyTask(async function test_setup_asks_the_clis_model_and_saves_it() {
         ),
       `the notice names the model and where it went: ${shownNoticeText()}`,
     );
-    const id = hostState().agentChat.conversation as number;
+    const id = hostState().openChat().conversation as number;
     Assert.equal(AgentChat.get(id).provider.model, "opus", "the conversation uses it");
     Assert.equal(
       Services.prefs.getStringPref(pathPref("claude-code"), "") !== "",
@@ -446,7 +446,7 @@ addTidyTask(async function test_setup_asks_the_clis_model_and_saves_it() {
 
 /** `:agent model` from the page, with the CLI's rows listed. */
 async function openModels() {
-  hostState().agentChat.close();
+  hostState().openChat().close();
   await runCommandLine("agent model");
   await waitUntil(
     () => chatRows().some((r) => r.textContent.includes("claude · other model…")),
@@ -502,7 +502,7 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
         ),
       `picking a model uses it for this session: ${shownNoticeText()}`,
     );
-    const id = hostState().agentChat.conversation as number;
+    const id = hostState().openChat().conversation as number;
     Assert.equal(AgentChat.get(id).provider.model, "opus", "the conversation uses it");
     Assert.equal(AgentChat.get(id).provider.cli, "claude-code", "with the same CLI");
     Assert.equal(await IOUtils.readUTF8(path), text, "and config.toml is unchanged");
@@ -546,7 +546,7 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
       () => shownNoticeText().includes("agent: claude · claude-opus-4-1 until a restart"),
       `the typed model is used: ${shownNoticeText()}`,
     );
-    const now = hostState().agentChat.conversation as number;
+    const now = hostState().openChat().conversation as number;
     Assert.equal(AgentChat.get(now).provider.model, "claude-opus-4-1");
   });
 });
@@ -560,7 +560,7 @@ addTidyTask(async function test_an_empty_model_leaves_it_to_the_cli() {
       () => shownNoticeText().includes("agent: claude · Claude Code's own default model · saved"),
       `the notice says the CLI picks the model: ${shownNoticeText()}`,
     );
-    const id = hostState().agentChat.conversation as number;
+    const id = hostState().openChat().conversation as number;
     Assert.equal(AgentChat.get(id).provider.model, "", "no model of Vimma's");
     Assert.ok(!(await IOUtils.readUTF8(path)).includes("model ="), "none in config.toml");
   });

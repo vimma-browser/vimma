@@ -148,7 +148,7 @@ async function formTask() {
 }
 
 async function tidy() {
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   chat.close();
   AgentChat.stopAll();
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
@@ -231,12 +231,12 @@ addTidyTask(async function test_no_notice_while_the_window_shows_the_conversatio
   await waitUntil(() => document.activeElement === input(), "the chat window's input has focus");
   EventUtils.sendString(script([openStep(PAGE), { reply: "done" }]));
   EventUtils.synthesizeKey("KEY_Enter");
-  const id = () => hostState().agentChat.conversation as number;
+  const id = () => hostState().openChat().conversation as number;
   await waitUntil(() => {
     const c = AgentChat.get(id());
     return !c.running && c.last !== null;
   }, "the task ended");
-  Assert.ok(hostState().agentChat.focused, "the chat window still has focus");
+  Assert.ok(hostState().openChat().focused, "the chat window still has focus");
   Assert.deepEqual(chatNotices(AgentChat.get(id()).title), [], "the user saw it end: no notice");
 });
 

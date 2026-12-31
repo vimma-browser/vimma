@@ -1,6 +1,6 @@
 # Spec: startup-lazy-modules
 
-Status: accepted (deliveries 1 to 3 of 7, the ratchet, the about pages' registrar and the host's loaders, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
+Status: accepted (deliveries 1 to 5 of 7, the ratchet, the about pages' registrar, the host's loaders, the window's chat window and update line, and the after-startup step, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
 `host/VimmaHost.sys.mts`, `host/host-services.mts`, `ctl/VimmaControl.sys.mts`,
 `host/control-ops.mts`, `workspaces/WorkspaceRouter.sys.mts`, `updates/`, `tutor/`, `setup/`,
 `agent/`, `services/ApiHost.sys.mts`, `services/ApiRecorder.sys.mts`,
@@ -133,6 +133,13 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    start but that no user sees before the window is up. _First use_: imported by the code path
    that needs it. Rejected: importing everything from an idle callback after startup, because it
    moves the cost instead of removing it, and a user who never uses the agent still pays for it.
+   (Since changed: the after-startup step runs as the window's delayed startup ends, in a
+   callback of its `delayedStartupPromise`, not from an idle callback, because behaviour 5 wants
+   the control server listening no later than before, when it started at that moment; the
+   conversations alone still load from an idle callback. Each window runs the step: its parts
+   are once per process, so a later window's step only watches that window, and a first window
+   closed before its delayed startup leaves the step to the next one. A part that fails is logged
+   and the others still run, as behaviour 10 asks.)
 2. **What stays eager.** Key capture and dispatch (`host/VimmaHost.sys.mts` with the dispatcher,
    keymap and key notation of `core/`), the status bar, tab line and toolbar (`ui/`), the theme
    (`ui/theme-host.mts`, `omarchy/OmarchyHook.sys.mts`), the workspaces (`WorkspaceStore`,
@@ -173,6 +180,35 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    first load. Types are imported with `import type`, which costs nothing at run time. Rejected:
    dynamic `import()` everywhere, because it would make key handling asynchronous in places where
    Vimma relies on handling a key before the next one arrives.
+   (Since changed: a getter alone moves nothing where the host calls the module as a window
+   starts, draws its status bar or takes a key, so delivery 4 moves the call as well. The agent's
+   chat window (`ui/agent-chat.mts` and the eleven modules only it imports) is built when `:agent`
+   first opens it: until then the host reads a closed window's answers, so a key, a redraw or a
+   window that closes never builds it. The update message and question (`host/update-ui.mts`) are
+   registered once the window has finished its delayed startup, because a check is due seconds
+   after it; until then the line has no question open and takes no key, and `:update` loads it
+   itself. `ApiHost`, `ApiRecorder` and `VimmaUpdates` stay static imports of the host until
+   delivery 5: `vimma.js` and the control server import them before the first paint whatever the
+   host does, and the host's status bar listens to them from its first window, so their
+   listeners move with the after-startup step that starts them. The agent line
+   (`host/agent-ui.mts`) stays with them, because the control server's page commands import it and
+   it shows the agent gate's questions, an order delivery 5's review covers. The pickers'
+   module (`ui/picker.mts`) stays, because each window builds its tab search and the other
+   pickers as it starts. The ratchet goes from 310 to 297 eager modules and from 312 to 299 at the
+   first paint.)
+   (Since changed: delivery 5 puts `ApiHost`, `ApiRecorder`, `VimmaUpdates` and `WhatsNew` behind
+   getters in the host, `ConfigHost` and the host's `*-ops` modules. The status bar reads the
+   update notice and the recording marks only once `VimmaHost.afterStartup`, run by the
+   after-startup step, has subscribed to them; before it neither module has started, so they
+   would show nothing either. The folder `apis/`'s writer and the `[mcp] ask` reader, which
+   `ConfigHost` and `host/mcp-ops.mts` hand in as they load, are held by a small module of their
+   own (`services/api-hooks.mts`), because `ApiHost` no longer loads before them; it still takes
+   one writer only. `ConfigHost` tells the update client and the release notes what a read
+   decided, and reads `apis/`, once a window has finished its delayed startup, because a read
+   that ends before the first paint would otherwise load them there; the update check waits for
+   that read anyway. The agent line (`host/agent-ui.mts`) and the pickers stay: each is one or
+   two modules, the agent line must be registered in a window before any agent can ask there,
+   and a picker built on first use would change every picker's caller for two modules.)
 5. **The host is handed loaders, not modules.** `HostServices.provide` in `vimma.js` receives
    functions that import `AgentChat`, `AgentCli`, `AgentKeys`, `AgentDownloads` and the
    `ConfigHost` commands on first call, so that handing a service over no longer loads it. The
@@ -225,6 +261,19 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
       after-startup step, and the check still runs when due (behaviour 9). A check that ran
       before the first paint was never needed: it is scheduled a few seconds after the first
       window is ready ([update-notices](update-notices.md)).
+      (Since changed: `VimmaControl.init` runs `ControlHost.init` itself, before it reads a switch,
+      so that order (6.5) holds wherever the server is set up, and a failed check leaves the server
+      off. The built-in agent can ask for a ticket before the step: the ticket then waits for the
+      set-up, and one revoked meanwhile starts nothing, so no listener starts before a window is
+      ready, and the set-up's removal of a stale discovery file (6.1) never takes the file of a
+      server that a ticket started. A `vimma-ctl` started before the step finds no discovery file of
+      this run, or the stale one, whose port no one listens on, and says that Vimma cannot be
+      reached. `VimmaUpdates.init` times its startup check at once when a window has already
+      finished its delayed startup, since the notification it waited for has passed by then (6.7);
+      `ConfigHost` tells it what `config.toml` says once a window is up, and a `:update` typed
+      before that waits for it, so `[updates] check = false` holds for it. `AgentConsole.init` runs
+      before `VimmaControl.init`, so the agent workspace's failed requests are recorded before any
+      agent can connect.)
 7. **A ratchet on the modules loaded before the first paint.** Vimma takes its own snapshot,
    because Firefox's recorder is not in Vimma's builds (Research): when `browser.startup.record`
    is true, `vimma.js` loads a small test-only module that copies `Cu.loadedESModules` at the

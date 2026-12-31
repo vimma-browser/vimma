@@ -13,6 +13,8 @@ import {
   folderViewKey,
   markedText,
   NEW_WORKSPACE_ROW,
+  panelSetItems,
+  panelSetName,
   planBookmarkSet,
   resolveSetTarget,
   setTargetTitle,
@@ -250,6 +252,10 @@ describe(":bookmarkfolder", () => {
   test("the new actions are not agent key actions", () => {
     expect(AGENT_KEY_ACTIONS.has("bookmark.open_folder")).toBe(false);
     expect(AGENT_KEY_ACTIONS.has("bookmark.open_folder_tabs")).toBe(false);
+    // Delivery 4: the bookmarks panel's `w`, and its marks.
+    expect(AGENT_KEY_ACTIONS.has("bookmarks.open_in_workspace")).toBe(false);
+    expect(AGENT_KEY_ACTIONS.has("panel.mark")).toBe(false);
+    expect(AGENT_KEY_ACTIONS.has("panel.visual")).toBe(false);
     expect(parseAgentKeys(":bookmarkfolder reading<CR>").ok).toBe(false);
     expect(parseAgentKeys(":bookmarkfoldertabs reading<CR>").ok).toBe(false);
   });
@@ -611,5 +617,34 @@ describe(":bookmarkfoldertabs <path> <target> (behaviour 11)", () => {
     expect(resolveSetTarget(null, { model: null, agentId: AGENT, folderName: "x" })).toEqual({
       kind: "here",
     });
+  });
+});
+
+// Delivery 4: a set made in the bookmarks panel, from marked bookmarks and folders.
+describe("the bookmarks panel's set", () => {
+  test("its rows are the marked bookmarks and the marked folders' bookmarks, in tree order", () => {
+    const rows = panelSetItems(work.tree, ["r3", "fd", "w0", "r1"]);
+    expect(rows.map((r) => r.bookmarkId)).toEqual(["w0", "r1", "r2", "r3"]);
+    expect(rows[1]).toMatchObject({ title: "Article one", listed: "https://one.example/a" });
+    expect(panelSetItems(work.tree, ["fr"]).map((r) => r.bookmarkId)).toEqual([
+      "r1",
+      "r2",
+      "r3",
+      "r4",
+    ]);
+    expect(panelSetItems(work.tree, ["fe"])).toEqual([]);
+  });
+
+  test("its new workspace is named after the deepest folder that holds the whole set", () => {
+    expect(panelSetName(work.tree, ["fr"])).toBe("reading");
+    expect(panelSetName(work.tree, ["r1", "r3"])).toBe("reading");
+    expect(panelSetName(work.tree, ["r2", "r3"])).toBe("reading");
+    expect(panelSetName(work.tree, ["fd"])).toBe("deep");
+    expect(panelSetName(work.tree, ["r2"])).toBe("deep");
+    // Across folders of the workspace: the workspace's own folder, named after it.
+    expect(panelSetName(work.tree, ["w0", "r1"])).toBe("work");
+    expect(panelSetName(work.tree, ["fr", "fs"])).toBe("work");
+    // The Bookmarks Toolbar's own top has no name: the row then makes a ws-N.
+    expect(panelSetName(toolbar, ["t1", "fw"])).toBe("");
   });
 });

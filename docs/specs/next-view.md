@@ -1,13 +1,13 @@
 # Spec: next-view
 
-Status: accepted (deliveries 1 and 3 of 3, the view actions and their default keys, implemented;
-delivery 2 open) · Area:
+Status: implemented (deliveries 1 to 3: the view actions, the status bar's view and the default
+keys) · Area:
 core (`packages/vimma-core/src/workspaces/views.ts` new, `keys/actions.ts`, `ui/statusbar.ts`,
 `agent/agent-keys.ts`), host (`host/tab-ops.mts`, `host/pane-ops.mts`, `host/runners.mts`) ·
 Upstream patches: none · ADR: none
 
-Issue: [#2687](https://github.com/vimma-browser/vimma/issues/2687) (deliveries 1 and 3 done;
-delivery 2 open), [#2747](https://github.com/vimma-browser/vimma/issues/2747) (keep tab and split
+Issue: [#2687](https://github.com/vimma-browser/vimma/issues/2687) (deliveries 1 to 3),
+[#2747](https://github.com/vimma-browser/vimma/issues/2747) (keep tab and split
 keys apart; answered by delivery 3)
 
 ## Summary
@@ -216,7 +216,10 @@ make, so nothing in the engine was read for this spec.
    are the defaults. Until delivery 3 changes the defaults, their text stays, and the Window
    row's "Different" column gains one sentence: a split's panes each count as a tab, and
    `next_view` can be bound to step over a split as one. The lesson's checks do not change,
-   because they read tab selections, not key names.
+   because they read tab selections, not key names. (Since changed: no sentence was added. By
+   delivery 2 the lessons no longer compare with tmux ([tutor](tutor.md), decision 26, since
+   changed), so the Window row is no longer shown, and delivery 3 had already taught the view
+   keys in lesson 6.)
 10. **No control-protocol change.** `state` already lists the tabs in order with the selected
     one and every split with its tabs, so a test or a script can work out the view on screen
     without a new field.
@@ -250,6 +253,10 @@ make, so nothing in the engine was read for this spec.
     who uses splits and has no view key. Rejected for now: the tab line also separating views,
     because that is a visual design of its own; it can follow if view numbers prove hard to read
     from the bar alone.
+    (Since changed: with the prefix keys on the view actions by delivery 3, the segment shows in
+    every workspace with a split unless the user leaves all the view actions without a key. It
+    stands before `tab 5/9` and gives way before the page title, and the tab line's drawing of
+    the tab's place does not hide it, since the tab line numbers tabs, not views.)
 15. **No `alternate_view`.** `alternate_tab` (`ctrl+b ;`) already returns to the view left
     whenever the last move was between views, so no action is added. Rejected for now: an
     `alternate_view` for the view shown before this one whatever happened inside the split

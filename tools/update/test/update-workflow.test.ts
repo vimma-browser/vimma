@@ -1173,7 +1173,7 @@ esac
   it("every action is pinned by a full commit SHA, google-github-actions/auth among them", () => {
     const uses = [...text.matchAll(/^\s+(?:- )?uses: (\S+)/gm)].map((m) => m[1] ?? "");
     for (const u of uses) expect(u, u).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
-    expect(uses).toContain("google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093");
+    expect(uses).toContain("google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77");
   });
 
   it("a published release only starts the run on main, and only with UPDATES_ENABLED", () => {

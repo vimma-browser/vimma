@@ -1916,7 +1916,12 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   `parseOffscreen`, which drops any other field and refuses a count that is not one), and the
   validator and `vimma-ctl mcp` refuse any other field in it. The count is the page's word: a
   frame of another site that is on screen adds its own count, so the numbers are a hint for
-  scrolling, never a fact about the page. The child's description
+  scrolling, never a fact about the page. A list of a page still loading waits for it at most
+  10 s more, so a page that never finishes loading adds no more than that to the call, and a
+  list made at that bound says so with `loading`, Vimma's flag and never the page's words, only
+  `true`; the validator, `vimma-ctl mcp` and the built-in agent refuse any other value
+  (mcp-forms F2, issue #2806). The tab is found and checked again after the wait (M8). The
+  child's description
   of each element is a fresh, checked copy (core's `parseAgentElement`). A sensitive field **must
   never** be listed with its value or its selected option: a field that is or was ever a
   password field, one the page draws as dots (`-webkit-text-security`), one whose autocomplete
@@ -5827,19 +5832,35 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   already shows.
 - M136. A set of bookmarks ([bookmark-folder-open](../specs/bookmark-folder-open.md) behaviours
   9, 11 and 16, decision 12) **must** never be sent into the agent workspace from another
-  workspace: the target picker (`ctrl+o` in the folder view) does not list the agent workspace,
+  workspace: the target picker (`ctrl+o` in the folder view, `w` in the bookmarks panel) does
+  not list the agent workspace,
   and `:bookmarkfoldertabs` refuses it as a target by name, by number, as `+name` and as `+` for a
   folder of its name, before any bookmark's address is read, and the step that makes the
   tabs refuses a container the store knows as the agent workspace's. A bookmark's address can carry a token, and
   agents the user allowed read the pages of the agent workspace, so a set reaches it only from
   inside it, where a set of two or more tabs **must** ask first and say that agents can read
-  them; the yes stands for that set and that workspace only. The folder commands are not agent
-  key actions, so an agent cannot open a set itself.
+  them; the yes stands for that set and that workspace only. The folder commands, and the
+  bookmarks panel's keys (its marks, `Enter`, `t` and `w`), are not agent key actions, so an agent cannot open a set
+  itself.
   [`the_agent_workspace_is_not_a_target`](../../tests/browser/browser_vimma_bookmark_folder.ts),
   [`the_target_picker_opens_a_set_in_another_workspace_with_its_container`](../../tests/browser/browser_vimma_bookmark_folder.ts),
+  [`panel_w_opens_the_target_picker`](../../tests/browser/browser_vimma_bookmark_folder.ts),
+  [`panel_set_in_the_agent_workspace_asks`](../../tests/browser/browser_vimma_bookmark_folder.ts),
   [`a_set_in_the_agent_workspace_asks`](../../tests/browser/browser_vimma_bookmark_folder.ts),
   [`the agent workspace is never a target, and a private window has none`](../../packages/vimma-core/test/bookmark-folder.test.ts),
   [`the target list has the new-workspace row unless the name exists, and no agent or private row`](../../packages/vimma-core/test/bookmark-folder.test.ts),
   [`the new actions are not agent key actions`](../../packages/vimma-core/test/bookmark-folder.test.ts)
   Not covered: a set opened in another workspace takes that workspace's container, so its pages
   see that workspace's logins, as a bookmark opened after switching there does.
+- M137. The agent workspace's page guards (M10: no permission prompt, no pop-up, guarded
+  downloads, external protocols and modified clicks) **must** be in place before the window's
+  first paint, so that a tab session restore loads into the agent workspace is guarded from its
+  first load; they are not part of the after-startup step that sets up the control server, the
+  agent console, the agent CLI's sweep and recorded APIs (S16,
+  [startup-lazy-modules](../specs/startup-lazy-modules.md) decisions 6 and 11). Nothing an agent
+  can reach exists before that step: no listener runs, and no recording can be active (one starts
+  only by `:api record` or an agent's call). The writer of `apis/` is still the one `ConfigHost`
+  hands in as it loads, now held by `services/api-hooks.mts`, which refuses a second.
+  [`no_control_server_update_setup_or_api_module_loads_before_first_paint`](../../tests/browser/browser_vimma_startup_modules.ts),
+  [`no_control_server_update_setup_or_api_module_loads_before_the_first_paint`](../../tools/layering/test/eager-closure.test.ts),
+  [`test_the_agent_container_asks_for_nothing`](../../tests/browser/browser_vimma_mcp_agent_pages.ts)

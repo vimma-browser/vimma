@@ -65,7 +65,9 @@ What works today. Each line links to the section that explains it.
   wherever it is, or opens it.
   A [bookmark folder](#bookmarks) opens as a set of tabs with one key
   (`:bookmarkfoldertabs reading`), the pages you already have open left as they are, here or in
-  a workspace of its own (`:bookmarkfoldertabs reading +`).
+  a workspace of its own (`:bookmarkfoldertabs reading +`); in the bookmarks panel, `space` marks
+  bookmarks and folders to open together
+  ([sets of pages without tab groups](#sets-of-pages-without-tab-groups)).
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, `shift+z` zoom
   the next pane, `!` out of the split, swap, resize), in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
@@ -1719,6 +1721,9 @@ with `F11` keeps it. From the left:
   its text stays readable;
 - the **pending keys**, e.g. `prefix` after `ctrl+b`;
 - the **workspace**: `● 2:work`, its number in workspace order and its name;
+- `view 3/4` while the workspace has a split: the view on screen and how many the workspace has,
+  a split counted once, the number `ctrl+b 3` takes ([views](#a-split-as-one-stop-views)); absent
+  when no key is bound to a view action;
 - `tab 2/5`: the selected tab and how many the workspace shows;
 - in a split, `pane 2/3`: the focused pane and how many there are, and `S2 pane 2/3` when the
   workspace has [several splits](#several-splits), S2 being the one shown; `split 3 hidden`
@@ -2546,6 +2551,9 @@ alone and a split `c | d`, the views are `a`, `b` and `c | d`, numbered 1 to 3 i
   `previous_view` goes back that many views, as `{N}gt` and `{N}gT` do for tabs.
 - Views stay within the workspace on screen. Without a split each view is one tab, so the view
   keys do what the tab keys do.
+- While the workspace has a split, the status bar shows `view 2/3` before `tab 4/5`: the view on
+  screen and how many there are, so you can read the number `ctrl+b 2` takes. Leave every view
+  action without a key and the segment goes too.
 - The tab keys count each pane of a split as a tab: `gt` / `gT`, `{N}gt`, `ctrl+tab`,
   `ctrl+pagedown`, `alt+1..8`, `:tab N`, the tab line and the side panel, so a number read from
   the tab line is the one `{N}gt` takes. `ctrl+b ;`, `]s` / `[s` and the pane keys keep their
@@ -2948,6 +2956,9 @@ more as you need them (see [Managing workspaces](#managing-workspaces)).
   is unpinned at once and stays in its workspace ([Managing workspaces](#managing-workspaces)).
 - Each window has its own current workspace; the workspaces themselves are shared by all
   windows.
+- **A set of pages that does not need logins of its own** (a reading list, the morning's
+  dashboards) fits a bookmark folder better than a workspace: one key opens it as tabs here or in
+  a workspace of its own ([Sets of pages without tab groups](#sets-of-pages-without-tab-groups)).
 
 ### Workspaces as Vim buffers
 
@@ -7872,6 +7883,11 @@ unless you press `d`.
 | `h`                     | Close the folder; inside one, go to its folder and close that. `3h` goes up three.        |
 | `Enter`                 | Open the bookmark in this tab and close the panel; on a folder, open or close it.         |
 | `t`                     | Open the bookmark in a new tab behind this one; the panel stays open for more.            |
+| `t` on a folder         | Open every bookmark in it, and in its subfolders, in tabs behind this one.                |
+| `space`                 | Mark the row, or unmark it; a marked folder stands for every bookmark in it.              |
+| `V`                     | Start a range of rows; `j` / `k` stretch it, `V` or `space` marks it.                     |
+| `Enter`, `t` with marks | Open the marked bookmarks: `Enter` here, closing the panel; `t` behind this one.          |
+| `w`                     | Open the marked bookmarks, or the row, in a workspace you pick (or a new one).            |
 | `s` / `S`               | Open it in a new pane right / below (as `ctrl+b v` / `-`, at most 8 panes).               |
 | `a`                     | Add this page in the highlighted folder, as a path. As in neo-tree, `a/b/` makes folders. |
 | `A`                     | Add a folder there.                                                                       |
@@ -7881,7 +7897,7 @@ unless you press `d`.
 | `y`                     | Copy the bookmark's address.                                                              |
 | `/`                     | Filter every bookmark by title, address or folder, letters in order. `Enter` keeps it.    |
 | `I`                     | Close the panel and focus the address bar.                                                |
-| `Esc`, `ctrl+b shift+b` | Close the panel. With a filter, `Esc` clears it first.                                    |
+| `Esc`, `ctrl+b shift+b` | Close the panel. `Esc` first ends a range, then clears the marks, then the filter.        |
 
 A bookmark opens in your current workspace's container, and in a private window it stays
 private. `data:` bookmarks are listed but do not open from Vimma.
@@ -7979,11 +7995,59 @@ path means the current workspace's folder of that name, so each workspace can ke
 "<leader>W" = ":bookmarkfolder @work/dashboards"    # the same folder from any workspace
 ```
 
+**Marks in the bookmarks panel:** `space` marks the highlighted row and `V` marks a range, as in
+the [side panel](#side-panel). A marked folder stands for every bookmark in it and in its
+subfolders, so marking a closed folder is the quickest way to take all of it; the head counts the
+bookmarks (`3 marked`), and the rows inside a marked folder show a dim `●`. `Enter` opens the
+marked bookmarks as a set right after the current tab and closes the panel; `t` opens them in
+tabs behind this one, all loading, keeps the panel open and clears the marks; `t` on a folder
+with nothing marked opens the whole folder that way. `w` asks where to open the marked
+bookmarks, or the highlighted bookmark or folder, in the same workspace picker as `ctrl+o`
+above; its new-workspace row is named after the folder that holds them. A set opened from the
+panel follows the rules above: in the folder's order, without bookmarklets, without the pages
+already open, and asking first when it is large. `d`, `m`, `r`, `y`, `s` and `S` act on the
+highlighted row only. Marks last until you close the panel or switch workspace.
+
 Counts work as in the [side panel](#side-panel), except that a folder tree has no fixed row
 numbers: the rows shift as folders open and close. So the bookmarks panel shows no numbers by
 default, and `4G` and `4 Enter` ignore the count. With `[panel] numbers = "relative"` or
 `"hybrid"` each row shows its distance from the highlight (`0` on the highlighted row), so you
 can read off the count for `j` and `k`.
+
+### Sets of pages without tab groups
+
+Vimma shows no tab strip and has no tab groups. What a tab group gives you, a named set of
+pages that you put away and bring back in one step, comes from two parts that work together:
+a workspace holds a set while you work on it, and a bookmark folder keeps it while you do not.
+
+| With a tab group                     | In Vimma                                                                                                                                                                                                                                 |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Keep a set of tabs together, by name | A [workspace](#workspaces): `ctrl+b shift+n` makes one, `ctrl+b w` picks one by sight or name, `ctrl+^` goes back. Its tabs are hidden while you are elsewhere, and its logins are its own.                                              |
+| Collapse a group out of the way      | Switch workspace: the other workspaces' tabs stay hidden, and tabs you have not looked at for two hours [sleep](#sleeping-tabs) and free their memory.                                                                                   |
+| Move a tab into another group        | `:wsmove work`, or `m` in the [workspace picker](#workspace-picker) or the [side panel](#side-panel).                                                                                                                                    |
+| Save a group to reopen later         | `ctrl+shift+d` files the workspace's tabs in a new folder that you name; `ctrl+b a` with a path such as `reading/` files one page.                                                                                                       |
+| Reopen a saved group                 | `:bookmarkfoldertabs reading` opens the folder as tabs here; `:bookmarkfoldertabs reading +` opens it in a workspace named after the folder, made the first time. Pages already open are not opened again, and only the first tab loads. |
+| Reopen only part of it               | `:bookmarkfolder reading` lists the folder; `ctrl+space` marks, `Enter` opens the marked here, `ctrl+o` in a workspace you pick. In the bookmarks panel (`ctrl+b shift+b`), `space` marks and `w` picks the workspace.                   |
+| Find a tab in any group              | [Tab search](#tab-search-and-tab-rename) (`ctrl+b g`) lists every workspace's tabs, and typing a workspace's name finds its tabs.                                                                                                        |
+| Keep one page a single key away      | [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark, in any workspace, and opens it only when no tab shows it.                                                                                   |
+
+**A workspace or a folder?** A workspace is also a container: its sites see only its own
+cookies and logins. Make a workspace for a set that needs that separation (work and personal
+accounts, a client's tools) or that you keep open all day. Keep a set that shares your logins
+and that you open now and then (the documentation for one task, the dashboards you check each
+morning, a reading list) as a bookmark folder, and open it into the workspace you are in.
+Closing a workspace you made deletes its container with its logins, while closing tabs opened
+from a folder loses nothing: the folder still holds the set.
+
+Give the sets you open most a key each in [config.toml](#configtoml); these use the `space`
+leader, and every key, the prefix and the leader can be remapped there:
+
+```toml
+[modal.normal]
+"<leader>d" = ":bookmarkfoldertabs dashboards"    # the morning's pages, here; again opens only what is missing
+"<leader>R" = ":bookmarkfoldertabs reading +"     # the reading list in a workspace of its own
+"<leader>r" = ":bookmarkfolder reading"           # pick from it instead
+```
 
 ### Bookmarks in a file
 

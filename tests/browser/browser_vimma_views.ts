@@ -32,6 +32,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { selectView } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/pane-ops.mjs",
 );
+const { VIEW_ACTIONS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/views.mjs",
+);
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
@@ -197,6 +200,68 @@ add_task(async function two_splits_and_lone_tabs_between_them() {
     visited.push(`${nameOf(gBrowser.selectedTab)}:${shown() ?? "-"}`);
   }
   Assert.deepEqual(visited, ["p2:-", "p3:1", "p5:-", "p6:2", "p1:-"], "each split is one stop");
+});
+
+/** The drawn status bar's segments in order, as `id:text`. */
+const barText = (win: BrowserWindow = window) =>
+  [...win.document.querySelectorAll<HTMLElement>("#vimma-statusbar [data-segment]")]
+    .map((el) => `${el.dataset.segment}:${el.textContent}`)
+    .join(" ");
+
+// Behaviour 10 and decision 14: `view N/M` before `tab N/M` while the workspace has a split and
+// a key is bound to a view action; otherwise no segment.
+add_task(async function the_status_bar_counts_views() {
+  await example();
+  Assert.deepEqual(VimmaHost.status(window).view, { index: 1, count: 3 }, "p1 is view 1 of 3");
+  await waitUntil(
+    () => barText().includes("view:view 1/3 tab:tab 1/4"),
+    "the bar reads view 1/3 just before tab 1/4",
+  );
+  await lands("gt", "p2");
+  await waitUntil(() => barText().includes("view:view 2/3"), "the bar follows to view 2/3");
+  await select(tab("p4"));
+  await waitUntil(() => barText().includes("view:view 3/3"), "either pane of the split is view 3");
+  Assert.deepEqual(VimmaHost.status(window).view, { index: 3, count: 3 }, "p4 is in view 3");
+
+  const none = Object.fromEntries(VIEW_ACTIONS.map((name: string) => [name, []]));
+  VimmaHost.configure({ keymap: compileKeymap({ keys: none }, MAC) });
+  try {
+    await waitUntil(() => !barText().includes("view:"), "no view key bound: no view segment");
+    Assert.equal(VimmaHost.status(window).view, null, "no view without a bound view key");
+  } finally {
+    VimmaHost.configure({ keymap: VIEW_GT });
+  }
+  await waitUntil(() => barText().includes("view:view 3/3"), "bound again, the segment is back");
+
+  await reset();
+  Assert.equal(VimmaHost.status(window).view, null, "no view without a split");
+  await waitUntil(() => !barText().includes("view:"), "no split: no view segment");
+});
+
+// A split Firefox's own UI separates fires no TabSelect: the bar follows the panes' reconcile,
+// not only the tab events (the stale `view` and `pane` segments of #2798).
+add_task(async function a_split_firefox_separates_updates_the_bar() {
+  await example();
+  await select(tab("p3"));
+  await waitUntil(() => barText().includes("view:view 3/3"), "p3 is in view 3 of 3");
+  Assert.ok(barText().includes("pane:"), "and the bar has a pane segment");
+  // What the host's listeners (the bar, the tab line) read each time they are told of a change:
+  // a tab event can redraw the bar before the panes reconcile, so the reconcile must tell them.
+  const heard: (object | null | undefined)[] = [];
+  const off = VimmaHost.onStateChange(window, () => heard.push(VimmaHost.status(window).pane));
+  try {
+    const wrapper = tab("p3").splitview as MozTabSplitViewWrapper;
+    // Firefox's "Separate split view" (the tab context menu and its keyboard shortcut run this).
+    wrapper.unsplitTabs("menu_separate");
+    await waitUntil(() => !view().panes, "the split is gone");
+    await TestUtils.waitForTick();
+  } finally {
+    off();
+  }
+  Assert.equal(gBrowser.selectedTab, tab("p3"), "with p3 still selected");
+  Assert.ok(heard.includes(null), "the host told its listeners once the split was gone");
+  await waitUntil(() => !barText().includes("pane:"), "the bar drops its pane segment");
+  Assert.ok(!barText().includes("view:"), "and its view segment: no split is left");
 });
 
 add_task(async function the_tab_keys_still_walk_the_panes() {

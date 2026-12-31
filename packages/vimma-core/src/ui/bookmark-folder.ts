@@ -14,6 +14,7 @@ import { isNewWorkspaceName } from "../workspaces/workspacedefs.ts";
 import { findWorkspace, workspaceRefFor } from "../workspaces/workspaces.ts";
 import {
   bookmarkKind,
+  bookmarksUnder,
   formatBookmarkPath,
   isPendingFolder,
   parseBookmarkPath,
@@ -392,4 +393,49 @@ export function resolveSetTarget(
   const w = findWorkspace(model, workspaceRefFor(model, target));
   if (!w) return { kind: "refuse", text: `bookmark folder: no workspace "${cut(target)}"` };
   return found(w.id, w.name);
+}
+
+/**
+ * The rows of a set made in the bookmarks panel (behaviour 8): the bookmarks the marked rows
+ * stand for, a marked folder's with its subfolders', in the tree's order and each once, as the
+ * folder view's rows are, so the set opens through the same path.
+ */
+export function panelSetItems(tree: Folder, guids: readonly string[]): BookmarkItem[] {
+  const chosen = new Set(bookmarksUnder(tree, guids));
+  return bookmarkOpenItems(tree, { below: true }).filter((i) => chosen.has(i.bookmarkId));
+}
+
+/** The folders from `tree`'s top down to the item `guid`, itself included when a folder. */
+function foldersTo(tree: Folder, guid: string): Folder[] | null {
+  const walk = (f: Folder, above: Folder[]): Folder[] | null => {
+    const chain = [...above, f];
+    if (f.guid === guid) return chain;
+    for (const c of f.children) {
+      if (c.guid === guid) return c.kind === "folder" ? [...chain, c] : chain;
+      if (c.kind === "folder") {
+        const found = walk(c, chain);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return walk(tree, []);
+}
+
+/**
+ * The name the target picker's new-workspace row takes for a set made in the bookmarks panel
+ * (behaviour 10): the deepest folder that holds every marked row, a marked folder holding
+ * itself, so marking one folder names the workspace after it. At the panel's top that is the
+ * workspace's own folder, named after the workspace, which is listed already; the Bookmarks
+ * Toolbar's and the Menu's top have no name, so the row makes a `ws-N`.
+ */
+export function panelSetName(tree: Folder, guids: readonly string[]): string {
+  const chains = guids.map((g) => foldersTo(tree, g)).filter((c) => c !== null);
+  let common: Folder = tree;
+  for (let depth = 1; chains.length; depth++) {
+    const f = chains[0]![depth];
+    if (!f || chains.some((c) => c[depth]?.guid !== f.guid)) break;
+    common = f;
+  }
+  return common === tree ? (tree.root === "workspace" ? tree.title : "") : common.title;
 }

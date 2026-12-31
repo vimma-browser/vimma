@@ -42,9 +42,6 @@ import { TabStrip } from "../ui/tabstrip.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookmark-ops.mjs";
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
-import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectableTabs } from "./tab-ops.mjs";
 import { workspaceHoldsPage } from "./whats-new-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
@@ -53,7 +50,7 @@ import { selectedTabId, tabById, tabIdOf } from "./goto.mjs";
 import { DEFAULT_FIREFOX_KEYS, FirefoxKeys } from "./firefox-keys.mjs";
 import { boundChords, firefoxShortcuts, pageFirst } from "../core/firefox-keys.mjs";
 import { focusedChromeField, runChromeEdit } from "./edit-keys.mjs";
-import { hasPanes, splitStatus } from "./pane-ops.mjs";
+import { hasPanes, splitStatus, viewSegment } from "./pane-ops.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { focus as focusToward, leaves, paneOfTab } from "../core/panes.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -69,8 +66,7 @@ import { PromptKeys } from "./prompt-keys.mjs";
 import { McpLogPicker } from "../ui/picker.mjs";
 import { UrlbarCommands } from "./urlbar-commands.mjs";
 import { UrlbarQueries } from "./urlbar-queries.mjs";
-import { newWindowState } from "./window-state.mjs";
-import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
+import { loadUpdateUi, loadedUpdateUi, newWindowState } from "./window-state.mjs";
 import { KeyLog } from "./key-log.mjs";
 import { addonNames } from "./addon-ops.mjs";
 import { LoginGuard } from "./login-guard.mjs";
@@ -115,6 +111,7 @@ import type { SidePanel } from "../ui/side-panel.mjs";
 import type { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import type { OutlinePanel } from "../ui/pdf-outline.mjs";
 import type { AgentChatWindow } from "../ui/agent-chat.mjs";
+import type { ChatSurface } from "./window-state.mjs";
 import type { GrepSession } from "./grep.mjs";
 import type { Direction } from "../core/panes.mjs";
 import type { AgentPrompt } from "../ui/agent-prompt.mjs";
@@ -139,6 +136,19 @@ import type { UpdateNotice } from "../core/updates.mjs";
 import type { ElementStatus, HintStatus, HoverStatus } from "../core/statusbar.mjs";
 import type { PdfState } from "../core/pdf.mjs";
 import type { DownloadSegment } from "../core/downloads.mjs";
+
+// The update client and recorded APIs start in the after-startup step, after the first paint
+// (docs/specs/startup-lazy-modules.md, decision 6): the status bar reads them once
+// VimmaHost.afterStartup has subscribed to them, and a command loads them on its first use.
+const lazy = {} as Lazy<"ApiHost" | "ApiRecorder" | "VimmaUpdates">;
+ChromeUtils.defineESModuleGetters(lazy, {
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+  ApiRecorder: "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+  VimmaUpdates: "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
+});
+
+/** VimmaHost.afterStartup has run: the status bar reads the update client and recordings. */
+let servicesWatched = false;
 
 const DEBUG_PREF = "vimma.debug.keys";
 const MAX_RECORDED = 50;
@@ -329,7 +339,9 @@ export interface WindowState {
    * `:agent`, the built-in agent's window in the side panel's slot; its keys are its own while
    * focus is in it (docs/specs/builtin-agent.md)
    */
-  agentChat: AgentChatWindow;
+  agentChat: ChatSurface;
+  /** builds the chat window on its first use (docs/specs/startup-lazy-modules.md, decision 4) */
+  openChat: () => AgentChatWindow;
   /** the built-in agent's conversations changed: the status bar redraws */
   onAgentChat: () => void;
   /** `/`, `?`, `n`, `N` over Firefox's find bar (m1-find) */
@@ -1001,6 +1013,39 @@ export const VimmaHost = {
     };
   },
 
+  /**
+   * The after-startup step (vimma.js; docs/specs/startup-lazy-modules.md, decision 6), once per
+   * process: the status bars follow the update client and recorded APIs from now on, and redraw
+   * once for whatever they did before. Until then neither module is loaded by the host, and the
+   * bars show no update and no recording, as these modules say before their own start.
+   */
+  afterStartup() {
+    if (servicesWatched) return;
+    servicesWatched = true;
+    const redrawAll = () => {
+      for (const win of windows) {
+        const state = states.get(win);
+        if (state) this._emit(state);
+      }
+    };
+    // Each on its own, so that one module that fails to load leaves the others followed.
+    const follow = (what: string, subscribe: () => void) => {
+      try {
+        subscribe();
+      } catch (e) {
+        console.error(`vimma: the status bar does not follow ${what}`, e);
+      }
+    };
+    // A finished update check redraws every status bar (docs/specs/m6a-updater.md §5).
+    follow("the update client", () => lazy.VimmaUpdates.addListener(redrawAll));
+    // A recording's start, stop, new operations and forget redraw every status bar's marks, and
+    // so does a read of the services folder, where a keep's file ends `○ not kept`
+    // (docs/specs/recorded-apis.md behaviour 3).
+    follow("the recordings", () => lazy.ApiRecorder.onChanged(redrawAll));
+    follow("the services folder", () => lazy.ApiHost.onRead(redrawAll));
+    redrawAll();
+  },
+
   init(win: BrowserWindow) {
     if (states.has(win)) return;
     const keymap = settings.keymap ?? defaultKeymap();
@@ -1042,7 +1087,7 @@ export const VimmaHost = {
     AgentUi.register(win, {
       prompt: state.agentPrompt,
       inField: () => this._mode(state) === "insert",
-      otherOpen: () => keysHeld(state) || UpdateUi.isOpen(win),
+      otherOpen: () => keysHeld(state) || !!loadedUpdateUi()?.isOpen(win),
       pending: () => state.dispatcher.pending().length > 0,
       notice: (text, ms) => state.notice.show(text, ms ? { ms } : undefined),
       noticeOpen: () => !!state.notice.el?.matches(":popover-open"),
@@ -1050,7 +1095,9 @@ export const VimmaHost = {
       emit: () => this._emit(state),
       agentKey: () => state.keymap.howToRun("agent_prompt"),
       // docs/specs/builtin-agent.md Behaviour 27: the open conversation's questions, in its window.
-      slot: state.agentChat.slot,
+      get slot() {
+        return state.agentChat.slot;
+      },
       slotConn: () => state.agentChat.conn,
       chatFocused: () => state.agentChat.focused,
       chatNormal: () => {
@@ -1064,25 +1111,31 @@ export const VimmaHost = {
     HostServices.agentChat.addListener(state.onAgentChat);
     // The update message and the security update question (docs/specs/update-notices.md): the
     // same guards as the agent question, which goes first.
-    UpdateUi.register(win, {
-      prompt: state.updatePrompt,
-      inField: () => this._mode(state) === "insert",
-      otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || !!state.promptKeys?.current,
-      pending: () => state.dispatcher.pending().length > 0,
-      notice: (text) => state.notice.show(text, { ms: ANNOUNCE_MS }),
-      hideNotice: (text) => {
-        if (state.notice.el?.textContent === text) state.notice.hide();
-      },
-      agentWorkspace: () => workspaceHoldsPage(win),
-      openSteps: () => openOrSay(state, "about:vimma#updates", "tab"),
-      restart: (confirmed) => {
-        if (confirmed) restartOrSay(state);
-        else restartAsking(state).catch((e) => console.error("vimma: restart failed", e));
-      },
-      restartLoses: () => ({
-        privateTabs: privateTabCount() > 0,
-        tabsKept: tabsKeptBy(VimmaUpdates.ownAppImageNow),
-      }),
+    // Registered once the window has started up, which loads the line's module after the first
+    // paint (docs/specs/startup-lazy-modules.md, decision 4): a check is due seconds later.
+    win.delayedStartupPromise.then(() => {
+      if (states.get(win) !== state) return;
+      const { ANNOUNCE_MS, UpdateUi } = loadUpdateUi();
+      UpdateUi.register(win, {
+        prompt: state.updatePrompt,
+        inField: () => this._mode(state) === "insert",
+        otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || !!state.promptKeys?.current,
+        pending: () => state.dispatcher.pending().length > 0,
+        notice: (text) => state.notice.show(text, { ms: ANNOUNCE_MS }),
+        hideNotice: (text) => {
+          if (state.notice.el?.textContent === text) state.notice.hide();
+        },
+        agentWorkspace: () => workspaceHoldsPage(win),
+        openSteps: () => openOrSay(state, "about:vimma#updates", "tab"),
+        restart: (confirmed) => {
+          if (confirmed) restartOrSay(state);
+          else restartAsking(state).catch((e) => console.error("vimma: restart failed", e));
+        },
+        restartLoses: () => ({
+          privateTabs: privateTabCount() > 0,
+          tabsKept: tabsKeptBy(lazy.VimmaUpdates.ownAppImageNow),
+        }),
+      });
     });
     // After the page and in the system group, as Tabbrowser's own key handling: text-field keys
     // the page left alone (key-handling-batch § 2).
@@ -1155,7 +1208,8 @@ export const VimmaHost = {
     try {
       const promptKeys = new PromptKeys(win, {
         inField: () => this._mode(state) === "insert",
-        otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || UpdateUi.isOpen(win),
+        otherOpen: () =>
+          keysHeld(state) || state.agentPrompt.isOpen || !!loadedUpdateUi()?.isOpen(win),
         pending: () => state.dispatcher.pending().length > 0,
         modeKeys: () => KEY_KEEPING_MODES.has(this._mode(state)),
         unreached: () => {
@@ -1268,7 +1322,7 @@ export const VimmaHost = {
     win.removeEventListener("keydown", state.onKeyDown, true);
     win.removeEventListener("focus", state.onFocus, true);
     AgentUi.unregister(win);
-    UpdateUi.unregister(win);
+    loadedUpdateUi()?.unregister(win);
     win.removeEventListener("keydown", state.onKeyDownAfter, SYSTEM_GROUP);
     win.removeEventListener("keypress", state.onKeyPress, SYSTEM_GROUP_CAPTURE);
     win.document.documentElement?.removeEventListener(
@@ -1451,6 +1505,7 @@ export const VimmaHost = {
     pending: string[];
     find?: FindStatus | null;
     pane?: { index: number; count: number; zoomed?: boolean } | null;
+    view?: { index: number; count: number } | null;
     configErrors?: readonly ConfigError[];
     configFile?: string;
     alerts?: readonly string[];
@@ -1480,6 +1535,8 @@ export const VimmaHost = {
       // docs/specs/pdf-mode.md decision 13: `page 3/12` while the selected tab shows a PDF.
       pdf: browser ? PdfOps.state(browser) : null,
       pane: paneStatus(win),
+      // docs/specs/next-view.md behaviour 10: `view 3/4` with a split and a bound view key.
+      view: viewSegment(win, state.keymap.keysFor),
       workspace: privateStatus(win) ?? WindowWorkspaces.get(win)?.status() ?? null,
       // docs/specs/temporary-containers.md decision 16: `◇ tmp1` on a temporary tab.
       temporary: win.gBrowser?.selectedTab
@@ -1494,7 +1551,7 @@ export const VimmaHost = {
       // docs/specs/agent-browser-parity.md behaviour 13: `◇ claude-code working here`.
       agentHere: AgentTabMarks.who(win.gBrowser?.selectedTab),
       // docs/specs/m6a-updater.md §5: `⇡ 0.3.1 available`, or an update problem.
-      update: VimmaUpdates.notice(),
+      update: servicesWatched ? lazy.VimmaUpdates.notice() : null,
       // docs/specs/element-focus.md decision 5: `paragraph · 412 chars`.
       element: state.element.status(),
       // docs/specs/hover.md decision 8: `hover · Settings`.
@@ -1512,9 +1569,12 @@ export const VimmaHost = {
       // docs/specs/downloads.md decision 9: `↓ 42%`, `↓ 3 · 42%`, `↓ paused`.
       downloads: state.downloads.segment(),
       // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9 seen` in every window.
-      recording: ApiRecorder.status(),
+      // Nothing records before the after-startup step: only an agent or `:api record` starts one.
+      recording: servicesWatched ? lazy.ApiRecorder.status() : null,
       // Behaviour 3: `○ shop not kept` while a stopped recording waits; a kept one has its file.
-      unkept: ApiRecorder.seenNames.filter((name) => ApiHost.hasSeen(name)),
+      unkept: servicesWatched
+        ? lazy.ApiRecorder.seenNames.filter((name) => lazy.ApiHost.hasSeen(name))
+        : [],
       // docs/specs/unbind-all.md behaviour 11: the key the waiting request's line names.
       agentKey: state.keymap.howToRun("agent_prompt"),
     };
@@ -1581,7 +1641,7 @@ export const VimmaHost = {
           view: ui.view,
           rows: count("vimma-agent-chat-row"),
           entries: count("vimma-agent-chat-entry"),
-          question: ui.slot.isOpen ? { armed: ui.slot.armed } : null,
+          question: ui.slot?.isOpen ? { armed: ui.slot.armed } : null,
         }
       : null;
     const grep = state.grep.drawn();
@@ -1997,7 +2057,7 @@ export const VimmaHost = {
     // Into a field: the agent question goes back to waiting (vimma-mcp decision 14), and so
     // does the update question.
     if (state) AgentUi.onFocusChange(state.win);
-    if (state) UpdateUi.onFocusChange(state.win);
+    if (state) loadedUpdateUi()?.onFocusChange(state.win);
   },
 
   /**
@@ -2113,7 +2173,7 @@ export const VimmaHost = {
       return;
     }
     // Then the security update question's (docs/specs/update-notices.md).
-    if (UpdateUi.onKey(win, e)) {
+    if (loadedUpdateUi()?.onKey(win, e)) {
       this._emit(state);
       return;
     }
@@ -3221,23 +3281,3 @@ HoverOps.onChange((browser) => {
   const state = stateOfBrowser(browser);
   if (state) VimmaHost._emit(state);
 });
-
-// A finished update check redraws every status bar (docs/specs/m6a-updater.md §5).
-VimmaUpdates.addListener(() => {
-  for (const win of windows) {
-    const state = states.get(win);
-    if (state) VimmaHost._emit(state);
-  }
-});
-
-// A recording's start, stop, new operations and forget redraw every status bar's marks, and so
-// does a read of the services folder, where a keep's file ends `○ not kept`
-// (docs/specs/recorded-apis.md behaviour 3).
-const redrawRecordingMarks = () => {
-  for (const win of windows) {
-    const state = states.get(win);
-    if (state) VimmaHost._emit(state);
-  }
-};
-ApiRecorder.onChanged(redrawRecordingMarks);
-ApiHost.onRead(redrawRecordingMarks);

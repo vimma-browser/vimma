@@ -67,7 +67,7 @@ const entries = () => log().querySelectorAll(".vimma-agent-chat-entry");
 const emptyLines = () =>
   [...log().querySelectorAll(".vimma-agent-chat-empty")].map((l) => l.textContent);
 const hostState = () => found(VimmaHost._state(window));
-const openId = () => hostState().agentChat.conversation as number;
+const openId = () => hostState().openChat().conversation as number;
 
 /** `:agent` from a page; the window opens with its input focused. */
 async function openChat() {
@@ -107,13 +107,13 @@ async function newConversation() {
  */
 async function restart() {
   await AgentChat.flush();
-  hostState().agentChat.close();
+  hostState().openChat().close();
   AgentChat.reset();
   await AgentChat.restore();
 }
 
 async function tidy() {
-  hostState().agentChat.close();
+  hostState().openChat().close();
   if (input()) input().value = "";
   AgentChat.stopAll();
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });

@@ -18,15 +18,15 @@ import {
   restartKeepsTabs,
   restartPlan,
 } from "../core/restart.mjs";
-import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { privateTabCount } from "./private-ops.mjs";
 
 import type { InstallType } from "../core/updates.mjs";
 import type { WindowState } from "./VimmaHost.sys.mjs";
 
-const lazy = {} as Lazy<"PrivateBrowsingUtils">;
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "VimmaUpdates">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  VimmaUpdates: "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
 });
 
 /** Firefox's restart sets it in SessionStore's quit-application; a plain quit does not. */
@@ -205,7 +205,7 @@ export const Restart = {
  * names, never one it inherited the variable from.
  */
 export async function restartNow(s: WindowState) {
-  const appImage = await VimmaUpdates.ownAppImage();
+  const appImage = await lazy.VimmaUpdates.ownAppImage();
   const going = restartVimma({ installType: appImage ? "appimage" : null, appImage });
   if (!going) s.notice.show("restart cancelled");
 }
@@ -222,7 +222,7 @@ export function restartOrSay(s: WindowState) {
  * asks before it closes the private workspace.
  */
 export async function restartAsking(s: WindowState) {
-  const appImage = await VimmaUpdates.ownAppImage();
+  const appImage = await lazy.VimmaUpdates.ownAppImage();
   const question = restartConfirmation({
     privateTabs: privateTabCount(),
     tabsKept: tabsKeptBy(appImage),

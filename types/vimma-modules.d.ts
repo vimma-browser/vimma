@@ -307,6 +307,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/services/TextFiles.sys.mjs": typeof import("../src/browser/base/content/vimma/services/TextFiles.sys.mts");
   "chrome://browser/content/vimma/services/ViewedDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ViewedDownloads.sys.mts");
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mts");
+  "chrome://browser/content/vimma/services/api-hooks.mjs": typeof import("../src/browser/base/content/vimma/services/api-hooks.mts");
   "chrome://browser/content/vimma/services/api-index-worker.mjs": typeof import("../src/browser/base/content/vimma/services/api-index-worker.mts");
   "chrome://browser/content/vimma/services/api-net.mjs": typeof import("../src/browser/base/content/vimma/services/api-net.mts");
   "chrome://browser/content/vimma/services/end-process.mjs": typeof import("../src/browser/base/content/vimma/services/end-process.mts");

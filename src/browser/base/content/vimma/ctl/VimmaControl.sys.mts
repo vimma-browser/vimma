@@ -43,6 +43,7 @@ import { tabAsleep } from "../services/TabSleep.sys.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mjs";
+import { ControlHost } from "../host/control-ops.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentError, forgetAgentConnection, runAgentCommand } from "./agent-commands.mjs";
@@ -1398,6 +1399,20 @@ let windowReady = Promise.resolve();
 let releaseWindowWait: (() => void) | null = null;
 /** start/stop run one after another, so quick pref flips settle in order. */
 let chain = Promise.resolve();
+/**
+ * Resolves once init has run, or at shutdown. The after-startup step sets the server up
+ * (docs/specs/startup-lazy-modules.md, decision 6), and the built-in agent can ask for a ticket
+ * before it: the ticket's server waits for the set-up, so that it never starts before the first
+ * window is ready or ahead of the removal of a stale discovery file.
+ */
+let setUp: Promise<void>;
+let releaseSetUp: () => void;
+function awaitSetUp() {
+  setUp = new Promise((resolve) => {
+    releaseSetUp = resolve;
+  });
+}
+awaitSetUp();
 
 const discoveryPath = () => PathUtils.join(PathUtils.profileDir, DISCOVERY_FILE);
 
@@ -1457,6 +1472,9 @@ function discoveryOf(s: Server) {
  */
 async function startServer() {
   await windowReady;
+  // Before init (the after-startup step) nothing listens: a ticket revoked meanwhile must not
+  // start the switches' server ahead of the expiry check and the stale file's removal (S16).
+  if (!initialised) return;
   const roles = enabledRoles();
   if (quitting || (!roles.length && !tickets.size)) return;
   if (server) {
@@ -1553,6 +1571,10 @@ export const VimmaControl = {
    */
   init(win: BrowserWindow | { gBrowserInit?: { delayedStartupFinished?: boolean } }) {
     if (initialised) return;
+    // `:control on <minutes>` that ended while Vimma was closed turns full control off before
+    // the switches are read (docs/specs/startup-lazy-modules.md, decision 6.5). If that cannot be
+    // checked, this throws and nothing starts: the caller logs it.
+    ControlHost.init();
     initialised = true;
     const w = win;
     if (!w.gBrowserInit?.delayedStartupFinished) {
@@ -1570,8 +1592,9 @@ export const VimmaControl = {
         Services.obs.addObserver(observer, "browser-delayed-startup-finished");
       });
     }
+    // A server a ticket started already removed what was there before it wrote its own file.
     enqueue(() => {
-      removeDiscoveryFile();
+      if (!server) removeDiscoveryFile();
     });
     Services.prefs.addObserver(ENABLED_PREF, apply);
     Services.prefs.addObserver(MCP_ENABLED_PREF, apply);
@@ -1587,6 +1610,7 @@ export const VimmaControl = {
       );
     }
     apply();
+    releaseSetUp();
   },
 
   /**
@@ -1596,6 +1620,7 @@ export const VimmaControl = {
   shutdown() {
     quitting = true;
     releaseWindowWait?.();
+    releaseSetUp();
     if (watching) {
       Services.prefs.removeObserver(ENABLED_PREF, apply);
       Services.prefs.removeObserver(MCP_ENABLED_PREF, apply);
@@ -1650,6 +1675,7 @@ export const VimmaControl = {
       onResult: onResult ?? null,
     };
     tickets.set(id, t);
+    await setUp;
     await enqueue(startServer);
     if (!server || tickets.get(id) !== t) {
       tickets.delete(id);
@@ -1694,8 +1720,26 @@ export const VimmaControl = {
     await before?.();
     initialised = false;
     quitting = false;
+    awaitSetUp();
     this.init(win);
     if (win.gBrowserInit?.delayedStartupFinished) await chain;
+  },
+
+  /** Test-only: the tickets issued and not yet revoked. */
+  get _tickets() {
+    return tickets.size;
+  },
+
+  /** Test-only: shut down and start over as before the after-startup step has set it up. */
+  async _resetForTests() {
+    // Read as restart.mts reads it: this module has no Cu global of its own.
+    if ((globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation !== true) {
+      throw new Error("tests only");
+    }
+    await this.shutdown();
+    initialised = false;
+    quitting = false;
+    awaitSetUp();
   },
 
   /** Test-only: the commands, to check their own argument checks. */
