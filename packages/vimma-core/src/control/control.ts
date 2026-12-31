@@ -708,7 +708,11 @@ const MATCH_SHAPE =
  */
 function checkLabelOrMatch(holder: Obj, who: string, at: string, errors: string[]): boolean {
   if ("label" in holder === "match" in holder) {
-    errors.push(`${who} takes a label or a match, not both`);
+    errors.push(
+      "label" in holder
+        ? `${who} takes a label or a match, not both`
+        : `${who} needs a label or a match`,
+    );
     return false;
   }
   if (!("match" in holder)) return true;

@@ -55,7 +55,10 @@ fn activate_takes_a_match_in_place_of_a_label() {
         refused(r#"{"tab":"3","label":"sd","match":{"query":"a","kind":"button"}}"#),
         one
     );
-    assert_eq!(refused(r#"{"tab":"3"}"#), one);
+    assert_eq!(
+        refused(r#"{"tab":"3"}"#),
+        "vimma_activate needs a label or a match"
+    );
     let shape = "match must be an object with query, 1 to 200 characters of one line, and \
                  kind, one of link, button, field, checkbox, radio, select, click, hover, option, tab, \
                  menuitem, slider, widget";
@@ -139,6 +142,8 @@ fn fill_takes_a_match_for_each_field() {
         both.unwrap_err(),
         "each field takes a label or a match, not both"
     );
+    let neither = fill_args(&args(r#"{"tab":"3","fields":[{"value":"a"}]}"#));
+    assert_eq!(neither.unwrap_err(), "each field needs a label or a match");
 }
 
 const WRAPPED: &str = "<untrusted-web-content>\n{\"label\":\"sd\",\"kind\":\"button\",\"text\":\"Search\"}\n</untrusted-web-content>";
@@ -386,7 +391,10 @@ fn press_and_hover_take_a_match_in_place_of_a_label() {
         refused(r#"{"tab":"3","label":"sd","match":{"query":"a","kind":"field"},"key":"Enter"}"#),
         one
     );
-    assert_eq!(refused(r#"{"tab":"3","key":"Enter"}"#), one);
+    assert_eq!(
+        refused(r#"{"tab":"3","key":"Enter"}"#),
+        "vimma_press needs a label or a match"
+    );
 
     let hover = hover_args(&args(
         r#"{"tab":"3","match":{"query":"account","kind":"hover"}}"#,
