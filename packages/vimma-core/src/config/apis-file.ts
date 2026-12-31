@@ -376,16 +376,7 @@ function localIpv6(g: number[]) {
   const v4 = (hi: number, lo: number) => localIpv4(hi * 65536 + lo);
   if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0) {
     if (f === 0xffff) return v4(h, i);
-    if (
-      f === 0 &&
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: e and d are 0 in this block
-      e === 0 &&
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: e and d are 0 in this block
-      d === 0
-    )
-      return true;
     // ::/96 holds the unspecified and loopback addresses and the old IPv4-compatible form.
-    // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: unreachable, the line above returns for f === 0 (d and e are 0 in this block)
     if (f === 0) return true;
   }
   if (a === 0x64 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0) return v4(h, i);
@@ -497,7 +488,7 @@ export function checkBase(
   if (!raw.startsWith("https://")) {
     return { ok: false, message: "base must start with https:// (in lower case)" };
   }
-  const authority = raw.slice(8).split("/")[0] ?? "";
+  const authority = raw.slice(8).split("/")[0]!;
   if (/[@\\]/.test(authority)) return no("without a user name");
   if (raw.includes("?")) return no("without a query");
   if (raw.includes("#")) return no("without a fragment");
@@ -511,12 +502,13 @@ export function checkBase(
   }
   const host = m[1]!.toLowerCase();
   const port = m[2];
-  const path = (m[3] ?? "").replace(/\/$/, "");
+  // The path's group takes part in every match.
+  const path = m[3]!.replace(/\/$/, "");
   if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) {
     return no("with a port from 1 to 65535");
   }
   // `..;` is `..` to Tomcat and Spring, as openapi-index.ts's pathTemplate says.
-  const dots = (s: string) => /^\.\.?$/.test(s.split(";")[0] ?? "");
+  const dots = (s: string) => /^\.\.?$/.test(s.split(";")[0]!);
   if (path.split("/").some((s, i) => i > 0 && (s === "" || dots(s)))) {
     return no("whose path has no empty, . or .. segment");
   }
@@ -1539,7 +1531,7 @@ export function editServiceFile(
         lines.splice(at, 1);
         // The last line had no line end: the one before it now ends the file, without its own.
         // Stryker disable next-line Regex: the reader refuses a carriage return anywhere but at a line's end
-        if (at === lines.length && at > 0) lines[at - 1] = (lines[at - 1] ?? "").replace(/\r$/, "");
+        if (at === lines.length && at > 0) lines[at - 1] = lines[at - 1]!.replace(/\r$/, "");
       } else lines[at] = `${m[0]}${literal(value)}${current.slice(stop)}`;
       out = lines.join("\n");
     } else if (value !== null) {
