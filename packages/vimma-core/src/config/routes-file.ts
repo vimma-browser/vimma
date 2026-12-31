@@ -73,6 +73,7 @@ export function parseRoutesFile(text: string): RoutesFile {
           const line = lineOf(path);
           return {
             file: ROUTES_FILE,
+            // Stryker disable next-line ConditionalExpression: every problem's path starts with a key the file has, so lineOf always finds a line
             ...(line === undefined ? {} : { line }),
             path: formatPath(path),
             message,
@@ -105,6 +106,7 @@ export function inlineRoutes(text: string): {
   if (!parsed.ok) return { routes: null, defaultWorkspace: null };
   const raw = parsed.value;
   const lineOf = locateKeys(text);
+  // Stryker disable next-line ConditionalExpression: without routes, lineOf finds no ["routes", 0] and the ?? null below gives null too
   const routes = raw.routes === undefined ? null : (lineOf(["routes", 0]) ?? null);
   const defaultWorkspace =
     isTable(raw.routing) && raw.routing.default_workspace !== undefined

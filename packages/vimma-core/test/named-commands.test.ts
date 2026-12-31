@@ -256,6 +256,47 @@ describe("[commands] in config.toml", () => {
     }
   });
 
+  describe("what a skipped name leaves alone, and what it still catches", () => {
+    const SKIPPED = 'commands.version: "version" is Vimma\'s command :version; rename it: skipped';
+    const clash = (...lines: string[]) =>
+      parseConfig(["[commands]", 'version = "tabline"', ...lines].join("\n") + "\n");
+    const warned = (r: ReturnType<typeof parseConfig>) =>
+      r.warnings.map((w) => `${w.path}: ${w.message}`);
+
+    test("a line whose first step is the skipped name without a colon is left out", () => {
+      expect(warned(clash('outer = "version"'))).toEqual([
+        SKIPPED,
+        "commands.outer: runs :version, which is now Vimma's command :version; it is left out",
+      ]);
+    });
+
+    // `vers` was Vimma's :version before the clash too (a built-in's short form wins), so the
+    // line never meant the user's command and keeps running what it ran.
+    test("a short form that already ran Vimma's command is kept", () => {
+      const r = clash('outer = "vers"');
+      expect(warned(r)).toEqual([SKIPPED]);
+      expect(r.keymap?.userCommands()).toEqual({ outer: "vers" });
+    });
+
+    test("a binding that is an action name, not a command line, is kept", () => {
+      const r = clash("[modal.normal]", '"<C-x>" = "version"');
+      expect(warned(r)).toEqual([SKIPPED]);
+      expect(r.config?.modal["normal"]).toEqual({ "<C-x>": "version" });
+    });
+
+    test("values that are no command line keep their own errors", () => {
+      expect(errors(["[commands]", 'version = "tabline"', "n = 5"].join("\n"))).toEqual([
+        "commands.n: expected a command line, got an integer",
+      ]);
+      expect(
+        errors(["[commands]", 'version = "tabline"', "[modal.normal]", '"<C-x>" = 5'].join("\n")),
+      ).toEqual(['modal.normal."<C-x>": expected an action name']);
+      expect(
+        errors(["[commands]", 'version = "tabline"', "[modal.normal]", '"<C-x>" = ":"'].join("\n")),
+      ).toEqual(['modal.normal."<C-x>": expected a command after :']);
+    });
+  });
+
   // The decision's promise: what parsed with the user's names never refuses the file once one is
   // skipped, whichever form of the name a key or a chain uses.
   test("no short form of a skipped name refuses the file", () => {
