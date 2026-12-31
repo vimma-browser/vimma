@@ -104,16 +104,16 @@ describe("agent-screenshot's save_as on the control socket", () => {
 });
 
 describe("the question and the agent's line of a saved screenshot", () => {
-  const what = screenshotSaveWhat({
-    name: "bug (1).png",
-    bytes: 182_400,
-    width: 1280,
-    height: 800,
-    dir: "~/Downloads/vimma-agent",
-    screenshotOf: "shop.example",
-  });
-
   test("the save is asked as a checkpoint, with the site, size and pixels, never the image", () => {
+    // Built inside the test, so that a mutation run counts this test as reaching it.
+    const what = screenshotSaveWhat({
+      name: "bug (1).png",
+      bytes: 182_400,
+      width: 1280,
+      height: 800,
+      dir: "~/Downloads/vimma-agent",
+      screenshotOf: "shop.example",
+    });
     expect(what).toEqual({
       name: "bug (1).png",
       type: "image/png",
