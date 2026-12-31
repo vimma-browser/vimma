@@ -113,6 +113,20 @@ describe("names", () => {
     expect(r.bookmarks).toBe(1);
   });
 
+  test("a second item of a title at Places' limit gets a name past it: nothing is written", () => {
+    // `name (2)` is four characters past the limit the reader holds names to, so the text would
+    // not read; the read-back refuses it rather than write a file the mirror cannot load.
+    const long = "t".repeat(MAX_BOOKMARK_TITLE);
+    expect(exportWork([bm(long, "https://t.example/"), bm(long, "https://u.example/")])).toEqual({
+      ok: false,
+      error: "bookmarks.toml export did not read back; nothing written",
+    });
+    expect(exportWork([folder(long, [bm("a", "https://a.example/")]), folder(long, [])])).toEqual({
+      ok: false,
+      error: "bookmarks.toml export did not read back; nothing written",
+    });
+  });
+
   test.each([
     ["a name the file refuses", " spaced"],
     ["a name with half a UTF-16 pair", "a\ud800"],

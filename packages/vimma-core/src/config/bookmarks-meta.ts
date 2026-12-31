@@ -274,6 +274,7 @@ export class MetaState {
 
   /** The URL's one keyword without POST data, whether or not the file can hold it. */
   plain(url: string) {
+    // Stryker disable next-line OptionalChaining: every keyword of a URL's set is held (hold and drop change both)
     for (const k of this.keywords.get(url) ?? []) if (!this.holders.get(k)?.post) return k;
     return null;
   }
@@ -483,6 +484,7 @@ export class MetaState {
     this.holders.delete(keyword);
     this.withheldKeywords.delete(keyword);
     this.own.delete(keyword);
+    // Stryker disable next-line OptionalChaining: a held keyword's URL always has its set (hold)
     this.keywords.get(h.url)?.delete(keyword);
   }
 
@@ -533,9 +535,11 @@ export function placesState(
   lines: readonly { url: string; meta: BookmarkMeta }[],
 ): MetaState {
   const state = new MetaState(meta);
+  // Stryker disable next-line ArrayDeclaration: a stand-in string is no record of a keyword and its URL
   state.ownKeywords(base?.fileKeywords ?? []);
   const record = base?.withheld;
   const names = new Set<string>();
+  // Stryker disable next-line ArrayDeclaration: a stand-in string names no keyword Places holds
   for (const k of record?.keywords ?? []) state.withholdKeyword(k);
   for (const { url, tags } of record?.tags ?? []) {
     for (const t of tags) names.add(tagKey(t));
@@ -938,6 +942,7 @@ export function recordKeywords(
   done: { set: readonly FileKeyword[]; removed: readonly string[] },
 ): FileKeyword[] | undefined {
   const set = new Map(done.set.map((k) => [k.keyword, k.url]));
+  // Stryker disable next-line MethodExpression: `set` keeps a keyword the run set out of the list too
   const gone = new Set(done.removed.filter((k) => !set.has(k)));
   const list = (record ?? []).filter((k) => !gone.has(k.keyword) && !set.has(k.keyword));
   for (const [keyword, url] of set) list.push({ keyword, url });
@@ -1083,6 +1088,7 @@ export function agreeMarks<M extends Mark>(
 
   const taken = new Map<string, string>();
   for (const { url, meta } of fixed) if (meta.keyword !== null) taken.set(meta.keyword, url);
+  // Stryker disable next-line ArrayDeclaration: a stand-in has keyword undefined and rank NaN; the sort keeps it first and the rest in order, and no lookup asks for undefined
   const pending: { url: string; of: M[]; keyword: string; rank: number }[] = [];
   for (const [url, of] of groups) {
     const keyword = of.find((m) => m.meta)?.meta?.keyword ?? null;

@@ -325,6 +325,7 @@ export function exportBookmarks({
       ...[...resolved.values()].flatMap((f) => f ?? []),
       // Stryker disable next-line ArrayDeclaration: the mutant's table has no folder, and undefined is no guid
       ...(base?.tables ?? []).map((t) => t.folder),
+      // Stryker disable next-line ArrayDeclaration: a stand-in string is no folder's guid
       ...workspaces.flatMap((w) => w.folder ?? []),
     ]),
   );
@@ -553,9 +554,8 @@ export function exportBookmarks({
   }
   // The file must read back as exactly what was meant (D10's check, for a whole file).
   const back = parseBookmarksFile(text, { meta: !!meta });
-  // Stryker disable next-line LogicalOperator,BlockStatement,ConditionalExpression: the text always reads back
+  // Stryker disable next-line LogicalOperator: every error the reader can give an export's text drops a line or a table, since one URL's lines share one meta and one keyword has one URL
   if (back.errors.length || !sameItems(back.tables, expected)) {
-    // Stryker disable next-line ObjectLiteral,BooleanLiteral,StringLiteral: unreachable (above)
     return { ok: false, error: `${BOOKMARKS_FILE} export did not read back; nothing written` };
   }
   if (state) Object.assign(leftOut, refused);
