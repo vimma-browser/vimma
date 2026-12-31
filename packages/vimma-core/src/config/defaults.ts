@@ -875,7 +875,7 @@ function annotate(entries: RefLine[]): string[] {
     // One short line per setting: a longer note is a mistake here, not something to wrap.
     // Stryker disable next-line ConditionalExpression: a guard for whoever adds a setting; no line of the file is that long
     if (line.length > REF_WIDTH)
-      // Stryker disable next-line StringLiteral: the guard above never throws for the file as it is
+      // Stryker disable next-line StringLiteral,CallExpression: the guard above never throws for the file as it is
       throw new Error(`defaults.toml: over ${REF_WIDTH} columns: ${line}`);
     return [line];
   });
@@ -943,7 +943,7 @@ function themeColorLines(): RefLine[] {
     }
     const entry = THEME_COLOR_NOTES[key];
     // A key added to THEME_COLOR_KEYS without a line here would go undocumented.
-    // Stryker disable next-line ConditionalExpression,StringLiteral: a guard for whoever adds a key; every key has its note
+    // Stryker disable next-line ConditionalExpression,StringLiteral,CallExpression: a guard for whoever adds a key; every key has its note
     if (!entry) throw new Error(`defaults.toml: no note for [theme.colors] ${key}`);
     return example(`${key} = "${entry[0]}"`, entry[1]);
   });
