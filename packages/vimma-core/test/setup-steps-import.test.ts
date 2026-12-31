@@ -5,6 +5,10 @@
 import { describe, expect, test, vi } from "vitest";
 
 import type * as Config from "../src/config/config.ts";
+// Loaded here, not inside the test: a module first loaded inside a test turns every constant in
+// its import graph into a mutant Stryker runs instead of ignoring as static (#2819). The mock
+// below is hoisted above this import, so the count still starts before setup-steps loads.
+import * as steps from "../src/system/setup-steps.ts";
 
 const parsed = vi.hoisted(() => ({ count: 0 }));
 
@@ -20,8 +24,7 @@ vi.mock("../src/config/config.ts", async (importOriginal) => {
 });
 
 describe("setup steps at import", () => {
-  test("parse no config until a step needs the defaults, then once", async () => {
-    const steps = await import("../src/system/setup-steps.ts");
+  test("parse no config until a step needs the defaults, then once", () => {
     expect(parsed.count).toBe(0);
 
     const window = steps.CHAPTERS.find((c) => c.id === "window")!.steps[0]!;
