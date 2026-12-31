@@ -42,7 +42,7 @@ describe("a crop that says it is clipped (agent-browser-parity-2 behaviour 15)",
   });
 });
 
-describe("a step named by a label, whose call carries no match", () => {
+describe("a step named by a label, whose call carries no usable match", () => {
   const click = (args: object) =>
     toolResult("vimma_activate", { tab: "9", label: "sd", ...args }, after);
   const clicked = "Clicked sd in tab 9 of Vimma's agent workspace, in the background.";

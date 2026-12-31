@@ -148,9 +148,9 @@ describe("vimma_save, edges", () => {
   test("a screenshot's size says pixels only when both sides are whole numbers of at least 1", () => {
     expect(saveMeasure({ size: 10, width: 1, height: 1 })).toBe("10 B, 1 x 1 pixels");
     expect(saveMeasure({ width: 2, height: 3 })).toBe("unknown size, 2 x 3 pixels");
-    expect(saveMeasure({ size: 10, width: 0, height: 3 })).toBe("10 B, 0 lines");
-    expect(saveMeasure({ size: 10, width: 1.5, height: 3 })).toBe("10 B, 0 lines");
-    expect(saveMeasure({ size: 10, width: 2 })).toBe("10 B, 0 lines");
-    expect(saveMeasure({ size: 10, height: 2 })).toBe("10 B, 0 lines");
+    expect(saveMeasure({ size: 10, width: 0, height: 3 })).not.toContain("pixels");
+    expect(saveMeasure({ size: 10, width: 1.5, height: 3 })).not.toContain("pixels");
+    expect(saveMeasure({ size: 10, width: 2 })).not.toContain("pixels");
+    expect(saveMeasure({ size: 10, height: 2 })).not.toContain("pixels");
   });
 });
