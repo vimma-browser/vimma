@@ -30,6 +30,9 @@ export default {
   // Static mutants (in code that runs once, when a module loads: tables, constants) need every
   // test rerun in a fresh module environment. In a sample of three core files they were 46 % of
   // the mutants and 98 % of the time, so they are left out; the report counts them as ignored.
+  // A core test that first loads a module inside a test makes that module graph's static code
+  // count as covered by the test, and its mutants run again: tools/mutation/test/
+  // static-imports.test.ts fails on such a load.
   ignoreStatic: true,
   // Kept out of the sandbox copy: the engine, the browser sources, mochitests and old reports,
   // which the core's tests never read, and the git-ignored build output, worktrees and Firefox

@@ -231,7 +231,7 @@ export function planSearch(
   const managedIds = new Set(created.map((c) => c.id));
   // Stryker disable next-line ArrayDeclaration: see above
   const aliases = next?.aliases ?? [];
-  // Stryker disable next-line MethodExpression: its one reader also asks templateIds, which holds template aliases only
+  // Stryker disable next-line MethodExpression,ConditionalExpression: its one reader also asks templateIds, which holds template aliases only
   const wantedTemplates = new Set(aliases.filter((a) => a.kind === "template").map((a) => a.alias));
 
   const state: SearchState = { created: [], aliased: [], default: null };
@@ -304,6 +304,7 @@ export function planSearch(
     templateIds.set(a.alias, null);
   }
   for (const c of created) {
+    // Stryker disable next-line LogicalOperator: a wanted template missing from templateIds had no engine of its own left (byId lacks it), so the line below removes nothing either way
     if (wantedTemplates.has(c.alias) && templateIds.has(c.alias)) continue;
     if (c.id && byId.has(c.id)) removals.push({ op: "remove", id: c.id });
   }
@@ -389,6 +390,7 @@ export function configuredEngine(
   if (!wanted) return null;
   if (wanted.kind === "template") {
     const made = state?.created.find((c) => c.alias === wanted.alias)?.name;
+    // Stryker disable next-line ConditionalExpression: names holds strings only, so it never includes undefined
     return made !== undefined && names.includes(made) ? made : null;
   }
   const lower = wanted.name.toLowerCase();

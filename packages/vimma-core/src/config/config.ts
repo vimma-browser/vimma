@@ -710,6 +710,7 @@ function hostSuggestion(key: string): string | undefined {
     .replace(/^\*\./, "")
     .replace(/[/?#].*$/, "")
     .replace(/:\d*$/, "");
+  // Stryker disable next-line ConditionalExpression: the one caller asks only for a key isSiteHost refused, so an unchanged key is refused again
   return host !== key && isSiteHost(host) ? host : undefined;
 }
 
@@ -742,6 +743,7 @@ function skipRunsOfClashed(
   const why = (line: string) => {
     for (const step of splitChain(line)) {
       const word = /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase();
+      // Stryker disable next-line ConditionalExpression: a step without a word parses as empty, which names no command, so the check below skips it too
       if (word === undefined) continue;
       const parsed = parseCommandLine(step, { commands: written });
       const name = clashed.has(word) ? word : parsed.kind === "user" ? parsed.command : undefined;
@@ -752,6 +754,7 @@ function skipRunsOfClashed(
     }
     return undefined;
   };
+  // Stryker disable next-line ConditionalExpression: a name clashes only in a [commands] table, so the one caller comes here with one
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const reason = typeof v === "string" ? why(v) : undefined;
@@ -763,6 +766,7 @@ function skipRunsOfClashed(
   }
   if (!isTable(raw.modal)) return;
   for (const [mode, t] of Object.entries(raw.modal)) {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: validate has already deleted an unknown mode or failed the file on it, and fails it on a mode that is not a table, whose warnings are then dropped
     if (!isKeymapTable(mode) || !isTable(t)) continue;
     for (const [text, v] of Object.entries(t)) {
       if (typeof v !== "string" || !v.startsWith(":")) continue;
@@ -809,6 +813,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       fail(path, SECRET_IN_CONFIG);
     } else if (
       near ||
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a path of one key comes only from a top-level key that is not in TOP_KEYS
       (path.length > 1 && TOP_KEYS.includes(key)) ||
       path[0] === "updates" ||
       strayCheck({ [key]: v })
@@ -929,6 +934,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           }
         } catch (e) {
           /* c8 ignore next */
+          // Stryker disable next-line ConditionalExpression: parseKeys throws only KeyNotationError, so the rethrow never runs
           if (!(e instanceof KeyNotationError)) throw e;
           fail(at, e.message);
         }
@@ -942,6 +948,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   const clashed = new Map<string, string>();
   const written = isTable(raw.commands)
     ? Object.fromEntries(
+        // Stryker disable next-line MethodExpression,ConditionalExpression: a line that is not a string fails the file, whose warnings (the only output this list changes) are then dropped
         Object.entries(raw.commands).filter((e): e is [string, string] => typeof e[1] === "string"),
       )
     : {};
@@ -963,6 +970,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
+  // Stryker disable next-line ConditionalExpression: a shortcut; with no clashed name skipRunsOfClashed finds no step to leave out
   if (clashed.size) skipRunsOfClashed(raw, written, clashed, warnings);
 
   // docs/specs/unbind-all.md behaviour 7: `all` is a switch, a mode a list or "all".
@@ -975,6 +983,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         fail(path, `unknown mode "${mode}"`, closest(mode, ["all", ...MODES, "pdf"]));
       } else if (!Array.isArray(v) && v !== "all") {
         const message = `expected a list of keys or "all", got ${tomlTypeName(v)}`;
+        // Stryker disable next-line ConditionalExpression: closest finds nothing for a value that is not a string (it has no length)
         fail(path, message, typeof v === "string" ? closest(v, ["all"]) : undefined);
       }
     }
@@ -1569,7 +1578,7 @@ function validateAgent(
   const localOnly = agent.local_only === true;
   for (const [key, v] of Object.entries(agent)) {
     const path = ["agent", key];
-    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+    // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (key === "local_only") {
       if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -1617,7 +1626,7 @@ function validateAgent(
     if ("price_in" in p !== "price_out" in p) fail(at, "price_in and price_out go together");
     for (const [key, v] of Object.entries(p)) {
       const path = [...at, key];
-      // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+      // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
       if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
       else if (key === "name") {
         if (!text(path, v, MAX_PROVIDER_NAME)) continue;
@@ -1683,7 +1692,7 @@ function validateCliProvider(
   if (!("cli" in p)) fail(at, 'a CLI provider needs "cli"');
   for (const [key, v] of Object.entries(p)) {
     const path = [...at, key];
-    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+    // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (PROGRAM_KEYS.has(key)) fail(path, PROGRAM_IN_CONFIG);
     else if (key === "kind") {
@@ -1699,6 +1708,7 @@ function validateCliProvider(
       else if (!CLI_IDS.includes(v)) {
         const quoted = CLI_IDS.map((c) => `"${c}"`);
         const ids =
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: Vimma knows several agent CLIs, so the list always has more than one
           quoted.length > 1 ? `${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1)}` : quoted[0];
         const suggestion = closest(v, [...CLI_IDS]);
         warnings.push({
@@ -1912,6 +1922,7 @@ function toNumbers(v: Record<string, unknown>): ValidUserConfig;
 function toNumbers(v: unknown): unknown;
 function toNumbers(v: unknown): unknown {
   if (typeof v === "bigint") return Number(v);
+  // Stryker disable next-line ConditionalExpression: a list's integers (a provider's prices and max_minutes) are read through Number()
   if (Array.isArray(v)) return v.map(toNumbers);
   if (!isTable(v)) return v;
   const out: Record<string, unknown> = {};
@@ -2082,6 +2093,7 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
     if (!name || name === written || Object.hasOwn(user.keys!, name)) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
     const word = new RegExp(`\\b${name}\\b`, "g");
+    // Stryker disable next-line EqualityOperator: split() with one capture group gives an odd count, so i never equals the length
     for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);
   }
   return { path, message: parts.join("") };
@@ -2165,7 +2177,7 @@ export function parseConfig(
     const lineOfs = files.map((f) => locateKeys(f.text ?? ""));
     placeOf = (path, first = false) => {
       const i = (first ? merged.origins.first : merged.origins.last)(path);
-      // Stryker disable next-line ObjectLiteral,ArrayDeclaration: every problem and every workspace or site placed here is under a key some file set, so its file is known
+      // Stryker disable next-line ObjectLiteral,ArrayDeclaration,ConditionalExpression: every problem and every workspace or site placed here is under a key some file set, so its file is known
       if (i === undefined) return { order: [Infinity, Infinity] };
       const f = files[i]!;
       const line = lineOfs[i]!(path);
@@ -2220,7 +2232,7 @@ export function parseConfig(
       );
       for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
-      /* c8 ignore next */
+      /* c8 ignore next */ // Stryker disable next-line ConditionalExpression: compileKeymap throws only KeymapError
       if (!(e instanceof KeymapError)) throw e;
       const { path, message } = asWritten(e.path, e.detail, user);
       problems.push({ path, message, ...(e.suggestion ? { suggestion: e.suggestion } : {}) });
@@ -2491,6 +2503,7 @@ export function setConfigKeysText(
   if (r.text === text) return { text: null };
   const first = parse(r.text).errors[0];
   if (first) {
+    // Stryker disable next-line StringLiteral: setTomlKeys writes TOML and leaves the import line, so a problem without a path is caught above
     const where = first.path ? `${first.path}: ` : "";
     return { error: `config.toml would not load with the edit: ${where}${first.message}` };
   }
@@ -2534,6 +2547,7 @@ export function addAgentProviderText(
   }: { makeDefault: boolean; mac?: boolean; files?: ConfigReader },
 ): { text: string; name: string; added: string[] } | { error: string } {
   // What the file could not read back as given; said before the guard below would (#1284).
+  // Stryker disable next-line StringLiteral: no CLI id is "", nor the mutant's text
   if (provider.kind === "cli" && !CLI_IDS.includes(provider.cli ?? "")) {
     return { error: `unknown agent CLI ${JSON.stringify(provider.cli ?? "")}` };
   }
@@ -2585,6 +2599,7 @@ export function addAgentProviderText(
             "[[agent.providers]]",
             `name = ${tomlLiteral(name)}`,
             `kind = "cli"`,
+            // Stryker disable next-line StringLiteral: a CLI provider's cli is a known id here (the check above)
             `cli = ${tomlLiteral(provider.cli ?? "")}`,
             ...(provider.model ? [`model = ${tomlLiteral(provider.model)}`] : []),
             ...(Number.isInteger(minutes) && minutes !== DEFAULT_MAX_MINUTES
@@ -2637,6 +2652,7 @@ export function addAgentProviderText(
     read.model !== provider.model ||
     // Stryker disable next-line ConditionalExpression: a new kind reads back as written, a known one matched by kind
     read.kind !== provider.kind ||
+    // Stryker disable next-line ConditionalExpression: default is written in config.toml, whose scalars win over its imports, and names the provider read back
     (makeDefault && agent.default !== name) ||
     !rawBefore.ok ||
     !rawAfter.ok ||

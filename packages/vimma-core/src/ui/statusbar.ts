@@ -411,14 +411,18 @@ export function truncateUrl(
   const tail = rest ? ELLIPSIS : "";
   // Stryker disable next-line StringLiteral: hostTails yields at least once, so this is always replaced
   let last = "";
-  // Stryker disable next-line StringLiteral: pre is never that text, and an unshown first candidate is all cutBefore changes
   for (const candidate of hostTails(host, origin.base, pre !== "")) {
     if (textWidth(candidate + tail) <= width) return candidate + tail;
     last = candidate;
   }
   // Narrower than the registrable domain itself: its end is cut as the last resort, rather
   // than the address going missing (docs/security/06-chrome-ui-rendering.md C3).
-  return width > 0 ? truncate(last + tail, width, "end") : null;
+  if (width <= 0) return null;
+  const cut = truncate(last + tail, width, "end");
+  if (cut.replaceAll(ELLIPSIS, "") !== "" || !last.startsWith(ELLIPSIS)) return cut;
+  // Too narrow for the front mark and a letter: a letter of the domain says more than the mark.
+  // With no front mark nothing can give way: the first character alone is too wide.
+  return truncate(last.slice(ELLIPSIS.length) + tail, width, "end");
 }
 
 /**
@@ -427,8 +431,10 @@ export function truncateUrl(
  * scheme) was cut.
  */
 function* hostTails(host: string, base: string, cutBefore: boolean) {
-  if (host === base || host === `[${base}]` || !host.endsWith(`.${base}`)) {
-    yield `${ELLIPSIS}${host}`;
+  // The host is its registrable domain (an IPv6 host with its brackets, an IP address), or
+  // does not end with it: there are no labels to cut, so it is marked only after a cut before it.
+  if (!host.endsWith(`.${base}`)) {
+    yield (cutBefore ? ELLIPSIS : "") + host;
     return;
   }
   const labels = host.split(".");
@@ -446,7 +452,6 @@ function urlMinWidth(text: string, origin: UrlOrigin) {
   if (!at) return Math.min(12, textWidth(text));
   const host = text.slice(at.start, at.end);
   const rest = text.slice(at.end) ? 1 : 0;
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: only the last candidate is read, and its lead is the ellipsis whatever cutBefore is
   const tails = [...hostTails(host, origin.base, at.start > 0)];
   return Math.min(textWidth(text), textWidth(tails.at(-1)!) + rest);
 }
@@ -1110,6 +1115,7 @@ function shorten(s: Segment, room: number): Segment | null {
     const part = s.text.slice(start, end);
     const partRoom = room - (textWidth(s.text) - textWidth(part));
     if (partRoom >= Math.min(min, textWidth(part))) {
+      // Stryker disable next-line StringLiteral: truncate cuts in the middle for any `how` but "end"
       const text = s.text.slice(0, start) + truncate(part, partRoom, "middle") + s.text.slice(end);
       return { ...s, text };
     }
@@ -1172,6 +1178,7 @@ function yieldKept(
     const room = w - left;
     if (room >= keptFloor(segments[i]!)) {
       out[i] = { ...now, text: cutUrl(segments[i]!, room) };
+      // Stryker disable next-line ArithmeticOperator: cut to w - left, it frees at least left, so left ends at or below 0 either way
       left -= w - textWidth(out[i]!.text);
     } else {
       out[i] = null;

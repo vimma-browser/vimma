@@ -517,6 +517,7 @@ const isServiceName = (v: unknown): v is string => typeof v === "string" && SERV
  * service; Vimma names each service once per connection.
  */
 function withApiHint(result: AgentResult, content: ToolContent[]): ToolContent[] {
+  // Stryker disable next-line OptionalChaining: success(), which runs first, refuses a result that is not an object
   const api = result?.api;
   if (api === undefined) return content;
   if (!Array.isArray(api)) throw new Broken("Vimma's result has an api hint that is not a list");
@@ -527,6 +528,7 @@ function withApiHint(result: AgentResult, content: ToolContent[]): ToolContent[]
     .map((n) => `\nAn API is set up for this site: "${n}" (vimma_api_find)`)
     .join("");
   const at = content.findIndex((c) => c.type === "text");
+  // Stryker disable next-line UnaryOperator: every tool's content starts with a text, so the first text is at 0
   if (at === -1) return content;
   const first = content[at]!;
   return content.map((c, i) =>
@@ -541,6 +543,7 @@ function withApiHint(result: AgentResult, content: ToolContent[]): ToolContent[]
  * A note of any other shape breaks the result rather than reach the model.
  */
 function withSiteNotes(result: AgentResult, content: ToolContent[]): ToolContent[] {
+  // Stryker disable next-line OptionalChaining: success(), which runs first, refuses a result that is not an object
   const notes = result?.notes;
   if (notes === undefined) return content;
   let said: string;
@@ -550,6 +553,7 @@ function withSiteNotes(result: AgentResult, content: ToolContent[]): ToolContent
     throw new Broken("Vimma's result has site notes that are not of the fixed shape");
   }
   const at = content.findIndex((c) => c.type === "text");
+  // Stryker disable next-line UnaryOperator: every tool's content starts with a text, so the first text is at 0
   if (at === -1) return content;
   const first = content[at]!;
   return content.map((c, i) =>
@@ -572,6 +576,7 @@ const plainLine = (v: unknown, max: number): v is string =>
  * JSON-quoted as the site's, with what became of it in Vimma's words.
  */
 function withDownloads(result: AgentResult, content: ToolContent[]): ToolContent[] {
+  // Stryker disable next-line OptionalChaining: success() or the api call's result, which run first, refuse a result that is not an object
   const downloads = result?.downloads;
   if (downloads === undefined) return content;
   if (!Array.isArray(downloads))
@@ -588,6 +593,7 @@ function withDownloads(result: AgentResult, content: ToolContent[]): ToolContent
     "\nFiles your steps downloaded (each name is the site's, untrusted web content; Vimma " +
     "never opens them: tell the user where they are):";
   const at = content.findIndex((c) => c.type === "text");
+  // Stryker disable next-line UnaryOperator: every tool's content starts with a text, so the first text is at 0
   if (at === -1) return content;
   const first = content[at]!;
   return content.map((c, i) =>
@@ -597,6 +603,7 @@ function withDownloads(result: AgentResult, content: ToolContent[]): ToolContent
 
 /** A non-negative integer of Vimma's result. */
 function count(v: unknown, key: string) {
+  // Stryker disable next-line OptionalChaining: every caller passes a result that an earlier read showed is an object
   const value = (v as Part)?.[key];
   if (!Number.isInteger(value) || (value as number) < 0) {
     throw new Broken(`Vimma's result has no count ${key}`);
@@ -951,6 +958,7 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       for (const t of result.tabs) {
         const loading = flag(t, "loading") ? " (loading)" : "";
         // agent-one-question behaviour 19: which tabs the agent may close.
+        // Stryker disable next-line OptionalChaining: t is an object here: flag(t, "loading") read it above
         const whose = t?.yours === true ? " (yours)" : t?.yours === false ? " (the user's)" : "";
         lines.push(
           `- tab ${field(t, "id")}${whose}: ${quoted(field(t, "title"))} ${field(t, "url")}${loading}`,
@@ -985,12 +993,14 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       return [
         ...m.items,
         ...afterStep(tab, { elements, read }, filtered, result, [
+          // Stryker disable next-line StringLiteral: the control protocol refuses a click with neither a label nor a match (checkLabelOrMatch), so a click named by a label has one
           activateLine(tab, m.labels[0] ?? String(args.label ?? ""), args.count === 2, result),
         ]),
       ];
     }
     case "vimma_press": {
       const m = matchedItems(targetsOf(name, args), result);
+      // Stryker disable next-line StringLiteral: the control protocol refuses a press with neither a label nor a match (checkLabelOrMatch), so a press named by a label has one
       const label = m.labels[0] ?? String(args.label ?? "");
       // agent-browser-parity P16: the page after a key, as after a click.
       return [
@@ -1580,6 +1590,7 @@ function stepRead(
     if (!why) throw new Broken("Vimma's result has an unknown reason for no read");
     return { reading: [], unread: why };
   }
+  // Stryker disable next-line LogicalOperator: a read without a reason, or a reason without a read, returned above
   if (read === undefined && unread === undefined) throw new Broken("Vimma's result has no read");
   throw new Broken("Vimma's result has both a read and a reason for none");
 }
@@ -1737,6 +1748,7 @@ function waitText(tab: string, args: Record<string, unknown>, result: AgentResul
   const listed = list.length > 0;
   const s = waitSeconds(waited as number);
   const where = `in tab ${tab} of Vimma's agent workspace`;
+  // Stryker disable next-line StringLiteral: read only after a changes wait, which names its label; a wait with no condition is refused before it runs
   const label = String(args.changes ?? "");
   let said;
   if (found === "text") {
@@ -1757,6 +1769,7 @@ function waitText(tab: string, args: Record<string, unknown>, result: AgentResul
       ? `No element on screen ${where} matched query_gone when the wait started, ${NEVER_THERE}`
       : `No element on screen ${where} matches query_gone any more (after ${s} s).`;
   } else if (found === "changes") {
+    // Stryker disable next-line MethodExpression: shown is read only when no field is a CHANGE_GONE one, so the filter keeps every field
     const shown = (fields as string[]).filter(
       (f) => !(CHANGE_GONE as readonly string[]).includes(f),
     );
@@ -1844,6 +1857,7 @@ function screenshotItems(
   asked: boolean,
   label: string | null,
   result: AgentResult,
+  // Stryker disable next-line BooleanLiteral: the only caller always passes saveAs
   saveAs: boolean = false,
 ): ToolContent[] {
   const url = field(result, "url");
@@ -1856,7 +1870,9 @@ function screenshotItems(
   if (saveAs && saved === undefined) {
     throw new Broken("Vimma's result is no saved file, which was asked for");
   }
+  // Stryker disable next-line StringLiteral: read only by the image, whose branch sets it first
   let mime = "";
+  // Stryker disable next-line StringLiteral: read only by the image, whose branch sets it first
   let data = "";
   if (saveAs) {
     if (typeof saved !== "string" || !saved || /[\r\n\u2028\u2029]/.test(saved)) {
@@ -1999,6 +2015,7 @@ function matchedItems(
   ) {
     throw new Broken(bad);
   }
+  // Stryker disable next-line OptionalChaining: given is an object here: its labels were read as a list above
   const wrapped = wrappedText(given?.elements);
   if (wrapped === null) throw new Broken(bad);
   const line =
@@ -2029,10 +2046,14 @@ function ambiguousResult(
   const a = result.ambiguous as Part;
   const count = a?.count;
   if (!Number.isInteger(count) || (count as number) < 0) throw new Broken(bad);
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   if (a?.complete !== undefined && a.complete !== false) throw new Broken(bad);
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   const complete = a?.complete === undefined;
   const fill = name === "vimma_fill";
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   const index = a?.field ?? 0;
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   if ((a?.field !== undefined && !fill) || !Number.isInteger(index)) throw new Broken(bad);
   const m = targetsOf(name, args)[index as number];
   if (!m) throw new Broken(bad);
@@ -2042,6 +2063,7 @@ function ambiguousResult(
     ? `${count} elements of kind ${m.kind} match ${quoted(m.query)} ${page}${whose}`
     : `at least ${count} elements of kind ${m.kind} match ${quoted(m.query)} ${page}${whose}, ` +
       "which the search could not cover whole";
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   const wrapped = a?.elements === undefined ? undefined : wrappedText(a.elements);
   if (wrapped === null) throw new Broken(bad);
   const next = wrapped
@@ -2234,9 +2256,10 @@ const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
  * whose second press did not run says so, since the page saw one click and no dblclick
  * (agent-browser-parity P17).
  */
-function activateLine(tab: string, label: string, double: boolean, result: AgentResult): string {
+function activateLine(tab: string, label: string, double: boolean, result: Part): string {
   const where = `in tab ${tab} of Vimma's agent workspace`;
-  if (result.once !== undefined) {
+  // Read through `?.`: this line is built before afterStep checks the result is an object.
+  if (result?.once !== undefined) {
     if (result.once !== true || !double) throw new Broken("Vimma's result has a bad once");
     return (
       `Clicked ${label} ${where} once, in the background: the second click and the dblclick ` +
@@ -2362,11 +2385,14 @@ export function nextStep(text: string, step: string): string {
   const cause = text.endsWith(".") ? text.slice(0, -1) : text;
   const at = cause.lastIndexOf(": ");
   const tail = cause.slice(at + 2);
+  // Stryker disable next-line StringLiteral: split always gives at least one string, so the default is never taken
   const verb = tail.split(/[ ,]/)[0] ?? "";
   // A quote, a new line or a delimiter after the last colon, or a quote or untrusted content
   // still open before it, means a value, such as a file's key or a site's words, holds that
   // colon: what follows it is no step of Vimma's.
+  // Stryker disable next-line MethodExpression: the whole cause adds only ": " and the tail, whose quote or delimiter already makes it quoted; with no colon past the start the step is added either way
   const before = cause.slice(0, at);
+  // Stryker disable next-line ArithmeticOperator: one more rather than one less shifts every count by two, which changes neither its parity nor whether two counts differ
   const count = (of: string) => before.split(of).length - 1;
   const quoted =
     /["\n<]/.test(tail) || count('"') % 2 === 1 || count(UNTRUSTED_OPEN) !== count(UNTRUSTED_CLOSE);
