@@ -21,6 +21,7 @@ import {
   utf8Over,
 } from "../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
+import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 
 const errorsOf = (text: string) => parseBookmarksFile(text).errors;
 const URL_A = "https://e.com/a";
@@ -363,6 +364,28 @@ describe("uniqueNamer", () => {
     for (let i = 0; i < 9; i++) tens(a, "bookmark");
     expect(tens(a, "bookmark")).toBe(`${"t".repeat(MAX_BOOKMARK_TITLE - 5)} (10)`);
   });
+
+  // growth() rather than a clock (budget.ts). Long names of one start share their cut names, so
+  // a search from (2) for each name, past the numbers the others took, is quadratic.
+  test(
+    "long names of one start, each twice, are named in linear time",
+    () => {
+      const stem = "t".repeat(MAX_BOOKMARK_TITLE - 8);
+      const g = growth((size) => {
+        const names = Array.from(
+          { length: size },
+          (_, i) => `${stem}${String(i).padStart(8, "0")}`,
+        );
+        return () => {
+          const unique = uniqueNamer();
+          for (const n of names) unique(n, "bookmark");
+          return names.map((n) => unique(n, "bookmark"));
+        };
+      }, 800);
+      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+    },
+    budget(60_000),
+  );
 
   test("the cut never splits a UTF-16 pair", () => {
     const unique = uniqueNamer();

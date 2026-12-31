@@ -825,32 +825,40 @@ function named(
   return out;
 }
 
+/** `name` cut to `room` code units, without splitting a UTF-16 pair. */
+function cutTo(name: string, room: number) {
+  if (name.length <= room) return name;
+  const cut = name.slice(0, room);
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** The shortest suffix, ` (2)` to ` (9)`. */
+const SUFFIX = 4;
+
 /**
  * `name (n)` within Places' title limit, which the reader holds names to: the name is cut so
- * that the number fits, as cleanName cuts, without splitting a UTF-16 pair.
+ * that the number fits, never between the halves of a UTF-16 pair.
  */
-function numbered(name: string, n: number) {
+const numbered = (name: string, n: number) => {
   const suffix = ` (${n})`;
-  const room = MAX_BOOKMARK_TITLE - suffix.length;
-  if (name.length <= room) return `${name}${suffix}`;
-  let cut = name.slice(0, room);
-  if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);
-  return `${cut}${suffix}`;
-}
+  return `${cutTo(name, MAX_BOOKMARK_TITLE - suffix.length)}${suffix}`;
+};
 
 /**
  * Names in one folder made unique (open question 1, answer a): `name`, else the first free of
- * `name (2)`, `(3)`, …, per kind, the name cut so that the number fits Places' limit. Each name's
- * search resumes where its last one ended, so a folder of 20,000 items of one title is named in
- * linear time, not quadratic: a number passed over was taken and stays taken.
+ * `name (2)`, `(3)`, …, per kind, the name cut so that the number fits Places' limit. Each
+ * search resumes where the last one of its stem ended, so a folder of 20,000 items of one title
+ * is named in linear time, not quadratic: a number passed over was taken and stays taken. The
+ * stem is the name cut for the shortest suffix: names that share it share every numbered name
+ * (a longer suffix cuts a prefix of it), so they share one search too.
  */
 export function uniqueNamer(): (name: string, kind: string) => string {
   const taken = new Set<string>();
   const next = new Map<string, number>();
   return (name, kind) => {
-    const key = `${kind}\0${name}`;
     let out = name;
-    if (taken.has(`${key}`)) {
+    if (taken.has(`${kind}\0${name}`)) {
+      const key = `${kind}\0${cutTo(name, MAX_BOOKMARK_TITLE - SUFFIX)}`;
       let n = next.get(key) ?? 2;
       while (taken.has(`${kind}\0${numbered(name, n)}`)) n++;
       next.set(key, n + 1);
