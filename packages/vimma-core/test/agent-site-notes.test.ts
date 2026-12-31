@@ -8,6 +8,8 @@ import {
   emptyNotes,
   expireNotes,
   forgetNotesSite,
+  noteItemSite,
+  noteItems,
   noteRefusal,
   noteRows,
   noteSearch,
@@ -19,6 +21,7 @@ import {
   siteNotesText,
 } from "../src/agent/agent-site-notes.ts";
 import type { SearchPattern } from "../src/agent/agent-site-notes.ts";
+import { parseMcpCommand } from "../src/agent/agent.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 11, 1);
@@ -629,8 +632,7 @@ describe("a property test: no page text or call argument reaches a note", () => 
 export type _Pattern = SearchPattern;
 
 describe(":mcp notes (behaviour 11)", () => {
-  test("notes lists, notes clear clears; anything else after notes is refused", async () => {
-    const { parseMcpCommand } = await import("../src/agent/agent.ts");
+  test("notes lists, notes clear clears; anything else after notes is refused", () => {
     expect(parseMcpCommand("notes")).toEqual({ kind: "notes" });
     expect(parseMcpCommand(" NOTES  clear ")).toEqual({ kind: "notes", clear: true });
     expect(parseMcpCommand("notes shop.example").kind).toBe("refuse");
@@ -639,8 +641,7 @@ describe(":mcp notes (behaviour 11)", () => {
 });
 
 describe(":mcp notes' rows (behaviour 11)", () => {
-  test("a section a site, with its lines and last use; a row a line, as the agent gets it", async () => {
-    const { noteItems, noteItemSite } = await import("../src/agent/agent-site-notes.ts");
+  test("a section a site, with its lines and last use; a row a line, as the agent gets it", () => {
     const store = emptyNotes();
     noteSearch(store, open("https://shop.example/search?q=a"));
     noteRefusal(store, "shop.example", "hand-off", T0);
