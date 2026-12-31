@@ -963,7 +963,7 @@ describe("what the reader and the plan check", () => {
   // 60,000 tables on an idle machine, as its Sets and Maps of that many keys slow every step, and
   // so failed Stryker's dry run. Five tables without lines to each with one make tables far more
   // than lines, so a step that scans the tables for each line or table costs 64 times the work for
-  // eight times the tables; linear code takes eight times, plus less than its fixed cost.
+  // eight times the tables. Linear code takes at most eight times: its fixed cost does not grow.
   test("planning many tables is linear", () => {
     const work = (size: number) => {
       const n = size / 6;
