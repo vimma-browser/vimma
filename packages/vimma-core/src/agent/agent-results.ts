@@ -2004,6 +2004,7 @@ function matchedItems(
   ) {
     throw new Broken(bad);
   }
+  // Stryker disable next-line OptionalChaining: given is an object here: its labels were read as a list above
   const wrapped = wrappedText(given?.elements);
   if (wrapped === null) throw new Broken(bad);
   const line =
@@ -2034,10 +2035,14 @@ function ambiguousResult(
   const a = result.ambiguous as Part;
   const count = a?.count;
   if (!Number.isInteger(count) || (count as number) < 0) throw new Broken(bad);
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   if (a?.complete !== undefined && a.complete !== false) throw new Broken(bad);
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   const complete = a?.complete === undefined;
   const fill = name === "vimma_fill";
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   const index = a?.field ?? 0;
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   if ((a?.field !== undefined && !fill) || !Number.isInteger(index)) throw new Broken(bad);
   const m = targetsOf(name, args)[index as number];
   if (!m) throw new Broken(bad);
@@ -2047,6 +2052,7 @@ function ambiguousResult(
     ? `${count} elements of kind ${m.kind} match ${quoted(m.query)} ${page}${whose}`
     : `at least ${count} elements of kind ${m.kind} match ${quoted(m.query)} ${page}${whose}, ` +
       "which the search could not cover whole";
+  // Stryker disable next-line OptionalChaining: a is an object here: its count was read as a whole number above
   const wrapped = a?.elements === undefined ? undefined : wrappedText(a.elements);
   if (wrapped === null) throw new Broken(bad);
   const next = wrapped
@@ -2367,11 +2373,14 @@ export function nextStep(text: string, step: string): string {
   const cause = text.endsWith(".") ? text.slice(0, -1) : text;
   const at = cause.lastIndexOf(": ");
   const tail = cause.slice(at + 2);
+  // Stryker disable next-line StringLiteral: split always gives at least one string, so the default is never taken
   const verb = tail.split(/[ ,]/)[0] ?? "";
   // A quote, a new line or a delimiter after the last colon, or a quote or untrusted content
   // still open before it, means a value, such as a file's key or a site's words, holds that
   // colon: what follows it is no step of Vimma's.
+  // Stryker disable next-line MethodExpression: the whole cause adds only ": " and the tail, whose quote or delimiter already makes it quoted; with no colon past the start the step is added either way
   const before = cause.slice(0, at);
+  // Stryker disable next-line ArithmeticOperator: one more rather than one less shifts every count by two, which changes neither its parity nor whether two counts differ
   const count = (of: string) => before.split(of).length - 1;
   const quoted =
     /["\n<]/.test(tail) || count('"') % 2 === 1 || count(UNTRUSTED_OPEN) !== count(UNTRUSTED_CLOSE);
