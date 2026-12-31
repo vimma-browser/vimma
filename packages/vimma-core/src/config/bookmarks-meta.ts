@@ -119,6 +119,7 @@ export function readKeyword(text: string): { keyword: string } | { error: string
   if (unseen(keyword) || INVISIBLE.test(keyword)) {
     return { error: "keyword: holds a control, bidirectional or invisible character" };
   }
+  // Stryker disable next-line BlockStatement: NFKC keeps white space white space, so the check below refuses it alike
   if (/\s/u.test(keyword)) {
     return { error: "keyword: no white space, since it is typed as one word" };
   }
@@ -274,6 +275,7 @@ export class MetaState {
 
   /** The URL's one keyword without POST data, whether or not the file can hold it. */
   plain(url: string) {
+    // Stryker disable next-line OptionalChaining: every keyword of a URL's set is held (hold and drop change both)
     for (const k of this.keywords.get(url) ?? []) if (!this.holders.get(k)?.post) return k;
     return null;
   }
@@ -483,6 +485,7 @@ export class MetaState {
     this.holders.delete(keyword);
     this.withheldKeywords.delete(keyword);
     this.own.delete(keyword);
+    // Stryker disable next-line OptionalChaining: a held keyword's URL always has its set (hold)
     this.keywords.get(h.url)?.delete(keyword);
   }
 
@@ -533,9 +536,11 @@ export function placesState(
   lines: readonly { url: string; meta: BookmarkMeta }[],
 ): MetaState {
   const state = new MetaState(meta);
+  // Stryker disable next-line ArrayDeclaration: a stand-in string is no record of a keyword and its URL
   state.ownKeywords(base?.fileKeywords ?? []);
   const record = base?.withheld;
   const names = new Set<string>();
+  // Stryker disable next-line ArrayDeclaration: a stand-in string names no keyword Places holds
   for (const k of record?.keywords ?? []) state.withholdKeyword(k);
   for (const { url, tags } of record?.tags ?? []) {
     for (const t of tags) names.add(tagKey(t));

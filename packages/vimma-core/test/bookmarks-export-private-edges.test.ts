@@ -559,4 +559,20 @@ describe("export: what is counted of a folder written by its line", () => {
     });
     expect(ok(r).leftOut).toEqual({ outside: 0, data: 0, unholdable: 0, deep: 1 });
   });
+
+  test("a changed bookmark whose base line has a URL the file refuses is left out as private", () => {
+    // A damaged or hand-edited base: the line's URL is no URL a file holds. The bookmark is not
+    // written by Places' URL either, which the private window gave, and counts as theirs.
+    const tree = places([folder(WORK, "work", [docs(), mail("Renamed", NEWS)])]);
+    const damaged = base();
+    damaged.tables[0]!.entries[2] = entry("mail________", ["Mail"], "data:text/plain,a");
+    const r = exportBookmarks({
+      places: tree,
+      workspaces,
+      base: damaged,
+      marks: { added: [], changed: ["mail________"], normal: new Set<string>() },
+    });
+    expect(tables(r)).toEqual([["work", [DOCS]]]);
+    expect(ok(r).leftOut).toEqual({ outside: 0, data: 0, unholdable: 0, deep: 0, private: 1 });
+  });
 });
