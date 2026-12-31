@@ -1328,3 +1328,108 @@ describe("multi-line strings end where TOML ends them", () => {
     );
   });
 });
+
+describe("keywords and tags in the line writer: what is written as it was, and what is skipped", () => {
+  const META = { bookmarklets: "none" as const, meta: true };
+  const K = { keyword: "k", tags: [] };
+  /** editBookmarks on bookmarks.toml with keywords and tags, expecting success. */
+  const change = (text: string, c: Change) => {
+    const r = editBookmarks(text, "bookmarks.toml", c, META);
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+  const moveA = {
+    op: "move" as const,
+    table: "w",
+    kind: "bookmark" as const,
+    path: ["x", "a"],
+    toTable: "w",
+    toFolders: ["y"],
+    toTitle: "a",
+  };
+
+  test("without the option, a line that is an inline table is no line the writer edits", () => {
+    expect(scanBookmarkLines('[bookmarks.w]\n"a" = { url = "https://e.com/" }\n')).toEqual({
+      error: 'line 2: not a "path" = "URL" line',
+    });
+  });
+
+  test("a renamed table line keeps its value byte for byte, a literal URL string too", () => {
+    const text = `[bookmarks.w]\n"a" = { url = 'https://e.com/', keyword = "k" }  # c\n`;
+    const r = editBookmarkLines(text, [{ op: "replace", line: 2, names: ["b"] }], { meta: true });
+    expect(r).toEqual({ ok: true, text: text.replace('"a"', '"b"') });
+  });
+
+  test("a moved table line keeps its comment: after a CRLF line, and after a value on rows", () => {
+    const crlf = `[bookmarks.w]\r\n"x/a" = { url = "https://e.com/", keyword = "k" }  # c\r\n"y/" = ""\r\n`;
+    expect(change(crlf, moveA).text).toBe(
+      `[bookmarks.w]\r\n"x/" = ""\r\n"y/a" = { url = "https://e.com/", keyword = "k" }  # c\r\n`,
+    );
+    const rows = `[bookmarks.w]\n"x/a" = {\n  url = "https://e.com/", # u\n  keyword = "k" }  # c\n"y/" = ""\n`;
+    expect(change(rows, moveA).text).toBe(
+      `[bookmarks.w]\n"x/" = ""\n"y/a" = {\n  url = "https://e.com/", # u\n  keyword = "k" }  # c\n`,
+    );
+  });
+
+  test("a table added to a file without a line break at its end goes after its last line", () => {
+    expect(lines('[bookmarks.w]\n"a" = "https://a/"', [{ op: "addTable", name: "n" }])).toBe(
+      '[bookmarks.w]\n"a" = "https://a/"\n\n[bookmarks.n]\n',
+    );
+  });
+
+  test("append keeps a keyword and tags unless a table line owns that URL or that keyword", () => {
+    // A URL another line has as a plain string, or tags alone beside a line with tags alone.
+    expect(
+      change('[bookmarks.w]\n"a" = "https://e.com/"\n', {
+        op: "append",
+        table: "w",
+        items: [{ names: ["b"], url: "https://e.com/", meta: K }],
+      }).text,
+    ).toBe(
+      '[bookmarks.w]\n"a" = "https://e.com/"\n"b" = { url = "https://e.com/", keyword = "k" }\n',
+    );
+    const tagsOnly = '[bookmarks.w]\n"t" = { url = "https://t/", tags = ["x"] }\n';
+    expect(
+      change(tagsOnly, {
+        op: "append",
+        table: "w",
+        items: [{ names: ["b"], url: "https://b/", meta: { keyword: null, tags: ["y"] } }],
+      }).text,
+    ).toBe(`${tagsOnly}"b" = { url = "https://b/", tags = ["y"] }\n`);
+    // A folder is written as one, whatever keyword came with it.
+    expect(
+      change("[bookmarks.w]\n", {
+        op: "append",
+        table: "w",
+        items: [{ names: ["f"], url: null, meta: K }],
+      }).text,
+    ).toBe('[bookmarks.w]\n"f/" = ""\n');
+  });
+
+  test("setMeta: a missing table, and a path told apart from a folder and from its joined names", () => {
+    expect(
+      editBookmarks(
+        "[bookmarks.w]\n",
+        "bookmarks.toml",
+        { op: "setMeta", table: "x", items: [] },
+        META,
+      ),
+    ).toEqual({ ok: false, error: "bookmarks.toml has no [bookmarks.x]" });
+    const folder = '[bookmarks.w]\n"a" = "https://a/"\n"a/" = ""\n';
+    expect(
+      change(folder, {
+        op: "setMeta",
+        table: "w",
+        items: [{ path: ["a"], url: "https://a/", meta: K }],
+      }).text,
+    ).toBe(folder.replace('"https://a/"', '{ url = "https://a/", keyword = "k" }'));
+    const joined = '[bookmarks.w]\n"a/b" = "https://ab1/"\n"ab" = "https://ab2/"\n';
+    expect(
+      change(joined, {
+        op: "setMeta",
+        table: "w",
+        items: [{ path: ["a", "b"], url: "https://ab1/", meta: K }],
+      }).text,
+    ).toBe(joined.replace('"https://ab1/"', '{ url = "https://ab1/", keyword = "k" }'));
+  });
+});
