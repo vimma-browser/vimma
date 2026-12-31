@@ -66,6 +66,17 @@ describe("fields Vimma must send", () => {
     );
   });
 
+  test("a click's result that is no object is a protocol failure, not a thrown error", () => {
+    // Issue #2818: a click's own line read the result before anything had checked it.
+    for (const args of [{}, { count: 2 }]) {
+      for (const result of [null, undefined]) {
+        expect(toolResult("vimma_activate", { tab: "9", label: "sd", ...args }, result)).toEqual(
+          broke("Vimma's result has no string url"),
+        );
+      }
+    }
+  });
+
   test("only a protocol failure becomes a result: any other error is thrown", () => {
     const result = {
       get tabs(): never {
