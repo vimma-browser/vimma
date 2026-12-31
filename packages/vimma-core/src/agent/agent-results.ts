@@ -1737,6 +1737,7 @@ function waitText(tab: string, args: Record<string, unknown>, result: AgentResul
   const listed = list.length > 0;
   const s = waitSeconds(waited as number);
   const where = `in tab ${tab} of Vimma's agent workspace`;
+  // Stryker disable next-line StringLiteral: read only after a changes wait, which names its label; a wait with no condition is refused before it runs
   const label = String(args.changes ?? "");
   let said;
   if (found === "text") {
@@ -1757,6 +1758,7 @@ function waitText(tab: string, args: Record<string, unknown>, result: AgentResul
       ? `No element on screen ${where} matched query_gone when the wait started, ${NEVER_THERE}`
       : `No element on screen ${where} matches query_gone any more (after ${s} s).`;
   } else if (found === "changes") {
+    // Stryker disable next-line MethodExpression: shown is read only when no field is a CHANGE_GONE one, so the filter keeps every field
     const shown = (fields as string[]).filter(
       (f) => !(CHANGE_GONE as readonly string[]).includes(f),
     );
@@ -1844,6 +1846,7 @@ function screenshotItems(
   asked: boolean,
   label: string | null,
   result: AgentResult,
+  // Stryker disable next-line BooleanLiteral: the only caller always passes saveAs
   saveAs: boolean = false,
 ): ToolContent[] {
   const url = field(result, "url");
@@ -1856,7 +1859,9 @@ function screenshotItems(
   if (saveAs && saved === undefined) {
     throw new Broken("Vimma's result is no saved file, which was asked for");
   }
+  // Stryker disable next-line StringLiteral: read only by the image, whose branch sets it first
   let mime = "";
+  // Stryker disable next-line StringLiteral: read only by the image, whose branch sets it first
   let data = "";
   if (saveAs) {
     if (typeof saved !== "string" || !saved || /[\r\n\u2028\u2029]/.test(saved)) {
