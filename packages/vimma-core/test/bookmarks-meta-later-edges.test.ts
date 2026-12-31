@@ -163,6 +163,13 @@ describe("planMeta", () => {
       tags: new Map(tags),
     });
 
+  test("a tag with spaces and capitals that the line lacks is untagged like any other", () => {
+    // Spelt as Stryker's stand-in for an empty list, which a tag may be as well.
+    const state = stateOf([], [[U, ["Stryker was here", "x"]]]);
+    const r = planMeta(state, [line({ meta: { keyword: null, tags: ["x"] } })], [], [], inFile());
+    expect(r.ops).toEqual([{ op: "untag", url: U, tags: ["Stryker was here"], table: "t" }]);
+  });
+
   test("two lines of one URL: the first gives the keyword's line, and either's first run keeps tags", () => {
     const state = stateOf([], [[U, ["x", "y"]]]);
     const r = planMeta(

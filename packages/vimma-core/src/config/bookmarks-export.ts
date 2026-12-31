@@ -554,7 +554,7 @@ export function exportBookmarks({
   }
   // The file must read back as exactly what was meant (D10's check, for a whole file).
   const back = parseBookmarksFile(text, { meta: !!meta });
-  // Stryker disable next-line LogicalOperator: a line the reader refuses is missing from its tables
+  // Stryker disable next-line LogicalOperator: every error the reader can give an export's text drops a line or a table, since one URL's lines share one meta and one keyword has one URL
   if (back.errors.length || !sameItems(back.tables, expected)) {
     return { ok: false, error: `${BOOKMARKS_FILE} export did not read back; nothing written` };
   }

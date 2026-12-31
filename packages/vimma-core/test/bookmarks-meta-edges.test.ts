@@ -41,6 +41,14 @@ describe("readKeyword and readTags at their edges", () => {
     expect(readKeyword(text)).toEqual({ error: `keyword: longer than ${MAX_KEYWORD} characters` });
   });
 
+  test("a keyword with white space is refused for it, also when NFKC makes it too long", () => {
+    // U+FDFA is one character and 18 after NFKC: four of them pass the limit only once
+    // normalized, after the first white space check.
+    expect(readKeyword("a \ufdfa\ufdfa\ufdfa\ufdfa")).toEqual({
+      error: "keyword: no white space, since it is typed as one word",
+    });
+  });
+
   test("tags are one tag without regard to lower case, not upper case", () => {
     // Upper case makes both of these SS; Places compares tags in lower case, which keeps them apart.
     expect(readTags(["\u00df", "ss"])).toEqual({ tags: ["ss", "\u00df"] });

@@ -119,7 +119,6 @@ export function readKeyword(text: string): { keyword: string } | { error: string
   if (unseen(keyword) || INVISIBLE.test(keyword)) {
     return { error: "keyword: holds a control, bidirectional or invisible character" };
   }
-  // Stryker disable next-line BlockStatement: NFKC keeps white space white space, so the check below refuses it alike
   if (/\s/u.test(keyword)) {
     return { error: "keyword: no white space, since it is typed as one word" };
   }
@@ -757,7 +756,6 @@ export function planMeta(
     state.name(url, meta);
     const now = state.at(url);
     // The tags the first run left beside the line, kept while the line stays as it was.
-    // Stryker disable next-line ArrayDeclaration: a stand-in string is no tag Places has here
     const keepTags: string[] = [];
     for (const { first, was } of of) {
       const left = first
@@ -1090,7 +1088,7 @@ export function agreeMarks<M extends Mark>(
 
   const taken = new Map<string, string>();
   for (const { url, meta } of fixed) if (meta.keyword !== null) taken.set(meta.keyword, url);
-  // Stryker disable next-line ArrayDeclaration: a stand-in takes key undefined, which no lookup asks
+  // Stryker disable next-line ArrayDeclaration: a stand-in has keyword undefined and rank NaN; the sort keeps it first and the rest in order, and no lookup asks for undefined
   const pending: { url: string; of: M[]; keyword: string; rank: number }[] = [];
   for (const [url, of] of groups) {
     const keyword = of.find((m) => m.meta)?.meta?.keyword ?? null;
