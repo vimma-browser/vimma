@@ -69,13 +69,16 @@ describe("actions", () => {
       show_keybinds: ["prefix+?"],
       // Firefox's own tab keys too (docs/specs/firefox-keys.md).
       new_tab: ["prefix+c", "ctrl+t", "t"],
-      next_tab: ["prefix+n", "ctrl+tab", "ctrl+pagedown", "gt"],
-      previous_tab: ["prefix+p", "ctrl+shift+tab", "ctrl+pageup", "gT"],
+      // The prefix's n, p and digits step between views (docs/specs/next-view.md decision 11).
+      next_view: ["prefix+n"],
+      previous_view: ["prefix+p"],
       ...Object.fromEntries(
-        Array.from({ length: 9 }, (_, i) => [
-          `select_tab_${i + 1}`,
-          i < 8 ? [`prefix+${i + 1}`, `alt+${i + 1}`] : [`prefix+${i + 1}`],
-        ]),
+        Array.from({ length: 9 }, (_, i) => [`select_view_${i + 1}`, [`prefix+${i + 1}`]]),
+      ),
+      next_tab: ["ctrl+tab", "ctrl+pagedown", "gt"],
+      previous_tab: ["ctrl+shift+tab", "ctrl+pageup", "gT"],
+      ...Object.fromEntries(
+        Array.from({ length: 9 }, (_, i) => [`select_tab_${i + 1}`, i < 8 ? [`alt+${i + 1}`] : []]),
       ),
       rename_tab: ["prefix+shift+t"],
       close_tab: ["prefix+shift+x", "ctrl+f4", "x"],

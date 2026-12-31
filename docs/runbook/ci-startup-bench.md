@@ -6,9 +6,9 @@ of launches, one of the working tree's build and one of the baseline's, seconds 
 recorded number carries the speed and load of the machine that recorded it ("Bench baseline"
 explains the same choice for the key-to-action bench).
 
-This version measures the tool's own noise: both sides launch the lane's artifact build, each
-with its own profiles (`--base HEAD`). Building the baseline commit, `--check`, the other cases
-and the nightly workflow follow in the spec's later deliveries.
+The baseline is the commit `tools/startup-bench/baseline.json` pins, built once in a lane of its
+own and reused, or a build that exists already (`--base-build`). The other cases and the nightly
+workflow follow in the spec's later deliveries.
 
 #### Running it
 
@@ -16,6 +16,8 @@ In a worktree with a lane (`npm run lane:setup`), on Linux:
 
 ```sh
 npm run startup-bench -- --pairs 20 --json /tmp/startup.json
+npm run startup-bench -- --base-build ../other-lane --pairs 10   # against a build you have
+npm run startup-bench -- --base main --pairs 10                  # against main, built once
 ```
 
 - `--cases warm`: the cases to run, comma-separated. `warm` is a profile that has started once
@@ -23,11 +25,52 @@ npm run startup-bench -- --pairs 20 --json /tmp/startup.json
 - `--pairs <n>`: pairs a case (default 20). A launch takes about 3 to 4 s, so 20 pairs of `warm`
   take about 2 min 30 s.
 - `--json <file>`: every sample, the lost pairs and the summaries.
-- `--base HEAD`: the baseline commit; only the working tree's own commit for now.
+- `--base <commit>`: the baseline commit (default: the one `baseline.json` pins). Its build is
+  made once in a baseline lane (below) and reused by every later run on the machine. `--base HEAD`
+  launches the lane's own build on both sides, which measures the tool's own noise.
+- `--base-build <dir>`: measure against a build that exists instead of building a commit: a
+  lane (a worktree with an engine), an engine, an objdir, its `dist/bin` or the binary. Use it to
+  compare against a second lane, such as one at `main`, without waiting for a build. The table
+  names the commit of the checkout the build sits in. It excludes `--base`.
+- `--check`: exit 1 when a metric of any case is past its threshold, and name it on stderr.
+  `--report-only` prints the same lines under the table and exits 0. The thresholds are the
+  spec's estimates (decision 11) until the nightly's first 30 nights measure a hosted runner's
+  spread: `vimmaScript` +10 %; `firstPaint2`, `delayedStartupFinished` and `sessionRestored`
+  +5 %, each with its whole interval past it; any increase of `vimmaModules`.
 
-It exits 0 after a run, 1 when a case lost more than one pair in ten, 2 on a usage error, 3 when
-the run could not start (no build, no Xvfb, a profile that would not start), and 128 plus the
+Before any launch it runs sync-core and sync-browser for the working tree, as `npm start` and
+`npm run mochitest` do, so the lane's build loads the code the tree holds, never what the
+git-ignored `erased/` and `core/` copies last received, such as the code before an edit or a
+revert. A reused baseline lane runs its own commit's sync scripts the same way. A `--base-build`
+is measured as its checkout's copies stand: after an edit there, run `npm run sync-core` and
+`npm run sync-browser` in it first.
+
+It exits 0 after a run, 1 when a case lost more than one pair in ten (or, with `--check`, a metric
+regressed), 2 on a usage error, 3 when the run could not start (no build, a sync that failed, a
+baseline that would not build, no Xvfb, a profile that would not start), and 128 plus the
 signal's number after an interrupt.
+
+#### The baseline lane
+
+For `--base <commit>` other than `HEAD`, the command makes
+`.claude/worktrees/startup-bench-base-<12 hex>` in the main checkout: a detached worktree at the
+commit, its `npm ci`, and its own `npm run lane:setup -- --no-verify`, which copies the main
+checkout's engine and builds the commit's chrome into it (about 2 min, most of it `npm ci`). Build
+output goes to stderr. When it is done it writes `.startup-bench-ready` there, and every later run
+on the machine, from any lane, reuses it. A baseline lane without that file is being built by
+another run, or its build failed or was interrupted: the command refuses it and removes nothing,
+so remove it by hand (below) when no other run is building it.
+
+Both sides must run the same Firefox, because the lane copies the main checkout's engine: a
+baseline commit on another Firefox version than `HEAD` is refused. After a Firefox update, move
+`baseline.json` past it in a pull request that says why, or compare with `--base-build`.
+
+Remove a baseline lane you no longer need from inside it, then from the main checkout:
+
+```sh
+(cd .claude/worktrees/startup-bench-base-<12 hex> && npm run lane:teardown)
+git worktree remove --force .claude/worktrees/startup-bench-base-<12 hex>
+```
 
 It starts its own Xvfb from :100 up (or draws on `DISPLAY` when that is an Xvfb from :100 up),
 with throwaway profiles and `HOME` under one temporary folder, and no request leaves the machine.

@@ -218,8 +218,10 @@ describe("agent gate fuzzing", () => {
   );
 
   // docs/specs/mcp-grants.md G2: whatever happens, a request asked with `always` (a submission,
-  // a dangerous download) or vimma_show never runs under a grant, is resolved only by its own
-  // answer, and an answer to it never makes a grant.
+  // a dangerous download), vimma_bookmarklet or vimma_show never runs under a grant, is resolved
+  // only by its own answer, and an answer to it never makes a grant; but a vimma_show asked
+  // without `always` runs under its own connection's grant, as the hand-off the browser makes of
+  // it (docs/specs/agent-one-question.md behaviour 8), and never without one.
   test(
     "no sequence of events runs an always-ask request under a grant or makes a grant from one",
     () =>
@@ -231,7 +233,7 @@ describe("agent gate fuzzing", () => {
               fc.record({
                 op: fc.constant("ask"),
                 conn: fc.nat(3),
-                tool: fc.constantFrom("a", "vimma_show"),
+                tool: fc.constantFrom("a", "vimma_show", "vimma_bookmarklet"),
                 always: fc.boolean(),
               }),
               fc.record({
@@ -253,9 +255,13 @@ describe("agent gate fuzzing", () => {
             for (const e of events) {
               now += 1000;
               if (e.op === "ask") {
-                const asked = e.always || e.tool === "vimma_show";
+                const handed = !e.always && e.tool === "vimma_show";
+                const asked = e.always || e.tool !== "a";
+                const holds = q.grants(now).some((g) => g.conn === e.conn);
                 const out = q.ask(e.conn, e.tool, now, { always: e.always });
-                if (asked) expect(out.kind).not.toBe("run");
+                if (asked && !handed) expect(out.kind).not.toBe("run");
+                if (handed && out.kind === "run") expect(holds).toBe(true);
+                if (handed && holds) expect(out.kind).not.toBe("wait");
                 if (asked && out.kind === "wait") always.add(out.id);
               } else if (e.op === "answer") {
                 const waiting = q.waiting;

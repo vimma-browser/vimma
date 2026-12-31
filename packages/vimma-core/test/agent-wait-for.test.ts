@@ -86,7 +86,9 @@ describe("agent-wait on the control socket", () => {
   });
 
   test("something to wait for, and nothing but these", () => {
-    expect(request({ tab: "3" }).errors).toEqual(["agent-wait takes text, query or both"]);
+    expect(request({ tab: "3" }).errors).toEqual([
+      "agent-wait takes text, query, text_gone, query_gone or changes",
+    ]);
     expect(request({ text: "Done" }).errors).toEqual(["tab must be a tab id (digits)"]);
     expect(request({ tab: "3", text: "Done", selector: "#done" }).errors).toEqual([
       'unknown field "args.selector"',
@@ -128,10 +130,10 @@ describe("agent-wait on the control socket", () => {
     expect(response({ ...page, found: "element", waited: 0 }).errors).toEqual([]);
     expect(response({ ...page, found: null, waited: 30_000 }).errors).toEqual([]);
     expect(response({ ...page, found: "both", waited: 1 }).errors).toEqual([
-      'result.found must be "text", "element" or null',
+      "result.found must be one of text, element, text_gone, query_gone, changes, or null",
     ]);
     expect(response({ ...page, waited: 1 }).errors).toEqual([
-      'result.found must be "text", "element" or null',
+      "result.found must be one of text, element, text_gone, query_gone, changes, or null",
     ]);
     expect(response({ ...page, found: null, waited: -1 }).errors).toEqual([
       "result.waited must be a whole number of ms from 0 to 60000",

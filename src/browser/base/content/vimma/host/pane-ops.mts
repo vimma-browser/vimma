@@ -10,7 +10,7 @@ import { closest, describeAction } from "../core/actions.mjs";
 import { LAYOUTS, isLayoutName, layoutOfAction } from "../core/layouts.mjs";
 import { leaves } from "../core/panes.mjs";
 import { NO_SPLITS_TO_PICK, splitFocusTab, splitPickerItems, stepSplit } from "../core/splits.mjs";
-import { viewOfTab, viewsOf, viewTarget } from "../core/views.mjs";
+import { hasViewKey, viewOfTab, viewStatus, viewsOf, viewTarget } from "../core/views.mjs";
 import { PaneViews, isSplitLimitRefusal } from "../split/PaneView.mjs";
 import { closeTab, selectableTabs } from "./tab-ops.mjs";
 import { tabById } from "./goto.mjs";
@@ -343,6 +343,20 @@ export function selectView(win: BrowserWindow, action: Action): boolean {
   const tab = tabs[to.tabs[0] ?? -1];
   if (tab) gBrowserOf(win).selectedTab = tab;
   return !!tab;
+}
+
+/**
+ * The status bar's `view 3/4` (docs/specs/next-view.md behaviour 10): null without a split, which
+ * is checked first so that a window without one never walks the keymap.
+ */
+export function viewSegment(
+  win: BrowserWindow,
+  keysFor: (name: string) => readonly string[],
+): { index: number; count: number } | null {
+  const view = PaneViews.get(win);
+  if (!view?.panes || !hasViewKey(keysFor)) return null;
+  const tabs = selectableTabs(win);
+  return viewStatus(view.splitNumbersOf(tabs), tabs.indexOf(gBrowserOf(win).selectedTab));
 }
 
 /**

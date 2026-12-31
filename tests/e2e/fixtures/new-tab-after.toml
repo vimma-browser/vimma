@@ -1,0 +1,5 @@
+# A new tab opens right after the current one (docs/specs/new-tab-place.md).
+schema = 2
+
+[tabs]
+new_tab = "after"

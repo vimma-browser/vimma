@@ -103,11 +103,11 @@ jobs:
           fi
 
   # Issue #2005: the Linux suites as parallel jobs. As one job they took 47.7 of its 50 minutes
-  # in December 2026, the mochitests alone growing about 0.75 min a day. Three mochitest shards,
-  # split by file on the measured times as the macOS shards are (tools/mochitest-shards.ts): the
-  # same file lists on both, so an order dependency a split exposes shows on both. The fourth job
-  # runs the e2e harness tests, the scenarios, the site gate and the agent bench (about 7 min of
-  # its 10).
+  # in December 2026, the mochitests alone growing about 0.75 min a day. Four mochitest shards
+  # (three until shard 2 of three reached the 25-minute limit on 30 December 2026), split by file
+  # on the measured times as the macOS shards are (tools/mochitest-shards.ts): the same file
+  # lists on both, so an order dependency a split exposes shows on both. The fifth job runs the
+  # e2e harness tests, the scenarios, the site gate and the agent bench (about 7 min of its 10).
   # Each repeats the setup and the artifact build, about 3 min. None of them is a required check:
   # "mochitest (artifact build)" below needs them all. fail-fast: false, so one job's failure
   # does not cancel the others' results.
@@ -125,17 +125,21 @@ jobs:
         include:
           - part: mochitest-1
             shard: 1
-            name: mochitest (artifact build, Linux, shard 1/3)
+            name: mochitest (artifact build, Linux, shard 1/4)
           - part: mochitest-2
             shard: 2
-            name: mochitest (artifact build, Linux, shard 2/3)
+            name: mochitest (artifact build, Linux, shard 2/4)
           - part: mochitest-3
             shard: 3
-            name: mochitest (artifact build, Linux, shard 3/3)
+            name: mochitest (artifact build, Linux, shard 3/4)
+          - part: mochitest-4
+            shard: 4
+            name: mochitest (artifact build, Linux, shard 4/4)
           - part: e2e
             name: e2e scenarios (artifact build, Linux)
-    # About 1.5 times a shard's run on the slowest measured runner (3 min of setup and a third of
-    # 38.2 min of mochitests, issue #2005), so a hung run still fails here with its own log. The
+    # About 1.4 times a shard's run on the slowest measured runner (3 min of setup and a quarter
+    # of the 57.8 min of mochitests measured on 30 December 2026), so a hung run still fails here
+    # with its own log. The
     # e2e job takes about 11 min, its scenarios held to 10 by tools/e2e/runner.ts.
     timeout-minutes: 25
     # For the aggregate job: the same in every job of the matrix.
@@ -291,9 +295,9 @@ jobs:
       # browser_vimma_control.ts runs the vimma-ctl built above (target/debug) against the live
       # server; without it the task skips, and VIMMA_REQUIRE_CTL=1 makes that skip a failure.
       # Beta mode also writes mozlog's TBPL log for suite-results.json: mach prints its own format,
-      # without the TEST-UNEXPECTED-* lines. --shard=N/3 runs this shard's files of tests/browser/
+      # without the TEST-UNEXPECTED-* lines. --shard=N/4 runs this shard's files of tests/browser/
       # (tools/mochitest-shards.ts), in alphabetical order as mach runs a list of paths.
-      - name: Mochitests (npm run mochitest -- --artifact --shard=N/3)
+      - name: Mochitests (npm run mochitest -- --artifact --shard=N/4)
         id: mochitest
         if: matrix.part != 'e2e'
         continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}
@@ -303,7 +307,7 @@ jobs:
         run: |
           log=()
           if [ "$BETA" = true ]; then log=("--log-tbpl=$RUNNER_TEMP/mochitest.tbpl.log"); fi
-          npm run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 "${log[@]}" "--shard=$SHARD/3"
+          npm run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 "${log[@]}" "--shard=$SHARD/4"
           df -h . | tail -1
           du -sh engine engine/obj-artifact ~/.mozbuild 2>/dev/null || true
 
@@ -486,6 +490,7 @@ jobs:
             --part "mochitest=$parts/suite-part-mochitest-1" \
             --part "mochitest=$parts/suite-part-mochitest-2" \
             --part "mochitest=$parts/suite-part-mochitest-3" \
+            --part "mochitest=$parts/suite-part-mochitest-4" \
             --part "e2e=$parts/suite-part-e2e" --out "$RUNNER_TEMP/suite-results.json" ||
             status=$?
           if [ -f "$parts/suite-part-e2e/e2e-report.json" ]; then
@@ -519,21 +524,22 @@ jobs:
   # (tools/mochitest-shards.ts, tools/mochitest-times.json), because one 35 to 44 minute job on a
   # shared 3-vCPU runner whose speed varies by 1.3 to 1.5 times left every test close to its
   # limits. Issue #2005: three since December 2026, when two balanced shards of the grown suite
-  # reached their 37-minute limit (median 30.1, p95 34.7). fail-fast: false, so one shard's
-  # failure does not cancel the others' results.
+  # reached their 37-minute limit (median 30.1, p95 34.7); four since 30 December 2026, when the
+  # Linux shards of the same split reached theirs. fail-fast: false, so one shard's failure does
+  # not cancel the others' results.
   mochitest-macos:
-    name: mochitest (artifact build, macOS, shard ${{ matrix.shard }}/3)
+    name: mochitest (artifact build, macOS, shard ${{ matrix.shard }}/4)
     needs: changes
     if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.changes.outputs.browser-tests != 'false' && inputs.firefox-version == '' }}
     runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    # About 1.5 times a shard's expected run, about 21 to 24 min (issue #2005,
-    # docs/runbook/ci-macos-mochitests.md), so the growing suite does not hit the limit, while a
+        shard: [1, 2, 3, 4]
+    # About 1.5 times a shard's expected run, about 23 min for shard 1 with Vitest
+    # (docs/runbook/ci-macos-mochitests.md), so the growing suite does not hit the limit, while a
     # hung run still fails here with its own log.
-    timeout-minutes: 37
+    timeout-minutes: 34
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -589,20 +595,20 @@ jobs:
       # tests that load and read hidden tabs timed out on every run (15 failures against 1 with
       # the pref off, docs/runbook/ci-macos-mochitests.md "macOS mochitests"). Agent commands raise their own tab
       # (agent-commands.mts, raisePriority), which browser_vimma_mcp_agent.ts checks either way.
-      # --shard=N/3 runs this shard's files of tests/browser/ (tools/mochitest-shards.ts).
+      # --shard=N/4 runs this shard's files of tests/browser/ (tools/mochitest-shards.ts).
       # Issue #1570: each file's time limit is 68 s here, 1.5 times the harness's 45 s (and a file's
       # requestLongerTimeout scales it alike), because this shared runner's speed varies by up to
       # 1.46 times between runs and its slowest file times in November 2026 reached 44 s of 45
       # (docs/runbook/ci-macos-mochitests.md, "Per-file time limit"). The pref, not mach's --timeout,
       # which also cuts the no-output limit of the whole run to that value plus 30 s.
-      - name: Mochitests (npm run mochitest -- --artifact --shard=N/3)
+      - name: Mochitests (npm run mochitest -- --artifact --shard=N/4)
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           npm run mochitest -- --artifact "--log-tbpl=$RUNNER_TEMP/mochitest.tbpl.log" \
             --setpref=threads.lower_mainthread_priority_in_background.enabled=false \
             --setpref=testing.browserTestHarness.timeout=68 \
-            "--shard=$SHARD/3"
+            "--shard=$SHARD/4"
           df -k .
 
       - name: Upload logs (TBPL log, configure log)

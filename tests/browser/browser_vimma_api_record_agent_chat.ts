@@ -80,15 +80,17 @@ function scriptedAgent() {
   });
 }
 
-/** The start's question, once it is asked. */
-async function startQuestion() {
-  await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
-  return AgentGate.waiting.find((x) => isRecordAsk(x)) as AskedQuestion;
-}
-
-/** Answers the start's question `y` once it is asked. */
-async function yesToStart() {
-  AgentGate.answer((await startQuestion()).id, { kind: "once" });
+/**
+ * In a task sent with ctrl+Enter, which has no grant: allows each step once until the start is
+ * asked, and returns the start's question.
+ */
+async function untilStart() {
+  for (;;) {
+    await waitUntil(() => AgentGate.waiting.length > 0, "a step is asked");
+    const q = AgentGate.waiting[0] as AskedQuestion;
+    if (isRecordAsk(q)) return q;
+    AgentGate.answer(q.id, { kind: "once" });
+  }
 }
 
 /** The steps that sign the conversation in, open the shop with its elements, and start. */
@@ -127,7 +129,7 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
         { reply: "Recorded." },
       ]);
       Assert.deepEqual(await AgentChat.send(id, task), { started: true });
-      await yesToStart();
+      // agent-one-question row 23: the task's grant starts the recording without a question.
       Assert.equal((await AgentChat.done(id)).outcome, "done", "the task runs to its reply");
       const lists = toolsOf(task);
       Assert.ok(lists[0].includes("vimma_api_record"), "the first request offers the tool");
@@ -171,7 +173,6 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
       // A recording that the task does not stop ends with the task.
       const again = script([...START, { reply: "Started." }]);
       await AgentChat.send(id, again);
-      await yesToStart();
       await AgentChat.done(id);
       await waitUntil(() => !ApiRecorder.running, "the task's end stopped it");
       await waitUntil(
@@ -198,26 +199,18 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
   });
 });
 
-// Behaviours 48 and 51: the start's question waits past the ask timeout while the task runs;
-// the user's stop of the task ends its recording at once, before the stopped task's last step.
+// Behaviour 51: the user's stop of the task ends its recording at once, before the stopped task's
+// last step.
 addShopTask(async function the_users_stop_of_the_task_ends_its_recording_at_once() {
   await installShop();
   await withShopRecording("", async () => {
     scriptedAgent();
-    await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.askTimeoutMs", 300]] });
     try {
       const { id } = AgentChat.create({ provider: PROVIDER });
       const task = script([...START, { hold: true }, { reply: "never" }]);
       await AgentChat.send(id, task);
-      const q = await startQuestion();
-      // Four times the 300 ms ask timeout, as browser_vimma_agent_checkpoint_wait.ts waits.
-      await new Promise((r) => setTimeout(r, 1200));
-      Assert.ok(
-        AgentGate.waiting.some((x) => x.id === q.id),
-        "the question still waits past the ask timeout",
-      );
-      AgentGate.answer(q.id, { kind: "once" });
       await waitUntil(() => ApiRecorder.running?.name === "shop", "it records");
+      Assert.equal(AgentGate.waiting.length, 0, "the task's grant started it unasked");
       await waitUntil(() => held.size === 1, "the task's next request is held");
       AgentChat.stop(id);
       Assert.ok(!ApiRecorder.running, "stopped with the task, before its last step ends");
@@ -229,7 +222,6 @@ addShopTask(async function the_users_stop_of_the_task_ends_its_recording_at_once
       // Decision 72: a recording that saw nothing leaves no seen list.
       Assert.equal(ApiRecorder.seen("shop"), null, "nothing waits");
     } finally {
-      await SpecialPowers.popPrefEnv();
       await tidyChat();
     }
   });
@@ -248,17 +240,18 @@ addShopTask(async function a_no_holds_for_the_task_and_deletion_ends_the_recordi
         { call: "vimma_api_record", args: { action: "start", name: "shop", tab: "$tab" } },
         { reply: "No recording." },
       ]);
-      await AgentChat.send(id, task);
-      AgentGate.answer((await startQuestion()).id, { kind: "deny" });
-      // A second question would hold the task: a conversation's checkpoint waits untimed.
-      Assert.equal((await AgentChat.done(id)).outcome, "done", "the second start asked nothing");
+      // Sent with ctrl+Enter, so that the start is asked (under the task's grant it is not).
+      await AgentChat.send(id, task, { ask: true });
+      AgentGate.answer((await untilStart()).id, { kind: "deny" });
+      Assert.equal((await AgentChat.done(id)).outcome, "done", "the task runs to its reply");
+      Assert.equal(AgentGate.waiting.length, 0, "the second start asked nothing");
       const results = resultsOf(task);
       Assert.equal(results.at(-2), "Error: The user denied this request in Vimma.", "the no");
       Assert.equal(results.at(-1), results.at(-2), "the second start is refused as a no");
 
       const next = script([...START, { hold: true }, { reply: "never" }]);
-      await AgentChat.send(id, next);
-      await yesToStart();
+      await AgentChat.send(id, next, { ask: true });
+      AgentGate.answer((await untilStart()).id, { kind: "once" });
       await waitUntil(() => ApiRecorder.running?.name === "shop", "a new task may ask again");
       await AgentChat.delete(id);
       Assert.ok(!ApiRecorder.running, "deleting the conversation ends its recording");
@@ -279,8 +272,9 @@ addShopTask(async function a_start_the_login_wait_withholds_records_nothing() {
       const { id } = AgentChat.create({ provider: PROVIDER });
       // Held after the start, so that the task's end, which stops a recording, comes later.
       const task = script([...START, { hold: true }, { reply: "Not recorded." }]);
-      await AgentChat.send(id, task);
-      const q = await startQuestion();
+      // Sent with ctrl+Enter, so that the start is asked (under the task's grant it is not).
+      await AgentChat.send(id, task, { ask: true });
+      const q = await untilStart();
       const tab = gBrowser.tabs.find(
         (t) => t.linkedBrowser.currentURI?.spec === SHOP_PAGE,
       ) as MozTabbrowserTab;

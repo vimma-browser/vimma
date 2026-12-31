@@ -45,3 +45,19 @@ index 1350f780c63ca7955242d192f9ca2ed734932836..d12f8ada8b38afb2e073fcbcba463ea0
 +        });
 +    }
  
+@@ -5518,6 +5542,15 @@ export class Tabbrowser {
+       tab.owner = ownerTab;
+     }
+ 
++    // Vimma (new-tab-place): no index, opener or bulk order: [tabs] new_tab may place the tab.
++    if (typeof elementIndex != "number" && typeof tabIndex != "number") {
++      if (!openerTab && !pinned && !bulkOrderedOpen) {
++        tabIndex =
++          ChromeUtils.importESModule(
++            "chrome://browser/content/vimma/host/tab-ops.mjs"
++          ).NewTabPlacement.tabIndex(this.documentGlobal, tab) ?? undefined;
++      }
++    }
+     // Ensure we have an index if one was not provided.
+     if (typeof elementIndex != "number" && typeof tabIndex != "number") {
+       // Move the new tab after another tab if needed, to the end otherwise.

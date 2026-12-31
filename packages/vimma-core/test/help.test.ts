@@ -227,10 +227,17 @@ describe("Firefox's keys in the overlay", () => {
 
   test("the tab keys list Firefox's", () => {
     expect(row("new_tab")?.bindings).toEqual(["ctrl+b c", "ctrl+t", "t"]);
-    expect(row("next_tab")?.bindings).toEqual(["ctrl+b n", "ctrl+tab", "ctrl+pagedown", "gt"]);
-    expect(row("select_tab_1")?.bindings).toEqual(["ctrl+b 1", "alt+1"]);
-    expect(row("select_tab_9")?.bindings).toEqual(["ctrl+b 9"]);
+    expect(row("next_tab")?.bindings).toEqual(["ctrl+tab", "ctrl+pagedown", "gt"]);
+    expect(row("select_tab_1")?.bindings).toEqual(["alt+1"]);
+    expect(row("select_tab_9")?.bindings).toEqual([]);
     expect(row("select_last_tab")).toMatchObject({ group: "Tabs", bindings: ["alt+9"] });
+  });
+
+  test("the view keys are the prefix's n, p and digits (docs/specs/next-view.md decision 11)", () => {
+    expect(row("next_view")).toMatchObject({ group: "Tabs", bindings: ["ctrl+b n"] });
+    expect(row("previous_view")?.bindings).toEqual(["ctrl+b p"]);
+    expect(row("select_view_1")?.bindings).toEqual(["ctrl+b 1"]);
+    expect(row("select_view_9")?.bindings).toEqual(["ctrl+b 9"]);
   });
 
   test("tab 9's row says how to reach tab 10 and above, with the live count key (#1302)", () => {

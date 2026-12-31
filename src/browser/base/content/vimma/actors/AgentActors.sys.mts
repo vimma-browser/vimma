@@ -11,6 +11,8 @@ import { parseInspectReply } from "../core/agent-inspect.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { FRAME_CHANGES, MAX_TURNED_ON, TURNED_ON } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
+import { parseLineReply } from "../core/agent-wait.mjs";
+import type { LineReply } from "../core/agent-wait.mjs";
 import {
   MAX_STORAGE_ENTRIES,
   MAX_STORAGE_ITEM_CHARS,
@@ -25,6 +27,7 @@ import {
   noteSkipped,
   noteSubmitting,
   saidSkipped,
+  openMark,
   setMark,
   stillEnding,
   whereOf,
@@ -326,6 +329,18 @@ export const AgentActors = {
   },
 
   /**
+   * Opens the tab's mark for the running step, one a grant ran unasked in the mode `start`
+   * (docs/specs/agent-one-question.md behaviour 3; security.md M117), so that a form the page's
+   * script submits as its result is sent. Called once the mark is set; settled with it.
+   * @returns false when the tab has no mark of its current page
+   */
+  agentOpen(browser: MozBrowser): boolean {
+    const top = browser.browsingContext;
+    const doc = top?.currentWindowGlobal?.innerWindowId ?? 0;
+    return !!top && !!doc && openMark(top, doc);
+  },
+
+  /**
    * Opens the one submission a question allowed, on a tab already marked (docs/specs/
    * mcp-forms.md F15, F16): a fill marks the tab before its first field and allows the
    * submission only for its last step, so a page that submits the form while it is being
@@ -387,7 +402,9 @@ export const AgentActors = {
    */
   agentWithdraw(browser: MozBrowser): void {
     const mark = markOf(browser);
-    if (mark) mark.allowed = null;
+    if (!mark) return;
+    mark.allowed = null;
+    mark.open = null;
   },
 
   /**
@@ -398,6 +415,7 @@ export const AgentActors = {
     const mark = markOf(browser);
     if (!mark) return [];
     mark.allowed = null;
+    mark.open = null;
     const blocked = mark.blocked;
     mark.blocked = [];
     return blocked;
@@ -517,12 +535,36 @@ export const AgentActors = {
    * gives only its text. The child's answer is read as a boolean, nothing else; a document that
    * is gone, fails or answers anything else found nothing. The caller bounds the wait for it.
    */
-  async agentWaitText(wg: WindowGlobalParent, text: string): Promise<boolean> {
+  async agentWaitText(wg: WindowGlobalParent, text: string): Promise<boolean | null> {
     try {
       const actor = wg.getActor(NAME);
-      return (await actor.sendQuery("Vimma:AgentWaitText", { text })) === true;
+      const found = await actor.sendQuery("Vimma:AgentWaitText", { text });
+      // agent-browser-parity-2 behaviour 8: a frame that could not tell is not "the text went".
+      return typeof found === "boolean" ? found : null;
     } catch {
-      return false; // the document went away, or has no Vimma actor
+      return null; // the document went away, or has no Vimma actor
+    }
+  },
+
+  /**
+   * The line of the element of a target from an agent's `vimma_elements` that a `vimma_wait`
+   * with `changes` watches (docs/specs/agent-browser-parity-2.md behaviour 10, decision 9),
+   * checked like any reply from a content process (core parseLineReply): `{ removed: true }`
+   * when its frame shows another document or went away; null when the frame could not tell.
+   */
+  async agentLine(target: HintTarget): Promise<LineReply | null> {
+    if (target.bc.currentWindowGlobal !== target.wg) return { removed: true };
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "line",
+        gen: target.gen,
+        id: target.id,
+      });
+      return parseLineReply(raw);
+    } catch {
+      // A frame that navigated or whose process went away has removed the element; one still
+      // showing the same document did not answer (M131: a look that did not answer ends no wait).
+      return target.bc.currentWindowGlobal === target.wg ? null : { removed: true };
     }
   },
 
@@ -577,6 +619,7 @@ export const AgentActors = {
     bc: CanonicalBrowsingContext | null,
     ask: {
       ready?: boolean;
+      after?: boolean;
       net?: boolean;
       quiet: number;
       still: number;

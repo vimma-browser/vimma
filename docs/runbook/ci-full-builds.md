@@ -235,7 +235,8 @@ log's reads (`tools/release/pgo-checks.ts`). It changes no release: the job hold
 no environment, so its package is keyless, and nothing is signed or published. It runs every
 Saturday, and a scheduled run that fails or times out opens or updates one `pgo-trial-failure` issue: a release
 built with `VIMMA_PGO` would most likely fail the same way, so look at it before turning the
-optimised release build on, or while it is on. By hand:
+optimised release build on, or while it is on (`RELEASE_PGO_ENABLED`, `docs/runbook/ci-releases.md`,
+"Optimised release builds"). By hand:
 
 ```sh
 gh workflow run release-pgo-trial.yml --ref main              # the optimised build

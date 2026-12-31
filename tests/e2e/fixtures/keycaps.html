@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- m0-mcp-batch-each (docs/specs/agent-act-by-match.md behaviour 18): a board of ten keys, as
+     a visual editor draws one. A click on a key opens its editor, whose Legend field and Save
+     button set that key's legend; the status line counts the legends set and the list below it
+     names them, so a scenario can wait on the count and read the list. -->
+<meta charset="utf-8" />
+<title>board</title>
+<style>
+  body {
+    margin: 24px 48px;
+    font: 16px/1.5 sans-serif;
+    color: #222;
+    background: #fafafa;
+  }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(5, 120px);
+    gap: 8px;
+  }
+  .key {
+    height: 56px;
+    font: inherit;
+  }
+  #editor {
+    display: none;
+    margin: 16px 0;
+  }
+  #editor.open {
+    display: block;
+  }
+</style>
+<h1>Board</h1>
+<div id="board"></div>
+<div id="editor">
+  <label>Legend <textarea id="legend" rows="1"></textarea></label>
+  <button type="button" id="save">Save</button>
+</div>
+<p id="status">0 legends set</p>
+<ul id="set"></ul>
+<script>
+  const names = [
+    "Escape",
+    "Tab",
+    "Space",
+    "Enter",
+    "Shift",
+    "Alt",
+    "Home",
+    "Delete",
+    "Insert",
+    "Caps",
+  ];
+  const board = document.getElementById("board");
+  const editor = document.getElementById("editor");
+  const legend = document.getElementById("legend");
+  const legends = new Map();
+  let current = null;
+  for (const name of names) {
+    const key = document.createElement("button");
+    key.type = "button";
+    key.className = "key";
+    key.textContent = `Key ${name}`;
+    key.addEventListener("click", () => {
+      current = name;
+      legend.value = legends.get(name) ?? "";
+      editor.className = "open";
+    });
+    board.append(key);
+  }
+  document.getElementById("save").addEventListener("click", () => {
+    if (!current) return;
+    legends.set(current, legend.value);
+    editor.className = "";
+    current = null;
+    document.getElementById("status").textContent = `${legends.size} legends set`;
+    document
+      .getElementById("set")
+      .replaceChildren(
+        ...[...legends].map(([k, v]) =>
+          Object.assign(document.createElement("li"), { textContent: `${k} = ${v}` }),
+        ),
+      );
+  });
+</script>

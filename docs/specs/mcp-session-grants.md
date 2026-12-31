@@ -75,7 +75,9 @@ A grant lasted `[mcp] grant_minutes` (10 by default, a count up to 480), and eve
    ones waiting for a reconnect), Vimma quitting, and, for a timed grant, its time.
 6. **Unchanged.** Sending a form, paying, `vimma_show`, a dangerous or unscanned download, a
    page's own download and full control ask every time under any grant (mcp-grants G2,
-   mcp-checkpoints C1). The rate limits, the queue limits and the mute (vimma-mcp 17-18) hold
+   mcp-checkpoints C1). (Since changed, at [agent-one-question](agent-one-question.md)
+   delivery 6: a download within 10 s of the agent's granted step in its tab is the agent's, not
+   the page's; security.md M120.) The rate limits, the queue limits and the mute (vimma-mcp 17-18) hold
    as before. `x` mutes a connection until it reconnects, as before.
 7. **The MCP instructions.** `vimma-ctl mcp`'s server instructions say that the first call asks
    the user once for the session, that once allowed the model carries on without checking in

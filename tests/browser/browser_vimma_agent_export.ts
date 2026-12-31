@@ -86,7 +86,7 @@ const $ = (id: string) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
 const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 const hostState = () => found(VimmaHost._state(window));
-const openId = () => hostState().agentChat.conversation as number;
+const openId = () => hostState().openChat().conversation as number;
 
 /** `:agent` from a page in normal mode; the window opens with its input focused. */
 async function openChat() {
@@ -151,7 +151,7 @@ async function clean() {
 }
 
 async function tidy() {
-  hostState().agentChat.close();
+  hostState().openChat().close();
   if (input()) input().value = "";
   AgentChat.stopAll();
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
@@ -309,12 +309,14 @@ addTidyTask(async function test_an_export_stays_listed_after_a_restart() {
     type: Downloads.PUBLIC,
     maxHistoryResults: 100,
   });
+  // The history list has the entry once its visit is stored (addDownloadToHistory), and calls it
+  // finished only once its state is stored after that (updateMetaData). The first notice the key
+  // gives may come between the two, so the test waits for the state a restart would find.
   let kept: DownloadListEntry | undefined;
   await waitUntil(async () => {
     kept = (await history.getAll()).find((d) => d.target.path === path);
-    return !!kept;
-  }, "the export is in the list that a restart leaves");
-  Assert.ok(kept?.succeeded, "as a finished download");
+    return !!kept?.succeeded;
+  }, "the export is in the list that a restart leaves, as a finished download");
   Assert.ok(kept && !HostServices.isAgentDownload(kept), "of the user's, without the agent mark");
 });
 

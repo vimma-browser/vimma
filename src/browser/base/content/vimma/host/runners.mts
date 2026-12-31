@@ -32,14 +32,22 @@ import { downloadLastKey } from "./download-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import {
+  bookmarkAllTabs,
   bookmarkContext,
+  chooseSetTarget,
   openBookmarkByTitle,
   openBookmarkFolder,
   openBookmarkFolderTabs,
   openBookmarkSet,
   quickAdd,
 } from "./bookmark-actions.mjs";
-import { browserRunners, openSettings, xulElementById } from "./browser-ops.mjs";
+import {
+  BROWSER_KEYS,
+  browserRunners,
+  openSettings,
+  runKey,
+  xulElementById,
+} from "./browser-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { dropTab } from "./drop-ops.mjs";
 import { ControlHost } from "./control-ops.mjs";
@@ -88,6 +96,7 @@ import {
   closeTab,
   moveTabTo,
   newTab,
+  NewTabPlacement,
   openOrSay,
   renameTab,
   restoreTab,
@@ -97,9 +106,9 @@ import {
 } from "./tab-ops.mjs";
 import { NO_ALTERNATE_TAB } from "../core/tabs.mjs";
 import { setBookmarksToolbar, setToolbar } from "./toolbar-ops.mjs";
-import { checkUpdates } from "./update-ui.mjs";
 import { openTutor } from "./tutor-ops.mjs";
 import { openWhatsNew } from "./whats-new-ops.mjs";
+import { loadUpdateUi } from "./window-state.mjs";
 import {
   NO_WORKSPACES,
   activeWorkspaceName,
@@ -114,6 +123,8 @@ import {
 } from "./workspace-ops.mjs";
 
 import type { Action } from "../core/dispatcher.mjs";
+import type { BookmarkItem } from "../core/bookmark-open.mjs";
+import type { SetDestination } from "./bookmark-actions.mjs";
 import type { ElementFocus } from "./element-focus.mjs";
 import type { Find } from "./find.mjs";
 import type { LoginInsert } from "./login-ops.mjs";
@@ -313,31 +324,38 @@ function openByTitle(s: WindowState, text: string | undefined, where: "current" 
 }
 
 /**
- * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 5 and 8): the
- * view, whose Enter with marks opens the marked bookmarks as a set; a set that asks and is
- * answered no brings the view back with its marks and query (behaviour 15).
+ * `:bookmarkfolder [path]` (docs/specs/bookmark-folder-open.md, behaviours 1 to 5, 8 and 9): the
+ * view, whose Enter with marks opens the marked bookmarks as a set, and whose ctrl+o opens the
+ * target picker for them; a set that asks and is answered no, and Esc in the target picker,
+ * bring the view back with its marks and query (behaviours 9 and 15).
  */
 function openFolder(s: WindowState, text: string | undefined) {
   s.notice.hide();
   const say = (t: string) => s.notice.show(t, { error: true });
   const ctx = { ...bookmarkContext(s), say };
-  openBookmarkFolder(ctx, text, (items, title, page) => {
+  openBookmarkFolder(ctx, text, (items, title, page, name) => {
     const show = (marks: ReadonlySet<string>, query: string) => {
       // As openByTitle's: another picker, the help or a prompt opened while the bookmarks loaded
       // keeps the keys.
       const busy =
         s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
       if (busy) return;
-      s.bookmarkPicker.openWith(items, query, "current", page, null, title, {
-        marks,
-        onSet: (rows, kept, typed) => {
+      const open =
+        (rows: BookmarkItem[], kept: ReadonlySet<string>, typed: string) =>
+        (to?: SetDestination) => {
           openBookmarkSet(bookmarkContext(s), rows, {
             declined: () => show(kept, typed),
+            ...(to ? { to } : {}),
           }).catch((e) => {
             console.error("vimma: a bookmark set could not be opened", e);
             say(`bookmark folder: ${e?.message ?? e}`);
           });
-        },
+        };
+      s.bookmarkPicker.openWith(items, query, "current", page, null, title, {
+        marks,
+        onSet: (rows, kept, typed) => open(rows, kept, typed)(),
+        onTarget: (rows, kept, typed) =>
+          chooseSetTarget(ctx, rows.length, name, open(rows, kept, typed), () => show(kept, typed)),
       });
     };
     show(new Set(), "");
@@ -347,7 +365,7 @@ function openFolder(s: WindowState, text: string | undefined) {
   });
 }
 
-/** `:bookmarkfoldertabs [path]` (docs/specs/bookmark-folder-open.md, behaviour 11). */
+/** `:bookmarkfoldertabs [path] [target]` (docs/specs/bookmark-folder-open.md, behaviour 11). */
 function openFolderTabs(s: WindowState, text: string | undefined) {
   s.notice.hide();
   const say = (t: string) => s.notice.show(t, { error: true });
@@ -404,6 +422,9 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "hint.cancel": (s: WindowState) => host._cancelHints(s),
     "tab.new": (s: WindowState, _a, text: string | undefined) =>
       text ? openOrSay(s, text, "tab") : newTab(s.win),
+    // docs/specs/new-tab-place.md behaviour 9: one tab beside this one, whatever the key says.
+    "tab.new_after": (s: WindowState) => NewTabPlacement.beside("after", () => newTab(s.win)),
+    "tab.new_before": (s: WindowState) => NewTabPlacement.beside("before", () => newTab(s.win)),
     // docs/specs/drop.md: the key alone asks for the pattern, as `:open`'s does for a URL.
     "tab.drop": (s: WindowState, _a, text: string | undefined) =>
       text ? dropTab(s, text) : s.cmdline.open("drop "),
@@ -658,13 +679,10 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       const row = s.panel.state?.rows.find((r) => tabById(s.win, r.tabId) === shown);
       s.panel.action({ ...a, shown: row?.tabId ?? null });
     },
-    // m4-side-panel-multiselect: marks in the side panel; nothing in the bookmarks panel.
-    "panel.mark": (s: WindowState, a: Action) => {
-      if (!s.bookmarks.isOpen) s.panel.action(a);
-    },
-    "panel.visual": (s: WindowState, a: Action) => {
-      if (!s.bookmarks.isOpen) s.panel.action(a);
-    },
+    // m4-side-panel-multiselect: marks in the side panel, and in the bookmarks panel
+    // (docs/specs/bookmark-folder-open.md behaviour 6).
+    "panel.mark": panelAction,
+    "panel.visual": panelAction,
     // tab-sleep Behaviour 12: `z` in the side panel; nothing in the bookmarks panel.
     "panel.sleep": (s: WindowState, a: Action) => {
       if (!s.bookmarks.isOpen) s.panel.action(a);
@@ -677,6 +695,14 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     // Firefox's key ran (browser-ops.mts).
     // What they say is a refusal, an error so that a chain ends there (command-chains decision 16).
     ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text, { error: true })),
+    // Firefox's dialog, but filed in the workspace's bookmarks folder (bookmark-actions.mts).
+    "browser.bookmark_all_tabs": (s: WindowState) => {
+      const key = () => void runKey(s.win, BROWSER_KEYS["browser.bookmark_all_tabs"]);
+      bookmarkAllTabs(bookmarkContext(s), key).catch((e) => {
+        console.error("vimma: bookmark all tabs failed", e);
+        s.notice.show(`bookmark: ${e?.message ?? e}`, { error: true });
+      });
+    },
     // ctrl+shift+b and `:bookmarkstoolbar [show|hide|newtab]` (bookmarks-toolbar-hidden decision
     // 5): Firefox's own toggle, or a known state, with a notice.
     "browser.bookmarks_toolbar": (s: WindowState, _a: Action, text: string | undefined) =>
@@ -702,10 +728,13 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       });
     },
     "app.update_check": (s: WindowState) => {
-      checkUpdates(s).catch((e) => {
-        console.error("vimma: :update failed", e);
-        s.notice.show(`update check failed: ${e?.message ?? e}`, { error: true });
-      });
+      // Loaded on `:update`, not before the first paint (startup-lazy-modules, decision 4).
+      loadUpdateUi()
+        .checkUpdates(s)
+        .catch((e) => {
+          console.error("vimma: :update failed", e);
+          s.notice.show(`update check failed: ${e?.message ?? e}`, { error: true });
+        });
     },
     // `:whatsnew` (docs/specs/whats-new.md behaviour 4).
     "app.whats_new": (s: WindowState) => {
@@ -717,6 +746,19 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "app.report_bug": (s: WindowState) => reportBug(s),
     "app.request_feature": (s: WindowState) => requestFeature(s),
     "app.version": (s: WindowState) => showVersion(s),
+    // `:viewsource <path>` (docs/specs/local-text-files.md behaviour 11); a key bound to it asks
+    // for the path on the command line.
+    "file.view_source": (s: WindowState, _a, text: string | undefined) => {
+      if (!text) return s.cmdline.open("viewsource ");
+      // Loaded at first use, not before the first paint (docs/specs/startup-lazy-modules.md).
+      const { viewSourceFile } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/host/view-source-ops.mjs",
+      );
+      return viewSourceFile(s, text).catch((e) => {
+        console.error("vimma: :viewsource failed", e);
+        s.notice.show(`:viewsource failed: ${e?.message ?? e}`, { error: true });
+      });
+    },
     // `:tutor [N]` (docs/specs/tutor.md behaviour 1).
     "app.tutor": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
@@ -776,6 +818,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "bookmarks.collapse": bookmarksAction,
     "bookmarks.expand": bookmarksAction,
     "bookmarks.open_tab": bookmarksAction,
+    "bookmarks.open_in_workspace": bookmarksAction,
     "bookmarks.open_vsplit": bookmarksAction,
     "bookmarks.open_hsplit": bookmarksAction,
     "bookmarks.add": bookmarksAction,
@@ -913,6 +956,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
           ),
         s.private,
         () => s.mcpSites.open(),
+        () => s.mcpNotes.open(),
       );
       if (said) s.notice.show(said);
     },
@@ -932,7 +976,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       s.panel.close();
       s.bookmarks.close();
       s.outline.close();
-      runAgentCommand(s.agentChat, t, (text, error) => s.notice.show(text, { error: !!error }));
+      runAgentCommand(s.openChat(), t, (text, error) => s.notice.show(text, { error: !!error }));
     },
     // prefix+shift+a (docs/specs/vimma-mcp.md decision 14): the waiting agent question, or with
     // none, revoke the grants after y/N.

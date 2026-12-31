@@ -82,6 +82,20 @@ export const ControlHost = {
     arm();
   },
 
+  /** Test-only: stop watching the prefs, as before the first init of a start. */
+  _resetForTests() {
+    // Read as restart.mts reads it: this module has no Cu global of its own.
+    if ((globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation !== true) {
+      throw new Error("tests only");
+    }
+    if (timer) lazy.clearTimeout(timer);
+    timer = null;
+    if (!watching) return;
+    watching = false;
+    Services.prefs.removeObserver(CONTROL_UNTIL_PREF, arm);
+    Services.prefs.removeObserver(CONTROL_ENABLED_PREF, arm);
+  },
+
   /** Full control's state, for `:control`, `:mcp` and about:vimma. */
   status() {
     return controlStatus({

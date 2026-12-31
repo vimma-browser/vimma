@@ -62,6 +62,22 @@ const sdr = () => Cc["@mozilla.org/security/sdr;1"].getService(Ci.nsISecretDecod
 type StoredWith = "keyring" | "passwords";
 
 /**
+ * A quit's deadline for the keyring (`AgentStore.quitBy`): once it passes, every wait for the
+ * keyring ends, those already under way included, and no save asks it again.
+ */
+function newCut() {
+  let fire = () => {};
+  const promise = new Promise<void>((resolve) => (fire = resolve));
+  const c = { done: false, promise, fire: () => {} };
+  c.fire = () => {
+    c.done = true;
+    fire();
+  };
+  return c;
+}
+let cut = newCut();
+
+/**
  * An OSKeyStore call that has not answered in `keyringWaitMs`, such as an unlock prompt left
  * open: later saves do not wait on it again until it settles.
  */
@@ -73,14 +89,18 @@ const TIMED_OUT = Symbol("timed out");
  * late answer is dropped, so it never overwrites what the fallback wrote.
  */
 async function keyringEncrypt(text: string, waitMs: number) {
-  if (stalled) return null;
+  if (stalled || cut.done) return null;
   const call = lazy.OSKeyStore.encrypt(text);
   let timer: number | undefined;
   const wait: Promise<typeof TIMED_OUT> = new Promise((resolve) => {
     timer = lazy.setTimeout(() => resolve(TIMED_OUT), waitMs);
   });
   try {
-    const out = await Promise.race([call, wait]);
+    const out = await Promise.race([
+      call,
+      wait,
+      cut.promise.then((): typeof TIMED_OUT => TIMED_OUT),
+    ]);
     if (out !== TIMED_OUT) return out;
     stalled = call;
     const settle = () => {
@@ -168,6 +188,20 @@ export const AgentStore = {
    * and long enough to type a keyring's password at its unlock prompt. Tests shorten it.
    */
   keyringWaitMs: 30_000,
+
+  /**
+   * At a quit (AgentChat's shutdown blocker): every save waits for the keyring at most `ms` from
+   * now, one deadline for all, so that saves one after another cannot each wait `keyringWaitMs`;
+   * then the saved passwords' key writes them. Null takes the deadline away again (tests).
+   */
+  quitBy(ms: number | null) {
+    const c = cut;
+    if (ms === null) {
+      if (c.done) cut = newCut();
+      return;
+    }
+    lazy.setTimeout(() => c.fire(), ms);
+  },
 
   /**
    * Writes `record`, encrypted, and says with which key. Throws, writing nothing, when it cannot

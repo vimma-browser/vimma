@@ -84,7 +84,7 @@ const shown = (id: string) => {
   return !!el && !el.hidden;
 };
 const isOpen = () => shown("vimma-agent-chat");
-const chat = () => found(VimmaHost._state(window)).agentChat;
+const chat = () => found(VimmaHost._state(window)).openChat();
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
@@ -94,7 +94,11 @@ const mark = (tab: MozTabbrowserTab) => SessionStore.getCustomTabValue(tab, KEY)
 /** A conversation whose task opened `urls`, each in its own agent tab, and its saves done. */
 async function ranTask(urls: string[]) {
   const c = AgentChat.create({ provider: PROVIDER });
-  const steps = urls.map((url) => ({ call: "vimma_open", args: { url, elements: true } }));
+  // new_tab: an open without it loads into the task's main tab (agent-main-tab behaviour 1).
+  const steps = urls.map((url) => ({
+    call: "vimma_open",
+    args: { url, elements: true, new_tab: true },
+  }));
   const sent = await AgentChat.send(c.id, script([...steps, { reply: "Opened." }]));
   Assert.deepEqual(sent, { started: true }, "the task starts");
   Assert.equal((await AgentChat.done(c.id)).outcome, "done", "and runs to its reply");

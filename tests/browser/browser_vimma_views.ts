@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/next-view.md (delivery 1). A view is a tab shown alone or a split with all its
-// panes; next_view, previous_view and select_view_N move between views, so a split is one stop.
-// The actions have no default key: the test binds gt and gT to them, as the guide shows.
+// Spec: docs/specs/next-view.md. A view is a tab shown alone or a split with all its panes;
+// next_view, previous_view and select_view_N move between views, so a split is one stop. Most
+// tasks bind gt and gT to them, as the guide shows; the default-key tasks use the default keymap,
+// where the prefix's n, p and digits are the view keys and gt stays on tabs (decisions 11, 13).
 
 "use strict";
 
@@ -31,6 +32,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { selectView } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/pane-ops.mjs",
 );
+const { VIEW_ACTIONS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/views.mjs",
+);
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
@@ -42,13 +46,12 @@ const PAGE = "https://example.com/";
 const TAB_KEY = "vimma-tab";
 
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
-// The guide's opt-in for Vim's meaning of gt and gT (behaviour 11).
-VimmaHost.configure({
-  keymap: compileKeymap(
-    { modal: { normal: { gt: "tab.next_view", gT: "tab.previous_view" } } },
-    MAC,
-  ),
-});
+// The guide's opt-in for gt and gT stepping between views (behaviour 11).
+const VIEW_GT = compileKeymap(
+  { modal: { normal: { gt: "tab.next_view", gT: "tab.previous_view" } } },
+  MAC,
+);
+VimmaHost.configure({ keymap: VIEW_GT });
 
 const created: string[] = [];
 const windows: Window[] = [];
@@ -199,13 +202,120 @@ add_task(async function two_splits_and_lone_tabs_between_them() {
   Assert.deepEqual(visited, ["p2:-", "p3:1", "p5:-", "p6:2", "p1:-"], "each split is one stop");
 });
 
+/** The drawn status bar's segments in order, as `id:text`. */
+const barText = (win: BrowserWindow = window) =>
+  [...win.document.querySelectorAll<HTMLElement>("#vimma-statusbar [data-segment]")]
+    .map((el) => `${el.dataset.segment}:${el.textContent}`)
+    .join(" ");
+
+// Behaviour 10 and decision 14: `view N/M` before `tab N/M` while the workspace has a split and
+// a key is bound to a view action; otherwise no segment.
+add_task(async function the_status_bar_counts_views() {
+  await example();
+  Assert.deepEqual(VimmaHost.status(window).view, { index: 1, count: 3 }, "p1 is view 1 of 3");
+  await waitUntil(
+    () => barText().includes("view:view 1/3 tab:tab 1/4"),
+    "the bar reads view 1/3 just before tab 1/4",
+  );
+  await lands("gt", "p2");
+  await waitUntil(() => barText().includes("view:view 2/3"), "the bar follows to view 2/3");
+  await select(tab("p4"));
+  await waitUntil(() => barText().includes("view:view 3/3"), "either pane of the split is view 3");
+  Assert.deepEqual(VimmaHost.status(window).view, { index: 3, count: 3 }, "p4 is in view 3");
+
+  const none = Object.fromEntries(VIEW_ACTIONS.map((name: string) => [name, []]));
+  VimmaHost.configure({ keymap: compileKeymap({ keys: none }, MAC) });
+  try {
+    await waitUntil(() => !barText().includes("view:"), "no view key bound: no view segment");
+    Assert.equal(VimmaHost.status(window).view, null, "no view without a bound view key");
+  } finally {
+    VimmaHost.configure({ keymap: VIEW_GT });
+  }
+  await waitUntil(() => barText().includes("view:view 3/3"), "bound again, the segment is back");
+
+  await reset();
+  Assert.equal(VimmaHost.status(window).view, null, "no view without a split");
+  await waitUntil(() => !barText().includes("view:"), "no split: no view segment");
+});
+
+// A split Firefox's own UI separates fires no TabSelect: the bar follows the panes' reconcile,
+// not only the tab events (the stale `view` and `pane` segments of #2798).
+add_task(async function a_split_firefox_separates_updates_the_bar() {
+  await example();
+  await select(tab("p3"));
+  await waitUntil(() => barText().includes("view:view 3/3"), "p3 is in view 3 of 3");
+  Assert.ok(barText().includes("pane:"), "and the bar has a pane segment");
+  // What the host's listeners (the bar, the tab line) read each time they are told of a change:
+  // a tab event can redraw the bar before the panes reconcile, so the reconcile must tell them.
+  const heard: (object | null | undefined)[] = [];
+  const off = VimmaHost.onStateChange(window, () => heard.push(VimmaHost.status(window).pane));
+  try {
+    const wrapper = tab("p3").splitview as MozTabSplitViewWrapper;
+    // Firefox's "Separate split view" (the tab context menu and its keyboard shortcut run this).
+    wrapper.unsplitTabs("menu_separate");
+    await waitUntil(() => !view().panes, "the split is gone");
+    await TestUtils.waitForTick();
+  } finally {
+    off();
+  }
+  Assert.equal(gBrowser.selectedTab, tab("p3"), "with p3 still selected");
+  Assert.ok(heard.includes(null), "the host told its listeners once the split was gone");
+  await waitUntil(() => !barText().includes("pane:"), "the bar drops its pane segment");
+  Assert.ok(!barText().includes("view:"), "and its view segment: no split is left");
+});
+
 add_task(async function the_tab_keys_still_walk_the_panes() {
   await example();
   await select(tab("p3"));
   await focusContent(gBrowser.selectedBrowser);
+  EventUtils.synthesizeKey("KEY_Tab", { ctrlKey: true });
+  await waitUntil(() => gBrowser.selectedTab === tab("p4"), "ctrl+tab from p3 selects p4");
+});
+
+/** Presses the prefix, then `key`, on the selected page, and waits until `name` is selected. */
+async function prefixLands(key: string, name: string) {
+  await normal("");
   EventUtils.synthesizeKey("b", { ctrlKey: true });
-  EventUtils.synthesizeKey("n", {});
-  await waitUntil(() => gBrowser.selectedTab === tab("p4"), "ctrl+b n from p3 selects p4");
+  EventUtils.synthesizeKey(key, {});
+  await waitUntil(() => gBrowser.selectedTab === tab(name), `ctrl+b ${key} selects ${name}`);
+}
+
+/** Runs `task` under the default keymap, then puts the test's gt opt-in back. */
+async function withDefaultKeys(task: () => Promise<void>) {
+  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
+  try {
+    await task();
+  } finally {
+    VimmaHost.configure({ keymap: VIEW_GT });
+  }
+}
+
+add_task(async function the_default_prefix_keys_make_a_split_one_stop() {
+  await withDefaultKeys(async () => {
+    await example();
+    await prefixLands("n", "p2");
+    await prefixLands("n", "p3");
+    Assert.equal(shown(), 1, "the split shows");
+    await prefixLands("n", "p1");
+    Assert.equal(shown(), null, "ctrl+b n left the split, not to p4");
+    await prefixLands("p", "p3");
+    Assert.equal(shown(), 1, "ctrl+b p from the first view shows the split");
+    await prefixLands("1", "p1");
+    await prefixLands("3", "p3");
+    Assert.equal(shown(), 1, "ctrl+b 3 shows view 3, the split");
+  });
+});
+
+add_task(async function the_default_gt_still_steps_through_tabs() {
+  await withDefaultKeys(async () => {
+    await example();
+    await lands("gt", "p2");
+    await lands("gt", "p3");
+    await lands("gt", "p4");
+    Assert.equal(shown(), 1, "gt stepped from p3 to p4 inside the split");
+    await lands("gt", "p1");
+    await lands("4gt", "p4");
+  });
 });
 
 add_task(async function views_stay_in_the_workspace() {

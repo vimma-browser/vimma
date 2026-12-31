@@ -487,6 +487,16 @@ export function removeWorkspaceDefinition(
   return { definitions: { ...defs, lastActive, workspaces }, removed };
 }
 
+/** Whether the user may give a new workspace `name` (checkNewName), its uniqueness aside. */
+export function isNewWorkspaceName(name: string): boolean {
+  try {
+    checkNewName(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A name a user gives a workspace (new or rename). Besides the file's rules (validName), not
  * digits only: `:wsmove 2` / `:workspace 2` read those as a place, so a workspace named "2"

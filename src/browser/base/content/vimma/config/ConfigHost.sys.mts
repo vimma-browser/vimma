@@ -65,13 +65,13 @@ import {
   PDF_OUTLINE_PREF,
   VimmaHost,
 } from "../host/VimmaHost.sys.mjs";
-import { openUrl } from "../host/tab-ops.mjs";
+import { NewTabPlacement, openUrl } from "../host/tab-ops.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { CloseLastTab } from "../host/close-last-ops.mjs";
 import { TabSearch } from "../host/tab-search.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { ApiHooks } from "../services/api-hooks.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { Passwords } from "../services/Passwords.sys.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
@@ -83,8 +83,6 @@ import { LoadProgressConfig } from "../ui/load-progress.mjs";
 import { NoticeConfig } from "../ui/notice.mjs";
 import { DownloadConfig } from "../host/download-ops.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
-import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
-import { WhatsNew } from "../updates/WhatsNew.sys.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import {
@@ -110,11 +108,23 @@ import type { WriteBack } from "../core/bookmarks-file.mjs";
 import type { Path, TomlEdit } from "../core/toml.mjs";
 import type { ServiceFileRead } from "../services/ApiHost.sys.mjs";
 
-const lazy = {} as Lazy<"clearTimeout" | "setTimeout" | "PrivateBrowsingUtils">;
+const lazy = {} as Lazy<
+  | "clearTimeout"
+  | "setTimeout"
+  | "PrivateBrowsingUtils"
+  | "TextFiles"
+  | "ApiHost"
+  | "VimmaUpdates"
+  | "WhatsNew"
+>;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  TextFiles: "chrome://browser/content/vimma/services/TextFiles.sys.mjs",
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+  VimmaUpdates: "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
+  WhatsNew: "chrome://browser/content/vimma/updates/WhatsNew.sys.mjs",
 });
 
 /** A full path overrides the XDG location (tests; `~/` is expanded). */
@@ -212,6 +222,27 @@ let fallback = false;
  * (#967); null before the first read
  */
 let updates: { check: boolean; held: boolean } | null = null;
+/** `[updates] release_notes` of the config in force, for WhatsNew; null before the first read. */
+let releaseNotes: boolean | null = null;
+
+/**
+ * A window has finished its delayed startup. The update client, the release notes and recorded
+ * APIs load after the first paint (docs/specs/startup-lazy-modules.md, decision 6), so what a
+ * read decides for them reaches them from then on: the update check waits for the read anyway,
+ * and it is due seconds after the window is up.
+ */
+let windowUp = false;
+
+/** apis/ and the recorded APIs' notices have nothing of theirs to show until ApiHost loads. */
+const apiHostLoaded = () =>
+  Cu.isESModuleLoaded("chrome://browser/content/vimma/services/ApiHost.sys.mjs");
+
+/** `[updates]` as the last read decided it, to the update client and the release notes. */
+function tellUpdates() {
+  if (!windowUp || updates === null || releaseNotes === null) return;
+  lazy.VimmaUpdates.configure(updates);
+  lazy.WhatsNew.configure({ releaseNotes });
+}
 /** the last read's errors; [] when it was applied */
 let errors: ConfigError[] = [];
 /** what the last applied read left out (an unknown agent CLI, #742) */
@@ -323,6 +354,7 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   ThemeHost.setConfig(config.theme);
   PrivateSwap.configure(config.private.placement);
   CloseLastTab.configure(config.tabs.closeLast);
+  NewTabPlacement.configure(config.tabs.newTab);
   TabSearch.configure(config.tabs.searchClosed);
   // A file with errors keeps the saved-password prefs in force even before any good read
   // (Passwords.sys.mts): the defaults would turn saving and fill on load back on.
@@ -354,6 +386,9 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   // docs/specs/download-notifications.md decision 8: the next download's end reads it.
   DownloadConfig.notice = config.downloads.notice;
   DownloadConfig.notify = config.downloads.notify;
+  // docs/specs/local-text-files.md behaviour 6: the next file: load reads it. A lazy getter,
+  // though the first read loads it: the module stays out of the eager import graph.
+  void lazy.TextFiles.configure(config.files.textExtensions);
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`
   // is, at startup and when the line changes.
   if (config.ui.pdfOutline !== appliedPdfOutline) {
@@ -429,7 +464,7 @@ function showErrors() {
       ...bookmarksErrors,
       ...routesFileErrors,
       ...routesWarnings.map(warning),
-      ...ApiHost.statusErrors,
+      ...(apiHostLoaded() ? lazy.ApiHost.statusErrors : []),
     ],
     configFile: PathUtils.filename(errorsPath || configPath()),
   });
@@ -475,8 +510,8 @@ function use(
     hadConfig: previous !== null && !wasFallback,
     previous: updates,
   });
-  VimmaUpdates.configure(updates);
-  WhatsNew.configure({ releaseNotes: active.config.updates.releaseNotes });
+  releaseNotes = active.config.updates.releaseNotes;
+  tellUpdates();
   report(path, r.errors, previous !== null, [...r.warnings, ...(r.errors.length ? [] : left)]);
   return r.errors.length === 0;
 }
@@ -774,8 +809,8 @@ function refuse(path: string, message: string) {
   }
   // An unreadable config.toml may say `[updates] check = false`: hold checks off.
   updates = { check: false, held: true };
-  VimmaUpdates.configure(updates);
-  WhatsNew.configure({ releaseNotes: active.config.updates.releaseNotes });
+  releaseNotes = active.config.updates.releaseNotes;
+  tellUpdates();
   report(path, list, previous !== null);
 }
 
@@ -969,6 +1004,8 @@ async function folderNames(dir: string): Promise<string[] | null> {
  * @param force  read even when unchanged (`:source`)
  */
 async function checkApis(force: boolean) {
+  // Read once a window is up, which then polls (ConfigHost.init).
+  if (!windowUp) return;
   const dir = apisDir();
   const names = await folderNames(dir);
   const files: ServiceFileRead[] = [];
@@ -996,9 +1033,9 @@ async function checkApis(force: boolean) {
     `${names === null ? "missing" : (names ?? []).join("/")}|` + signatures.join("|");
   if (!force && signature === apisSignature) return;
   apisSignature = signature;
-  const shown = JSON.stringify(ApiHost.statusErrors);
-  await ApiHost.folderRead({ dir, names: names ?? [], files, over });
-  if (JSON.stringify(ApiHost.statusErrors) !== shown) showErrors();
+  const shown = JSON.stringify(lazy.ApiHost.statusErrors);
+  await lazy.ApiHost.folderRead({ dir, names: names ?? [], files, over });
+  if (JSON.stringify(lazy.ApiHost.statusErrors) !== shown) showErrors();
   sayNewApiFiles();
 }
 
@@ -1007,9 +1044,10 @@ async function checkApis(force: boolean) {
  * there is one, so that a file found at start is said when the first window opens.
  */
 function sayNewApiFiles() {
+  if (!apiHostLoaded()) return;
   const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
   if (!win) return;
-  const text = ApiHost.takeNewFilesNotice();
+  const text = lazy.ApiHost.takeNewFilesNotice();
   if (text) VimmaHost.say(win, text, { untilKey: true });
 }
 
@@ -1019,9 +1057,10 @@ function sayNewApiFiles() {
  * within one poll also after a suspend, which a timer's monotonic clock does not count.
  */
 async function sayTokenExpiry() {
+  if (!apiHostLoaded()) return;
   const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
   if (!win) return;
-  const text = await ApiHost.takeExpiryNotices();
+  const text = await lazy.ApiHost.takeExpiryNotices();
   // The window may have closed meanwhile: the next one says it, since it was marked said.
   const to = win.closed
     ? [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w))
@@ -1035,9 +1074,10 @@ async function sayTokenExpiry() {
  * agent's call, which has no window of its own, so the next poll says it.
  */
 function sayNewOperations() {
+  if (!apiHostLoaded()) return;
   const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
   if (!win) return;
-  const text = ApiHost.takeNewOperationsNotices();
+  const text = lazy.ApiHost.takeNewOperationsNotices();
   if (text) VimmaHost.say(win, text, { untilKey: true });
 }
 
@@ -1554,7 +1594,7 @@ async function renameFileNow(
  * another edit. ApiHost decides what is written (`compute`, which checks the text again); this
  * module only writes it.
  */
-ApiHost.connectFile({
+ApiHooks.connectFile({
   dir: () => apisDir(),
   create: (fileName, compute, beside) =>
     edits.run(async () => {
@@ -1680,6 +1720,13 @@ export const ConfigHost = {
       { once: true },
     );
     if (first) start(win);
+    win.delayedStartupPromise.then(() => {
+      if (windowUp || win.closed) return;
+      windowUp = true;
+      tellUpdates();
+      // apis/, unread until now: the next read takes it.
+      poll();
+    });
   },
 
   /**

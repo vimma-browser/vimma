@@ -4,9 +4,9 @@
 
 /**
  * The tutorial's lessons as data (docs/specs/tutor.md decisions 6, 10 and 19): each lesson's
- * keys by action and mode, its text with placeholders filled from the keymap in force, its tmux
- * lines, and its checks as reducers over what the page and the host observe. The progress pref's
- * value is read and written here too (decision 13).
+ * keys by action and mode, its text with placeholders filled from the keymap in force, its
+ * opening line, and its checks as reducers over what the page and the host observe. The
+ * progress pref's value is read and written here too (decision 13).
  *
  * Text placeholders, filled by fillTutorText:
  * - `{keys:<action>}`: the keys of an action the lesson teaches, in the lesson's mode for it;
@@ -14,7 +14,7 @@
  *   or its name (noKey).
  * - `{key:<action>:<binding>}`: one default key, written as defaults.ts writes it. A line that
  *   names one is shown only while that key, with the default prefix, runs the action (behaviour
- *   10): it compares the key with tmux's or Vim's, which a rebound key no longer matches.
+ *   10): it names the key as the lesson teaches it, which a rebound key no longer matches.
  * - `{free:<key>}`: a key no default binds, in a line that says so; the line is shown only
  *   while normal mode leaves the key free.
  * - `{prefix}`: the prefix in force.
@@ -46,13 +46,38 @@ export const OPENED_PREF = "vimma.tutor.opened";
 export const TUTOR_SHOW_TOPIC = "vimma-tutor-show";
 
 /**
+ * The lesson `:tutor` asked for, by the tutorial tab's browser, until that tab's page takes it.
+ * It waits here, in the one module both the host and the page's module import, because the
+ * page's module loads with the page, after `:tutor` opened it (docs/specs/startup-lazy-modules.md,
+ * decision 3), and the page imports nothing of the host (docs/security/06-chrome-ui-rendering.md,
+ * C6). Weak, so a closed tab's lesson goes with its browser.
+ */
+const asked: WeakMap<object, number | null> = new WeakMap();
+
+/** `:tutor` asks the page in `browser` for `lesson` (null: the contents list). */
+export function askLesson(browser: object, lesson: number | null): void {
+  asked.set(browser, lesson);
+}
+
+/**
+ * The lesson `:tutor` asked `browser`'s page for, forgotten once read: null for the contents list,
+ * undefined when none was asked (the address was typed, or the page reloaded).
+ */
+export function takeLesson(browser: object): number | null | undefined {
+  if (!asked.has(browser)) return undefined;
+  const lesson = asked.get(browser) ?? null;
+  asked.delete(browser);
+  return lesson;
+}
+
+/**
  * The parts of the contents list, keyed by `TutorLesson.half`: the two halves of the first
  * version (behaviour 8), then the first day's lessons after them (behaviour 27, decision 26),
  * then the lessons to read (behaviour 28, decision 29).
  */
 export const HALVES = Object.freeze({
-  page: "On the page: Vim-style keys",
-  window: "In the window: tmux-style keys",
+  page: "On the page: move, follow links, type and go somewhere",
+  window: "In the window: the prefix, tabs, panes and workspaces",
   day: "Every day: find, copy, the side panel and bookmarks",
   reading: "To read: your keys, colours and where next",
 });
@@ -215,8 +240,8 @@ export type TutorLesson = {
   /** the practice, one tickable step each, in the order the text asks for them */
   steps: readonly TutorStep[];
   notes: readonly string[];
-  /** behaviour 26: a line for a tmux user and one for everyone else, lessons 5 to 8 */
-  tmux: { tmux: string; plain: string } | null;
+  /** behaviour 26: a line after the goal that says what the lesson's subject is, lessons 5 to 8 */
+  intro: string | null;
   /** the lesson's checks: a reducer over observations (decision 10) */
   check: (state: TutorCheck, obs: TutorObservation) => TutorCheck;
 };
@@ -461,10 +486,10 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     notes: [
       "A count before a key repeats it: <kbd>3</kbd> and then {keys:scroll_down} scroll three " +
         "lines.",
-      "For a Vim user: {key:scroll_half_down:d} and {key:scroll_half_up:u} scroll half a page " +
-        "here; they do not delete or undo.",
+      "{key:scroll_half_down:d} and {key:scroll_half_up:u} scroll half a page here; they do not " +
+        "delete or undo.",
     ],
-    tmux: null,
+    intro: null,
     check: checkMove,
   },
   {
@@ -498,7 +523,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "Hint labels are hidden from screen readers; a screen reader's own list of links reaches " +
         "the same links.",
     ],
-    tmux: null,
+    intro: null,
     check: checkFollow,
   },
   {
@@ -529,7 +554,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       },
     ],
     notes: ["When keys do nothing, press {keys:normal_mode} and read the mode in the status bar."],
-    tmux: null,
+    intro: null,
     check: checkType,
   },
   {
@@ -558,7 +583,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "No key is bound to {free:o}: <code>:open</code> with an address or words to search " +
         "loads them in this tab, and <code>:tabnew</code> in a new one.",
     ],
-    tmux: null,
+    intro: null,
     check: checkGo,
   },
   {
@@ -580,30 +605,26 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     notes: [
       "{prefix} works in every mode, in a text field and in the address bar too, and waits for " +
         "the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
-      "{key:find_backward:?} alone searches backwards in the page, as in Vim.",
+      "{key:find_backward:?} alone searches backwards in the page; no prefix comes before it.",
     ],
-    tmux: {
-      tmux:
-        "From tmux: the same prefix, with no timeout, and {key:show_keybinds:prefix+?} for the " +
-        "keys. The key list filters with {key:help_filter:/}, and bare keys act too: that is " +
-        "the Vim layer.",
-      plain:
-        "The keys after the prefix follow tmux, a program that splits a terminal into windows " +
-        "and panes.",
-    },
+    intro:
+      "The keys after the prefix act on the window: its tabs, panes and workspaces, and the " +
+      "list of every key.",
     check: checkKeyList,
   },
   {
     n: 6,
     half: "window",
-    title: "Tabs, as tmux windows",
+    title: "Tabs",
     goal: "Open a tab, move between tabs and close one.",
     keys: [
       normal("new_tab", "prefix+c"),
-      normal("previous_tab", "prefix+p"),
-      normal("next_tab", "prefix+n"),
-      normal("select_tab_1", "prefix+1"),
-      normal("select_tab_9", "prefix+9"),
+      // The prefix's n, p and digits are the view keys; without a split each tab is a view, so
+      // the lesson's tab checks hold (docs/specs/next-view.md decision 11).
+      normal("previous_view", "prefix+p"),
+      normal("next_view", "prefix+n"),
+      normal("select_view_1", "prefix+1"),
+      normal("select_view_9", "prefix+9"),
       normal("close_tab", "prefix+shift+x"),
     ],
     commands: [],
@@ -613,7 +634,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       {
         id: "open",
         text:
-          "While this page is out of view, remember {keys:previous_tab}: it goes to the tab " +
+          "While this page is out of view, remember {keys:previous_view}: it goes to the tab " +
           "before, which is this one while it is the last tab, and <code>:tutor 6</code> comes " +
           "back to this lesson from anywhere. Now press {keys:new_tab} to open a tab: it opens " +
           "at the end of the tab line, its address bar has the focus, and the prefix works " +
@@ -622,15 +643,15 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       {
         id: "leave",
         text:
-          "Press {keys:previous_tab} to leave it, and come back to this tab, with " +
+          "Press {keys:previous_view} to leave it, and come back to this tab, with " +
           "<code>:tutor 6</code> if another tab shows.",
       },
       {
         id: "visit",
         text:
-          "Go to the new tab again: {keys:next_tab} goes to the next tab. The tab line, which " +
-          "shows from two tabs up, numbers the tabs: {keys:select_tab_1} to " +
-          "{keys:select_tab_9} jump to one.",
+          "Go to the new tab again: {keys:next_view} goes to the next tab. The tab line, which " +
+          "shows from two tabs up, numbers the tabs: {keys:select_view_1} to " +
+          "{keys:select_view_9} jump to one.",
       },
       {
         id: "close",
@@ -640,18 +661,16 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       },
     ],
     notes: [
-      "The Vim-style keys do the same: {key:new_tab:t} opens a tab, {key:next_tab:gt} and " +
+      "{key:rename_tab:prefix+shift+t} renames the tab you are on.",
+      "Keys without the prefix do the same: {key:new_tab:t} opens a tab, {key:next_tab:gt} and " +
         "{key:previous_tab:gT} go to the next and the previous, and {key:close_tab:x} closes " +
         "one.",
+      "Once a page is split beside another (the next lesson), {key:next_view:prefix+n}, " +
+        "{key:previous_view:prefix+p} and the digits after the prefix take the whole split as " +
+        "one stop, while {key:next_tab:gt} and {key:previous_tab:gT} step through its pages " +
+        "one by one.",
     ],
-    tmux: {
-      tmux:
-        "From tmux: {key:new_tab:prefix+c} new, {key:next_tab:prefix+n} and " +
-        "{key:previous_tab:prefix+p} next and previous, a digit to jump. Tabs count from 1 and " +
-        "tmux's windows from 0; close is {key:close_tab:prefix+shift+x}, not <code>&</code>, " +
-        "and rename is {key:rename_tab:prefix+shift+t}, not <code>,</code>.",
-      plain: "A tab is what tmux calls a window, and the prefix keys for tabs are tmux's.",
-    },
+    intro: "A tab holds one page; the prefix keys open tabs, move between them and close them.",
     check: checkTabs,
   },
   {
@@ -708,24 +727,13 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "{keys:break_pane} takes a pane out of the split and keeps its tab open; on the last pane " +
         "it closes the tab.",
     ],
-    tmux: {
-      tmux:
-        "From tmux: {key:zoom:prefix+z} zoom, {key:break_pane:prefix+!} break pane, " +
-        "{key:next_layout:prefix+space} next layout, {key:copy_mode:prefix+[} copy mode. " +
-        "{key:new_pane:prefix+enter} makes a pane with no direction to choose, which tmux has " +
-        "no key for; {key:split_vertical:prefix+v} and " +
-        '{key:split_horizontal:prefix+minus} stand for <code>%</code> and <code>"</code>; ' +
-        "focus is {key:focus_pane_left:prefix+h} {key:focus_pane_down:prefix+j} " +
-        "{key:focus_pane_up:prefix+k} {key:focus_pane_right:prefix+l}, not <code>o</code>; " +
-        "and {key:break_pane:prefix+x} keeps the pane's tab.",
-      plain: "A pane is a tab shown beside another, as tmux shows panes side by side.",
-    },
+    intro: "A pane is a tab shown beside other tabs in the same window.",
     check: checkPanes,
   },
   {
     n: 8,
     half: "window",
-    title: "Workspaces, as tmux sessions",
+    title: "Workspaces",
     goal: "Make a workspace, move between workspaces and close it again.",
     keys: [
       normal("new_workspace", "prefix+shift+n"),
@@ -769,17 +777,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
       "A private window has no workspaces to practise with: try this lesson in another window.",
     ],
-    tmux: {
-      tmux:
-        "From tmux: {key:next_workspace:prefix+)} and {key:previous_workspace:prefix+(} next " +
-        "and previous, {key:workspace_picker:prefix+w} to pick one. A workspace has its own " +
-        "cookies and logins; {key:last_workspace:ctrl+^} returns to the last one; new is " +
-        "{key:new_workspace:prefix+shift+n}; and there is nothing to detach from: " +
-        "{key:downloads_picker:prefix+d} lists downloads.",
-      plain:
-        "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a " +
-        "set of windows.",
-    },
+    intro: "A workspace is a set of tabs with its own cookies and logins.",
     check: checkWorkspaces,
   },
   {
@@ -821,7 +819,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "A search in lower case ignores case; one capital letter makes it match case.",
       "{keys:live_grep} searches the text of every tab in the workspace at once.",
     ],
-    tmux: null,
+    intro: null,
     check: checkFind,
   },
   {
@@ -873,11 +871,11 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     ],
     notes: [
       "This page never reads the clipboard: a step is done when the field holds what you copied.",
-      "For a Vim user: {key:yank_url:yy} copies the page's address, not a line.",
+      "{key:yank_url:yy} copies the page's address.",
       "After a find, {key:copy_mode_select:v} starts copy mode on the match, so " +
         "{key:yank_selection:y} copies it.",
     ],
-    tmux: null,
+    intro: null,
     check: checkCopy,
   },
   {
@@ -935,7 +933,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
         "<code>:</code> commands still work, and a click into the page closes it, so what you " +
         "type goes where you clicked.",
     ],
-    tmux: null,
+    intro: null,
     check: checkPanel,
   },
   // Behaviour 28 and decision 29: lessons to read, with no steps. They describe and ask for no
@@ -961,7 +959,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "A mistake in the file shows in the status bar with its line, and the keys you had keep " +
         "working. This page never changes the file: what is in it is what you wrote.",
     ],
-    tmux: null,
+    intro: null,
     check: checkNothing,
   },
   {
@@ -986,7 +984,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
         "2 seconds; the Omarchy theme decides dark or light.",
       "This page changes no colour: a theme you set stays until you set another.",
     ],
-    tmux: null,
+    intro: null,
     check: checkNothing,
   },
   {
@@ -1016,7 +1014,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       "{keys:agent_chat} opens Vimma's own agent beside the page, with a model you choose.",
       "<code>:tutor</code> and a lesson's number come back to any lesson here.",
     ],
-    tmux: null,
+    intro: null,
     check: checkNothing,
   },
 ]);
@@ -1129,12 +1127,10 @@ export function fillTutorText(
   return hidden ? null : filled;
 }
 
-/** The tmux line and the line for everyone else, or none while a key they name is not a default. */
-export function tmuxLines(lesson: TutorLesson, keymap: Keymap): string[] {
-  if (!lesson.tmux) return [];
-  const tmux = fillTutorText(lesson, lesson.tmux.tmux, keymap);
-  const plain = fillTutorText(lesson, lesson.tmux.plain, keymap);
-  return tmux === null || plain === null ? [] : [tmux, plain];
+/** The line after the goal, or none: lessons 5 to 8 have one (behaviour 26). */
+export function introLines(lesson: TutorLesson, keymap: Keymap): string[] {
+  const intro = lesson.intro === null ? null : fillTutorText(lesson, lesson.intro, keymap);
+  return intro === null ? [] : [intro];
 }
 
 /**
@@ -1145,14 +1141,14 @@ export function lessonText(
   lesson: TutorLesson,
   keymap: Keymap,
   options: TutorOptions = {},
-): { goal: string; steps: TutorStep[]; notes: string[]; tmux: string[] } {
+): { goal: string; steps: TutorStep[]; notes: string[]; intro: string[] } {
   // The goal and the steps name only {keys:} and {prefix}, which always fill (the lesson test).
   const fill = (text: string) => fillTutorText(lesson, text, keymap) ?? text;
   return {
     goal: fill(lesson.goal),
     steps: lesson.steps.map((s) => ({ id: s.id, text: fill(s.text) })),
     notes: lesson.notes.flatMap((n) => fillTutorText(lesson, n, keymap, options) ?? []),
-    tmux: tmuxLines(lesson, keymap),
+    intro: introLines(lesson, keymap),
   };
 }
 

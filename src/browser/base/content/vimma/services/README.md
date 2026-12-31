@@ -20,6 +20,10 @@ state, the agent workspace, the caps of `[mcp]`, a page's card fields and the no
 `SavedFile.sys.mts` writes a file of the user's own to the download folder under a name not in
 use, mode 0600, and lists it as a finished download: the conversation export
 (`agent/AgentExport.sys.mts`) and `:api export` (`host/api-ops.mts`) call it.
+`TextFiles.sys.mts` opens local files of `[files] text_extensions` as text: on Linux it writes a
+mime.types file into the profile and points `helpers.private_mime_types_file`'s default at it,
+and its content sniffer in the parent process declines a listed file whose first bytes hold a
+NUL byte; `config/ConfigHost.sys.mts` calls `TextFiles.configure()` after each read.
 `end-process.mts` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
 `StartupSnapshot.sys.mts` copies the list of loaded modules at the first window's first paint
@@ -41,4 +45,5 @@ before anything starts Firefox's shell service. `Passwords.configure()`, called 
 [agent-apis](../../../../../../docs/specs/agent-apis.md),
 [recorded-apis](../../../../../../docs/specs/recorded-apis.md),
 [agent-export](../../../../../../docs/specs/agent-export.md),
-[recorded-api-export](../../../../../../docs/specs/recorded-api-export.md).
+[recorded-api-export](../../../../../../docs/specs/recorded-api-export.md),
+[local-text-files](../../../../../../docs/specs/local-text-files.md).

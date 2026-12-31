@@ -6,8 +6,8 @@
 // 5-6, 10-17, 27-28, 35). The chat window in the side panel's slot: `:agent` and `ctrl+b i` open
 // it with its input focused; the header says where data goes and where the agent works; Enter
 // sends with the conversation's grant, ctrl+Enter asks every step, shift+Enter adds a line; the
-// transcript shows the user's messages, the agent's replies as text under its label, and a line
-// per step with its outcome; a question of the open conversation waits in the prompt slot, which
+// transcript shows the user's messages, the agent's replies as text under its label, and each
+// question a step raised with its answer, one live line counting the other steps; a question of the open conversation waits in the prompt slot, which
 // neither the input nor the model can answer; `:agent give` moves the selected tab to the agent
 // workspace after y and makes it the conversation's; the status bar shows a running task's
 // steps and tokens. The model is the scripted server of head_vimma_agent_model.js.
@@ -152,12 +152,12 @@ async function finished() {
 }
 
 /** The open conversation's id. */
-const openId = () => hostState().agentChat.conversation as number;
+const openId = () => hostState().openChat().conversation as number;
 
 let savedConfig: AgentConfig | null = null;
 
 async function tidy() {
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   chat.close();
   // A draft left in the input would join the next test's message.
   if (input()) input().value = "";
@@ -175,6 +175,8 @@ async function tidy() {
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
   requests.length = 0;
+  // Each test starts from a profile in which no task was sent (agent-chat-v2 Behaviour 28).
+  Services.prefs.clearUserPref(SENT_PREF);
 }
 
 const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
@@ -247,7 +249,7 @@ addTidyTask(async function test_a_refused_config_is_named_instead_of_setup() {
       logText().includes(`has errors, so none of it applies, [agent] included.${error}`),
       `and so does the window, in place of the setup steps: ${logText()}`,
     );
-    hostState().agentChat.give();
+    hostState().openChat().give();
     await waitUntil(
       () => shownNoticeText() === `agent: no model: ${error}`,
       "an action that needs a model names it too",
@@ -260,26 +262,41 @@ addTidyTask(async function test_a_refused_config_is_named_instead_of_setup() {
   }
 });
 
-addTidyTask(async function test_enter_grants_and_the_transcript_shows_each_step() {
+// builtin-agent Behaviour 12 (since changed): a step run under the grant has no line of its own.
+// One live line counts the task's steps until the reply takes its place; `:mcp log` keeps each.
+addTidyTask(async function test_enter_grants_and_steps_under_it_have_no_line() {
   await openChat();
-  send(script([openStep(PAGE), { hold: true, reply: "Opened it." }]));
+  const since = Date.now();
+  send(
+    script([openStep(PAGE), { call: "vimma_tabs", args: {} }, { hold: true, reply: "Opened it." }]),
+  );
   await waitUntil(() => held.size === 1, "the model is thinking");
   await waitUntil(
-    () => /◇ built-in 1 step · /.test(statusText("agent")),
+    () => /◇ built-in 2 steps · /.test(statusText("agent")),
     "the status bar shows it",
   );
   Assert.ok(
     header()[1].startsWith("works in: agent workspace · granted"),
     "Enter granted the conversation (Behaviour 24)",
   );
+  await waitUntil(() => logText().includes("· working · 2 steps"), "one live line counts them");
+  Assert.ok(!logText().includes("opened example.com"), `no line for a step: ${logText()}`);
+  Assert.ok(!logText().includes("ran under grant"), "nor for any step run under the grant");
   for (const release of held.values()) release();
   held.clear();
   await finished();
   await waitUntil(() => logText().includes("Opened it."), "the reply is shown");
   const text = logText();
   Assert.ok(text.includes("SCRIPT:"), "the user's message");
-  Assert.ok(text.includes("opened example.com — ran under grant"), `a line for the step: ${text}`);
+  Assert.ok(!text.includes("working ·"), `the reply took the live line's place: ${text}`);
+  Assert.ok(!text.includes("ran under grant"), "still no step line");
   Assert.ok(text.includes("granted: this conversation"), "the grant's notice");
+  const rows = AgentGate.log.filter((e: GateLogRow) => e.at >= since);
+  Assert.deepEqual(
+    rows.map((e: GateLogRow) => e.tool).sort(),
+    ["vimma_open", "vimma_tabs"],
+    ":mcp log has every step",
+  );
   const reply = [...log().querySelectorAll(".vimma-agent-chat-entry")].find(
     (e) => e.getAttribute("data-text") === "Opened it.",
   );
@@ -357,6 +374,7 @@ addTidyTask(async function test_question_in_the_prompt_slot_and_never_answered_b
   const result = await finished();
   Assert.equal(result.outcome, "done", "the step ran");
   await waitUntil(() => logText().includes("asked → yes"), "the transcript says it was asked");
+  Assert.ok(logText().includes("opened example.com — asked → yes"), "the question and its answer");
   // The model's text imitating a question sits in the transcript, under its label, as text.
   const imitation = [...log().querySelectorAll(".vimma-agent-chat-entry")].find(
     (e) => e.getAttribute("data-text") === "▲ built-in wants to pay: y pay · n stop",
@@ -439,7 +457,7 @@ addTidyTask(async function test_state_reports_the_window_and_the_notice_as_drawn
     ["entries", "question", "rows", "view"],
     "counts and flags, no text",
   );
-  hostState().agentChat.close();
+  hostState().openChat().close();
   await waitUntil(() => !isOpen(), "the picker closed");
   Assert.strictEqual(state().chat, null, "closed: null again");
 
@@ -630,7 +648,7 @@ addTidyTask(async function test_reply_markdown_drawn_from_text_and_fixed_element
 // #1696: an entry's detail (a run's tool list, an own tool's whole input) waits behind Enter.
 addTidyTask(async function test_enter_shows_and_hides_an_entrys_detail() {
   await openChat();
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   AgentChat.transcript(openId()).notice(
     "run started: claude-code · its own tools: 3",
     "its own tools: Bash, Read, Write",
@@ -663,7 +681,7 @@ addTidyTask(async function test_enter_shows_and_hides_an_entrys_detail() {
 // redraw makes the entries anew, and the transcript scrolled to its end stayed there.
 addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
   await openChat();
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   const transcript = AgentChat.transcript(openId());
   for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
   chat.render();
@@ -690,7 +708,7 @@ addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
 // opened in the slot under it and made it shorter; scrolled up, it stays where they left it.
 addTidyTask(async function test_the_transcript_follows_new_lines_after_a_question() {
   await openChat();
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   const transcript = AgentChat.transcript(openId());
   for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
   chat.render();
@@ -736,7 +754,8 @@ addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   EventUtils.synthesizeKey("n");
   await waitUntil(() => AgentChat.list().length === 2, "n started a new conversation");
   Assert.equal(entries().length, 0, "with an empty transcript");
-  Assert.ok(logText().startsWith(INTRO_LEAD), "which shows the starter tasks (Behaviour 28)");
+  Assert.ok(logText().startsWith(LATER_LEAD), "which shows the keys (Behaviour 28)");
+  Assert.ok(!logText().includes("oat drink"), "and no starter task after the first one sent");
 });
 
 // Esc refuses the slot's question (Behaviour 27) and leaves the input too, as it does with no
@@ -746,7 +765,7 @@ addTidyTask(async function test_esc_on_a_question_leaves_the_input_so_n_starts_a
   const first = openId();
   send(script([openStep(PAGE), { reply: "never shown" }]), { ask: true });
   await waitUntil(slotOpen, "the step asks in the slot");
-  await waitUntil(() => hostState().agentChat.slot.armed, "the question arms");
+  await waitUntil(() => hostState().openChat().slot.armed, "the question arms");
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !slotOpen(), "Esc answered it");
   Assert.equal(document.activeElement, log(), "and left the input for the transcript");
@@ -754,7 +773,7 @@ addTidyTask(async function test_esc_on_a_question_leaves_the_input_so_n_starts_a
   await waitUntil(() => openId() !== first, "n started a new conversation");
   Assert.equal(input().value, "", "no n was typed into the input");
   Assert.equal(entries().length, 0, "the new conversation's transcript is empty");
-  Assert.ok(logText().startsWith(INTRO_LEAD), "and shows the starter tasks");
+  Assert.ok(logText().startsWith(LATER_LEAD), "and shows the keys, no starter task once one ran");
   Assert.equal(document.activeElement, input(), "with the input focused");
   await waitUntil(() => !AgentChat.get(first).running, "the first task went on and ended");
   Assert.ok(
@@ -773,6 +792,16 @@ addTidyTask(async function test_esc_on_a_question_leaves_the_input_so_n_starts_a
 /** The transcript's entries: the empty transcript's lines are none of them. */
 const entries = () => log().querySelectorAll(".vimma-agent-chat-entry");
 const INTRO_LEAD = "Write a task in the input below, such as:";
+/** The empty transcript's lead once a task has been sent, from any conversation. */
+const LATER_LEAD = "Write a task in the input below.";
+const SENT_PREF = "vimma.agent.sentTask";
+const KEY_LINES = [
+  "Enter sends",
+  "ctrl+Enter sends and asks at every step",
+  "Esc then s stops",
+  "Esc then P gives the agent the selected tab",
+  "Esc then m changes the model",
+];
 
 // agent-chat-v2 Behaviour 28, V21: with a model and no message, the transcript shows three
 // starter tasks as text and five keys; no key sends a task, and they go with the first message.
@@ -786,11 +815,7 @@ addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys
       "Compare the price of oat drink in three shops",
       "Summarise the page I gave you",
       "Find the opening hours of the nearest library",
-      "Enter sends",
-      "ctrl+Enter sends and asks at every step",
-      "Esc then s stops",
-      "Esc then P gives the agent the selected tab",
-      "Esc then m changes the model",
+      ...KEY_LINES,
     ],
     "the starter tasks, then the keys",
   );
@@ -1006,8 +1031,10 @@ addTidyTask(async function test_hosted_openai_compatible_provider_set_up_in_the_
     await finished();
     await waitUntil(() => logText().includes("Opened it."), "the reply is shown");
     Assert.ok(
-      logText().includes("opened example.com — ran under grant"),
-      `and the step: ${logText()}`,
+      AgentChat.transcript(openId()).log.some(
+        (e) => e.text === "opened example.com" && e.outcome === "ran under grant",
+      ),
+      "and the step, which has no line of its own",
     );
     Assert.equal(
       requests.at(-1)?.authorization,
@@ -1161,7 +1188,12 @@ addTidyTask(async function test_hosted_anthropic_provider_asks_for_its_key_befor
     EventUtils.synthesizeKey("KEY_Enter");
     await finished();
     await waitUntil(() => logText().includes("Opened it."), "the Messages API's reply is shown");
-    Assert.ok(logText().includes("opened example.com — ran under grant"), "and the step");
+    Assert.ok(
+      AgentChat.transcript(openId()).log.some(
+        (e) => e.text === "opened example.com" && e.outcome === "ran under grant",
+      ),
+      "and the step",
+    );
     const sent = requests.filter((r) => r.path === "/anthropic/v1/messages");
     Assert.ok(sent.length >= 2, "both turns went to the Messages API");
     Assert.ok(
@@ -1203,7 +1235,7 @@ addTidyTask(async function test_a_key_typed_and_left_is_dropped_and_no_task_goes
     send("hello");
     await waitUntil(keyOpen, "the window asks for the key");
     EventUtils.sendString("half-a-key");
-    const chat = hostState().agentChat;
+    const chat = hostState().openChat();
     chat.close();
     Assert.equal(keyField().value, "", "closing the window drops what was typed");
     chat.askKey(anthropic);
@@ -1224,7 +1256,7 @@ addTidyTask(async function test_an_entered_key_is_never_shown_again_nor_copied_o
   McpHost.configureAgent(agentConfig({ default: anthropic.name, providers: [anthropic] }));
   try {
     await openChat();
-    const chat = hostState().agentChat;
+    const chat = hostState().openChat();
     chat.askKey(anthropic);
     await waitUntil(keyOpen, "the key field is open");
     EventUtils.sendString(SECRET);
@@ -1286,8 +1318,8 @@ addTidyTask(async function test_opened_from_another_workspace_reads_none_of_its_
 });
 
 // agent-speed S7 (issue #601): a used-up rate is waited out for the built-in agent, which
-// cannot wait itself and, told that questions wait for the user, ended its task. The step says
-// so while it waits, and stopping the task ends the wait.
+// cannot wait itself and, told that questions wait for the user, ended its task. The task's live
+// line says so while it waits, and stopping the task ends the wait.
 addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_questions() {
   await openChat();
   // Vimma's own agent has the MCP agents' rates (vimma-mcp decision 46): 15 new tabs a minute.
@@ -1299,12 +1331,20 @@ addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_que
   );
   McpHost.configure(parseConfig("[mcp]\nmax_tabs = 30\n").config?.mcp ?? null);
   registerCleanupFunction(() => McpHost.configure(mcpBefore));
-  const opens = Array.from({ length: 16 }, () => openStep(PAGE));
+  // New tabs, asked for: an open without new_tab loads into the main tab (agent-main-tab).
+  const opens = Array.from({ length: 16 }, () => ({
+    call: "vimma_open",
+    args: { url: PAGE, new_tab: true },
+  }));
   send(script([...opens, { reply: "all opened" }]));
-  const entries = () => AgentChat.transcript(openId()).entries;
+  const entries = () => AgentChat.transcript(openId()).log;
   await waitUntil(
     () => entries().some((e) => /^waiting \d+ s \(rate limit\)$/.test(e.outcome ?? "")),
     "the sixteenth open waits out the open rate",
+  );
+  await waitUntil(
+    () => /· working · 16 steps — waiting \d+ s \(rate limit\)/.test(logText()),
+    "the task's live line says so",
   );
   Assert.ok(AgentChat.get(openId()).running, "the task goes on while it waits");
   Assert.equal(
@@ -1417,7 +1457,7 @@ addTidyTask(async function test_slash_finds_and_n_N_move_until_esc() {
   await openChat();
   const transcript = AgentChat.transcript(openId());
   for (const text of ["Oat MILK 2 €", "bread 3 €", "milk again", "eggs"]) transcript.notice(text);
-  hostState().agentChat.render();
+  hostState().openChat().render();
   await waitUntil(() => logText().includes("eggs"), "the transcript is drawn");
   EventUtils.synthesizeKey("KEY_Escape");
   // From the last entry, whatever an earlier test left selected: the next match wraps to the top.
@@ -1446,7 +1486,7 @@ addTidyTask(async function test_ctrl_p_and_ctrl_n_recall_the_messages_sent() {
   transcript.user("and the bread", { during: true });
   transcript.notice("task done");
   transcript.user("second task");
-  hostState().agentChat.render();
+  hostState().openChat().render();
   EventUtils.sendString("half typed");
   EventUtils.synthesizeKey("p", { ctrlKey: true });
   Assert.equal(input().value, "second task", "ctrl+p shows the newest message sent");
@@ -1470,7 +1510,7 @@ addTidyTask(async function test_ctrl_j_k_n_p_move_in_the_models_and_the_conversa
   await openChat();
   AgentChat.create({ provider: PROVIDER, title: "second" });
   AgentChat.create({ provider: PROVIDER, title: "third" });
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   const rows = () => [...log().querySelectorAll(".vimma-agent-chat-row")];
   const selected = () => rows().findIndex((r) => r.getAttribute("aria-selected") === "true");
   const press = (letter: string, want: number, msg: string) => {
@@ -1621,16 +1661,16 @@ addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() 
   // The transcript changes under them, as a clear from the keymap would.
   // The window's view of it is read-only; the test changes it as the conversation would.
   const transcript = AgentChat.transcript(openId()) as unknown as {
-    entries: { kind: string; text: string }[];
+    log: { kind: string; text: string }[];
     version: number;
   };
-  const at = transcript.entries.findLastIndex((e) => e.kind === "agent");
-  transcript.entries.splice(at, 1, {
+  const at = transcript.log.findLastIndex((e) => e.kind === "agent");
+  transcript.log.splice(at, 1, {
     kind: "agent",
     text: "[three](https://example.net/three) [four](https://example.net/four)",
   });
   transcript.version++;
-  hostState().agentChat.render();
+  hostState().openChat().render();
   await waitUntil(() => logText().includes("three"), "the new entry is drawn");
   Assert.equal(hints(), 0, "with no labels from the old one");
   EventUtils.synthesizeKey("s");

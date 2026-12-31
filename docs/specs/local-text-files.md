@@ -1,6 +1,6 @@
 # Spec: local-text-files
 
-Status: accepted · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config
+Status: implemented (on Linux through decision 8's fallback; macOS left to a later change) · Area: core (`packages/vimma-core/src/config/defaults.ts`, the config
 validator, the command line), a new host module under `src/browser/base/content/vimma/` that
 applies the list, `docs/guide.md`, `docs/security/` · Upstream patches: none · ADR: none
 
@@ -180,6 +180,27 @@ was run in a build; the first delivery verifies it with a failing test before an
    the reload must race Firefox's save prompt; and an upstream patch to Firefox's built-in type
    table, because its rows are fixed at build time, so the list could not be a setting, and it
    changes the type of uploaded files as the mime.types file does.
+
+   (Since changed: the mochitest refuted a sniffer in the parent alone. The parent's sniffer
+   does retype the load, but a content process then opens the `file:` document again
+   (`nsFileChannel::CompleteRedirectSetup`) and types it from its extension, where no Vimma
+   sniffer runs, so the load ends with neither a page nor a download. Firefox's JSON viewer works
+   because its sniffer is registered in every process. Delivery 1 therefore takes the fallback:
+   `services/TextFiles.sys.mts` writes a mime.types file into the profile whose first line types
+   the list as `text/plain`, followed by the lines of the file the pref named before, and sets
+   the default of `helpers.private_mime_types_file` to it, on Linux only. The parent answers
+   content processes' type lookups, so both agree. A parent-process sniffer remains for decision
+   10: its one answer, `application/octet-stream` for a listed file whose first bytes hold a NUL
+   byte, makes the parent offer the file for saving before a content process sees it, as a
+   download of that type rather than of the type the desktop gives it. What the
+   fallback gives up: behaviour 5 (a picked file of a listed extension reports `text/plain`),
+   decision 4 (a frame or a fetch of a local page sees `text/plain` too), behaviour 4 for
+   `chrome:`, `resource:` and `moz-extension:` addresses that end in a listed extension, and
+   macOS, whose lookup reads no mime.types file. None of these runs script, because a
+   `text/plain` document is inert. Registering the sniffer in content processes as well would
+   restore all of them and macOS; it is left to a later change, because it puts Vimma code in
+   every content process. The rules are in `docs/security/24-local-text-files.md`.)
+
 9. **Any other file as text through a command.** `:viewsource <path>` opens a local path under
    `view-source:` (behaviour 11), in a small pull request of its own, because a command is a
    deliberate act for one file. It is named after the scheme it opens, and kept apart from
@@ -187,6 +208,22 @@ was run in a build; the first delivery verifies it with a failing test before an
    it would turn every archive and image opened from a folder listing into a page of bytes; and
    documenting `view-source:file:///…` alone, because it leaves the user typing a prefix the
    browser can type for them. The guide still mentions the prefix.
+
+   The command opens the file in a new tab, because `gf`, the key for a page's source, opens one
+   there too; alone, `:viewsource` is `gf`, so that the command does what its name says with or
+   without a path. `~`, `$HOME` and `$XDG_CONFIG_HOME` expand as in `:source`, and `\ ` is a
+   space, because paths are often copied from a shell. A relative path starts at the folder of
+   the tab's own `file:` page, else at the home folder, because a browser has no working folder
+   and the page shown is the nearest the user has to one. A `file:///` address is read as its
+   path; any other scheme, and a `file:` address with a host, are refused, because the command
+   is for local files. The file is checked first: a missing path or a folder gets a notice
+   rather than an error page, and anything but a regular file (a device such as `/dev/zero`, a
+   pipe, a socket) is refused, because Firefox would read it without end. It opens nothing in
+   the agent workspace, because agents list and read that workspace's tabs, and no agent command
+   may open a local file (Research 9). Tab completes the path as a shell does, from a listing of
+   the typed folder read in the background, with names that start with a dot shown once a dot is
+   typed, as `ls` hides them.
+
 10. **A NUL byte declines, with no size limit.** The sniffer declines a listed file whose first
     bytes hold a NUL byte (behaviour 10), because the check is nearly free where the bytes are
     already at hand, and it keeps a video named `.ts`, or a binary `.lock`, out of a text page.
@@ -228,7 +265,7 @@ Written first and seen to fail.
 - vitest (`packages/vimma-core/test/`):
   - `the text extension list defaults to the documented formats`
   - `a list in the file replaces the default, and an empty list is valid`
-  - `an entry with a dot, a slash or over 20 characters is a config error naming it`
+  - `an entry with a dot, a slash or over 20 characters is reported by name and left out`
   - `entries are lower-cased`
   - `the extension of a file name is the text after its last dot, without regard to case`
   - `a name without a dot or ending in a dot has no extension`

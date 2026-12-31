@@ -18,12 +18,15 @@
 //   `shouldBlockForReputationCheck` runs on the finished `.part` before it gets its name (the
 //   first bytes, a zip's names, ClamAV); `downloadDone` sets mode 0600; `launchDownload` refuses
 //   to open an agent download, ever.
-// A download is the agent's when the tab it came from was opened by an agent connection that is
-// still open; otherwise it asks as "a page in the agent workspace", with no grant.
+// A download is the agent's when it is the load an agent connection's open started, or when it
+// starts in the tab of that connection's granted step soon after the step (security.md M11,
+// M120); otherwise it asks as "a page in the agent workspace", with no grant. What became of an
+// agent's download is said in its step's result, or in the connection's next one.
 
 import {
   DOWNLOAD_TOOL,
   HEAD_BYTES,
+  STEP_DOWNLOAD_MS,
   ZIP_TAIL_BYTES,
   clamArguments,
   clamDefinitionsDate,
@@ -38,11 +41,14 @@ import {
   displayDir,
   DOWNLOADS_TOKEN,
   passwdUid,
+  downloadName,
+  downloadOutcome,
   downloadRefusedNotice,
   downloadSavedNotice,
   quarantineProblem,
   resolveDownloadDir,
   staleDefinitions,
+  stepDownload,
   zipEntryList,
   zipLocate,
   zipVerdict,
@@ -56,7 +62,7 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { endProcess } from "../services/end-process.mjs";
 import { keepInHistory } from "../services/SavedFile.sys.mjs";
-import type { Refusal, Danger } from "../core/agent-downloads.mjs";
+import type { Refusal, Danger, DownloadFate } from "../core/agent-downloads.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
 import type { ConnId } from "../core/agent.mjs";
 
@@ -96,6 +102,15 @@ const CLAMD_PATHS = Object.freeze(["/usr/bin/clamdscan", "/usr/local/bin/clamdsc
 const CLAMD_CONF = "/etc/clamav/clamd.conf";
 /** How long after agent-open a download counts as that open's (security.md M11). */
 const OPENER_MS = 60_000;
+/** Test-only: how long after a granted step a download in its tab is the step's, in ms. */
+const STEP_PREF = "vimma.mcp.stepDownloadMs";
+/** The longest a step's result waits for its download's outcome (security.md M120). */
+const REPORT_WAIT_MS = 5_000;
+/** The outcomes kept for a connection that has not called since. */
+const REPORTS_MAX = 20;
+
+/** A download of an agent's, and what became of it, until its connection's result says so. */
+type Report = { name: string; fate: DownloadFate; told: string | null; at: number };
 
 type Tracked = {
   conn: string | number | null;
@@ -104,6 +119,7 @@ type Tracked = {
   allowedKind: string | null;
   scan: "none" | "clean" | "stale" | "partial" | "error";
   refused: boolean;
+  report: Report | null;
 };
 
 /** The agent downloads let through the question, until they are done. */
@@ -114,6 +130,15 @@ const tracked: WeakMap<FirefoxDownload, Tracked> = new WeakMap();
  * tab showed a page (security.md M11).
  */
 const openers: WeakMap<Element, { conn: string | number; url: string; at: number }> = new WeakMap();
+/**
+ * The last granted step of an agent connection in a tab (security.md M120): the first download
+ * that starts there within STEP_DOWNLOAD_MS is that connection's.
+ */
+const steps: WeakMap<Element, { conn: ConnId; at: number; used: boolean }> = new WeakMap();
+/** The agent downloads whose outcome a result of their connection has yet to say, in order. */
+const reports: Map<ConnId, Report[]> = new Map();
+/** Each agent download's report, for the hooks that end it. */
+const reportOf: WeakMap<FirefoxDownload, Report> = new WeakMap();
 /** Content-Length by quarantine path, from the helper-app launcher (it knows it first). */
 const lengths: Map<string, number> = new Map();
 let initialised = false;
@@ -310,11 +335,65 @@ function connOf(download: FirefoxDownload) {
     openers.delete(browser);
     const urls = [download.source.url, download.source.originalUrl];
     if (Date.now() - opened.at > OPENER_MS || !urls.includes(opened.url)) return null;
+    // The open is also the tab's step: its one download is this one (M120).
+    const step = steps.get(browser);
+    if (step?.conn === opened.conn) step.used = true;
     return AgentGate.isConnected(opened.conn) ? opened.conn : null;
   } catch {
     return null;
   }
 }
+
+/**
+ * The agent connection whose granted step in the download's tab came at most STEP_DOWNLOAD_MS
+ * before it (security.md M120), if still connected: one download a step.
+ */
+function stepOf(download: FirefoxDownload) {
+  try {
+    const bc = BrowsingContext.get(download.source.browsingContextId ?? 0);
+    const browser = bc?.top?.embedderElement;
+    const step = browser ? steps.get(browser) : undefined;
+    // A test may shorten the window, never widen it.
+    const window = Math.min(
+      services.prefs.getIntPref(STEP_PREF, STEP_DOWNLOAD_MS),
+      STEP_DOWNLOAD_MS,
+    );
+    if (!step || !stepDownload(step, Date.now(), window)) return null;
+    step.used = true;
+    // A grant that ended since the step covers nothing: the download is the page's again.
+    const conn = step.conn;
+    if (!AgentGate.grants().some((g) => g.conn === conn)) return null;
+    return AgentGate.isConnected(conn) ? conn : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A new agent download of `conn`'s, whose outcome its next result says. */
+function newReport(conn: ConnId, download: FirefoxDownload, name: string): Report {
+  const report: Report = {
+    name: downloadName(name),
+    fate: { state: "asked" },
+    told: null,
+    at: Date.now(),
+  };
+  let list = reports.get(conn);
+  if (!list) reports.set(conn, (list = []));
+  list.push(report);
+  // A connection that never calls again keeps only its last outcomes.
+  if (list.length > REPORTS_MAX) list.splice(0, list.length - REPORTS_MAX);
+  reportOf.set(download, report);
+  return report;
+}
+
+/** What became of an agent download: the first end it reaches is the one its result says. */
+function ended(download: FirefoxDownload, fate: DownloadFate) {
+  const report = reportOf.get(download);
+  if (!report || !pending(report)) return;
+  report.fate = fate;
+}
+
+const pending = (r: Report) => r.fate.state === "asked" || r.fate.state === "downloading";
 
 /**
  * What is known of a download's size before its body: -1 when unknown.
@@ -353,7 +432,7 @@ function neutralise(download: FirefoxDownload) {
   download.handleInternally = false;
 }
 
-const notice = (text: string) => AgentGate.notify(text);
+const notice = (text: string, options?: { routine?: boolean }) => AgentGate.notify(text, options);
 
 /** Whether `path` is an empty file, as Firefox's own placeholder test. */
 const isEmpty = (path: string) =>
@@ -399,7 +478,11 @@ async function discard(download: FirefoxDownload) {
 async function admit(download: FirefoxDownload): Promise<boolean> {
   neutralise(download);
   const name = nameOf(download);
+  // Whose it is, first: a refusal below is said in that agent's result too (M120).
+  const conn = connOf(download) ?? stepOf(download);
+  if (conn !== null) newReport(conn, download, name);
   const refuse = (why: Refusal) => {
+    ended(download, { state: "refused", why });
     notice(downloadRefusedNotice(name, why));
     discard(download);
     return true;
@@ -439,7 +522,6 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
     host: url.host,
     ...(danger ? { danger: danger.text } : {}),
   };
-  const conn = connOf(download);
   // The cap while the question waits (decision 31 f): the bytes keep coming meanwhile.
   let withdraw: (() => void) | null = null;
   let capped = false;
@@ -462,6 +544,7 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
   if (capped || (await partSize(download)) > capBytes())
     return refuse({ kind: "cap", mb: capMb() });
   if (!outcome.allow) {
+    ended(download, { state: "denied", reason: outcome.reason ?? "denied" });
     // The gate's own notice says no, timeout or mute; busy and the mutes are said here.
     if (outcome.reason === "busy" || outcome.reason === "muted" || outcome.reason === "ignored") {
       notice(`refused download "${name}": agent requests ${outcome.reason}`);
@@ -469,6 +552,8 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
     discard(download);
     return true;
   }
+  const report = reportOf.get(download) ?? null;
+  if (report && pending(report)) report.fate = { state: "downloading" };
   tracked.set(download, {
     conn,
     name,
@@ -476,6 +561,7 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
     allowedKind: danger?.kind ?? null,
     scan: "none",
     refused: false,
+    report,
   });
   return false;
 }
@@ -489,6 +575,7 @@ async function admit(download: FirefoxDownload): Promise<boolean> {
 async function block(download: FirefoxDownload, why: Refusal) {
   const t = tracked.get(download);
   if (t) t.refused = true;
+  ended(download, { state: "refused", why });
   const { partFilePath, path } = download.target;
   await IOUtils.remove(partFilePath ?? path, { ignoreAbsent: true }).catch(() => {});
   if (partFilePath && inOurFolders(path) && (await isEmpty(path))) {
@@ -899,25 +986,16 @@ async function check(download: FirefoxDownload, base: DownloadIntegrationBase) {
     if (verdict.kind === "infected") {
       return block(download, { kind: "infected", signature: verdict.signature });
     }
-    if (verdict.kind === "partial" || verdict.kind === "error") {
-      // What ClamAV could not do is the user's call, default no (security.md M13).
-      const unscanned =
-        verdict.kind === "partial" ? `not fully scanned (${verdict.reason})` : verdict.why;
-      const outcome = await askAgain({ unscanned });
-      if (!outcome.allow) {
-        return block(download, { kind: "danger", text: `${unscanned}; you said no` });
-      }
-      t.scan = verdict.kind;
-    } else if (stale) {
-      // Clean by old definitions is never reported clean (decision 43).
-      const outcome = await askAgain({ unscanned: stale });
-      if (!outcome.allow) {
-        return block(download, { kind: "danger", text: `${stale}; you said no` });
-      }
-      t.scan = "stale";
-    } else {
-      t.scan = verdict.kind;
-    }
+    // What ClamAV could not do is kept without a question, and the notice says so
+    // (docs/specs/agent-one-question.md rows 16 and 17, decision 12; security.md M13): without
+    // ClamAV nothing is scanned and nothing asks, and the file is in the quarantine either way.
+    // Clean by old definitions is never reported clean (decision 43).
+    t.scan =
+      verdict.kind === "partial" || verdict.kind === "error"
+        ? verdict.kind
+        : stale
+          ? "stale"
+          : verdict.kind;
   }
   return before ?? { shouldBlock: false, verdict: "" };
 }
@@ -926,9 +1004,12 @@ async function check(download: FirefoxDownload, base: DownloadIntegrationBase) {
 const capView = {
   onDownloadChanged(download: FirefoxDownload) {
     const t = tracked.get(download);
+    // Stopped before its end (the network, or the user's cancel): no other hook ends it.
+    if (download.stopped && !download.succeeded) ended(download, { state: "failed" });
     if (!t || t.refused || download.stopped) return;
     if (download.currentBytes > capBytes() || download.totalBytes > capBytes()) {
       t.refused = true;
+      ended(download, { state: "refused", why: { kind: "cap", mb: capMb() } });
       notice(downloadRefusedNotice(t.name, { kind: "cap", mb: capMb() }));
       discard(download);
     }
@@ -941,6 +1022,7 @@ const downloadOverride = (base: DownloadIntegrationBase) => ({
     if (!isAgentDownload(download)) return base.shouldBlockForParentalControls(download);
     return admit(download).catch((e) => {
       console.error("vimma: agent download refused", e);
+      ended(download, { state: "failed" });
       discard(download);
       return true;
     });
@@ -958,12 +1040,21 @@ const downloadOverride = (base: DownloadIntegrationBase) => ({
     await IOUtils.setPermissions(download.target.path, 0o600);
     const t = tracked.get(download);
     tracked.delete(download);
+    const scan = t?.scan ?? "none";
+    ended(download, {
+      state: "saved",
+      dir: displayDir(PathUtils.parent(download.target.path) ?? "", home()),
+      scan,
+    });
     notice(
       downloadSavedNotice({
         name: nameOf(download),
         dir: displayDir(PathUtils.parent(download.target.path) ?? "", home()),
-        scan: t?.scan ?? "none",
+        scan,
       }),
+      // agent-one-question decision 20: a file saved and scanned is routine; a scan that failed
+      // or was partial is said.
+      { routine: scan === "clean" || scan === "none" },
     );
     return undefined;
   },
@@ -1094,23 +1185,22 @@ type SaveFile = { name: string; bytes: number; type: string } & (
 const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().slice(1, 9)}.part`;
 
 /**
- * Write a `vimma_save` file, or a saved screenshot (agent-browser-parity P19), after its yes
- * (docs/specs/agent-export.md behaviours 8, 9 and 11;
+ * Write a `vimma_save` file, or a saved screenshot (agent-browser-parity P19), after its yes or
+ * under the grant (docs/specs/agent-export.md behaviours 8, 9 and 11; agent-one-question row 25;
  * security.md M75): into the quarantine folder asked about, as a hidden `.part` made with an
  * exclusive create and chmod 0600, through M13's checks of its bytes and ClamAV as a download's
  * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
  * first free name of `prices.csv`, `prices (1).csv`, … without replacing a file, and listed as
  * a finished agent download. Throws, with the file deleted, on any refusal.
  * @param file as checked
- * @param where `dir`: the folder the question named; `ask`: the question again with `more`,
- *   under no grant
+ * @param where `dir`: the folder the question, or the grant's call, named
  */
 async function writeSave(
   file: SaveFile,
-  { dir, ask }: { dir: string; ask: (more: GateWhat) => Promise<{ allow: boolean }> },
+  { dir }: { dir: string },
 ): Promise<{ saved: string; scan: Tracked["scan"] }> {
   try {
-    return await writeChecked(file, dir, ask);
+    return await writeChecked(file, dir);
   } catch (e) {
     if (e instanceof SaveRefused) throw e;
     // A failure of the disk (full, a name too long for it, permissions): fixed words, since an
@@ -1126,14 +1216,13 @@ async function writeSave(
 async function writeChecked(
   file: SaveFile,
   dir: string,
-  ask: (more: GateWhat) => Promise<{ allow: boolean }>,
 ): Promise<{ saved: string; scan: Tracked["scan"] }> {
   const refuse = (why: string) => {
     throw new SaveRefused(why);
   };
   const problem = await checkFolder();
   if (problem) refuse(`the agent download folder is not usable: ${problem}`);
-  if (quarantineDir() !== dir) refuse("[mcp] download_dir changed while the question waited");
+  if (quarantineDir() !== dir) refuse("[mcp] download_dir changed before the file was written");
   const bytes = "data" in file ? file.data : new TextEncoder().encode(file.text);
   const part = PathUtils.join(dir, savePart());
   // An exclusive create (O_EXCL): a file already at that name, or a link put there, is never
@@ -1149,18 +1238,14 @@ async function writeChecked(
     if (scanned) {
       const { verdict, stale } = scanned;
       if (verdict.kind === "infected") refuse(`ClamAV found ${verdict.signature}`);
-      const unscanned =
-        verdict.kind === "partial"
-          ? `not fully scanned (${verdict.reason})`
-          : verdict.kind === "error"
-            ? verdict.why
-            : stale;
-      if (unscanned) {
-        if (!(await ask({ unscanned })).allow) refuse(`${unscanned}; you said no`);
-        scanState = verdict.kind === "partial" || verdict.kind === "error" ? verdict.kind : "stale";
-      } else {
-        scanState = "clean";
-      }
+      // Kept without a question, as a download is (agent-one-question row 16): the notice says
+      // what ClamAV could not do.
+      scanState =
+        verdict.kind === "partial" || verdict.kind === "error"
+          ? verdict.kind
+          : stale
+            ? "stale"
+            : "clean";
     }
     // The checked bytes under the first free name, again with an exclusive create: a rename
     // would replace a file, a dangling link or a folder that took the name after a check.
@@ -1355,10 +1440,11 @@ export const AgentDownloads = {
 
   saveFolderOrRefuse,
 
-  /** A connection closed: its save counts go (agent-commands.mts). */
+  /** A connection closed: its save counts and its downloads' outcomes go (agent-commands.mts). */
   forgetSaves(conn: ConnId) {
     saveRate.forget(conn);
     saveCounts.delete(conn);
+    reports.delete(conn);
   },
 
   /**
@@ -1405,5 +1491,56 @@ export const AgentDownloads = {
   /** The tab showed a page: what it downloads from now on is the page's (security.md M11). */
   committed(browser: Element) {
     openers.delete(browser);
+  },
+
+  /**
+   * An agent connection's step acts in this tab now (security.md M120): under its grant, the
+   * first download that starts there within STEP_DOWNLOAD_MS is that connection's. Returns the
+   * step for `stepDone`, or null without a grant.
+   */
+  stepped(browser: Element, conn: ConnId): object | null {
+    if (!AgentGate.grants().some((g) => g.conn === conn)) return null;
+    const step = { conn, at: Date.now(), used: false };
+    steps.set(browser, step);
+    return step;
+  },
+
+  /**
+   * The step has ended: its time counts from now, so that a server that answers after a slow
+   * step still has its window, unless it already had its download or a later step replaced it.
+   */
+  stepDone(browser: Element, step: object | null) {
+    const now = steps.get(browser);
+    if (step && now === step && !now.used) now.at = Date.now();
+  },
+
+  /**
+   * What became of `conn`'s downloads since its last result (security.md M120), once none that
+   * started since `since` (the step's own) is still asked or downloading, or after `waitMs`:
+   * each name, and its outcome in Vimma's words. A download not done by then is said as such
+   * now, and again once it is; an earlier download still running does not hold the step.
+   */
+  async told(
+    conn: ConnId,
+    waitMs: number = 0,
+    since: number = Infinity,
+  ): Promise<{ name: string; outcome: string }[]> {
+    const until = Date.now() + Math.min(waitMs, REPORT_WAIT_MS);
+    const waiting = () => (reports.get(conn) ?? []).some((r) => r.at >= since && pending(r));
+    while (waiting() && Date.now() < until) {
+      await new Promise((r) => lazy.setTimeout(r, 50));
+    }
+    const list = reports.get(conn);
+    if (!list?.length) return [];
+    const out = [];
+    for (const report of list) {
+      const outcome = downloadOutcome(report.fate);
+      if (outcome !== report.told) out.push({ name: report.name, outcome });
+      report.told = outcome;
+    }
+    const left = list.filter(pending);
+    if (left.length) reports.set(conn, left);
+    else reports.delete(conn);
+    return out;
   },
 };

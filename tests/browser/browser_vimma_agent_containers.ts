@@ -92,7 +92,7 @@ function found<T>(value: T | null | undefined): T {
 
 const agent = () => found(WorkspaceStore.agent) as ContainedWorkspace;
 const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
-const chat = () => found(VimmaHost._state(window)).agentChat;
+const chat = () => found(VimmaHost._state(window)).openChat();
 const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 const live = () => gBrowser.tabs.filter((t) => !t.closing);
 const transcriptText = (id: number) =>

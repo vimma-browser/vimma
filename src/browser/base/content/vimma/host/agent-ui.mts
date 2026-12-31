@@ -31,6 +31,7 @@ import {
   offersReads,
   promptKey,
   questionLine,
+  quietInMode,
   RAN_MS,
   ranNotice,
   opensRequestList,
@@ -52,7 +53,6 @@ import {
   handoffNotice,
   handoffStatus,
 } from "../core/agent-handoff.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -63,11 +63,12 @@ import type { AgentPrompt } from "../ui/agent-prompt.mjs";
 import type { ConnId } from "../core/agent.mjs";
 import type { ChatNotices } from "../core/agent-notices.mjs";
 
-const lazy = {} as Lazy<"PrivateBrowsingUtils" | "clearTimeout" | "setTimeout">;
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "clearTimeout" | "setTimeout" | "ApiHost">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 });
 
 /** Firefox's own arming delay for security dialogs (modules/libpref/init/all.js). */
@@ -248,7 +249,8 @@ function close() {
 
 /**
  * Opens `tab`'s hand-off line in `win`, armed as a question is (security.md M4), and starts its
- * timeout the first time it shows.
+ * timeout the first time it shows: the ask timeout, within the question limit of the task that
+ * handed the tab over (builtin-agent-cli-vibe D6).
  */
 function openLine(win: BrowserWindow, tab: MozTabbrowserTab) {
   const w = windows.get(win);
@@ -259,11 +261,14 @@ function openLine(win: BrowserWindow, tab: MozTabbrowserTab) {
   if (!lineTimers.has(tab)) {
     lineTimers.set(
       tab,
-      lazy.setTimeout(() => {
-        lineTimers.delete(tab);
-        if (line?.tab === tab) closeLine();
-        AgentHandoff.later(tab);
-      }, AgentGate.askTimeoutMs()),
+      lazy.setTimeout(
+        () => {
+          lineTimers.delete(tab);
+          if (line?.tab === tab) closeLine();
+          AgentHandoff.later(tab);
+        },
+        AgentGate.askTimeoutMs(AgentHandoff.conn(tab) ?? undefined),
+      ),
     );
   }
   return true;
@@ -425,6 +430,14 @@ function desktopAlert(name: string, text: string) {
 }
 
 /**
+ * `q` with the start question's words for the notice after its `a`
+ * (docs/specs/agent-one-question.md behaviour 1): a grant made on a later question says them too,
+ * with the mode in force and no service, since only the start question named any.
+ */
+const withStart = (q: Question): Question =>
+  q.start ? q : { ...q, start: { mode: McpHost.askMode, tokens: [] } };
+
+/**
  * The notices for what the gate did (decisions 16, 20, 23), in the window that asks.
  */
 function onGate(event: GateEvent | undefined) {
@@ -436,7 +449,10 @@ function onGate(event: GateEvent | undefined) {
   // the line is written (docs/specs/recorded-apis.md behaviour 42), not at the key press.
   // A recording's start says it runs once it has started (recorded-apis behaviour 48), since
   // the checks after the yes may still refuse it.
+  // docs/specs/agent-one-question.md decision 20: in the mode `start` a call under a grant and a
+  // routine notice show nothing; `:mcp log`, the tab marks and the status bar keep them.
   const quiet =
+    (event !== undefined && quietInMode(event, McpHost.askMode)) ||
     (event?.kind === "ran" && isBuiltinConn(event.conn)) ||
     ((event?.kind === "answered" || event?.kind === "timeout") && isSignInAsk(event.question)) ||
     (event?.kind === "answered" && event.answer === "once" && isRecordAsk(event.question));
@@ -447,7 +463,9 @@ function onGate(event: GateEvent | undefined) {
       event.question.tool === PLAN_TOOL
     ) {
       // agent-browser-parity P23: the plan's sites are the task's, with the grant `a` made.
-      w.notice(planNotice(event.question, event.length, event.released ?? 0, w.agentKey()));
+      w.notice(
+        planNotice(withStart(event.question), event.length, event.released ?? 0, w.agentKey()),
+      );
     } else if (
       event.kind === "answered" &&
       event.answer === "grant" &&
@@ -455,7 +473,9 @@ function onGate(event: GateEvent | undefined) {
     ) {
       // A token service's `a` under a grant in force covers the service only: no length
       // (docs/specs/agent-apis.md behaviour 16).
-      w.notice(grantNotice(event.question, event.length, event.released ?? 0, w.agentKey()));
+      w.notice(
+        grantNotice(withStart(event.question), event.length, event.released ?? 0, w.agentKey()),
+      );
     } else if (
       event.kind === "answered" &&
       event.answer === "once" &&
@@ -774,7 +794,7 @@ export const AgentUi = {
     HostServices.agentChat.stopAll();
     const ended = AgentGate.revoke();
     // agent-apis decision 36: every agent's tried API ends with its grants.
-    const tries = ApiHost.endAgentTries();
+    const tries = lazy.ApiHost.endAgentTries();
     w.notice(
       ended || tries
         ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}${triesEnded(tries)}`

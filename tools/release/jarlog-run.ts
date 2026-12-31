@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { PROFILE_PREFS, userJs } from "../e2e/launcher.ts";
+import { PROFILE_PREFS, userJs } from "../e2e/profile-prefs.ts";
 
 /**
  * The e2e harness's profile prefs (first-run pages, telemetry, updates and background network

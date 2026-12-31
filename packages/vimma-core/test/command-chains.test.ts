@@ -13,6 +13,7 @@ import {
 import { compileKeymap, KeymapError } from "../src/keys/keymap.ts";
 import { bindingTable } from "../src/ui/help.ts";
 import { parseAgentKeys, refusalReason } from "../src/agent/agent-keys.ts";
+import { budget } from "./budget.ts";
 
 import type { ChainResult } from "../src/keys/cmdline.ts";
 
@@ -263,7 +264,7 @@ describe("the typed line", () => {
     const line = Array.from({ length: 10_000 }, (_, i) => `zzq${i}`).join(" | ");
     const start = performance.now();
     expect(pushHistory(createHistory(), line).entries).toEqual([line]);
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(performance.now() - start).toBeLessThan(budget(500));
   });
 
   test("history never keeps a line with an :api token step", () => {

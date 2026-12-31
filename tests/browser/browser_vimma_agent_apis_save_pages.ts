@@ -194,12 +194,26 @@ async function seen() {
   return (await r.json()) as { elsewhere: number; authorization: string };
 }
 
+/**
+ * Without a grant: allows the waiting read once, then returns the save's question, which follows
+ * once the pages are read.
+ */
+async function readThenSave() {
+  const read = await question();
+  Assert.equal(read.tool, "vimma_api_call", "the read is asked first");
+  AgentGate.answer(read.id, { kind: "once" });
+  return waitUntil(
+    () => AgentGate.waiting.find((w) => w.tool === "vimma_save"),
+    "the save is asked",
+  ) as Promise<AskedQuestion>;
+}
+
 add_task(async function the_next_pages_under_base_are_saved_as_one_file_after_one_question() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    await grant(c);
+    // Without a grant, where the save is asked (agent-one-question row 24).
     const id = savePages(c, "pages");
-    const q = await question();
+    const q = await readThenSave();
     Assert.equal(await served(), 3, "the three pages were read before the one question");
     Assert.equal(q.tool, "vimma_save");
     const csv = petsCsv(3);
@@ -228,7 +242,7 @@ add_task(async function the_next_pages_under_base_are_saved_as_one_file_after_on
     Assert.ok(!JSON.stringify(r).includes("pet 4"), "the agent gets no value");
     // JSON: one array of every page's items (behaviour 24).
     const j = savePages(c, "pages", "pets.json");
-    AgentGate.answer((await question()).id, { kind: "once" });
+    AgentGate.answer((await readThenSave()).id, { kind: "once" });
     Assert.equal((await c.response(j)).result?.status, 200);
     const items = JSON.parse(await IOUtils.readUTF8(PathUtils.join(quarantine, "pets.json")));
     Assert.deepEqual(
@@ -242,11 +256,11 @@ add_task(async function the_next_pages_under_base_are_saved_as_one_file_after_on
 add_task(async function a_next_page_elsewhere_is_not_requested_and_the_result_says_more_remain() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    await grant(c);
+    // Without a grant, where the save is asked (agent-one-question row 24).
     for (const kind of ["pagesaway", "pageshttp", "pagesout"]) {
       const before = await served();
       const id = savePages(c, kind, `${kind}.csv`);
-      const q = await question();
+      const q = await readThenSave();
       Assert.equal((await served()) - before, 1, `${kind}: only the first page was read`);
       Assert.stringContains(
         lineText(q),
@@ -274,9 +288,9 @@ add_task(async function a_next_page_elsewhere_is_not_requested_and_the_result_sa
 add_task(async function following_stops_at_twenty_pages() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    await grant(c);
+    // Without a grant, where the save is asked (agent-one-question row 24).
     const id = savePages(c, "pages30");
-    const q = await question();
+    const q = await readThenSave();
     Assert.equal(await served(), 20, "the twenty-first page is not requested");
     Assert.stringContains(lineText(q), "40 rows from 20 pages, more remain (20 pages)");
     AgentGate.answer(q.id, { kind: "once" });

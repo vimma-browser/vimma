@@ -271,6 +271,16 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   }),
   // m5-config-load: with a path, that file replaces the config in force (all or nothing).
   cmd("source", "optional", "config.reload", "Reload config (or load the given file)"),
+  // docs/specs/local-text-files.md behaviour 11: a local file of any kind as text; alone, `gf`.
+  cmd(
+    "viewsource",
+    "optional",
+    "page.view_source",
+    "View a local file's source (alone: the page's)",
+    {
+      textAction: "file.view_source",
+    },
+  ),
   cmd("setup", "none", "setup.open", "Set up add-ons and the search engine again"),
   cmd("config", "none", "config.edit", "Open config.toml in a tab (created if missing)"),
   // docs/specs/theme-appearance.md: without a word, the other of dark and light.
@@ -672,7 +682,7 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
     const found = resolveActionName(word);
     const def = found && !hidden.includes(found.id) ? found : undefined;
     if (def) {
-      if (raw) return unexpected(word);
+      if (raw) return actionWithText(word, def, raw, hidden);
       const action: Action = { id: def.id };
       if (def.arg !== undefined) action.arg = def.arg;
       return runResult(word, action);
@@ -730,6 +740,31 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
 
 const unexpected = (name: string, hint = "") =>
   fail("unexpected-argument", `:${name} takes no argument${hint}`);
+
+/**
+ * An action typed with text (issue #2777): actions take none, but when a command runs the same
+ * action with its text (`:new_workspace work` against `:wsnew work`), the refusal names it, so
+ * one keybinding's name leads to the command that takes the argument.
+ */
+function actionWithText(
+  word: string,
+  def: { id: string; arg?: unknown },
+  raw: string,
+  hidden: readonly string[],
+): CommandResult {
+  const command =
+    def.arg === undefined ? COMMANDS.find((c) => takesTextFor(c, def.id, hidden)) : undefined;
+  if (!command) return unexpected(word);
+  return fail("unexpected-argument", `:${word} takes no argument; use :${command.name} ${raw}`, [
+    command.name,
+  ]);
+}
+
+/** Whether `c` runs action `id` with the text typed after it, and is not hidden. */
+const takesTextFor = (c: CommandDef, id: string, hidden: readonly string[]) =>
+  c.argument !== "none" &&
+  (c.textAction ?? c.action) === id &&
+  !idsOf(c).some((i) => hidden.includes(i));
 
 /** A name of `[commands]`, which takes no argument (behaviour 17). */
 function userResult(name: string, raw: string, commands: UserCommands): CommandResult {
@@ -1055,6 +1090,42 @@ function tabCandidates(command: string, text: string, titles: readonly string[])
 }
 
 /**
+ * `:viewsource ~/no` → `viewsource ~/notes/`, as a shell completes a path: the host lists the
+ * typed folder (`args.viewsource`, each name written as typed, a folder's ending in `/`), and the
+ * names that start with what is typed are kept, in the host's order. A name starting with a dot
+ * shows only once a dot is typed, as `ls` hides it.
+ */
+function pathCandidates(command: string, text: string, names: readonly string[]): Candidate[] {
+  const typed = text.replace(/^\s+/, "");
+  const leaf = typed.slice(typed.lastIndexOf("/") + 1);
+  return names
+    .filter((name) => name.startsWith(typed))
+    .flatMap((name) => {
+      const label = name.slice(name.lastIndexOf("/", name.length - 2) + 1);
+      if (label.startsWith(".") && !leaf.startsWith(".")) return [];
+      return [
+        Object.freeze<Candidate>({
+          value: `${command} ${name}`,
+          kind: "argument",
+          description: name.endsWith("/") ? "folder" : "file",
+          label,
+        }),
+      ];
+    });
+}
+
+/**
+ * The argument typed so far when the line's last step is `:viewsource` with a space after it,
+ * else null: the host lists the folder it names for completion (pathCandidates).
+ */
+export function viewSourceTyped(line: string): string | null {
+  const rest = lastStep(line).tail.replace(/^[\s:]*/, "");
+  const m = /^(\S*)\s/.exec(rest);
+  if (!m || byWord.get(m[1]!.toLowerCase())?.name !== "viewsource") return null;
+  return rest.slice(m[1]!.length + 1).replace(/^\s+/, "");
+}
+
+/**
  * `:open @g` → `open @gh ` (search-engines decision 11): the aliases starting with the one word
  * typed, each with its engine, the words to follow after the space.
  * @param aliases  from searchCompletions
@@ -1129,6 +1200,11 @@ function completeStep(
     // A hidden command (an unfinished feature's) completes no argument, as it does not run.
     // Stryker disable next-line StringLiteral: no command word is also an action name, so with no kind isHidden reads the same command meaning
     const command = entry && !isHidden(word, hidden, "command") ? entry.name : undefined;
+    if (command === "viewsource") {
+      const text = rest.slice(m[1]!.length + 1);
+      const names = (args.viewsource as readonly string[] | undefined) ?? [];
+      return { word, candidates: pathCandidates(word, text, names).slice(0, limit) };
+    }
     if (command === "tab") {
       const text = rest.slice(m[1]!.length + 1);
       const titles = (args.tab as readonly string[] | undefined) ?? [];

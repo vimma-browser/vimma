@@ -107,8 +107,8 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
     Assert.deepEqual(
       [...doc.querySelectorAll("#tutor-contents h2")].map((h) => h.textContent),
       [
-        "On the page: Vim-style keys",
-        "In the window: tmux-style keys",
+        "On the page: move, follow links, type and go somewhere",
+        "In the window: the prefix, tabs, panes and workspaces",
         "Every day: find, copy, the side panel and bookmarks",
         "To read: your keys, colours and where next",
       ],

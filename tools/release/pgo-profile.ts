@@ -7,9 +7,12 @@
  * Fetches Mozilla's PGO profile for the Firefox revision a verified source tree names
  * (docs/specs/release-pgo-lto.md, decisions 9 and 12, behaviour 6).
  *
- *   node tools/release/pgo-profile.ts --sourcestamp engine/sourcestamp.txt --out <dir>
+ *   node tools/release/pgo-profile.ts --sourcestamp engine/sourcestamp.txt --out <dir> \
+ *       [--record <file.json>]
  *       prints the absolute path of <dir>/merged.profdata on stdout, and the task and the
- *       archive's SHA-256 on stderr; or an ::error:: line and exits 1
+ *       archive's SHA-256 on stderr; or an ::error:: line and exits 1. --record also writes the
+ *       task, the revision and the SHA-256 as JSON (profileRecord), which release.yml's SBOM
+ *       names the profile by (decision 9).
  *
  * Mozilla's shippable Linux build gets its profile from a `generate-profile` task that Taskcluster
  * indexes by revision (gecko.v2.mozilla-release.revision.<rev>.firefox.linux64-profile). The
@@ -47,8 +50,8 @@ const ALLOWED = new Set([PROFILE, "en-US.log"]);
 /** Mozilla's archive is about 19 MB; anything far larger is not a profile. */
 const MAX_BYTES = 256 * 1024 * 1024;
 const TIMEOUT_MS = 5 * 60 * 1000;
-const REVISION = /^[0-9a-f]{40}$/;
-const TASK_ID = /^[A-Za-z0-9_-]{22}$/;
+export const REVISION = /^[0-9a-f]{40}$/;
+export const TASK_ID = /^[A-Za-z0-9_-]{22}$/;
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -213,16 +216,35 @@ export async function fetchProfile({
   }
 }
 
+/** What a release records of the profile it was built with (decision 9; sbom.ts reads it). */
+export type ProfileRecord = { taskId: string; revision: string; artifact: string; sha256: string };
+
+export function profileRecord(
+  fetched: { taskId: string; sha256: string },
+  revision: string,
+): ProfileRecord {
+  return { taskId: fetched.taskId, revision, artifact: PROFILE_ARTIFACT, sha256: fetched.sha256 };
+}
+
 async function main() {
   const { values } = parseArgs({
-    options: { sourcestamp: { type: "string" }, out: { type: "string" } },
+    options: {
+      sourcestamp: { type: "string" },
+      out: { type: "string" },
+      record: { type: "string" },
+    },
   });
   if (!values.sourcestamp || !values.out) {
-    throw new Error("usage: pgo-profile.ts --sourcestamp <sourcestamp.txt> --out <dir>");
+    throw new Error(
+      "usage: pgo-profile.ts --sourcestamp <sourcestamp.txt> --out <dir> [--record <file.json>]",
+    );
   }
   const revision = sourceRevision(readFileSync(values.sourcestamp, "utf8"));
-  const { profile } = await fetchProfile({ revision, out: resolve(values.out) });
-  console.log(profile);
+  const fetched = await fetchProfile({ revision, out: resolve(values.out) });
+  if (values.record) {
+    writeFileSync(values.record, `${JSON.stringify(profileRecord(fetched, revision), null, 2)}\n`);
+  }
+  console.log(fetched.profile);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

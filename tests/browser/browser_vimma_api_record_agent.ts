@@ -4,8 +4,9 @@
 
 // Spec: docs/specs/recorded-apis.md, behaviours 46 to 53, decisions 29 to 36, and
 // docs/security/23-recorded-apis.md RA14, docs/security/12-agents-mcp.md M94. An agent asks for a
-// recording with `agent-api-record`: the start is asked every time, under any grant, with `y` and
-// `n` only, and nothing is observed before the `y`; a no holds for the site; the checks refuse
+// recording with `agent-api-record`: the start runs under a grant (agent-one-question row 23) and,
+// without one, is asked each time with `y` and `n` only, and nothing is observed before the `y`;
+// a no holds for the site; the checks refuse
 // before anything is asked; the recording follows the agent across its tabs and does not stop
 // with one; a stop asks nothing and ends only the caller's own recording; the recording ends
 // with the connection, and a conversation's with its task.
@@ -69,6 +70,19 @@ async function idOf(c: Client, tab: MozTabbrowserTab) {
 }
 
 /**
+ * The id `c`, which has no grant, knows `tab` by: its list of tabs, allowed once.
+ */
+async function idOfOnce(c: Client, tab: MozTabbrowserTab) {
+  const url = tab.linkedBrowser.currentURI.spec;
+  const asked = c.request("agent-tabs", {});
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const tabs = ((await c.response(asked)).result?.tabs ?? []) as { id: string; url: string }[];
+  const found = tabs.filter((t) => t.url === url);
+  Assert.ok(found.length, `the agent sees ${url}`);
+  return found[found.length - 1].id;
+}
+
+/**
  * Sends a start of `name` on `tab` and returns its request id.
  */
 const start = (c: Client, tab: string, name: string = "shop") =>
@@ -85,10 +99,11 @@ const errorOf = (r: {
   error?: { code: string; message: string };
 }) => r.error?.message ?? "";
 
-// Behaviours 46, 48, 50 to 53: the question with who asks, nothing observed before its `y`; the
-// mark and the notice; a second tab observed and the first one's close stopping nothing; the
-// stop asks nothing, gives the counts, and the same connection finds what was seen.
-addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing() {
+// docs/specs/agent-one-question.md row 23: under a grant the start runs without a question.
+// Behaviours 50 to 53: the mark and the notice; a second tab observed and the first one's close
+// stopping nothing; the stop asks nothing, gives the counts, and the same connection finds what
+// was seen.
+addShopTask(async function a_recording_starts_under_a_grant() {
   await installShop();
   await withShopRecording("", async () => {
     const c = await agentClient();
@@ -96,34 +111,19 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
     const first = await openShop();
     const id = await idOf(c, first);
 
-    const asked = start(c, id);
-    const q = await startQuestion();
-    Assert.equal(
-      textOf(q),
-      '▲ shop-agent wants to record example.com as "shop". The site may not allow automated ' +
-        "use and may restrict your account. Vimma keeps how its requests are built, and of their " +
-        "values only fixed ones such as a store's id, which you see first.",
-      "the question of :api record, with who asks in front, asked under the grant",
-    );
-    Assert.equal(questionLine(q, { grantMinutes: 0 }).hint, "y record · n no");
-    await shopCall(first, "session");
-    Assert.strictEqual(ApiRecorder.running, null, "nothing is observed before the yes");
-    // A grant, a count's grant or a mute answers nothing: only y and a no do.
-    AgentGate.answer(q.id, { kind: "grant", minutes: 5 });
-    AgentGate.answer(q.id, { kind: "mute" });
-    AgentGate.answer(q.id, { kind: "more" });
-    Assert.ok(
-      AgentGate.waiting.some((x) => x.id === q.id),
-      "a grant, a mute or an m leaves it waiting",
-    );
-    AgentGate.answer(q.id, { kind: "once" });
-    const r = await c.response(asked);
+    const r = await c.response(start(c, id));
+    Assert.equal(AgentGate.waiting.length, 0, "the start asked nothing under the grant");
     Assert.deepEqual(
       r.result,
       { recording: "shop", site: "example.com", state: "recording", minutes: 30, requests: 1000 },
       "the start says it runs, with its caps",
     );
     Assert.equal(ApiRecorder.running?.by !== null, true, "the agent's recording runs");
+    Assert.equal(
+      AgentGate.log.find((e) => e.tool === "vimma_api_record")?.outcome,
+      "grant",
+      "its :mcp log row says it ran under the grant",
+    );
     await waitUntil(
       () =>
         shownNoticeText() ===
@@ -171,6 +171,41 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
   });
 });
 
+// Behaviour 48: without a grant the start is asked with who asks in front, `y` and `n` only, and
+// nothing is observed before its `y`.
+addShopTask(async function without_a_grant_the_start_asks_with_y_and_n_only() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const c = await agentClient();
+    const first = await openShop();
+    const asked = start(c, await idOfOnce(c, first));
+    const q = await startQuestion();
+    Assert.equal(
+      textOf(q),
+      '▲ shop-agent wants to record example.com as "shop". The site may not allow automated ' +
+        "use and may restrict your account. Vimma keeps how its requests are built, and of their " +
+        "values only fixed ones such as a store's id, which you see first.",
+      "the question of :api record, with who asks in front",
+    );
+    Assert.equal(questionLine(q, { grantMinutes: 0 }).hint, "y record · n no");
+    await shopCall(first, "session");
+    Assert.strictEqual(ApiRecorder.running, null, "nothing is observed before the yes");
+    // A grant, a count's grant or a mute answers nothing: only y and a no do.
+    AgentGate.answer(q.id, { kind: "grant", minutes: 5 });
+    AgentGate.answer(q.id, { kind: "mute" });
+    AgentGate.answer(q.id, { kind: "more" });
+    Assert.ok(
+      AgentGate.waiting.some((x) => x.id === q.id),
+      "a grant, a mute or an m leaves it waiting",
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    Assert.equal((await c.response(asked)).result?.state, "recording", "the yes starts it");
+    Assert.deepEqual(AgentGate.grants(), [], "and makes no grant");
+    await c.call("agent-api-record", { action: "stop" });
+    c.close();
+  });
+});
+
 // Behaviour 52, with 57's test 1: an agent opens three of the store's search addresses, each in
 // a new tab whose page searches as it loads, and stops at once, as an agent does after its last
 // step. vimma_open hands back a page's elements before its search has its reply, here held by
@@ -185,7 +220,6 @@ addShopTask(
       await grant(c);
       const first = await openShop();
       const asked = start(c, await idOf(c, first));
-      AgentGate.answer((await startQuestion()).id, { kind: "once" });
       Assert.equal((await c.response(asked)).result?.state, "recording", "the agent records");
 
       await holdShopReplies("/api/store/search");
@@ -240,7 +274,6 @@ addShopTask(
       const d = await agentClient("shop-agent-2");
       await grant(d);
       const again = start(d, await idOf(d, first));
-      AgentGate.answer((await startQuestion()).id, { kind: "once" });
       Assert.equal((await d.response(again)).result?.state, "recording", "a second recording");
       ApiRecorder.limits.settleMs = 300;
       await holdShopReplies("/api/store/search");
@@ -271,10 +304,10 @@ addShopTask(
 addShopTask(async function a_no_holds_for_the_site_and_starts_are_counted() {
   await installShop();
   await withShopRecording("", async () => {
+    // Without a grant, where the start is asked.
     const c = await agentClient();
-    await grant(c);
     const tab = await openShop();
-    const id = await idOf(c, tab);
+    const id = await idOfOnce(c, tab);
     const asked = start(c, id);
     AgentGate.answer((await startQuestion()).id, { kind: "deny" });
     const no = await c.response(asked);
@@ -297,8 +330,7 @@ addShopTask(async function a_no_holds_for_the_site_and_starts_are_counted() {
 
     // A new connection starts again (decision 33).
     const d = await agentClient("shop-agent-2");
-    await grant(d);
-    const asked2 = start(d, await idOf(d, tab));
+    const asked2 = start(d, await idOfOnce(d, tab));
     AgentGate.answer((await startQuestion()).id, { kind: "deny" });
     Assert.equal((await d.response(asked2)).error?.code, "denied");
     d.close();
@@ -412,10 +444,10 @@ addShopTask(async function the_refusals_come_before_the_question() {
 addShopTask(async function a_tab_that_left_the_site_while_asked_records_nothing() {
   await installShop();
   await withShopRecording("", async () => {
+    // Without a grant, where the start is asked.
     const c = await agentClient();
-    await grant(c);
     const tab = await openShop();
-    const asked = start(c, await idOf(c, tab));
+    const asked = start(c, await idOfOnce(c, tab));
     const q = await startQuestion();
     const elsewhere = SHOP_PAGE.replace("https://example.com", "https://example.org");
     BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, elsewhere);
@@ -449,7 +481,6 @@ addShopTask(async function how_an_agents_recording_ends() {
       await grant(c);
       const tab = await openShop();
       const asked = start(c, await idOf(c, tab));
-      AgentGate.answer((await startQuestion()).id, { kind: "once" });
       Assert.equal((await c.response(asked)).result?.state, "recording");
       return { c, tab };
     };
@@ -515,8 +546,7 @@ addShopTask(async function a_conversations_recording_ends_with_its_task() {
         name: "shop",
         tab: tabs[tabs.length - 1].id,
       });
-      AgentGate.answer((await startQuestion()).id, { kind: "once" });
-      Assert.equal((await asked).state, "recording");
+      Assert.equal((await asked).state, "recording", "its task's grant starts it unasked");
       await shopCall(tab, "product", [1]);
       await waitUntil(
         () => ApiRecorder.status()?.count === 1,

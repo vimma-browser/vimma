@@ -15,6 +15,7 @@ import { HoverOps } from "./hover-ops.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
+import { viewSourceTyped } from "../core/cmdline.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
@@ -27,6 +28,7 @@ import {
   CommandPicker,
   DownloadPicker,
   GotoPicker,
+  MCP_NOTES,
   MCP_SITES,
   MESSAGES,
   PermissionPicker,
@@ -55,7 +57,6 @@ import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import { OutlinePanel } from "../ui/pdf-outline.mjs";
-import { AgentChatWindow } from "../ui/agent-chat.mjs";
 import { AgentPrompt } from "../ui/agent-prompt.mjs";
 import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -116,7 +117,6 @@ import {
   privatePanel,
 } from "./private-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
-import { UpdateUi } from "./update-ui.mjs";
 import {
   addonNames,
   addonOp,
@@ -141,6 +141,65 @@ import type { Keymap } from "../core/keymap.mjs";
 import type { OutlineHost } from "./outline-ops.mjs";
 import type { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs";
 import type { McpLogPicker } from "../ui/picker.mjs";
+import type { AgentChatWindow } from "../ui/agent-chat.mjs";
+
+// The chat window loads when `:agent` first opens it (docs/specs/startup-lazy-modules.md,
+// decision 4), not with every window.
+const lazy = {} as Lazy<"AgentChatWindow">;
+ChromeUtils.defineESModuleGetters(lazy, {
+  AgentChatWindow: "chrome://browser/content/vimma/ui/agent-chat.mjs",
+});
+
+let updateUi: VimmaModules["chrome://browser/content/vimma/host/update-ui.mjs"] | null = null;
+
+/**
+ * The update line's module, loaded on first call: when a window has started up (VimmaHost.init)
+ * or on `:update`, not before the first paint (decision 4).
+ */
+export const loadUpdateUi = () =>
+  (updateUi ??= ChromeUtils.importESModule("chrome://browser/content/vimma/host/update-ui.mjs"));
+
+/** The update line once loaded; before that it has no window and no question, so null. */
+export const loadedUpdateUi = () => updateUi?.UpdateUi ?? null;
+
+/**
+ * The chat window as the host reads it on every key and redraw. Until `:agent` builds it, these
+ * read as a closed window's, so a window that never opens it never loads its module.
+ */
+export type ChatSurface = Pick<
+  AgentChatWindow,
+  | "isOpen"
+  | "focused"
+  | "inNormal"
+  | "conn"
+  | "input"
+  | "log"
+  | "view"
+  | "onKey"
+  | "close"
+  | "destroy"
+  | "render"
+  | "normal"
+  | "slotChanged"
+> & { readonly slot: AgentChatWindow["slot"] | undefined };
+
+/** A chat window not built yet: closed, with no slot, taking no key. */
+const CLOSED_CHAT: ChatSurface = Object.freeze({
+  isOpen: false,
+  focused: false,
+  inNormal: false,
+  conn: null,
+  input: null,
+  log: null,
+  view: "chat" as const,
+  slot: undefined,
+  onKey: () => false,
+  close: () => {},
+  destroy: () => {},
+  render: () => {},
+  normal: () => {},
+  slotChanged: () => {},
+});
 
 /** What the widgets' callbacks call on the host. */
 type WindowHost = Pick<
@@ -192,6 +251,8 @@ export function newWindowState(
    * leaves tab search open
    */
   let searchClosing: MozTabbrowserTab | null = null;
+  /** the chat window, once `:agent` has built it */
+  let chat: AgentChatWindow | null = null;
   const hintOverlay = new HintOverlay(win);
   const state: WindowState = {
     win,
@@ -227,6 +288,7 @@ export function newWindowState(
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
       state.mcpSites.close({ tabChanged: true });
+      state.mcpNotes.close({ tabChanged: true });
       state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
@@ -338,7 +400,7 @@ export function newWindowState(
         host._emit(state);
       },
       commands: () => state.keymap.userCommands(),
-      args: () => ({
+      args: (line) => ({
         addon: addonNames(),
         firefox: firefoxIds(win),
         workspace: workspaceNames(win),
@@ -349,6 +411,13 @@ export function newWindowState(
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
         bookmarkfolder: bookmarkFolderCompletions(win),
+        viewsource:
+          viewSourceTyped(line) === null
+            ? []
+            : // Loaded once a `:viewsource` path is typed, not before the first paint.
+              ChromeUtils.importESModule(
+                "chrome://browser/content/vimma/host/view-source-ops.mjs",
+              ).viewSourceCompletions(win, line, () => state.cmdline.refresh()),
       }),
     }),
     tabStrip: null,
@@ -462,6 +531,24 @@ export function newWindowState(
         },
       },
       MCP_SITES,
+    ),
+    // `:mcp notes` (docs/specs/agent-site-notes.md behaviour 11): read when it opens and again
+    // whenever the notes change; `d` removes the selected row's site and stays open.
+    mcpNotes: new GotoPicker(
+      win,
+      {
+        items: () => McpHost.notesItems(),
+        activeId: () => null,
+        select: () => {},
+        watch: (changed) => McpHost.watchNotes(changed),
+        allowance: (id) => {
+          void McpHost.endNotesRow(id).then((said) => {
+            state.notice.show(said);
+            state.mcpNotes.relist();
+          });
+        },
+      },
+      MCP_NOTES,
     ),
     // `:messages` (issue #1686): read only, as `:mcp log`.
     messages: new GotoPicker(
@@ -722,8 +809,13 @@ export function newWindowState(
     // Resize mode ends once the window is down to one pane or its split hides (a tab closed,
     // another tab picked): cleared where the panes change, so reading the mode stays a read
     // (docs/security/01-control-socket.md S9).
+    // The panes reconcile a task after Firefox's own split UI changes them, often with no tab
+    // event after it, so the status bar's `view` and `pane` segments and the tab line are told
+    // here (#2798). No listener reconciles the panes, so this cannot loop, and the bar draws at
+    // most once a frame.
     stopPanes: PaneViews.watch(win, () => {
       if (state.resize && !hasPanes(win)) state.resize = false;
+      host._emit(state);
     }),
     agentPrompt: new AgentPrompt(win),
     updatePrompt: new AgentPrompt(win, {
@@ -732,7 +824,7 @@ export function newWindowState(
     }),
     onFocus: () => {
       AgentUi.onFocusChange(win);
-      UpdateUi.onFocusChange(win);
+      loadedUpdateUi()?.onFocusChange(win);
       showOutlineBeside(state, env.outline);
     },
     panel: new SidePanel(win, {
@@ -812,37 +904,41 @@ export function newWindowState(
       bookmarklets: bookmarkletsSetting,
       clicked: () => host._emit(state),
     }),
-    agentChat: new AgentChatWindow(
-      win,
-      {
-        ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
-        say: (text, error) => state.notice.show(text, { error: !!error }),
-        give: (id) =>
-          giveSelectedTab(
-            win,
-            id,
-            (question, yes) => state.rename.ask(question, yes),
-            (text) => state.notice.show(text),
-          ),
-        tab: (id) => showConversationTab(win, id, (text) => state.notice.show(text)),
-        release: (id) => releaseSelectedTab(win, id, (text) => state.notice.show(text)),
-        copy: (text) =>
-          Cc["@mozilla.org/widget/clipboardhelper;1"]
-            .getService(Ci.nsIClipboardHelper)
-            .copyString(text),
-        openLink: (id, href) =>
-          openReplyLink(win, id, href, (text, error) =>
-            state.notice.show(text, { error: !!error }),
-          ),
-        rearm: () => AgentUi.rearmSlot(win),
-        prompt: (o) => state.rename.prompt(o),
-        changed: () => {
-          AgentUi.refresh();
-          host._emit(state);
+    get agentChat() {
+      return chat ?? CLOSED_CHAT;
+    },
+    openChat: () =>
+      (chat ??= new lazy.AgentChatWindow(
+        win,
+        {
+          ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
+          say: (text, error) => state.notice.show(text, { error: !!error }),
+          give: (id) =>
+            giveSelectedTab(
+              win,
+              id,
+              (question, yes) => state.rename.ask(question, yes),
+              (text) => state.notice.show(text),
+            ),
+          tab: (id) => showConversationTab(win, id, (text) => state.notice.show(text)),
+          release: (id) => releaseSelectedTab(win, id, (text) => state.notice.show(text)),
+          copy: (text) =>
+            Cc["@mozilla.org/widget/clipboardhelper;1"]
+              .getService(Ci.nsIClipboardHelper)
+              .copyString(text),
+          openLink: (id, href) =>
+            openReplyLink(win, id, href, (text, error) =>
+              state.notice.show(text, { error: !!error }),
+            ),
+          rearm: () => AgentUi.rearmSlot(win),
+          prompt: (o) => state.rename.prompt(o),
+          changed: () => {
+            AgentUi.refresh();
+            host._emit(state);
+          },
         },
-      },
-      CHAT_SERVICES,
-    ),
+        CHAT_SERVICES,
+      )),
     onAgentChat: () => host._emit(state),
   };
   return state;

@@ -63,6 +63,9 @@ group("Help", [
 
 group("Tabs", [
   ["new_tab", "tab.new", "New tab"],
+  // docs/specs/new-tab-place.md decision 6: no default key; whatever `[tabs] new_tab` says.
+  ["new_tab_after", "tab.new_after", "New tab right after this one"],
+  ["new_tab_before", "tab.new_before", "New tab right before this one"],
   ["next_tab", "tab.next", "Next tab (with a count: go to tab N)"],
   ["previous_tab", "tab.previous", "Previous tab"],
   ...numbered("select_tab", "tab.goto", (n) => `Jump to tab ${n} in this workspace`),
@@ -151,11 +154,7 @@ group("Workspaces", [
     "Previous workspace",
     { aliases: ["prev_workspace"] },
   ],
-  [
-    "last_workspace",
-    "workspace.last",
-    "Previous workspace you were in; again toggles back (Vim's ctrl+^)",
-  ],
+  ["last_workspace", "workspace.last", "Previous workspace you were in; again toggles back"],
   ["switch_workspace", "workspace.switch", "Switch to a workspace by name or number"],
   ["workspace_picker", "workspace.picker", "Workspace picker"],
   ["new_workspace", "workspace.new", "New workspace"],
@@ -227,6 +226,8 @@ group("Page", [
   ],
   ["focus_input", "page.focus_input", "Focus the first text field (with a count: the Nth)"],
   ["view_source", "page.view_source", "View the page's source in a new tab"],
+  // docs/specs/local-text-files.md behaviour 11: no default key; `:viewsource <path>`.
+  ["view_source_file", "file.view_source", "View a local file's source in a new tab"],
   // docs/specs/page-suggestions.md: ArrowDown and ArrowUp in an open suggestion list.
   ["suggestion_next", "page.suggestion_next", "Next suggestion in an open list"],
   ["suggestion_prev", "page.suggestion_prev", "Previous suggestion in an open list"],
@@ -439,7 +440,7 @@ group("Side panel", [
     "End the range, clear or restore the marks, or close the side panel",
   ],
   ["panel_close_tab", "panel.close_tab", "Close the selected tab; the panel stays open"],
-  ["panel_mark", "panel.mark", "Mark or unmark the selected tab"],
+  ["panel_mark", "panel.mark", "Mark or unmark the selected tab or bookmark"],
   ["panel_visual", "panel.visual", "Start a range of rows to mark, or mark it"],
   [
     "panel_move_tab",
@@ -479,7 +480,17 @@ group("Bookmarks", [
   ],
   ["bookmarks_collapse", "bookmarks.collapse", "Bookmarks: close the folder, or go to its parent"],
   ["bookmarks_expand", "bookmarks.expand", "Bookmarks: open the folder or the bookmark"],
-  ["bookmarks_open_tab", "bookmarks.open_tab", "Bookmarks: open in a new background tab"],
+  [
+    "bookmarks_open_tab",
+    "bookmarks.open_tab",
+    "Bookmarks: open in a background tab (a folder or the marked: all)",
+  ],
+  // docs/specs/bookmark-folder-open.md behaviour 9: `w`, free in [modal.panel] (decision 7).
+  [
+    "bookmarks_workspace",
+    "bookmarks.open_in_workspace",
+    "Bookmarks: open the marked, or this row, in a workspace (picker)",
+  ],
   ["bookmarks_vsplit", "bookmarks.open_vsplit", "Bookmarks: open in a split right"],
   ["bookmarks_hsplit", "bookmarks.open_hsplit", "Bookmarks: open in a split below"],
   ["bookmarks_add", "bookmarks.add", "Bookmarks: add this page here (a/b/ makes folders)"],

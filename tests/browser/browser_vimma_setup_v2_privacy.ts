@@ -81,7 +81,9 @@ add_task(async function agents_step_selects_off_first_and_writes_enabled_on_ente
   Assert.equal(text.querySelectorAll("br").length, 3, "two lines, :mcp off, then the chat");
   Assert.ok(text.textContent.startsWith("Agents reach only the agent workspace."));
   Assert.ok(
-    text.textContent.includes("Sending a form, paying and showing you a page always ask you"),
+    text.textContent.includes(
+      "An agent asks you once when its task starts, and leaves paying and passwords to you.",
+    ),
   );
   Assert.ok(text.textContent.includes(":mcp off turns agents off until :mcp on or a restart"));
   // agent-chat-v2 Behaviour 29: the chat's key in force, as a key, and no outside program.

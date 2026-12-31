@@ -20,7 +20,7 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 | Key       | Default                  | What it does                                                   |
 | --------- | ------------------------ | -------------------------------------------------------------- |
-| `prefix`  | `"ctrl+b"`               | the tmux-style prefix: prefix+c means ctrl+b, then c           |
+| `prefix`  | `"ctrl+b"`               | the prefix: prefix+c means ctrl+b, then c                      |
 | `new_tab` | `["prefix+c", "ctrl+t"]` | an action's keys, in place of its defaults; ctrl+b ? lists all |
 
 ### `[modal]`
@@ -35,8 +35,8 @@ config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, an
 
 ### `[modal.normal]`
 
-Bindings by mode, in Vim notation (`<C-d>` is ctrl+d): normal, insert, visual, command, hint,
-element, help, panel, index, resize and pdf (the PDF viewer).
+Bindings by mode, in angle-bracket notation (`<C-d>` is ctrl+d): normal, insert, visual, command,
+hint, element, help, panel, index, resize and pdf (the PDF viewer).
 
 | Key            | Default      | What it does                                                              |
 | -------------- | ------------ | ------------------------------------------------------------------------- |
@@ -187,6 +187,15 @@ its length, an error at least 6 s.
 | `notice` | `true`    | false: no notice when a download ends; the status bar still shows it      |
 | `notify` | `"plain"` | desktop notification when away: "plain", "names" (with the file) or "off" |
 
+### `[files]`
+
+Local files whose extension is listed open in the tab as text instead of as a download, for file://
+addresses only; a file whose first bytes hold a NUL byte still downloads.
+
+| Key               | Default                                                                                                                                                                                                               | What it does                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `text_extensions` | `["toml", "yaml", "yml", "ini", "conf", "cfg", "env", "lock", "json5", "jsonc", "sql", "rb", "pl", "pm", "php", "fish", "nu", "ps1", "bat", "cmd", "m4", "desktop", "ts", "mts", "cts", "tsx", "jsx", "dart", "srt"]` | extensions without the dot; a list here replaces this one, [] turns it off |
+
 ### `[panel]`
 
 | Key       | Default      | What it does                                                             |
@@ -238,6 +247,7 @@ Typed as @gh before the words: address bar, :open, :tabnew.
 | `sleep_on_low_memory` | `true`     | false: Firefox never unloads tabs when memory runs low             |
 | `close_last`          | `"picker"` | closing the last tab: "picker", "new_tab", "ask", "quit" or "keep" |
 | `search_closed`       | `"last"`   | closed tabs in tab search: "last" (after open), "ranked" or "off"  |
+| `new_tab`             | `"end"`    | where a new tab opens: "end", "after" or "before"                  |
 
 ### `[passwords]`
 
@@ -265,11 +275,11 @@ See also: [Several splits](guide.md#several-splits), [Picking a tab during a
 split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and
 themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Firefox's
 Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line),
-[Downloads](guide.md#downloads), [Side panel](guide.md#side-panel), [Private
-workspace](guide.md#private-workspace), [Bookmarks](guide.md#bookmarks), [Bookmarks in a
-file](guide.md#bookmarks-in-a-file), [Search engines](guide.md#search-engines), [Sleeping
-tabs](guide.md#sleeping-tabs), [Saved passwords](guide.md#saved-passwords),
-[Updates](guide.md#updates).
+[Downloads](guide.md#downloads), [Local text files](guide.md#local-text-files), [Side
+panel](guide.md#side-panel), [Private workspace](guide.md#private-workspace),
+[Bookmarks](guide.md#bookmarks), [Bookmarks in a file](guide.md#bookmarks-in-a-file), [Search
+engines](guide.md#search-engines), [Sleeping tabs](guide.md#sleeping-tabs), [Saved
+passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
 
 ## Workspaces and routing
 
@@ -312,7 +322,7 @@ See also: [Workspaces](guide.md#workspaces),
 
 ### `[mcp]`
 
-AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
+AI agents over MCP (any MCP client), only in the agent workspace.
 
 | Key                       | Default                     | What it does                                                                    |
 | ------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
@@ -329,6 +339,7 @@ AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent wo
 | `open_per_minute`         | `15`                        | new tabs an agent may open a minute (1–600)                                     |
 | `load_per_minute`         | `60`                        | pages an agent may load into its open tabs a minute (1–600)                     |
 | `max_tabs`                | `6`                         | tabs one agent may hold open; an open past it is refused (1–30)                 |
+| `ask`                     | `"start"`                   | "start" asks once a task; "sends" also at each form and site                    |
 | `api_per_minute`          | `120`                       | API reads (apis/) of one agent or service a minute (1–600)                      |
 | `api_propose`             | `"ask"`                     | "off" refuses an agent's proposal of an API for apis/                           |
 | `save_max_chars`          | `500000`                    | the most characters in a file the agent saves (1000–5000000)                    |
@@ -352,6 +363,7 @@ Vimma's own agent (ctrl+b i). A model you pick in its window is added here, neve
 | `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000)                      |
 | `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
 | `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
+| `tools`        | unset     | "core": the tools most tasks use, in short texts; unset, "full" (example: `"core"`)   |
 
 ### `[[agent.providers]]` for a model behind an API
 
@@ -366,16 +378,17 @@ A model behind an API, one table each; never its key.
 | `vision`    | `false`                       | true: the model reads images, so the agent gets screenshots      |
 | `price_in`  | `3`                           | the price per million input tokens, for max_cost; with price_out |
 | `price_out` | `15`                          | the price per million output tokens                              |
+| `tools`     | `"full"`                      | this model's tool texts, which win over [agent] tools            |
 
 ### `[[agent.providers]]` for an agent CLI
 
-An agent CLI (Claude Code, Codex, Gemini CLI) on its own login.
+An agent CLI (named by cli below) on its own login.
 
 | Key           | Example         | What it does                                                 |
 | ------------- | --------------- | ------------------------------------------------------------ |
 | `name`        | `"claude"`      | the provider's name                                          |
 | `kind`        | `"cli"`         | an agent CLI: no endpoint, the CLI decides where requests go |
-| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex" or "gemini"                |
+| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex", "gemini" or "vibe"        |
 | `model`       | `"sonnet"`      | the CLI's own model option; unset, its default               |
 | `max_minutes` | `30`            | the longest one task may run, in minutes (1–1440)            |
 

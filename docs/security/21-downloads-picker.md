@@ -72,12 +72,15 @@ referring pages are chosen by the sites the files came from.
   provided nothing can replace it, because the registry is frozen and refuses a second value. Its
   check that the caller is `vimma.js` only catches mistakes: code that already runs with the
   system principal can run under that file name. Asked before it is provided, every download
-  counts as an agent's. The registry has no observer topic, control-socket command or agent
+  counts as an agent's. `vimma.js` hands it over as a loader (`agent/host-loaders.mts`), called on
+  the picker's first question; a loader is provided once like a value, and if `AgentDownloads`
+  fails to load, every download counts as an agent's too. The registry has no observer topic, control-socket command or agent
   command, and pages cannot load chrome modules.
   [`test_the_picker_never_opens_an_agent_download`](../../tests/browser/browser_vimma_downloads.ts),
   [`test_vimma_js_provided_every_service_before_the_window_started`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_only_vimma_js_provides_and_nothing_swaps_a_service`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_code_named_vimma_js_still_cannot_replace_a_service`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_a_service_that_fails_to_load_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_the_question_then_yes_saves_to_the_quarantine_0600_unopened`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_u_opens_the_referring_page`](../../tests/browser/browser_vimma_downloads.ts),

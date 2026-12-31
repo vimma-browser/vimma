@@ -4,8 +4,9 @@
 
 // Spec: docs/specs/agent-export.md, Delivery 3 (`save_as`), behaviours 13 to 18, decisions 10 to
 // 12 and 14; docs/security/12-agents-mcp.md M75. A read with `save_as` is asked, granted and
-// counted as any read; once its reply has arrived the save asks every time, under any grant,
-// with y and n only, showing the service, the name, the type, the size and the rows. A yes
+// counted as any read; once its reply has arrived the save runs under a grant
+// (agent-one-question row 24) and, without one, asks each time with y and n only, showing the
+// service, the name, the type, the size and the rows. A yes or the grant
 // writes the whole reply after `fields` as CSV or JSON to the agent download folder, from the
 // reply after the token scrub, as a vimma_save file is written, and the agent gets the header
 // and one line with nothing of the reply's values; a no writes nothing and returns none of it.
@@ -13,7 +14,7 @@
 
 "use strict";
 
-/* global question -- from head.js */
+/* global question, waitUntil -- from head.js */
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global connectAgent -- from head_vimma_control.js */
@@ -183,34 +184,22 @@ const lineText = (q: AskedQuestion) =>
     .parts.map((p: { text: string }) => p.text)
     .join("");
 
-add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_csv() {
+add_task(async function a_save_as_asks_nothing_under_a_grant() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
     await grant(c);
-    const id = c.request("agent-api-call", {
-      service: "petstore",
-      operation: "listPets",
-      save_as: "pets.csv",
-    });
-    const q = await question();
-    // Delivery 4: the fixture's Link names an empty second page, read before the question too.
-    Assert.equal(await served(), 2, "the read went out under the grant before the question");
-    Assert.equal(q.tool, "vimma_save");
-    Assert.ok(isCheckpoint(q), "the save asks under the grant, as a checkpoint");
+    const r = await c.response(
+      c.request("agent-api-call", {
+        service: "petstore",
+        operation: "listPets",
+        save_as: "pets.csv",
+      }),
+    );
+    Assert.equal(AgentGate.waiting.length, 0, "nothing is asked");
+    // Delivery 4: the fixture's Link names an empty second page, read too.
+    Assert.equal(await served(), 2, "the read went out under the grant");
     const bytes = new TextEncoder().encode(PETS_CSV).length;
     const { shown } = await AgentDownloads.saveFolder();
-    Assert.equal(
-      lineText(q),
-      `▲ api-agent wants to save an API reply: petstore → "pets.csv" text/csv (.csv) ` +
-        `${bytes} B, 3 rows from 2 pages, to ${shown}`,
-    );
-    Assert.equal(requestView(q)?.body, PETS_CSV, ":mcp request shows the file's text whole");
-    Assert.deepEqual(await filesIn(), [], "nothing is written before the yes");
-    AgentGate.answer(q.id, { kind: "grant", minutes: null });
-    await TestUtils.waitForTick();
-    Assert.equal(AgentGate.waiting.length, 1, "`a` is no answer to a save");
-    AgentGate.answer(q.id, { kind: "once" });
-    const r = await c.response(id);
     Assert.deepEqual(Object.keys(r.result ?? {}).sort(), ["header", "saved", "status"]);
     Assert.ok(
       /^GET \S+ → 200 application\/json, [\d,]+ characters in 2 pages$/.test(
@@ -236,18 +225,22 @@ add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_
     const row = AgentGate.log.find((e) => e.tool === "vimma_api_call");
     Assert.equal(row?.outcome, "replied");
     Assert.equal(row?.detail, `petstore GET ${SERVICE_URL} → "pets.csv" ${bytes} B`);
+    Assert.equal(
+      AgentGate.log.find((e) => e.tool === "vimma_save")?.outcome,
+      "grant",
+      "the save's :mcp log row says it ran under the grant",
+    );
     Assert.ok(!JSON.stringify(AgentGate.log).includes("Rex"), "no log row holds a value");
     // A second save of the name is never written over it (behaviour 8).
-    const again = c.request("agent-api-call", {
-      service: "petstore",
-      operation: "listPets",
-      fields: ["name", "owner.login"],
-      save_as: "pets.csv",
-    });
-    const q2 = await question();
-    Assert.stringContains(lineText(q2), '"pets (1).csv"');
-    AgentGate.answer(q2.id, { kind: "once" });
-    const r2 = await c.response(again);
+    const r2 = await c.response(
+      c.request("agent-api-call", {
+        service: "petstore",
+        operation: "listPets",
+        fields: ["name", "owner.login"],
+        save_as: "pets.csv",
+      }),
+    );
+    Assert.equal(AgentGate.waiting.length, 0, "nor is the second asked");
     Assert.stringContains(String(r2.result?.saved), "saved 3 rows from 2 pages to pets (1).csv");
     Assert.ok(!String(r2.result?.saved).includes("columns"), "fields named the columns");
     Assert.equal(
@@ -259,16 +252,65 @@ add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_
   });
 });
 
+add_task(async function a_read_with_save_as_asks_after_the_reply_without_a_grant() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", {
+      service: "petstore",
+      operation: "listPets",
+      save_as: "pets.csv",
+    });
+    const read = await question();
+    Assert.equal(read.tool, "vimma_api_call", "the read is asked first");
+    AgentGate.answer(read.id, { kind: "once" });
+    const q = (await waitUntil(
+      () => AgentGate.waiting.find((w) => w.tool === "vimma_save"),
+      "the save is asked",
+    )) as AskedQuestion;
+    Assert.equal(await served(), 2, "the read went out before the question");
+    Assert.ok(isCheckpoint(q), "as a checkpoint");
+    const bytes = new TextEncoder().encode(PETS_CSV).length;
+    const { shown } = await AgentDownloads.saveFolder();
+    Assert.equal(
+      lineText(q),
+      `▲ api-agent wants to save an API reply: petstore → "pets.csv" text/csv (.csv) ` +
+        `${bytes} B, 3 rows from 2 pages, to ${shown}`,
+    );
+    Assert.equal(requestView(q)?.body, PETS_CSV, ":mcp request shows the file's text whole");
+    Assert.deepEqual(await filesIn(), [], "nothing is written before the yes");
+    AgentGate.answer(q.id, { kind: "grant", minutes: null });
+    await TestUtils.waitForTick();
+    Assert.equal(AgentGate.waiting.length, 1, "`a` is no answer to a save");
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(
+      r.result?.saved,
+      `saved 3 rows from 2 pages to pets.csv (${bytes} B) in ${shown}; ` +
+        "columns: id, name, status, owner",
+    );
+    Assert.equal(
+      await IOUtils.readUTF8(PathUtils.join(quarantine, "pets.csv")),
+      PETS_CSV,
+      "the whole reply as CSV",
+    );
+    Assert.deepEqual(AgentGate.grants(), [], "no grant was made");
+    c.close();
+  });
+});
+
 add_task(async function a_no_writes_nothing_and_returns_no_part_of_the_reply() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    await grant(c);
     const id = c.request("agent-api-call", {
       service: "petstore",
       operation: "listPets",
       save_as: "pets.json",
     });
-    const q = await question();
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const q = (await waitUntil(
+      () => AgentGate.waiting.find((w) => w.tool === "vimma_save"),
+      "the save is asked without a grant",
+    )) as AskedQuestion;
     AgentGate.answer(q.id, { kind: "deny" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "failed");
@@ -365,7 +407,7 @@ add_task(async function a_failed_read_is_returned_as_without_save_as_and_nothing
 });
 
 // The review of Delivery 3: save_as counts against vimma_save's rates (behaviour 12), before
-// the read is sent, so that a granted agent cannot raise save questions at the read rate.
+// the read is sent, so that a granted agent cannot write files at the read rate.
 add_task(async function save_as_counts_against_the_save_rate_before_the_read_is_sent() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
@@ -379,8 +421,8 @@ add_task(async function save_as_counts_against_the_save_rate_before_the_read_is_
         args: { status: `s${i}` },
         save_as: `pets-${i}.json`,
       });
-      AgentGate.answer((await question()).id, { kind: "once" });
       Assert.equal((await c.response(id)).result?.status, 200, `save ${i}`);
+      Assert.equal(AgentGate.waiting.length, 0, `save ${i} is not asked under the grant`);
     }
     const r = await c.call("agent-api-call", {
       service: "petstore",
@@ -432,12 +474,14 @@ add_task(async function a_save_question_that_times_out_says_the_read_was_sent() 
   try {
     await withApis(ENTRY, async () => {
       const c = await agentClient();
-      await grant(c);
-      const r = await c.call("agent-api-call", {
+      // Without a grant: the read is allowed once, and the save's own question waits.
+      const id = c.request("agent-api-call", {
         service: "petstore",
         operation: "listPets",
         save_as: "pets.csv",
       });
+      AgentGate.answer((await question()).id, { kind: "once" });
+      const r = await c.response(id);
       Assert.equal(r.error?.code, "failed");
       Assert.equal(
         r.error?.message,

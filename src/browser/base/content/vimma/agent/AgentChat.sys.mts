@@ -19,8 +19,15 @@
 
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { isContinue, lastTaskText } from "../core/agent-end.mjs";
-import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
+import {
+  CLIS,
+  cliQuestionMs,
+  DEFAULT_MAX_MINUTES,
+  runStartedDetail,
+  runStartedText,
+} from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
+import { firstUse } from "../core/agent-chat-intro.mjs";
 import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
 import { isCheckpoint } from "../core/agent-prompt.mjs";
 import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
@@ -51,7 +58,7 @@ import {
   unavailableText,
 } from "../core/agent-setup.mjs";
 import { transcriptTabTitle } from "../core/agent-owners.mjs";
-import { AGENT_INSTRUCTIONS, agentTools } from "../core/agent-tools.mjs";
+import { agentInstructions, agentTools, toolsProfileFor } from "../core/agent-tools.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
 import { validateMessage } from "../core/control.mjs";
@@ -66,6 +73,7 @@ import {
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentStepAnswer } from "../ctl/agent-errors.mjs";
 import { noteUserSite, noteUserText, siteOfUrl } from "../ctl/agent-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
@@ -85,9 +93,10 @@ import type { AgentProviderConfig } from "../core/config.mjs";
 import type { AgentConn } from "../ctl/agent-commands.mjs";
 import type { GateEvent } from "../host/AgentGate.sys.mjs";
 
-type LazyName = "clearTimeout" | "setInterval" | "setTimeout" | "VimmaControl";
+type LazyName = "AsyncShutdown" | "clearTimeout" | "setInterval" | "setTimeout" | "VimmaControl";
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
+  AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -105,7 +114,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   change, for the transcript's notice when that changes; `asking`: its latest task was sent
  *   with ctrl+Enter, so the header says each step asks (Behaviour 6, 25); `uid`: its file's
  *   name; `stored`: what its file holds (B15);
- *   `taskStart`: where the running task's transcript entries begin; `urls`: the pages its task
+ *   `taskStart`: where the running task begins in the transcript's log; `urls`: the pages its task
  *   was asked about, for the summary's hosts; `record`: the running task's record lines
  *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends; `generation`: how many
  *   tasks it has started; `asked`: each waiting question's id and the generation it was asked in;
@@ -518,7 +527,7 @@ function summarize(c: Conversation, outcome: string, generation: number) {
   const status = c.budget?.status();
   const text = taskSummary({
     outcome,
-    checkpoint: stoppedAtCheckpoint(c.transcript.entries.slice(c.taskStart)),
+    checkpoint: stoppedAtCheckpoint(c.transcript.log.slice(c.taskStart)),
     steps: status?.steps ?? 0,
     tokens: status?.tokens ?? 0,
     estimated: status?.estimated ?? false,
@@ -582,6 +591,19 @@ const isRunning = (c: Conversation) => (c.task !== null && !c.stopped) || c.star
  * conversation's grant. A task without the grant is offered them for no seen list, so that its
  * tool list tells it nothing of the user's recordings before a yes (RA8). Read for each request.
  */
+/** docs/specs/agent-tools-core.md decision 11: `[agent] tools` is read only with it on. */
+const TOOLS_CORE_PREF = "vimma.feature.agent_tools_core";
+
+/**
+ * The user has sent a task in this profile (agent-chat-v2 Behaviour 28, Since changed): state of
+ * the profile, not a setting, as `vimma.setup.offered` is. Kept apart from the stored
+ * conversations, because those go with `d`, `keep_days` and `:agent forget all`, and the starter
+ * tasks must not come back with them.
+ */
+const SENT_PREF = "vimma.agent.sentTask";
+
+const rememberSent = () => Services.prefs.setBoolPref(SENT_PREF, true);
+
 function offersApis(c: Conversation) {
   if (ApiHost.servicesFor(c.conn).length > 0) return true;
   const mcp = McpHost.config;
@@ -662,6 +684,9 @@ async function runOnce(
     const result = await runAgentCommand(c.conn, c.state, mapped.command, mapped.args, rid);
     return toolResult(name, args, result);
   } catch (e) {
+    // A step that did not run but answers with a result, as a match that named several elements
+    // does (docs/specs/agent-act-by-match.md decision 16): the socket's reply is that result too.
+    if (e instanceof AgentStepAnswer) return toolResult(name, args, e.result);
     if (!(e instanceof AgentError)) throw e;
     return e.code === "denied"
       ? {
@@ -894,6 +919,7 @@ export const AgentChat = {
     if (c.task && !c.stopped) {
       c.transcript.user(text, { during: true });
       c.stored.push({ kind: "user", text });
+      rememberSent();
       c.used = Date.now();
       persist(c);
       applyGrant();
@@ -937,8 +963,9 @@ export const AgentChat = {
     }
     if (!held) c.transcript.user(text);
     c.stored.push({ kind: "user", text });
+    rememberSent();
     c.used = Date.now();
-    c.taskStart = c.transcript.entries.length;
+    c.taskStart = c.transcript.log.length;
     c.urls = [];
     // A stopped task still finishing keeps its lines for its own summary.
     if (c.open.has(c.generation)) c.late.set(c.generation, c.record);
@@ -972,6 +999,11 @@ export const AgentChat = {
             }
           : undefined,
       );
+    // docs/specs/agent-tools-core.md behaviour 1, decision 11: the profile a task's model is
+    // told, fixed for the task so the cached prefix stays; `full` while the pref is off.
+    const profile = Services.prefs.getBoolPref(TOOLS_CORE_PREF, false)
+      ? toolsProfileFor(c.provider, config()?.tools)
+      : "full";
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -979,7 +1011,12 @@ export const AgentChat = {
           provider: c.provider as Provider,
           fetch: parentFetch,
           key,
-          system: AGENT_INSTRUCTIONS,
+          // agent-tools-core decision 19: under `core`, the API sentences come with the API
+          // tools, read for each request as the tools are.
+          system: () => {
+            const rec = recordToolsOf(c.conn);
+            return agentInstructions(profile, { apis: rec.apis || rec.record || offersApis(c) });
+          },
           // docs/specs/agent-apis.md decision 11, recorded-apis behaviour 45: the API tools while
           // offersApis says so, or while a recording this conversation asked for runs or its
           // seen list waits; vimma_api_record while a start could pass (recorded-apis behaviour
@@ -991,6 +1028,7 @@ export const AgentChat = {
               vision: c.provider.vision,
               apis: rec.apis || offersApis(c),
               record: rec.record,
+              profile,
             });
           },
           messages: [...c.messages, { role: "user", text }],
@@ -1011,9 +1049,10 @@ export const AgentChat = {
     c.stopped = false;
     c.task = handle;
     c.budget = budget;
-    // Its checkpoints wait without a time limit (agent-chat-v2 V1). Set once the handle exists:
-    // no question can be asked before the task's first await.
-    AgentGate.task(c.conn, true);
+    // Its checkpoints wait without a time limit (agent-chat-v2 V1), but for a CLI whose calls
+    // end sooner (builtin-agent-cli-vibe D6). Set once the handle exists: no question can be
+    // asked before the task's first await.
+    AgentGate.task(c.conn, true, { questionMs: cliQuestionMs(c.provider) });
     // The header shows the new budget at once, a renewed one's limit included (agent-chat-v2 B13).
     changed();
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
@@ -1208,6 +1247,8 @@ export const AgentChat = {
           // A task that was running at quit is named in the file too (agent-chat-v2 V15).
           if (stored !== r.entries) persist(c);
           tabsToOffer.set(c.id, []);
+          // A profile from before the pref: its stored messages count as sent.
+          if (!firstUse({ sentBefore: false, conversations: [stored] })) rememberSent();
         }
       } catch (e) {
         console.error("vimma agent: the stored conversations could not be read", e);
@@ -1215,6 +1256,17 @@ export const AgentChat = {
       changed();
     })();
     return restoring;
+  },
+
+  /**
+   * No task was sent yet in this profile, so an empty transcript shows the starter tasks
+   * (agent-chat-v2 Behaviour 28, Since changed).
+   */
+  get firstUse() {
+    return firstUse({
+      sentBefore: Services.prefs.getBoolPref(SENT_PREF, false),
+      conversations: [...conversations.values()].map((c) => c.stored),
+    });
   },
 
   /** Whether the stored conversations were read, or are being read. */
@@ -1262,9 +1314,37 @@ export const AgentChat = {
     for (const uid of removed) if (!running.has(uid)) await deleteContainer(uid);
   },
 
-  /** Settled once every save under way is written or has failed. */
+  /**
+   * Settled once every save under way is written or has failed, those that start meanwhile (a
+   * task that ends while it waits) included.
+   */
   async flush() {
-    await Promise.allSettled([...saves]);
+    while (saves.size) await Promise.allSettled([...saves]);
+  },
+
+  /**
+   * Makes `phase` wait for the saves under way (B15): a quit in the middle of one would lose the
+   * conversation's last message. From then on a save waits for the keyring until `keyringMs`
+   * after the phase began, no longer, and then uses the saved passwords' key; the phase waits
+   * at most `waitMs`, so that a task still writing lines, or a keyring that answers just in time
+   * to be asked again, never reaches AsyncShutdown's crash after 60 s.
+   */
+  blockShutdown(phase: AsyncShutdownClient, { keyringMs = 20_000, waitMs = 40_000 } = {}) {
+    phase.addBlocker(
+      "vimma: the agent's conversations are written",
+      () => {
+        AgentStore.quitBy(keyringMs);
+        let timer: number | undefined;
+        const late = new Promise<void>((resolve) => {
+          timer = lazy.setTimeout(() => {
+            console.error("vimma agent: a conversation's save was still under way at quit");
+            resolve();
+          }, waitMs);
+        });
+        return Promise.race([AgentChat.flush(), late]).finally(() => lazy.clearTimeout(timer));
+      },
+      { fetchState: () => ({ saves: saves.size }) },
+    );
   },
 
   get(id: number) {
@@ -1553,5 +1633,15 @@ export const AgentChat = {
 
 Services.obs.addObserver(onConfig, AGENT_CONFIG_TOPIC);
 if (McpHost.agentConfig) onConfig();
+try {
+  // quit-application, not profileBeforeChange: the saved passwords' key, the fallback when the
+  // keyring does not answer, is out of reach from profile-change-teardown, where LoginManager
+  // drops its storage and `isLoggedIn` reads false (LoginManager.sys.mjs). The profile's folder,
+  // IOUtils and OSKeyStore (which refuses from xpcom-will-shutdown, OSKeyStore.cpp) stay later.
+  AgentChat.blockShutdown(lazy.AsyncShutdown.appShutdownConfirmed);
+} catch (e) {
+  // Loaded after the phase ended: no conversation was in memory to write.
+  console.error("vimma agent: the conversations' saves are not awaited at quit", e);
+}
 // Once a start: containers a crash or a quit left without their conversation (V26).
 AgentChat.cleanContainers();

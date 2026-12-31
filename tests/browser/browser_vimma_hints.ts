@@ -28,6 +28,7 @@ const OVERLINK = DIR + "file_vimma_hints_overlink.html";
 const CONSENT = DIR + "file_vimma_consent.html";
 const CLIPPED = DIR + "file_vimma_hints_clipped.html";
 const DELEGATED = DIR + "file_vimma_hints_delegated.html";
+const BOARD = DIR + "file_vimma_hints_board.html";
 const { compileKeymap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/keymap.mjs",
 );
@@ -1120,6 +1121,47 @@ add_task(async function many_delegated_rows_stay_within_budget() {
     );
     Assert.equal(count, DELEGATED_TARGETS.length + 2000, "every row has a label");
     Assert.less(times[2], 1000, "collection under 1000 ms");
+  });
+});
+
+/** Parts of file_vimma_hints_board.html that listen for a click inside a listening container. */
+const BOARD_PARTS = [
+  ...["key-1", "key-2", "key-3", "key-4", "key-5", "key-6"],
+  ...["cell-1", "cell-2", "cell-3", "cell-4"],
+];
+
+// #2681: a container that listens for the mouse itself (a board's pan, zoom and selection) no
+// longer hides the parts inside it that listen for a click of their own: each key of an SVG board
+// and each cell of an HTML grid gets a label, the containers get none, and a label clicks its
+// part. A container whose content has no listener of its own keeps its one label.
+add_task(async function the_clickable_parts_of_a_listening_board_get_labels() {
+  await withPage(BOARD, async (browser) => {
+    const hints = await startHints();
+    for (const id of BOARD_PARTS) {
+      Assert.ok(await ownLabel(browser, hints, id), `${id} has a label of its own`);
+    }
+    Assert.ok(await ownLabel(browser, hints, "card"), "the plain card keeps its label");
+    for (const id of ["board", "board-svg", "grid"]) {
+      Assert.ok(!(await ownLabel(browser, hints, id)), `${id} has no label`);
+    }
+    Assert.equal(hints.hints.length, BOARD_PARTS.length + 1, "one label per part, and the card");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await waitForMode(browser, "normal");
+
+    for (const id of ["key-6", "cell-2", "card"]) {
+      const label = await ownLabel(browser, await startHints(), id);
+      type(label as string);
+      await TestUtils.waitForCondition(
+        () =>
+          SpecialPowers.spawn(
+            browser,
+            [id],
+            (i) => content.document.getElementById(i)?.dataset.clicks === "1",
+          ),
+        `${id} got a click`,
+      );
+      await waitForMode(browser, "normal");
+    }
   });
 });
 

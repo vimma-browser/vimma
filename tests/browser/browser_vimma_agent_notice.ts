@@ -148,7 +148,7 @@ async function formTask() {
 }
 
 async function tidy() {
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   chat.close();
   AgentChat.stopAll();
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
@@ -231,12 +231,12 @@ addTidyTask(async function test_no_notice_while_the_window_shows_the_conversatio
   await waitUntil(() => document.activeElement === input(), "the chat window's input has focus");
   EventUtils.sendString(script([openStep(PAGE), { reply: "done" }]));
   EventUtils.synthesizeKey("KEY_Enter");
-  const id = () => hostState().agentChat.conversation as number;
+  const id = () => hostState().openChat().conversation as number;
   await waitUntil(() => {
     const c = AgentChat.get(id());
     return !c.running && c.last !== null;
   }, "the task ended");
-  Assert.ok(hostState().agentChat.focused, "the chat window still has focus");
+  Assert.ok(hostState().openChat().focused, "the chat window still has focus");
   Assert.deepEqual(chatNotices(AgentChat.get(id()).title), [], "the user saw it end: no notice");
 });
 
@@ -256,19 +256,16 @@ addTidyTask(async function test_a_desktop_notification_when_the_window_is_not_in
   );
 });
 
-// A conversation's other questions (here `vimma_show`, asked under a grant too) get the agent
-// question's notification, which names the program and leaves the title out (V5).
+// A conversation's other questions (here an open, asked at each step after ctrl+Enter) get the
+// agent question's notification, which names the program and leaves the title out (V5).
 addTidyTask(async function test_a_question_s_desktop_notification_has_no_title() {
   const alerts = await alertsDuring(() =>
     withOtherWindowInFront(async () => {
       const c = AgentChat.create({ provider: PROVIDER, title: TITLE });
-      await AgentChat.send(
-        c.id,
-        script([openStep(PAGE), { call: "vimma_show", args: { tab: "$tab" } }, { reply: "shown" }]),
-      );
+      await AgentChat.send(c.id, script([openStep(PAGE), { reply: "opened" }]), { ask: true });
       const q = await TestUtils.waitForCondition(
         () => AgentGate.waiting.find((w) => w.conn === c.conn),
-        "the show asks",
+        "the open asks",
       );
       await TestUtils.waitForTick();
       AgentGate.answer(found(q).id, { kind: "deny" });
@@ -276,7 +273,7 @@ addTidyTask(async function test_a_question_s_desktop_notification_has_no_title()
   );
   Assert.deepEqual(
     alerts,
-    ["built-in asks to use Vimma's agent workspace (show you a page)"],
+    ["built-in asks to use Vimma's agent workspace (open a page)"],
     "the program and what it asks, with no title (V5)",
   );
 });

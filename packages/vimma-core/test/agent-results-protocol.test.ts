@@ -66,6 +66,17 @@ describe("fields Vimma must send", () => {
     );
   });
 
+  test("a click's result that is no object is a protocol failure, not a thrown error", () => {
+    // Issue #2818: a click's own line read the result before anything had checked it.
+    for (const args of [{}, { count: 2 }]) {
+      for (const result of [null, undefined]) {
+        expect(toolResult("vimma_activate", { tab: "9", label: "sd", ...args }, result)).toEqual(
+          broke("Vimma's result has no string url"),
+        );
+      }
+    }
+  });
+
   test("only a protocol failure becomes a result: any other error is thrown", () => {
     const result = {
       get tabs(): never {
@@ -222,6 +233,15 @@ describe("vimma_tabs, vimma_read_page, vimma_close_tab, vimma_show and vimma_boo
       "The user now sees tab 9 of Vimma's agent workspace. They go back to their own workspace " +
         "with ctrl+^.",
     ]);
+    // docs/specs/agent-one-question.md behaviour 8: under a grant the tab is marked for the user,
+    // whose view changes only when they go there.
+    expect(texts(toolResult("vimma_show", { tab: "9" }, { handed: true }))).toEqual([
+      "Tab 9 of Vimma's agent workspace: the user has been told; the tab is marked for them. " +
+        "Their view changes only when they go to it: go on with the task, or end it.",
+    ]);
+    expect(toolResult("vimma_show", { tab: "9" }, { handed: "true" })).toEqual(
+      broke("Vimma's result does not say shown"),
+    );
   });
 
   test("a missing tab or URL argument is said as nothing, never as undefined", () => {

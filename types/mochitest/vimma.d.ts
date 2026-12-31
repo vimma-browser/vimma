@@ -78,6 +78,12 @@ type SplitTab = MozTabbrowserTab & PaneTab;
 type HostServiceName = keyof Parameters<
   (typeof import("../../src/browser/base/content/vimma/host/host-services.mts"))["HostServices"]["provide"]
 >[0];
+/** The loaders the host's registry takes for the agent's services (host-services.mts Loaders). */
+type HostServicesLoaders = Required<
+  Parameters<
+    (typeof import("../../src/browser/base/content/vimma/host/host-services.mts"))["HostServices"]["provideLoaders"]
+  >[0]
+>;
 
 /**
  * A workspace definition with its container. Every workspace has one while containers are on, as

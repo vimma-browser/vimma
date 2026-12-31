@@ -14,12 +14,14 @@ import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
   TABLINE_WIDTH,
+  TEXT_EXTENSIONS_DEFAULT,
   WORKSPACE_DEFAULTS,
   formatConfigTemplate,
 } from "./defaults.ts";
 import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
+import { NEW_TAB_PLACE_DEFAULT, NEW_TAB_PLACE_VALUES } from "../workspaces/tabs.ts";
 import { PROGRESS_DEFAULT, PROGRESS_SETTINGS } from "../ui/load-progress.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
@@ -92,6 +94,7 @@ import { configSiteHost, quotedEntry } from "../agent/task-sites.ts";
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { DownloadNotify } from "../ui/downloads.ts";
 import type { TabLineSetting, UnbindTable, UserConfig } from "./defaults.ts";
@@ -222,17 +225,24 @@ export type ResolvedConfig = {
    */
   downloads: { notice: boolean; notify: DownloadNotify };
   /**
+   * `[files]`: `textExtensions` is `text_extensions`, the extensions whose local files open as
+   * text, lower-case and each once (docs/specs/local-text-files.md behaviours 6 and 7)
+   */
+  files: { textExtensions: string[] };
+  /**
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
    * (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
    * does (docs/specs/close-last-tab.md); `searchClosed` is `search_closed`, where tab search
-   * lists recently closed tabs (docs/specs/tab-search.md, decision 3)
+   * lists recently closed tabs (docs/specs/tab-search.md, decision 3); `newTab` is `new_tab`,
+   * where a new tab goes in the tab line (docs/specs/new-tab-place.md)
    */
   tabs: {
     sleepAfter: number;
     sleepOnLowMemory: boolean;
     closeLast: CloseLast;
     searchClosed: TabSearchClosed;
+    newTab: NewTabPlace;
   };
   /**
    * `[passwords]`: `save` is Firefox's `signon.rememberSignons`, `fillOnLoad` its
@@ -265,6 +275,8 @@ export type AgentProviderConfig = {
   priceOut?: number;
   cli?: string;
   maxMinutes?: number;
+  /** The provider's own tool profile, which wins over `[agent] tools` (agent-tools-core). */
+  tools?: "core" | "full";
 };
 /**
  * `[agent]` (docs/specs/builtin-agent.md Behaviour 8). `default` is a provider's name, or null.
@@ -279,6 +291,11 @@ export type AgentConfig = {
   maxCost: number;
   keepDays: number | null;
   keepResults: number | null;
+  /**
+   * `tools` (docs/specs/agent-tools-core.md behaviour 1): unset, null, and the provider decides.
+   * Optional so that a config made in code without it means unset.
+   */
+  tools?: "core" | "full" | null;
   providers: AgentProviderConfig[];
 };
 
@@ -301,6 +318,11 @@ export type McpConfig = {
   openPerMinute: number;
   loadPerMinute: number;
   maxTabs?: number;
+  /**
+   * When an agent is asked (docs/specs/agent-one-question.md decision 9): `start`, once when its
+   * task starts; `sends`, also before each form it sends and each new site.
+   */
+  ask?: "start" | "sends";
   apiPerMinute?: number;
   apiPropose?: "ask" | "off";
   saveMaxChars?: number;
@@ -381,6 +403,7 @@ export const TOP_KEYS = [
   "scroll",
   "statusbar",
   "downloads",
+  "files",
   "tabs",
   "passwords",
   "addons",
@@ -423,9 +446,9 @@ export const MAIN_SIZE_MAX = 80;
 const SITE_KEYS = ["insert", "unbind", "sleep"];
 /**
  * `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md;
- * docs/specs/tab-search.md, decision 3).
+ * docs/specs/tab-search.md, decision 3; docs/specs/new-tab-place.md).
  */
-const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last", "search_closed"];
+const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last", "search_closed", "new_tab"];
 /**
  * `[passwords]` (docs/specs/password-storage.md, decision 9; `manager` and `fill_command`,
  * docs/specs/keyboard-logins.md behaviours 2 and 7).
@@ -473,6 +496,13 @@ const UI_KEYS = [
 const STATUSBAR_KEYS = ["tab", "progress"];
 /** `[downloads]` (docs/specs/download-notifications.md decisions 8 and 11). */
 const DOWNLOADS_KEYS = ["notice", "notify"];
+/** `[files]` (docs/specs/local-text-files.md decision 11). */
+const FILES_KEYS = ["text_extensions"];
+/**
+ * An entry of `[files] text_extensions` (behaviour 7): an extension without its dot, in characters
+ * no file URL escapes, so it compares with the name as written.
+ */
+const TEXT_EXTENSION = /^[A-Za-z0-9_+-]{1,20}$/;
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
@@ -497,6 +527,8 @@ const MCP_KEYS = [
   "load_per_minute",
   // docs/specs/agent-one-question.md behaviour 16: the tabs one agent session may hold open.
   "max_tabs",
+  // docs/specs/agent-one-question.md decision 9: when an agent is asked.
+  "ask",
   // docs/specs/agent-apis.md behaviour 4: the most API calls of one agent connection a minute.
   "api_per_minute",
   // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
@@ -568,6 +600,7 @@ const AGENT_KEYS = [
   "max_cost",
   "keep_days",
   "keep_results",
+  "tools",
   "providers",
 ];
 const AGENT_PROVIDER_KEYS = [
@@ -578,7 +611,10 @@ const AGENT_PROVIDER_KEYS = [
   "vision",
   "price_in",
   "price_out",
+  "tools",
 ];
+/** `tools`' values (docs/specs/agent-tools-core.md behaviour 1). */
+const TOOLS_PROFILES = ["core", "full"];
 /** An agent CLI provider's keys (docs/specs/builtin-agent-cli.md, Behaviour 2). */
 const AGENT_CLI_KEYS = ["name", "kind", "cli", "model", "max_minutes"];
 
@@ -609,6 +645,7 @@ export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Obje
   scroll: SCROLL_KEYS,
   statusbar: STATUSBAR_KEYS,
   downloads: DOWNLOADS_KEYS,
+  files: FILES_KEYS,
   tabs: TABS_KEYS,
   passwords: PASSWORDS_KEYS,
 });
@@ -673,6 +710,7 @@ function hostSuggestion(key: string): string | undefined {
     .replace(/^\*\./, "")
     .replace(/[/?#].*$/, "")
     .replace(/:\d*$/, "");
+  // Stryker disable next-line ConditionalExpression: the one caller asks only for a key isSiteHost refused, so an unchanged key is refused again
   return host !== key && isSiteHost(host) ? host : undefined;
 }
 
@@ -705,6 +743,7 @@ function skipRunsOfClashed(
   const why = (line: string) => {
     for (const step of splitChain(line)) {
       const word = /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase();
+      // Stryker disable next-line ConditionalExpression: a step without a word parses as empty, which names no command, so the check below skips it too
       if (word === undefined) continue;
       const parsed = parseCommandLine(step, { commands: written });
       const name = clashed.has(word) ? word : parsed.kind === "user" ? parsed.command : undefined;
@@ -715,6 +754,7 @@ function skipRunsOfClashed(
     }
     return undefined;
   };
+  // Stryker disable next-line ConditionalExpression: a name clashes only in a [commands] table, so the one caller comes here with one
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const reason = typeof v === "string" ? why(v) : undefined;
@@ -726,6 +766,7 @@ function skipRunsOfClashed(
   }
   if (!isTable(raw.modal)) return;
   for (const [mode, t] of Object.entries(raw.modal)) {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: validate has already deleted an unknown mode or failed the file on it, and fails it on a mode that is not a table, whose warnings are then dropped
     if (!isKeymapTable(mode) || !isTable(t)) continue;
     for (const [text, v] of Object.entries(t)) {
       if (typeof v !== "string" || !v.startsWith(":")) continue;
@@ -772,6 +813,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       fail(path, SECRET_IN_CONFIG);
     } else if (
       near ||
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a path of one key comes only from a top-level key that is not in TOP_KEYS
       (path.length > 1 && TOP_KEYS.includes(key)) ||
       path[0] === "updates" ||
       strayCheck({ [key]: v })
@@ -892,6 +934,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           }
         } catch (e) {
           /* c8 ignore next */
+          // Stryker disable next-line ConditionalExpression: parseKeys throws only KeyNotationError, so the rethrow never runs
           if (!(e instanceof KeyNotationError)) throw e;
           fail(at, e.message);
         }
@@ -905,6 +948,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   const clashed = new Map<string, string>();
   const written = isTable(raw.commands)
     ? Object.fromEntries(
+        // Stryker disable next-line MethodExpression,ConditionalExpression: a line that is not a string fails the file, whose warnings (the only output this list changes) are then dropped
         Object.entries(raw.commands).filter((e): e is [string, string] => typeof e[1] === "string"),
       )
     : {};
@@ -926,6 +970,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
+  // Stryker disable next-line ConditionalExpression: a shortcut; with no clashed name skipRunsOfClashed finds no step to leave out
   if (clashed.size) skipRunsOfClashed(raw, written, clashed, warnings);
 
   // docs/specs/unbind-all.md behaviour 7: `all` is a switch, a mode a list or "all".
@@ -938,6 +983,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         fail(path, `unknown mode "${mode}"`, closest(mode, ["all", ...MODES, "pdf"]));
       } else if (!Array.isArray(v) && v !== "all") {
         const message = `expected a list of keys or "all", got ${tomlTypeName(v)}`;
+        // Stryker disable next-line ConditionalExpression: closest finds nothing for a value that is not a string (it has no length)
         fail(path, message, typeof v === "string" ? closest(v, ["all"]) : undefined);
       }
     }
@@ -1162,6 +1208,32 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     }
   }
 
+  if (isTable(raw.files)) {
+    for (const [key, v] of Object.entries(raw.files)) {
+      const path = ["files", key];
+      if (key !== "text_extensions") unknownKey(path, key, FILES_KEYS);
+      // As `[mcp] sites`: a list of strings, or the file is not applied; an entry that is no
+      // extension is reported and left out (resolveTextExtensions), and the rest still apply.
+      else if (!Array.isArray(v)) typeError(path, v, "a list of extensions");
+      else {
+        const other = v.find((e) => typeof e !== "string");
+        if (other !== undefined) typeError(path, other, "a list of extensions");
+        else {
+          for (const entry of v as string[]) {
+            if (!TEXT_EXTENSION.test(entry)) {
+              warnings.push({
+                path,
+                message:
+                  `${quotedEntry(entry)} is not a file name ending: write 1 to 20 letters, ` +
+                  "digits, _, + or -, without the dot; it is left out",
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
   if (isTable(raw.tabs)) {
     for (const [key, v] of Object.entries(raw.tabs)) {
       const path = ["tabs", key];
@@ -1181,6 +1253,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         if (typeof v !== "string") typeError(path, v, "a string");
         else if (!TAB_SEARCH_CLOSED_VALUES.includes(v as TabSearchClosed)) {
           fail(path, 'must be "last", "ranked" or "off"', closest(v, TAB_SEARCH_CLOSED_VALUES));
+        }
+      } else if (key === "new_tab") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!NEW_TAB_PLACE_VALUES.includes(v as NewTabPlace)) {
+          fail(path, 'must be "end", "after" or "before"', closest(v, NEW_TAB_PLACE_VALUES));
         }
       } else if (key !== "sleep_after") unknownKey(path, key, TABS_KEYS);
       else if (typeof v !== "bigint") typeError(path, v, "an integer");
@@ -1413,6 +1490,15 @@ function validateMcp(
       integer(path, v, min, top, " (per minute)");
     } else if (key === "max_tabs") {
       integer(path, v, MCP_BOUNDS.maxTabs.min, MCP_BOUNDS.maxTabs.max);
+    } else if (key === "ask") {
+      // docs/specs/agent-one-question.md, new rule D: any other value is the careful mode, and
+      // the rest of the file still applies, so a typo never leaves agents with fewer questions.
+      if (v !== "start" && v !== "sends") {
+        warnings.push({
+          path,
+          message: 'must be "start" or "sends": Vimma asks at each send until it is',
+        });
+      }
     } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
       const { field, unit } = RECORDED_CAP_KEYS[key as keyof typeof RECORDED_CAP_KEYS];
       const { min, max: top } = MCP_BOUNDS[field];
@@ -1483,10 +1569,16 @@ function validateAgent(
     else return true;
     return false;
   };
+  const toolsProfile = (path: Path, v: unknown) => {
+    if (typeof v !== "string") typeError(path, v, "a string");
+    else if (!TOOLS_PROFILES.includes(v)) {
+      fail(path, 'must be "core" or "full"', closest(v, TOOLS_PROFILES));
+    }
+  };
   const localOnly = agent.local_only === true;
   for (const [key, v] of Object.entries(agent)) {
     const path = ["agent", key];
-    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+    // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (key === "local_only") {
       if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -1496,6 +1588,7 @@ function validateAgent(
     else if (key === "max_tokens") integer(path, v, 1000, 100_000_000);
     else if (key === "keep_days") integer(path, v, 1, 3650, " (days)");
     else if (key === "keep_results") integer(path, v, 0, 1000);
+    else if (key === "tools") toolsProfile(path, v);
     else if (key === "max_cost") {
       if (typeof v !== "number" && typeof v !== "bigint") typeError(path, v, "a number");
       else if (!(Number(v) > 0 && Number(v) <= 1000)) {
@@ -1533,7 +1626,7 @@ function validateAgent(
     if ("price_in" in p !== "price_out" in p) fail(at, "price_in and price_out go together");
     for (const [key, v] of Object.entries(p)) {
       const path = [...at, key];
-      // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+      // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
       if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
       else if (key === "name") {
         if (!text(path, v, MAX_PROVIDER_NAME)) continue;
@@ -1553,7 +1646,8 @@ function validateAgent(
       } else if (key === "model") text(path, v, MAX_MODEL);
       else if (key === "vision") {
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
-      } else if (key === "price_in" || key === "price_out") {
+      } else if (key === "tools") toolsProfile(path, v);
+      else if (key === "price_in" || key === "price_out") {
         if (typeof v !== "number" && typeof v !== "bigint") typeError(path, v, "a number");
         else if (!(Number(v) >= 0 && Number(v) <= MAX_PRICE)) {
           fail(path, `must be a number from 0 to ${MAX_PRICE} (per million tokens)`);
@@ -1598,7 +1692,7 @@ function validateCliProvider(
   if (!("cli" in p)) fail(at, 'a CLI provider needs "cli"');
   for (const [key, v] of Object.entries(p)) {
     const path = [...at, key];
-    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+    // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (PROGRAM_KEYS.has(key)) fail(path, PROGRAM_IN_CONFIG);
     else if (key === "kind") {
@@ -1614,6 +1708,7 @@ function validateCliProvider(
       else if (!CLI_IDS.includes(v)) {
         const quoted = CLI_IDS.map((c) => `"${c}"`);
         const ids =
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: Vimma knows several agent CLIs, so the list always has more than one
           quoted.length > 1 ? `${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1)}` : quoted[0];
         const suggestion = closest(v, [...CLI_IDS]);
         warnings.push({
@@ -1649,6 +1744,7 @@ export type AgentProviderInput = {
   vision?: boolean;
   price_in?: number;
   price_out?: number;
+  tools?: "core" | "full";
 };
 export type AgentCliProviderInput = {
   name: string;
@@ -1669,6 +1765,7 @@ export type AgentInput = {
   max_cost?: number;
   keep_days?: number;
   keep_results?: number;
+  tools?: "core" | "full";
   providers?: (AgentProviderInput | AgentCliProviderInput)[];
 };
 
@@ -1694,6 +1791,7 @@ function resolveAgent(agent: AgentInput | undefined): AgentConfig {
     maxCost: num(agent?.max_cost, AGENT_DEFAULTS.maxCost),
     keepDays: num(agent?.keep_days, null),
     keepResults: num(agent?.keep_results, null),
+    tools: agent?.tools ?? null,
     providers: providers.map((p) =>
       p.kind === "cli" ? resolveCliProvider(p) : resolveProvider(p),
     ),
@@ -1715,6 +1813,7 @@ function resolveProvider(p: AgentProviderInput): AgentProviderConfig {
     ...(p.price_in === undefined
       ? {}
       : { priceIn: Number(p.price_in), priceOut: Number(p.price_out) }),
+    ...(p.tools === undefined ? {} : { tools: p.tools }),
   };
 }
 
@@ -1756,6 +1855,16 @@ function downloadDirProblem(v: unknown): string | null {
   return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
+/** `[files] text_extensions`' valid entries, lower-cased, each once in file order (behaviour 7). */
+function resolveTextExtensions(entries: readonly string[]): string[] {
+  const list: string[] = [];
+  for (const entry of entries) {
+    const ext = entry.toLowerCase();
+    if (TEXT_EXTENSION.test(entry) && !list.includes(ext)) list.push(ext);
+  }
+  return list;
+}
+
 /** `[mcp] sites`' valid entries (P24), as configSiteHost writes them, each once in file order. */
 function configSites(entries: readonly string[]): string[] {
   const hosts: string[] = [];
@@ -1786,6 +1895,8 @@ function resolveMcp(mcp: UserConfig["mcp"]): McpConfig {
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
     maxTabs: mcp?.max_tabs ?? d.max_tabs,
+    // New rule D: left out, the default; any value but the two, "sends" (validate warned).
+    ask: mcp?.ask === undefined ? "start" : mcp.ask === "start" ? "start" : "sends",
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
@@ -1811,6 +1922,7 @@ function toNumbers(v: Record<string, unknown>): ValidUserConfig;
 function toNumbers(v: unknown): unknown;
 function toNumbers(v: unknown): unknown {
   if (typeof v === "bigint") return Number(v);
+  // Stryker disable next-line ConditionalExpression: a list's integers (a provider's prices and max_minutes) are read through Number()
   if (Array.isArray(v)) return v.map(toNumbers);
   if (!isTable(v)) return v;
   const out: Record<string, unknown> = {};
@@ -1923,11 +2035,15 @@ export function mergeWithDefaults(
       notice: user.downloads?.notice ?? true,
       notify: user.downloads?.notify ?? "plain",
     },
+    files: {
+      textExtensions: resolveTextExtensions(user.files?.text_extensions ?? TEXT_EXTENSIONS_DEFAULT),
+    },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,
       closeLast: user.tabs?.close_last ?? CLOSE_LAST_DEFAULT,
       searchClosed: user.tabs?.search_closed ?? TAB_SEARCH_CLOSED_DEFAULT,
+      newTab: user.tabs?.new_tab ?? NEW_TAB_PLACE_DEFAULT,
     },
     // Firefox's defaults (decisions 6 and 8).
     passwords: {
@@ -1977,6 +2093,7 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
     if (!name || name === written || Object.hasOwn(user.keys!, name)) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
     const word = new RegExp(`\\b${name}\\b`, "g");
+    // Stryker disable next-line EqualityOperator: split() with one capture group gives an odd count, so i never equals the length
     for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);
   }
   return { path, message: parts.join("") };
@@ -2060,7 +2177,7 @@ export function parseConfig(
     const lineOfs = files.map((f) => locateKeys(f.text ?? ""));
     placeOf = (path, first = false) => {
       const i = (first ? merged.origins.first : merged.origins.last)(path);
-      // Stryker disable next-line ObjectLiteral,ArrayDeclaration: every problem and every workspace or site placed here is under a key some file set, so its file is known
+      // Stryker disable next-line ObjectLiteral,ArrayDeclaration,ConditionalExpression: every problem and every workspace or site placed here is under a key some file set, so its file is known
       if (i === undefined) return { order: [Infinity, Infinity] };
       const f = files[i]!;
       const line = lineOfs[i]!(path);
@@ -2115,7 +2232,7 @@ export function parseConfig(
       );
       for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
-      /* c8 ignore next */
+      /* c8 ignore next */ // Stryker disable next-line ConditionalExpression: compileKeymap throws only KeymapError
       if (!(e instanceof KeymapError)) throw e;
       const { path, message } = asWritten(e.path, e.detail, user);
       problems.push({ path, message, ...(e.suggestion ? { suggestion: e.suggestion } : {}) });
@@ -2386,6 +2503,7 @@ export function setConfigKeysText(
   if (r.text === text) return { text: null };
   const first = parse(r.text).errors[0];
   if (first) {
+    // Stryker disable next-line StringLiteral: setTomlKeys writes TOML and leaves the import line, so a problem without a path is caught above
     const where = first.path ? `${first.path}: ` : "";
     return { error: `config.toml would not load with the edit: ${where}${first.message}` };
   }
@@ -2429,6 +2547,7 @@ export function addAgentProviderText(
   }: { makeDefault: boolean; mac?: boolean; files?: ConfigReader },
 ): { text: string; name: string; added: string[] } | { error: string } {
   // What the file could not read back as given; said before the guard below would (#1284).
+  // Stryker disable next-line StringLiteral: no CLI id is "", nor the mutant's text
   if (provider.kind === "cli" && !CLI_IDS.includes(provider.cli ?? "")) {
     return { error: `unknown agent CLI ${JSON.stringify(provider.cli ?? "")}` };
   }
@@ -2480,6 +2599,7 @@ export function addAgentProviderText(
             "[[agent.providers]]",
             `name = ${tomlLiteral(name)}`,
             `kind = "cli"`,
+            // Stryker disable next-line StringLiteral: a CLI provider's cli is a known id here (the check above)
             `cli = ${tomlLiteral(provider.cli ?? "")}`,
             ...(provider.model ? [`model = ${tomlLiteral(provider.model)}`] : []),
             ...(Number.isInteger(minutes) && minutes !== DEFAULT_MAX_MINUTES
@@ -2532,6 +2652,7 @@ export function addAgentProviderText(
     read.model !== provider.model ||
     // Stryker disable next-line ConditionalExpression: a new kind reads back as written, a known one matched by kind
     read.kind !== provider.kind ||
+    // Stryker disable next-line ConditionalExpression: default is written in config.toml, whose scalars win over its imports, and names the provider read back
     (makeDefault && agent.default !== name) ||
     !rawBefore.ok ||
     !rawAfter.ok ||

@@ -21,6 +21,7 @@ import {
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
+import { NEW_TAB_PLACE_DEFAULT } from "../workspaces/tabs.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT } from "../ui/tabsearch-closed.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
@@ -28,12 +29,50 @@ import { MAX_TABS } from "../agent/agent-owners.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
+import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { DownloadNotify } from "../ui/downloads.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
+
+/**
+ * `[files] text_extensions` by default (docs/specs/local-text-files.md behaviour 8, decision 5):
+ * text formats that the desktop's MIME database types as something Firefox does not show, and a
+ * few that have no entry there today but may elsewhere.
+ */
+export const TEXT_EXTENSIONS_DEFAULT = Object.freeze([
+  "toml",
+  "yaml",
+  "yml",
+  "ini",
+  "conf",
+  "cfg",
+  "env",
+  "lock",
+  "json5",
+  "jsonc",
+  "sql",
+  "rb",
+  "pl",
+  "pm",
+  "php",
+  "fish",
+  "nu",
+  "ps1",
+  "bat",
+  "cmd",
+  "m4",
+  "desktop",
+  "ts",
+  "mts",
+  "cts",
+  "tsx",
+  "jsx",
+  "dart",
+  "srt",
+]);
 
 /** `[ui] tabline`'s words (docs/specs/tab-line.md decision 3). */
 export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always", "auto"]);
@@ -78,13 +117,15 @@ export type UserConfig = {
    * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
    * (docs/specs/tab-sleep.md); what closing a window's last tab does
    * (docs/specs/close-last-tab.md); where tab search lists recently closed tabs
-   * (docs/specs/tab-search.md, decision 3)
+   * (docs/specs/tab-search.md, decision 3); where a new tab goes in the tab line
+   * (docs/specs/new-tab-place.md)
    */
   tabs?: {
     sleep_after?: number;
     sleep_on_low_memory?: boolean;
     close_last?: CloseLast;
     search_closed?: TabSearchClosed;
+    new_tab?: NewTabPlace;
   };
   /** `[[routes]]` (workspace-routing) */
   routes?: Record<string, string>[];
@@ -150,6 +191,11 @@ export type UserConfig = {
    * (docs/specs/download-notifications.md decisions 8, 10 and 11)
    */
   downloads?: { notice?: boolean; notify?: DownloadNotify };
+  /**
+   * the extensions whose local files open as text in the tab, `file:` addresses only
+   * (docs/specs/local-text-files.md behaviour 6)
+   */
+  files?: { text_extensions?: string[] };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -165,6 +211,7 @@ export type UserConfig = {
     open_per_minute?: number;
     load_per_minute?: number;
     max_tabs?: number;
+    ask?: string;
     api_per_minute?: number;
     api_propose?: string;
     save_max_chars?: number;
@@ -211,13 +258,20 @@ const keys = {
   prefix: "ctrl+b",
   show_keybinds: ["prefix+?"],
   new_tab: ["prefix+c", "ctrl+t"],
-  next_tab: ["prefix+n", "ctrl+tab", "ctrl+pagedown"],
-  previous_tab: ["prefix+p", "ctrl+shift+tab", "ctrl+pageup"],
+  // The prefix's n, p and digits step between views, where a split is one stop; the other tab
+  // keys count each pane as a tab (docs/specs/next-view.md decisions 11 and 13).
+  next_view: ["prefix+n"],
+  previous_view: ["prefix+p"],
+  ...Object.fromEntries(
+    Array.from({ length: 9 }, (_, i) => [`select_view_${i + 1}`, [`prefix+${i + 1}`]]),
+  ),
+  next_tab: ["ctrl+tab", "ctrl+pagedown"],
+  previous_tab: ["ctrl+shift+tab", "ctrl+pageup"],
   ...Object.fromEntries(
     Array.from({ length: 9 }, (_, i) => [
       `select_tab_${i + 1}`,
       // Firefox's alt+1..8 (Linux); its alt+9 is the last tab.
-      i < 8 ? [`prefix+${i + 1}`, `alt+${i + 1}`] : [`prefix+${i + 1}`],
+      i < 8 ? [`alt+${i + 1}`] : [],
     ]),
   ),
   rename_tab: ["prefix+shift+t"],
@@ -344,10 +398,7 @@ const keys = {
  */
 export const MAC_KEYS: Readonly<Record<string, string[]>> = Object.freeze({
   ...Object.fromEntries(
-    Array.from({ length: 8 }, (_, i) => [
-      `select_tab_${i + 1}`,
-      [`prefix+${i + 1}`, `meta+${i + 1}`],
-    ]),
+    Array.from({ length: 8 }, (_, i) => [`select_tab_${i + 1}`, [`meta+${i + 1}`]]),
   ),
   select_last_tab: ["meta+9"],
   history_back: ["meta+left", "meta+["],
@@ -591,7 +642,8 @@ const modal = {
     // The selected tab; the panel stays open on the next row (key-handling-batch). The bookmarks
     // panel shares the mode and ignores it (d deletes there).
     x: "panel.close_tab",
-    // Marks for Enter to show together (m4-side-panel-multiselect), ranger's keys.
+    // Marks for Enter to show together (m4-side-panel-multiselect), ranger's keys; in the
+    // bookmarks panel, marks for Enter, t and w to open together (bookmark-folder-open).
     "<Space>": "panel.mark",
     V: "panel.visual",
     // The row's tab to a workspace chosen in the workspace picker, as `m` there moves the
@@ -606,6 +658,9 @@ const modal = {
     h: "bookmarks.collapse",
     l: "bookmarks.expand",
     t: "bookmarks.open_tab",
+    // The marked bookmarks, or the highlighted one or folder, in a workspace chosen in the
+    // workspace picker (docs/specs/bookmark-folder-open.md decision 7): "workspace".
+    w: "bookmarks.open_in_workspace",
     s: "bookmarks.open_vsplit",
     S: "bookmarks.open_hsplit",
     a: "bookmarks.add",
@@ -721,6 +776,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
   statusbar: { tab: true, progress: "off" },
   // Decision 11: no file name, since a notification can show on a lock screen.
   downloads: { notice: true, notify: "plain" },
+  files: { text_extensions: [...TEXT_EXTENSIONS_DEFAULT] },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -741,6 +797,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     load_per_minute: LOAD_RATE.max,
     // docs/specs/agent-one-question.md decision 16: the tabs one agent session may hold open.
     max_tabs: MAX_TABS.default,
+    // docs/specs/agent-one-question.md decision 9: one question when a task starts.
+    ask: "start",
     // docs/specs/agent-apis.md decision 17 and behaviour 22.
     api_per_minute: API_RATE.max,
     api_propose: "ask",
@@ -759,10 +817,12 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
 
 const tomlString = (s: string) => JSON.stringify(s);
 
+// Stryker disable next-line Regex: tomlKey gets action names, which are word characters alone
 const tomlKey = (k: string) => (/^[A-Za-z0-9_-]+$/.test(k) ? k : tomlString(k));
 
 function tomlValue(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(tomlValue).join(", ")}]`;
+  // Stryker disable next-line ConditionalExpression: JSON.stringify writes a default's numbers and booleans as String() does
   if (typeof v === "string") return tomlString(v);
   return String(v);
 }
@@ -773,6 +833,10 @@ function tomlValue(v: unknown): string {
  * or a note alone (no `code`).
  */
 export type RefLine = { code?: string; note?: string; example?: boolean };
+
+/** `[files] text_extensions`' note, in the file and in the reference. */
+const TEXT_EXTENSIONS_NOTE =
+  "extensions without the dot; a list here replaces this one, [] turns it off";
 
 /** formatConfigTemplate comments every setting out, so a line of this file may take 98 columns. */
 const REF_WIDTH = 98;
@@ -809,7 +873,9 @@ function annotate(entries: RefLine[]): string[] {
     if (!e.note) return [code(e)];
     const line = `${code(e).padEnd(Math.max(column, code(e).length + 2))}# ${e.note}`;
     // One short line per setting: a longer note is a mistake here, not something to wrap.
+    // Stryker disable next-line ConditionalExpression: a guard for whoever adds a setting; no line of the file is that long
     if (line.length > REF_WIDTH)
+      // Stryker disable next-line StringLiteral,CallExpression: the guard above never throws for the file as it is
       throw new Error(`defaults.toml: over ${REF_WIDTH} columns: ${line}`);
     return [line];
   });
@@ -877,6 +943,7 @@ function themeColorLines(): RefLine[] {
     }
     const entry = THEME_COLOR_NOTES[key];
     // A key added to THEME_COLOR_KEYS without a line here would go undocumented.
+    // Stryker disable next-line ConditionalExpression,StringLiteral,CallExpression: a guard for whoever adds a key; every key has its note
     if (!entry) throw new Error(`defaults.toml: no note for [theme.colors] ${key}`);
     return example(`${key} = "${entry[0]}"`, entry[1]);
   });
@@ -889,7 +956,7 @@ function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
   const keyLines = [
     "[keys]",
     ...annotate([
-      set("prefix", keys.prefix, "the tmux-style prefix: prefix+c means ctrl+b, then c"),
+      set("prefix", keys.prefix, "the prefix: prefix+c means ctrl+b, then c"),
       full
         ? say("Each action's keys, in place of its defaults; ctrl+b ? lists every action by name.")
         : set(
@@ -940,8 +1007,8 @@ function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
       ),
     ]),
     "",
-    "# Bindings by mode, in Vim notation (<C-d> is ctrl+d): normal, insert, visual, command, hint,",
-    "# element, help, panel, index, resize and pdf (the PDF viewer).",
+    "# Bindings by mode, in angle-bracket notation (<C-d> is ctrl+d): normal, insert, visual,",
+    "# command, hint, element, help, panel, index, resize and pdf (the PDF viewer).",
   ];
   if (!full) {
     modalLines.push(
@@ -1286,6 +1353,26 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
       ],
     },
     {
+      name: "files",
+      lines: [
+        "# Local files whose extension is listed open in the tab as text instead of as a download,",
+        "# for file:// addresses only; a file whose first bytes hold a NUL byte still downloads.",
+        "[files]",
+        // The list is longer than a line: the file breaks it, and the reference's table, which
+        // reads one line per key, takes it whole.
+        ...(brief
+          ? [`text_extensions = ${tomlValue(TEXT_EXTENSIONS_DEFAULT)}  # ${TEXT_EXTENSIONS_NOTE}`]
+          : [
+              `text_extensions = [  # ${TEXT_EXTENSIONS_NOTE}`,
+              ...wrap(
+                TEXT_EXTENSIONS_DEFAULT.map((e) => `${tomlString(e)},`).join(" "),
+                REF_WIDTH - 4,
+              ).map((l) => `  ${l}`),
+              "]",
+            ]),
+      ],
+    },
+    {
       name: "tabs",
       // On for everyone since docs/specs/tab-sleep.md's Delivery slice 4.
       lines: [
@@ -1310,6 +1397,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "search_closed",
             TAB_SEARCH_CLOSED_DEFAULT,
             'closed tabs in tab search: "last" (after open), "ranked" or "off"',
+          ),
+          set(
+            "new_tab",
+            NEW_TAB_PLACE_DEFAULT,
+            'where a new tab opens: "end", "after" or "before"',
           ),
         ]),
       ],
@@ -1373,7 +1465,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     {
       name: "mcp",
       lines: [
-        "# AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.",
+        "# AI agents over MCP (any MCP client), only in the agent workspace.",
         "[mcp]",
         ...annotate([
           example(
@@ -1428,6 +1520,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             m.max_tabs,
             "tabs one agent may hold open; an open past it is refused (1–30)",
           ),
+          set("ask", m.ask, '"start" asks once a task; "sends" also at each form and site'),
           set(
             "api_per_minute",
             m.api_per_minute,
@@ -1491,6 +1584,10 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           "delete conversations unused this long (1–3650 days); unset, kept",
         ),
         example("keep_results = 6", "tool results kept whole (0: all); unset, 20 local, 6 hosted"),
+        example(
+          'tools = "core"',
+          '"core": the tools most tasks use, in short texts; unset, "full"',
+        ),
         example("[[agent.providers]]", "a model behind an API, one table each; never its key"),
         example('name = "local"', "what default and the model picker call it (1–32 characters)"),
         example(
@@ -1502,13 +1599,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         example("vision = false", "true: the model reads images, so the agent gets screenshots"),
         example("price_in = 3", "the price per million input tokens, for max_cost; with price_out"),
         example("price_out = 15", "the price per million output tokens"),
-        example(
-          "[[agent.providers]]",
-          "an agent CLI (Claude Code, Codex, Gemini CLI) on its own login",
-        ),
+        example('tools = "full"', "this model's tool texts, which win over [agent] tools"),
+        example("[[agent.providers]]", "an agent CLI (named by cli below) on its own login"),
         example('name = "claude"', "the provider's name"),
         example('kind = "cli"', "an agent CLI: no endpoint, the CLI decides where requests go"),
-        example('cli = "claude-code"', 'which CLI: "claude-code", "codex" or "gemini"'),
+        example('cli = "claude-code"', 'which CLI: "claude-code", "codex", "gemini" or "vibe"'),
         example('model = "sonnet"', "the CLI's own model option; unset, its default"),
         example("max_minutes = 30", "the longest one task may run, in minutes (1–1440)"),
       ]),

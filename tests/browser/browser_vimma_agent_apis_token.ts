@@ -38,7 +38,7 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+const { MCP_ENABLED_PREF, McpHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
@@ -893,6 +893,50 @@ add_task(async function a_token_service_asks_once_under_a_grant() {
     await d.response(again);
     d.close();
   });
+});
+
+// docs/specs/agent-one-question.md behaviour 2 (security.md M117): in the mode `start` the first
+// question names the token services its `a` covers, and their reads then ask nothing; a service
+// with no token stored is not named, and `y` covers nothing.
+add_task(async function the_start_question_names_the_token_services_its_a_covers() {
+  McpHost._askForTests = "start";
+  try {
+    await withApis({ apis: tokenEntry("gh") + tokenEntry("gh2") }, async () => {
+      await storeToken("gh");
+      const c = await agentClient();
+      const findId = c.request("agent-api-find", {});
+      const start = await question();
+      Assert.deepEqual(start.start?.tokens, ["gh"], "the service with a stored token, alone");
+      AgentGate.answer(start.id, { kind: "grant", minutes: null });
+      await c.response(findId);
+      const read = await c.call("agent-api-call", { service: "gh", operation: "listPets" });
+      Assert.equal(read.result?.status, 200, "its read runs under the grant");
+      Assert.equal(AgentGate.waiting.length, 0, "unasked");
+      // A token stored during the grant was not named: its first read asks.
+      await storeToken("gh2");
+      const otherId = c.request("agent-api-call", { service: "gh2", operation: "listPets" });
+      const other = await question();
+      Assert.equal(other.what.service, "gh2", "gh2's first read asks");
+      AgentGate.answer(other.id, { kind: "deny" });
+      await c.response(otherId);
+      c.close();
+      // y on the start question covers nothing.
+      const d = await agentClient();
+      const again = d.request("agent-api-find", {});
+      const asked = await question();
+      Assert.deepEqual(asked.start?.tokens, ["gh", "gh2"], "both named now");
+      AgentGate.answer(asked.id, { kind: "once" });
+      await d.response(again);
+      const readId = d.request("agent-api-call", { service: "gh", operation: "listPets" });
+      const q = await question();
+      Assert.equal(q.what.service, "gh", "after y the read asks");
+      AgentGate.answer(q.id, { kind: "deny" });
+      await d.response(readId);
+      d.close();
+    });
+  } finally {
+    McpHost._askForTests = "sends";
+  }
 });
 
 // Delivery 6: a write of a token service asks every time, even once `a` covers the service's

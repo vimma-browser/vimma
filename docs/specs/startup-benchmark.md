@@ -1,6 +1,7 @@
 # Spec: startup-benchmark
 
-Status: accepted (delivery 1 built: the launcher, the `warm` case and the statistics) · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
+Status: accepted (deliveries 1 and 2 built: the launcher, the `warm` case, the statistics, the
+baseline lane, `--base-build`, `baseline.json` and `--check`) · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
 (`src/browser/base/content/vimma/vimma.js`, two `performance.mark` calls), CI
 (`.github/workflows/startup-bench.yml` (new), `.github/workflows/e2e.yml`), docs
 (`docs/runbook/`, `ARCHITECTURE.md`) · Upstream patches: none · ADR: none
@@ -42,8 +43,9 @@ Two things make startup hard to check:
    the working tree and once for the baseline commit in each pair, and prints one row a case and
    metric: both medians, the paired change and its interval. It **must not** read or write an
    installed Vimma, its profile or a running Vimma's socket.
-2. It takes `--base <commit>` (default: the commit in `tools/startup-bench/baseline.json`),
-   `--cases <names>`, `--pairs <n>`, `--json <file>`, `--check` and `--report-only`.
+2. It takes `--base <commit>` (default: the commit in `tools/startup-bench/baseline.json`) or
+   `--base-build <dir>` (decision 15), `--cases <names>`, `--pairs <n>`, `--json <file>`,
+   `--check` and `--report-only`.
 3. The cases are:
    - `warm`: a profile that has started once before; the launch that made it is not counted.
    - `fresh`: a new profile for every launch, as a user's first start, the first-run welcome
@@ -225,6 +227,35 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
     once the Linux numbers are trusted. Rejected: both platforms from the start, because the
     noise and the thresholds would have to be found twice before either is known.
 
+15. **The baseline lane is shared, and a build that exists can stand in for it.** For a commit
+    other than `HEAD`, the command makes a detached worktree at
+    `.claude/worktrees/startup-bench-base-<12 hex>` (the commit's first 12 hex digits) in the main
+    checkout and runs that commit's
+    own `npm ci` and lane setup there, which copy the main checkout's engine and build the
+    commit's chrome; a file written at the end marks it ready, and every later run on the machine
+    reuses it. The commit's own lane setup, because its import matches its tree. In the main
+    checkout and named by the commit, because the lanes of one machine compare against the same
+    baseline, and a lane built for each would cost a build per lane. A lane that is not ready, or
+    that sits at another commit, is refused and never removed, because another run may be
+    building it. A baseline commit on another Firefox version than `HEAD` is refused, because the
+    lane copies the main checkout's engine, which only matches `HEAD`'s Firefox, and decision 3
+    keeps Firefox's binaries the same on both sides; `baseline.json` moves past a Firefox update.
+    `--base-build <dir>` measures against a build that exists instead (a lane, an engine, an
+    objdir, its `dist/bin` or the binary), with the commit of the checkout it sits in, because
+    comparing a change against a second lane at `main` is the common case while developing and
+    that lane is already built. Rejected: an environment variable naming the baseline's binary,
+    because it is invisible in the command and in the table. Rejected: removing the baseline lane
+    at the end of each run, because the next run would build it again.
+16. **The module count is gated as read.** The count is read when delayed startup and the
+    session restore are done, so the increase `--check` gates counts modules loaded after the
+    first paint too, and a module moved from before the first paint to after it shows no change.
+    Reading the count at the first paint would need a probe in the measured code, against
+    decision 2's two marks.
+17. **The confirming measurement waits for the thresholds.** Until delivery 5, `--check` reports
+    a case past its threshold on one measurement (behaviour 9 comes with delivery 5), because
+    the thresholds are estimates until the report-only nights and a second measurement against
+    an estimate adds run time without adding certainty.
+
 ## Security and privacy
 
 The tool starts browsers with Marionette and system access enabled, which gives whoever reaches
@@ -253,6 +284,10 @@ Written first and seen to fail.
   - `frames_are_length_prefixed_json`
   - `a_reply_split_over_two_packets_is_read_whole`
   - `an_error_reply_rejects_the_command`
+- **vitest** `tools/startup-bench/test/base.test.ts` (decision 15): the build found from a lane,
+  an engine, an objdir, a `dist/bin` or the binary; the baseline lane made once, reused when
+  ready, refused when half made or at another commit; the baseline commit from `baseline.json`
+  and its Firefox version from `surfer.json`.
 - **vitest** `tools/startup-bench/test/order.test.ts`:
   - `pairs_alternate_which_side_starts`, `cases_rotate_within_a_round` (decision 4)
 - **vitest** `tools/startup-bench/test/cli.test.ts`:

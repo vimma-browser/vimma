@@ -329,6 +329,49 @@ add_task(async function toggles_in_the_side_panels_slot_one_panel_at_a_time() {
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });
 
+// #2758: the footer names what each key does, and in a narrow panel it wraps between those
+// parts, never between a key and its word. "Narrow" is measured from the parts themselves: a
+// width in rem or pixels holds a different number of characters with each platform's font and
+// root font size (the chrome's rem is the system message-box font's size), and a part wider than
+// the panel has to break inside, whatever the footer does.
+add_task(async function the_footer_wraps_between_named_keys() {
+  await openPage("footer");
+  await openPanel();
+  const panel = shownPanel();
+  const footer = panel.querySelector(".vimma-panel-hint") as HTMLElement;
+  Assert.stringContains(footer.textContent, "a add page · A add folder", "each key has its word");
+  const parts = [...footer.children] as HTMLElement[];
+  Assert.equal(parts.length, footer.textContent.split(" · ").length, "a box per named key");
+  // A wider font too (letter spacing), as another platform's may be.
+  for (const spacing of ["", "0.15em"]) {
+    footer.style.letterSpacing = spacing;
+    // Each part on one line, unwrapped: its own width and the height of one line.
+    footer.style.whiteSpace = "nowrap";
+    const one = parts.map((p) => p.getBoundingClientRect());
+    footer.style.whiteSpace = "";
+    const widest = Math.max(...one.map((r) => r.width));
+    const line = Math.min(...one.map((r) => r.height));
+    // A quarter wider than the widest part: every part fits on a line, and the footer wraps.
+    const style = getComputedStyle(footer);
+    const room =
+      footer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    panel.style.width = `${panel.getBoundingClientRect().width - room + widest * 1.25}px`;
+    Assert.ok(
+      parts.every((p, i) => p.getBoundingClientRect().height === one[i].height),
+      `no part breaks inside: each key stays on the line of its word (spacing "${spacing}")`,
+    );
+    Assert.greater(
+      footer.getBoundingClientRect().height,
+      line * 3,
+      `the footer wraps (spacing "${spacing}")`,
+    );
+    panel.style.width = "";
+  }
+  footer.style.letterSpacing = "";
+  await closePanel();
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+});
+
 // docs/specs/key-handling-batch.md § 4: x is the tabs panel's; here it does nothing (d deletes).
 add_task(async function x_does_nothing_in_the_bookmarks_panel() {
   const tab = await openPage("x-bookmarks");

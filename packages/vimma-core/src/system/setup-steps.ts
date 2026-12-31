@@ -232,8 +232,8 @@ const TABLE: [id: string, name: string, steps: SetupStep[]][] = [
         title: "Bring your data",
         question: "Bring bookmarks, history and passwords from another browser?",
         text:
-          "The import wizard reads Chrome, Chromium, Brave, Edge, Opera and Vivaldi on this " +
-          "computer. A Firefox profile is not in it: bring Firefox data over with Firefox Sync " +
+          "The import wizard reads most other browsers installed on this computer. " +
+          "A Firefox profile is not in it: bring Firefox data over with Firefox Sync " +
           "(<code>:settings sync</code>).",
         actions: [],
       }),
@@ -341,7 +341,7 @@ const TABLE: [id: string, name: string, steps: SetupStep[]][] = [
           // page shows each line apart.
           text:
             "Agents reach only the agent workspace.\n" +
-            "Sending a form, paying and showing you a page always ask you first.\n" +
+            "An agent asks you once when its task starts, and leaves paying and passwords to you.\n" +
             "<code>:mcp off</code> turns agents off until <code>:mcp on</code> or a restart, " +
             "whatever config.toml says and however often it is read again.\n" +
             "{keys:agent_chat} opens the chat of Vimma's own agent, which runs a model you " +

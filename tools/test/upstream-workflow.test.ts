@@ -381,7 +381,7 @@ describe("e2e.yml Beta mode", () => {
   it("a release run's suite commands are as before, on this shard's files, and fail their step", () => {
     expect(runStep("mochitest", "false")).toEqual({
       status: 3,
-      argv: "run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 --shard=2/3",
+      argv: "run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 --shard=2/4",
     });
     expect(runStep("e2e", "false")).toEqual({ status: 3, argv: "run e2e -- --artifact" });
   });
@@ -391,7 +391,7 @@ describe("e2e.yml Beta mode", () => {
       status: 3,
       argv:
         "run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 " +
-        "--log-tbpl=/t/mochitest.tbpl.log --shard=2/3",
+        "--log-tbpl=/t/mochitest.tbpl.log --shard=2/4",
     });
     expect(runStep("e2e", "true")).toEqual({
       status: 3,

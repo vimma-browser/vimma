@@ -8,17 +8,22 @@
 // (docs/security/22-bug-report.md BG9).
 
 import { FEATURE_FORM_URL, bugFormUrl, versionText } from "../core/report.mjs";
-import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { HostServices } from "./host-services.mjs";
 import { openUrl } from "./tab-ops.mjs";
 import { inAgentWorkspace, leaveAgentWorkspace } from "./whats-new-ops.mjs";
 
 import type { WindowState } from "./VimmaHost.sys.mjs";
 
+// The update client starts after the first paint (docs/specs/startup-lazy-modules.md, decision 6).
+const lazy = {} as Lazy<"VimmaUpdates">;
+ChromeUtils.defineESModuleGetters(lazy, {
+  VimmaUpdates: "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
+});
+
 /** The values of about:vimma's Version section, as one line. */
 const versionLine = () =>
   versionText({
-    vimma: VimmaUpdates.runningVersion,
+    vimma: lazy.VimmaUpdates.runningVersion,
     firefox: Services.appinfo.version,
     buildId: Services.appinfo.appBuildID,
   });
@@ -67,7 +72,7 @@ function openForm(s: WindowState, command: string, url: string): boolean {
 
 /** `:bug`: the form, then the redacted report on the clipboard, never in the form's address. */
 export async function reportBug(s: WindowState): Promise<void> {
-  const { installType } = VimmaUpdates;
+  const { installType } = lazy.VimmaUpdates;
   const url = bugFormUrl({
     version: versionLine(),
     installType,

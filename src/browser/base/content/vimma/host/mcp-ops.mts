@@ -10,6 +10,7 @@
 
 import {
   MCP_FORGET_QUESTION,
+  MCP_USAGE,
   mcpActivity,
   mcpOnQuestion,
   mcpState,
@@ -19,15 +20,17 @@ import {
 } from "../core/agent.mjs";
 import { clientName, logMatches, requestView, triesEnded } from "../core/agent-prompt.mjs";
 import { sitesEndText, sitesItems, sitesRow } from "../core/mcp-sites.mjs";
+import { MCP_NOTES_CLEAR_QUESTION, noteItemSite, noteItems } from "../core/agent-site-notes.mjs";
+import { AgentSiteNotes, SITE_NOTES_TOPIC } from "../services/AgentSiteNotes.sys.mjs";
 import { siteKey } from "../core/task-sites.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { ApiHooks } from "../services/api-hooks.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
 import type { AgentConfig, McpConfig } from "../core/config.mjs";
 import type { LogFilter } from "../core/agent-prompt.mjs";
 import type { AllowanceItem } from "../core/mcp-sites.mjs";
-import type { ConnId } from "../core/agent.mjs";
+import type { AskMode, ConnId } from "../core/agent.mjs";
 
 /** `:mcp on|off` (decision 3); `[mcp] enabled` in config.toml wins over it (decision 26). */
 export const MCP_ENABLED_PREF = "vimma.mcp.enabled";
@@ -36,10 +39,11 @@ export const MCP_CHANGED_TOPIC = "vimma-mcp-changed";
 /** Told when `[agent]` was (re)read: the built-in agent's `keep_days` may have to run. */
 export const AGENT_CONFIG_TOPIC = "vimma-agent-config";
 
-const lazy = {} as Lazy<"AgentGate">;
+const lazy = {} as Lazy<"AgentGate" | "ApiHost">;
 // Lazily, at call time: AgentGate reads `[mcp]` from this module too.
 ChromeUtils.defineESModuleGetters(lazy, {
   AgentGate: "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 });
 
 /**
@@ -69,6 +73,12 @@ export const TASK_SITES_TOPIC = "vimma-task-sites-changed";
 
 /** config.toml's `[mcp]`, once read; until then the defaults apply. */
 let config: McpConfig | null = null;
+/** McpHost._askForTests. */
+let askForTests: AskMode | null = null;
+
+/** Automation only (Cu.isInAutomation, read as restart.mts does): a release reads config.toml. */
+const inAutomation = () =>
+  (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
 /** config.toml's `[agent]` (docs/specs/builtin-agent.md), once read. */
 let agentConfig: AgentConfig | null = null;
 /**
@@ -99,6 +109,26 @@ export const McpHost = {
   /** `[mcp]` in force, or null before config.toml was read. */
   get config() {
     return config;
+  },
+
+  /**
+   * `[mcp] ask` in force (docs/specs/agent-one-question.md decision 9, new rule D): read only from
+   * config.toml, never set by an agent, a page or a command (M118). `sends` while `[mcp]` is
+   * unknown, before the first read and after a read with errors, so that a mistake elsewhere in
+   * the file never widens what a grant covers.
+   */
+  get askMode(): AskMode {
+    if (inAutomation() && askForTests !== null) return askForTests;
+    return config?.ask === "start" ? "start" : "sends";
+  },
+
+  /**
+   * For tests only (Cu.isInAutomation): the mode in force whatever config.toml says, or null for
+   * the file's. The shared head sets `sends`, which the tests of the questions it keeps were
+   * written for; a test of the mode `start` sets it for its own run.
+   */
+  set _askForTests(mode: AskMode | null) {
+    askForTests = mode;
   },
 
   /**
@@ -268,6 +298,29 @@ export const McpHost = {
   },
 
   /**
+   * `:mcp notes`' rows (docs/specs/agent-site-notes.md behaviour 11), as last read; the command
+   * reads the file before it opens the list.
+   */
+  notesItems() {
+    return noteItems(AgentSiteNotes.rowsNow(), Date.now());
+  },
+
+  /** Calls `changed` whenever the notes change while `:mcp notes` is open; returns its stop. */
+  watchNotes(changed: () => void): () => void {
+    const listener = () => changed();
+    Services.obs.addObserver(listener, SITE_NOTES_TOPIC);
+    return () => Services.obs.removeObserver(listener, SITE_NOTES_TOPIC);
+  },
+
+  /** `d` on a row of `:mcp notes`: that site's notes go; returns what the notice says. */
+  async endNotesRow(id: string): Promise<string> {
+    const site = noteItemSite(id);
+    if (!site) return "mcp: those notes were already removed";
+    await AgentSiteNotes.remove(site);
+    return `mcp: removed the notes of ${site}`;
+  },
+
+  /**
    * `d` on a row of `:mcp sites` (behaviour 14): ends that one allowance, and returns what the
    * notice says. A site ends whatever made it the task's: a yes to its address, its name in a
    * conversation, and the grant's `y`.
@@ -310,6 +363,7 @@ export const McpHost = {
    *   (docs/specs/agent-export.md behaviour 7); it stays open only while `waits` holds
    * @param isPrivate  the command was typed in a private window
    * @param showSites  opens `:mcp sites`' list (docs/specs/agent-browser-parity.md behaviour 14)
+   * @param showNotes  opens `:mcp notes`' list (docs/specs/agent-site-notes.md behaviour 11)
    */
   run(
     text: string | undefined,
@@ -319,6 +373,7 @@ export const McpHost = {
     showRequest?: (view: { title: string; body: string }, waits: () => boolean) => boolean,
     isPrivate = false,
     showSites?: () => void,
+    showNotes?: () => void,
   ): string | null {
     const command = parseMcpCommand(text);
     const agent = WorkspaceStore.agent;
@@ -344,7 +399,7 @@ export const McpHost = {
         const n = lazy.AgentGate.revoke();
         // agent-apis decision 36: every agent's tried API ends with its grants; a try the user
         // made with `:api add` stays.
-        const tries = ApiHost.endAgentTries();
+        const tries = lazy.ApiHost.endAgentTries();
         return n || tries
           ? `mcp: ended ${n} agent grant${n === 1 ? "" : "s"}${triesEnded(tries)}`
           : "mcp: no agent grants to end";
@@ -365,6 +420,22 @@ export const McpHost = {
         if (!showRequest || !showRequest(view, waits)) {
           return "mcp request: leave full screen to see it";
         }
+        return null;
+      }
+      case "notes": {
+        // Behind its feature pref, nothing of it shows: the word is refused as any other.
+        if (!AgentSiteNotes.on) return MCP_USAGE;
+        if (command.clear) {
+          ask(MCP_NOTES_CLEAR_QUESTION, () => {
+            void AgentSiteNotes.clear().then(() => say("mcp: removed every site note"));
+          });
+          return null;
+        }
+        // Read first, so the list opens with the notes on disk.
+        void AgentSiteNotes.rows().then((rows) => {
+          if (showNotes) showNotes();
+          else say(`mcp notes: ${rows.length} site${rows.length === 1 ? "" : "s"} with notes`);
+        });
         return null;
       }
       case "sites": {
@@ -416,13 +487,21 @@ export const McpHost = {
           if (config?.enabled !== true) Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
           // Always: a pref that was already true (set under the hold) tells no observer.
           Services.obs.notifyObservers(null, MCP_CHANGED_TOPIC);
-          say(`mcp on: agents may ask to use "${agent.name}"; each request asks you first`);
+          // agent-one-question behaviour 1: in the mode `start` an agent asks once a task.
+          const asks =
+            McpHost.askMode === "start"
+              ? "an agent asks you once, when its task starts"
+              : "each request asks you first";
+          say(`mcp on: agents may ask to use "${agent.name}"; ${asks}`);
         });
         return null;
       }
     }
   },
 };
+
+// The notices of a keep and of `:api set <name> write on` say what `[mcp] ask` does to a write.
+ApiHooks.useAskMode(() => McpHost.askMode);
 
 /** What `:mcp on|off` and `state` decide from: the pref, the file, and `:mcp off`'s hold. */
 function switchState() {
@@ -447,6 +526,8 @@ function forget(
   ask(MCP_FORGET_QUESTION, () => {
     try {
       WorkspaceStore.forgetAgent({ confirmed: true, asked });
+      // docs/specs/agent-site-notes.md behaviour 10: the notes go with the site data.
+      void AgentSiteNotes.clear();
       say(`mcp: deleted the cookies and site data of "${agent.name}"; it stays, logged out`);
     } catch (e) {
       say(`mcp forget: ${reason(e)}`);

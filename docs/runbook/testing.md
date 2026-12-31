@@ -49,7 +49,7 @@ quality of service, which on Apple silicon keeps it on the efficiency cores. Tha
 no fixed share, so a test that passes there may still time out under the quota.
 
 `--shard=N/M` runs shard N of M of the whole suite, as the Linux and macOS jobs do
-(`--shard=1/3`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
+(`--shard=1/4`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
 mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md)), and takes no test paths. A file
 that fails only in CI may depend on the files before it in its shard: run that shard, not the file
 alone.

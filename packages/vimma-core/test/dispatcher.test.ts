@@ -60,10 +60,10 @@ describe("dispatcher (spec acceptance criteria)", () => {
     });
   });
 
-  test("ctrl+b then 3 jumps to tab 3", () => {
+  test("ctrl+b then 3 jumps to view 3", () => {
     expect(last(feed(make(), "normal", "ctrl+b 3"))).toEqual({
       kind: "action",
-      action: { id: "tab.goto", arg: 3 },
+      action: { id: "tab.goto_view", arg: 3 },
     });
   });
 

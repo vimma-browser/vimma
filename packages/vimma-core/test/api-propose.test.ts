@@ -27,6 +27,7 @@ import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.ts"
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
 import { comparatorOf, expectOrderSigns } from "./comparator.ts";
+import { budget } from "./budget.ts";
 
 /** The fixed next step after the description's tags (agent-browser-parity behaviour 2). */
 const PROPOSE_AGAIN =
@@ -990,7 +991,7 @@ describe("a base that fits a servers template (behaviour 54)", () => {
     const start = Date.now();
     expect(fits([adjacent], `https://${"a".repeat(63)}.example.org`)).toBe(false);
     expect(fits([adjacent], "https://ab.example.com")).toBe(false);
-    expect(Date.now() - start).toBeLessThan(200);
+    expect(Date.now() - start).toBeLessThan(budget(200));
     // Without the registrable domain check (no eTLD service): no template fits.
     expect(namesBase(index([region]), at("https://eu.api.shop.example/v1"))).toBe(false);
   });
