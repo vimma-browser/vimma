@@ -51,7 +51,7 @@ describe("fitStatus with several kept segments", () => {
       url("example.org/path", 3, "example.org"),
       url("about:blank", 12, null),
     ];
-    expect(texts(segments, 16)).toEqual(["x", "…example.…", "…e…"]);
+    expect(texts(segments, 16)).toEqual(["x", "example.o…", "ex…"]);
   });
 
   test("once enough is freed, the kept segments after it are left as they are", () => {
@@ -62,7 +62,7 @@ describe("fitStatus with several kept segments", () => {
       url("example.org/path", 12, "example.org"),
       mark("rec x", 1),
     ];
-    expect(texts(segments, 23)).toEqual(["abcdefg", "●", "…examp…", "rec x"]);
+    expect(texts(segments, 23)).toEqual(["abcdefg", "●", "exampl…", "rec x"]);
   });
 });
 
