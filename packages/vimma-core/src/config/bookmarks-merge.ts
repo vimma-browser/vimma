@@ -1410,6 +1410,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
             }
           : { path, kind: "folder", guid: real(node.id) };
       const p = node.kind === "bookmark" ? P.get(node.id) : undefined;
+      // Stryker disable next-line OptionalChaining: every node a walk gives has a parent
       const parent = node.parent === root ? "" : (node.parent?.id ?? null);
       if (p && (p.url !== node.url || p.name !== node.name || p.parent !== parent)) {
         e.inPlaces = { url: p.url as string, name: p.title, parent: real(p.parent) };
@@ -1593,6 +1594,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (node.line === null || !was) {
           // New in Places: with its keyword and tags, unless the file has them already.
           if (takeMeta && !node.meta && !isEmptyMeta(now)) {
+            // Stryker disable next-line BooleanLiteral: `outside` is read only of a line's mark
             Object.assign(mark, { meta: fitMeta(now), outside: true });
           }
         } else if (t.meta) {
@@ -1643,6 +1645,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       fileTables.has(normTitle(at.node.title));
     if (tableFolders.has(g) || baseFolders.has(g) || named) continue;
     let read = false;
+    // Stryker disable next-line OptionalChaining: g and every parent above it are indexed
     for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
       if (tableFolders.has(p) || baseFolders.has(p)) {
         read = mergedFolders.has(p);
