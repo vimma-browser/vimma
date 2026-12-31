@@ -25,7 +25,6 @@ import {
   places,
   remove,
 } from "./bookmarks-merge-fixtures.ts";
-import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 import { Store, applyPlan, load, metaOf, plan } from "./bookmarks-meta-fixtures.ts";
 import { visits } from "./visits.ts";
 
@@ -762,25 +761,30 @@ describe("what a private window gave, over later changes", () => {
     expect(touched.base.withheld).toBeUndefined();
   });
 
-  test(
-    "a private change of a URL with many lines and tags plans in linear time",
-    () => {
-      const tags = Array.from({ length: 50 }, (_, i) => `t${i}`);
-      const g = growth((size) => {
-        const n = Math.ceil(size / 4);
-        const text = inWork(...Array.from({ length: n }, (_, i) => `"a${i}" = "${U}"`));
-        const store = new Store({ [U]: { tags } });
-        const first = plan(text, { places: places(), store, approved: 1e6 });
-        const tree = applyPlan(places(), store, first).tree;
-        const [entry] = first.base.tables[0]!.entries;
-        store.tags.get(U)?.push("secret");
-        const input = { places: tree, store, base: first.base, ...only(entry!.guid) };
-        return () => expect(plan(text, input).base.withheld?.tags[0]?.tags).toEqual(["secret"]);
-      }, 60_000);
-      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
-    },
-    budget(120_000),
-  );
+  // Counted, not timed (visits.ts): growth() built and planned 60,000 lines for each of its runs,
+  // and with the suite sharing the machine took over 120 s. A step that scans the URL's lines or
+  // tags for each line takes 64 times the steps for eight times the lines.
+  test("a private change of a URL with many lines and tags plans in linear time", () => {
+    const tags = Array.from({ length: 50 }, (_, i) => `t${i}`);
+    const steps = (n: number) => {
+      // Keys of one length, so that a line's own work is the same at either size.
+      const key = (i: number) => `a${String(i).padStart(5, "0")}`;
+      const text = inWork(...Array.from({ length: n }, (_, i) => `"${key(i)}" = "${U}"`));
+      const store = new Store({ [U]: { tags } });
+      const first = plan(text, { places: places(), store, approved: 1e6 });
+      const tree = applyPlan(places(), store, first).tree;
+      const [entry] = first.base.tables[0]!.entries;
+      store.tags.get(U)?.push("secret");
+      const input = { places: tree, store, base: first.base, ...only(entry!.guid) };
+      let planned: ReturnType<typeof plan> | undefined;
+      const count = visits(() => (planned = plan(text, input)));
+      expect(planned?.base.withheld?.tags[0]?.tags).toEqual(["secret"]);
+      return count;
+    };
+    const small = steps(1000);
+    expect(small).toBeGreaterThan(1000);
+    expect(steps(8000)).toBeLessThanOrEqual(8 * small);
+  });
 });
 
 describe("more tags in Places than a line holds", () => {

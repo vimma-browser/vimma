@@ -232,13 +232,30 @@ describe("the review of Delivery 3", () => {
     expect(performance.now() - start).toBeLessThan(budget(1500));
   });
 
+  // Counted, not timed: by the clock, 200,000 strings took over 3 s when the suite shared the
+  // machine. A pattern built for each string is built as many times as the reply has strings.
   test("the token's pattern is built once for a reply of many strings", () => {
     const token = "tok_0123456789abcdefghijklmnopqrstuvwxyz";
-    const text = JSON.stringify(Array.from({ length: 200_000 }, (_, i) => ({ s: `v${i}` })));
-    const start = performance.now();
-    const s = save({ name: "many.json", text, token });
-    expect(s.file.rows).toBe(200_000);
-    expect(performance.now() - start).toBeLessThan(budget(3000));
+    const built = (rows: number) => {
+      const text = JSON.stringify(Array.from({ length: rows }, (_, i) => ({ s: `v${i}` })));
+      let count = 0;
+      const original = globalThis.RegExp;
+      globalThis.RegExp = new Proxy(original, {
+        construct(target, args, newTarget) {
+          count++;
+          return Reflect.construct(target, args, newTarget) as object;
+        },
+      });
+      try {
+        expect(save({ name: "many.json", text, token }).file.rows).toBe(rows);
+      } finally {
+        globalThis.RegExp = original;
+      }
+      return count;
+    };
+    const few = built(10);
+    expect(few).toBeGreaterThan(0);
+    expect(built(20_000)).toBe(few);
   });
 
   test("a control character is refused in both types, with no hint that .json takes it", () => {

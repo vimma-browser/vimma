@@ -5,6 +5,14 @@
 // Stryker, or the test carries the tag `timing`, which the suite Stryker runs leaves out
 // (packages/vimma-core/vitest.config.mjs). This test fails on a bound that does neither.
 // growth() compares the code with itself and needs neither.
+//
+// budget() answers Stryker's slowdown, not a loaded machine's: a bound through it still reads the
+// clock, and fails when other work shares the CPUs. agent-console-requests' bound of 3 s read 3.0
+// to 4.7 s while other suites and builds ran beside it, and passed alone and in CI; four more
+// bounds failed the same way under a CPU quota. A test of how much work code does counts it
+// instead (visits() in packages/vimma-core/test/visits.ts), or compares the code with itself
+// (growth()). The bounds that read the clock are listed below by file, and their number may only
+// fall: a new one fails this test.
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -33,6 +41,42 @@ const BOUND = new RegExp(
 );
 /** The start of a test, whose text up to the bound says whether it carries the tag. */
 const TEST_START = /\b(?:test|it)(?:\.each)?\(/g;
+
+/** Wall-clock bounds through budget() that predate the count, by file; none may be added. */
+const CLOCK_BOUNDS: Record<string, number> = {
+  "actions.test.ts": 1,
+  "agent-act.test.ts": 4,
+  "agent-console-filters.test.ts": 3,
+  "agent-gate.test.ts": 2,
+  "agent-keys.test.ts": 3,
+  "agent-path-userinfo.test.ts": 2,
+  "agent-setup.test.ts": 1,
+  "api-propose.test.ts": 1,
+  "api-reply.test.ts": 4,
+  "api-save.test.ts": 2,
+  "appimage-update.test.ts": 1,
+  "bookmarklets.test.ts": 1,
+  "bookmarks-edit.test.ts": 1,
+  "bookmarks-export.test.ts": 1,
+  "bookmarks-file.test.ts": 4,
+  "command-chains.test.ts": 1,
+  "default-browser.test.ts": 1,
+  "openapi-index.test.ts": 3,
+  "picker.test.ts": 1,
+  "recorded-shape.test.ts": 2,
+  "report.test.ts": 3,
+  "strings.test.ts": 1,
+  "swagger-lift.test.ts": 1,
+  "tabline.test.ts": 1,
+  "theme.test.ts": 1,
+  "toml.test.ts": 2,
+  "updates.test.ts": 1,
+};
+
+/** `expect(<clock> - start).toBeLessThan(budget(…)` in `source`. */
+function budgetBounds(source: string): number {
+  return [...source.matchAll(BOUND)].filter((m) => (m[1] ?? "").startsWith("budget(")).length;
+}
 
 /** The line of each wall-clock bound in `source` that neither budget() nor `timing` covers. */
 function fixedBounds(source: string): number[] {
@@ -66,5 +110,24 @@ describe("core tests' wall-clock bounds under Stryker", () => {
       fixedBounds(readFileSync(file, "utf8")).map((line) => `${rel(file)}:${line}`),
     );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("core tests' wall-clock bounds under load", () => {
+  it("counts a bound through budget(), with either clock", () => {
+    const bound = (clock: string) =>
+      `const t = ${clock};\nexpect(${clock} - t).toBeLessThan(budget(3000));\n`;
+    expect(budgetBounds(bound("Date.now()") + bound("performance.now()"))).toBe(2);
+    expect(budgetBounds("expect(visits(() => run())).toBeLessThanOrEqual(8 * small);\n")).toBe(0);
+  });
+
+  it("no core test adds a wall-clock bound; one that goes is taken off the list", () => {
+    const found = Object.fromEntries(
+      testFiles(coreTests)
+        .map((file) => [rel(file).replace("packages/vimma-core/test/", ""), file] as const)
+        .map(([name, file]) => [name, budgetBounds(readFileSync(file, "utf8"))] as const)
+        .filter(([, count]) => count > 0),
+    );
+    expect(found).toEqual(CLOCK_BOUNDS);
   });
 });

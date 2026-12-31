@@ -15,7 +15,7 @@ import {
 import { redactUrl } from "../src/agent/agent-redact.ts";
 import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
-import { budget } from "./budget.ts";
+import { visits } from "./visits.ts";
 import type { RequestEntry } from "../src/agent/agent-act.ts";
 
 const req = (url: string, time: number, extra: Partial<RequestEntry> = {}): RequestEntry => ({
@@ -110,16 +110,33 @@ describe("a tab's request logs (P18)", () => {
     for (const none of [0, -1, 1.5, 1000, Number.NaN]) expect(succeededStatus(none)).toEqual({});
   });
 
+  // Counted, not timed (visits.ts): by the clock, 10,000 stops of a long address took 0.6 s on an
+  // idle machine and over 3 s when the suite shared the machine, nearly all of it redactUrl's
+  // fixed work per address, which agent-keys.test.ts bounds. What a stop costs the logs is
+  // counted here: once both logs are full, every stop costs the same steps however many came
+  // before, so eight times the stops take eight times the steps. A log that kept every channel, or
+  // scanned every entry it ever had, would take more for each stop than for the last.
   test("a page of many requests costs the parent little", () => {
-    const logs = newRequestLogs();
-    const long = `https://a.example/${"p/".repeat(1000)}?token=abc&${"q=1&".repeat(1000)}`;
-    const started = Date.now();
-    for (let i = 0; i < 10_000; i++) {
-      logRequestStop(logs, req(redactUrl(`${long}${i}`, AGENT_CONSOLE.url), i), i, i % 7 === 0);
-    }
+    const url = redactUrl(
+      `https://a.example/${"p/".repeat(1000)}?token=abc&${"q=1&".repeat(1000)}`,
+      AGENT_CONSOLE.url,
+    );
+    const full = 14 * AGENT_CONSOLE.log;
+    const stops = (count: number) => {
+      const logs = newRequestLogs();
+      const stop = (i: number) => logRequestStop(logs, req(`${url}${i}`, i), i, i % 7 === 0);
+      for (let i = 0; i < full; i++) stop(i);
+      const steps = visits(() => {
+        for (let i = full; i < full + count; i++) stop(i);
+      });
+      return { logs, steps };
+    };
+    const small = stops(700).steps;
+    const { logs, steps } = stops(8 * 700);
+    expect(small).toBeGreaterThan(700);
+    expect(steps).toBeLessThanOrEqual(8 * small);
     const all = tabRequests(logs, true);
     const { requests } = consoleLists([], all, 0, AGENT_CONSOLE.bytes, {});
-    expect(Date.now() - started).toBeLessThan(budget(3000));
     expect(all).toHaveLength(2 * AGENT_CONSOLE.log);
     expect(lines(requests)).toHaveLength(AGENT_CONSOLE.requests);
     expect(requests).not.toContain("abc");

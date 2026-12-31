@@ -106,5 +106,9 @@ a mutant that makes the code quadratic still fails them; `tools/mutation/test/wa
 fails on a fixed bound that neither `budget()` nor the tag covers. Code whose speed depends on
 the size of its Sets and Maps, not only on its steps, is checked by counting those steps
 (`visits()` in `packages/vimma-core/test/visits.ts`), the same on any machine and under Stryker.
+A bound through `budget()` still reads the clock, and fails when other suites and builds share
+the machine, so the guard also lists the ones that exist by file and fails on a new one: a new
+check of linear time counts the steps with `visits()` (array methods, iterators, and lookups in
+Maps and Sets) or compares the code with itself (`growth()`).
 To check the setup without testing any mutant: `npx stryker run --dryRunOnly` (about 5 minutes:
 the whole suite once, instrumented).
