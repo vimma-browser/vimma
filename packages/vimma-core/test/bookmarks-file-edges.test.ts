@@ -2,12 +2,16 @@
 // the helpers the mirror's plan uses, each pinned where a boundary or a branch decides.
 import { describe, expect, test } from "vitest";
 import {
+  type BaseEntry,
+  type PlacesNode,
+  type RunBase,
   MAX_BOOKMARKS_FILE_BYTES,
   isBookmarklet,
   inlineBookmarkTables,
   lineUrl,
   parseBase,
   parseBookmarksFile,
+  planMirror,
   readBookmarks,
   resolveTableFolders,
   splitPath,
@@ -404,5 +408,344 @@ describe("resolveTableFolders: which folders a table may take", () => {
   test("a tree without a toolbar has no folders to take", () => {
     const places: Node = { guid: "root________", typeCode: FOLDER, children: [] };
     expect(resolve(places, [])).toEqual({ w: null });
+  });
+});
+
+describe("bookmarks.toml: where a keyword's or a table's error is put", () => {
+  const metaErrors = (text: string) => parseBookmarksFile(text, { meta: true }).errors;
+
+  test("a contradiction is at the later line, also where a folder groups an earlier line after it", () => {
+    // The folder f is read at its first line, with both its lines: the tree's order is 2, 4, 3.
+    const text = [
+      "[bookmarks.w]",
+      '"f/a" = "https://a.example/"',
+      '"b" = { url = "https://b.example/", keyword = "k" }',
+      '"f/c" = { url = "https://c.example/", keyword = "k" }',
+      "",
+    ].join("\n");
+    expect(metaErrors(text)).toEqual([
+      { line: 4, message: `keyword "k" is line 3's already, for another URL` },
+    ]);
+  });
+
+  test("an inline table's bad key on a later row is reported on that row", () => {
+    const text = '[bookmarks.w]\n"a" = { url = "https://a.example/",\n  keyword = 5 }\n';
+    expect(metaErrors(text)).toEqual([
+      { line: 3, message: "keyword: expected a string, got an integer" },
+    ]);
+  });
+});
+
+describe("parseBase: where Places had a bookmark", () => {
+  const baseWith = (entry: Record<string, unknown>) =>
+    JSON.stringify({
+      version: 1,
+      source: "bookmarks.toml",
+      tables: [{ name: "w", folder: "F", entries: [entry] }],
+    });
+  const AT = { url: URL_A, name: "a", parent: "" };
+
+  test.each([
+    ["url", { ...AT, url: 5 }],
+    ["name", { ...AT, name: null }],
+  ])("an inPlaces whose %s is no string is dropped alone", (_, inPlaces) => {
+    const entry = { path: ["a"], kind: "bookmark", url: URL_A, guid: "g", inPlaces };
+    expect(parseBase(baseWith(entry))?.tables[0]?.entries).toEqual([
+      { path: ["a"], kind: "bookmark", url: URL_A, guid: "g" },
+    ]);
+  });
+
+  test("a folder's inPlaces is kept", () => {
+    const inPlaces = { url: "", name: "f", parent: "" };
+    const entry = { path: ["f"], kind: "folder", guid: "g", inPlaces };
+    expect(parseBase(baseWith(entry))?.tables[0]?.entries).toEqual([
+      { path: ["f"], kind: "folder", guid: "g", inPlaces },
+    ]);
+  });
+});
+
+describe("planMirror: a keyword of a paused table holds a line", () => {
+  const A = "https://a.example/";
+  const B = "https://b.example/";
+  const bm = (guid: string, title: string, uri: string): PlacesNode => ({
+    guid,
+    title,
+    uri,
+    typeCode: 1,
+  });
+  const dir = (guid: string, title: string, children: PlacesNode[]): PlacesNode => ({
+    guid,
+    title,
+    typeCode: 2,
+    children,
+  });
+  const places = (work: PlacesNode[]) =>
+    dir("root________", "", [
+      dir(PLACES_ROOTS.toolbar, "", [dir("W", "work", work), dir("H", "home", [bm("gH", "h", A)])]),
+      dir(PLACES_ROOTS.unfiled, "", []),
+    ]);
+  const HOME = `[bookmarks.home]\n"h" = { url = "${A}", keyword = "k" }\n`;
+  /** work's line had URL A; home, paused, owns keyword k at A. */
+  const base = (path: string[], extra: Partial<RunBase> = {}): RunBase => ({
+    tables: [
+      {
+        name: "work",
+        folder: "W",
+        meta: true,
+        entries: [
+          ...(path.length > 1
+            ? [{ path: path.slice(0, 1), kind: "folder" as const, guid: "F" }]
+            : []),
+          { path, kind: "bookmark", url: A, guid: "gW" },
+        ],
+      },
+      {
+        name: "home",
+        folder: "H",
+        meta: true,
+        entries: [
+          {
+            path: ["h"],
+            kind: "bookmark",
+            url: A,
+            guid: "gH",
+            meta: { owned: true, keyword: "k", tags: [] },
+          },
+        ],
+      },
+    ],
+    fileKeywords: [{ keyword: "k", url: A }],
+    ...extra,
+  });
+  const plan = (
+    work: string,
+    tree: PlacesNode,
+    keywords: string[],
+    path = ["a"],
+    hold = ["home"],
+    runBase = base(path),
+  ) =>
+    planMirror({
+      tables: readBookmarks({
+        file: `[bookmarks.work]\n${work}\n\n${HOME}`,
+        config: null,
+        meta: true,
+      }).tables,
+      base: runBase,
+      places: tree,
+      workspaces: [],
+      bookmarklets: "none",
+      approved: null,
+      hold: new Set(hold),
+      makeGuid: () => "new",
+      meta: {
+        keywords: keywords.map((keyword) => ({ keyword, url: A, postData: null })),
+        tags: new Map(),
+      },
+    });
+
+  test("the line keeps its bookmark at the URL, and says which table's keyword is there", () => {
+    const p = plan(`"a" = "${B}"`, places([bm("gW", "a", A)]), ["k"]);
+    expect(p.ops).toEqual([]);
+    expect(p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `kept at its URL in Firefox: keyword k of "home", which is paused, is there; edit the file to go on`,
+      },
+    ]);
+    expect(p.held).toEqual(["gW"]);
+    expect(p.base.tables[0]?.entries.at(-1)?.inPlaces).toEqual({
+      url: A,
+      name: "a",
+      parent: "",
+      held: true,
+    });
+  });
+
+  test("the held line's URL counts as no line's: the file's keyword left there goes", () => {
+    const tree = places([bm("gW", "a", A)]);
+    (tree.children?.[1]?.children ?? []).push(bm("u", "u", B));
+    const p = planMirror({
+      tables: readBookmarks({
+        file: `[bookmarks.work]\n"a" = "${B}"\n\n${HOME}`,
+        config: null,
+        meta: true,
+      }).tables,
+      base: base(["a"], {
+        fileKeywords: [
+          { keyword: "k", url: A },
+          { keyword: "old", url: B },
+        ],
+      }),
+      places: tree,
+      workspaces: [],
+      bookmarklets: "none",
+      approved: null,
+      hold: new Set(["home"]),
+      makeGuid: () => "new",
+      meta: {
+        keywords: [
+          { keyword: "k", url: A, postData: null },
+          { keyword: "old", url: B, postData: null },
+        ],
+        tags: new Map(),
+      },
+    });
+    expect(p.ops).toEqual([]);
+    expect(p.metaOps).toEqual([{ op: "removeKeyword", url: B, keyword: "old", table: "work" }]);
+  });
+
+  test("a held bookmark keeps the keyword and tags its line owned at that URL", () => {
+    const owned = base(["a"]);
+    const entry = owned.tables[0]?.entries[0] as BaseEntry;
+    entry.meta = { owned: true, keyword: null, tags: [] };
+    const p = plan(`"a" = "${B}"`, places([bm("gW", "a", A)]), ["k"], ["a"], ["home"], owned);
+    expect(p.base.tables[0]?.entries[0]?.meta).toEqual({
+      owned: true,
+      keyword: null,
+      tags: [],
+      places: { keyword: "k", tags: [] },
+    });
+  });
+
+  test("what the line owned at another URL is not the held bookmark's", () => {
+    const moved = base(["a"]);
+    const entry = moved.tables[0]?.entries[0] as BaseEntry;
+    Object.assign(entry, {
+      url: "https://c.example/",
+      meta: { owned: true, keyword: null, tags: [] },
+    });
+    const p = plan(`"a" = "${B}"`, places([bm("gW", "a", A)]), ["k"], ["a"], ["home"], moved);
+    expect(p.base.tables[0]?.entries[0]?.meta).toEqual({ owned: false, keyword: "k", tags: [] });
+  });
+
+  test("a held bookmark in a folder names the folder as where Places has it", () => {
+    const p = plan(
+      `"f/a" = "${B}"`,
+      places([dir("F", "f", [bm("gW", "a", A)])]),
+      ["k"],
+      ["f", "a"],
+    );
+    expect(p.ops).toEqual([]);
+    expect(p.base.tables[0]?.entries.at(-1)?.inPlaces).toEqual({
+      url: A,
+      name: "a",
+      parent: "F",
+      held: true,
+    });
+  });
+
+  test("a keyword of the user's there too is named first", () => {
+    const p = plan(`"a" = "${B}"`, places([bm("gW", "a", A)]), ["k", "mine"]);
+    expect(p.ops).toEqual([]);
+    expect(p.metaWarnings.map((w) => w.message)).toEqual([
+      `kept at ${A}: keyword mine was set there outside the file; remove or move it in Firefox to apply this line`,
+    ]);
+  });
+
+  test("the paused table's keyword gone from Places holds nothing", () => {
+    const p = plan(`"a" = "${B}"`, places([bm("gW", "a", A)]), []);
+    expect(p.ops).toEqual([{ op: "update", guid: "gW", url: B }]);
+    expect(p.metaWarnings).toEqual([]);
+    expect(p.held).toEqual([]);
+  });
+
+  test("with the table no longer paused, its keyword holds nothing", () => {
+    const p = plan(`"a" = "${B}"`, places([bm("gW", "a", A)]), ["k"], ["a"], []);
+    expect(p.metaWarnings).toEqual([]);
+    expect(p.ops).toContainEqual({ op: "update", guid: "gW", url: B });
+  });
+});
+
+describe("planMirror: items a private window made", () => {
+  test("a local guid Places no longer has is passed over", () => {
+    const tree: PlacesNode = {
+      guid: "root________",
+      typeCode: 2,
+      children: [{ guid: PLACES_ROOTS.toolbar, typeCode: 2, children: [] }],
+    };
+    const p = planMirror({
+      tables: readBookmarks({ file: `[bookmarks.w]\n"a" = "${URL_A}"\n`, config: null }).tables,
+      base: null,
+      places: tree,
+      workspaces: [],
+      bookmarklets: "none",
+      approved: null,
+      local: ["gone________"],
+      makeGuid: () => "new",
+    });
+    expect(p.ops.map((o) => o.op)).toEqual(["insert", "insert"]);
+  });
+});
+
+describe("planMirror: a table that takes its folder over", () => {
+  const A = "https://a.example/";
+  const X = "https://x.example/";
+  const Y = "https://y.example/";
+  const bm = (guid: string, title: string, uri: string): PlacesNode => ({
+    guid,
+    title,
+    uri,
+    typeCode: 1,
+  });
+  const takeOver = (work: PlacesNode[], keywords: { keyword: string; url: string }[]) =>
+    planMirror({
+      tables: readBookmarks({ file: `[bookmarks.work]\n"a" = "${A}"\n`, config: null, meta: true })
+        .tables,
+      base: null,
+      places: {
+        guid: "root________",
+        typeCode: 2,
+        children: [
+          {
+            guid: PLACES_ROOTS.toolbar,
+            typeCode: 2,
+            children: [{ guid: "W", title: "work", typeCode: 2, children: work }],
+          },
+        ],
+      },
+      workspaces: [],
+      bookmarklets: "none",
+      approved: null,
+      makeGuid: () => "new",
+      meta: { keywords: keywords.map((k) => ({ ...k, postData: null })), tags: new Map() },
+    });
+
+  test("a bookmark with no keyword or tags is listed without them", () => {
+    const p = takeOver([bm("gA", "a", A), bm("gX", "x", X)], []);
+    expect(p.adopt).toEqual([{ table: "work", items: [{ names: ["x"], url: X }] }]);
+  });
+
+  test("a removal a keyword holds back leaves the folder untouched", () => {
+    const p = takeOver([bm("gA", "a", A), bm("gX", "x", X)], [{ keyword: "mine", url: X }]);
+    expect(p.held).toEqual(["gX"]);
+    expect(p.ops).toEqual([]);
+    expect(p.touched).toEqual([]);
+  });
+
+  test("what the folder holds is listed once, also when a keyword holds part of it back", () => {
+    const p = takeOver(
+      [bm("gA", "a", A), bm("gX", "x", X), bm("gY", "y", Y)],
+      [{ keyword: "mine", url: X }],
+    );
+    expect(p.ask).toContain("delete its 1 bookmark the file lacks");
+    expect(p.adopt).toEqual([
+      {
+        table: "work",
+        items: [
+          { names: ["x"], url: X, meta: { keyword: "mine", tags: [] } },
+          { names: ["y"], url: Y },
+        ],
+      },
+    ]);
+  });
+});
+
+describe("bookmarks.toml: a contradiction on one row of config.toml", () => {
+  test("is reported once, for the later bookmark that disagrees", () => {
+    const text = `[bookmarks]\na = { "A" = { url = "https://one.example/", keyword = "k" }, "B" = { url = "https://one.example/", keyword = "k2" }, "C" = { url = "https://two.example/", keyword = "k2" } }\n`;
+    expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([
+      { line: 2, message: "line 2 has this URL with another keyword or other tags" },
+    ]);
   });
 });

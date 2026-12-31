@@ -388,7 +388,9 @@ function orderOfLines(seq: readonly Leaf[]) {
       if (seen.has(key)) continue;
       seen.add(key);
       let list = order.get(parent);
-      // Stryker disable next-line ArrayDeclaration: a folder's list is made as it is listed
+      // Either this line or the folder's own list below would make each list on its own: a
+      // folder's list is set when the folder is listed, and `if (!list)` sets one that is not.
+      // Stryker disable next-line ArrayDeclaration,CallExpression: made below as well
       if (!list) order.set(parent, (list = []));
       list.push(`${kind}\0${name}`);
       // Stryker disable next-line LogicalOperator,EqualityOperator: `if (!list)` makes the list
@@ -441,13 +443,17 @@ export function forgottenLocal(input: {
   const tables = input.base?.tables ?? [];
   const named = resolveTableFolders({
     places: input.places,
+    // Stryker disable next-line ArrayDeclaration: no top folder has a stand-in's name
     names: input.names ?? [],
+    // Stryker disable next-line ArrayDeclaration: a stand-in is no workspace
     workspaces: input.workspaces ?? [],
     base: input.base,
   });
   const never = new Set<string>([
     ...tables.map((t) => t.folder),
+    // Stryker disable next-line ArrayDeclaration: a stand-in is no folder's guid
     ...(input.folders ?? []),
+    // Stryker disable next-line ArrayDeclaration: a stand-in is no workspace and no folder's guid
     ...(input.workspaces ?? []).flatMap((w) => w.folder ?? []),
     ...[...named.values()].flatMap((g) => g ?? []),
   ]);
@@ -482,6 +488,7 @@ export function forgottenLocal(input: {
     const at = all.get(g);
     if (!was || !at) return false;
     const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
+    // Stryker disable next-line StringLiteral: no line's name is "" or the stand-in
     const named = was.name === placesTitle(at.node) || was.name === (at.node.title ?? "");
     return named && url === was.url && at.parent === was.parent;
   };
@@ -491,6 +498,7 @@ export function forgottenLocal(input: {
     if (!at || never.has(g) || input.normal.has(g)) return;
     out.add(g);
   };
+  // Stryker disable next-line ArrayDeclaration: a stand-in is no guid of Places, which list() skips
   for (const g of input.base?.local ?? []) list(g);
   for (const g of input.added) list(g);
   for (const g of input.changed) if (!asBase(g) || held.has(g)) list(g);
@@ -513,6 +521,7 @@ export function marksOutside(input: {
   const all = indexPlaces(input.places);
   const folders = new Set(input.folders);
   const inside = (g: string) => {
+    // Stryker disable next-line OptionalChaining: each parent is a node of the tree
     for (let at: string | null | undefined = g; at; at = all.get(at)?.parent) {
       if (folders.has(at)) return true;
     }
@@ -590,6 +599,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const keepRemovals = input.keepRemovals === true;
   const takeMeta = input.putBackMeta !== true;
   /** The keywords the file set, by URL, as the base records them (Design decision 5). */
+  // A stand-in reads as `undefined\0undefined`, and no bookmark's URL is `undefined`.
+  // Stryker disable next-line OptionalChaining,ArrayDeclaration: as said above
   const fileSet = new Set((input.base?.fileKeywords ?? []).map((k) => `${k.keyword}\0${k.url}`));
   const withMeta = { meta: !!input.meta };
   const s = scanBookmarkLines(text, withMeta);
@@ -709,6 +720,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     return (s as { tables: ScanTable[] }).tables.flatMap((t) =>
       t.lines.flatMap(({ value, meta }) => {
         const u = lineUrl(value);
+        // Stryker disable next-line StringLiteral: nothing is withheld on a line without a URL
         return !meta || "error" in u ? [] : [{ url: u.url, meta }];
       }),
     );
@@ -821,6 +833,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // Stryker disable next-line OptionalChaining: the folder is indexed
     const folderNode = all.get(r.folder!)?.node!;
     const table = mergeTable(t, ft, folderNode);
+    // One relayout always settles the order (below), so mergeTable gives no error.
+    // Stryker disable next-line StringLiteral,ObjectLiteral,BooleanLiteral: as said above
     if ("error" in table) return { ok: false, error: table.error };
     // The workspace's folder renamed (Behaviour 20, "all"): the table's header is renamed, when
     // the new name is one a table can have and the file has no table of it.
@@ -1396,6 +1410,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
             }
           : { path, kind: "folder", guid: real(node.id) };
       const p = node.kind === "bookmark" ? P.get(node.id) : undefined;
+      // Stryker disable next-line OptionalChaining: every node a walk gives has a parent
       const parent = node.parent === root ? "" : (node.parent?.id ?? null);
       if (p && (p.url !== node.url || p.name !== node.name || p.parent !== parent)) {
         e.inPlaces = { url: p.url as string, name: p.title, parent: real(p.parent) };
@@ -1473,6 +1488,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const wrong = wrongFolders();
       if (!wrong.size) break;
       if (tries > 2)
+        // Stryker disable next-line ObjectLiteral,StringLiteral: one relayout settles the order
         return { error: `${source}: the merged order could not be written; nothing written` };
       /** The topmost wrong folder a line is in (its own empty-folder line included), or null. */
       const groupOf = (l: Leaf) => {
@@ -1579,6 +1595,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (node.line === null || !was) {
           // New in Places: with its keyword and tags, unless the file has them already.
           if (takeMeta && !node.meta && !isEmptyMeta(now)) {
+            // Stryker disable next-line BooleanLiteral: `outside` is read only of a mark with meta
             Object.assign(mark, { meta: fitMeta(now), outside: true });
           }
         } else if (t.meta) {
@@ -1629,6 +1646,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       fileTables.has(normTitle(at.node.title));
     if (tableFolders.has(g) || baseFolders.has(g) || named) continue;
     let read = false;
+    // Stryker disable next-line OptionalChaining: g and every parent above it are indexed
     for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
       if (tableFolders.has(p) || baseFolders.has(p)) {
         read = mergedFolders.has(p);
