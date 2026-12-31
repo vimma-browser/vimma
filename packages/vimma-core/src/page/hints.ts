@@ -291,6 +291,7 @@ export function newTabRefusal(
   action: HintAction,
   keysOf: (name: string) => readonly string[],
 ): string {
+  // Stryker disable next-line OptionalChaining: each HintAction is an ACTIONS id (hints-edges test)
   const name = ACTIONS.find((a) => a.id === action)?.name;
   const key = name ? keysOf(name)[0] : undefined;
   return key

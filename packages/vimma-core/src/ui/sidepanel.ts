@@ -150,6 +150,7 @@ export function withRangeMarked(
   marked: readonly string[],
   anchor: string | null,
   selected: number,
+  // Stryker disable next-line ArrowFunction: undefined skips no row, as false does
   skip: (i: number) => boolean = () => false,
 ): string[] {
   const out = [...marked];
@@ -421,6 +422,7 @@ export function markSummary(state: PanelState) {
  */
 function markRange(state: PanelState): PanelState {
   const keys = state.rows.map((r) => r.tabId);
+  // Stryker disable next-line OptionalChaining: i spans the anchor's row to the highlighted one
   const pinned = (i: number) => !!state.rows[i]?.pinned;
   const ids = new Set(withRangeMarked(keys, state.marked, state.anchor, state.selected, pinned));
   return Object.freeze({ ...state, marked: inRowOrder(state, ids), anchor: null });
