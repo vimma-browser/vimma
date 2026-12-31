@@ -175,12 +175,19 @@ referring pages are chosen by the sites the files came from.
   (`browser.download.viewableInternally.enabledTypes`), and `security.fileuri.strict_origin_policy`
   keeps the file in an origin of its own, so it cannot read other local files. Any other type, and
   text whose first bytes hold a NUL byte, **must** be refused with a pointer to `o`, so the
-  browser's "what should Firefox do with this file" dialog never comes from `t`. Only a regular
-  file is read, never a device or a pipe. The tab **must** open in the window the key was pressed
-  in, so a private download stays in its private window (D2), in that tab's container, with the
-  system principal as Firefox's `DownloadUIHelper.loadFileIn` opens one, and **never** in the
-  agent workspace, whose tabs agents read: `t` is refused there, and checked again after the file
-  is read, before the tab opens, so a workspace switch while it waits cannot receive the file.
+  browser's "what should Firefox do with this file" dialog never comes from `t`. The check that
+  the file is a regular file, not a device or a pipe, is best-effort: a file swapped by a local
+  process between the check and the load is read by the content process, as in LT7. `t` itself
+  **never** renders HTML, XHTML or XML; an SVG it shows can still run script and navigate to
+  another `file:` page, with the same reach as under `o`. JSON shows in Firefox's JSON viewer and
+  a PDF in PDF.js, whose scripting is sandboxed, as `o` and a typed `file:` address show them. The
+  tab **must** open in the window the key was pressed in, so a private download stays in its
+  private window (D2), in that tab's container, with the system principal as Firefox's
+  `DownloadUIHelper.loadFileIn` opens one. `t` **must** be refused in a popup window, whose new
+  tab Firefox sends to another window, and **never** open where agents read: it is refused while
+  the agent workspace is shown or the current tab is in the agent's container, and checked again
+  after the file is read, before the tab opens, so a switch while it waits cannot receive the
+  file.
   [`t needs a finished file that is still there`](../../packages/vimma-core/test/downloads.test.ts),
   [`HTML, XHTML and XML show as source, so a downloaded page's scripts never run`](../../packages/vimma-core/test/downloads.test.ts),
   [`a binary file, or text with NUL bytes, is refused and o is named`](../../packages/vimma-core/test/downloads.test.ts),
@@ -189,5 +196,6 @@ referring pages are chosen by the sites the files came from.
   [`test_t_refuses_a_file_the_browser_cannot_show`](../../tests/browser/browser_vimma_downloads.ts),
   [`test_t_in_a_private_window_opens_a_private_tab_there`](../../tests/browser/browser_vimma_downloads.ts),
   [`test_t_opens_no_local_file_in_the_agent_workspace`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_t_opens_nothing_from_an_agent_containers_tab`](../../tests/browser/browser_vimma_downloads.ts),
   [`test_the_picker_never_opens_an_agent_download`](../../tests/browser/browser_vimma_downloads.ts),
   [`t loads a download's file into a tab only as core's view allows, outside the agent workspace`](../../tools/security/test/chrome-source.test.ts)

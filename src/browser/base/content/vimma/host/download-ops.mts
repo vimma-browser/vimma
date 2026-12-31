@@ -913,6 +913,15 @@ async function fileFacts(path: string): Promise<DownloadFile | string> {
 }
 
 /**
+ * Whether a file opened from `from` would land where agents read: the agent workspace on screen,
+ * or a tab of the agent's container (a conversation's included) in any workspace.
+ */
+function agentHere(win: BrowserWindow, from: MozBrowser) {
+  const ucid = from.browsingContext?.originAttributes.userContextId ?? 0;
+  return inAgentWorkspace(win) || (!!ucid && WorkspaceStore.isAgentContainer(ucid));
+}
+
+/**
  * `t` (docs/specs/download-tab.md): the finished file in a new tab next to the current one, in
  * this window and workspace, so a private download stays in its private window. The file and the
  * tab are checked again after each wait: the file may have gone, and a workspace switch meanwhile
@@ -926,8 +935,11 @@ async function openInTab(
   close: () => void,
 ) {
   const refuse = (text: string) => say(text, true);
-  if (inAgentWorkspace(win)) return refuse("t opens no local file in the agent workspace");
+  // A popup window's new tab goes to another window (URILoadingHelper's getTargetWindow skips
+  // popups), whose workspace these checks do not see: only a full window opens the file.
+  if (!win.toolbar.visible) return refuse("t opens files only in a full browser window");
   const from = win.gBrowser.selectedBrowser;
+  if (agentHere(win, from)) return refuse("t opens no local file in the agent workspace");
   await d.refresh().catch(() => {});
   const r = recordOf(d, win);
   const again = downloadKey(r, "t", { allowOverride: allowOverride() });
@@ -937,7 +949,7 @@ async function openInTab(
   if (typeof facts === "string") return refuse(facts);
   const view = downloadTabView(facts);
   if (view.kind === "refuse") return refuse(view.text);
-  if (win.gBrowser.selectedBrowser !== from || inAgentWorkspace(win)) {
+  if (win.gBrowser.selectedBrowser !== from || agentHere(win, from)) {
     return refuse("t opened nothing: the tab changed while the file was checked");
   }
   const url = PathUtils.toFileURI(r.path);

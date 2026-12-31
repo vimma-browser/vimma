@@ -1300,7 +1300,8 @@ describe("downloadTabView: how t shows a file in a tab (docs/specs/downloads.md 
 
   test("an SVG is drawn as an image, as Firefox's own open shows it in a tab", () => {
     expect(file("logo.svg", "image/svg+xml", true)).toEqual(page);
-    expect(file("logo.svgz", "image/svg+xml", true, true)).toEqual(page);
+    // Linux's MIME database types .svgz as compressed, which a file: load does not unpack.
+    expect(file("logo.svgz", "image/svg+xml-compressed", false, true).kind).toBe("refuse");
   });
 
   test("HTML, XHTML and XML show as source, so a downloaded page's scripts never run", () => {

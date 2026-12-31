@@ -776,6 +776,8 @@ add_task(async function test_t_shows_html_and_markdown_as_source() {
     const d = await finished(name, { bytes: enc.encode(SCRIPTED) });
     const shown = await tOn(name, `view-source:${PathUtils.toFileURI(d.target.path)}`);
     Assert.equal(gBrowser.selectedTab, shown, `${name} shows as source`);
+    // tOn waited for the load: a script that ran would have set the title.
+    Assert.notEqual(shown.label, "ran", "and its script did not run");
     Assert.deepEqual(calls, [], "nothing reached the OS");
     BrowserTestUtils.removeTab(shown);
     gBrowser.selectedTab = tab;
@@ -834,6 +836,27 @@ add_task(async function test_t_in_a_private_window_opens_a_private_tab_there() {
   Assert.ok(PrivateBrowsingUtils.isBrowserPrivate(shown.linkedBrowser), "a private tab");
   Assert.ok(priv.gBrowser.tabs.includes(shown), "in the private window");
   await BrowserTestUtils.closeWindow(priv);
+  await clean();
+});
+
+add_task(async function test_t_opens_nothing_from_an_agent_containers_tab() {
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  await finished("notes.txt");
+  const tab = BrowserTestUtils.addTab(gBrowser, PAGE, { userContextId: agent.userContextId });
+  gBrowser.selectedTab = tab;
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
+  await focusContent(tab.linkedBrowser);
+  const tabs = gBrowser.tabs.length;
+  await openPicker();
+  await highlight("notes.txt");
+  EventUtils.synthesizeKey("t");
+  await waitUntil(
+    () => shownNoticeText().includes("t opens no local file in the agent workspace"),
+    "says why",
+  );
+  Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+  await closePicker();
+  BrowserTestUtils.removeTab(tab);
   await clean();
 });
 

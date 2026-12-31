@@ -415,9 +415,14 @@ describe("chrome code", () => {
     expect(body).toMatch(
       /win\.openTrustedLinkIn\(view\.kind === "source" \? `view-source:\$\{url\}` : url, "tab", \{/,
     );
-    // Before the file is read, and again after the waits, right before the tab opens.
-    expect(body.match(/inAgentWorkspace\(win\)/g)).toHaveLength(2);
-    expect(body.indexOf("selectedBrowser !== from || inAgentWorkspace(win)")).toBeLessThan(
+    // Before the file is read, and again after the waits, right before the tab opens; a popup
+    // window, whose tab would go to another window, is refused first.
+    expect(body).toContain("if (!win.toolbar.visible) return refuse(");
+    expect(body.match(/agentHere\(win, from\)/g)).toHaveLength(2);
+    expect(text).toMatch(
+      /return inAgentWorkspace\(win\) \|\| \(!!ucid && WorkspaceStore\.isAgentContainer\(ucid\)\);/,
+    );
+    expect(body.indexOf("selectedBrowser !== from || agentHere(win, from)")).toBeLessThan(
       body.indexOf("openTrustedLinkIn("),
     );
     // The key itself is refused for an agent download, as `o` is, by the core table.

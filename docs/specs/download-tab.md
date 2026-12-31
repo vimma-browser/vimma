@@ -16,7 +16,7 @@ Engine paths are relative to `engine/` and were read in Firefox 162.0.2 (`surfer
 `t` in the downloads picker shows the highlighted finished file in a new tab next to the current
 one, instead of in the app the system has for its type. A file the browser draws (an image, an
 SVG, a PDF, a video, plain text) shows as it is; a web page, Markdown, code and other text show as
-source, so a downloaded page's scripts never run from the disk; anything else is refused with a
+source, so `t` never renders a downloaded page and its scripts; anything else is refused with a
 pointer to `o`.
 
 ## Problem
@@ -46,8 +46,9 @@ dragging the file onto the tab strip needs the mouse and the strip, which Vimma 
    (`not finished yet`, `the file is missing`), as `o` does.
 6. As a Vimma user in a private window, the tab is a private tab of that window.
 7. As a Vimma user, `t` on a download of the agent workspace says
-   `agent downloads are never opened by Vimma`, as `o` does, and `t` in the agent workspace
-   says `t opens no local file in the agent workspace`.
+   `agent downloads are never opened by Vimma`, as `o` does, and `t` in the agent workspace, or
+   on a tab of the agent's container, says `t opens no local file in the agent workspace`. In a
+   popup window `t` says `t opens files only in a full browser window`.
 8. As a Vimma user, the picker's key line names `t tab`.
 
 ## Research
@@ -114,9 +115,12 @@ tab with `openTrustedLinkIn`.
    downloads, so a private file stays private. Rejected: the download's own workspace, as `o`
    does through `loadFileIn` ([downloads](downloads.md) decision 19), because it would switch
    workspaces to show a file that does not need one.
-6. **Never in the agent workspace.** `t` is refused while the agent workspace is shown, and the
-   check runs again after the file is read, before the tab opens, as `:viewsource <path>` does,
-   because agents read that workspace's tabs and a local file is never put there for them.
+6. **Never where agents read.** `t` is refused while the agent workspace is shown or the current
+   tab is in the agent's container, and the check runs again after the file is read, before the
+   tab opens, as `:viewsource <path>` does, because agents read those tabs and a local file is
+   never put there for them. It is refused in a popup window too, because Firefox sends a popup's
+   new tab to another window (`browser/modules/URILoadingHelper.sys.mjs`,
+   `getTargetWindow` with `skipPopups`), whose workspace the check does not see.
 
 ## Security and privacy
 
@@ -143,7 +147,8 @@ only as core's view allows, outside the agent workspace`.
   HTML; the tab's document type is the file's), `test_t_shows_html_and_markdown_as_source`,
   `test_t_refuses_a_file_the_browser_cannot_show`,
   `test_t_in_a_private_window_opens_a_private_tab_there`,
-  `test_t_opens_no_local_file_in_the_agent_workspace`, and `t` in
+  `test_t_opens_no_local_file_in_the_agent_workspace`,
+  `test_t_opens_nothing_from_an_agent_containers_tab`, and `t` in
   `test_the_picker_never_opens_an_agent_download`.
 
 ## Docs and changelog
