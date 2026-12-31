@@ -30,7 +30,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
-const { OFFSCREEN_MAX_READS } = ChromeUtils.importESModule(
+const { OFFSCREEN_CLOCK_READS, OFFSCREEN_MAX_READS } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/hints.mjs",
 );
 
@@ -198,7 +198,7 @@ addTidyTask(async function elements_counts_only_what_scrolling_reaches() {
 const countAfter = (tab: MozTabbrowserTab, build: (doc: Document) => void) =>
   SpecialPowers.spawn(tab.linkedBrowser, [build.toString()], (source: string) => {
     const doc = content.document;
-    // eslint-disable-next-line no-eval -- the test's own builder, sent as text to the page
+    // The test's own builder, sent to the page as text.
     content.eval(`(${source})`)(doc);
     const { countOffScreen } = ChromeUtils.importESModule(
       "chrome://browser/content/vimma/actors/hint-collect.mjs",
@@ -301,12 +301,27 @@ addTidyTask(async function off_screen_count_stops_at_its_read_cap() {
 });
 
 addTidyTask(async function off_screen_count_stops_at_its_time_limit() {
-  // With its time spent before the first read, the time alone stops it, at a count of nothing
-  // that still says it stopped.
+  // With its time spent before the first read, the time alone stops it at its first look at the
+  // clock, after OFFSCREEN_CLOCK_READS reads, and the count says it stopped.
   const tab = await openAgentTab();
   await addButtonsBelow(tab);
   const o = await countWith(tab, { reads: OFFSCREEN_MAX_READS, ms: -1 });
-  Assert.deepEqual(o, { above: 0, below: 0, capped: true }, "stopped before the first read");
+  Assert.equal(o.capped, true, "the count says it stopped");
+  Assert.equal(o.above, 0, "nothing above");
+  // The reads before the clock's first look, less the page's own elements on screen.
+  Assert.ok(
+    o.below > OFFSCREEN_CLOCK_READS - 20 && o.below < OFFSCREEN_CLOCK_READS,
+    `stopped at the clock's first look: ${o.below}`,
+  );
+});
+
+addTidyTask(async function a_few_elements_are_counted_whole_however_late_the_count_runs() {
+  // The clock is wall time, which a busy machine's pause of the page's process spends as well:
+  // a count whose time is gone before its first read still reads a page of few elements whole,
+  // since reading them cannot make the list slow.
+  const tab = await openAgentTab(EDGES);
+  const o = await countWith(tab, { reads: OFFSCREEN_MAX_READS, ms: -1 });
+  Assert.deepEqual(o, { above: 0, below: 1 }, "the inner box's last button, and not capped");
 });
 
 addTidyTask(async function off_screen_count_reads_skipped_elements_against_its_cap() {
