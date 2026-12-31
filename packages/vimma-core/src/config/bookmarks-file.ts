@@ -1680,12 +1680,16 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         if (!tableOf.has(e.url)) tableOf.set(e.url, t.name);
       }
     }
+    // Stryker disable next-line OptionalChaining: an update's guid is indexed
     const movedFrom = new Set([...newUrl.keys()].map((g) => normUrl(all.get(g)?.node.uri)));
     const anyTable = tables[0]?.name ?? base?.tables[0]?.name;
+    // Stryker disable next-line ArrayDeclaration: a stand-in has no URL, so no keyword is found
     const vacated: { table: string; url: string }[] = [];
+    // Stryker disable next-line ArrayDeclaration: a stand-in has no URL, so no keyword is found
     for (const { url } of of.fileKeywords() ?? []) {
       const table = tableOf.get(url) ?? anyTable;
       if (table === undefined || (named.has(url) && !movedFrom.has(url))) continue;
+      // Stryker disable next-line ArrowFunction: the first entry of a URL removes its keywords
       if (!vacated.some((v) => v.url === url)) vacated.push({ table, url });
     }
     return vacated;
@@ -1742,6 +1746,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     // The file's keywords that the run removes before it writes a bookmark: Firefox finds
     // those no more. Which they are does not depend on what is held back.
     const gone = new Set(
+      // Stryker disable next-line ArrayDeclaration: Places' keywords are lower case: no stand-in word is one
       planTablesMeta(state.clone()).ops.flatMap((o) => (o.op === "removeKeyword" ? o.keyword : [])),
     );
     // Each round holds back at least one more bookmark, so there are no more rounds than
@@ -1750,6 +1755,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     // bookmarks already held back would be a fault here, and ends the loop: the host decides
     // each removal again from Places before it makes it.
     for (;;) {
+      // Stryker disable next-line MethodExpression: a kept bookmark is in no later sweep
       const more = heldRemovals(state, gone).filter((g) => !heldBack.has(g));
       if (!more.length) break;
       for (const g of more) {
@@ -1781,8 +1787,10 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   // the merge of `write_back = "all"` would read it as made in Firefox and write its line again.
   if (heldBack.size) {
     for (const g of [...heldBack]) {
+      // Stryker disable next-line OptionalChaining: held items and their folders are indexed
       for (let p = all.get(g)?.parent; p && !usedFolders.has(p) && !roots.has(p);) {
         heldBack.add(p);
+        // Stryker disable next-line OptionalChaining: held items and their folders are indexed
         p = all.get(p)?.parent ?? null;
       }
     }
@@ -1813,12 +1821,14 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const entered = new Set(nextTables.flatMap((t) => t.entries.map((e) => e.guid)));
     const depth = (g: string) => {
       let n = 0;
+      // Stryker disable next-line OptionalChaining: held items and their folders are indexed
       for (let p = all.get(g)?.parent; p; p = all.get(p)?.parent ?? null) n++;
       return n;
     };
     // Folders before what is in them, so that an item's path goes through its folder's entry.
     for (const g of [...heldBack].sort((a, b) => depth(a) - depth(b))) {
       const table = nextTables.find((t) => t.name === mirroredIn.get(g));
+      // Stryker disable next-line OptionalChaining: held guids are indexed
       const node = all.get(g)?.node;
       if (entered.has(g) || !table || !node) continue;
       const path: string[] = [];
@@ -1931,6 +1941,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const meta = state && planTablesMeta(state);
   // A paused table's entries know what the run's own writes, and the private changes it took
   // in, left at their URLs.
+  // Stryker disable next-line ArrayDeclaration: a stand-in table has no name, so it is never paused
   for (const t of before ? nextTables : []) {
     if (!hold.has(t.name) || !t.meta) continue;
     for (const e of t.entries) {
@@ -1950,6 +1961,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     if (m) e.meta = m;
     else delete e.meta;
   }
+  // Stryker disable next-line ArrayDeclaration: a stand-in operation names no table
   for (const o of meta?.ops ?? []) if (tableNames.has(o.table)) touched.add(o.table);
 
   /** The keywords and tags, against what Places holds once `ops` ran. */
@@ -1958,7 +1970,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const { left, went, removing } = urlsAfter();
 
     const gone: { table: string; url: string; tags: string[] }[] = [];
+    // Stryker disable next-line ArrayDeclaration: no entry of a stand-in table is read
     for (const t of base?.tables ?? []) {
+      // Stryker disable next-line ArrayDeclaration: a stand-in entry owns nothing, so it is skipped
       for (const e of t.meta ? t.entries : []) {
         if (!e.meta?.owned || e.url === undefined) continue;
         if (went.get(e.guid) === e.url && !left.has(e.url)) {
@@ -1974,6 +1988,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       vacated,
       {
         urls: new Set(ownedLines.map((b) => b.url)),
+        // Stryker disable next-line ArrayDeclaration: Places' keywords are lower case: no stand-in word is one
         keywords: new Set(ownedLines.flatMap((b) => b.meta.keyword ?? [])),
       },
     );
