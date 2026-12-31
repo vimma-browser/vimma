@@ -344,7 +344,7 @@ function agentAddress(
       let name;
       try {
         name = decodeURIComponent(raw);
-      } catch {
+      } /* Stryker disable next-line BlockStatement: without the return no name matches undefined, so the pair is returned as it is */ catch {
         return pair;
       }
       if (filled.includes(name)) return `${raw}=${FILLED}`;
@@ -390,7 +390,7 @@ function valueForms(text: string): string[] {
       const next = decodeURIComponent(last);
       if (next === last) break;
       forms.push(next);
-    } catch {
+    } /* Stryker disable next-line BlockStatement: without the break the same text fails to decode again until the loop ends */ catch {
       break;
     }
   }
