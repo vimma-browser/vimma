@@ -8,6 +8,7 @@ import {
   type BaseEntry,
   type RunBase,
   MAX_BOOKMARK_DEPTH,
+  MAX_BOOKMARK_TITLE,
   readBookmarks,
 } from "../src/config/bookmarks-file.ts";
 import type { PlacesMeta } from "../src/config/bookmarks-meta.ts";
@@ -249,6 +250,30 @@ describe("bookmarks.toml merge: what the file cannot hold stays in Places", () =
     expect(r.local).toEqual([]);
     expect(lines).toContain(`"d1 (2)/${deep.slice(3)}/f/" = ""`);
     expect(r.text).not.toContain("y.example");
+  });
+});
+
+describe("bookmarks.toml merge: names at Places' limit", () => {
+  test("a second Places item of a title at the limit is written with its (2) cut to fit", () => {
+    const long = "n".repeat(MAX_BOOKMARK_TITLE);
+    const cut = `${"n".repeat(MAX_BOOKMARK_TITLE - 4)} (2)`;
+    const { base, tree } = agreed(FILE);
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.push(
+        bm("long1", long, "https://l.example/a"),
+        bm("long2", long, "https://l.example/b"),
+      );
+    });
+    const { text, places: after } = settle({ text: FILE, base, places: changed });
+    expect((tables(text).work ?? []).slice(-2)).toEqual([
+      `${long} https://l.example/a`,
+      `${cut} https://l.example/b`,
+    ]);
+    // Places takes the cut name, so the next run reads both sides alike.
+    expect(contents(topFolder(after, "work")).slice(-2)).toEqual([
+      `${long} https://l.example/a`,
+      `${cut} https://l.example/b`,
+    ]);
   });
 });
 

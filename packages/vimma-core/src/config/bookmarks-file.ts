@@ -826,10 +826,23 @@ function named(
 }
 
 /**
+ * `name (n)` within Places' title limit, which the reader holds names to: the name is cut so
+ * that the number fits, as cleanName cuts, without splitting a UTF-16 pair.
+ */
+function numbered(name: string, n: number) {
+  const suffix = ` (${n})`;
+  const room = MAX_BOOKMARK_TITLE - suffix.length;
+  if (name.length <= room) return `${name}${suffix}`;
+  let cut = name.slice(0, room);
+  if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);
+  return `${cut}${suffix}`;
+}
+
+/**
  * Names in one folder made unique (open question 1, answer a): `name`, else the first free of
- * `name (2)`, `(3)`, …, per kind. Each name's search resumes where its last one ended, so a
- * folder of 20,000 items of one title is named in linear time, not quadratic: a number passed
- * over was taken and stays taken.
+ * `name (2)`, `(3)`, …, per kind, the name cut so that the number fits Places' limit. Each name's
+ * search resumes where its last one ended, so a folder of 20,000 items of one title is named in
+ * linear time, not quadratic: a number passed over was taken and stays taken.
  */
 export function uniqueNamer(): (name: string, kind: string) => string {
   const taken = new Set<string>();
@@ -839,9 +852,9 @@ export function uniqueNamer(): (name: string, kind: string) => string {
     let out = name;
     if (taken.has(`${key}`)) {
       let n = next.get(key) ?? 2;
-      while (taken.has(`${kind}\0${name} (${n})`)) n++;
+      while (taken.has(`${kind}\0${numbered(name, n)}`)) n++;
       next.set(key, n + 1);
-      out = `${name} (${n})`;
+      out = numbered(name, n);
     }
     taken.add(`${kind}\0${out}`);
     return out;
