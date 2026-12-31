@@ -334,7 +334,7 @@ export function readLineTable(
 
 /** Every bookmark of a table, in file order, without recursion. */
 function bookmarksOf(table: FileTable): FileBookmark[] {
-  // Stryker disable next-line ArrayDeclaration: every caller drops an item with no URL and no meta
+  // Stryker disable next-line ArrayDeclaration: callers skip it (no meta) or look up only URLs
   const out: FileBookmark[] = [];
   const stack: FileItem[] = [...table.children].reverse();
   while (stack.length) {

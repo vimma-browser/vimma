@@ -388,7 +388,9 @@ function orderOfLines(seq: readonly Leaf[]) {
       if (seen.has(key)) continue;
       seen.add(key);
       let list = order.get(parent);
-      // Stryker disable next-line ArrayDeclaration,CallExpression: each list is made when listed
+      // Either this line or the folder's own list below would make each list on its own: a
+      // folder's list is set when the folder is listed, and `if (!list)` sets one that is not.
+      // Stryker disable next-line ArrayDeclaration,CallExpression: made below as well
       if (!list) order.set(parent, (list = []));
       list.push(`${kind}\0${name}`);
       // Stryker disable next-line LogicalOperator,EqualityOperator: `if (!list)` makes the list
@@ -472,7 +474,6 @@ export function forgottenLocal(input: {
       const left = e.inPlaces;
       const at = left && all.get(e.guid);
       if (!left || !at) continue;
-      // Stryker disable next-line StringLiteral: only a bookmark's entry has `inPlaces`
       const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
       const atParent = at.parent === t.folder ? "" : at.parent;
       // A held line's name is the line's; Places keeps a title that reads as that name.
@@ -598,7 +599,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const keepRemovals = input.keepRemovals === true;
   const takeMeta = input.putBackMeta !== true;
   /** The keywords the file set, by URL, as the base records them (Design decision 5). */
-  // A merge is given a base, and every key here holds a U+0000, which a stand-in lacks.
+  // A stand-in reads as `undefined\0undefined`, and no bookmark's URL is `undefined`.
   // Stryker disable next-line OptionalChaining,ArrayDeclaration: as said above
   const fileSet = new Set((input.base?.fileKeywords ?? []).map((k) => `${k.keyword}\0${k.url}`));
   const withMeta = { meta: !!input.meta };
@@ -657,7 +658,6 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const left = leftAt.get(g);
     const at = all.get(g);
     if (!left || !at?.parent || at.parent !== left.parent) return false;
-    // Stryker disable next-line StringLiteral: a folder has no `inPlaces`, so returned above
     const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
     if (url !== left.url || (at.node.title ?? "") !== left.name) return false;
     const there = tableOfGuid.get(at.parent);
@@ -787,7 +787,6 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     );
     const got = new Set(
       walk(fileTree(ft)).map(({ node, path }) =>
-        // Stryker disable next-line LogicalOperator: metaKey reads null as it reads undefined
         key(node.kind, path, node.url, metaKey(node.meta ?? undefined)),
       ),
     );
@@ -834,6 +833,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // Stryker disable next-line OptionalChaining: the folder is indexed
     const folderNode = all.get(r.folder!)?.node!;
     const table = mergeTable(t, ft, folderNode);
+    // One relayout always settles the order (below), so mergeTable gives no error.
+    // Stryker disable next-line StringLiteral,ObjectLiteral,BooleanLiteral: as said above
     if ("error" in table) return { ok: false, error: table.error };
     // The workspace's folder renamed (Behaviour 20, "all"): the table's header is renamed, when
     // the new name is one a table can have and the file has no table of it.
@@ -849,7 +850,6 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         name = title;
       } else putBack.push({ table: t.name, id: "table" });
     }
-    // Stryker disable next-line CallExpression: the read-back refuses only a wrong edit
     merged.set(name, table.root);
     next.set(t.name, {
       name,
@@ -1488,6 +1488,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const wrong = wrongFolders();
       if (!wrong.size) break;
       if (tries > 2)
+        // Stryker disable next-line ObjectLiteral,StringLiteral: one relayout settles the order
         return { error: `${source}: the merged order could not be written; nothing written` };
       /** The topmost wrong folder a line is in (its own empty-folder line included), or null. */
       const groupOf = (l: Leaf) => {
@@ -1594,7 +1595,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (node.line === null || !was) {
           // New in Places: with its keyword and tags, unless the file has them already.
           if (takeMeta && !node.meta && !isEmptyMeta(now)) {
-            // Stryker disable next-line BooleanLiteral: `outside` is read only of a line's mark
+            // Stryker disable next-line BooleanLiteral: `outside` is read only of a mark with meta
             Object.assign(mark, { meta: fitMeta(now), outside: true });
           }
         } else if (t.meta) {

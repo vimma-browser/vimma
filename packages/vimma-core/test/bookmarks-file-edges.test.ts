@@ -740,3 +740,12 @@ describe("planMirror: a table that takes its folder over", () => {
     ]);
   });
 });
+
+describe("bookmarks.toml: a contradiction on one row of config.toml", () => {
+  test("is reported once, for the later bookmark that disagrees", () => {
+    const text = `[bookmarks]\na = { "A" = { url = "https://one.example/", keyword = "k" }, "B" = { url = "https://one.example/", keyword = "k2" }, "C" = { url = "https://two.example/", keyword = "k2" } }\n`;
+    expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([
+      { line: 2, message: "line 2 has this URL with another keyword or other tags" },
+    ]);
+  });
+});

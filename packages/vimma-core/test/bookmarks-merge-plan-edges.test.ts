@@ -5,7 +5,7 @@
 // lines, and the private items outside every merged table. bookmarks-merge-edges.test.ts has the
 // others.
 import { describe, expect, test } from "vitest";
-import { mergeOutside } from "../src/config/bookmarks-merge.ts";
+import { forgottenLocal, mergeOutside } from "../src/config/bookmarks-merge.ts";
 import { MAX_TAGS } from "../src/config/bookmarks-meta.ts";
 import { Store, load } from "./bookmarks-meta-fixtures.ts";
 import {
@@ -18,6 +18,7 @@ import {
   folder,
   merge,
   move,
+  remove,
   tables,
   toolbarOf,
   topFolder,
@@ -467,5 +468,58 @@ describe("bookmarks.toml merge: the keywords and tags of the merged lines", () =
       keyword: null,
       tags: tags.slice(0, MAX_TAGS),
     });
+  });
+});
+
+describe("bookmarks.toml merge: held folders, a gone table's keywords, and marks of one URL", () => {
+  const none = { added: [], changed: [], normal: new Set<string>() };
+
+  test("a held folder that a private window changed is listed as forgotten", () => {
+    const text = `[bookmarks.work]\n"Mail" = "https://mail.example.com/"\n"docs/Guide" = "https://vimma.dev/docs"\n`;
+    const { base, tree } = agreed(text);
+    const docs = at(tree, "work", "docs").guid;
+    const seen = structuredClone(base);
+    const entry = seen.tables[0]!.entries.find((e) => e.guid === docs)!;
+    entry.inPlaces = { url: "", name: "docs", parent: "", held: true };
+    const now = edit(tree, () => {});
+    expect(forgottenLocal({ ...none, base: seen, places: now, changed: [docs] })).toEqual([docs]);
+  });
+
+  test("a held folder left in another table's folder is not written into that table", () => {
+    const text = `[bookmarks.a]\n"F/X" = "https://x.example/"\n\n[bookmarks.b]\n"Y" = "https://y.example/"\n`;
+    const { base, tree } = agreed(text);
+    const f = at(tree, "a", "F");
+    const bFolder = (topFolder(tree, "b") as Item).guid;
+    const seen = structuredClone(base);
+    const entry = seen.tables.find((t) => t.name === "a")!.entries.find((e) => e.guid === f.guid)!;
+    entry.inPlaces = { url: "", name: "F", parent: bFolder, held: true };
+    const now = edit(tree, (t, find) => move(t, find("a", "F"), find("b")));
+    expect(ok(merge({ text, base: seen, places: now })).text).toBe(
+      `[bookmarks.a]\n\n[bookmarks.b]\n"Y" = "https://y.example/"\n`,
+    );
+  });
+
+  test("a table whose folder went, with a keyword Places dropped too, is removed without a conflict", () => {
+    const text = `[bookmarks.work]\n"Mail" = { url = "https://mail.example.com/", keyword = "m" }\n\n[bookmarks.home]\n"News" = "https://news.example/"\n`;
+    const { tree, store, base } = load(text);
+    const gone = edit(tree, (t) => remove(t, topFolder(t, "work") as Item));
+    const s2 = store.clone();
+    s2.keywords.delete("m");
+    const r = ok(merge({ text, base, places: gone, meta: s2.meta() }));
+    expect(r.conflicts).toEqual([]);
+    expect(r.removing).toEqual([{ table: "work", count: 1, had: 1 }]);
+  });
+
+  test("tags Places gave a URL reach every line of it, also past one whose base agrees", () => {
+    const text = `[bookmarks.work]\n"A" = { url = "https://u.example/", tags = ["t1"] }\n"B" = { url = "https://u.example/", tags = ["t1"] }\n`;
+    const { tree, store, base } = load(text);
+    const seen = structuredClone(base);
+    const a = seen.tables[0]!.entries[0]!;
+    a.meta = { ...a.meta!, places: { keyword: null, tags: ["t1", "t2"] } };
+    const s2 = store.clone();
+    s2.tags.set("https://u.example/", ["t1", "t2"]);
+    expect(ok(merge({ text, base: seen, places: tree, meta: s2.meta() })).text).toBe(
+      `[bookmarks.work]\n"A" = { url = "https://u.example/", tags = ["t1", "t2"] }\n"B" = { url = "https://u.example/", tags = ["t1", "t2"] }\n`,
+    );
   });
 });
