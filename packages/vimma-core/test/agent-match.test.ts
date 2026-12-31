@@ -143,7 +143,7 @@ describe("the validator (behaviours 1, 2 and 12)", () => {
     expect(act({ label: "sd", match })).toEqual([
       "agent-activate takes a label or a match, not both",
     ]);
-    expect(act({})).toEqual(["agent-activate takes a label or a match, not both"]);
+    expect(act({})).toEqual(["agent-activate needs a label or a match"]);
     const fill = (fields: unknown[]) => errorsOf(req("agent-fill", { tab: "12", fields }));
     const search = { query: "search", kind: "field" };
     expect(
@@ -175,7 +175,7 @@ describe("the validator (behaviours 1, 2 and 12)", () => {
     expect(fill([{ label: "sd", match: search, value: "oat" }])).toEqual([
       "args.fields[0] takes a label or a match, not both",
     ]);
-    expect(fill([{ value: "oat" }])).toEqual(["args.fields[0] takes a label or a match, not both"]);
+    expect(fill([{ value: "oat" }])).toEqual(["args.fields[0] needs a label or a match"]);
     expect(
       fill([
         { match: search, value: "a" },
@@ -298,7 +298,7 @@ describe("a key and a hover by match (delivery 3)", () => {
     expect(press({ label: "sd", match: field })).toEqual([
       "agent-press takes a label or a match, not both",
     ]);
-    expect(press({})).toEqual(["agent-press takes a label or a match, not both"]);
+    expect(press({})).toEqual(["agent-press needs a label or a match"]);
     expect(press({ match: { query: "search", kind: "field", index: 1 } })).toEqual([
       'unknown field "args.match.index"',
     ]);

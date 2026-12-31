@@ -472,7 +472,7 @@ describe("agent commands: args", () => {
     // docs/specs/agent-act-by-match.md behaviour 1: a click names its element by a label or a
     // match.
     expect(errorsOf(req("agent-activate", { tab: "12" }))).toEqual([
-      "agent-activate takes a label or a match, not both",
+      "agent-activate needs a label or a match",
     ]);
     for (const label of ["", "x", "SD", "asdf", 3]) {
       expect(errorsOf(req("agent-activate", { tab: "12", label })), String(label)).toEqual([
