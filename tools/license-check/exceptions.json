@@ -61,7 +61,7 @@
       "license": "BlueOak-1.0.0",
       "reason": "Blue Oak Model License, permissive; dev-only, via minimatch (eslint and @stryker-mutator/core)"
     },
-    "caniuse-lite@1.0.30001819": {
+    "caniuse-lite@1.0.30001835": {
       "license": "CC-BY-4.0",
       "reason": "browser-support data under an attribution-only licence; dev-only and never shipped, via @stryker-mutator/core > instrumenter > @babel/core > browserslist"
     },
