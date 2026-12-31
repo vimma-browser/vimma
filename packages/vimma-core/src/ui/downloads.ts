@@ -119,6 +119,7 @@ export type DownloadKeyResult =
 export type DownloadOp =
   | "open"
   | "openSystem"
+  | "openTab"
   | "show"
   | "copyLink"
   | "copyPath"
@@ -334,6 +335,7 @@ export function downloadSearchText(row: DownloadItem) {
 const KEY_OPS: Readonly<Record<string, DownloadOp>> = Object.freeze({
   o: "open",
   "shift+o": "openSystem",
+  t: "openTab",
   s: "show",
   y: "copyLink",
   "shift+y": "copyPath",
@@ -351,6 +353,7 @@ const KEY_OPS: Readonly<Record<string, DownloadOp>> = Object.freeze({
 export const DOWNLOAD_PICKER_KEYS = Object.freeze([
   "o",
   "shift+o",
+  "t",
   "s",
   "y",
   "shift+y",
@@ -427,6 +430,7 @@ function refusal(
   switch (op) {
     case "open":
     case "openSystem":
+    case "openTab":
       if (r.agent) return AGENT_NEVER_OPENED;
       if (state !== S.FINISHED) return "not finished yet";
       if (!r.targetExists) return "the file is missing";
@@ -473,6 +477,81 @@ function refusal(
     case "library":
       return null;
   }
+}
+
+/**
+ * What `t` knows of a finished file, read from the disk at the key press
+ * (docs/specs/download-tab.md): its leaf name, the type the browser's MIME service gives its
+ * name (the type a `file:` load gets, never the type the server sent), whether the browser can
+ * show that type in a tab (`nsIWebNavigationInfo.isTypeSupported`), and whether its first bytes
+ * hold a NUL byte.
+ */
+export type DownloadFile = { name: string; mime: string; shows: boolean; binary: boolean };
+
+/** How `t` shows a file: as the page it is, under `view-source:`, or not at all and why. */
+export type DownloadTabView =
+  { kind: "page" } | { kind: "source" } | { kind: "refuse"; text: string };
+
+/** Names of documents that can run scripts, shown as source whatever type the system gives them. */
+const SCRIPTED_EXTENSIONS = new Set(["html", "htm", "shtml", "xhtml", "xht", "xml", "xsl", "xslt"]);
+
+/** Text files by name, for a system whose MIME database does not know them. */
+const TEXT_EXTENSIONS = new Set([
+  ..."md markdown txt text csv tsv log json yaml yml toml ini conf cfg rst org adoc tex".split(" "),
+  ..."sh bash zsh fish py rb pl lua js mjs cjs ts css diff patch srt vtt sql".split(" "),
+  ..."c h cc cpp hpp rs go java kt swift".split(" "),
+]);
+
+/** Text types outside `text/` that are still text to read. */
+const TEXT_TYPES = new Set([
+  "application/json",
+  "application/javascript",
+  "application/x-javascript",
+  "application/ecmascript",
+  "application/x-sh",
+  "application/x-shellscript",
+  "application/toml",
+  "application/yaml",
+  "application/x-yaml",
+  "application/sql",
+  "application/x-perl",
+  "application/x-ruby",
+  "application/x-python",
+]);
+
+/** The types `t` shows as they are, when the browser can: images, media, PDF, plain text, JSON. */
+const showsAsPage = (mime: string) =>
+  /^(image|audio|video)\//.test(mime) ||
+  mime === "application/pdf" ||
+  mime === "text/plain" ||
+  mime === "application/json";
+
+const CANNOT = "the browser cannot show this file in a tab; o opens it";
+
+/**
+ * How `t` shows a finished download in a tab (docs/specs/download-tab.md decisions 2-4).
+ * A document that can run scripts (HTML, XHTML, XML other than SVG) shows as source, judged by
+ * its name and its type alike, so a downloaded page's scripts never run from `file:`. An SVG is
+ * drawn, as Firefox's own open shows one in a tab. Images, media, PDF, plain text and JSON the
+ * browser shows open as they are; other text shows as source; anything else is refused, and so
+ * is text with a NUL byte, which is not text.
+ */
+export function downloadTabView(f: DownloadFile): DownloadTabView {
+  const mime = (f.mime.split(";")[0] ?? "").trim().toLowerCase();
+  const dot = f.name.lastIndexOf(".");
+  const ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : "";
+  const svg = mime === "image/svg+xml";
+  const scripted =
+    SCRIPTED_EXTENSIONS.has(ext) ||
+    mime === "text/html" ||
+    (!svg && /^[a-z]+\/(?:[\w.-]+\+)?xml$/.test(mime));
+  const text =
+    scripted || mime.startsWith("text/") || TEXT_TYPES.has(mime) || TEXT_EXTENSIONS.has(ext);
+  if (text && f.binary) return { kind: "refuse", text: "not a text file; o opens it" };
+  if (scripted) return { kind: "source" };
+  if (f.shows && (svg || showsAsPage(mime))) return { kind: "page" };
+  if (text) return { kind: "source" };
+  return { kind: "refuse", text: CANNOT };
 }
 
 /** Enter on a blocked download: Firefox's reason and the keys that apply (decision 7). */

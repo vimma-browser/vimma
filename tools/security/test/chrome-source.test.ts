@@ -398,6 +398,34 @@ describe("chrome code", () => {
     expect(reach.map((s) => s.path)).toEqual([]);
   });
 
+  // docs/security/21-downloads-picker.md D9 (docs/specs/download-tab.md): `t` loads a download's
+  // file into a tab from one place, openInTab, never hands it to the OS, shows it as a page only
+  // when core's downloadTabView says so (a document that can run scripts shows as source), and
+  // checks the agent workspace before the file is read and again before the tab opens.
+  test("t loads a download's file into a tab only as core's view allows, outside the agent workspace", () => {
+    const OPS = src("src/browser/base/content/vimma/host/download-ops.mts");
+    const text = readFileSync(join(ROOT, OPS), "utf8");
+    expect(text.match(/toFileURI\(|newFileURI\(|file:\/\//g)).toEqual(["toFileURI("]);
+    expect(text.match(/openTrustedLinkIn\(/g)).toHaveLength(2);
+    const body = /async function openInTab\([^]*?\n\}\n/.exec(text)?.[0] ?? "";
+    expect(body).toContain("const url = PathUtils.toFileURI(r.path);");
+    expect(body).toMatch(
+      /const view = downloadTabView\(facts\);\s*if \(view\.kind === "refuse"\) return refuse\(view\.text\);/,
+    );
+    expect(body).toMatch(
+      /win\.openTrustedLinkIn\(view\.kind === "source" \? `view-source:\$\{url\}` : url, "tab", \{/,
+    );
+    // Before the file is read, and again after the waits, right before the tab opens.
+    expect(body.match(/inAgentWorkspace\(win\)/g)).toHaveLength(2);
+    expect(body.indexOf("selectedBrowser !== from || inAgentWorkspace(win)")).toBeLessThan(
+      body.indexOf("openTrustedLinkIn("),
+    );
+    // The key itself is refused for an agent download, as `o` is, by the core table.
+    expect(body).toContain(
+      'const again = downloadKey(r, "t", { allowOverride: allowOverride() });',
+    );
+  });
+
   // Only the setup page's summary installs, through Firefox's AMO path (security.md A1).
   // security.md M65: the setup's agents step is the one caller that may end `:mcp off`'s hold
   // besides `:mcp on`'s own yes; McpHost is imported by ctl/ and agent/ code too.

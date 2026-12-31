@@ -1,7 +1,7 @@
 ## 21. Downloads picker (`host/download-ops.mts`)
 
 `ctrl+b d` (or `:downloads`) opens a picker over the window's downloads, where one key opens a
-file, opens it in the system's app, shows it in its folder, copies its link or path, opens the
+file, opens it in the system's app, shows it in a tab, shows it in its folder, copies its link or path, opens the
 page it came from, pauses, resumes, cancels or retries a download, removes it from the list,
 deletes its file, allows or removes a blocked download through Firefox's own dialog, or opens
 Firefox's full downloads view. It lists files on your disk and
@@ -57,7 +57,8 @@ referring pages are chosen by the sites the files came from.
   [`a content-analysis Malware verdict refuses !, d and shift+d`](../../packages/vimma-core/test/downloads.test.ts),
   [`an answer in Firefox's unblock dialog stands only while it still applies`](../../packages/vimma-core/test/downloads.test.ts)
 - D4. An agent download (M11's test: its container, its tab's container, or a path in the
-  quarantine folder) **must never** be opened, opened in the system's app, retried, allowed or
+  quarantine folder) **must never** be opened, opened in the system's app, shown in a tab (D9),
+  retried, allowed or
   followed to its referring page from the picker, because its file is admitted only under M12
   and its page was chosen by the agent; `o` is refused twice, by the picker and by M12's
   `launchDownload` override. Showing it in its folder, copying its link or path and removing it
@@ -84,7 +85,7 @@ referring pages are chosen by the sites the files came from.
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_the_question_then_yes_saves_to_the_quarantine_0600_unopened`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_u_opens_the_referring_page`](../../tests/browser/browser_vimma_downloads.ts),
-  [`an agent download refuses o, shift+o, u, r and !`](../../packages/vimma-core/test/downloads.test.ts),
+  [`an agent download refuses o, shift+o, t, u, r and !`](../../packages/vimma-core/test/downloads.test.ts),
   [`the keys that apply follow isCommandEnabled for each state`](../../packages/vimma-core/test/downloads.test.ts)
 - D5. `shift+d` (delete the file) and `c` (cancel, which removes the partial data) **must** ask
   `y/N` first, and the picker **must** close before the question shows, because an open picker
@@ -157,3 +158,36 @@ referring pages are chosen by the sites the files came from.
   [`test_a_private_sessions_ends_go_with_it`](../../tests/browser/browser_vimma_download_alerts.ts),
   [`test_clicking_the_alert_opens_the_picker_and_no_file`](../../tests/browser/browser_vimma_download_alerts.ts),
   [`test_an_agent_download_raises_no_alert`](../../tests/browser/browser_vimma_download_alerts.ts)
+- D9. `t` shows a finished download's file in a tab ([download-tab](../specs/download-tab.md)).
+  It is the one way a download's file reaches a tab besides Firefox's own open (`o`, through
+  `DownloadsCommon.openDownload`), and it **never** hands the file to the OS, so no program or
+  script runs and no app starts. It **must** run only from `openInTab` in `host/download-ops.mts`,
+  on the user's key, after core `downloadKey` allows it: a finished file that is still there,
+  **never** an agent download (D4). It **must** decide how to show the file from the file on
+  disk, its name's type from the MIME service and its first 4096 bytes, **never** from the type
+  the server sent. A document that can run scripts (`text/html`, XHTML, XML other than SVG, or a
+  name ending in `.html`, `.htm`, `.shtml`, `.xhtml`, `.xht`, `.xml`, `.xsl` or `.xslt`, whatever
+  its type) **must** show only under `view-source:`, which runs no script, because a page saved
+  from the web would otherwise run its scripts from `file:`, where it can request the network and
+  read itself. An image, audio, video, PDF, plain text or JSON the browser can show
+  (`nsIWebNavigationInfo.isTypeSupported`), and an SVG, show as they are: the SVG's scripts can
+  run, as they do when Firefox's own open shows a downloaded SVG in a tab
+  (`browser.download.viewableInternally.enabledTypes`), and `security.fileuri.strict_origin_policy`
+  keeps the file in an origin of its own, so it cannot read other local files. Any other type, and
+  text whose first bytes hold a NUL byte, **must** be refused with a pointer to `o`, so the
+  browser's "what should Firefox do with this file" dialog never comes from `t`. Only a regular
+  file is read, never a device or a pipe. The tab **must** open in the window the key was pressed
+  in, so a private download stays in its private window (D2), in that tab's container, with the
+  system principal as Firefox's `DownloadUIHelper.loadFileIn` opens one, and **never** in the
+  agent workspace, whose tabs agents read: `t` is refused there, and checked again after the file
+  is read, before the tab opens, so a workspace switch while it waits cannot receive the file.
+  [`t needs a finished file that is still there`](../../packages/vimma-core/test/downloads.test.ts),
+  [`HTML, XHTML and XML show as source, so a downloaded page's scripts never run`](../../packages/vimma-core/test/downloads.test.ts),
+  [`a binary file, or text with NUL bytes, is refused and o is named`](../../packages/vimma-core/test/downloads.test.ts),
+  [`test_t_shows_an_image_an_svg_and_text_in_a_tab_next_to_this_one`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_t_shows_html_and_markdown_as_source`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_t_refuses_a_file_the_browser_cannot_show`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_t_in_a_private_window_opens_a_private_tab_there`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_t_opens_no_local_file_in_the_agent_workspace`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_the_picker_never_opens_an_agent_download`](../../tests/browser/browser_vimma_downloads.ts),
+  [`t loads a download's file into a tab only as core's view allows, outside the agent workspace`](../../tools/security/test/chrome-source.test.ts)

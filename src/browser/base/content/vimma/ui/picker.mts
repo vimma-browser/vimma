@@ -274,7 +274,7 @@ const DOWNLOADS: PickerLook = {
   id: DOWNLOAD_PICKER_ID,
   title: "Downloads",
   listLabel: "Downloads, newest first",
-  hint: "o open · O app · s folder · p pause · c cancel · r retry · d remove · D delete · ! allow · y link · Y path · u page · L all · / search",
+  hint: "o open · O app · t tab · s folder · p pause · c cancel · r retry · d remove · D delete · ! allow · y link · Y path · u page · L all · / search",
   cells: (item: DownloadItem) => [
     item.state,
     [item.detail, item.host, item.ended, item.workspace].filter(Boolean).join(" · "),

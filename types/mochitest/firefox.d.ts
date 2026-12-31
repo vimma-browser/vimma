@@ -1273,7 +1273,16 @@ interface nsIHandlerInfo {
   preferredAction: number;
   alwaysAskBeforeHandling: boolean;
 }
-interface nsIMIMEInfo extends nsIHandlerInfo {}
+interface nsIMIMEInfo extends nsIHandlerInfo {
+  appendExtension(extension: string): void;
+}
+
+// engine/netwerk/mime/nsIMIMEService.idl: what the tests ask of the MIME service besides the
+// product's getTypeFromFile.
+interface nsIMIMEService {
+  getFromTypeAndExtension(type: string, extension: string | null): nsIMIMEInfo;
+  getPrimaryExtension(type: string, extension: string): string;
+}
 
 // engine/toolkit/modules/FileUtils.sys.mjs, a global of the browser window (browser.js's lazy
 // getters): `File` makes an nsIFile for an absolute path.

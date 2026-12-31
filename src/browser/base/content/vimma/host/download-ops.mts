@@ -7,6 +7,9 @@
 // Firefox download list, read into core DownloadRecords. A picker key runs through Firefox's own
 // download code only: `DownloadsCommon.openDownload` and `Download.showContainingDirectory` are
 // the only calls here that hand a file to the OS (docs/security/06-chrome-ui-rendering.md C2).
+// `t` shows a finished file in a tab of its own, never handing it to the OS: only as the page it
+// is when it cannot run scripts, else as source (docs/specs/download-tab.md,
+// docs/security/21-downloads-picker.md D9).
 // Cancel and delete ask `y/N` first, with the picker closed (decision 6,
 // docs/security/21-downloads-picker.md D5).
 
@@ -26,6 +29,7 @@ import {
   downloadSegment,
   downloadState,
   downloadSummary,
+  downloadTabView,
   downloadsRunning,
   nameFromUrl,
 } from "../core/downloads.mjs";
@@ -36,6 +40,7 @@ import { refusedScheme } from "../core/pageurl.mjs";
 import { openUrl } from "./tab-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { isSavedFile } from "../services/SavedFile.sys.mjs";
+import { inAgentWorkspace } from "./whats-new-ops.mjs";
 
 import type {
   DownloadEnd,
@@ -43,6 +48,7 @@ import type {
   DownloadNoticeKeys,
   DownloadItem,
   DownloadNotify,
+  DownloadFile,
   DownloadOp,
   DownloadRecord,
   DownloadSegment,
@@ -873,6 +879,78 @@ function openFile(d: DownloadListEntry, op: "open" | "openSystem") {
   lazy.DownloadsCommon.openDownload(d, options).catch(console.error);
 }
 
+/** How many bytes `t` reads to tell text from a binary file, as a sniffer reads a file's start. */
+const SNIFF_BYTES = 4096;
+
+/**
+ * What `t` needs of the file at `path` (core DownloadFile), or why it cannot be shown: a regular
+ * file only, since a device or a pipe would be read without end. The type is the one the MIME
+ * service gives the file's name, which is the type its `file:` load gets
+ * (nsFileChannel), never the one the server sent with the download.
+ */
+async function fileFacts(path: string): Promise<DownloadFile | string> {
+  try {
+    if ((await IOUtils.stat(path)).type !== "regular") return "not a regular file";
+    const head = await IOUtils.read(path, { maxBytes: SNIFF_BYTES });
+    const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+    file.initWithPath(path);
+    let mime = "";
+    try {
+      mime = Cc["@mozilla.org/mime;1"].getService(Ci.nsIMIMEService).getTypeFromFile(file);
+    } catch {
+      // No type for the name: core goes by the name alone.
+    }
+    const shows =
+      !!mime &&
+      Cc["@mozilla.org/webnavigation-info;1"]
+        .getService(Ci.nsIWebNavigationInfo)
+        .isTypeSupported(mime) !== Ci.nsIWebNavigationInfo.UNSUPPORTED;
+    return { name: PathUtils.filename(path), mime, shows, binary: head.includes(0) };
+  } catch (e) {
+    if ((e as DOMException)?.name === "NotFoundError") return "the file is missing";
+    return "cannot read the file";
+  }
+}
+
+/**
+ * `t` (docs/specs/download-tab.md): the finished file in a new tab next to the current one, in
+ * this window and workspace, so a private download stays in its private window. The file and the
+ * tab are checked again after each wait: the file may have gone, and a workspace switch meanwhile
+ * (into the agent workspace, whose tabs agents read) must not receive it
+ * (docs/security/21-downloads-picker.md D9).
+ */
+async function openInTab(
+  win: BrowserWindow,
+  d: DownloadListEntry,
+  say: (text: string, error?: boolean) => void,
+  close: () => void,
+) {
+  const refuse = (text: string) => say(text, true);
+  if (inAgentWorkspace(win)) return refuse("t opens no local file in the agent workspace");
+  const from = win.gBrowser.selectedBrowser;
+  await d.refresh().catch(() => {});
+  const r = recordOf(d, win);
+  const again = downloadKey(r, "t", { allowOverride: allowOverride() });
+  if (again.type === "refuse") return refuse(again.text);
+  if (again.type !== "run") return;
+  const facts = await fileFacts(r.path);
+  if (typeof facts === "string") return refuse(facts);
+  const view = downloadTabView(facts);
+  if (view.kind === "refuse") return refuse(view.text);
+  if (win.gBrowser.selectedBrowser !== from || inAgentWorkspace(win)) {
+    return refuse("t opened nothing: the tab changed while the file was checked");
+  }
+  const url = PathUtils.toFileURI(r.path);
+  close();
+  // Firefox's own loadFileIn opens a download's file the same way (DownloadUIHelper.sys.mjs),
+  // with the system principal; next to its page, as a tab opened from a link goes.
+  win.openTrustedLinkIn(view.kind === "source" ? `view-source:${url}` : url, "tab", {
+    userContextId: from.browsingContext?.originAttributes.userContextId ?? 0,
+    relatedToCurrent: true,
+    inBackground: false,
+  });
+}
+
 /** `s`: the file in its folder, and what the notice says of it. */
 function showFile(d: DownloadListEntry, say: (text: string, error?: boolean) => void) {
   showInFolder(d)
@@ -979,6 +1057,13 @@ export function downloadPickerKey(
       // The file shows over the picker's page, in a tab or the system's app.
       close();
       openFile(d, result.op);
+      return;
+    case "openTab":
+      // The picker closes once the file is checked and opens; a refusal shows over it.
+      openInTab(win, d, say, close).catch((e: unknown) => {
+        console.error(e);
+        say(`t: ${failureText(e)}`, true);
+      });
       return;
     case "show":
       showFile(d, say);

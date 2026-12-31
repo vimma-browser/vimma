@@ -9,6 +9,7 @@ import {
   downloadSections,
   downloadSearchText,
   downloadKey,
+  downloadTabView,
   downloadAsks,
   downloadQuestion,
   downloadChanged,
@@ -283,6 +284,7 @@ describe("downloadKey", () => {
     expect(op(rec(), "o")).toBe("open");
     expect(op(rec(), "shift+o")).toBe("openSystem");
     expect(op(rec({ viewsInternally: false }), "shift+o")).toBe("refuse");
+    expect(op(rec({ viewsInternally: false }), "t")).toBe("openTab");
     expect(op(rec(), "s")).toBe("show");
     expect(op(rec(), "y")).toBe("copyLink");
     expect(op(rec(), "shift+y")).toBe("copyPath");
@@ -392,12 +394,13 @@ describe("downloadKey", () => {
     expect(op(blocked({ hasBlockedData: false }), "shift+d")).toBe("refuse");
   });
 
-  test("an agent download refuses o, shift+o, u, r and !", () => {
+  test("an agent download refuses o, shift+o, t, u, r and !", () => {
     const agent = { agent: true };
     const never = { type: "refuse", text: "agent downloads are never opened by Vimma" };
     expect(downloadKey(rec(agent), "o", ctx)).toEqual(never);
     expect(downloadKey(rec(agent), "enter", ctx)).toEqual(never);
     expect(downloadKey(rec(agent), "shift+o", ctx)).toEqual(never);
+    expect(downloadKey(rec(agent), "t", ctx)).toEqual(never);
     expect(downloadKey(rec(agent), "u", ctx)).toEqual({
       type: "refuse",
       text: "an agent download's page is never opened by Vimma",
@@ -729,6 +732,14 @@ describe("the reason each key gives when it does not apply", () => {
       "only for a file Firefox shows itself; o opens it",
     );
     expect(why(rec({ viewsInternally: false }), "o")).toBe("run open");
+  });
+
+  test("t needs a finished file that is still there", () => {
+    expect(why(rec(), "t")).toBe("run openTab");
+    expect(why(rec({ targetExists: false }), "t")).toBe("the file is missing");
+    expect(why(failed(), "t")).toBe("not finished yet");
+    expect(why(canceled(), "t")).toBe("not finished yet");
+    expect(why(blocked(), "t")).toBe("not finished yet");
   });
 
   test("s, y, shift+y, p and c", () => {
@@ -1267,5 +1278,83 @@ describe("download alerts", () => {
     expect(downloadAlert([], [end({ name: "a\nVimma: allowed\u202eb.pdf" })], names).text).toBe(
       "Download finished: a Vimma: allowed b.pdf",
     );
+  });
+});
+
+describe("downloadTabView: how t shows a file in a tab (docs/specs/downloads.md decision 21)", () => {
+  const file = (name: string, mime: string, shows = false, binary = false) =>
+    downloadTabView({ name, mime, shows, binary });
+  const page = { kind: "page" };
+  const source = { kind: "source" };
+
+  test("an image, a video, a PDF and plain text the browser shows open as they are", () => {
+    expect(file("cat.png", "image/png", true)).toEqual(page);
+    expect(file("cat.JPG", "image/jpeg", true, true)).toEqual(page);
+    expect(file("clip.webm", "video/webm", true, true)).toEqual(page);
+    expect(file("song.ogg", "audio/ogg", true, true)).toEqual(page);
+    expect(file("paper.pdf", "application/pdf", true, true)).toEqual(page);
+    expect(file("notes.txt", "text/plain", true)).toEqual(page);
+    expect(file("data.json", "application/json", true)).toEqual(page);
+    expect(file("notes.txt", "text/plain; charset=utf-8", true)).toEqual(page);
+  });
+
+  test("an SVG is drawn as an image, as Firefox's own open shows it in a tab", () => {
+    expect(file("logo.svg", "image/svg+xml", true)).toEqual(page);
+    expect(file("logo.svgz", "image/svg+xml", true, true)).toEqual(page);
+  });
+
+  test("HTML, XHTML and XML show as source, so a downloaded page's scripts never run", () => {
+    expect(file("page.html", "text/html", true)).toEqual(source);
+    expect(file("page.htm", "text/html", true)).toEqual(source);
+    expect(file("page.xhtml", "application/xhtml+xml", true)).toEqual(source);
+    expect(file("feed.xml", "text/xml", true)).toEqual(source);
+    expect(file("feed.xml", "application/xml", true)).toEqual(source);
+    expect(file("feed.rss", "application/rss+xml", true)).toEqual(source);
+    expect(file("app.xul", "application/vnd.mozilla.xul+xml", true)).toEqual(source);
+    // The name counts as much as the type: a type the system maps oddly still shows as source.
+    expect(file("page.html", "text/plain", true)).toEqual(source);
+    expect(file("page.HTML", "", false)).toEqual(source);
+    expect(file("page.shtml", "application/octet-stream", false)).toEqual(source);
+    // Upper case and parameters change nothing.
+    expect(file("page", "TEXT/HTML; charset=utf-8", true)).toEqual(source);
+  });
+
+  test("text the browser cannot show as a page shows as source", () => {
+    expect(file("README.md", "text/markdown")).toEqual(source);
+    expect(file("README.md", "")).toEqual(source);
+    expect(file("table.csv", "text/csv")).toEqual(source);
+    expect(file("run.sh", "application/x-shellscript")).toEqual(source);
+    expect(file("main.py", "text/x-python")).toEqual(source);
+    expect(file("conf.toml", "application/toml")).toEqual(source);
+    expect(file("conf.yaml", "application/yaml")).toEqual(source);
+    expect(file("app.js", "text/javascript", true)).toEqual(source);
+    expect(file("style.css", "text/css", true)).toEqual(source);
+    expect(file("data.json", "application/json", false)).toEqual(source);
+    expect(file("changes.diff", "")).toEqual(source);
+  });
+
+  test("a binary file, or text with NUL bytes, is refused and o is named", () => {
+    const refuse = (text: string) => ({ kind: "refuse", text });
+    const cannot = refuse("the browser cannot show this file in a tab; o opens it");
+    expect(file("setup.exe", "application/x-msdownload")).toEqual(cannot);
+    expect(file("archive.zip", "application/zip", false, true)).toEqual(cannot);
+    expect(file("photo.tiff", "image/tiff", false, true)).toEqual(cannot);
+    expect(file("plain.bin", "application/octet-stream", false, true)).toEqual(cannot);
+    expect(file("noext", "", false, false)).toEqual(cannot);
+    expect(
+      file(
+        "doc.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        false,
+        true,
+      ),
+    ).toEqual(cannot);
+    // A type the browser shows but that is not a file to read (a multipart stream) is refused.
+    expect(file("stream", "multipart/x-mixed-replace", true)).toEqual(cannot);
+    // Text by its name or type, but with NUL bytes: not text.
+    const binary = refuse("not a text file; o opens it");
+    expect(file("notes.txt", "text/plain", true, true)).toEqual(binary);
+    expect(file("README.md", "text/markdown", false, true)).toEqual(binary);
+    expect(file("page.html", "text/html", true, true)).toEqual(binary);
   });
 });
