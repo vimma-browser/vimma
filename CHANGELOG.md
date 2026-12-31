@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.37](https://github.com/vimma-browser/vimma/compare/v0.1.36...v0.1.37) (2026-12-31)
+## [Unreleased]
+
+## [0.1.37](https://github.com/vimma-browser/vimma/compare/v0.1.36...v0.1.37) · Firefox 162.0.2 (2026-12-31)
 
 
 ### Added
@@ -43,8 +45,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 * **startup:** load the agent chat window on first use and the update line after start ([#2805](https://github.com/vimma-browser/vimma/issues/2805)) ([e3268f3](https://github.com/vimma-browser/vimma/commit/e3268f3de4a07f202d5269ef5a2cc93d34de356b))
 * **startup:** register the about pages without loading their modules ([#2782](https://github.com/vimma-browser/vimma/issues/2782)) ([cf70eb2](https://github.com/vimma-browser/vimma/commit/cf70eb2481a3b109c6c4bfb4547194a02fcb68c8))
 * **startup:** start the control server, updates and recorded apis after the window is up ([#2812](https://github.com/vimma-browser/vimma/issues/2812)) ([78de099](https://github.com/vimma-browser/vimma/commit/78de099111e5464ed8b31433685b66c257fae06c))
-
-## [Unreleased]
 
 ## [0.1.36](https://github.com/vimma-browser/vimma/compare/v0.1.35...v0.1.36) · Firefox 162.0.2 (2026-12-29)
 
