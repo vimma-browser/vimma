@@ -419,8 +419,9 @@ export function truncateUrl(
   // than the address going missing (docs/security/06-chrome-ui-rendering.md C3).
   if (width <= 0) return null;
   const cut = truncate(last + tail, width, "end");
-  if (cut.replaceAll(ELLIPSIS, "") !== "") return cut;
+  if (cut.replaceAll(ELLIPSIS, "") !== "" || !last.startsWith(ELLIPSIS)) return cut;
   // Too narrow for the front mark and a letter: a letter of the domain says more than the mark.
+  // With no front mark nothing can give way: the first character alone is too wide.
   return truncate(last.slice(ELLIPSIS.length) + tail, width, "end");
 }
 

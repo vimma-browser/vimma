@@ -882,6 +882,16 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     expect(truncateUrl("https://example.com/path", 2, o)).toBe("e…");
   });
 
+  test("a bare domain whose first character is wide never loses it to the narrowest cut", () => {
+    const wide = { host: "例ab.com", base: "例ab.com" };
+    expect(truncateUrl("例ab.com/path", 3, wide)).toBe("例…");
+    expect(truncateUrl("例ab.com/path", 2, wide)).toBe("…");
+    expect(truncateUrl("例ab.com/path", 1, wide)).toBe("…");
+    const emoji = { host: "😀ab.ws", base: "😀ab.ws" };
+    expect(truncateUrl("😀ab.ws/path", 2, emoji)).toBe("…");
+    expect(truncateUrl("😀ab.ws/path", 3, emoji)).toBe("😀…");
+  });
+
   test("a scheme is kept while it fits, then goes with the leftmost labels", () => {
     const o = { host: "www.example.org", base: "example.org" };
     const t = "http://www.example.org/path/to/page";
