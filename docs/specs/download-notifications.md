@@ -275,6 +275,11 @@ left. The text of each is built in core, so that it is unit tested without a bro
     count stays, since a running agent download still uses the connection. Rejected: the same
     notice and notification marked `◇ agent`, for those reasons. Rejected: also leaving them out
     of the count, because the bar would then show nothing while the connection is in use.
+    (Since changed: a file Vimma writes at the user's command, `:api export` and
+    `:agent export`, raises no download notice, desktop notification or status-bar end either,
+    because the command's own notice already names the file and its folder, and a `downloaded`
+    notice given as the file is listed would flash before it and add a second line to
+    `:messages`.)
 15. **A private window's download notifies without a name.** Its desktop notification carries no
     name whatever `notify` says, and its in-window notice, with the name, shows in the private
     window only, because the end of a long private download is as worth knowing, the plain text

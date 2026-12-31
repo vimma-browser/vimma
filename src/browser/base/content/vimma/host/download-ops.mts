@@ -35,6 +35,7 @@ import { runCommand } from "./browser-ops.mjs";
 import { refusedScheme } from "../core/pageurl.mjs";
 import { openUrl } from "./tab-ops.mjs";
 import { HostServices } from "./host-services.mjs";
+import { isSavedFile } from "../services/SavedFile.sys.mjs";
 
 import type {
   DownloadEnd,
@@ -454,9 +455,15 @@ export class DownloadWatch {
     this.emit();
   }
 
-  /** Report the downloads that ended, and keep the worst end for the segment. */
+  /**
+   * Report the downloads that ended, and keep the worst end for the segment. A file Vimma wrote
+   * at the user's command (`:api export`, `:agent export`) is left out: listed already finished,
+   * it would raise `downloaded` beside, or over, the command's own notice.
+   */
   private ended() {
-    const records = this.records(true);
+    const records = [...this.downloads]
+      .filter((d) => !isSavedFile(d))
+      .map((d) => recordOf(d, this.win));
     const { texts, ends, end, seen } = downloadEnds(this.seen, records, {
       since: this.since,
     });
