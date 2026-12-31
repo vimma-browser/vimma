@@ -1871,8 +1871,10 @@ describe("truncateUrl and the agent and hover segments: exact edges", () => {
     expect(
       agent({ handoffs: "▲ agent 2 for you", allowance: "▲ github 7 more writes" })?.text,
     ).toBe("▲ agent 2 for you");
+    // The question's own colour, not the warning's: the handed tab is not said yet.
     expect(agent({ handoffs: "▲ agent 1 for you", waiting: 1 })).toMatchObject({
       text: "◇ agent 1?",
+      fg: "--vimma-text-cyan",
     });
     expect(agent({ handoffs: null })?.text).toBe("◇ agent ·");
   });

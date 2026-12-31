@@ -1110,6 +1110,7 @@ function shorten(s: Segment, room: number): Segment | null {
     const part = s.text.slice(start, end);
     const partRoom = room - (textWidth(s.text) - textWidth(part));
     if (partRoom >= Math.min(min, textWidth(part))) {
+      // Stryker disable next-line StringLiteral: truncate cuts in the middle for any `how` but "end"
       const text = s.text.slice(0, start) + truncate(part, partRoom, "middle") + s.text.slice(end);
       return { ...s, text };
     }
@@ -1172,6 +1173,7 @@ function yieldKept(
     const room = w - left;
     if (room >= keptFloor(segments[i]!)) {
       out[i] = { ...now, text: cutUrl(segments[i]!, room) };
+      // Stryker disable next-line ArithmeticOperator: cut to w - left, it frees at least left, so left ends at or below 0 either way
       left -= w - textWidth(out[i]!.text);
     } else {
       out[i] = null;
