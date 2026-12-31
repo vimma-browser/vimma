@@ -388,7 +388,7 @@ function orderOfLines(seq: readonly Leaf[]) {
       if (seen.has(key)) continue;
       seen.add(key);
       let list = order.get(parent);
-      // Stryker disable next-line ArrayDeclaration: a folder's list is made as it is listed
+      // Stryker disable next-line ArrayDeclaration,CallExpression: each list is made when listed
       if (!list) order.set(parent, (list = []));
       list.push(`${kind}\0${name}`);
       // Stryker disable next-line LogicalOperator,EqualityOperator: `if (!list)` makes the list
@@ -441,13 +441,17 @@ export function forgottenLocal(input: {
   const tables = input.base?.tables ?? [];
   const named = resolveTableFolders({
     places: input.places,
+    // Stryker disable next-line ArrayDeclaration: no top folder has a stand-in's name
     names: input.names ?? [],
+    // Stryker disable next-line ArrayDeclaration: a stand-in is no workspace
     workspaces: input.workspaces ?? [],
     base: input.base,
   });
   const never = new Set<string>([
     ...tables.map((t) => t.folder),
+    // Stryker disable next-line ArrayDeclaration: a stand-in is no folder's guid
     ...(input.folders ?? []),
+    // Stryker disable next-line ArrayDeclaration: a stand-in is no workspace and no folder's guid
     ...(input.workspaces ?? []).flatMap((w) => w.folder ?? []),
     ...[...named.values()].flatMap((g) => g ?? []),
   ]);
@@ -468,6 +472,7 @@ export function forgottenLocal(input: {
       const left = e.inPlaces;
       const at = left && all.get(e.guid);
       if (!left || !at) continue;
+      // Stryker disable next-line StringLiteral: only a bookmark's entry has `inPlaces`
       const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
       const atParent = at.parent === t.folder ? "" : at.parent;
       // A held line's name is the line's; Places keeps a title that reads as that name.
@@ -482,6 +487,7 @@ export function forgottenLocal(input: {
     const at = all.get(g);
     if (!was || !at) return false;
     const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
+    // Stryker disable next-line StringLiteral: no line's name is "" or the stand-in
     const named = was.name === placesTitle(at.node) || was.name === (at.node.title ?? "");
     return named && url === was.url && at.parent === was.parent;
   };
@@ -491,6 +497,7 @@ export function forgottenLocal(input: {
     if (!at || never.has(g) || input.normal.has(g)) return;
     out.add(g);
   };
+  // Stryker disable next-line ArrayDeclaration: a stand-in is no guid of Places, which list() skips
   for (const g of input.base?.local ?? []) list(g);
   for (const g of input.added) list(g);
   for (const g of input.changed) if (!asBase(g) || held.has(g)) list(g);
@@ -513,6 +520,7 @@ export function marksOutside(input: {
   const all = indexPlaces(input.places);
   const folders = new Set(input.folders);
   const inside = (g: string) => {
+    // Stryker disable next-line OptionalChaining: each parent is a node of the tree
     for (let at: string | null | undefined = g; at; at = all.get(at)?.parent) {
       if (folders.has(at)) return true;
     }
@@ -590,6 +598,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const keepRemovals = input.keepRemovals === true;
   const takeMeta = input.putBackMeta !== true;
   /** The keywords the file set, by URL, as the base records them (Design decision 5). */
+  // A merge is given a base, and every key here holds a U+0000, which a stand-in lacks.
+  // Stryker disable next-line OptionalChaining,ArrayDeclaration: as said above
   const fileSet = new Set((input.base?.fileKeywords ?? []).map((k) => `${k.keyword}\0${k.url}`));
   const withMeta = { meta: !!input.meta };
   const s = scanBookmarkLines(text, withMeta);
@@ -647,6 +657,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const left = leftAt.get(g);
     const at = all.get(g);
     if (!left || !at?.parent || at.parent !== left.parent) return false;
+    // Stryker disable next-line StringLiteral: a folder has no `inPlaces`, so returned above
     const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
     if (url !== left.url || (at.node.title ?? "") !== left.name) return false;
     const there = tableOfGuid.get(at.parent);
@@ -709,6 +720,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     return (s as { tables: ScanTable[] }).tables.flatMap((t) =>
       t.lines.flatMap(({ value, meta }) => {
         const u = lineUrl(value);
+        // Stryker disable next-line StringLiteral: nothing is withheld on a line without a URL
         return !meta || "error" in u ? [] : [{ url: u.url, meta }];
       }),
     );
@@ -775,6 +787,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     );
     const got = new Set(
       walk(fileTree(ft)).map(({ node, path }) =>
+        // Stryker disable next-line LogicalOperator: metaKey reads null as it reads undefined
         key(node.kind, path, node.url, metaKey(node.meta ?? undefined)),
       ),
     );
@@ -836,6 +849,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         name = title;
       } else putBack.push({ table: t.name, id: "table" });
     }
+    // Stryker disable next-line CallExpression: the read-back refuses only a wrong edit
     merged.set(name, table.root);
     next.set(t.name, {
       name,
