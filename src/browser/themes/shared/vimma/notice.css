@@ -7,8 +7,9 @@
 
 #vimma-notice {
   position: fixed;
-  /* above the status bar (statusbar.css sets the height; 0 where the bar is hidden) */
-  inset: auto 1rem calc(var(--vimma-statusbar-height, 0px) + 0.5rem) auto;
+  /* above the status bar while it shows, at the window's foot while it is hidden (statusbar.css
+     sets the height; docs/specs/statusbar-hide.md behaviour 12) */
+  inset: auto 1rem calc(var(--vimma-statusbar-shown, 0px) + 0.5rem) auto;
   margin: 0;
   max-width: min(calc(32rem * var(--vimma-font-scale, 1)), calc(100vw - 2rem));
   padding: 0.4rem 0.75rem;

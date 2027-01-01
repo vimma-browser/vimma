@@ -1,6 +1,6 @@
 # Spec: statusbar-hide
 
-Status: accepted (sub-PR 1, the rule in core, built; sub-PRs 2 and 3 remain) · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
+Status: accepted (sub-PRs 1, the rule in core, and 2, the setting, built; sub-PR 3 remains) · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
 `config/defaults.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/ui/statusbar.mts`, `config/ConfigHost.sys.mts`,
 `host/VimmaHost.sys.mts`; `src/browser/themes/shared/vimma/statusbar.css`, `cmdline.css`,
@@ -235,13 +235,16 @@ Sub-PR 2 starts with a mochitest that measures these, before any other code (Del
     `vimma.ui.toolbar.hidden` work, so that the three settings of the window's chrome apply in the
     same way. The root attribute `vimma-statusbar-auto` marks the setting and
     `vimma-statusbar-hidden` the hidden state.
-12. **Two heights.** `--vimma-statusbar-height` stays the height of the bar that is on screen: its
-    present value while the bar shows, 0 while it is hidden. A new `--vimma-statusbar-room` is
+12. **Two heights.** A new `--vimma-statusbar-shown` is the height of the bar that is on screen:
+    the bar's height while it shows, 0 while it is hidden. A new `--vimma-statusbar-room` is
     the height the bar takes in the layout: the same in `"always"`, 0 in `"auto"`. The notice
-    keeps using the first, so it sits above a shown bar and at the window's foot otherwise. The
+    uses the first, so it sits above a shown bar and at the window's foot otherwise. The
     command line's container and the other prompts add the first minus the second to their
     bottom, so that they sit on the shown bar in `"auto"` and are unchanged in `"always"`.
     Reason: one property cannot say both where the page ends and where the bar's top edge is.
+    `--vimma-statusbar-height` keeps its value as the bar's own height, not 0 while it is
+    hidden, because the tab line sizes its row by it and would otherwise collapse each time
+    the bar hides.
 13. **The toggle has no default key.** The setting is one that most users set once, and a free
     prefix key is better kept for an action used daily, so the action ships unbound with the
     command `:statusbar`, and `toggle_statusbar = ["prefix+…"]` under `[keys]` binds it. The
@@ -296,7 +299,8 @@ that did not write it, and updates section 06 in the same change.
 - **Typing.** Focus in a text field puts the tab in insert mode, which shows the bar
   (decision 5). A page that reads keys without a focused field, through the keys a site keeps
   ([site-unbind](site-unbind.md)), gets them in normal mode with the bar hidden; those
-  keys are listed for that site in the user's own `config.toml`.
+  keys are listed for that site in the user's own `config.toml`. The same holds for a key with
+  no binding in normal mode, which reaches the page as it does with `"always"`.
 - **Warnings are never hidden.** `not secure`, the devices in use, a config error and a waiting
   agent request hold the bar (decision 8). Permission prompts are unchanged: they hang from the
   address bar at the top with the site's identity.
@@ -304,8 +308,10 @@ that did not write it, and updates section 06 in the same change.
   role, which can already do everything. Not a page, and not an agent (decision 14).
 - **Pop-up windows** keep Firefox's read-only address bar, as today.
 - **Privacy.** The setting is one string in `config.toml` and one pref. Nothing is stored or
-  sent. A page cannot learn the setting from its size, because the page area does not change
-  when the bar shows (behaviour 3).
+  sent. A page cannot tell whether the bar shows, because the page area does not change when
+  it shows or hides (behaviour 3). It can tell the setting itself, as it can tell whether the
+  toolbar is shown: under `"auto"` the page area is one bar taller than the window's outer
+  height would otherwise leave it.
 
 ## Tests
 
@@ -347,10 +353,15 @@ Written first and seen to fail.
   - `the_mode_is_announced_while_hidden` (behaviour 15);
   - `the_bar_has_no_transition` (behaviour 16);
   - `the_agent_role_cannot_switch_it` (decision 14).
-- **mochitest** (`tests/browser/browser_vimma_toolbar.ts`): the C3 tests run again with
-  `"auto"` and the bar shown (behaviour 3, Security).
-- **e2e** (`tests/e2e`): one scenario with `"auto"`: a loaded page with the bar hidden, then `:`
-  with the bar and the command line, each with a screenshot baseline.
+- **mochitest**: the C3 cues with `"auto"` and the bar shown (behaviour 3, Security) are checked
+  in `browser_vimma_statusbar_auto.ts` (`not_secure_and_a_config_error_hold_the_bar`,
+  `a_private_window_says_private_when_the_bar_shows`,
+  `insert_mode_shows_the_bar_with_the_address`), because the shown bar is the `"always"` bar,
+  built by the same code (decision 10), whose C3 rules `browser_vimma_toolbar.ts` tests.
+- **e2e**: none. The e2e suite is at its time budget (`tools/e2e/test/runner.test.ts`), and the
+  mochitest measures the same two states (the page's last line free, then `:` with the bar and
+  the command line on it, the page's height unchanged); the screenshots of both were looked at
+  in a throwaway scenario.
 - **Screenshots looked at for each sub-PR**: the hidden and the shown state in an Omarchy theme
   and in a stock theme, dark and light, with a split and with the side panel open.
 
@@ -381,7 +392,7 @@ Each sub-PR touches the origin indicator, so each gets the separate security rev
    segments, with the vitest cases of behaviours 4 to 7. Nothing calls it yet and nothing is
    user-visible.
 2. **The setting.** `[statusbar] show`, the pref, the overlaid bar, the two heights, the reveal
-   timer, behaviours 1 to 7 and 9 to 16, the guide, `docs/config.md`, C3 and the e2e scenario.
+   timer, behaviours 1 to 7 and 9 to 16, the guide, `docs/config.md` and C3.
    It starts with the feasibility mochitest; if the overlaid bar cannot paint over the panes or
    keep its announcements, the sub-PR stops and decisions 9 and 16 are revised before more is
    built.

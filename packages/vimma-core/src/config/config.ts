@@ -13,6 +13,7 @@ import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
+  STATUSBAR_SHOW_SETTINGS,
   TABLINE_WIDTH,
   TEXT_EXTENSIONS_DEFAULT,
   WORKSPACE_DEFAULTS,
@@ -98,7 +99,13 @@ import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { DownloadNotify } from "../ui/downloads.ts";
-import type { TabLineSetting, TabLineWidth, UnbindTable, UserConfig } from "./defaults.ts";
+import type {
+  StatusbarShowSetting,
+  TabLineSetting,
+  TabLineWidth,
+  UnbindTable,
+  UserConfig,
+} from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
@@ -247,9 +254,10 @@ export type ResolvedConfig = {
   /**
    * `[statusbar]`: whether the status bar keeps its tab and title while the tab line is drawn
    * (docs/specs/tab-line.md decision 16); `progress`, what the bar shows of a page load's
-   * progress (docs/specs/statusbar-load-progress.md behaviour 1)
+   * progress (docs/specs/statusbar-load-progress.md behaviour 1); `show`, whether the bar always
+   * takes the window's last line (docs/specs/statusbar-hide.md behaviour 1)
    */
-  statusbar: { tab: boolean; progress: ProgressSetting };
+  statusbar: { tab: boolean; progress: ProgressSetting; show: StatusbarShowSetting };
   /**
    * `[downloads]`: the notice when a download ends, and the desktop notification while Vimma is
    * not in use (docs/specs/download-notifications.md decisions 8, 10 and 11)
@@ -531,8 +539,11 @@ const UI_KEYS = [
   "tabline_mouse",
   "notice_ms",
 ];
-/** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
-const STATUSBAR_KEYS = ["tab", "progress"];
+/**
+ * `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md;
+ * docs/specs/statusbar-hide.md).
+ */
+const STATUSBAR_KEYS = ["tab", "progress", "show"];
 /** `[downloads]` (docs/specs/download-notifications.md decisions 8 and 11). */
 const DOWNLOADS_KEYS = ["notice", "notify"];
 /** `[files]` (docs/specs/local-text-files.md decision 11). */
@@ -1226,6 +1237,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         if (typeof v !== "string") typeError(path, v, "a string");
         else if (!PROGRESS_SETTINGS.includes(v as ProgressSetting)) {
           fail(path, 'must be "off", "line", "percent" or "both"', closest(v, PROGRESS_SETTINGS));
+        }
+      } else if (key === "show") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!STATUSBAR_SHOW_SETTINGS.includes(v as StatusbarShowSetting)) {
+          fail(path, 'must be "always" or "auto"', closest(v, STATUSBAR_SHOW_SETTINGS));
         }
       } else if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -2078,6 +2094,7 @@ export function mergeWithDefaults(
     statusbar: {
       tab: user.statusbar?.tab ?? true,
       progress: user.statusbar?.progress ?? PROGRESS_DEFAULT,
+      show: user.statusbar?.show ?? "always",
     },
     downloads: {
       notice: user.downloads?.notice ?? true,

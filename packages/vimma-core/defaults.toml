@@ -512,6 +512,7 @@ notice_ms = 1500               # notices' base time in ms (500–6000); times sc
 [statusbar]
 tab = true          # false drops the bar's tab number and title while the tab line shows them
 progress = "off"    # page load progress: "off", "line", "percent" or "both" (Firefox's estimate)
+show = "always"     # "auto" hides the bar while a loaded page is read; "always" keeps it
 
 [downloads]
 notice = true       # false: no notice when a download ends; the status bar still shows it

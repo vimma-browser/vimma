@@ -1711,9 +1711,10 @@ config names.
 
 ## Status bar
 
-The status bar is the window's last line, and it is always there, so you never lose track of
-where you are. It hides only while a page is in fullscreen, such as a video; browser fullscreen
-with `F11` keeps it. From the left:
+The status bar is the window's last line, and by default it is always there, so you never lose
+track of where you are. It hides only while a page is in fullscreen, such as a video; browser
+fullscreen with `F11` keeps it. To give that line to the page while you read, set
+`[statusbar] show = "auto"` ("Out of sight while you read" below). From the left:
 
 - the **mode** badge in the mode's colour: `NORMAL` on a page, `INSERT` while a text field has
   focus (or after `i`), `COMMAND` while you type a `:` command or a `/` search, `HELP` while
@@ -1794,6 +1795,35 @@ without fading. The figure is Firefox's own estimate from the bytes it has recei
 only once the page's size is known, so some pages show just `loading`, and it can pause or jump
 as the page asks for more. That is why it is off by default.
 
+**Out of sight while you read.** On a small screen or in a narrow tile, the bar's line is a line
+of text less. To give it to the page, set `[statusbar] show` in [config.toml](#configtoml):
+
+```toml
+[statusbar]
+show = "auto"   # "always" (the default) or "auto"
+```
+
+With `"auto"` the page reaches the window's bottom edge, and the bar hides while you read a
+loaded page in normal mode. It comes back by itself, drawn over the page's last line with the
+same content, whenever it has something to say: while a page loads, and for a moment (twice
+`[ui] notice_ms`, 3 seconds by default) after the page loads, its address changes, you switch
+tab, pane, view or workspace, open a window or return to normal mode; for the whole of insert
+mode, the command line, hints, the side panel and every other mode; while keys are pending after
+`ctrl+b`; and for as long as a warning is up (`not secure`, a page using the camera or mic, a
+config error, a failed download, a security update, an agent request that waits, a recording).
+Showing and hiding never resizes the page, so nothing on it moves, and there is no animation.
+A notice sits at the window's foot while the bar is hidden, and above it while it shows. Screen
+readers still hear the mode when it changes. Browser fullscreen (`F11`) follows the setting; a
+page in fullscreen hides the bar in both. A change to the line applies to every open window
+when you save the file.
+
+The trade-off: with the toolbar hidden, the bar is the only place that names the site, so while
+it is hidden nothing on screen says which site the page belongs to. You see the name when you
+arrive and again on the first key that leaves normal mode, such as `i` or `:`, and the bar is
+always up while you type into a field. A page could draw its own copy of the bar, with another
+address, on its last line until the real bar next shows over it. If that matters to you, keep
+`"always"`, or show the toolbar with `ctrl+b u`.
+
 After `ctrl+b` (or any key that starts a longer sequence) only the pending keys show in the bar;
 no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, then
 whatever your layout types `?` with): the overlay is the one place that lists them.
@@ -1812,7 +1842,9 @@ notice stay longer or shorter: `3000` doubles these times.
 
 Firefox's toolbar, the row with the address bar, the back and reload buttons and the add-on
 buttons, is hidden by default: the page reaches the top of the window, with only the status bar
-below it, and the status bar names the site and warns about it ([below](#status-bar)).
+below it, and the status bar names the site and warns about it ([below](#status-bar); with
+`[statusbar] show = "auto"` the bar also hides while you read, and shows whenever it has
+something to say).
 `ctrl+b u` shows it in every window, and `ctrl+b u` again hides it. The notice says
 `toolbar shown` or `toolbar hidden`. `:toolbar` does the same, and `:toolbar show` and
 `:toolbar hide` set it either way (a `vimma-ctl` script can set a known state); `Tab` completes

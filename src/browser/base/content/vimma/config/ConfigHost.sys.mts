@@ -81,6 +81,7 @@ import { PanelNumbers } from "../ui/side-panel.mjs";
 import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
 import { TabColors } from "../ui/tab-colors.mjs";
 import { LoadProgressConfig } from "../ui/load-progress.mjs";
+import { StatusBar } from "../ui/statusbar.mjs";
 import { NoticeConfig } from "../ui/notice.mjs";
 import { DownloadConfig } from "../host/download-ops.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
@@ -325,6 +326,8 @@ const bookmarksFile = new BookmarksFileImpl({
 });
 /** `[ui] tabline` of the last config applied, null before the first (tab-line decision 5). */
 let appliedTabline = null as string | null;
+/** `[statusbar] show` of the last config applied, null before the first (statusbar-hide 11). */
+let appliedStatusbarShow = null as string | null;
 
 function applyToWindow(win: BrowserWindow, config: ResolvedConfig) {
   const view = PaneViews.get(win);
@@ -382,6 +385,12 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
     statusTab: config.statusbar.tab,
     mouse: config.ui.tablineMouse,
   });
+  // docs/specs/statusbar-hide.md decisions 8 and 11: as `[ui] tabline`, so a toggle lasts until
+  // the line changes; every window observes the pref.
+  if (config.statusbar.show !== appliedStatusbarShow) {
+    appliedStatusbarShow = config.statusbar.show;
+    StatusBar.setting = config.statusbar.show;
+  }
   // docs/specs/statusbar-load-progress.md decision 14: every window's bar draws it again.
   LoadProgressConfig.set(config.statusbar.progress);
   // Issue #1686: the next notice of any window takes it.
