@@ -137,6 +137,8 @@ export type UserConfig = {
   };
   /** `[[routes]]` (workspace-routing) */
   routes?: Record<string, string>[];
+  /** `[[tab_rules]]` (docs/specs/tab-colors.md); unknown, since tab-rules.ts checks each rule */
+  tab_rules?: unknown;
   /** where links from other programs that no rule matches open (docs/specs/app-routes.md) */
   routing?: { default_workspace?: string };
   /** Firefox's own shortcuts that are off (docs/specs/key-handling-batch.md) */
@@ -1642,6 +1644,25 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         ),
         example("sleep = false", "its tabs never go to sleep on their own"),
         example('tab_color = "red"', "its tabs in the tab line and side panel: a workspace color"),
+      ]),
+    },
+    {
+      name: "tab_rules",
+      lines: annotate([
+        say("Tab colors by domain or URL prefix: the first rule that matches wins, over"),
+        say("a tab_color in [sites]. None by default."),
+        example("[[tab_rules]]"),
+        example(
+          'url = "https://github.com/vimma-browser/"',
+          "a URL prefix; file: and about: pages too",
+        ),
+        example('color = "green"', "its tabs in the tab line and side panel: a workspace color"),
+        example("[[tab_rules]]"),
+        example(
+          'domain = "*.corp.example"',
+          "in place of url, as in [[routes]]; *. for subdomains only",
+        ),
+        example('color = "orange"', "the color of those tabs"),
       ]),
     },
     {

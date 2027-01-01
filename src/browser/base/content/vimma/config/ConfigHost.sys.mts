@@ -376,7 +376,7 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
     TabLine.setting = config.ui.tabline;
   }
   // docs/specs/tab-colors.md behaviour 11: the open tabs take the new rules' colours.
-  TabColors.configure(config.sites);
+  TabColors.configure(config.sites, config.tabRules);
   TabLineConfig.set({
     width: config.ui.tablineWidth,
     statusTab: config.statusbar.tab,

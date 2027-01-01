@@ -611,6 +611,15 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # sleep = false      # its tabs never go to sleep on their own
 # tab_color = "red"  # its tabs in the tab line and side panel: a workspace color
 
+# Tab colors by domain or URL prefix: the first rule that matches wins, over
+# a tab_color in [sites]. None by default.
+# [[tab_rules]]
+# url = "https://github.com/vimma-browser/"  # a URL prefix; file: and about: pages too
+# color = "green"               # its tabs in the tab line and side panel: a workspace color
+# [[tab_rules]]
+# domain = "*.corp.example"     # in place of url, as in [[routes]]; *. for subdomains only
+# color = "orange"              # the color of those tabs
+
 # Which workspace a link opens in: the first rule that matches wins. None by default.
 # A routes.toml beside this file, when it exists, holds them (and [routing]) instead.
 # [[routes]]

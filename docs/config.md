@@ -254,6 +254,17 @@ Typed as @gh before the words: address bar, :open, :tabnew.
 | `search_closed`       | `"last"`   | closed tabs in tab search: "last" (after open), "ranked" or "off"  |
 | `new_tab`             | `"end"`    | where a new tab opens: "end", "after" or "before"                  |
 
+### `[[tab_rules]]`
+
+Tab colors by domain or URL prefix: the first rule that matches wins, over a tab_color in [sites].
+None by default.
+
+| Key      | Example                               | What it does                                               |
+| -------- | ------------------------------------- | ---------------------------------------------------------- |
+| `url`    | `"https://github.com/vimma-browser/"` | a URL prefix; file: and about: pages too                   |
+| `color`  | `"green"`                             | its tabs in the tab line and side panel: a workspace color |
+| `domain` | `"*.corp.example"`                    | in place of url, as in [[routes]]; *. for subdomains only  |
+
 ### `[passwords]`
 
 save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in Settings
@@ -279,12 +290,13 @@ the platform.
 See also: [Several splits](guide.md#several-splits), [Picking a tab during a
 split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and
 themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Firefox's
-Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line),
-[Downloads](guide.md#downloads), [Local text files](guide.md#local-text-files), [Side
-panel](guide.md#side-panel), [Private workspace](guide.md#private-workspace),
-[Bookmarks](guide.md#bookmarks), [Bookmarks in a file](guide.md#bookmarks-in-a-file), [Search
-engines](guide.md#search-engines), [Sleeping tabs](guide.md#sleeping-tabs), [Saved
-passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
+Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line), [Tab
+colours](guide.md#tab-colours), [Downloads](guide.md#downloads), [Local text
+files](guide.md#local-text-files), [Side panel](guide.md#side-panel), [Private
+workspace](guide.md#private-workspace), [Bookmarks](guide.md#bookmarks), [Bookmarks in a
+file](guide.md#bookmarks-in-a-file), [Search engines](guide.md#search-engines), [Sleeping
+tabs](guide.md#sleeping-tabs), [Saved passwords](guide.md#saved-passwords),
+[Updates](guide.md#updates).
 
 ## Workspaces and routing
 

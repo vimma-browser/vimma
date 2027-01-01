@@ -84,8 +84,8 @@ What works today. Each line links to the section that explains it.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this workspace's
   tabs with their numbers once there are two or more. `gb` labels them and one more key goes
   there; `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches to it and
-  a double click closes it. [`tab_color`](#tab-colours) gives a site's tabs a colour there and
-  in the side panel.
+  a double click closes it. [Tab colours](#tab-colours) mark a site's tabs, or the tabs of a
+  domain or a URL prefix, there and in the side panel.
 - **[No toolbar](#hiding-the-toolbar)** by default: the page reaches the top of the window, the
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
@@ -2041,7 +2041,7 @@ tab_color = "orange"
 - The site matches as the table's other keys do: the host and its subdomains, and the most
   specific `[sites]` table is the site's whole rule, so a `[sites."gist.github.com"]` table
   without `tab_color` leaves gist's tabs uncoloured whatever `github.com`'s says. Pages without
-  a host (`about:`, `file:`) have no site colour.
+  a host (`about:`, `file:`) have no site colour; a `url` rule below colours them.
 - The colour follows the page: a tab that goes to another site, in the background too, takes
   that site's colour, or none, as the new address loads. A sleeping tab is coloured by the
   address it will load. Saving `config.toml` recolours the open tabs.
@@ -2050,6 +2050,35 @@ tab_color = "orange"
   anything: a screen reader hears the tab's name as it is.
 - A name that is not one of these, such as `"rd"` or a hex value, is reported by `:config`
   (`unknown colour "rd" (did you mean "red"?)`) and left out, and the rest of the file applies.
+
+To colour part of a site, a group of subdomains or pages without a host, add `[[tab_rules]]`
+tables. Each has a `domain` or a `url`, written as in [routing rules](#routing-which-workspace-a-link-opens-in),
+and a `color`:
+
+```toml
+[[tab_rules]]
+url = "https://github.com/vimma-browser/"   # a URL prefix
+color = "green"
+
+[[tab_rules]]
+domain = "*.corp.example"                    # its subdomains only
+color = "orange"
+
+[[tab_rules]]
+url = "file:///home/me/notes/"
+color = "blue"
+```
+
+- `domain` matches `http:` and `https:` pages of that host and its subdomains; with `*.` in
+  front, the subdomains only. `url` is the start of the address, cut where a part ends:
+  `https://example.com/app` matches `/app`, `/app/x` and `/app?q`, not `/apples`. Both compare
+  the parsed address, so a host in another site's path or query matches nothing.
+- The first rule that matches, in file order, gives the colour, and the list wins over a
+  `tab_color` in `[sites]`: put a path's rule above its site's. A page no rule matches takes its
+  `[sites]` colour, or none.
+- A rule needs one of `domain` and `url`, not both, and a `color`. A rule that breaks this, an
+  unknown key or a colour that is not a name is reported by `:config`; that rule or value is
+  left out, and the rest of the file applies.
 
 ### Colours and themes
 
@@ -2225,7 +2254,7 @@ colours the link hints and the `VISUAL` badge together.
 - **Mode badges:** `NORMAL` is `accent`, `INSERT` `green`, `VISUAL` `magenta`, `COMMAND`
   `yellow`, `HINT` `orange`, `ELEMENT` `bright_magenta`, `HELP` `cyan`, `PANEL` `blue`, `RESIZE`
   `brown`, `INDEX` `bright_blue`, and the pending prefix `red`.
-- **Workspace and tab colours** (`color` under `[workspaces.<name>]`, and
+- **Workspace and tab colours** (`color` under `[workspaces.<name>]` and `[[tab_rules]]`, and
   [`tab_color`](#tab-colours) under `[sites."<host>"]`): `blue`, `green`, `orange`, `red`,
   `yellow` and `cyan` are the keys of the same name; `purple` is `magenta`, `pink`
   `bright_magenta`, `violet` `bright_blue` and `gray` `dark_foreground`.
@@ -7371,8 +7400,8 @@ starts and stays out of your way until you ask for it. Its head shows the worksp
 in (`● 2:work`, in the workspace's colour) and the ones `ctrl+b (` and `ctrl+b )` go to; below are
 the workspace's tabs, numbered, each with its name (or title) and its site. The tab you are on is
 highlighted and its number coloured; a tab playing sound shows `♪`, one from another container
-`foreign`. A site given a [tab colour](#tab-colours) has its tabs' numbers and titles drawn in
-it, on the highlighted row too.
+`foreign`. A tab given a [tab colour](#tab-colours) has its number and title drawn in it, on
+the highlighted row too.
 
 | Key                     | What it does                                                                                                                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

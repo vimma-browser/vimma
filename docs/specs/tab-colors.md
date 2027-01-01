@@ -1,7 +1,7 @@
 # Spec: tab-colors
 
-Status: accepted (sub-PR 1 built: `tab_color` in `[sites]`) · Area:
-`packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
+Status: accepted (sub-PRs 1 and 2 built: `tab_color` in `[sites]`, `[[tab_rules]]` with
+`color`) · Area: `packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
 `config/tab-rules.ts`, `workspaces/tablabels.ts`, `ui/sidepanel.ts`, `ui/tabline.ts`,
 `ui/picker.ts`, `ui/statusbar.ts` (`WORKSPACE_COLOR_TOKENS`), `config/defaults.ts`;
 `src/browser/base/content/vimma/ui/tabline.mts`, `ui/side-panel.mts`, a new `ui/tab-colors.mts`,
