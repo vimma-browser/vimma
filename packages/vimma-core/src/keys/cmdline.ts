@@ -145,6 +145,13 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "tab.move_to",
     "Move the tab to place N of this workspace ($, +N, -N)",
   ),
+  // Issue #2842: named as `:tabnew` and `:tabmove`; `:tabd` reaches it, as nothing else starts so.
+  cmd(
+    "tabduplicate",
+    "none",
+    "tab.duplicate",
+    "Open the tab again right after it, with its history",
+  ),
   // docs/specs/drop.md: Vim's `:drop`; two arguments, so the quotes are its own to read.
   cmd("drop", "required", "tab.drop", "Go to the tab showing a URL, or open it (pattern [url])", {
     raw: true,

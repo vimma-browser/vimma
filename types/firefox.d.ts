@@ -1376,6 +1376,15 @@ interface Tabbrowser {
   setSuccessor(tab: MozTabbrowserTab, successor: MozTabbrowserTab | null): void;
   addTab(url: string, options?: TabbrowserAddOptions): MozTabbrowserTab;
   addTrustedTab(url: string, options?: TabbrowserAddOptions): MozTabbrowserTab;
+  /**
+   * A copy of `tab` with its history and container (SessionStore.duplicateTab), restored once the
+   * tab's state is flushed; `inBackground: false` selects it then.
+   */
+  duplicateTab(
+    tab: MozTabbrowserTab,
+    restoreImmediately?: boolean,
+    options?: { inBackground?: boolean; tabIndex?: number },
+  ): MozTabbrowserTab;
   addProgressListener(listener: object): void;
   removeProgressListener(listener: object): void;
   addTabsProgressListener(listener: object): void;

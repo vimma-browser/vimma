@@ -410,6 +410,11 @@
           ]
         },
         {
+          "name": "duplicate_tab",
+          "description": "Open the tab again right after it, with its history (:tabduplicate)",
+          "keys": []
+        },
+        {
           "name": "sleep_tabs",
           "description": "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)",
           "keys": []
