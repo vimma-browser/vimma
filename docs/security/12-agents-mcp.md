@@ -953,9 +953,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   mode and agent actions (`mcp.answer` among them) are refused before anything is asked. A find
   does not run in a tab that has the user's focus, where the finder would focus a text field.
   Keys with control, bidirectional or invisible characters are refused, so the question shows
-  what runs. `statusbar.toggle` is refused by name as well, and has no default key and no agent
-  command that runs `:statusbar`, because an agent that could hide the status bar, the origin
-  indicator of the hidden toolbar (06, C3), could prepare a page that imitates it
+  what runs. `statusbar.toggle` is outside the whitelist with a refusal reason of its own, and
+  has no default key and no agent command that runs `:statusbar`, because an agent that could
+  hide the status bar, the origin indicator of the hidden toolbar (06, C3), could prepare a page
+  that imitates it
   ([statusbar-hide](../specs/statusbar-hide.md), decision 14).
   [`vimma_keys cannot reach statusbar.toggle`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`the_agent_role_cannot_switch_it`](../../tests/browser/browser_vimma_statusbar_auto.ts),
