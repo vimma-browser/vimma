@@ -103,6 +103,9 @@ describe("parseConfig: valid input", () => {
         'mode = "light"',
         'split_9 = "#F80"',
         'logo_text = "#8A8A8A"',
+        'hint_background = "#1E3A8A"',
+        'hint_text = "#FFF"',
+        'hint_typed = "#FF0000"',
       ),
     );
     expect(r.errors).toEqual([]);
@@ -111,7 +114,15 @@ describe("parseConfig: valid input", () => {
       name: "vimma",
       font: "CaskaydiaMono Nerd Font",
       fontSize: 13,
-      colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800", logo_text: "#8a8a8a" },
+      colors: {
+        accent: "#aabbcc",
+        mode: "light",
+        split_9: "#ff8800",
+        logo_text: "#8a8a8a",
+        hint_background: "#1e3a8a",
+        hint_text: "#ffffff",
+        hint_typed: "#ff0000",
+      },
     });
   });
 
@@ -377,6 +388,11 @@ describe("parseConfig: errors carry line numbers", () => {
     ['split_3 = "orange"', "theme.colors.split_3", /hex colour/, undefined],
     ['split_10 = "#ffffff"', "theme.colors.split_10", /unknown colour/, "split_1"],
     ['logo_text = "grey"', "theme.colors.logo_text", /hex colour/, undefined],
+    // Issue #2846.
+    ['hint_background = "navy"', "theme.colors.hint_background", /hex colour/, undefined],
+    ['hint_text = "#fff8"', "theme.colors.hint_text", /hex colour/, undefined],
+    ["hint_typed = 1", "theme.colors.hint_typed", /hex colour/, undefined],
+    ['hint_txt = "#ffffff"', "theme.colors.hint_txt", /unknown colour/, "hint_text"],
   ])("[theme.colors] %s is an error", (line, path, msg, suggestion) => {
     const e = oneError(toml("[theme.colors]", line));
     expect(e).toMatchObject({ line: 2, path });

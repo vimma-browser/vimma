@@ -19,9 +19,9 @@ const sheets = readdirSync(cssDir)
 const modulesIn = (dir: URL) =>
   readdirSync(dir).filter((x) => /\.m[jt]s$/.test(x) && !x.endsWith(".d.mts"));
 
-/** Text tokens picked for contrast against their own background (hint labels, mode badges, a
- * destructive button). */
-const TEXT_ON = /^--vimma-(hint|error|mode-[a-z]+)-fg$/;
+/** Text tokens picked for contrast against their own background (hint labels and their typed
+ * letters, mode badges, a destructive button); theme.ts warns when a user's colour falls short. */
+const TEXT_ON = /^--vimma-(hint|hint-typed|error|mode-[a-z]+)-fg$/;
 
 /** @param css  the declarations, comments dropped */
 const declarations = (css: string) =>

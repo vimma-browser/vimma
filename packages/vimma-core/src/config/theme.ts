@@ -36,10 +36,13 @@ export type ThemeToken = {
   /** a status-bar badge: `from`, unless an earlier badge already has that colour (badgeColors) */
   badge?: boolean;
   /**
-   * the `[theme.colors]` key that sets this token alone (`split_N`, `logo_text`), over `from`;
-   * adjusted as `from` would be (a split's 3:1), and as given for a token with no adjustment
+   * the `[theme.colors]` key that sets this token alone (`split_N`, `logo_text`, `hint_*`), over
+   * `from`; adjusted as `from` would be (a split's 3:1), and as given for a token with no
+   * adjustment
    */
   override?: string;
+  /** an earlier token whose value this one takes, unless its own override is set */
+  sameAs?: string;
   /** `[theme] font_size` as a factor of the default size */
   fontScale?: boolean;
   /** `[theme] hint_font_size` as a factor of the labels' default 11 px; the font factor without */
@@ -292,11 +295,31 @@ export const SPLIT_OVERRIDE_KEYS = Object.freeze(SPLIT_COLOR_KEYS.map((_, i) => 
  */
 export const LOGO_TEXT_KEY = "logo_text";
 
-/** Every key `[theme.colors]` accepts: the palette's, the split overrides, then the logo's. */
+/**
+ * The `[theme.colors]` keys for the link-hint labels alone (issue #2846): their background, their
+ * text and the letters typed so far. Set, each is taken as given, as `logo_text` is: the reader
+ * chose it, and a contrast below WCAG AA is listed under the theme's warnings, not changed.
+ * Unset, the labels keep the palette's colour and text picked to read on it, and the typed
+ * letters are the label's text.
+ */
+export const HINT_COLOR_KEYS = Object.freeze(["hint_background", "hint_text", "hint_typed"]);
+
+/**
+ * Every key `[theme.colors]` accepts: the palette's, the split overrides, the logo's, then the
+ * link hints'.
+ */
 export const THEME_COLOR_KEYS = Object.freeze([
   ...PALETTE_KEYS,
   ...SPLIT_OVERRIDE_KEYS,
   LOGO_TEXT_KEY,
+  ...HINT_COLOR_KEYS,
+]);
+
+/** `[theme.colors]` keys that set one token each rather than a palette colour. */
+const OVERRIDE_KEYS: readonly string[] = Object.freeze([
+  ...SPLIT_OVERRIDE_KEYS,
+  LOGO_TEXT_KEY,
+  ...HINT_COLOR_KEYS,
 ]);
 
 const ANSI = ["red", "yellow", "orange", "green", "cyan", "blue", "magenta", "brown"];
@@ -353,8 +376,24 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze([
   { name: "--vimma-success", from: "green", description: "success" },
   { name: "--vimma-statusbar-bg", from: "dark_background", description: "status bar" },
   { name: "--vimma-statusbar-fg", from: "foreground", description: "status bar text" },
-  { name: "--vimma-hint-bg", from: "yellow", description: "link hint label" },
-  { name: "--vimma-hint-fg", textOn: "--vimma-hint-bg", description: "link hint text" },
+  {
+    name: "--vimma-hint-bg",
+    from: "yellow",
+    override: "hint_background",
+    description: "link hint label",
+  },
+  {
+    name: "--vimma-hint-fg",
+    textOn: "--vimma-hint-bg",
+    override: "hint_text",
+    description: "link hint text",
+  },
+  {
+    name: "--vimma-hint-typed-fg",
+    sameAs: "--vimma-hint-fg",
+    override: "hint_typed",
+    description: "the letters typed so far on a link hint",
+  },
   {
     name: "--vimma-element-outline",
     from: "accent",
@@ -456,6 +495,7 @@ const CONTRAST_PAIRS = [
   ["--vimma-fg-bright", "--vimma-selection"],
   ["--vimma-statusbar-fg", "--vimma-statusbar-bg"],
   ["--vimma-hint-fg", "--vimma-hint-bg"],
+  ["--vimma-hint-typed-fg", "--vimma-hint-bg"],
   ["--vimma-error-fg", "--vimma-error"],
   ...BADGES.map((b) => [`--vimma-mode-${b}-fg`, `--vimma-mode-${b}`]),
 ];
@@ -706,7 +746,7 @@ function textOn(bg: string, palette: Palette) {
  * @param scale --vimma-font-scale (fontScale)
  * @param hintScale --vimma-hint-font-scale (hintScale)
  * @param roles token → palette key, over THEME_TOKENS' from
- * @param overrides validated `split_N` and `logo_text` colours, by key
+ * @param overrides validated colours of OVERRIDE_KEYS, by key
  */
 function paletteToTokens(
   palette: Palette,
@@ -725,6 +765,7 @@ function paletteToTokens(
     } else if (t.fontScale) tokens[t.name] = scale;
     else if (t.hintScale) tokens[t.name] = hintScale;
     else if (t.badge) tokens[t.name] = badges[t.name]!;
+    else if (t.sameAs) tokens[t.name] = tokens[t.sameAs]!;
     else if (t.logoText)
       tokens[t.name] = palette.mode === "light" ? tokens["--vimma-fg"]! : "#ffffff";
     else if (t.textOn) tokens[t.name] = textOn(tokens[t.textOn]!, palette);
@@ -963,14 +1004,14 @@ export function resolveTheme({
     }
   }
   const palette: Palette = { ...base };
-  /** `split_N` and `logo_text`: they set one token each, not a palette colour */
+  /** OVERRIDE_KEYS: they set one token each, not a palette colour */
   const overrides: Record<string, string> = {};
   // Validated again here: these values become CSS, and callers other than parseConfig exist.
   for (const [key, v] of Object.entries(theme.colors)) {
     const path = formatPath(["theme", "colors", key]);
     if (!THEME_COLOR_KEYS.includes(key)) {
       errors.push({ path, message: `unknown colour key "${key}"` });
-    } else if (SPLIT_OVERRIDE_KEYS.includes(key) || key === LOGO_TEXT_KEY) {
+    } else if (OVERRIDE_KEYS.includes(key)) {
       if (isHexColor(v)) overrides[key] = normalizeHex(v);
       else
         errors.push({ path, message: `must be a hex colour like "#7aa2f7", got ${describe(v)}` });

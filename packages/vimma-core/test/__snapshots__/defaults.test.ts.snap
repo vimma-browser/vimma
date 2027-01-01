@@ -475,6 +475,9 @@ font_size = 13           # px, 9 to 32: the command line and pickers; the other 
 # split_8 = "#ff8800"           # split 8's color in the panel and picker
 # split_9 = "#ff8800"           # split 9's color in the panel and picker
 # logo_text = "#8a8a8a"         # the logo's "imma"; unset: white on dark, text color on light
+# hint_background = "#1e3a8a"   # link-hint labels; unset: magenta (built-in) or yellow (Omarchy)
+# hint_text = "#ffffff"         # link-hint letters, as given; unset: picked to read on the label
+# hint_typed = "#f2c94c"        # the hint letters typed so far (underlined); unset: as hint_text
 
 [panes]
 max = 8               # most panes a workspace shows (1–16); past it a new split is refused
