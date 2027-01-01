@@ -1105,17 +1105,25 @@ describe("[ui] urlbar_position", () => {
     );
   });
 
-  // "bottom" joins these with the second sub-PR (decision 14).
-  test.each([["top"], ["center"]])('urlbar_position takes top, center and bottom: "%s"', (v) => {
-    expect(ok(cfg("[ui]", `urlbar_position = "${v}"`)).ui.urlbarPosition).toBe(v);
-  });
+  test.each([["top"], ["center"], ["bottom"]])(
+    'urlbar_position takes top, center and bottom: "%s"',
+    (v) => {
+      expect(ok(cfg("[ui]", `urlbar_position = "${v}"`)).ui.urlbarPosition).toBe(v);
+    },
+  );
 
   test("an unknown urlbar_position names the closest value", () => {
-    const at = { line: 3, path: "ui.urlbar_position", message: 'must be "top" or "center"' };
+    const at = {
+      line: 3,
+      path: "ui.urlbar_position",
+      message: 'must be "top", "center" or "bottom"',
+    };
     expect(errors(cfg("[ui]", 'urlbar_position = "centre"'))).toEqual([
       { ...at, suggestion: "center" },
     ]);
-    expect(errors(cfg("[ui]", 'urlbar_position = "bottom"'))).toEqual([at]);
+    expect(errors(cfg("[ui]", 'urlbar_position = "botom"'))).toEqual([
+      { ...at, suggestion: "bottom" },
+    ]);
     expect(errors(cfg("[ui]", "urlbar_position = 1"))).toEqual([
       { line: 3, path: "ui.urlbar_position", message: "expected a string, got an integer" },
     ]);

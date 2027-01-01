@@ -73,3 +73,15 @@ take part.
 - [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on digit
   keys, which still started a count, and tested the fix
   ([#1612](https://github.com/vimma-browser/vimma/issues/1612)).
+- [@unazikx](https://github.com/unazikx) proposed features in the keys, the tab line, the theme and
+  the address bar:
+  - Keys: a setting that switches off every default key
+    ([#2635](https://github.com/vimma-browser/vimma/issues/2635)), and an action that closes a tab
+    without keeping it among the recently closed tabs
+    ([#2842](https://github.com/vimma-browser/vimma/issues/2842)).
+  - Tab line: tab names that share the line's width
+    ([#2844](https://github.com/vimma-browser/vimma/issues/2844)).
+  - Theme: colours for the link-hint labels
+    ([#2846](https://github.com/vimma-browser/vimma/issues/2846)).
+  - Address bar: opening it in the centre of the window or at its bottom
+    ([#2843](https://github.com/vimma-browser/vimma/issues/2843)).
