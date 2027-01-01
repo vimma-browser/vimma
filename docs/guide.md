@@ -8976,6 +8976,12 @@ type reaches the page, and `ctrl+b` sequences still work.
   Firefox tab group puts the tab beside it, not into it. The one difference from Vim: Vim's
   `:tabmove 2` puts the tab after tab 2, Vimma's makes it tab 2. `move_tab_to` has no default
   key; bound to one in `config.toml`, a count picks the place: `3` and the key is `:tabmove 3`.
+- `:tabduplicate` (`:tabd`) opens this tab again right after it and shows the copy, with the
+  tab's back and forward history, so you can follow a link in one and keep your place in the
+  other. The copy stays in the tab's workspace and container, with its logins; in a private
+  window it stays private, and a tab in a split gets its copy after the split. `duplicate_tab`
+  has no default key; bind one in `config.toml`, such as `duplicate_tab = ["prefix+y"]` under
+  `[keys]`.
 - An argument is the rest of the line, as typed. Quotes are removed only when one pair wraps all
   of it: `:tabrename "my  tab"`. `:drop` takes up to two arguments, each a word or text in quotes.
 - **Several commands on one line.** A `|` with a space on each side separates commands, as Vim's
@@ -9016,6 +9022,7 @@ give the rest.
 | `:ls`                                                                  | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
 | `:tab N`, `:tabnext N`, `:tab $`                                       | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                                                                                         |
 | `:tabmove N`, `:tabmove $`, `:tabmove +N`/`-N`                         | Moves the tab to place N of this workspace; `$` (or alone) last, `+N`/`-N` along.                                                                                                                                 |
+| `:tabduplicate`, `:tabd`                                               | Opens the tab again right after it, with its history, in its workspace.                                                                                                                                           |
 | `:sleep`, `:sleep all`, `:sleep N`                                     | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                                                                                       |
 | `:wake`, `:wake all`, `:wake N`                                        | Loads this workspace's [sleeping tabs](#sleeping-tabs), every workspace's, or tab N, in the background.                                                                                                           |
 | `:tabsearch [text]`, `:ts`, `:b`                                       | Opens tab search with the text already typed.                                                                                                                                                                     |

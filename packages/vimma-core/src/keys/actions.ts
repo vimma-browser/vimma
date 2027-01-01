@@ -83,6 +83,12 @@ group("Tabs", [
   // Issue #2356: no default key; with a count, `3<key>` is `:tabmove 3`.
   ["move_tab_to", "tab.move_to", "Move the tab to place N (:tabmove N; $, +N, -N; a count: N)"],
   ["restore_tab", "tab.restore", "Reopen the last closed tab"],
+  // Issue #2842: no default key; `:tabduplicate`.
+  [
+    "duplicate_tab",
+    "tab.duplicate",
+    "Open the tab again right after it, with its history (:tabduplicate)",
+  ],
   // docs/specs/tab-sleep.md decision 15: no default key; `:sleep` and `z` in the side panel.
   ["sleep_tabs", "tab.sleep", "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)"],
   // Issue #2357: no default key, as sleep_tabs; `:wake`.

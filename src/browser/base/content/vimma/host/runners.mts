@@ -94,6 +94,7 @@ import { runSiteKeys } from "./site-keys-ops.mjs";
 import { sleepCommand, wakeCommand } from "./sleep-ops.mjs";
 import {
   closeTab,
+  duplicateTab,
   moveTabTo,
   newTab,
   NewTabPlacement,
@@ -691,6 +692,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "panel.move": panelAction,
     // Firefox's ctrl+shift+t, in every mode (docs/specs/firefox-keys.md decision 7).
     "tab.restore": (s: WindowState) => restoreTab(s.win),
+    // Issue #2842: no default key; `:tabduplicate`.
+    "tab.duplicate": (s: WindowState) => duplicateTab(s.win),
     // docs/specs/firefox-keys.md decision 4: the Browser and Developer tools actions, each what
     // Firefox's key ran (browser-ops.mts).
     // What they say is a refusal, an error so that a chain ends there (command-chains decision 16).

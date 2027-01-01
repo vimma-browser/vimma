@@ -206,6 +206,25 @@ export function restoreTab(win: BrowserWindow) {
 }
 
 /**
+ * `tab.duplicate` (issue #2842): Firefox's Duplicate Tab (SessionStore.duplicateTab, as
+ * BrowserCommands.duplicateTab runs it), selected, with the tab's history and its container, so
+ * the copy joins the tab's workspace and, in the agent workspace, the tab's conversation (its
+ * opener is the tab). Its place is given: Firefox's own would follow the tabs opened from this
+ * one since (browser.tabs.insertRelatedAfterCurrent), and could fall inside a split, which the
+ * copy follows instead.
+ */
+export function duplicateTab(win: BrowserWindow) {
+  const gBrowser = gBrowserOf(win);
+  const tab = gBrowser.selectedTab;
+  const span = tab.splitview?.tabs.length ? tab.splitview.tabs : [tab];
+  const last = gBrowser.tabs.indexOf(span.at(-1) as MozTabbrowserTab);
+  gBrowser.duplicateTab(tab, true, {
+    inBackground: false,
+    ...(last < 0 ? {} : { tabIndex: last + 1 }),
+  });
+}
+
+/**
  * tab.next, tab.previous, tab.goto.
  * @returns false when there is no such tab (`12gt` with fewer tabs)
  */
