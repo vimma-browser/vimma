@@ -26,7 +26,8 @@ import type { TabLineSetting, TabLineWidth } from "../config/defaults.ts";
  * `agent`: an agent acts in the tab, or did in the last 3 s, drawn `◇` before the name
  * (docs/specs/agent-browser-parity.md behaviour 13); only on such a tab. `handed`: an agent
  * handed the tab to the user, who has not selected it since, drawn `▲` in place of `◇`
- * (docs/specs/agent-one-question.md behaviour 7).
+ * (docs/specs/agent-one-question.md behaviour 7). `color`: the tab colour its number and name are
+ * drawn in, taking no column (docs/specs/tab-colors.md, behaviour 5); only on a coloured tab.
  */
 export type TabLineEntry = {
   readonly tabId: string;
@@ -39,6 +40,7 @@ export type TabLineEntry = {
   readonly temporary?: number;
   readonly agent?: true;
   readonly handed?: true;
+  readonly color?: string;
 };
 /**
  * One drawn entry: `name` cut to fit ("" for none); while gb's labels show, `label` the whole
@@ -98,6 +100,7 @@ type PanelRows = readonly {
   playing: boolean;
   asleep?: boolean;
   temporary?: number;
+  color?: string;
 }[];
 type FitOptions = {
   width: number;
@@ -148,6 +151,7 @@ export function tabLineEntries(
       pane: inPane.has(r.tabId),
       asleep: !!r.asleep,
       ...(r.temporary ? { temporary: r.temporary } : {}),
+      ...(r.color ? { color: r.color } : {}),
       ...(handed.has(r.tabId)
         ? { handed: true as const }
         : agents.has(r.tabId)

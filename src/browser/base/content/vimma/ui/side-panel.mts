@@ -365,6 +365,8 @@ export class SidePanel {
         row.setAttribute("aria-selected", String(i === state.selected));
         row.dataset.tabId = r.tabId;
         if (r.active) row.classList.add("vimma-panel-active");
+        // Its number and title in the colour, by CSS (docs/specs/tab-colors.md, behaviour 6).
+        if (r.color) row.dataset.color = r.color;
         // Muted by CSS with nothing else changed, and described, so the state is not shown by
         // colour alone (tab-sleep, decision 17).
         if (r.asleep) {

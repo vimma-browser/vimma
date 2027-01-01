@@ -1337,6 +1337,9 @@ support-files = [
 
 ["browser_vimma_tab_sleep_rows.js"]
 
+["browser_vimma_tab_colors.js"]
+support-files = ["file_vimma_tab_colors.html"]
+
 ["browser_vimma_tab_sleep_command.js"]
 
 ["browser_vimma_tab_wake.js"]

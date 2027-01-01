@@ -1,0 +1,99 @@
+{
+  "name": "issue-2811-tab-colors",
+  "issue": 2811,
+  "description": "docs/specs/tab-colors.md, behaviours 5 to 7: with tests/e2e/fixtures/tab-colors.toml, [sites.\"127.0.0.1\"] tab_color = \"red\" and [sites.\"localhost\"] tab_color = \"green\", the start tab, a and c on 127.0.0.1, b and d on localhost. 3gt makes b current and :sleep 4 puts c to sleep; with the side panel open, a's and d's numbers and names are in the theme's red and green, b's in green on the current tab's bold block and highlighted row, c's number red and its name muted, and the start tab as before, in the tab line and the side panel.",
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/tab-colors.toml"
+  },
+  "timeoutSeconds": 90,
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:pane.html#a"
+    },
+    {
+      "open": "http://localhost:28471/pane.html#b"
+    },
+    {
+      "open": "fixture:pane.html#c"
+    },
+    {
+      "open": "http://localhost:28471/pane.html#d"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280"
+          },
+          {
+            "title": "b 1280"
+          },
+          {
+            "title": "c 1280"
+          },
+          {
+            "title": "d 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "3 g t"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "b 1280",
+            "selected": true,
+            "loading": false
+          },
+          {},
+          {}
+        ]
+      }
+    },
+    {
+      "keys": ": s l e e p space 4 enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true
+          },
+          {
+            "title": "c 1280",
+            "asleep": true
+          },
+          {}
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b b"
+    },
+    {
+      "wait-for-state": {
+        "mode": "panel"
+      }
+    },
+    {
+      "screenshot": "tab-colors"
+    }
+  ]
+}

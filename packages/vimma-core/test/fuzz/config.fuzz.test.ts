@@ -201,6 +201,18 @@ describe("config.toml fuzzing", () => {
     }
   });
 
+  // docs/specs/tab-colors.md, behaviour 13: skipped with a warning, and no colour reaches a tab.
+  test("a tab colour named after an Object member is skipped, not a value", () => {
+    for (const name of PROTO_NAMES) {
+      const r = parseConfig(`[sites."example.com"]\ntab_color = ${JSON.stringify(name)}\n`);
+      expect(r.errors, name).toEqual([]);
+      expect(r.warnings.map((w) => w.path)).toEqual(['sites."example.com".tab_color']);
+      expect(r.config?.sites, name).toEqual([
+        { match: "example.com", insert: "auto", sleep: true },
+      ]);
+    }
+  });
+
   test(
     "a rejected text keeps the active config, the very same object",
     async () => {

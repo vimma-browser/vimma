@@ -1,0 +1,10 @@
+# docs/specs/tab-colors.md, e2e: the fixture pages' two local hosts in two colours, and the tab
+# line always drawn.
+[ui]
+tabline = "always"
+
+[sites."127.0.0.1"]
+tab_color = "red"
+
+[sites."localhost"]
+tab_color = "green"

@@ -1,10 +1,12 @@
 # Spec: tab-colors
 
-Status: accepted · Area: `packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
+Status: accepted (sub-PR 1 built: `tab_color` in `[sites]`) · Area:
+`packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
 `config/tab-rules.ts`, `workspaces/tablabels.ts`, `ui/sidepanel.ts`, `ui/tabline.ts`,
 `ui/picker.ts`, `ui/statusbar.ts` (`WORKSPACE_COLOR_TOKENS`), `config/defaults.ts`;
-`src/browser/base/content/vimma/ui/tabline.mts`, `ui/side-panel.mts`, `host/window-state.mts`,
-`config/ConfigHost.sys.mts`; `src/browser/themes/shared/vimma/tabline.css`, `side-panel.css` ·
+`src/browser/base/content/vimma/ui/tabline.mts`, `ui/side-panel.mts`, a new `ui/tab-colors.mts`,
+`host/window-state.mts`, `config/ConfigHost.sys.mts`;
+`src/browser/themes/shared/vimma/tabline.css`, `side-panel.css` ·
 Upstream patches: none · ADR: none
 
 Issues: [#2811](https://github.com/vimma-browser/vimma/issues/2811) (tab colours, sub-PRs 1 and 2),
@@ -280,7 +282,11 @@ hand. Nothing changes for a profile whose config has no such line.
 or `null`, and `tabNameFor(url, rules)` returns the rule that names the tab or `null`.
 `ui/sidepanel.ts` adds `color` to each tab row, `ui/tabline.ts` copies it to the entry, and the
 two browser modules set it as a `data-color` attribute that the stylesheets turn into a text
-token. `displayLabel` in `workspaces/tablabels.ts` takes the naming rule beside the rename, the
+token. `src/browser/base/content/vimma/ui/tab-colors.mts` holds the rules ConfigHost applies,
+each tab's colour with the address it was looked up for, and the listener of decision 8, which
+`host/window-state.mts` starts for each window. A `tab_color` that is not a name is a warning
+that `:config` lists at its line and the key is left out, because that is how a config problem
+is reported while the rest of the file still applies (behaviour 13). `displayLabel` in `workspaces/tablabels.ts` takes the naming rule beside the rename, the
 title and the address.
 
 1. **One colour for a tab, drawn as its text.** A rule names one colour, and the tab's number
