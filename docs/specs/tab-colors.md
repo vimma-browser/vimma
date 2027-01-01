@@ -1,7 +1,7 @@
 # Spec: tab-colors
 
-Status: accepted (sub-PR 1 built: `tab_color` in `[sites]`) · Area:
-`packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
+Status: accepted (sub-PRs 1 and 2 built: `tab_color` in `[sites]`, `[[tab_rules]]` with
+`color`) · Area: `packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
 `config/tab-rules.ts`, `workspaces/tablabels.ts`, `ui/sidepanel.ts`, `ui/tabline.ts`,
 `ui/picker.ts`, `ui/statusbar.ts` (`WORKSPACE_COLOR_TOKENS`), `config/defaults.ts`;
 `src/browser/base/content/vimma/ui/tabline.mts`, `ui/side-panel.mts`, a new `ui/tab-colors.mts`,
@@ -446,7 +446,7 @@ vitest, `packages/vimma-core/test/config.test.ts`:
 - `tab_color takes the nine names and refuses gray, toolbar, a hex value and a number` (4, 13)
 - `an unknown tab colour suggests the closest name` (13)
 - `a [[tab_rules]] rule needs exactly one of domain and url, and a key to set` (13)
-- `an unknown key in a [[tab_rules]] rule is an error with a suggestion` (13)
+- `an unknown key in a [[tab_rules]] rule is a warning with a suggestion` (13)
 - `a bad tab colour leaves the rest of the config applied` (13)
 
 vitest, `packages/vimma-core/test/sidepanel.test.ts` and `tabline.test.ts`:

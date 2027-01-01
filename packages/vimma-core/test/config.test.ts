@@ -434,6 +434,7 @@ describe("mergeWithDefaults", () => {
       hintFilter: "label",
       sites: [],
       routes: [],
+      tabRules: [],
       routing: { defaultWorkspace: null },
       firefox: {
         disable: "all",
@@ -748,6 +749,172 @@ describe('[sites."<host>"] tab_color', () => {
 
   test("defaults.toml lists tab_color under [sites] with an example", () => {
     expect(formatDefaultsToml()).toMatch(/^# tab_color = "red" +# .*$/m);
+  });
+});
+
+// docs/specs/tab-colors.md, behaviours 2 and 13: [[tab_rules]] with color.
+describe("[[tab_rules]] color", () => {
+  /** The warnings of a file that is applied, as [line, path, message, suggestion]. */
+  function skipped(...lines: string[]) {
+    const r = parseConfig(toml(...lines));
+    expect(r.errors).toEqual([]);
+    expect(r.config).not.toBeNull();
+    return {
+      warnings: r.warnings.map((w) => [w.line, w.path, w.message, w.suggestion]),
+      rules: r.config?.tabRules,
+    };
+  }
+
+  test("a domain or a url rule with a colour is read in file order", () => {
+    const r = parseConfig(
+      toml(
+        "[[tab_rules]]",
+        'url = "https://github.com/vimma-browser/"',
+        'color = "green"',
+        "[[tab_rules]]",
+        'domain = "*.Corp.Example."',
+        'color = "turquoise"',
+      ),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.config?.tabRules).toEqual([
+      { index: 1, url: "https://github.com/vimma-browser/", color: "green" },
+      { index: 2, domain: { host: "corp.example", sub: true, ip: false }, color: "cyan" },
+    ]);
+    expect(parseConfig("").config?.tabRules).toEqual([]);
+    expect(mergeWithDefaults({}).tabRules).toEqual([]);
+  });
+
+  test("a [[tab_rules]] rule needs exactly one of domain and url, and a key to set", () => {
+    const r = skipped(
+      "[[tab_rules]]",
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      'url = "https://example.com/"',
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      "[[tab_rules]]",
+      'domain = "https://example.com/x"',
+      'color = "red"',
+      "[[tab_rules]]",
+      'url = "example.com/x"',
+      'color = "red"',
+      "[[tab_rules]]",
+      "url = 3",
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.org"',
+      'color = "blue"',
+      "[[tab_rules]]",
+      'domian = "example.com"',
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      'shade = "dark"',
+    );
+    expect(r.warnings).toEqual([
+      [1, "tab_rules[0]", "a rule needs domain or url", undefined],
+      [5, "tab_rules[1].url", "use domain or url, not both", undefined],
+      [7, "tab_rules[2]", 'a rule needs "color"', undefined],
+      [
+        10,
+        "tab_rules[3].domain",
+        'must be a hostname like "github.com" or "*.corp.example", without scheme, port or path',
+        "example.com",
+      ],
+      [
+        13,
+        "tab_rules[4].url",
+        'must be a URL like "file:///home/me/work/" or "about:preferences"',
+        undefined,
+      ],
+      [16, "tab_rules[5].url", "expected a string, got an integer", undefined],
+      // A typo that suggests the missing key is told once; an unrelated one does not hide it.
+      [22, "tab_rules[7].domian", 'unknown key "domian"; skipped', "domain"],
+      [24, "tab_rules[8]", 'a rule needs "color"', undefined],
+      [26, "tab_rules[8].shade", 'unknown key "shade"; skipped', undefined],
+    ]);
+    // Each bad rule is left out; the good one still applies.
+    expect(r.rules).toEqual([
+      { index: 7, domain: { host: "example.org", sub: false, ip: false }, color: "blue" },
+    ]);
+  });
+
+  test("an unknown key in a [[tab_rules]] rule is a warning with a suggestion", () => {
+    const r = skipped(
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      'colour = "red"',
+      "[[tab_rules]]",
+      'domain = "example.org"',
+      'color = "blue"',
+      'shade = "dark"',
+    );
+    expect(r.warnings).toEqual([
+      [3, "tab_rules[0].colour", 'unknown key "colour"; skipped', "color"],
+      [7, "tab_rules[1].shade", 'unknown key "shade"; skipped', undefined],
+    ]);
+    // The unknown key is left out: the first rule has nothing to set, the second still applies.
+    expect(r.rules).toEqual([
+      { index: 2, domain: { host: "example.org", sub: false, ip: false }, color: "blue" },
+    ]);
+  });
+
+  test("a rule's colour takes the tab colour names, with the same warnings as tab_color", () => {
+    const NAMES = "yellow, orange, red, pink, purple, violet, blue, cyan or green";
+    const r = skipped(
+      "[[tab_rules]]",
+      'domain = "a.example"',
+      'color = "rd"',
+      "[[tab_rules]]",
+      'domain = "b.example"',
+      'color = "gray"',
+      "[[tab_rules]]",
+      'domain = "c.example"',
+      'color = "#ff0000"',
+      "[[tab_rules]]",
+      'domain = "d.example"',
+      "color = 1",
+    );
+    expect(r.warnings).toEqual([
+      [3, "tab_rules[0].color", 'unknown colour "rd"', "red"],
+      [
+        6,
+        "tab_rules[1].color",
+        `"gray" is not a tab colour: a tab's number is drawn in it already; use ${NAMES}`,
+        undefined,
+      ],
+      [9, "tab_rules[2].color", `unknown colour "#ff0000"; use ${NAMES}`, undefined],
+      [12, "tab_rules[3].color", `expected a colour name, got an integer; use ${NAMES}`, undefined],
+    ]);
+    expect(r.rules).toEqual([]);
+  });
+
+  test("a bad [[tab_rules]] value leaves the rest of the config applied", () => {
+    for (const lines of [
+      ["tab_rules = 3"],
+      ["tab_rules = [1]"],
+      ["[tab_rules]", 'domain = "example.com"'],
+    ]) {
+      const r = parseConfig(toml(...lines, "[ui]", "tabline_width = 20"));
+      expect(r.errors, lines.join(" ")).toEqual([]);
+      expect(r.warnings.map((w) => w.path)).toEqual([
+        lines.length === 1 && lines[0] === "tab_rules = [1]" ? "tab_rules[0]" : "tab_rules",
+      ]);
+      expect(r.config?.ui.tablineWidth).toBe(20);
+      expect(r.config?.tabRules).toEqual([]);
+    }
+  });
+
+  test("defaults.toml lists [[tab_rules]] with an example", () => {
+    expect(formatDefaultsToml()).toMatch(/^# \[\[tab_rules\]\]/m);
+    expect(formatDefaultsToml()).toMatch(
+      /^# url = "https:\/\/github\.com\/vimma-browser\/" +# .*$/m,
+    );
+    expect(formatDefaultsToml()).toMatch(/^# color = "green" +# .*$/m);
   });
 });
 

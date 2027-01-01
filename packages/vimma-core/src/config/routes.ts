@@ -44,8 +44,11 @@ const APP = /^[a-z0-9][a-z0-9._+-]{0,63}$/;
 /** At most this many names per link (app-routes, decision 2). */
 export const MAX_APPS = 8;
 const MAX_NAME = 32;
-const BAD_DOMAIN =
+/** What a `domain` that is not a hostname is told; `[[tab_rules]]` shares it (tab-rules.ts). */
+export const BAD_DOMAIN =
   'must be a hostname like "github.com" or "*.corp.example", without scheme, port or path';
+/** What a `url` that is not a URL is told; `[[tab_rules]]` shares it (tab-rules.ts). */
+export const BAD_URL_PREFIX = 'must be a URL like "file:///home/me/work/" or "about:preferences"';
 
 /**
  * Whether `s` may be an application name: a lower-case token, never a path or anything a shell
@@ -91,7 +94,7 @@ function asciiHost(host: string) {
 /**
  * A `domain` value as matching compares it, or null when it is not one.
  */
-function parseDomain(text: string): RouteDomain | null {
+export function parseDomain(text: string): RouteDomain | null {
   let s = text.trim().toLowerCase().replace(/\.$/, "");
   const sub = s.startsWith("*.");
   if (sub) s = s.slice(2);
@@ -112,11 +115,16 @@ function parseDomain(text: string): RouteDomain | null {
 /**
  * What the user probably meant by a `domain` that is not a hostname.
  */
-function domainSuggestion(text: string) {
-  const host = text
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
-    .replace(/[/?#].*$/, "")
-    .replace(/:\d*$/, "");
+export function domainSuggestion(text: string) {
+  const rest = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  // The first "/", "?" or "#" by its index: /[/?#].*$/ would retry from each of them, which
+  // is quadratic in a value of many "#" (CodeQL js/polynomial-redos). Like that pattern, only a
+  // mark after the last line break counts ("." stops at a break), so a value with a break keeps
+  // it and gets no suggestion that would hide it.
+  const lastLine =
+    Math.max(...["\n", "\r", "\u2028", "\u2029"].map((b) => rest.lastIndexOf(b))) + 1;
+  const mark = rest.slice(lastLine).search(/[/?#]/);
+  const host = (mark < 0 ? rest : rest.slice(0, lastLine + mark)).replace(/:\d*$/, "");
   // Stryker disable next-line ConditionalExpression: validateRoutes asks only for a text parseDomain refused, so an unchanged host fails parseDomain too
   return host !== text && parseDomain(host) ? host : undefined;
 }
@@ -124,7 +132,7 @@ function domainSuggestion(text: string) {
 /**
  * A `url` value as matching compares it (`URL.href`), or null.
  */
-function parseUrlPrefix(text: string) {
+export function parseUrlPrefix(text: string) {
   if (!/^[a-z][a-z0-9+.-]*:/i.test(text.trim())) return null;
   try {
     const href = new URL(text.trim()).href;
@@ -163,10 +171,7 @@ export function validateRoutes(value: unknown): RouteProblem[] {
         const suggestion = domainSuggestion(v);
         problems.push({ path, message: BAD_DOMAIN, ...(suggestion ? { suggestion } : {}) });
       } else if (key === "url" && !parseUrlPrefix(v)) {
-        problems.push({
-          path,
-          message: 'must be a URL like "file:///home/me/work/" or "about:preferences"',
-        });
+        problems.push({ path, message: BAD_URL_PREFIX });
       } else if (key === "app" && !isAppToken(v.toLowerCase())) {
         problems.push({
           path,
@@ -236,7 +241,11 @@ export function resolveRoutes(value: readonly Record<string, string>[]): Route[]
   });
 }
 
-function domainHit(u: URL, d: RouteDomain) {
+/**
+ * Whether the page `u` is on the domain `d`: http(s) only, its host on label boundaries, an IP
+ * literal only itself.
+ */
+export function domainHit(u: URL, d: RouteDomain) {
   if (u.protocol !== "http:" && u.protocol !== "https:") return false;
   // Stryker disable next-line Regex: a URL's hostname holds brackets only around a whole IPv6 address, so either anchor alone strips the same pair
   const host = u.hostname.replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
@@ -250,7 +259,7 @@ function domainHit(u: URL, d: RouteDomain) {
  * `href` starts with `prefix` on a boundary: the prefix ends in "/", or what follows it is the
  * end, "/", "?" or "#" (`/app` is not `/apples`).
  */
-function urlHit(href: string, prefix: string) {
+export function urlHit(href: string, prefix: string) {
   if (!href.startsWith(prefix)) return false;
   if (prefix.endsWith("/") || href.length === prefix.length) return true;
   return "/?#".includes(href[prefix.length]!);

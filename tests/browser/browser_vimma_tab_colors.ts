@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/tab-colors.md, sub-PR 1. `tab_color` in a `[sites."<host>"]` table draws the
-// number and name of every tab of that host in the colour's text token, in the tab line and the
-// side panel: the current tab keeps its block and bold, a sleeping tab its muted name, gb's labels
-// their hint colours. The colour follows the committed address, also of a background tab, and
-// the config; it is the same in a private window, and shows nowhere else.
+// Spec: docs/specs/tab-colors.md, sub-PRs 1 and 2. `tab_color` in a `[sites."<host>"]` table draws
+// the number and name of every tab of that host in the colour's text token, in the tab line and
+// the side panel: the current tab keeps its block and bold, a sleeping tab its muted name, gb's
+// labels their hint colours. The colour follows the committed address, also of a background tab,
+// and the config; it is the same in a private window, and shows nowhere else. `[[tab_rules]]`
+// colour tabs by a domain or a URL prefix, the first rule that matches winning over `[sites]`.
 
 "use strict";
 
@@ -397,3 +398,95 @@ add_task(
     closeOthers();
   },
 );
+
+/** Writes config.toml with `count` `[[tab_rules]]` rules, and waits until they apply. */
+async function useTabRules(text: string, count: number) {
+  await useConfig(text);
+  await waitUntil(
+    () => ConfigHost.config?.tabRules?.length === count,
+    "the poll applies the [[tab_rules]] rules",
+  );
+}
+
+// Behaviours 2 and 3: the list colours by domain and by URL prefix, the first matching rule
+// wins, and it wins over [sites]; a tab that moves to another prefix of the same host, in the
+// background or by pushState, takes the new rule's colour.
+add_task(async function tab_rules_colour_by_domain_and_url_prefix_before_sites() {
+  const work = `${page(RED)}?work`;
+  await useTabRules(
+    [
+      '[sites."example.com"]',
+      'tab_color = "red"',
+      '[sites."example.org"]',
+      'tab_color = "green"',
+      "[[tab_rules]]",
+      `url = "${work}"`,
+      'color = "blue"',
+      "[[tab_rules]]",
+      'domain = "*.example.com"',
+      'color = "yellow"',
+      "[[tab_rules]]",
+      `url = "${page(RED)}"`,
+      'color = "pink"',
+      "[[tab_rules]]",
+      'url = "about:robots"',
+      'color = "purple"',
+    ].join("\n"),
+    4,
+  );
+  const plain = await openTab(page(PLAIN), { select: true });
+  const blue = await openTab(work);
+  const pink = await openTab(page(RED));
+  const other = await openTab(`${page(RED)}?workshop`);
+  const sub = await openTab(page(RED_SUB));
+  const green = await openTab(page(GREEN));
+  const robots = BrowserTestUtils.addTab(gBrowser, "about:robots") as Tab;
+  await BrowserTestUtils.browserLoaded(robots.linkedBrowser, false, "about:robots");
+  Assert.ok(panel().open(), "the side panel opens");
+  const want = [
+    [blue, "blue", "the first rule, over a later prefix and over [sites]"],
+    [pink, "pink", "a URL prefix over [sites]"],
+    [other, "pink", "a prefix ends on a boundary: ?workshop is not ?work"],
+    [sub, "yellow", "*. matches a subdomain"],
+    [green, "green", "[sites] colours what no rule matches"],
+    [robots, "purple", "a url rule colours an about: page"],
+  ] as const;
+  await waitUntil(
+    () => want.every(([t, name]) => entry(t)?.dataset.color === name),
+    "the tab line colours each tab by its rule",
+  );
+  // pink and purple draw in the magentas (vimma-core's WORKSPACE_COLOR_TOKENS).
+  const token = (name: string) =>
+    ({ pink: "--vimma-text-bright-magenta", purple: "--vimma-text-magenta" })[name] ??
+    `--vimma-text-${name}`;
+  for (const [t, name, why] of want) {
+    const value = tokenColour(token(name));
+    Assert.equal(colour(part(entry(t), ".vimma-tabline-name")), value, `${why}: the tab line`);
+    Assert.equal(row(t)?.dataset.color, name, `${why}: the side panel's row`);
+    Assert.equal(colour(part(row(t), ".vimma-panel-title")), value, `${why}: the row's title`);
+  }
+  Assert.ok(!entry(plain)?.hasAttribute("data-color"), "a page no rule matches has none");
+
+  // A background tab that loads another prefix of the same host changes colour.
+  BrowserTestUtils.startLoadingURIString(pink.linkedBrowser, work);
+  await BrowserTestUtils.browserLoaded(pink.linkedBrowser, false, work);
+  Assert.equal(gBrowser.selectedTab, plain, "the tab stayed in the background");
+  await waitUntil(() => entry(pink)?.dataset.color === "blue", "it takes the new prefix's colour");
+  await waitUntil(() => row(pink)?.dataset.color === "blue", "in the side panel too");
+  // So does a change of address within the document.
+  await SpecialPowers.spawn(other.linkedBrowser, [], () => {
+    content.history.pushState(null, "", "?work");
+  });
+  await waitUntil(() => entry(other)?.dataset.color === "blue", "pushState to ?work: blue");
+
+  // A config change: without the list, [sites] colours the host again.
+  await useTabRules(RULES, 0);
+  await waitUntil(
+    () =>
+      [blue, pink, other, sub].every((t) => entry(t)?.dataset.color === "red") &&
+      !entry(robots)?.hasAttribute("data-color"),
+    "the open tabs take [sites]' colours once the rules are gone",
+  );
+  panel().close();
+  closeOthers();
+});

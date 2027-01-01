@@ -9,7 +9,7 @@
 
 import { resolveTabRules, tabColorFor } from "../core/tab-rules.mjs";
 
-import type { TabRules } from "../core/tab-rules.mjs";
+import type { TabRule, TabRules } from "../core/tab-rules.mjs";
 
 type SiteColorRule = { readonly match: string; readonly tabColor?: string };
 type Known = { rules: TabRules; url: string; color: string | null };
@@ -24,12 +24,13 @@ const watchers: Set<() => void> = new Set();
  * every window's tab line and side panel, which look each tab up again (behaviour 11).
  */
 export const TabColors = {
-  rules: resolveTabRules([]),
+  rules: resolveTabRules([], []),
   /** the rules' colour-relevant text, to tell a change from a read that changed nothing else */
-  key: "[]",
+  key: JSON.stringify(resolveTabRules([], [])),
 
-  configure(sites: readonly SiteColorRule[]) {
-    const rules = resolveTabRules(sites);
+  /** `[sites]` and `[[tab_rules]]`, as the config resolved them (behaviour 3) */
+  configure(sites: readonly SiteColorRule[], list: readonly TabRule[]) {
+    const rules = resolveTabRules(sites, list);
     const key = JSON.stringify(rules);
     if (key === this.key) return;
     this.key = key;

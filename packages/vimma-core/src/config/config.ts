@@ -51,7 +51,13 @@ import {
 } from "./theme.ts";
 import { mergeConfigFiles, readImports } from "./imports.ts";
 import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.ts";
-import { TAB_COLORS, TAB_COLOR_ALIASES, tabColorName } from "./tab-rules.ts";
+import {
+  TAB_RULE_KEYS,
+  resolveTabRuleList,
+  tabColorName,
+  tabColorProblem,
+  validateTabRules,
+} from "./tab-rules.ts";
 import {
   formatPath,
   locateKeys,
@@ -111,6 +117,7 @@ import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts";
 import type { Route } from "./routes.ts";
+import type { TabRule } from "./tab-rules.ts";
 import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
 import type { WriteBack } from "./bookmarks-file.ts";
 import type { PanelNumbers } from "../ui/sidepanel.ts";
@@ -123,29 +130,6 @@ import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
  * (docs/specs/tab-colors.md, behaviour 1).
  */
 export type SiteRule = InsertSiteRule & { sleep: boolean; tabColor?: string };
-
-/** The names a `tab_color` takes, for its problems' text. */
-const TAB_COLOR_LIST = `${TAB_COLORS.slice(0, -1).join(", ")} or ${TAB_COLORS.at(-1)}`;
-
-/**
- * What is wrong with a `tab_color` value, or null for one of the names
- * (docs/specs/tab-colors.md, behaviours 4 and 13).
- */
-function tabColorProblem(v: unknown): { message: string; suggestion?: string } | null {
-  if (typeof v !== "string") {
-    return { message: `expected a colour name, got ${tomlTypeName(v)}; use ${TAB_COLOR_LIST}` };
-  }
-  if (tabColorName(v)) return null;
-  if (v === "gray" || (Object.hasOwn(COLOR_ALIASES, v) && COLOR_ALIASES[v] === "gray")) {
-    return {
-      message: `"${v}" is not a tab colour: a tab's number is drawn in it already; use ${TAB_COLOR_LIST}`,
-    };
-  }
-  const near = closest(v, [...TAB_COLORS, ...Object.keys(TAB_COLOR_ALIASES)]);
-  return near
-    ? { message: `unknown colour "${v}"`, suggestion: near }
-    : { message: `unknown colour "${v}"; use ${TAB_COLOR_LIST}` };
-}
 
 /** A site's resolved `tabColor`: the colour's own name, and no field without one. */
 const siteTabColor = (v: string | undefined) => {
@@ -213,6 +197,8 @@ export type ResolvedConfig = {
   sites: SiteRule[];
   /** `[[routes]]` in file order */
   routes: Route[];
+  /** `[[tab_rules]]` in file order, without the rules left out (docs/specs/tab-colors.md) */
+  tabRules: TabRule[];
   /** `[routing]`, app-routes */
   routing: { defaultWorkspace: string | null };
   /** `[firefox]`, chords canonical */
@@ -432,6 +418,7 @@ export const TOP_KEYS = [
   "theme",
   "panes",
   "sites",
+  "tab_rules",
   "routes",
   "routing",
   "firefox",
@@ -688,6 +675,7 @@ export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Obje
   theme: THEME_KEYS.filter((k) => k !== "colors"),
   panes: PANES_KEYS,
   "sites.<host>": SITE_KEYS,
+  tab_rules: TAB_RULE_KEYS,
   routes: ROUTE_KEYS,
   routing: ROUTING_KEYS,
   bookmarks: BOOKMARKS_KEYS,
@@ -895,6 +883,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     else if (key === "routes") {
       // An array of tables (workspace-routing); routes.ts checks it.
       for (const p of validateRoutes(v)) problems.push({ ...p, path: [key, ...p.path] });
+    } else if (key === "tab_rules") {
+      // docs/specs/tab-colors.md, behaviour 13: an array of tables that tab-rules.ts checks; each
+      // problem is a warning and mergeWithDefaults leaves its value or rule out, so a mistyped
+      // rule never keeps the rest of the file from applying.
+      for (const p of validateTabRules(v)) warnings.push({ ...p, path: [key, ...p.path] });
     } else table([key], v);
   }
 
@@ -2080,6 +2073,7 @@ export function mergeWithDefaults(
       ...siteTabColor((user.sites as NonNullable<UserConfig["sites"]>)[match]?.tab_color),
     })),
     routes: resolveRoutes(user.routes ?? []),
+    tabRules: resolveTabRuleList(user.tab_rules ?? []),
     routing: { defaultWorkspace: user.routing?.default_workspace ?? null },
     firefox: resolveFirefox(user.firefox),
     insertEditing: user.modal?.insert_editing ?? true,
