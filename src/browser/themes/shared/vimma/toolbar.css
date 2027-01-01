@@ -190,11 +190,24 @@
     );
 
     #urlbar {
-      bottom: calc(var(--vimma-statusbar-shown, 0px) + var(--urlbar-background-overhang-open));
+      /* Above any line open at the foot too (a question, the request view; cmdline.css), which
+       * would otherwise draw over the field or reach above it. */
+      bottom: calc(
+        var(--vimma-statusbar-shown, 0px) + var(--urlbar-background-overhang-open) +
+          max(
+            var(--vimma-notice-over-cmdline, 0px),
+            var(--vimma-notice-over-rename, 0px),
+            var(--vimma-notice-over-request, 0px),
+            var(--vimma-notice-over-token, 0px),
+            var(--vimma-notice-over-agent, 0px),
+            var(--vimma-notice-over-update, 0px)
+          )
+      );
 
       /* Firefox's joint background (urlbar.css, .urlbar-background and .urlbarView-background)
        * mirrored: the field's half reaches up past the seam at its top edge and is clipped back
-       * to it, and its square corners are the top ones. */
+       * to it, and its square corners are the top ones. Its bottom edge clips its shadow, so
+       * nothing of it is painted on the status bar. */
       &[popover-open] > .urlbar-background {
         inset-block-start: calc(-1 * var(--urlbar-joint-background-overlap));
         inset-block-end: calc(
@@ -206,8 +219,7 @@
         border-end-end-radius: var(--urlbar-background-border-top-radius-open);
         clip-path: inset(
           calc(var(--urlbar-joint-background-overlap) - var(--urlbar-input-growth-open-block))
-            calc(-1 * var(--urlbar-joint-background-shadow-margin))
-            calc(-1 * var(--urlbar-joint-background-shadow-margin))
+            calc(-1 * var(--urlbar-joint-background-shadow-margin)) 0
         );
       }
 

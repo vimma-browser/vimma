@@ -25,13 +25,12 @@
 }
 
 /* Above the address bar resting on the status bar, which lends its box's height (toolbar.css,
-   docs/specs/urlbar-position.md behaviour 11), and above any line open at the foot with it
-   (cmdline.css), whose sheet loads only once one of them opens. */
+   docs/specs/urlbar-position.md behaviour 11), and which itself sits above any line open at the
+   foot (cmdline.css, whose sheet loads only once one of them opens). */
 :root[vimma-urlbar-position="bottom"][vimma-toolbar-minimal] #vimma-notice {
   bottom: calc(
-    var(--vimma-statusbar-shown, 0px) +
+    var(--vimma-statusbar-shown, 0px) + var(--vimma-notice-over-urlbar, 0px) +
       max(
-        var(--vimma-notice-over-urlbar, 0px),
         var(--vimma-notice-over-cmdline, 0px),
         var(--vimma-notice-over-rename, 0px),
         var(--vimma-notice-over-request, 0px),

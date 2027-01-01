@@ -542,6 +542,20 @@ add_task(async function bottom_rests_on_the_status_bar_and_opens_upward() {
     await SpecialPowers.popPrefEnv();
   }
 
+  // A line open at the foot (a question, the request view: cmdline.css) lends its height, as it
+  // does to the notice: the box rises above it rather than under it.
+  await focusField();
+  const rested = rect(urlbarOf()).bottom;
+  root().style.setProperty("--vimma-notice-over-agent", "40px");
+  await frame();
+  Assert.less(
+    Math.abs(rested - rect(urlbarOf()).bottom - 40),
+    1.5,
+    "a question open at the foot lifts the box by its height",
+  );
+  root().style.removeProperty("--vimma-notice-over-agent");
+  await escapeUrlbar();
+
   // A row picked with the keys loads, and the bar hides.
   await focusField();
   await typeWords();
@@ -1025,8 +1039,8 @@ add_task(async function the_field_and_results_keep_their_roles_and_order() {
 // Behaviour 7, docs/security/06-chrome-ui-rendering.md C3: a doorhanger whose anchor is outside
 // the toolbar and hidden falls back to an icon in the address bar (browser.js,
 // getVisibleAnchorElement). In search mode the minimal bar shows the engine's icon, which a moved
-// position puts in the middle of the window or at its foot: the prompt bar comes instead, so
-// the fallback is at the top, beside the site's identity. A blank page's field, still unedited,
+// position puts in the middle of the window or at its foot, and otherwise it shows none: the
+// prompt bar comes instead, so the fallback is at the top, beside the site's identity. A blank page's field, still unedited,
 // does not hold doorhangers back (browser.js, shouldSuppress).
 add_task(async function a_prompt_anchored_outside_the_bar_opens_at_the_top() {
   // What this task uses of Firefox beyond the shared types: search mode (UrlbarInputBase.mjs),
@@ -1049,13 +1063,17 @@ add_task(async function a_prompt_anchored_outside_the_bar_opens_at_the_top() {
     anchor;
   const browser = tab.linkedBrowser;
   const engine = await search.getDefault();
-  for (const position of ["center", "bottom"]) {
+  // At the top without search mode the minimal bar shows no fallback at all: the prompt would
+  // otherwise open unanchored.
+  for (const position of ["top", "center", "bottom"]) {
     const what = `${position}, an anchor outside the bar`;
     await setPosition(position);
     gURLBar.focus();
     await waitUntil(() => gURLBar.focused, `${what}: the field has focus`);
-    bar.searchMode = { engineName: engine.name, entry: "oneoff" };
-    await waitUntil(() => gURLBar.hasAttribute("searchmode"), `${what}: search mode`);
+    if (position !== "top") {
+      bar.searchMode = { engineName: engine.name, entry: "oneoff" };
+      await waitUntil(() => gURLBar.hasAttribute("searchmode"), `${what}: search mode`);
+    }
     await frame();
     const shown = BrowserTestUtils.waitForEvent(PopupNotifications.panel, "popupshown");
     const note = popups.show(

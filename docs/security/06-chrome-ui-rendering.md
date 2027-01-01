@@ -183,7 +183,8 @@ text that pages, add-ons and bookmarks choose.
   engine icon is one, in the middle of the window or at its foot. While the toolbar is hidden the
   field and its suggestions **must never** cover the status bar, in any position, so the origin
   indicator stays whole while an address is typed: at the bottom the box ends on the bar's top
-  edge and the suggestions open upward, and under `[statusbar] show = "auto"` the field is insert
+  edge, with its shadow clipped there, it rises above any question or line open at the foot, and
+  the suggestions open upward, and under `[statusbar] show = "auto"` the field is insert
   mode, so the bar shows while it is open. Pop-up windows,
   customize mode, F11 and DOM fullscreen, taskbar tabs and mini windows sit outside every rule
   of the hidden toolbar and keep Firefox's own bar. The field opens only on the user's own key or
