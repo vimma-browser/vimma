@@ -1125,6 +1125,62 @@ describe("theme edges", () => {
   });
 });
 
+// Issue #2846: [theme] hint_font_size sets the labels' size alone; left out, they follow
+// font_size as before (11 px at 13).
+describe("[theme] hint_font_size: --vimma-hint-font-scale", () => {
+  test("left out, the hint factor is the font factor", () => {
+    for (const fontSize of [9, 13, 16, 32]) {
+      const r = resolveTheme({ theme: themeCfg({ source: "file", fontSize }) });
+      expect(r.tokens["--vimma-hint-font-scale"]).toBe(r.tokens["--vimma-font-scale"]);
+    }
+    expect(resolveTheme({ theme: themeCfg({}) }).tokens["--vimma-hint-font-scale"]).toBe("1");
+  });
+
+  test("hint_font_size 11 gives 1, and 22 gives 2, whatever font_size is", () => {
+    const at = (hintFontSize: number, fontSize: number) =>
+      resolveTheme({ theme: themeCfg({ source: "file", fontSize, hintFontSize }) });
+    expect(at(11, 20).tokens["--vimma-hint-font-scale"]).toBe("1");
+    expect(at(22, 9).tokens["--vimma-hint-font-scale"]).toBe("2");
+    expect(at(22, 9).tokens["--vimma-font-scale"]).toBe("0.6923");
+    expect(tokensToCss(at(22, 13).tokens)).toContain("  --vimma-hint-font-scale: 2;\n");
+  });
+
+  test.each([9, 12, 32])("hint_font_size %i gives a factor tokensToCss accepts", (n) => {
+    const r = resolveTheme({ theme: themeCfg({ source: "file", hintFontSize: n }) });
+    expect(Number(r.tokens["--vimma-hint-font-scale"])).toBeCloseTo(n / 11, 4);
+    expect(() => tokensToCss(r.tokens)).not.toThrow();
+  });
+
+  test("resolveTheme rejects a hint_font_size outside 9 to 32 and follows font_size", () => {
+    for (const n of [8, 33, 13.5, Number.NaN, Infinity, -13]) {
+      const r = resolveTheme({
+        theme: themeCfg({ source: "file", fontSize: 16, hintFontSize: n }),
+      });
+      expect(r.tokens["--vimma-hint-font-scale"]).toBe("1.2308");
+      expect(r.errors).toEqual([
+        { path: "theme.hint_font_size", message: expect.stringMatching(/between 9 and 32/) },
+      ]);
+    }
+  });
+
+  test("tokensToCss refuses a --vimma-hint-font-scale that is not a bounded decimal", () => {
+    for (const v of ["1; color: red", "calc(2)", "1e3", "9", "-1", "", "0.5", "1.23456", "2.91"]) {
+      expect(() => tokensToCss({ "--vimma-hint-font-scale": v }), JSON.stringify(v)).toThrow(
+        TypeError,
+      );
+    }
+  });
+
+  test.each(["0.6923", "0.8182", "1", "2.9091"])(
+    "tokensToCss accepts a --vimma-hint-font-scale of %s",
+    (v) => {
+      expect(tokensToCss({ "--vimma-hint-font-scale": v })).toContain(
+        `--vimma-hint-font-scale: ${v};`,
+      );
+    },
+  );
+});
+
 // docs/specs/ui-font-size.md, decisions 1, 3 and 7.
 describe("[theme] font_size: --vimma-font-scale", () => {
   test("font_size 13 gives --vimma-font-scale 1", () => {

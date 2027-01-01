@@ -50,10 +50,12 @@ asks `ps` about each parent process in turn) for the names of its parent process
   and one CSS rule, and be read in bounded time however deep or large it is. config.toml's
   `[theme] font_size` reaches the sheet only as `--vimma-font-scale`, a decimal factor between
   9/13 and 32/13 that core computes from an integer, never as text from the file
-  ([ui-font-size](../specs/ui-font-size.md), decision 7).
+  ([ui-font-size](../specs/ui-font-size.md), decision 7). `[theme] hint_font_size` reaches it the
+  same way, as `--vimma-hint-font-scale`, a decimal between 9/13 and 32/11.
   [`parseOmarchyColors never throws; a palette has every key, as #rrggbb or a mode`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts),
   [`any theme file, any accepted font and font size give CSS that tokensToCss accepts`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts),
   [`tokensToCss refuses a --vimma-font-scale that is not a bounded decimal`](../../packages/vimma-core/test/theme.test.ts),
+  [`tokensToCss refuses a --vimma-hint-font-scale that is not a bounded decimal`](../../packages/vimma-core/test/theme.test.ts),
   [`a hostile theme file is read in bounded time: deep, huge, many keys`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts)
 - O8. `--from` **must** take exactly one app token and one URL that does not start with `-`
   (else exit 64): it names a program, never a workspace, so the choice stays with config.toml.

@@ -42,7 +42,11 @@ literals in the stylesheets: 12 px in the status bar, 13 px in the pickers and t
 2. Every other text of Vimma's own keeps today's proportion to that size: the status bar, the tab
    line and notices are 12/13 of it, link-hint labels 11/13, `about:vimma` 14/13, the setup page
    15/13, and the start page its present size times N/13. Headings and secondary text inside
-   each surface keep their own proportions (`1.15em`, `0.85em`).
+   each surface keep their own proportions (`1.15em`, `0.85em`). (Since changed: `[theme]
+hint_font_size`, an integer from 9 to 32, sets the link-hint labels' size on its own, through
+   the token `--vimma-hint-font-scale`, that size over 11; left out, the token is the font factor
+   and the labels keep 11/13 of `font_size`. Issue
+   [#2846](https://github.com/vimma-browser/vimma/issues/2846).)
 3. With the key left out, or `font_size = 13`, every surface **must** be pixel for pixel what it
    is without this change: no screenshot baseline in `tests/e2e/baselines/` changes.
 4. The status bar and the tab line grow and shrink with their text: their height is today's 20 px

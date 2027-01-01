@@ -68,6 +68,15 @@ const fontSize = fc
   .map((n) => parseConfig(`[theme]\nfont_size = ${n}\n`).config?.theme.fontSize)
   .filter((n): n is number => n !== undefined);
 
+/** A hint_font_size config.toml accepts (issue #2846), or none, as the host gets it. */
+const hintFontSize = fc.option(
+  fc
+    .integer({ min: 0, max: 64 })
+    .map((n) => parseConfig(`[theme]\nhint_font_size = ${n}\n`).config?.theme.hintFontSize)
+    .filter((n): n is number => n !== undefined),
+  { nil: undefined },
+);
+
 describe("Omarchy colors.toml fuzzing", () => {
   test(
     "parseOmarchyColors never throws; a palette has every key, as #rrggbb or a mode",
@@ -94,9 +103,15 @@ describe("Omarchy colors.toml fuzzing", () => {
     () =>
       fuzz(
         "theme-css",
-        fc.property(colorsToml, font, fontSize, (text, f, size) => {
+        fc.property(colorsToml, font, fontSize, hintFontSize, (text, f, size, hint) => {
           const { tokens } = resolveTheme({
-            theme: { source: "omarchy", font: f, fontSize: size, colors: {} },
+            theme: {
+              source: "omarchy",
+              font: f,
+              fontSize: size,
+              ...(hint === undefined ? {} : { hintFontSize: hint }),
+              colors: {},
+            },
             omarchy: text,
           });
           const css = tokensToCss(tokens);
