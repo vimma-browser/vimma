@@ -1474,6 +1474,25 @@ add_task(async function a_keyword_the_user_gives_the_lines_new_url_meanwhile_is_
   await reset();
 });
 
+// The run removes the file's keyword before its bookmark writes; the same keyword given to the
+// same URL after that is the user's, and the removal of that URL's bookmark would delete it.
+for (const writeBack of ["vimma", "all"]) {
+  add_task(async function a_keyword_the_run_removed_and_the_user_gives_back_holds_its_bookmark() {
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load([`"mail" = { url = "${MAIL}", keyword = "k" }`, xLine]);
+    const guid = await guidOf(MAIL);
+    Assert.equal(await keywordUrl("k"), MAIL, "the file's keyword is set");
+    beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "k", url: MAIL }));
+    await load([xLine]);
+    Assert.equal(await keywordUrl("k"), MAIL, "the keyword the user gave back stays");
+    Assert.equal(await guidOf(MAIL), guid, "with its bookmark, where it was");
+    Assert.equal((await savedBase()).fileKeywords, undefined, "and is not recorded as the file's");
+    Assert.ok(warned(0, keptFor("k")), "a warning says what keeps it");
+    await dropKeywords("k");
+    await reset();
+  });
+}
+
 /** Fails the next bookmark writes of a run once, as a Places write that throws. */
 function failNextApply() {
   const apply = mirror.apply;

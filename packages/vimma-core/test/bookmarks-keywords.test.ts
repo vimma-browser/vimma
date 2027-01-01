@@ -185,6 +185,31 @@ describe("bookmarks.toml: a keyword changed in Firefox while a run applies", () 
     expect(w.store.keywords.get("k")).toEqual({ url: OTHER, postData: null });
     expect(w.base?.fileKeywords).toBeUndefined();
   });
+
+  // Fuzz seed 736549394 (#2857): the run removed the file's m before its bookmark writes, the
+  // user gave m to the same URL again, and the removal of that URL's last bookmark went ahead as
+  // if m were still the file's, so Firefox deleted it.
+  test.each(["vimma", "all"] as const)(
+    'write_back = "%s": the file\'s keyword the run removed, given back by the user, holds its bookmark',
+    (mode) => {
+      const w = new World(home(`"mail" = "${MAIL}"`, evil));
+      w.own();
+      const steps: Step[] = [
+        { act: { kind: "quiet" }, mode, hold: -1 },
+        {
+          act: { kind: "text", text: home(`"mail" = "${OTHER}"`) },
+          mode,
+          hold: -1,
+          mid: { when: "between", act: { kind: "keyword", url: EVIL, word: "m" } },
+        },
+      ];
+      expect(play(w, steps)).toBe(true);
+      expect(w.store.keywords.get("m")).toEqual({ url: EVIL, postData: null });
+      expect(w.at(EVIL)).toHaveLength(1);
+      expect(w.at(OTHER)).toHaveLength(1);
+      expect(w.base?.fileKeywords).toBeUndefined();
+    },
+  );
 });
 
 describe("bookmarks.toml: the file's keyword beside one of the user's", () => {

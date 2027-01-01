@@ -1723,7 +1723,7 @@ export class BookmarksFileImpl {
     // during the apply is refused there, or queued behind this run to go through the file.
     this.keys([...(base?.tables ?? []).map((t) => t.folder), ...p.links.map((l) => l.folder)]);
     let failed = false;
-    const metaDone: MetaDone = { set: [], rounds: [], taken: [] };
+    const metaDone: MetaDone = { set: [], rounds: [], taken: [], removed: [] };
     const file = (source ?? BOOKMARKS_FILE) as BookmarksSource;
     /** A plan's writes; returns the base's record of the file's keywords after them. */
     const applyPlan = async (q: MirrorPlan) => {
@@ -1733,11 +1733,16 @@ export class BookmarksFileImpl {
       const first = q.metaOps.filter((o) => o.op === "removeKeyword");
       const rounds = metaDone.rounds.length;
       try {
-        await this.applyMeta(first, file, metaDone, q.ownKeywords);
-        await this.apply(q.ops, q.ownKeywords);
+        const gone = await this.applyMeta(first, file, metaDone, q.ownKeywords);
+        // A keyword removed here is the file's no more: given to the same URL again before the
+        // bookmark writes, it is the user's, and holds that URL's last bookmark (Design
+        // decision 5).
+        const own = q.ownKeywords.filter((k) => !gone.removed.includes(k.keyword));
+        metaDone.removed.push(...gone.removed);
+        await this.apply(q.ops, own);
         // Not the plan's own record, which counts on every write going as planned: the
         // keywords the file had before the writes, where Places still holds them.
-        const record = await this.keywordsBorneOut(q.ownKeywords);
+        const record = await this.keywordsBorneOut(own);
         const rest = q.metaOps.filter((o) => o.op !== "removeKeyword");
         return recordKeywords(record, await this.applyMeta(rest, file, metaDone, record ?? []));
       } finally {
@@ -1770,7 +1775,8 @@ export class BookmarksFileImpl {
       const set = metaDone.set.flatMap((o) =>
         o.op === "setKeyword" ? [{ keyword: o.keyword, url: o.url }] : [],
       );
-      fileKeywords = await this.keywordsBorneOut([...p.ownKeywords, ...set]);
+      const own = p.ownKeywords.filter((k) => !metaDone.removed.includes(k.keyword));
+      fileKeywords = await this.keywordsBorneOut([...own, ...set]);
     }
     const next: Base = this.withWithheld(
       {
@@ -1850,7 +1856,7 @@ export class BookmarksFileImpl {
     this.paused = null;
     const saved: Base | null =
       rerun && failed
-        ? applying
+        ? await this.withoutGivenBack(applying, metaDone.removed)
         : rerun
           ? next
           : this.withWithheld(
@@ -3118,6 +3124,24 @@ export class BookmarksFileImpl {
   }
 
   /**
+   * The base kept after a failed apply, without each of the file's keywords the apply removed
+   * that Places holds again where the file had set it: given back meanwhile, it is the user's,
+   * and the next run must not remove it. One still gone stays in the record, so that the next
+   * merge reads its absence as the file's doing, not as a removal in Firefox.
+   */
+  async withoutGivenBack(base: Base | null, removed: readonly string[]): Promise<Base | null> {
+    const record = base?.fileKeywords;
+    if (!base || !record || !removed.length) return base;
+    const back = await this.keywordsBorneOut(record.filter((k) => removed.includes(k.keyword)));
+    if (!back) return base;
+    const fileKeywords = recordKeywords(record, { set: [], removed: back.map((k) => k.keyword) });
+    const out: Base = { ...base };
+    if (fileKeywords) out.fileKeywords = fileKeywords;
+    else delete out.fileKeywords;
+    return out;
+  }
+
+  /**
    * What the status bar keeps of the file's keywords after a run (Behaviours 6 and 7): those
    * another URL holds, and those an installed search engine's alias shadows, by line.
    * @param taken  keywords another URL took during the apply
@@ -3239,7 +3263,13 @@ function restOf(base: Base, source: Base["source"] | null): Base | null {
   };
 }
 
-type MetaDone = { set: MetaOp[]; rounds: MetaOp[][]; taken: BookmarksFileError[] };
+/** `removed`: the file's keywords the run removed, which are the file's no more. */
+type MetaDone = {
+  set: MetaOp[];
+  rounds: MetaOp[][];
+  taken: BookmarksFileError[];
+  removed: string[];
+};
 
 /** A URL in a notice: at most 80 characters, as core's bookmarks-meta.ts shows one (ECHO). */
 function shownUrl(url: string) {
