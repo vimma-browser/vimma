@@ -180,3 +180,32 @@ export function inputIndex(count: number | undefined, total: number) {
   if (total <= 0) return -1;
   return Math.min(Math.max(count ?? 1, 1), total) - 1;
 }
+
+/**
+ * `yank_title` (issue #2842): the page's title as the tab shows it, white space collapsed to
+ * single spaces and control characters dropped; "" for a page without one.
+ */
+export function pageTitle(raw: string | undefined): string {
+  if (typeof raw !== "string") return "";
+  // eslint-disable-next-line no-control-regex -- a title's control characters are dropped
+  const clean = raw.replace(/[\u0000-\u0008\u000e-\u001f\u007f]/g, "");
+  return clean.trim().replace(/\s+/g, " ");
+}
+
+/**
+ * `yank_markdown` (issue #2842): `[title](url)`, the page's URL as the text when it has no
+ * title. In the text a backslash escapes what would end it (`]`), open another link (`[`), or
+ * turn part of it into code, emphasis or HTML (`` ` ``, `*`, `_`, `<`, `>`), so the title reads
+ * as typed in any CommonMark renderer; a code span would even outrank the closing bracket. In the
+ * URL, parentheses would end or nest the destination and white space, `<`, `>` and a backslash
+ * break or escape it, so they are percent-encoded, which a browser loads as the same address.
+ */
+export function markdownLink(title: string, url: string): string {
+  const text = (pageTitle(title) || url).replace(/[\\`*_[\]<>]/g, "\\$&");
+  const target = url.replace(
+    // A URL's own spec has non-ASCII percent-encoded already, so each of these is one byte.
+    /[()<>\\ \t\n\f\r]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
+  );
+  return `[${text}](${target})`;
+}

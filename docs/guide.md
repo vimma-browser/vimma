@@ -2419,6 +2419,14 @@ engine. Text that would load as a `javascript:` or `data:` URL (also behind `vie
 is longer than 8192 characters, is refused with a notice and nothing opens. `P`'s tab opens in
 the current workspace, as `:tabnew`'s does.
 
+Besides the URL, you can copy the page's title with `yank_title`, or a Markdown link to the page,
+`[title](url)`, with `yank_markdown`, ready to paste into notes or a chat. Neither has a default
+key; bind them in `config.toml`, such as `yank_title = ["yt"]` and `yank_markdown = ["ym"]`
+under `[keys]`. The notice shows what was copied. In the link, brackets, backticks and other
+Markdown characters in the title are escaped with a backslash, and parentheses and spaces in the
+URL are percent-encoded, so the link works in any Markdown editor. A page without a title is
+linked by its URL, and `yank_title` on it says so and copies nothing.
+
 While the overlay is open it takes every key, so `ctrl+w` cannot close the tab behind it. Rows
 for bindings that do not run are dimmed, under a legend that says so; actions your
 `config.toml` rebinds are marked `*`. In normal mode bare digits start a count (`3j`), so a

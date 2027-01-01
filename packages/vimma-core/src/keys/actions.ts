@@ -224,6 +224,9 @@ group("Navigation", [
 
 group("Page", [
   ["yank_url", "page.yank_url", "Copy the page's URL"],
+  // Issue #2842: no default keys, as duplicate_tab.
+  ["yank_title", "page.yank_title", "Copy the page's title"],
+  ["yank_markdown", "page.yank_markdown", "Copy a Markdown link to the page: [title](url)"],
   ["open_clipboard", "page.open_clipboard", "Open the clipboard's URL or search in this tab"],
   [
     "open_clipboard_tab",

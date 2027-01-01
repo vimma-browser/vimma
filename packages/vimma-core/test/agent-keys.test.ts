@@ -297,6 +297,8 @@ describe("links (D12)", () => {
 
   test("an action of no user group, or no action, gets the generic reason", () => {
     expect(refusalReason("site.permissions")).toBe("it is not one of the keys vimma_keys runs");
+    expect(refusalReason("page.yank_title")).toBe("the clipboard is the user's");
+    expect(refusalReason("page.yank_markdown")).toBe("the clipboard is the user's");
     expect(refusalReason("no.such_action")).toBe("it is not one of the keys vimma_keys runs");
   });
 
