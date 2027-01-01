@@ -68,12 +68,20 @@ const fontSize = fc
   .map((n) => parseConfig(`[theme]\nfont_size = ${n}\n`).config?.theme.fontSize)
   .filter((n): n is number => n !== undefined);
 
-/** A hint_font_size config.toml accepts (issue #2846), or none, as the host gets it. */
+/**
+ * A hint_font_size (issue #2846): one config.toml accepts, as the host gets it, none, or any
+ * other value a caller could pass, which resolveTheme must refuse before it reaches the CSS.
+ */
 const hintFontSize = fc.option(
-  fc
-    .integer({ min: 0, max: 64 })
-    .map((n) => parseConfig(`[theme]\nhint_font_size = ${n}\n`).config?.theme.hintFontSize)
-    .filter((n): n is number => n !== undefined),
+  fc.oneof(
+    fc
+      .integer({ min: 0, max: 64 })
+      .map((n) => parseConfig(`[theme]\nhint_font_size = ${n}\n`).config?.theme.hintFontSize)
+      .filter((n): n is number => n !== undefined),
+    fc.double() as fc.Arbitrary<number>,
+    fc.integer() as fc.Arbitrary<number>,
+    fc.string() as unknown as fc.Arbitrary<number>,
+  ),
   { nil: undefined },
 );
 

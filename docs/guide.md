@@ -2317,7 +2317,8 @@ font_size = 16         # the command line at 16px; the status bar and hint label
 
 - **Larger hint labels on their own.** `[theme] hint_font_size` sets the size of the link-hint
   labels (`f`, `F`, `gF` and the other hint keys) in CSS pixels, a whole number from 9 to 32,
-  so that they are easy to read without enlarging the rest of the interface. Left out, the
+  so that they are easy to read without enlarging the rest of the interface. The `gx` labels in
+  the agent chat keep the size of the chat's text. Left out, the
   labels keep their proportion to `font_size` (11 px at the default). It applies live, like
   `font_size`, and a value outside 9 to 32 is a config error that keeps the size in force.
 

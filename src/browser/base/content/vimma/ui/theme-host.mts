@@ -8,7 +8,8 @@
 // Omarchy theme (colors.toml, light.mode) once the async read completes, then polls the file
 // (Firefox has no portable file watcher). vimma-core parses and validates
 // (themeStylesheet); this module only does the I/O and the injection. config.toml's `[theme]`
-// (source, name, font, font_size, hint_font_size, colors) arrives through `setConfig` (spec m5-config-load). The
+// (source, name, font, font_size, hint_font_size, colors) arrives through `setConfig` (spec
+// m5-config-load). The
 // built-in vimma palette's sheet carries its light variant under @media (prefers-color-scheme:
 // light):
 // chrome documents match it by browser.theme.toolbar-theme and the system, the start pages by
