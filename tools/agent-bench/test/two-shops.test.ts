@@ -238,6 +238,7 @@ describe("scoreTwoShops", () => {
     output: 100,
     estimated: false,
     wallMs: 5000,
+    firstStepMs: 2000,
     denials: 2,
   };
   const opened = (url: string, tab: number) => ({

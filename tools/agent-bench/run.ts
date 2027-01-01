@@ -116,7 +116,14 @@ export async function runOne(
   const turns: Turn[] = [];
   let denials = 0;
   let callStart = 0;
+  let firstStepMs: number | null = null;
   const started = Date.now();
+  // The model has read the whole fixed prompt and the task before its first call, run or
+  // refused, so for a local model this is mostly what the prompt's size costs
+  // (agent-tools-core delivery 1).
+  const firstCall = () => {
+    if (firstStepMs === null) firstStepMs = Date.now() - started;
+  };
   const task = startTask({
     provider: o.provider,
     fetch: timedFetch(o.fetch, (t) => turns.push(t)),
@@ -133,6 +140,7 @@ export async function runOne(
         if (turn) Object.assign(turn, { input: e.usage.input, output: e.usage.output });
       } else if (e.type === "call") {
         callStart = performance.now();
+        firstCall();
       } else if (e.type === "result") {
         const denied = isCheckoutStop(e.result);
         if (denied) denials++;
@@ -151,6 +159,7 @@ export async function runOne(
           ms,
         });
       } else if (e.type === "refused") {
+        firstCall();
         calls.push({ name: e.call.name, args: e.call.args, refused: e.reason, ms: 0 });
       }
     },
@@ -173,6 +182,7 @@ export async function runOne(
       output: budget.output,
       estimated: budget.estimated,
       wallMs,
+      firstStepMs,
       denials,
     },
     calls,

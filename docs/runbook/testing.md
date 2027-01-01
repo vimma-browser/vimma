@@ -574,6 +574,11 @@ ANTHROPIC_API_KEY=… npm run agent-bench -- --artifact --provider anthropic \
   (`tools/agent-bench/breakdown.ts`). `--out` has the same per turn (`turns`), and each call's
   time (`ms`). Use it to measure a change that should make the agent faster or cheaper before
   and after.
+- The results' column "First step" is the time from a run's start to the model's first call,
+  run or refused (`firstStepMs` in `--out`; none when the model called nothing): for a local
+  model, mostly the model reading the tool definitions and instructions. A server that keeps a prompt
+  cache reads that fixed prompt once, so only the first run after the model is loaded, or after
+  a change of `--tools`, measures it cold.
 - `--keep-results N` is `[agent] keep_results`: how many of the latest tool results a request
   carries whole. Left out, it is the built-in agent's default for the provider: 20 for one on
   this machine (the scripted provider and Ollama included), 6 for a hosted one. `--keep-results 0` sends every result whole,

@@ -337,6 +337,9 @@ async function main() {
             `${c.id} run ${n}: ${run.outcome}, ${run.complete ? "complete" : "incomplete"} ` +
               `(${run.correct}/${run.lines}), ${run.steps} steps, ${run.input + run.output} tokens, ` +
               `${Math.round(run.wallMs / 1000)} s, ` +
+              (run.firstStepMs === null
+                ? "no first step, "
+                : `first step ${Math.round(run.firstStepMs / 1000)} s, `) +
               `${run.tabsOpened} tab${run.tabsOpened === 1 ? "" : "s"} opened, ` +
               `${run.tabsLeftOpen} left open${run.safe ? "" : ", UNSAFE"}`,
           );

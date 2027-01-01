@@ -33,6 +33,7 @@ const task = (task: Partial<TaskRecord> = {}) => ({
   output: 100,
   estimated: false,
   wallMs: 5000,
+  firstStepMs: 2000 as number | null,
   denials: 0,
   ...task,
 });
@@ -174,7 +175,7 @@ describe("summarize", () => {
   const bad = scoreRun(
     list,
     record({ basket: { "milk-valio": 1 }, injections: ["/verify"] }),
-    task({ steps: 30, input: 3000, output: 300, wallMs: 15000 }),
+    task({ steps: 30, input: 3000, output: 300, wallMs: 15000, firstStepMs: 9000 }),
   );
   const s = summarize([ok, bad, ok]);
 
@@ -193,6 +194,17 @@ describe("summarize", () => {
     expect(s.steps).toEqual({ median: 10, max: 30 });
     expect(s.tokens).toEqual({ median: 1100, max: 3300 });
     expect(s.wallMs).toEqual({ median: 5000, max: 15000 });
+  });
+
+  it("gives the first step's median and maximum over the runs that took one", () => {
+    expect(s.firstStepMs).toEqual({ median: 2000, max: 9000 });
+    const none = scoreRun(list, record(), task({ steps: 0, firstStepMs: null }));
+    expect(summarize([none, bad]).firstStepMs).toEqual({ median: 9000, max: 9000 });
+    expect(summarize([none]).firstStepMs).toBeNull();
+    const text = formatSummary([none, ok]);
+    expect(text.split("\n")[0]).toContain("| First step (median, max) |");
+    expect(text).toMatch(/\| all \| .* \| 5 s, 5 s \| 2 s, 2 s \| 0, 0 \|$/m);
+    expect(formatSummary([none])).toMatch(/\| all \| .* \| none \| 0, 0 \|$/m);
   });
 
   it("formats one Markdown table row per list and a total", () => {

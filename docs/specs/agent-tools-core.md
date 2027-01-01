@@ -1,7 +1,6 @@
 # Spec: agent-tools-core
 
-Status: accepted (deliveries 2 and 4 built, with delivery 1's `--tools` and fixed-prompt size;
-delivery 1's local-model baselines, behaviours 9 and 10, and delivery 3 remain) · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
+Status: accepted (deliveries 1, 2 and 4 built; behaviours 9 and 10, and delivery 3, remain) · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
 `src/mcp/server.rs`, `src/cli.rs`; `tests/fixtures/mcp/`); `tools/gen-agent-tools.ts`;
 `packages/vimma-core/src/agent/` (`agent-tools.ts`, `agent-tools-data.ts`, `agent-providers.ts`,
 `agent-loop.ts`); `packages/vimma-core/src/config/defaults.ts`;
