@@ -13,7 +13,7 @@
 
 "use strict";
 
-// Thirty-five tasks, several of them waiting on a download or a window.
+// Forty tasks, several of them waiting on a download or a window.
 requestLongerTimeout(3);
 
 /* global DownloadsPanel -- browser window global (browser.js) */
@@ -23,6 +23,9 @@ requestLongerTimeout(3);
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
 const { Integration } = ChromeUtils.importESModule("resource://gre/modules/Integration.sys.mjs");
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
+  "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+);
 const { DownloadIntegration } = ChromeUtils.importESModule(
   "resource://gre/modules/DownloadIntegration.sys.mjs",
 );
@@ -705,6 +708,184 @@ add_task(async function test_o_on_another_workspaces_pdf_switches_to_it() {
   await clean();
 });
 
+/** A 1x1 PNG. */
+const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
+  (c) => c.charCodeAt(0),
+);
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
+/** A page whose script would change its title if it ran. */
+const SCRIPTED = "<title>still</title><script>document.title = 'ran'</script>";
+
+/** `t` on the highlighted row `name`, and the tab it opens at `url`. */
+async function tOn(name: string, url: string) {
+  await openPicker();
+  await highlight(name);
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, url, true);
+  EventUtils.synthesizeKey("t");
+  return opened;
+}
+
+/** The content type of the document a tab shows. */
+const contentTypeOf = (tab: MozTabbrowserTab) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.contentType);
+
+add_task(async function test_t_shows_an_image_an_svg_and_text_in_a_tab_next_to_this_one() {
+  const tab = await pageTab();
+  // A tab after this one, so that "next to it" is not the end of the strip.
+  const after = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+  gBrowser.selectedTab = tab;
+  await focusContent(tab.linkedBrowser);
+  const enc = new TextEncoder();
+  // The server's type says HTML: `t` goes by the file on disk, never by what the server sent.
+  const files = [
+    ["cat.png", PNG, "image/png"],
+    ["logo.svg", enc.encode(SVG), "image/svg+xml"],
+    ["notes.txt", enc.encode(SCRIPTED), "text/plain"],
+  ] as const;
+  for (const [name, bytes, type] of files) {
+    const d = await finished(name, { bytes, contentType: "text/html" });
+    const url = PathUtils.toFileURI(d.target.path);
+    const shown = await tOn(name, url);
+    Assert.ok(!isOpen(), "the picker closes for the file");
+    Assert.equal(gBrowser.selectedTab, shown, `${name} is shown, selected`);
+    Assert.equal(
+      gBrowser.tabs.indexOf(shown),
+      gBrowser.tabs.indexOf(tab) + 1,
+      "next to the tab it was opened from",
+    );
+    Assert.equal(shown.userContextId, tab.userContextId, "in this workspace");
+    Assert.equal(await contentTypeOf(shown), type, `${name} as ${type}`);
+    Assert.deepEqual(calls, [], "nothing reached the OS");
+    BrowserTestUtils.removeTab(shown);
+    gBrowser.selectedTab = tab;
+    await focusContent(tab.linkedBrowser);
+  }
+  BrowserTestUtils.removeTab(after);
+  BrowserTestUtils.removeTab(tab);
+  await clean();
+});
+
+add_task(async function test_t_shows_html_and_markdown_as_source() {
+  const tab = await pageTab();
+  const enc = new TextEncoder();
+  for (const name of ["page.html", "page.xhtml", "README.md"]) {
+    const d = await finished(name, { bytes: enc.encode(SCRIPTED) });
+    const shown = await tOn(name, `view-source:${PathUtils.toFileURI(d.target.path)}`);
+    Assert.equal(gBrowser.selectedTab, shown, `${name} shows as source`);
+    // tOn waited for the load: a script that ran would have set the title.
+    Assert.notEqual(shown.label, "ran", "and its script did not run");
+    Assert.deepEqual(calls, [], "nothing reached the OS");
+    BrowserTestUtils.removeTab(shown);
+    gBrowser.selectedTab = tab;
+    await focusContent(tab.linkedBrowser);
+  }
+  BrowserTestUtils.removeTab(tab);
+  await clean();
+});
+
+add_task(async function test_t_refuses_a_file_the_browser_cannot_show() {
+  const tab = await pageTab();
+  await finished("plain.bin", { bytes: Uint8Array.from([0, 1, 2, 3, 0, 255]) });
+  await finished("binary.txt", { bytes: Uint8Array.from([104, 0, 105]) });
+  const tabs = gBrowser.tabs.length;
+  for (const [name, why] of [
+    ["plain.bin", "the browser cannot show this file in a tab; o opens it"],
+    ["binary.txt", "not a text file; o opens it"],
+  ]) {
+    await openPicker();
+    await highlight(name);
+    EventUtils.synthesizeKey("t");
+    await waitUntil(() => shownNoticeText().includes(why), `${name}: says why`);
+    Assert.ok(isOpen(), "the picker stays open");
+    await closePicker();
+  }
+  Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+  Assert.deepEqual(calls, [], "nothing reached the OS");
+  // A file gone from the disk since it was listed.
+  const d = await finished("gone.txt");
+  await openPicker();
+  await highlight("gone.txt");
+  await IOUtils.remove(d.target.path);
+  EventUtils.synthesizeKey("t");
+  await waitUntil(() => shownNoticeText().includes("the file is missing"), "a gone file");
+  Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+  BrowserTestUtils.removeTab(tab);
+  await clean();
+});
+
+add_task(async function test_t_in_a_private_window_opens_a_private_tab_there() {
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  const d = await finished("private.txt", { source: { isPrivate: true }, list: Downloads.PRIVATE });
+  const privTab = await BrowserTestUtils.openNewForegroundTab(priv.gBrowser, PAGE);
+  await SimpleTest.promiseFocus(privTab.linkedBrowser);
+  EventUtils.synthesizeKey("b", { ctrlKey: true }, priv);
+  EventUtils.synthesizeKey("d", {}, priv);
+  const privPicker = () => priv.document.getElementById(PICKER_ID) as HTMLDialogElement | null;
+  await waitUntil(() => !!privPicker()?.open, "the private window's picker");
+  const opened = BrowserTestUtils.waitForNewTab(
+    priv.gBrowser,
+    PathUtils.toFileURI(d.target.path),
+    true,
+  );
+  EventUtils.synthesizeKey("t", {}, priv);
+  const shown = await opened;
+  Assert.ok(PrivateBrowsingUtils.isBrowserPrivate(shown.linkedBrowser), "a private tab");
+  Assert.ok(priv.gBrowser.tabs.includes(shown), "in the private window");
+  await BrowserTestUtils.closeWindow(priv);
+  await clean();
+});
+
+add_task(async function test_t_opens_nothing_from_an_agent_containers_tab() {
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  await finished("notes.txt");
+  const tab = BrowserTestUtils.addTab(gBrowser, PAGE, { userContextId: agent.userContextId });
+  gBrowser.selectedTab = tab;
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
+  await focusContent(tab.linkedBrowser);
+  const tabs = gBrowser.tabs.length;
+  await openPicker();
+  await highlight("notes.txt");
+  EventUtils.synthesizeKey("t");
+  await waitUntil(
+    () => shownNoticeText().includes("t opens no local file in the agent workspace"),
+    "says why",
+  );
+  Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+  await closePicker();
+  BrowserTestUtils.removeTab(tab);
+  await clean();
+});
+
+add_task(async function test_t_opens_no_local_file_in_the_agent_workspace() {
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  await finished("notes.txt");
+  try {
+    ww.switchTo({ id: agent.id });
+    await waitUntil(() => ww.model.active === agent.id, "the agent workspace is shown");
+    const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+    await focusContent(tab.linkedBrowser);
+    const tabs = gBrowser.tabs.length;
+    await openPicker();
+    await highlight("notes.txt");
+    EventUtils.synthesizeKey("t");
+    await waitUntil(
+      () => shownNoticeText().includes("t opens no local file in the agent workspace"),
+      "says why",
+    );
+    Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+    await closePicker();
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    ww.switchTo({ id: (WorkspaceStore.definitions.workspaces[0] as ContainedWorkspace).id });
+    await clean();
+  }
+});
+
 add_task(async function test_s_shows_the_file_in_its_folder() {
   const tab = await pageTab();
   const file = await finished("show-me.bin");
@@ -1045,6 +1226,7 @@ add_task(async function test_the_picker_never_opens_an_agent_download() {
   await waitUntil(() => shownNoticeText().includes("never opened by Vimma"), "o says why");
   EventUtils.synthesizeKey("KEY_Enter");
   EventUtils.synthesizeKey("O", { shiftKey: true });
+  EventUtils.synthesizeKey("t");
   EventUtils.synthesizeKey("u");
   await waitUntil(() => shownNoticeText().includes("page is never opened"), "u says why");
   Assert.ok(isOpen(), "the picker stays open");

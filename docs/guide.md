@@ -93,8 +93,8 @@ What works today. Each line links to the section that explains it.
   `:sleep` puts this workspace's other tabs to sleep at once, and `z` in the side panel the
   highlighted or marked ones; `:wake` loads them again in the background.
 - **[Downloads](#downloads):** `ctrl+b d` lists them with live progress. One key opens a file,
-  shows it in its folder, pauses, retries, removes or deletes it, or allows a blocked one
-  through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
+  shows it in a tab instead of another app's window, shows it in its folder, pauses, retries,
+  removes or deletes it, or allows a blocked one through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
   `↓ failed` or `↓ blocked` after, so Firefox's downloads panel no longer drops the toolbar over
   the page. While you are away from Vimma, a desktop notification says when they have ended.
 
@@ -8700,6 +8700,7 @@ pickers, it takes every key while open; `Esc` or `q` closes it.
 | `Enter`        | The obvious thing for its state: opens a finished file, resumes a paused one, retries a failed one, explains a blocked one. |
 | `o`            | Opens the file as Firefox would: a PDF or an image in a tab, anything else in its app. A program or script asks first.      |
 | `O`            | Opens a file Firefox shows itself (a PDF) in the system's app instead.                                                      |
+| `t`            | Shows the file in a new tab next to this one instead of its app; a web page, Markdown or code as source.                    |
 | `s`            | Shows the file in its folder (Finder on macOS).                                                                             |
 | `y` / `Y`      | Copies the download's link / the file's path.                                                                               |
 | `p`            | Pauses or resumes.                                                                                                          |
@@ -8715,6 +8716,16 @@ A key that does not apply says why in the notice line (`not finished yet`, `the 
 missing`). `c` and `D` close the picker before they ask, so your `y` answers the question; if the
 download changed before you answered (it finished, or its file went), nothing is done and the
 notice says so.
+
+**A file in a tab.** `t` is for a file you only want to look at: it opens in the browser, next to
+the page you are on, rather than in a new window of another app. An image, an SVG, a PDF, a video
+and plain text show as they are; a downloaded web page (`.html`, `.xhtml`, `.xml`), Markdown, code
+and other text show as source, so a page's scripts never run from your disk (open it with `:open`
+when you mean to run it). A file the browser cannot show (an archive, a program, an office
+document), or one named as text that holds binary data, is refused with a pointer to `o`. The type
+comes from the file's name on disk, not from what the site sent. The tab opens in the current
+workspace and window, so a private window's download stays private. `t` opens nothing in the agent
+workspace, and never a download of the agent workspace.
 
 **Blocked downloads.** Firefox blocks a file it does not trust. For an `http:` file from an
 `https:` page, refused as it starts, its downloads panel opens with its warning, the one time the

@@ -44,7 +44,9 @@ text that pages, add-ons and bookmarks choose.
   override) are always on the way; it **never** calls `nsIFile.launch`, `nsIFile.reveal`,
   `DownloadUIHelper.loadFileIn`, `launchFile`, the external protocol service or
   `DownloadIntegration.launchDownload` itself, but the agent override's delegation to Firefox's
-  own. Chrome code **never** calls
+  own. The downloads picker's `t` shows a finished file in a tab without handing it to the OS,
+  under §21 D9: a document that can run scripts only as source, from `host/download-ops.mts`
+  alone. Chrome code **never** calls
   native code, with one exception: the owner and mode of a file, read through js-ctypes for
   clamd's socket (M13) and for the agent CLI's checks (M55: the program, `vimma-ctl`, the run
   folder and every folder above each), read with `statx(2)` from `libc.so.6` on Linux and `lstat(2)` from
