@@ -84,7 +84,8 @@ What works today. Each line links to the section that explains it.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this workspace's
   tabs with their numbers once there are two or more. `gb` labels them and one more key goes
   there; `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches to it and
-  a double click closes it.
+  a double click closes it. [`tab_color`](#tab-colours) gives a site's tabs a colour there and
+  in the side panel.
 - **[No toolbar](#hiding-the-toolbar)** by default: the page reaches the top of the window, the
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
@@ -2047,6 +2048,41 @@ overlay, a picker, the command line, the side panel, the agent chat, resize mode
 within two seconds of saving the file. Like every key, `gb` can be remapped in `config.toml`
 (`tabline_hint`), and `toggle_tabline` can be bound to a key.
 
+#### Tab colours
+
+Give a site's tabs a colour, and your mail, tracker or staging tabs stand out in the tab line
+and the side panel, so you find one and read its number at a glance for `alt+4` or `4gt`:
+
+```toml
+[sites."mail.example.com"]
+tab_color = "red"
+
+[sites."staging.example.com"]
+tab_color = "orange"
+```
+
+- The colour is one of `yellow`, `orange`, `red`, `pink`, `purple`, `violet`, `blue`, `cyan`
+  (or `turquoise`) and `green`, the names a workspace's `color` takes except `gray`. Each draws
+  in your theme's colour of that name, built-in or Omarchy, so it follows a theme change and
+  stays readable. To change a shade, set its key in `[theme.colors]`, as for
+  [workspace colours](#changing-colours): `purple` is `magenta`, `pink` `bright_magenta`,
+  `violet` `bright_blue`, and the others the key of the same name.
+- The tab's number and name are drawn in the colour. The current tab keeps its bold block, with
+  its number and name in the colour on it. A sleeping tab keeps the colour on its number, and
+  its name stays muted. The `♪`, `▪` and `tmp1` marks and `gb`'s labels keep their own colours.
+- The site matches as the table's other keys do: the host and its subdomains, and the most
+  specific `[sites]` table is the site's whole rule, so a `[sites."gist.github.com"]` table
+  without `tab_color` leaves gist's tabs uncoloured whatever `github.com`'s says. Pages without
+  a host (`about:`, `file:`) have no site colour.
+- The colour follows the page: a tab that goes to another site, in the background too, takes
+  that site's colour, or none, as the new address loads. A sleeping tab is coloured by the
+  address it will load. Saving `config.toml` recolours the open tabs.
+- It is the same in every window, in a private window and in the agent workspace. The status
+  bar, tab search and the page show no tab colour, and the colour is never the only sign of
+  anything: a screen reader hears the tab's name as it is.
+- A name that is not one of these, such as `"rd"` or a hex value, is reported by `:config`
+  (`unknown colour "rd" (did you mean "red"?)`) and left out, and the rest of the file applies.
+
 ### Colours and themes
 
 The status bar, the command line, the `ctrl+b ?` overlay, the pickers and prompts, link hints,
@@ -2221,7 +2257,8 @@ colours the link hints and the `VISUAL` badge together.
 - **Mode badges:** `NORMAL` is `accent`, `INSERT` `green`, `VISUAL` `magenta`, `COMMAND`
   `yellow`, `HINT` `orange`, `ELEMENT` `bright_magenta`, `HELP` `cyan`, `PANEL` `blue`, `RESIZE`
   `brown`, `INDEX` `bright_blue`, and the pending prefix `red`.
-- **Workspace colours** (`color` under `[workspaces.<name>]`): `blue`, `green`, `orange`, `red`,
+- **Workspace and tab colours** (`color` under `[workspaces.<name>]`, and
+  [`tab_color`](#tab-colours) under `[sites."<host>"]`): `blue`, `green`, `orange`, `red`,
   `yellow` and `cyan` are the keys of the same name; `purple` is `magenta`, `pink`
   `bright_magenta`, `violet` `bright_blue` and `gray` `dark_foreground`.
 - `darker_background`, `lighter_background`, `light_foreground`, `bright_red`, `bright_yellow`
@@ -2964,8 +3001,9 @@ unbind = ["ctrl+k"]
 - Vimma's own modes and panels (the side panel, the `:` line, hints, copy mode, `ctrl+b ?`), the
   address bar and the PDF viewer keep their keys.
 - The most specific host is the site's whole rule: a `[sites."gist.github.com"]` table replaces
-  `github.com`'s on gist, so list a key in both to keep it on both. `insert` and `unbind` can sit
-  in the same table.
+  `github.com`'s on gist, so list a key in both to keep it on both. `insert`, `unbind`, `sleep`
+  ([Sleeping tabs](#sleeping-tabs)) and `tab_color` ([Tab colours](#tab-colours)) can sit in the
+  same table.
 
 To try a key without editing the file, give it to the site from the [command line](#the-command-line)
 while one of its pages is in the selected tab:
@@ -7365,7 +7403,8 @@ starts and stays out of your way until you ask for it. Its head shows the worksp
 in (`● 2:work`, in the workspace's colour) and the ones `ctrl+b (` and `ctrl+b )` go to; below are
 the workspace's tabs, numbered, each with its name (or title) and its site. The tab you are on is
 highlighted and its number coloured; a tab playing sound shows `♪`, one from another container
-`foreign`.
+`foreign`. A site given a [tab colour](#tab-colours) has its tabs' numbers and titles drawn in
+it, on the highlighted row too.
 
 | Key                     | What it does                                                                                                                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

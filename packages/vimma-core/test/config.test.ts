@@ -648,6 +648,108 @@ describe("[tabs] and [sites] sleep", () => {
   });
 });
 
+// docs/specs/tab-colors.md, behaviours 1, 4 and 13: [sites."<host>"] tab_color.
+describe('[sites."<host>"] tab_color', () => {
+  const NAMES = "yellow, orange, red, pink, purple, violet, blue, cyan or green";
+  /** The warnings of a file that is applied. */
+  function skipped(text: string) {
+    const r = parseConfig(text);
+    expect(r.errors).toEqual([]);
+    expect(r.config).not.toBeNull();
+    return r;
+  }
+
+  test("tab_color takes the nine names and refuses gray, toolbar, a hex value and a number", () => {
+    for (const c of ["yellow", "orange", "red", "pink", "purple", "violet", "blue", "cyan"]) {
+      const r = parseConfig(toml('[sites."example.com"]', `tab_color = "${c}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([]);
+      expect(r.config?.sites).toEqual([
+        { match: "example.com", insert: "auto", sleep: true, tabColor: c },
+      ]);
+    }
+    expect(
+      parseConfig(toml('[sites."example.com"]', 'tab_color = "green"', "sleep = false")).config
+        ?.sites,
+    ).toEqual([{ match: "example.com", insert: "auto", sleep: false, tabColor: "green" }]);
+    expect(
+      parseConfig(toml('[sites."example.com"]', 'tab_color = "turquoise"')).config?.sites,
+    ).toEqual([{ match: "example.com", insert: "auto", sleep: true, tabColor: "cyan" }]);
+    for (const gray of ["gray", "toolbar"]) {
+      const r = skipped(toml('[sites."example.com"]', `tab_color = "${gray}"`));
+      expect(r.warnings).toEqual([
+        {
+          line: 2,
+          path: 'sites."example.com".tab_color',
+          message: `"${gray}" is not a tab colour: a tab's number is drawn in it already; use ${NAMES}`,
+        },
+      ]);
+      expect(r.config?.sites).toEqual([{ match: "example.com", insert: "auto", sleep: true }]);
+    }
+    for (const [value, got] of [
+      ['"#ff0000"', 'unknown colour "#ff0000"; use ' + NAMES],
+      ['""', 'unknown colour ""; use ' + NAMES],
+      ["1", `expected a colour name, got an integer; use ${NAMES}`],
+      ["true", `expected a colour name, got a boolean; use ${NAMES}`],
+    ] as const) {
+      const r = skipped(toml('[sites."example.com"]', `tab_color = ${value}`));
+      expect(r.warnings.map((w) => [w.line, w.path, w.message])).toEqual([
+        [2, 'sites."example.com".tab_color', got],
+      ]);
+      expect(r.config?.sites).toEqual([{ match: "example.com", insert: "auto", sleep: true }]);
+    }
+  });
+
+  test("an unknown tab colour suggests the closest name", () => {
+    const r = skipped(toml('[sites."example.com"]', 'tab_color = "rd"'));
+    expect(r.warnings).toEqual([
+      {
+        line: 2,
+        path: 'sites."example.com".tab_color',
+        message: 'unknown colour "rd"',
+        suggestion: "red",
+      },
+    ]);
+    expect(formatConfigError(r.warnings[0] as ConfigError, "config.toml")).toBe(
+      'config.toml:2: sites."example.com".tab_color: unknown colour "rd" (did you mean "red"?)',
+    );
+    for (const [typed, near] of [
+      ["purpel", "purple"],
+      ["Red", "red"],
+      ["turqoise", "turquoise"],
+    ]) {
+      const w = skipped(toml('[sites."example.com"]', `tab_color = "${typed}"`)).warnings;
+      expect(w.map((x) => [x.message, x.suggestion])).toEqual([
+        [`unknown colour "${typed}"`, near],
+      ]);
+    }
+  });
+
+  test("a bad tab colour leaves the rest of the config applied", () => {
+    const r = skipped(
+      toml(
+        "[ui]",
+        "tabline_width = 20",
+        '[sites."example.com"]',
+        'tab_color = "rd"',
+        'insert = "never"',
+        '[sites."mail.example.com"]',
+        'tab_color = "red"',
+      ),
+    );
+    expect(r.warnings.map((w) => w.path)).toEqual(['sites."example.com".tab_color']);
+    expect(r.config?.ui.tablineWidth).toBe(20);
+    expect(r.config?.sites).toEqual([
+      { match: "example.com", insert: "never", sleep: true },
+      { match: "mail.example.com", insert: "auto", sleep: true, tabColor: "red" },
+    ]);
+  });
+
+  test("defaults.toml lists tab_color under [sites] with an example", () => {
+    expect(formatDefaultsToml()).toMatch(/^# tab_color = "red" +# .*$/m);
+  });
+});
+
 // docs/specs/close-last-tab.md, behaviour 1: [tabs] close_last.
 describe("[tabs] close_last", () => {
   test('defaults to "picker" when absent', () => {

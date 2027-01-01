@@ -1,10 +1,12 @@
 # Spec: tab-colors
 
-Status: accepted · Area: `packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
+Status: accepted (sub-PR 1 built: `tab_color` in `[sites]`) · Area:
+`packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
 `config/tab-rules.ts`, `workspaces/tablabels.ts`, `ui/sidepanel.ts`, `ui/tabline.ts`,
 `ui/picker.ts`, `ui/statusbar.ts` (`WORKSPACE_COLOR_TOKENS`), `config/defaults.ts`;
-`src/browser/base/content/vimma/ui/tabline.mts`, `ui/side-panel.mts`, `host/window-state.mts`,
-`config/ConfigHost.sys.mts`; `src/browser/themes/shared/vimma/tabline.css`, `side-panel.css` ·
+`src/browser/base/content/vimma/ui/tabline.mts`, `ui/side-panel.mts`, a new `ui/tab-colors.mts`,
+`host/window-state.mts`, `config/ConfigHost.sys.mts`;
+`src/browser/themes/shared/vimma/tabline.css`, `side-panel.css` ·
 Upstream patches: none · ADR: none
 
 Issues: [#2811](https://github.com/vimma-browser/vimma/issues/2811) (tab colours, sub-PRs 1 and 2),
@@ -109,11 +111,11 @@ hand. Nothing changes for a profile whose config has no such line.
     config, to the tabs already open.
 12. A tab's colour shows nowhere else: the status bar, the tab search picker, the workspace
     picker and the page are drawn without it.
-13. A value that is not one of the names is an error on its line with the closest name:
+13. A value that is not one of the names is reported on its line with the closest name:
     `unknown colour "rd" (did you mean "red"?)`. A hex value, `gray`, a `[[tab_rules]]` rule
     with both `domain` and `url`, with neither, or with none of `color`, `prefix`, `suffix` and
-    `label`, and an unknown key are errors too, reported as the config's other errors are (`:config`), and the rest of the file still
-    applies.
+    `label`, and an unknown key are reported too, as warnings that `:config` lists: the value
+    or rule is left out and the rest of the file still applies.
 14. Colour is never the only sign of anything: a coloured tab keeps its number and name, the
     current tab keeps its block and bold, and a screen reader hears the tab's name as it is
     shown, without the colour.
@@ -280,8 +282,12 @@ hand. Nothing changes for a profile whose config has no such line.
 or `null`, and `tabNameFor(url, rules)` returns the rule that names the tab or `null`.
 `ui/sidepanel.ts` adds `color` to each tab row, `ui/tabline.ts` copies it to the entry, and the
 two browser modules set it as a `data-color` attribute that the stylesheets turn into a text
-token. `displayLabel` in `workspaces/tablabels.ts` takes the naming rule beside the rename, the
-title and the address.
+token. `src/browser/base/content/vimma/ui/tab-colors.mts` holds the rules ConfigHost applies,
+each tab's colour with the address it was looked up for, and the listener of decision 8, which
+`host/window-state.mts` starts for each window. A `tab_color` that is not a name is a warning
+that `:config` lists at its line and the key is left out, because that is how a config problem
+is reported while the rest of the file still applies (behaviour 13). `displayLabel` in
+`workspaces/tablabels.ts` takes the naming rule beside the rename, the title and the address.
 
 1. **One colour for a tab, drawn as its text.** A rule names one colour, and the tab's number
    and name are drawn in it, because a text colour from `TEXT_TOKENS` is readable on every
@@ -496,9 +502,12 @@ mochitest, `tests/browser/browser_vimma_tab_rules_names.ts` (new):
 - `document.title and the control socket's title are the page's own` (22)
 - `a private window names its tabs by the same rules` (24)
 
-e2e, `tests/e2e/scenarios/tab-colors.json` and `tab-colors-omarchy.json`: the tab line and the
-side panel with three coloured tabs, one of them current and one asleep, in the built-in theme
-and with the Omarchy theme (5, 6, 7).
+No committed e2e scenario: the committed scenarios already fill the e2e job's time budget
+(`tools/e2e/test/runner.test.ts`, "fits every committed scenario at the slowest measured CI
+pace"), so the tab line and the side panel with three coloured tabs, one current and one asleep,
+in the built-in theme and with an Omarchy theme (5, 6, 7), are checked with throwaway scenarios
+when a change touches them, and the mochitest compares each entry's computed colour with its
+token's.
 
 `docs/config.md` and `defaults.toml` are generated, and the existing gen-docs check fails when
 they are stale (15).

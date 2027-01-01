@@ -613,6 +613,7 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # insert = "always"  # text fields take insert mode: "auto" (when detected), "never" or "always"
 # unbind = ["t"]     # keys the page gets instead of Vimma; esc and the prefix stay Vimma's
 # sleep = false      # its tabs never go to sleep on their own
+# tab_color = "red"  # its tabs in the tab line and side panel: a workspace color
 
 # Which workspace a link opens in: the first rule that matches wins. None by default.
 # A routes.toml beside this file, when it exists, holds them (and [routing]) instead.

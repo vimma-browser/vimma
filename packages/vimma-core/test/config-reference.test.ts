@@ -149,6 +149,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "agent.providers.max_minutes",
         "sites.<host>.insert",
         "sites.<host>.sleep",
+        "sites.<host>.tab_color",
         "sites.<host>.unbind",
         "routes.domain",
         "routes.url",

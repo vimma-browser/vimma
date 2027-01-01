@@ -82,11 +82,12 @@ Keys for an add-on's popup or one of its commands, in Vimma's key notation.
 
 Per site: a host covers its subdomains; the most specific table wins. None by default.
 
-| Key      | Example    | What it does                                                              |
-| -------- | ---------- | ------------------------------------------------------------------------- |
-| `insert` | `"always"` | text fields take insert mode: "auto" (when detected), "never" or "always" |
-| `unbind` | `["t"]`    | keys the page gets instead of Vimma; esc and the prefix stay Vimma's      |
-| `sleep`  | `false`    | its tabs never go to sleep on their own                                   |
+| Key         | Example    | What it does                                                              |
+| ----------- | ---------- | ------------------------------------------------------------------------- |
+| `insert`    | `"always"` | text fields take insert mode: "auto" (when detected), "never" or "always" |
+| `unbind`    | `["t"]`    | keys the page gets instead of Vimma; esc and the prefix stay Vimma's      |
+| `sleep`     | `false`    | its tabs never go to sleep on their own                                   |
+| `tab_color` | `"red"`    | its tabs in the tab line and side panel: a workspace color                |
 
 See also: [Every key is yours](guide.md#every-key-is-yours), [Named
 commands](guide.md#named-commands), [Default bindings](bindings.md), [Normal and insert

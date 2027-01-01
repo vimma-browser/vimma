@@ -122,10 +122,13 @@ export type UserConfig = {
     new_tab?: "alone" | "pane";
   };
   /**
-   * per-site insert mode, keys the page keeps (docs/specs/site-unbind.md) and whether its tabs
-   * may sleep (docs/specs/tab-sleep.md)
+   * per-site insert mode, keys the page keeps (docs/specs/site-unbind.md), whether its tabs
+   * may sleep (docs/specs/tab-sleep.md) and their colour (docs/specs/tab-colors.md)
    */
-  sites?: Record<string, { insert?: InsertSiteMode; unbind?: string[]; sleep?: boolean }>;
+  sites?: Record<
+    string,
+    { insert?: InsertSiteMode; unbind?: string[]; sleep?: boolean; tab_color?: string }
+  >;
   /**
    * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
    * (docs/specs/tab-sleep.md); what closing a window's last tab does
@@ -1651,6 +1654,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           "keys the page gets instead of Vimma; esc and the prefix stay Vimma's",
         ),
         example("sleep = false", "its tabs never go to sleep on their own"),
+        example('tab_color = "red"', "its tabs in the tab line and side panel: a workspace color"),
       ]),
     },
     {

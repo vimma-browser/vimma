@@ -189,6 +189,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/suggestions.mjs": typeof import("../src/browser/base/content/vimma/core/suggestions.mjs");
   "chrome://browser/content/vimma/core/swagger-lift.mjs": typeof import("../src/browser/base/content/vimma/core/swagger-lift.mjs");
   "chrome://browser/content/vimma/core/switchplan.mjs": typeof import("../src/browser/base/content/vimma/core/switchplan.mjs");
+  "chrome://browser/content/vimma/core/tab-rules.mjs": typeof import("../src/browser/base/content/vimma/core/tab-rules.mjs");
   "chrome://browser/content/vimma/core/tablabels.mjs": typeof import("../src/browser/base/content/vimma/core/tablabels.mjs");
   "chrome://browser/content/vimma/core/tabline.mjs": typeof import("../src/browser/base/content/vimma/core/tabline.mjs");
   "chrome://browser/content/vimma/core/tabs.mjs": typeof import("../src/browser/base/content/vimma/core/tabs.mjs");
@@ -343,6 +344,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/scroll-keys.mjs": typeof import("../src/browser/base/content/vimma/ui/scroll-keys.mts");
   "chrome://browser/content/vimma/ui/side-panel.mjs": typeof import("../src/browser/base/content/vimma/ui/side-panel.mts");
   "chrome://browser/content/vimma/ui/statusbar.mjs": typeof import("../src/browser/base/content/vimma/ui/statusbar.mts");
+  "chrome://browser/content/vimma/ui/tab-colors.mjs": typeof import("../src/browser/base/content/vimma/ui/tab-colors.mts");
   "chrome://browser/content/vimma/ui/tabline.mjs": typeof import("../src/browser/base/content/vimma/ui/tabline.mts");
   "chrome://browser/content/vimma/ui/tabstrip.mjs": typeof import("../src/browser/base/content/vimma/ui/tabstrip.mts");
   "chrome://browser/content/vimma/ui/theme-host.mjs": typeof import("../src/browser/base/content/vimma/ui/theme-host.mts");
