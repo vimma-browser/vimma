@@ -1136,13 +1136,31 @@ describe("[ui] tabline", () => {
         {
           line: 3,
           path: "ui.tabline_width",
-          message: "must be an integer between 4 and 60 (columns)",
+          message: 'must be "auto" or an integer between 4 and 60 (columns)',
         },
       ]);
     }
-    expect(errors(cfg("[ui]", 'tabline_width = "14"'))).toEqual([
-      { line: 3, path: "ui.tabline_width", message: "expected an integer, got a string" },
+    expect(errors(cfg("[ui]", "tabline_width = true"))).toEqual([
+      {
+        line: 3,
+        path: "ui.tabline_width",
+        message: 'expected an integer or "auto", got a boolean',
+      },
     ]);
+  });
+
+  // Issue #2844: the names share the line's free width.
+  test('tabline_width = "auto" is accepted; any other word is an error', () => {
+    expect(ok(cfg("[ui]", 'tabline_width = "auto"')).ui.tablineWidth).toBe("auto");
+    for (const v of ['"14"', '"full"']) {
+      expect(errors(cfg("[ui]", `tabline_width = ${v}`))).toEqual([
+        {
+          line: 3,
+          path: "ui.tabline_width",
+          message: 'must be "auto" or an integer between 4 and 60 (columns)',
+        },
+      ]);
+    }
   });
 
   // docs/specs/tab-line-mouse.md behaviour 1.

@@ -40,11 +40,22 @@
   display: flex;
   min-width: 0;
   overflow: clip;
+
+  #vimma-tabline[fill] > & {
+    flex: 1 1 auto;
+  }
 }
 
 .vimma-tabline-tab {
   padding: 0 1ch;
   flex: none;
+
+  /* `tabline_width = "auto"` (issue #2844): the entries share the line, as wide as each other
+     where their text allows; core cut the names so that the text fits, and an entry never gets
+     narrower than its text (a flex item's automatic minimum). */
+  #vimma-tabline[fill] & {
+    flex: 1 1 0;
+  }
 
   /* The side panel's active row (decision 9): a block of the selection colour, bold so it is
      marked without relying on colour, and its number in the accent; every pair is one the
