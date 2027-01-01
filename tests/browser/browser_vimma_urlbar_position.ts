@@ -528,6 +528,7 @@ add_task(async function firefox_owned_windows_ignore_the_position() {
   );
   Assert.less(rect(urlbarOf(popup)).top, popup.innerHeight / 5, "at the top");
   await BrowserTestUtils.closeWindow(popup);
+  await SimpleTest.promiseFocus(window);
 
   const ready = BrowserTestUtils.waitForEvent(gNavToolbox, "customizationready");
   gCustomizeMode.enter();
@@ -573,6 +574,8 @@ add_task(async function a_private_window_places_the_bar_the_same() {
   assertCentred("private", priv);
   Assert.ok((statusbarOf(priv).textContent ?? "").includes("private"), "still says private");
   await BrowserTestUtils.closeWindow(priv);
+  // Keys go to the focused window: the next task's go to this one again.
+  await SimpleTest.promiseFocus(window);
   await setPosition("top");
 });
 
@@ -617,8 +620,13 @@ add_task(async function the_box_is_centred_in_the_window_with_a_split_and_the_si
   // The tab list closes as the address bar takes focus (side-panel.mts addressBarFocused), but
   // other side panels (the agent's chat, a PDF's outline) stay: the list's box, shown again
   // under the focused field, stands in for them, at the level every side panel has.
+  // From the page, in normal mode: Esc's focus move to the pane can land after the key.
+  await focusContent(gBrowser.selectedBrowser);
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the pane is in normal mode");
   prefix("b");
-  const sidePanel = () => document.querySelector(".vimma-side-panel") as HTMLElement | null;
+  // By its id: other side panels (the bookmarks, a PDF's outline) an earlier test opened keep
+  // their hidden boxes before it in the document.
+  const sidePanel = () => document.getElementById("vimma-panel") as HTMLElement | null;
   await waitUntil(() => !!sidePanel()?.checkVisibility(VISIBLE), "ctrl+b b opens the side panel");
   EventUtils.synthesizeKey("l", { ctrlKey: true });
   await waitUntil(() => gURLBar.focused, "ctrl+l from the side panel");
@@ -755,6 +763,7 @@ add_task(async function a_reload_moves_the_bar_in_open_windows() {
     await waitUntil(() => !root(win).hasAttribute(POSITION_ATTR), "back to the top in both");
   }
   await BrowserTestUtils.closeWindow(other);
+  await SimpleTest.promiseFocus(window);
   await IOUtils.remove(configFile);
   await SpecialPowers.popPrefEnv();
   await ConfigHost.reload();

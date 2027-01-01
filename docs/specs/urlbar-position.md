@@ -340,7 +340,10 @@ Written first and seen to fail.
   - `the_field_and_results_keep_their_roles_and_order` (behaviour 13);
   - `a_reload_moves_the_bar_in_open_windows` (behaviour 1).
 - **e2e** (`tests/e2e`): one scenario per moved position with a screenshot baseline of the open
-  bar with suggestions, in the built-in theme (behaviours 3, 4 and 12).
+  bar with suggestions, in the built-in theme (behaviours 3, 4 and 12). (Since changed: not
+  committed, because the committed scenarios already fill the e2e job's time budget
+  (`tools/e2e/test/runner.test.ts`, "the default budget"); the mochitest measures the same
+  rectangles, and each sub-PR's throwaway scenarios give the screenshots below.)
 - **Screenshots looked at for each sub-PR**: the open bar with suggestions in an Omarchy theme and
   in a stock theme, dark and light, with a split and with the side panel open.
 
