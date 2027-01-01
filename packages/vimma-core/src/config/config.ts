@@ -201,7 +201,8 @@ export type ResolvedConfig = {
    * whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
    * `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
    * `tablineMouse`, whether a press on it switches and closes (docs/specs/tab-line-mouse.md);
-   * `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
+   * `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed);
+   * `urlbarPosition`, where the hidden toolbar's address bar opens (docs/specs/urlbar-position.md)
    */
   ui: {
     toolbar: ToolbarSetting;
@@ -212,6 +213,7 @@ export type ResolvedConfig = {
     tablineWidth: TabLineWidth;
     tablineMouse: boolean;
     noticeMs: number;
+    urlbarPosition: UrlbarPosition;
   };
   /**
    * `[statusbar]`: whether the status bar keeps its tab and title while the tab line is drawn
@@ -339,6 +341,8 @@ export type McpConfig = {
 
 export type PrivatePlacement = "swap" | "window";
 export type ToolbarSetting = "shown" | "hidden";
+/** `[ui] urlbar_position` (docs/specs/urlbar-position.md behaviour 1); "bottom" comes later. */
+export type UrlbarPosition = "top" | "center";
 export type { BookmarksToolbarSetting };
 
 /**
@@ -491,6 +495,11 @@ export const PRIVATE_PLACEMENTS = Object.freeze<PrivatePlacement[]>(["swap", "wi
 const PRIVATE_KEYS = ["placement"];
 /** `[ui] toolbar` (docs/specs/toolbar-toggle.md, decision 3). */
 export const TOOLBAR_SETTINGS = Object.freeze<ToolbarSetting[]>(["shown", "hidden"]);
+/**
+ * `[ui] urlbar_position` (docs/specs/urlbar-position.md decisions 1 and 14): "bottom" stays an
+ * unknown value until its half of the design lands, so a release never holds half of it.
+ */
+export const URLBAR_POSITIONS = Object.freeze<UrlbarPosition[]>(["top", "center"]);
 const UI_KEYS = [
   "toolbar",
   "bookmarks_toolbar",
@@ -499,6 +508,7 @@ const UI_KEYS = [
   "tabline_width",
   "tabline_mouse",
   "notice_ms",
+  "urlbar_position",
 ];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
 const STATUSBAR_KEYS = ["tab", "progress"];
@@ -1172,6 +1182,10 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       else if (key === "tabline") {
         if (!TABLINE_SETTINGS.includes(v as TabLineSetting)) {
           fail(path, 'must be "off", "always" or "auto"', closest(v, TABLINE_SETTINGS));
+        }
+      } else if (key === "urlbar_position") {
+        if (!URLBAR_POSITIONS.includes(v as UrlbarPosition)) {
+          fail(path, 'must be "top" or "center"', closest(v, URLBAR_POSITIONS));
         }
       } else if (key === "bookmarks_toolbar") {
         if (!BOOKMARKS_TOOLBAR_SETTINGS.includes(v as BookmarksToolbarSetting)) {
@@ -2034,6 +2048,7 @@ export function mergeWithDefaults(
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
       tablineMouse: user.ui?.tabline_mouse ?? false,
       noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
+      urlbarPosition: user.ui?.urlbar_position ?? "top",
     },
     statusbar: {
       tab: user.statusbar?.tab ?? true,

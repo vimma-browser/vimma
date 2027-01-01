@@ -125,6 +125,54 @@
       display: none !important;
     }
   }
+
+  /* The status bar names the page's site while the field is open (docs/security/
+   * 06-chrome-ui-rendering.md C3), so the suggestions stop above it in every position
+   * (docs/specs/urlbar-position.md behaviour 5): Firefox's own limit (urlbar.css,
+   * `.urlbarView:popover-open`), the room between the field and the window's foot, less the status
+   * bar's height. An inset would do it too, but it lets the view sit at the area's far end. */
+  &[vimma-toolbar-minimal] #urlbar > .urlbarView:popover-open {
+    max-height: min(
+      calc(
+        100% - var(--urlbarview-joint-background-outset-block) - var(--vimma-statusbar-height, 0px)
+      ),
+      100vh
+    );
+  }
+
+  /* The minimal bar floated over the page as a box in the centre (docs/specs/urlbar-position.md
+   * decisions 4, 5, 8 and 12). Only the minimal size moves: the prompt bar and the full toolbar
+   * stay at the top by construction, beside the site's identity their panels hang from. The field
+   * is restyled where it lives: it stays inside #nav-bar, a toolbar, so Firefox still shows its
+   * suggestions (UrlbarInputBase #popoverAllowed), and the suggestions' anchor
+   * (--urlbar-anchor on .urlbar-input-container, urlbar.css) moves with it. #nav-bar and
+   * #urlbar-container keep their boxes, so the overflow measurement is unchanged. */
+  &[vimma-urlbar-position="center"][vimma-toolbar-minimal]:not([vimma-toolbar-prompt]) #urlbar {
+    position: fixed;
+    /* A picker's width (picker.css), centred in the window, not in a pane (decision 11). */
+    width: min(calc(48rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
+    inset-inline: 0;
+    margin-inline: auto;
+    /* The field's top edge, fixed while the suggestions grow and shrink below it (decision 8). */
+    top: 20vh;
+
+    /* A box over any page: the picker's border and corners around the field and the
+     * suggestions, which Firefox paints as one surface in two halves (.urlbar-background and
+     * .urlbarView-background). The focus ring stays on the input's own box (below). */
+    --urlbar-background-border: 1px solid var(--vimma-muted);
+    --urlbar-background-border-open: 1px solid var(--vimma-muted);
+    --urlbar-background-border-focused: 1px solid var(--vimma-muted);
+    --urlbar-background-outline-focused: none;
+    --urlbar-background-border-radius: var(--vimma-radius, 0px);
+    --urlbar-background-border-top-radius-open: var(--vimma-radius, 0px);
+    --urlbar-border-radius: var(--vimma-radius, 0px);
+    --urlbarview-border-radius: var(--vimma-radius, 0px);
+
+    &[focused]:not([popover-open]) > .urlbar-input-container {
+      outline: var(--urlbar-input-container-outline-open-focused);
+      outline-offset: var(--urlbar-input-container-outline-offset-open);
+    }
+  }
 }
 
 /* The account panel's "Get Vimma for Android or iOS": Firefox's mobile promo under Vimma's

@@ -500,8 +500,8 @@ step = 60    # how far j, k, h and l scroll, in CSS pixels (1–2000)
 [private]
 placement = "swap"    # "swap" takes this window's place (Hyprland, macOS); "window": beside it
 
-# toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
-# changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and
+# when their line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
 # At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
@@ -511,6 +511,7 @@ tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "al
 tabline_width = 14             # each tab name's width in the tab line: 4–60 columns, or "auto"
 tabline_mouse = false          # true: a click on a tab line entry selects, a double click closes
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
+urlbar_position = "top"        # where the hidden toolbar's address bar opens: "top" or "center"
 
 [statusbar]
 tab = true          # false drops the bar's tab number and title while the tab line shows them

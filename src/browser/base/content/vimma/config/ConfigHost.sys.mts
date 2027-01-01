@@ -276,6 +276,8 @@ const windows: Set<BrowserWindow> = new Set();
  * lasts until .tmux.conf is sourced (docs/specs/toolbar-toggle.md decision 4).
  */
 let appliedToolbar: string | null = null;
+/** `[ui] urlbar_position` of the last config applied; null before the first. */
+let appliedUrlbarPosition: string | null = null;
 /** `[ui] pdf_outline` of the last config applied; null before the first. */
 let appliedPdfOutline: string | null = null;
 /**
@@ -368,6 +370,12 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   if (config.ui.toolbar !== appliedToolbar) {
     appliedToolbar = config.ui.toolbar;
     Toolbar.setHidden(config.ui.toolbar === "hidden");
+  }
+  // docs/specs/urlbar-position.md decision 3: written as `[ui] toolbar` is, at startup and when
+  // the line changes; with no toggle, the pref then follows the file.
+  if (config.ui.urlbarPosition !== appliedUrlbarPosition) {
+    appliedUrlbarPosition = config.ui.urlbarPosition;
+    Toolbar.setUrlbarPosition(config.ui.urlbarPosition);
   }
   // docs/specs/tab-line.md decision 5: as `[ui] toolbar`, so `:tabline` lasts until the line changes.
   if (config.ui.tabline !== appliedTabline) {

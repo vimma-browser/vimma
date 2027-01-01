@@ -1,0 +1,95 @@
+{
+  "name": "issue-2843-urlbar-center",
+  "issue": 2843,
+  "description": "Spec urlbar-position, e2e (behaviours 3 and 12): with config.toml's [ui] urlbar_position = \"center\" (tests/e2e/fixtures/urlbar-center.toml), I opens the hidden toolbar's address bar as a box centred in the window, its top a fifth of the way down and a picker's width, bordered in --vimma-muted, with the typed text and Firefox's suggestions for the five fixture pages opened first directly below it, in the built-in theme (urlbar-center); Esc leaves it in normal mode.",
+  "timeoutSeconds": 60,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/urlbar-center.toml",
+    "browser.urlbar.suggest.searches": false,
+    "browser.urlbar.suggest.topsites": false,
+    "browser.urlbar.suggest.engines": false,
+    "browser.urlbar.suggest.quickactions": false,
+    "browser.urlbar.suggest.recentsearches": false,
+    "browser.urlbar.suggest.trending": false
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:article.html"
+    },
+    {
+      "open": "fixture:form.html"
+    },
+    {
+      "open": "fixture:hover.html"
+    },
+    {
+      "open": "fixture:lean-read.html"
+    },
+    {
+      "open": "fixture:edge.html"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+            "title": "edge 759",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "shift+i"
+    },
+    {
+      "wait-for-state": {
+        "mode": "insert"
+      }
+    },
+    {
+      "keys": "h t m l"
+    },
+    {
+      "wait-for-state": {
+        "mode": "insert",
+        "urlbar": {
+          "settled": true
+        }
+      }
+    },
+    {
+      "screenshot": "urlbar-center"
+    },
+    {
+      "keys": "escape"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+            "title": "edge 759",
+            "selected": true
+          }
+        ]
+      }
+    }
+  ]
+}

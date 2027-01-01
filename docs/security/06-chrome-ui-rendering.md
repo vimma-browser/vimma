@@ -128,6 +128,19 @@ text that pages, add-ons and bookmarks choose.
   [`the_identity_panel_shows_the_site_identity`](../../tests/browser/browser_vimma_toolbar.ts),
   [`a_failed_reveal_for_a_prompt_shows_the_toolbar`](../../tests/browser/browser_vimma_toolbar.ts),
   [`exclusions`](../../tests/browser/browser_vimma_toolbar.ts)
+- `[ui] urlbar_position` ([urlbar-position](../specs/urlbar-position.md)) places the minimal
+  bar only, at the top or in the centre of the window as a box over the page. The prompt bar and
+  the full toolbar **never** move: a permission prompt, a passkey or security key prompt and the
+  site's identity panel hang from their icons at the top in every position, and one that opens
+  while the centred field has focus moves the bar to the top, with the field still focused, until
+  it closes. The field and its suggestions **must never** cover the status bar, in any position,
+  so the origin indicator stays whole while an address is typed. Pop-up windows, customize mode
+  and both fullscreens keep Firefox's own bar. The field opens only on the user's own key or
+  command, and a page could already draw a fake field anywhere over itself.
+  [`a_prompt_moves_the_bar_to_the_top_and_back`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`the_status_bar_is_never_covered`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`firefox_owned_windows_ignore_the_position`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`a_shown_toolbar_ignores_the_position`](../../tests/browser/browser_vimma_urlbar_position.ts)
 - Vimma's keys for a permission prompt (`y`, `n`, `Tab`; toolbar shown or hidden) **must
   not** answer it before it has shown for `security.notification_enable_delay` with no key in
   between (any key restarts the wait), **never** from a text field (the page's, the chrome's,

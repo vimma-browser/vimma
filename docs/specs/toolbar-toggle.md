@@ -46,7 +46,9 @@ Vimma for Android or iOS" row, which advertises an app that does not exist.
    the start page all still give a focused address bar. A minimal bar appears over the top of the
    page: only the URL field, with the typed text and Firefox's suggestions below it. No site
    identity or permission icons (the status bar names the site), no back, forward or reload, no
-   add-on buttons, no bookmarks toolbar, no window controls. The page does not move.
+   add-on buttons, no bookmarks toolbar, no window controls. The page does not move. (Since
+   changed: `[ui] urlbar_position = "center"` opens it as a box in the centre of the window; see
+   [urlbar-position](urlbar-position.md).)
 3. `Enter` in the minimal bar loads the page, focuses it and hides the bar. `Esc` gives up and
    hides it too. (Since changed: one `Esc` does it, toolbar shown or hidden; see
    m1-actor-insert-scroll, issue #1846.)
@@ -79,7 +81,8 @@ Vimma for Android or iOS" row, which advertises an app that does not exist.
     built-in palette or an Omarchy theme, including one that gives only its base colours.
 
 Out of scope: hiding the status bar; a per-window or per-workspace toolbar state; a floating,
-centred URL bar (Zen's `floating-on-type`) or a minimal bar at the bottom; a minimal bar shorter
+centred URL bar (Zen's `floating-on-type`) or a minimal bar at the bottom (Since changed: see
+[urlbar-position](urlbar-position.md)); a minimal bar shorter
 than the URL field; moving the tab strip pref into `[ui]`; changing `Esc` in the URL bar while the
 toolbar is shown; the rest of Firefox's panels (a separate Firefox panels audit in plan.md); the
 content of an add-on's popup, which is the add-on's own page; menus (context menus, the menu bar).
