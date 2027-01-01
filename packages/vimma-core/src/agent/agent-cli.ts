@@ -469,7 +469,7 @@ export function codexArguments({ vimmaCtl, dir, model, others, tools }: RunArgs)
   const server = [
     `command=${tomlLiteral(vimmaCtl)}`,
     `args=[${mcpServerArgs(tools)
-      .map((a) => `"${a}"`)
+      .map((a) => tomlLiteral(a))
       .join(",")}]`,
     `env_vars=[${TICKET_VARIABLES.map((v) => `"${v}"`).join(",")}]`,
     'default_tools_approval_mode="approve"',
@@ -606,7 +606,7 @@ export function vibeSettings({ vimmaCtl, ticket, port, others = [], tools }: Mcp
     'transport = "stdio"',
     `command = ${tomlLiteral(vimmaCtl)}`,
     `args = [${mcpServerArgs(tools)
-      .map((a) => `"${a}"`)
+      .map((a) => tomlLiteral(a))
       .join(", ")}]`,
     `env = ${env}`,
     `tool_timeout_sec = ${CLI_CALL_TIMEOUT_MS / 1000}`,

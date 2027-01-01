@@ -9,6 +9,7 @@ import { describe, expect, test } from "vitest";
 import { isBrowserSource, sourceOf } from "../../sync-browser.ts";
 import { isCoreModule } from "../../sync-core.ts";
 import { tempDir } from "../../test/temp-dir.ts";
+import { mcpServerArgs } from "../../../packages/vimma-core/src/agent/agent-cli.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 /**
@@ -212,6 +213,12 @@ describe("chrome code", () => {
     expect(text).toMatch(
       /const run = \{\s*mcpConfig: file,\s*vimmaCtl: ctl\.path,\s*dir,\s*model: o\.provider\.model,\s*others,\s*tools: o\.tools,\s*\};\s*proc = await lazy\.Subprocess\.call\(\{\s*command: checked\.path,\s*arguments: cli\.args\(run\),\s*(\/\/[^\n]*\n\s*)*environment: cliRunEnvironment\(cli, await runEnvironment\(\), \{\s*ticket: issued\.ticket,\s*port: issued\.port,\s*dir,\s*others,\s*\}\),\s*workdir: dir,\s*stderr: "pipe",\s*\}\)/,
     );
+    // `run.tools` picks one of two fixed argument lists, whatever it holds.
+    for (const tools of ["core", "full", undefined, "--yolo", "core; x"] as const) {
+      expect([["mcp"], ["mcp", "--tools", "core"]]).toContainEqual(
+        mcpServerArgs(tools as "core" | "full" | undefined),
+      );
+    }
     expect(text).toMatch(
       /lazy\.Subprocess\.call\(\{\s*command: path,\s*arguments: \[\.\.\.args\],\s*environment: await runEnvironment\(\),\s*workdir,\s*stderr: "pipe",\s*\}\)/,
     );
