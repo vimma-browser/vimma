@@ -35,6 +35,7 @@ Tabs
   select_view_9              ctrl+b 9                                             Show view 9 in this workspace
   rename_tab                 ctrl+b shift+t                                       Rename tab
   close_tab                  ctrl+b shift+x, ctrl+f4, x                           Close tab
+  close_tab_forget           (unbound)                                            Close the tab, left out of the closed tabs: restore_tab cannot bring it back
   select_last_tab            alt+9                                                Jump to the last tab in this workspace
   alternate_tab              ctrl+b ;                                             The tab you used before this one; again toggles back
   move_tab_left              ctrl+shift+pageup                                    Move the tab left
@@ -420,6 +421,7 @@ Tabs
   select_view_9              ctrl+b 9                                             Show view 9 in this workspace
   rename_tab                 ctrl+b shift+t                                       Rename tab
   close_tab                  ctrl+b shift+x, ctrl+f4, x                           Close tab
+  close_tab_forget           (unbound)                                            Close the tab, left out of the closed tabs: restore_tab cannot bring it back
   select_last_tab            cmd+9                                                Jump to the last tab in this workspace
   alternate_tab              ctrl+b ;                                             The tab you used before this one; again toggles back
   move_tab_left              ctrl+shift+pageup                                    Move the tab left

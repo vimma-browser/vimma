@@ -454,6 +454,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     },
     // The window's last tab follows `[tabs] close_last` (docs/specs/close-last-tab.md).
     "tab.close": (s: WindowState) => closeTab(s.win, lastTabRule(s)),
+    // Issue #2842: as tab.close, left out of the recently closed tabs and the session.
+    "tab.close_forget": (s: WindowState) => closeTab(s.win, lastTabRule(s), { forget: true }),
     // `:tabmove [N|+N|-N|$]` (issue #2356); the notice says where the tab ended up.
     "tab.move_to": (s: WindowState, a: Action, text: string | undefined) => {
       const said = moveTabTo(s.win, a, text);

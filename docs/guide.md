@@ -2455,6 +2455,13 @@ Markdown characters in the title are escaped with a backslash, and parentheses a
 URL are percent-encoded, so the link works in any Markdown editor. A page without a title is
 linked by its URL, and `yank_title` on it says so and copies nothing.
 
+To close a tab for good, use `close_tab_forget` (also `:close_tab_forget`). It closes the tab
+as `x` does, but the tab is not kept among the recently closed tabs, so `ctrl+shift+t` cannot
+bring it back and the next start has no trace of it. The page stays in your browsing history,
+as after any close; `ctrl+shift+delete` clears it. A pane of a split, a private window's tab and
+a window's last tab close as `x` closes them. It has no default key; bind one in `config.toml`,
+such as `close_tab_forget = ["prefix+alt+x"]` under `[keys]`.
+
 While the overlay is open it takes every key, so `ctrl+w` cannot close the tab behind it. Rows
 for bindings that do not run are dimmed, under a legend that says so; actions your
 `config.toml` rebinds are marked `*`. In normal mode bare digits start a count (`3j`), so a
