@@ -530,6 +530,11 @@ export const noTabText = (typed: string, length: number) =>
 const byWord = new Map<string, CommandDef>();
 for (const c of COMMANDS) for (const w of [c.name, ...c.aliases]) byWord.set(w, c);
 
+/** The command a word names, by its name or one of its aliases. */
+export function commandNamed(word: string): CommandDef | undefined {
+  return byWord.get(word);
+}
+
 /** Config names of actions, once each (aliases are left out of completion). */
 const ACTION_NAMES = [...new Set(ACTIONS.map((a) => a.name))];
 

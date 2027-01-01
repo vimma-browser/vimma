@@ -8912,8 +8912,9 @@ that is quicker to type than to bind. Type a command
 and press `Enter`; `Esc` closes it and puts focus back on the page. While it is open nothing you
 type reaches the page, and `ctrl+b` sequences still work.
 
-- **Completion.** A list of matching commands and actions, with what each does, follows what you
-  type. `Tab` puts the next match on the line, `shift+Tab` the previous; both wrap around. `Down`
+- **Completion.** A list of matching commands and actions, with what each does and the keys that
+  run it in normal mode (up to three, as your `config.toml` binds them, with your prefix and
+  leader), follows what you type, so finding a command by name also shows its key. `Tab` puts the next match on the line, `shift+Tab` the previous; both wrap around. `Down`
   does the same once you have typed something: it selects the first match, then `Down` / `Up` move
   through the list. Past either end the arrows go back to what you typed, and one more `Up` or
   `Down` goes on to the last or the first match, as in Vim. `ctrl+n` and `ctrl+p` are `Down` and

@@ -113,7 +113,8 @@
 
   & > li {
     display: grid;
-    grid-template-columns: minmax(12rem, max-content) 1fr;
+    /* The keys sit at the end of the row, as a menu shows an item's shortcut. */
+    grid-template-columns: minmax(12rem, max-content) 1fr max-content;
     gap: 1.5rem;
     padding: 0.1rem 0.75rem;
     line-height: 1.4;
@@ -128,7 +129,12 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
-  & > li[aria-selected="true"] .vimma-cmdline-description {
+  & .vimma-cmdline-keys {
+    color: var(--vimma-text-accent, AccentColor);
+    white-space: nowrap;
+  }
+
+  & > li[aria-selected="true"] :is(.vimma-cmdline-description, .vimma-cmdline-keys) {
     color: inherit;
   }
 }
