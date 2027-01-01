@@ -507,6 +507,14 @@ export const HINT_REPLY_MAX_FRAMES = 64;
  */
 export const OFFSCREEN_MAX_READS = 5000;
 /**
+ * How many elements the off-screen walk reads between looks at its clock, the first look
+ * included. Its time limit is wall time, which a pause of the page's process on a busy machine
+ * spends too: a page of fewer elements than this, whose reading cannot make the list slow, is
+ * counted whole however late the walk runs, and a slow page overruns its time by at most this
+ * many reads.
+ */
+export const OFFSCREEN_CLOCK_READS = 64;
+/**
  * Most elements off screen one frame gives for an agent's list asked with a `query`
  * (docs/specs/agent-browser-parity.md P14), and most the list holds of all frames together: a
  * query reaches the whole page, and its matches past these are counted, not listed.
