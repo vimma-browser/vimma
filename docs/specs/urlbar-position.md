@@ -1,6 +1,6 @@
 # Spec: urlbar-position
 
-Status: accepted · Area: `packages/vimma-core/src/config/config.ts`, `config/defaults.ts`;
+Status: accepted (sub-PR 1, `"center"`, built; sub-PR 2, `"bottom"`, remains) · Area: `packages/vimma-core/src/config/config.ts`, `config/defaults.ts`;
 `src/browser/base/content/vimma/ui/toolbar.mts`, `config/ConfigHost.sys.mts`;
 `src/browser/themes/shared/vimma/toolbar.css`, `firefox-toolbar.css`, `notice.css`;
 `docs/security/06-chrome-ui-rendering.md` · Upstream patches: none · ADR: none
@@ -187,7 +187,11 @@ Read from `zen-browser/desktop` at commit `b1a73e65` (31 Dec 2026), which builds
 - That the field at the toolbox's level (4) draws over Vimma's side panel and both panes of a
   split.
 
-Sub-PR 1 starts with a mochitest that measures these, before any other code (Delivery).
+Sub-PR 1 starts with a mochitest that measures these, before any other code (Delivery). (Since
+changed: sub-PR 1's `a_fixed_field_keeps_its_suggestions` and
+`the_box_is_centred_in_the_window_with_a_split_and_the_side_panel` confirm the first and third in
+Firefox 162.0.2, and that the anchored view follows the fixed field; the upward view is sub-PR
+2's.)
 
 ## Design
 
@@ -336,7 +340,10 @@ Written first and seen to fail.
   - `the_field_and_results_keep_their_roles_and_order` (behaviour 13);
   - `a_reload_moves_the_bar_in_open_windows` (behaviour 1).
 - **e2e** (`tests/e2e`): one scenario per moved position with a screenshot baseline of the open
-  bar with suggestions, in the built-in theme (behaviours 3, 4 and 12).
+  bar with suggestions, in the built-in theme (behaviours 3, 4 and 12). (Since changed: not
+  committed, because the committed scenarios already fill the e2e job's time budget
+  (`tools/e2e/test/runner.test.ts`, "the default budget"); the mochitest measures the same
+  rectangles, and each sub-PR's throwaway scenarios give the screenshots below.)
 - **Screenshots looked at for each sub-PR**: the open bar with suggestions in an Omarchy theme and
   in a stock theme, dark and light, with a split and with the side panel open.
 

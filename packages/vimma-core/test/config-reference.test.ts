@@ -90,6 +90,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "ui.tabline_width",
         "ui.tabline_mouse",
         "ui.notice_ms",
+        "ui.urlbar_position",
         "statusbar.tab",
         "statusbar.progress",
         "statusbar.show",

@@ -13,13 +13,21 @@
 // popup. The largest size asked for wins; with none the bar hides again. Every reveal that focus
 // or a popup needs happens before it, from Firefox's own events (`beforefocus`, `beforeselect`,
 // `PopupNotificationsBeforeAnchor`, `popupshowing`), so nothing is focused in, or anchored to, a
-// hidden element.
+// hidden element. The pref vimma.ui.urlbar.position places the minimal bar
+// (docs/specs/urlbar-position.md); toolbar.css moves it, keyed on a root attribute.
 
 export const TOOLBAR_PREF = "vimma.ui.toolbar.hidden";
 export const HIDDEN_ATTR = "vimma-toolbar-hidden";
 export const REVEALED_ATTR = "vimma-toolbar-revealed";
 export const MINIMAL_ATTR = "vimma-toolbar-minimal";
 export const PROMPT_ATTR = "vimma-toolbar-prompt";
+export const URLBAR_POSITION_PREF = "vimma.ui.urlbar.position";
+export const URLBAR_POSITION_ATTR = "vimma-urlbar-position";
+/**
+ * The positions toolbar.css moves the minimal bar to; "top", or any other value, leaves it where
+ * Firefox puts it (docs/specs/urlbar-position.md decisions 3 and 14).
+ */
+const MOVED_POSITIONS: readonly string[] = ["center"];
 export const REVEAL_FAILED = "toolbar shown: the address bar could not be revealed";
 export const PROMPT_REVEAL_FAILED = "toolbar shown: a prompt's icon could not be revealed";
 const STYLESHEET = "chrome://browser/skin/vimma/toolbar.css";
@@ -126,6 +134,7 @@ export class Toolbar {
   /** inside a PopupNotificationsBeforeAnchor: Firefox is anchoring right now */
   declare anchoring: boolean;
   declare onPref: () => void;
+  declare onPosition: () => void;
   declare onEvent: (e: Event) => void;
 
   static get(win: BrowserWindow) {
@@ -141,6 +150,18 @@ export class Toolbar {
     Services.prefs.setBoolPref(TOOLBAR_PREF, hidden);
   }
 
+  /** Where the minimal bar opens, in every window: `[ui] urlbar_position`. */
+  static get urlbarPosition() {
+    return Services.prefs.getStringPref(URLBAR_POSITION_PREF, "top");
+  }
+
+  /** Written from config.toml only: there is no toggle, so the pref follows the file. */
+  static setUrlbarPosition(position: string) {
+    if (position !== Toolbar.urlbarPosition) {
+      Services.prefs.setStringPref(URLBAR_POSITION_PREF, position);
+    }
+  }
+
   /** @param win  a browser window, from its first script (before the body exists) */
   constructor(win: BrowserWindow, host: ToolbarHost) {
     this.win = win as EarlyBrowserWindow;
@@ -150,6 +171,7 @@ export class Toolbar {
     this.shown = "" as "" | Size;
     this.anchoring = false;
     this.onPref = () => this.apply();
+    this.onPosition = () => this.applyPosition();
     this.onEvent = (e: Event) => this.handleEvent(e);
   }
 
@@ -161,18 +183,38 @@ export class Toolbar {
     }
     instances.set(win, this);
     Services.prefs.addObserver(TOOLBAR_PREF, this.onPref);
+    Services.prefs.addObserver(URLBAR_POSITION_PREF, this.onPosition);
     for (const type of WINDOW_EVENTS) win.addEventListener(type, this.onEvent, true);
     win.document.documentElement.toggleAttribute(HIDDEN_ATTR, Toolbar.hidden);
+    this.applyPosition();
   }
 
   uninit() {
     const win = this.win;
     Services.prefs.removeObserver(TOOLBAR_PREF, this.onPref);
+    Services.prefs.removeObserver(URLBAR_POSITION_PREF, this.onPosition);
     for (const type of WINDOW_EVENTS) win.removeEventListener(type, this.onEvent, true);
-    for (const attr of [HIDDEN_ATTR, REVEALED_ATTR, MINIMAL_ATTR, PROMPT_ATTR]) {
+    for (const attr of [
+      HIDDEN_ATTR,
+      REVEALED_ATTR,
+      MINIMAL_ATTR,
+      PROMPT_ATTR,
+      URLBAR_POSITION_ATTR,
+    ]) {
       win.document.documentElement.removeAttribute(attr);
     }
     instances.delete(win);
+  }
+
+  /**
+   * Mirrors the position pref into the root attribute, set only for a moved position, so that
+   * "top" and an unknown value are the bar as it always was.
+   */
+  applyPosition() {
+    const position = Toolbar.urlbarPosition;
+    const root = this.win.document.documentElement;
+    if (MOVED_POSITIONS.includes(position)) root.setAttribute(URLBAR_POSITION_ATTR, position);
+    else root.removeAttribute(URLBAR_POSITION_ATTR);
   }
 
   /** Hidden, and in a state where our rules apply (toolbar.css), not Firefox's own. */

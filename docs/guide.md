@@ -1857,7 +1857,16 @@ before any version of it applied, the toolbar is hidden.
   all still focus the address bar. A minimal bar then shows over the top of the page: only the URL
   field, as a box of its own with the page still visible on both sides, and Firefox's suggestions
   below it. No site identity or buttons around it (the status bar names the site), no bookmarks
-  toolbar, no window controls. The page does not move or resize.
+  toolbar, no window controls. The page does not move or resize. The suggestions stop above the
+  status bar, so the site's name stays in view while you type.
+- **Where it opens:** at the top by default. With `[ui] urlbar_position = "center"` in
+  [config.toml](#configtoml) the field opens in the middle of the window instead, as a bordered
+  box a fifth of the way down, as wide as the pickers, with the suggestions below it; the eyes
+  stay near the middle of a large screen. It is centred in the window whatever the split or the
+  side panel, and drawn over both. A permission prompt or the site's identity still shows the
+  address bar at the top, next to the site's identity, and it returns to the middle when the
+  prompt closes. With the toolbar shown, in fullscreen and in pop-up windows the address bar stays
+  where Firefox puts it. Editing the line moves the bar in every open window.
 - **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` closes the
   suggestions, undoes what you typed, puts focus back in the page in normal mode and hides the
   bar, all in one press.
@@ -9249,21 +9258,22 @@ the form, which needs a GitHub account. `:feature` opens the feature request for
 
 Vimma's main preferences (a few more are described with the feature they belong to):
 
-| Preference                    | Default                                | What it does                                                                                                                                                                            |
-| ----------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vimma.ui.tabstrip.hidden`    | `true`                                 | Hides Firefox's tab strip (horizontal, and the vertical tab list). Set `false` to show it again; it applies at once, no restart.                                                        |
-| `vimma.ui.toolbar.hidden`     | `true`                                 | Hides Firefox's toolbar in every window ([Hiding the toolbar](#hiding-the-toolbar)). `ctrl+b u` and `:toolbar` set it; `[ui] toolbar` sets it at startup. Applies at once.              |
-| `vimma.ui.pdf_outline.hidden` | `false`                                | Opens PDFs without their outline shown ([PDF viewer](#pdf-viewer)); `Tab` still opens it. `[ui] pdf_outline` sets it at startup. Applies to the next PDF.                               |
-| `vimma.debug.keys`            | unset                                  | Create it as a boolean set to `true` to log every key Vimma sees (`{ key, mods, mode }`) to the Browser Console (`ctrl+shift+j`; enable its Debug filter).                              |
-| `vimma.update.enabled`        | `true`                                 | Checks for a newer Vimma ([Updates](#updates)). `false` stops every check, as `[updates] check = false` does.                                                                           |
-| `vimma.startpage.newtab`      | `true`                                 | New tabs open Vimma's start page (see [The start page](#the-start-page)). Set `false` for Firefox's new tab page; it applies at once, no restart.                                       |
-| `vimma.control.enabled`       | `false`                                | Turns on the control socket for `vimma-ctl` and scripts (see [Scripting with vimma-ctl](#scripting-with-vimma-ctl)). Applies at once, no restart.                                       |
-| `vimma.theme.source`          | `omarchy`                              | `omarchy` follows your Omarchy theme where Omarchy is installed (see [Colours](#colours-and-themes)); `builtin` forces `[theme] name`'s palette. Applies at once.                       |
-| `vimma.theme.appearance`      | `system`                               | What `:theme` sets: the built-in palette `dark`, `light` or as the system is (see [Colours](#colours-and-themes)). `[theme] appearance` in `config.toml` wins over it. Applies at once. |
-| `vimma.theme.omarchyPath`     | `~/.local/state/omarchy/current/theme` | The Omarchy theme directory to read `colors.toml` and `light.mode` from. Applies at once.                                                                                               |
-| `vimma.theme.omarchyHook`     | `true`                                 | Installs the Omarchy theme-set hook for instant theme changes (see [Colours](#colours-and-themes)). `false` removes Vimma's unedited hook at once.                                      |
-| `vimma.config.path`           | unset                                  | A config file to read instead of `$XDG_CONFIG_HOME/vimma/config.toml`. Applies at once.                                                                                                 |
-| `vimma.config.pollMs`         | `2000`                                 | How often Vimma checks `config.toml` for a change, in milliseconds. Applies at once.                                                                                                    |
+| Preference                    | Default                                | What it does                                                                                                                                                                                           |
+| ----------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vimma.ui.tabstrip.hidden`    | `true`                                 | Hides Firefox's tab strip (horizontal, and the vertical tab list). Set `false` to show it again; it applies at once, no restart.                                                                       |
+| `vimma.ui.toolbar.hidden`     | `true`                                 | Hides Firefox's toolbar in every window ([Hiding the toolbar](#hiding-the-toolbar)). `ctrl+b u` and `:toolbar` set it; `[ui] toolbar` sets it at startup. Applies at once.                             |
+| `vimma.ui.urlbar.position`    | `"top"`                                | Where the hidden toolbar's address bar opens: `"top"` or `"center"` ([Hiding the toolbar](#hiding-the-toolbar)). `[ui] urlbar_position` sets it at startup and when the line changes. Applies at once. |
+| `vimma.ui.pdf_outline.hidden` | `false`                                | Opens PDFs without their outline shown ([PDF viewer](#pdf-viewer)); `Tab` still opens it. `[ui] pdf_outline` sets it at startup. Applies to the next PDF.                                              |
+| `vimma.debug.keys`            | unset                                  | Create it as a boolean set to `true` to log every key Vimma sees (`{ key, mods, mode }`) to the Browser Console (`ctrl+shift+j`; enable its Debug filter).                                             |
+| `vimma.update.enabled`        | `true`                                 | Checks for a newer Vimma ([Updates](#updates)). `false` stops every check, as `[updates] check = false` does.                                                                                          |
+| `vimma.startpage.newtab`      | `true`                                 | New tabs open Vimma's start page (see [The start page](#the-start-page)). Set `false` for Firefox's new tab page; it applies at once, no restart.                                                      |
+| `vimma.control.enabled`       | `false`                                | Turns on the control socket for `vimma-ctl` and scripts (see [Scripting with vimma-ctl](#scripting-with-vimma-ctl)). Applies at once, no restart.                                                      |
+| `vimma.theme.source`          | `omarchy`                              | `omarchy` follows your Omarchy theme where Omarchy is installed (see [Colours](#colours-and-themes)); `builtin` forces `[theme] name`'s palette. Applies at once.                                      |
+| `vimma.theme.appearance`      | `system`                               | What `:theme` sets: the built-in palette `dark`, `light` or as the system is (see [Colours](#colours-and-themes)). `[theme] appearance` in `config.toml` wins over it. Applies at once.                |
+| `vimma.theme.omarchyPath`     | `~/.local/state/omarchy/current/theme` | The Omarchy theme directory to read `colors.toml` and `light.mode` from. Applies at once.                                                                                                              |
+| `vimma.theme.omarchyHook`     | `true`                                 | Installs the Omarchy theme-set hook for instant theme changes (see [Colours](#colours-and-themes)). `false` removes Vimma's unedited hook at once.                                                     |
+| `vimma.config.path`           | unset                                  | A config file to read instead of `$XDG_CONFIG_HOME/vimma/config.toml`. Applies at once.                                                                                                                |
+| `vimma.config.pollMs`         | `2000`                                 | How often Vimma checks `config.toml` for a change, in milliseconds. Applies at once.                                                                                                                   |
 
 ## config.toml
 

@@ -164,9 +164,9 @@ site keeps](guide.md#keys-a-site-keeps).
 
 ### `[ui]`
 
-toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line changes, so
-ctrl+b u, ctrl+shift+b and :tabline last until then. At notice_ms 1500 a notice stays 3 s to 10 s by
-its length, an error at least 6 s.
+toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and when their
+line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then. At notice_ms 1500 a notice
+stays 3 s to 10 s by its length, an error at least 6 s.
 
 | Key                 | Default    | What it does                                                                         |
 | ------------------- | ---------- | ------------------------------------------------------------------------------------ |
@@ -177,6 +177,7 @@ its length, an error at least 6 s.
 | `tabline_width`     | `14`       | each tab name's width in the tab line: 4–60 columns, or "auto"                       |
 | `tabline_mouse`     | `false`    | true: a click on a tab line entry selects, a double click closes                     |
 | `notice_ms`         | `1500`     | notices' base time in ms (500–6000); times scale with it                             |
+| `urlbar_position`   | `"top"`    | where the hidden toolbar's address bar opens: "top" or "center"                      |
 
 ### `[statusbar]`
 

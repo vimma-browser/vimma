@@ -178,8 +178,9 @@ export type UserConfig = {
   /**
    * Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
    * (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
-   * (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
-   * notice stays (docs/specs/m2-tab-keys.md, Since changed)
+   * (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), how long a
+   * notice stays (docs/specs/m2-tab-keys.md, Since changed), and where the hidden toolbar's
+   * address bar opens (docs/specs/urlbar-position.md)
    */
   ui?: {
     toolbar?: "shown" | "hidden";
@@ -189,6 +190,7 @@ export type UserConfig = {
     tabline_width?: TabLineWidth;
     tabline_mouse?: boolean;
     notice_ms?: number;
+    urlbar_position?: "top" | "center";
   };
   /**
    * saving and filling saved logins, Firefox's `signon.rememberSignons` and
@@ -790,6 +792,9 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
     tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
+    // Top: where a browser user looks for the address bar (docs/specs/urlbar-position.md
+    // decision 2).
+    urlbar_position: "top",
   },
   statusbar: { tab: true, progress: "off", show: "always" },
   // Decision 11: no file name, since a notification can show on a lock screen.
@@ -1299,8 +1304,8 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     {
       name: "ui",
       lines: [
-        "# toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line",
-        "# changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.",
+        "# toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and",
+        "# when their line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.",
         "# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.",
         "[ui]",
         ...annotate([
@@ -1337,6 +1342,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "notice_ms",
             ui.notice_ms,
             `notices' base time in ms (${NOTICE_BASE_MS.min}–${NOTICE_BASE_MS.max}); times scale with it`,
+          ),
+          set(
+            "urlbar_position",
+            ui.urlbar_position,
+            'where the hidden toolbar\'s address bar opens: "top" or "center"',
           ),
         ]),
       ],

@@ -476,6 +476,7 @@ describe("mergeWithDefaults", () => {
         tablineWidth: 14,
         tablineMouse: false,
         noticeMs: 1500,
+        urlbarPosition: "top",
       },
       statusbar: { tab: true, progress: "off", show: "always" },
       downloads: { notice: true, notify: "plain" },
