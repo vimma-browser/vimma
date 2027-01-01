@@ -936,11 +936,14 @@ const THEME_COLOR_NOTES: Readonly<Record<string, readonly [string, string]>> = {
   bright_blue: ["#a9c0ff", "terminal bright blue; the INDEX badge"],
   bright_magenta: ["#c79bf0", "terminal bright magenta; the ELEMENT badge"],
   [LOGO_TEXT_KEY]: ["#8a8a8a", 'the logo\'s "imma"; unset: white on dark, text color on light'],
+  hint_background: ["#1e3a8a", "link-hint labels; unset: magenta (built-in) or yellow (Omarchy)"],
+  hint_text: ["#ffffff", "link-hint letters, as given; unset: picked to read on the label"],
+  hint_typed: ["#f2c94c", "the hint letters typed so far (underlined); unset: as hint_text"],
 };
 
 /**
  * Every key `[theme.colors]` accepts, as commented examples: the palette's keys, the split
- * colours, then the logo's letters.
+ * colours, the logo's letters, then the link hints'.
  */
 function themeColorLines(): RefLine[] {
   return THEME_COLOR_KEYS.map((key) => {

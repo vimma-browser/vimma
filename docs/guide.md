@@ -117,7 +117,8 @@ What works today. Each line links to the section that explains it.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
   take your own colours. [`[theme] font_size`](#text-size) makes Vimma's own text larger or
-  smaller without touching web pages, and `hint_font_size` the link-hint labels alone.
+  smaller without touching web pages, and `hint_font_size` the link-hint labels alone, which
+  [`hint_background`, `hint_text` and `hint_typed`](#changing-colours) can colour too.
 - **[Accessible](#accessibility):** Vimma's own UI works with a screen reader and meets WCAG AA
   contrast in dark and light themes.
 
@@ -1294,7 +1295,8 @@ The page takes your label as your click: a link that opens a new tab opens it, a
 opens a window or goes full screen does so, without Firefox's pop-up blocker stepping in. Labels
 use the home row (`a s d f g h j k l`), in reading order: targets near the top get the shortest.
 Labels too small to read comfortably can be enlarged on their own with
-[`[theme] hint_font_size`](#text-size).
+[`[theme] hint_font_size`](#text-size), and given colours of their own with
+[`hint_background`, `hint_text` and `hint_typed`](#changing-colours).
 As you type, labels that no longer match disappear. `Backspace` takes back a key and `Esc` leaves
 hints without doing anything. `f` right after a scroll key (`d f`) labels what is on screen where the
 scroll ends, at once, and scrolling with the mouse wheel while the labels are up draws them again
@@ -2164,24 +2166,25 @@ and leaves the others as the theme has them. The keys are the colour names of Om
 **What sets each colour.** Several things share one key: on the built-in palette, `magenta`
 colours the link hints and the `VISUAL` badge together.
 
-| What you see                                                                                    | Key                                                             |
-| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Link-hint labels (`f`, `gF`, and `gb`'s tab labels)                                             | `magenta` on the built-in palette; `yellow` on an Omarchy theme |
-| The letters on a hint label                                                                     | picked for you: `background` or `foreground`, whichever reads   |
-| The `NORMAL` badge, focus rings, the focused pane's border, `F`'s outline, the logo's V         | `accent`                                                        |
-| A picker's query, numbers and matched letters; the accent of Firefox's Settings and pages       | `accent`                                                        |
-| Behind the status bar, the tab line, the command line, pickers, the `ctrl+b ?` overlay, notices | `dark_background`                                               |
-| Behind the side panel, the start page, Firefox's own pages, and a page until it paints          | `background`                                                    |
-| Text                                                                                            | `foreground`                                                    |
-| Secondary text, such as a sleeping tab or a picker's details                                    | `dark_foreground`                                               |
-| Emphasised text, such as the page title and a selected row                                      | `bright_foreground`                                             |
-| A selected row in pickers, the command line's completions and the side panel                    | `selection`                                                     |
-| Borders, and the gap between split panes                                                        | `muted`                                                         |
-| Errors (a config error, a failed download, a delete button)                                     | `red`                                                           |
-| Warnings / success                                                                              | `yellow` / `green`                                              |
-| A split's colour in the side panel and the split picker                                         | `split_1` to `split_9`                                          |
-| The private workspace's name / a temporary tab's `tmp1` marker                                  | `magenta` / `bright_green`                                      |
-| The logo's "imma" lettering                                                                     | `logo_text`                                                     |
+| What you see                                                                                    | Key                                                                  |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Link-hint labels (`f`, `gF`, and `gb`'s tab labels)                                             | `hint_background`; unset, `magenta` (built-in) or `yellow` (Omarchy) |
+| The letters on a hint label                                                                     | `hint_text`; unset, `background` or `foreground`, whichever reads    |
+| The letters of a hint label typed so far (underlined)                                           | `hint_typed`; unset, the label's letters' colour                     |
+| The `NORMAL` badge, focus rings, the focused pane's border, `F`'s outline, the logo's V         | `accent`                                                             |
+| A picker's query, numbers and matched letters; the accent of Firefox's Settings and pages       | `accent`                                                             |
+| Behind the status bar, the tab line, the command line, pickers, the `ctrl+b ?` overlay, notices | `dark_background`                                                    |
+| Behind the side panel, the start page, Firefox's own pages, and a page until it paints          | `background`                                                         |
+| Text                                                                                            | `foreground`                                                         |
+| Secondary text, such as a sleeping tab or a picker's details                                    | `dark_foreground`                                                    |
+| Emphasised text, such as the page title and a selected row                                      | `bright_foreground`                                                  |
+| A selected row in pickers, the command line's completions and the side panel                    | `selection`                                                          |
+| Borders, and the gap between split panes                                                        | `muted`                                                              |
+| Errors (a config error, a failed download, a delete button)                                     | `red`                                                                |
+| Warnings / success                                                                              | `yellow` / `green`                                                   |
+| A split's colour in the side panel and the split picker                                         | `split_1` to `split_9`                                               |
+| The private workspace's name / a temporary tab's `tmp1` marker                                  | `magenta` / `bright_green`                                           |
+| The logo's "imma" lettering                                                                     | `logo_text`                                                          |
 
 - **Mode badges:** `NORMAL` is `accent`, `INSERT` `green`, `VISUAL` `magenta`, `COMMAND`
   `yellow`, `HINT` `orange`, `ELEMENT` `bright_magenta`, `HELP` `cyan`, `PANEL` `blue`, `RESIZE`
@@ -2205,7 +2208,8 @@ accent = "#2b4fa8"     # the NORMAL badge, focus rings, matched letters
 selection = "#dbe6ff"  # a selected row
 ```
 
-On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints.
+On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints. To recolour the
+hints alone, leaving the `VISUAL` badge and the rest, set `hint_background` (below).
 
 **How it combines.**
 
@@ -2214,20 +2218,42 @@ On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints.
 - **With `appearance` and `:theme`:** a value applies to both the dark and the light variant of
   the built-in palette. If yours suits only one, keep the palette there with `[theme] appearance`
   (as in the example) or `[theme.colors] mode`.
-- **It stays readable.** The letters on a hint label, a mode badge and a delete button are picked
-  to contrast with the colour you set, and coloured text (errors, warnings, matched letters) is
-  made a shade lighter or darker where it would not read on its background. Two badges you give
-  nearly the same colour are kept apart: the later one takes a lighter or darker shade. The theme
-  table of `about:vimma` lists, under Warnings, any pair that falls below WCAG AA contrast.
+- **It stays readable.** The letters on a hint label (unless `hint_text` sets them), a mode badge
+  and a delete button are picked to contrast with the colour you set, and coloured text (errors,
+  warnings, matched letters) is made a shade lighter or darker where it would not read on its
+  background. Two badges you give nearly the same colour are kept apart: the later one takes a
+  lighter or darker shade. The theme table of `about:vimma` lists, under Warnings, any pair that
+  falls below WCAG AA contrast.
 
 **Seeing the change.** Save `config.toml` (`:config` opens it) and every window and start page
 recolours within 2 seconds, without a restart; `:source` applies it at once. A value that is not
 a `#rgb` or `#rrggbb` colour, or a key Vimma does not know, is a config error: the status bar
 names the line.
 
-**What has no setting of its own.** The hint labels have no colour key of their own: they share
-`magenta` (or `yellow` on Omarchy) as above, and their letters are always picked for contrast.
-Their font is a bold monospace, not `[theme] font`, and their size follows
+**Hint labels of their own colour.** The link-hint labels share `magenta` (or `yellow` on
+Omarchy) with the `VISUAL` badge unless three keys of their own set them, for labels that stand
+out on the pages you read or match the rest of your desktop:
+
+```toml
+[theme.colors]
+hint_background = "#1e3a8a"   # the labels
+hint_text = "#ffffff"         # their letters
+hint_typed = "#f2c94c"        # the letters typed so far, still underlined
+```
+
+- `hint_background` colours the labels of `f`, `gF` and the other hint keys, `gb`'s tab labels,
+  `gx`'s labels in the agent chat, and the labels on an agent's screenshots. Left out, they keep
+  the theme's colour.
+- `hint_text` colours their letters. Left out, the letters are picked to read on the label, as
+  before, also on a `hint_background` of your own.
+- `hint_typed` colours the letters you have typed so far, which stay underlined. Left out, they
+  are the same colour as the rest of the label's letters.
+- Each applies over your Omarchy theme or the built-in palette, dark and light alike, and live
+  like the other keys. A colour you set is used as given, never adjusted: if your letters do not
+  contrast enough with your label colour (below WCAG AA's 4.5:1), the labels show them as set,
+  and the theme table of `about:vimma` lists the pair under Warnings.
+
+The labels' font is a bold monospace, not `[theme] font`, and their size follows
 [`[theme] font_size`](#text-size) (11 px at the default 13) unless
 [`hint_font_size`](#text-size) sets one of their own.
 
