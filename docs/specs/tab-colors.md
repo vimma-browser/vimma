@@ -446,7 +446,7 @@ vitest, `packages/vimma-core/test/config.test.ts`:
 - `tab_color takes the nine names and refuses gray, toolbar, a hex value and a number` (4, 13)
 - `an unknown tab colour suggests the closest name` (13)
 - `a [[tab_rules]] rule needs exactly one of domain and url, and a key to set` (13)
-- `an unknown key in a [[tab_rules]] rule is an error with a suggestion` (13)
+- `an unknown key in a [[tab_rules]] rule is a warning with a suggestion` (13)
 - `a bad tab colour leaves the rest of the config applied` (13)
 
 vitest, `packages/vimma-core/test/sidepanel.test.ts` and `tabline.test.ts`:

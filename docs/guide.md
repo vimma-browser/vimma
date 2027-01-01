@@ -2052,8 +2052,8 @@ tab_color = "orange"
   (`unknown colour "rd" (did you mean "red"?)`) and left out, and the rest of the file applies.
 
 To colour part of a site, a group of subdomains or pages without a host, add `[[tab_rules]]`
-tables. Each has a `domain` or a `url`, written as in [routing rules](#routing-which-workspace-a-link-opens-in),
-and a `color`:
+tables. Each has a `domain` or a `url`, written as in
+[routing rules](#routing-which-workspace-a-link-opens-in), and a `color`:
 
 ```toml
 [[tab_rules]]
@@ -2079,6 +2079,9 @@ color = "blue"
 - A rule needs one of `domain` and `url`, not both, and a `color`. A rule that breaks this, an
   unknown key or a colour that is not a name is reported by `:config`; that rule or value is
   left out, and the rest of the file applies.
+- With [several files](#several-files), the list is one value: `config.toml`'s
+  `[[tab_rules]]`, or a later imported file's, replaces an earlier file's list whole, while
+  `[sites]` tables are merged one by one.
 
 ### Colours and themes
 

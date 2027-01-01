@@ -104,7 +104,8 @@ const isTable = (v: unknown): v is Record<string, unknown> =>
  * One `[[tab_rules]]` rule's problems, paths relative to the list, and the rule as matching uses
  * it, or null when it is left out. An unknown key or a bad colour leaves that value out; a rule
  * without exactly one good matcher, or with nothing left to set, is left out whole (behaviour
- * 13). A rule reports its first kind of problem only, so a typo is not also told as a missing key.
+ * 13). A missing matcher or colour is told unless a problem already names it (a refused colour,
+ * or a mistyped key that suggests the missing one), so one typo is told once.
  */
 function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule: TabRule | null } {
   if (!isTable(value)) {
@@ -124,7 +125,7 @@ function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule:
       const suggestion = closest(key, TAB_RULE_KEYS);
       problems.push({
         path,
-        message: `unknown key "${key}"`,
+        message: `unknown key "${key}"; skipped`,
         ...(suggestion ? { suggestion } : {}),
       });
     } else if (key === "color") {
@@ -157,19 +158,13 @@ function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule:
       rule: null,
     };
   }
-  if (!domain && url === null) {
-    return {
-      problems: [...problems, { path: [i], message: "a rule needs domain or url" }],
-      rule: null,
-    };
+  const told = (key: string) => problems.some((p) => p.path[1] === key || p.suggestion === key);
+  const noMatcher = !domain && url === null;
+  if (noMatcher && !told("domain") && !told("url")) {
+    problems.push({ path: [i], message: "a rule needs domain or url" });
   }
-  if (!color) {
-    // A colour that was refused, or a mistyped key, is told already.
-    return {
-      problems: problems.length ? problems : [{ path: [i], message: 'a rule needs "color"' }],
-      rule: null,
-    };
-  }
+  if (!color && !told("color")) problems.push({ path: [i], message: 'a rule needs "color"' });
+  if (noMatcher || !color) return { problems, rule: null };
   const rule: TabRule = Object.freeze({
     index: i + 1,
     ...(domain ? { domain: Object.freeze(domain) } : {}),
