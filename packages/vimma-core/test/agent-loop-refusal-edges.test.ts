@@ -116,7 +116,7 @@ describe("which refused calls stop the turn's later actions", () => {
     expect(r.ran).toEqual(["vimma_fill", "vimma_activate"]);
   });
 
-  test("a call whose arguments are no JSON object stops nothing", async () => {
+  test("a call whose arguments are not valid JSON stops nothing", async () => {
     const r = await run([
       call("a", "vimma_activate", "{"),
       call("b", "vimma_activate", { tab: "1", label: "sd" }),

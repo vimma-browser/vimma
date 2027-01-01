@@ -140,7 +140,7 @@ test("ending the grant of a connection that is not open ends nothing", () => {
 });
 
 describe("the grant in force at the edges of its time (decision 7)", () => {
-  test("is none at the grant's last instant", () => {
+  test("ends at the instant its time is up", () => {
     const q = new AgentQueue();
     q.connect(1);
     q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);

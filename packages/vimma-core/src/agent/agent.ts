@@ -819,7 +819,6 @@ function setGrant(
   c.grant = until;
   // agent-one-question decision 7: each grant made is told apart from the one before it, so that
   // a write the one before let run stops when it ends, though the new one ends at the same time.
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: a number made for no grant is never read (grantInForce reads it only under a grant), and the next grant makes its own
   if (until > 0) c.grantGen = ++grantGens;
   delete c.allowed;
   delete c.sends;
@@ -1047,7 +1046,6 @@ export class AgentQueue {
         ? undefined
         : (covered ?? (COVERED_UNDER_GRANT.includes(tool) ? true : undefined));
     if (c.grant && (!always || isCovered(c, cover))) {
-      // Stryker disable next-line ConditionalExpression: `true` as the key has no count of sends, so countSends leaves it
       if (always && typeof cover === "string") countSends(c, cover);
       return { kind: "run", grant: { conn, until: c.grant } };
     }
@@ -1164,7 +1162,6 @@ export class AgentQueue {
       if (!isSiteKey(answer.key)) (c.sends ??= new Map()).set(answer.key, FORM_ALLOWANCE_SENDS);
       const same = this.queue.filter((r) => r.conn === request.conn && r.covered === answer.key);
       for (const r of same) this.#drop(r.id);
-      // Stryker disable next-line ConditionalExpression: a count of 0 sends leaves the allowance as it is
       if (same.length) countSends(c, answer.key, same.length);
       return {
         resolved: [
@@ -1187,10 +1184,9 @@ export class AgentQueue {
       const until = made ? now + Math.max(1, answer.minutes) * 60_000 : c.grant;
       if (made) setGrant(c, until);
       // A plan (agent-browser-parity P23) adds no allowance: its sites are the host's to note.
-      // Stryker disable next-line ConditionalExpression: a request with `grants` and no string key is a plan, whose key is undefined
       const key = typeof request.covered === "string" ? request.covered : undefined;
       if (key !== undefined) (c.allowed ??= new Set()).add(key);
-      // Stryker disable next-line ArrayDeclaration: no waiting request is covered by a stand-in string
+      // Stryker disable next-line ArrayDeclaration: no waiting request is covered by Stryker's placeholder string
       const named = made ? this.#startCovers(c, request) : [];
       // The same connection's waiting calls this grant now covers run: page tools when the grant
       // is new, and the same service's reads.

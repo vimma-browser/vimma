@@ -1,12 +1,13 @@
 // Edges of the payment and form checks that the weekly mutation run (#1693) found unpinned: a pay
-// phrase with `ß` written in capitals, one pay phrase among other texts, a submission that says it
-// holds a secret or a file, and the frames a click's fields are gathered from (their counts past
-// the cap, an unread own document, a file held in any frame). docs/specs/mcp-checkpoints.md C6 and
-// Behaviour 4, docs/specs/agent-one-question.md behaviour 6; the main suite is
-// agent-checkpoint.test.ts.
+// phrase with `ß` written in capitals or joined to a word, one pay phrase among other texts, a
+// submission that says it holds a secret or a file, and the frames a click's fields are gathered
+// from (their counts past the cap, an unread own document, a file held in any frame).
+// docs/specs/mcp-checkpoints.md C6 and Behaviour 4, docs/specs/agent-one-question.md behaviour 6;
+// the main suite is agent-checkpoint.test.ts.
 import { describe, expect, test } from "vitest";
 import {
   hasPayPhrase,
+  isStatedTotal,
   mayPay,
   parseSentFields,
   withOtherFrames,
@@ -16,6 +17,12 @@ import type { SentFields } from "../src/agent/agent-checkpoint.ts";
 test("a pay phrase with ß matches when the page writes it in capitals, as SS", () => {
   expect(hasPayPhrase("KAUF ABSCHLIESSEN")).toBe(true);
   expect(hasPayPhrase("Kauf abschließen")).toBe(true);
+});
+
+test("a pay or total word followed by ß is part of another word, as before ss", () => {
+  expect(hasPayPhrase("Payß")).toBe(false);
+  expect(isStatedTotal("Totalß 5 €")).toBe(false);
+  expect(isStatedTotal("Total 5 €")).toBe(true);
 });
 
 test("a step may pay when any one of its texts holds a pay phrase", () => {

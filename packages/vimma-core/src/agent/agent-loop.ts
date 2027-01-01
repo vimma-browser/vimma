@@ -140,7 +140,6 @@ export const MAX_RETRY_AFTER = 120;
 export function retryAfterSeconds(header: string | null | undefined, now: number): number | null {
   // Stryker disable next-line StringLiteral: a missing header as other text with letters is no date (NaN): null either way
   const value = (header ?? "").trim();
-  // Stryker disable next-line ConditionalExpression: an empty value is neither digits nor a date with letters, so the next checks return null too
   if (!value) return null;
   if (/^\d+$/.test(value)) return Number(value);
   // Only a date has letters: "-5" or "1.5" is neither form.
