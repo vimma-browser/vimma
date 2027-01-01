@@ -19,6 +19,7 @@
 | `site-dispatch.yml`        | `docs/bindings.json` on `main`, release published  | `ubuntu-latest`           | an app's key, main only (vimma.dev, below) |
 | `spec-status.yml`          | daily, issue closed, specs, manual                 | `ubuntu-latest`           | nothing (creates its `spec-status` label)  |
 | `downloads.yml`            | daily, manual                                      | `ubuntu-latest`           | nothing (the `stats` branch, below)        |
+| `startup-bench.yml`        | daily 03:07 UTC, manual                            | `ubuntu-24.04`            | nothing (report only for now)              |
 
 Locally, before pushing: `npm test`, `npm run typecheck`, `npm run lint`, `npm run test:py`,
 `npm run license-check`, `npx surfer license-check`, `npx commitlint --from main`.

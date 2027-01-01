@@ -17,6 +17,12 @@ maintainer's one click.
   checks run again on the new head. release-please opens only new release PRs as drafts: to
   turn the open one into a draft, run `gh pr ready --undo <n>` (no run starts, and the results
   on its head stay as they are).
+- **Look at startup before merging it.** An open issue labelled `startup-regression` means
+  startup has become slower than the baseline since the last release: read it and decide whether
+  to release anyway (docs/runbook/ci-startup-bench.md, "The nightly run"). Until the nightly's
+  thresholds are set it opens no issue, so read the summary of the last `startup-bench.yml` run
+  instead (`gh run list --workflow startup-bench.yml --limit 1`, then its page). It blocks
+  nothing: a measurement never holds a release back by itself.
 - **Version source:** `surfer.json` `brands.vimma.release.displayVersion`, the version
   `vimma --version` and the About dialog show (spec m0-app-version), and `vimma-ctl --version`
   too, since `tools/vimma-ctl/build.rs` reads it (spec ship-vimma-ctl). The release

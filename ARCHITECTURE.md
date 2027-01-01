@@ -415,6 +415,7 @@ hold secrets are in security.md §10 and §14.
 | `mutation.yml`             | Weekly                      | Stryker mutation testing of vimma-core.                                                                                               |
 | `patch-audit.yml`          | Quarterly                   | Reviews every upstream patch against ADR-003's register and budgets.                                                                  |
 | `spec-status.yml`          | Daily, issue events         | Compares spec statuses with their issues.                                                                                             |
+| `startup-bench.yml`        | Daily                       | The startup benchmark against the baseline commit; reports the table (the `startup-regression` issue once thresholds are set).        |
 | `downloads.yml`            | Daily                       | Records release download counts on the `stats` branch.                                                                                |
 | `upstream.yml`             | Every 4 hours               | The upstream autopilot: a new Firefox release becomes a rebased, tested pull request ([ADR-015](docs/adr/015-upstream-autopilot.md)). |
 | `upstream-beta.yml`        | Every 6 hours               | Tests `main` against each Firefox Beta.                                                                                               |
