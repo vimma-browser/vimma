@@ -93,6 +93,7 @@ export function exportName(
     if (encoder.encode(words + ch).length > NAME_BYTES) break;
     words += ch;
   }
+  // Stryker disable next-line Regex: the replace above leaves no run of `-` to trim
   words = words.replace(/^-+|-+$/g, "");
   return `${words || "conversation"}${reply ? "-reply" : ""}-${day(now)}.md`;
 }

@@ -209,6 +209,7 @@ export function modelMessages(entries: StoredEntry[]): ChatMessage[] {
     } else {
       // A summary, or a record line whose summary was cut with the oldest entries: the lines
       // after it join its note, so they never read as several tasks.
+      // Stryker disable next-line StringLiteral: the text is set on the next line but one, before the message is read
       const message: { role: "user"; text: string } = { role: "user", text: "" };
       note = { lines: [e.text], message };
       message.text = `(Vimma: an earlier task: ${e.text})`;
@@ -311,6 +312,7 @@ export function addCoveredWrite(
     // arguments, and cut between characters, never inside one's bytes.
     const utf8 = new TextEncoder();
     const pieces = [...String(write.path)].map((c) =>
+      // Stryker disable next-line Regex: each piece is one character, so an anchor left out matches the same
       /^[A-Za-z0-9._~%/{}-]$/.test(c)
         ? c
         : [...utf8.encode(c)]
@@ -413,6 +415,7 @@ function apiTarget(method: unknown, url: unknown): string | null {
   const path = [
     ...parsed.pathname.replace(
       /[^A-Za-z0-9._~%/-]/g,
+      // Stryker disable next-line StringLiteral: the URL parser already escapes every code below 0x20, so each code here has two hex digits
       (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
     ),
   ];
@@ -493,6 +496,7 @@ export function recordLine(e: RecordEvent): string | null {
     return w.unscanned ? `keep an unscanned download${from}: ${yes}` : `download${from}: ${yes}`;
   }
   if (w.pay) {
+    // Stryker disable next-line ConditionalExpression: a value that is no object has no `site` or `top`, as `{}` has none
     const pay = typeof w.pay === "object" ? (w.pay as Record<string, unknown>) : {};
     // A hosted payment frame of another site: the shop the user is on, after who takes the
     // money, as the question names them.
@@ -500,6 +504,7 @@ export function recordLine(e: RecordEvent): string | null {
     return `pay${on(pay.site)}${top}: ${yes}`;
   }
   if (w.submit) {
+    // Stryker disable next-line ConditionalExpression: a value that is no object has no `host`, as `{}` has none
     const submit = typeof w.submit === "object" ? (w.submit as Record<string, unknown>) : {};
     return `send a form${on(submit.host)}: ${yes}`;
   }

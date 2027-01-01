@@ -136,6 +136,7 @@ export const CHECKPOINT_CAPS = Object.freeze({
  * Text folded for a match: lower case, and `ß` as `ss`, which is what an upper-case `ß` becomes
  * (`ABSCHLIESSEN`), so a page's capitals never hide a phrase.
  */
+// Stryker disable next-line StringLiteral: at run time hasPayPhrase's upper-case reading makes `ß` `ss` too, and no total word has one
 const fold = (s: string) => s.toLowerCase().replace(/ß/g, "ss");
 
 /** A letter or a mark next to a phrase makes it part of another word. */
@@ -363,6 +364,7 @@ export function parseSentFields(raw: unknown): SentFields | null {
  * refusal on every such form would stop tasks, and the agent could not have typed a secret there.
  */
 export function secretSend(sent: SentFields | null): "secret" | "file" | null {
+  // Stryker disable next-line ArrayDeclaration: a stand-in string has no secret or file mark
   const filled = sent?.fields.filter((f) => f.filled && !f.opaque) ?? [];
   if (sent?.holds === "secret" || filled.some((f) => f.secret)) return "secret";
   return sent?.holds === "file" || filled.some((f) => f.file) ? "file" : null;
