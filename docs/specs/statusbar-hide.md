@@ -1,6 +1,6 @@
 # Spec: statusbar-hide
 
-Status: accepted · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
+Status: accepted (sub-PR 1, the rule in core, built; sub-PRs 2 and 3 remain) · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
 `config/defaults.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/ui/statusbar.mts`, `config/ConfigHost.sys.mts`,
 `host/VimmaHost.sys.mts`; `src/browser/themes/shared/vimma/statusbar.css`, `cmdline.css`,
@@ -203,6 +203,13 @@ Sub-PR 2 starts with a mochitest that measures these, before any other code (Del
    waits for an answer holds the bar. Rejected: a connected agent, or one with a grant to act
    without asking, holding the bar, because `"auto"` would then do nothing for the length of an
    agent session.
+   A brief segment counts as changed when its state changes, not its count: the download's
+   state (in progress, paused, done) and the agent's (connected, granted, a task, a hand-off, a
+   write allowance), because a download's percentage, a grant's minutes and a task's progress
+   change for as long as they run. Three segments the behaviours do not name are decided by the
+   same rule: an alert (containers off) holds, because it is a lasting error as a config error
+   is; the mark of an agent acting in the selected tab and the mark of a recording not yet kept
+   show briefly, as the agent segment and a finished download do.
 9. **In `"auto"` the bar leaves the layout and is drawn over the page's last line.** The bar is
    `position: fixed` at the window's bottom, and `#browser` takes the room it had. Showing and
    hiding then never resizes the page, so that a mode change does not move the page's layout,

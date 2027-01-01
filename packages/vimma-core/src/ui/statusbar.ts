@@ -21,6 +21,7 @@ import {
   temporaryMarker,
 } from "../workspaces/tempcontainers.ts";
 import { upperLast } from "../page/hints.ts";
+import { popupCueHolds } from "./popups.ts";
 
 export { textWidth };
 
@@ -42,6 +43,18 @@ export type Segment = {
   side: "left" | "right";
   /** 0 = most important; higher gives way first */
   priority: number;
+  /**
+   * Keeps the bar up in `[statusbar] show = "auto"` for as long as the segment is present: a
+   * warning, which would read as resolved if it left (docs/specs/statusbar-hide.md decision 8).
+   */
+  hold: boolean;
+  /**
+   * Shows the bar for the reveal time when the segment appears or this value changes (decision
+   * 8); null for a segment that does neither, and for a holding one. It names the segment's
+   * state, not its progress, so that a download or an agent that runs for hours does not keep
+   * the bar up by counting.
+   */
+  brief: string | null;
   /** shortest width it may be shrunk to */
   min: number;
   /** "url": truncateUrl with `origin` */
@@ -482,11 +495,19 @@ function problemCount(list: readonly ConfigError[]) {
   return w === 0 ? errs : n === 0 ? warns : `${errs}, ${warns}`;
 }
 
+/** Each segment states hold and brief itself, so that a new one cannot leave them out. */
 function seg(
-  s: Partial<Segment> & { id: string; text: string; fg: string; priority: number },
+  s: Partial<Segment> & Pick<Segment, "id" | "text" | "fg" | "priority" | "hold" | "brief">,
 ): Segment {
   return Object.freeze({ bg: null, side: "left", min: 0, cut: "none", ...s });
 }
+
+/** Neither holds the bar nor shows it briefly: the bar's description of where the user is. */
+const QUIET = { hold: false, brief: null } as const;
+/** Holds the bar (docs/specs/statusbar-hide.md behaviour 7). */
+const HOLD = { hold: true, brief: null } as const;
+/** Shows the bar for the reveal time when `state` appears or changes (behaviour 6). */
+const brief = (state: string) => ({ hold: false, brief: state });
 
 /** The recording mark's glyph: a record button's dot, with the word `rec` beside it (m7-a11y). */
 const RECORDING_GLYPH = "●";
@@ -535,6 +556,7 @@ export function statusSegments(input: StatusInput): Segment[] {
   left.push(
     seg({
       id: "mode",
+      ...QUIET,
       text: mode.toUpperCase(),
       fg: `--vimma-mode-${mode}-fg`,
       bg: `--vimma-mode-${mode}`,
@@ -547,6 +569,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "element",
+        ...QUIET,
         text: `${element.kind} · ${chars(element.length)}`,
         fg: "--vimma-fg-bright",
         priority: 1,
@@ -561,6 +584,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "hint",
+        ...QUIET,
         text: hintText,
         fg: "--vimma-fg-bright",
         priority: 1,
@@ -574,6 +598,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "hover",
+        ...QUIET,
         text: `${hover.agent ? "agent hover" : "hover"} · ${hover.text}`,
         fg: "--vimma-fg-bright",
         priority: 8.5,
@@ -587,6 +612,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "scroll-area",
+        ...QUIET,
         text: "scroll area",
         fg: "--vimma-accent",
         priority: 8.5,
@@ -600,6 +626,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "pending",
+        ...QUIET,
         text: pending.join(" "),
         fg: prefix ? "--vimma-mode-prefix-fg" : "--vimma-fg-bright",
         bg: prefix ? "--vimma-mode-prefix" : null,
@@ -612,6 +639,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "workspace",
+        ...QUIET,
         text: `${PRIVATE_GLYPH} ${PRIVATE_NAME}`,
         fg: PRIVATE_COLOR_TOKEN,
         priority: 3,
@@ -624,6 +652,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "workspace",
+        ...QUIET,
         text: `● ${workspace.index}:${workspace.name}`,
         fg: (workspace.color && tokens[workspace.color]) || "--vimma-text-accent",
         priority: 3,
@@ -639,6 +668,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "temporary",
+        ...QUIET,
         text: `${TEMPORARY_GLYPH} ${marker}`,
         label: `temporary container ${marker}`,
         fg: TEMPORARY_COLOR_TOKEN,
@@ -652,6 +682,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "view",
+        ...QUIET,
         text: `view ${view.index}/${view.count}`,
         fg: "--vimma-statusbar-fg",
         priority: 6,
@@ -663,6 +694,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "tab",
+        ...QUIET,
         text: `tab ${tab.index}/${tab.count}`,
         fg: "--vimma-statusbar-fg",
         priority: 4,
@@ -671,12 +703,21 @@ export function statusSegments(input: StatusInput): Segment[] {
   }
   if (pdf) {
     // Beside the tab's place, in the same words (pdf-mode decision 13); drawn as text.
-    left.push(seg({ id: "page", text: pdfPageText(pdf), fg: "--vimma-statusbar-fg", priority: 4 }));
+    left.push(
+      seg({
+        id: "page",
+        text: pdfPageText(pdf),
+        fg: "--vimma-statusbar-fg",
+        priority: 4,
+        ...QUIET,
+      }),
+    );
   }
   if (pane && pane.count > 1) {
     left.push(
       seg({
         id: "pane",
+        ...QUIET,
         text: paneText(pane),
         fg: pane.hidden ? "--vimma-fg-dim" : "--vimma-statusbar-fg",
         priority: 7,
@@ -688,12 +729,24 @@ export function statusSegments(input: StatusInput): Segment[] {
     // Toolbar hidden: the URL is the origin indicator, so a title cannot stand in for it.
     urlShownAsTitle = !toolbarHidden && !!tab.url && title === tab.url;
     left.push(
-      seg({ id: "title", text: title, fg: "--vimma-fg-bright", priority: 5, min: 8, cut: "end" }),
+      seg({
+        id: "title",
+        // A page sets its title as often as it likes: it must not flash or keep the bar (decision 6).
+        ...QUIET,
+        text: title,
+        fg: "--vimma-fg-bright",
+        priority: 5,
+        min: 8,
+        cut: "end",
+      }),
     );
   }
   if (loading) {
     const text = typeof progress === "number" ? `${Math.round(progress * 100)}%` : "loading";
-    right.push(seg({ id: "loading", text, fg: "--vimma-fg-dim", side: "right", priority: 6 }));
+    // The load itself shows the bar (statusbarShows), so its segment need not.
+    right.push(
+      seg({ id: "loading", text, fg: "--vimma-fg-dim", side: "right", priority: 6, ...QUIET }),
+    );
   }
   if (configErrors.length) {
     // An error first when there is one: it is what kept something from applying.
@@ -702,6 +755,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "error",
+        ...HOLD,
         text: configErrors.length > 1 ? `${problemCount(configErrors)}: ${first}` : first,
         fg: "--vimma-text-error",
         side: "right",
@@ -715,6 +769,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "alert",
+        ...HOLD,
         text: alerts.join(" · "),
         fg: "--vimma-text-error",
         side: "right",
@@ -729,6 +784,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "recording",
+        ...HOLD,
         // `seen`, so that the count is not read as a step, a tab or a time.
         text: `${RECORDING_GLYPH} rec ${name} ${count} seen`,
         label: `recording ${name}, ${count} ${count === 1 ? "operation" : "operations"} seen`,
@@ -756,6 +812,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "unkept",
+        ...brief(waiting.join(" ")),
         text: `${UNKEPT_GLYPH} ${first} not kept${more}`,
         label:
           waiting.length > 1
@@ -773,6 +830,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "find",
+        ...brief(findStatusText(find)),
         text: findStatusText(find),
         fg: find.notFound ? "--vimma-text-error" : "--vimma-fg-bright",
         side: "right",
@@ -789,6 +847,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "agent-here",
+        ...brief(agentHere),
         text: agentHereText(agentHere),
         fg: "--vimma-text-cyan",
         side: "right",
@@ -824,6 +883,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "agent",
+        ...(agent.waiting ? HOLD : brief(agentState(agent))),
         text,
         // The warning colour of a write's question, whose `▲` it repeats (mcp-checkpoints C3).
         fg: ran ? "--vimma-mode-normal-fg" : warn ? "--vimma-text-yellow" : "--vimma-text-cyan",
@@ -840,6 +900,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "update",
+        ...(update.tone === "urgent" ? HOLD : brief(update.text)),
         text: update.text,
         fg: UPDATE_TONES[update.tone],
         side: "right",
@@ -854,6 +915,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "popups",
+        ...(popupCueHolds(popups) ? HOLD : brief(popups)),
         text: popups,
         fg: "--vimma-text-yellow",
         side: "right",
@@ -868,6 +930,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "downloads",
+        ...(downloads.problem ? HOLD : brief(downloads.kind)),
         text: downloads.text,
         label: downloads.label,
         ...(downloads.part ? { part: downloads.part } : {}),
@@ -885,6 +948,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "security",
+        ...HOLD,
         text: "not secure",
         fg: "--vimma-text-error",
         side: "right",
@@ -898,6 +962,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "sharing",
+        ...HOLD,
         text: `using ${sharing.join(", ")}`,
         fg: "--vimma-text-error",
         side: "right",
@@ -910,6 +975,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "private",
+        ...QUIET,
         text: PRIVATE_NAME,
         fg: PRIVATE_COLOR_TOKEN,
         side: "right",
@@ -924,6 +990,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "url",
+        ...QUIET,
         text,
         fg: "--vimma-fg-dim",
         side: "right",
@@ -939,6 +1006,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "url",
+        ...QUIET,
         // Stryker disable next-line ObjectLiteral: the branch above takes the hidden toolbar, so keepHttp is false here, its default
         text: displayUrl(tab.url, { keepHttp: toolbarHidden }),
         fg: "--vimma-fg-dim",
@@ -952,6 +1020,18 @@ export function statusSegments(input: StatusInput): Segment[] {
     );
   }
   return [...left, ...right];
+}
+
+/**
+ * The agent segment's state for its reveal (docs/specs/statusbar-hide.md decision 8): what it
+ * warns of or does, never its count. A connected agent, the dot of a step that ran, a grant's
+ * minutes and a task's progress change for as long as it works, which would keep the bar up.
+ */
+function agentState(agent: NonNullable<StatusInput["agent"]>) {
+  if (agent.handoffs) return "handoffs";
+  if (agent.allowance) return "allowance";
+  if (agent.builtin) return "task";
+  return agent.minutes !== null ? "granted" : "connected";
 }
 
 /**
@@ -1303,3 +1383,86 @@ export function statusAnnouncement(
     last: { mode: lastMode, notFound, agentWaiting, element: focused, hintTold, hover: hovered },
   };
 }
+
+/**
+ * How long the bar shows after an arrival with `[statusbar] show = "auto"`: twice `[ui]
+ * notice_ms`, 3 s at the default, the time a short notice stays (docs/specs/statusbar-hide.md
+ * decision 7).
+ */
+export function revealMs(noticeMs: number) {
+  return noticeMs * 2;
+}
+
+/** What the auto rule reads of the window's bar (docs/specs/statusbar-hide.md behaviour 4). */
+export type StatusbarRuleInput = {
+  /** the selected tab's mode */
+  mode: Mode;
+  /** dispatcher.pending(): a prefix, a count or a started sequence */
+  pending: readonly string[];
+  /** the selected tab is loading */
+  loading: boolean;
+  now: number;
+  /** when the reveal time ends (startsReveal, revealMs), or null when none runs */
+  revealUntil: number | null;
+  /**
+   * statusSegments' whole list, not fitStatus' copy: a warning the width left out still holds
+   * the bar
+   */
+  segments: readonly Segment[];
+};
+
+/**
+ * Whether the status bar shows with `[statusbar] show = "auto"` (docs/specs/statusbar-hide.md
+ * behaviour 4). Hidden is the exception, named by its conditions, so that a new mode or a new
+ * warning shows the bar until someone decides otherwise (decision 4): normal mode, nothing
+ * pending, no load, no reveal time running and no holding segment. Every other state shows it.
+ */
+export function statusbarShows({
+  mode,
+  pending,
+  loading,
+  now,
+  revealUntil,
+  segments,
+}: StatusbarRuleInput) {
+  const hidden =
+    mode === "normal" &&
+    pending.length === 0 &&
+    !loading &&
+    !(revealUntil !== null && now < revealUntil) &&
+    !segments.some((s) => s.hold);
+  return !hidden;
+}
+
+/** One moment of a window's bar, compared by startsReveal. */
+export type StatusbarMoment = {
+  mode: Mode;
+  /**
+   * the selected tab, pane, view and workspace, as one key the host builds: a change is another
+   * selection, also on the same address
+   */
+  place: string;
+  /** the selected tab's address, from its progress listener */
+  url: string | null;
+  loading: boolean;
+  segments: readonly Segment[];
+};
+
+/**
+ * Whether going from `before` to `after` starts the reveal time (docs/specs/statusbar-hide.md
+ * behaviour 6): the window opens (`before` null), the load ends, the address changes (also a
+ * fragment or `history.pushState`), another tab, pane, view or workspace is selected, the mode
+ * returns to normal, or a brief segment appears or changes its state. A title alone never does
+ * (decision 6): a page sets it as often as it likes. A load's start and a mode other than normal
+ * show the bar by themselves (statusbarShows), so they start no time.
+ */
+export function startsReveal(before: StatusbarMoment | null, after: StatusbarMoment) {
+  if (!before) return true;
+  if (before.loading && !after.loading) return true;
+  if (before.url !== after.url || before.place !== after.place) return true;
+  if (before.mode !== "normal" && after.mode === "normal") return true;
+  const was = new Set(before.segments.flatMap((s) => (s.brief === null ? [] : [briefKey(s)])));
+  return after.segments.some((s) => s.brief !== null && !was.has(briefKey(s)));
+}
+
+const briefKey = (s: Segment) => `${s.id}\n${s.brief}`;
