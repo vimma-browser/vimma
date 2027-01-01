@@ -192,7 +192,7 @@ export type UserConfig = {
     tabline_width?: TabLineWidth;
     tabline_mouse?: boolean;
     notice_ms?: number;
-    urlbar_position?: "top" | "center";
+    urlbar_position?: "top" | "center" | "bottom";
   };
   /**
    * saving and filling saved logins, Firefox's `signon.rememberSignons` and
@@ -1348,7 +1348,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "urlbar_position",
             ui.urlbar_position,
-            'where the hidden toolbar\'s address bar opens: "top" or "center"',
+            'where the address bar opens: "top", "center" or "bottom"',
           ),
         ]),
       ],

@@ -27,10 +27,20 @@ export const URLBAR_POSITION_ATTR = "vimma-urlbar-position";
  * The positions toolbar.css moves the minimal bar to; "top", or any other value, leaves it where
  * Firefox puts it (docs/specs/urlbar-position.md decisions 3 and 14).
  */
-const MOVED_POSITIONS: readonly string[] = ["center"];
+const MOVED_POSITIONS: readonly string[] = ["center", "bottom"];
 export const REVEAL_FAILED = "toolbar shown: the address bar could not be revealed";
 export const PROMPT_REVEAL_FAILED = "toolbar shown: a prompt's icon could not be revealed";
 const STYLESHEET = "chrome://browser/skin/vimma/toolbar.css";
+/**
+ * The address bar's icons a doorhanger falls back to when its own anchor is hidden (browser.js,
+ * getVisibleAnchorElement).
+ */
+const FALLBACK_ANCHORS = [
+  "#trust-icon-container",
+  "#urlbar .searchmode-switcher-icon",
+  "#identity-icon",
+  "#remote-control-icon",
+];
 /** F6 moves focus later than its keydown (after a remote page's reply): this long at most. */
 const F6_MS = 1000;
 /** A reveal held for a popup that has not opened after this long ends. */
@@ -399,20 +409,36 @@ export class Toolbar {
     return node.closest(IN_FIELD) ? "minimal" : "prompt";
   }
 
-  /** Reason c: a doorhanger is about to anchor in the bar. */
+  /**
+   * Reason c: a doorhanger is about to anchor in the bar, or to an element outside it that is
+   * hidden. For the latter Firefox falls back to an icon in the address bar
+   * (browser.js, getVisibleAnchorElement), and in search mode the minimal bar's engine icon is
+   * one, in the middle of the window or at its foot when the bar is moved: the prompt bar puts
+   * the fallback at the top, beside the site's identity (docs/security/06-chrome-ui-rendering.md
+   * C3).
+   */
   private beforeAnchor(anchor: Element) {
-    if (!this.inBar(anchor)) return;
+    const outside = !this.inBar(anchor);
+    if (outside && (!this.applies || anchor.checkVisibility(VISIBLE))) return;
     this.anchoring = true;
     try {
-      this.hold("doorhanger", this.sizeFor(anchor));
+      this.hold("doorhanger", outside ? "prompt" : this.sizeFor(anchor));
       // A prompt must never open unanchored (docs/security/06-chrome-ui-rendering.md C3): if its
-      // icon is still not visible, the toolbar comes back before Firefox picks a fallback anchor.
-      if (this.applies && !anchor.checkVisibility(VISIBLE)) this.revealFailed(PROMPT_REVEAL_FAILED);
+      // icon, or for an anchor outside the bar every fallback, is still not visible, the toolbar
+      // comes back before Firefox picks a fallback anchor.
+      const visible = outside ? this.fallbackShown() : anchor.checkVisibility(VISIBLE);
+      if (this.applies && !visible) this.revealFailed(PROMPT_REVEAL_FAILED);
     } finally {
       this.anchoring = false;
     }
     // A prompt that never opens (its notifications filtered out) leaves no popuphidden.
     this.win.setTimeout(() => this.doorhangerClosed(), AWAIT_POPUP_MS);
+  }
+
+  /** Whether one of the icons Firefox falls back to in the address bar is visible. */
+  private fallbackShown() {
+    const doc = this.win.document;
+    return FALLBACK_ANCHORS.some((sel) => doc.querySelector(sel)?.checkVisibility(VISIBLE));
   }
 
   private doorhangerClosed() {

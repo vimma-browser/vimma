@@ -178,19 +178,28 @@ text that pages, add-ons and bookmarks choose.
   [`a_failed_reveal_for_a_prompt_shows_the_toolbar`](../../tests/browser/browser_vimma_toolbar.ts),
   [`exclusions`](../../tests/browser/browser_vimma_toolbar.ts)
 - `[ui] urlbar_position` ([urlbar-position](../specs/urlbar-position.md)) places the minimal
-  bar only, at the top or in the centre of the window as a box over the page. The prompt bar and
-  the full toolbar **never** move: the centring rule matches the minimal size alone, and every
+  bar only, at the top, in the centre of the window or resting on the status bar, as a box over
+  the page. The prompt bar and the full toolbar **never** move: the moving rules match the
+  minimal size alone, and every
   panel anchored in the address bar outside the typed text (a permission prompt, a passkey or
   security key prompt, the site's identity panel) asks for the prompt size before Firefox picks
-  its anchor, so it hangs from its icon at the top; one that opens while the centred field has
-  focus moves the bar to the top, with the field still focused, until it closes. While the
-  toolbar is hidden the field and its suggestions **must never** cover the status bar, in either
-  position, so the origin indicator stays whole while an address is typed. Pop-up windows,
+  its anchor, so it hangs from its icon at the top; one that opens while the moved field has
+  focus moves the bar to the top, with the field still focused, until it closes. A doorhanger
+  whose own anchor is outside the toolbar and hidden asks for the prompt size too, because
+  Firefox then falls back to an icon in the address bar, and in search mode the minimal bar's
+  engine icon is one, in the middle of the window or at its foot. While the toolbar is hidden the
+  field and its suggestions **must never** cover the status bar, in any position, so the origin
+  indicator stays whole while an address is typed: at the bottom the box ends on the bar's top
+  edge, with its shadow clipped there, it rises above any question or line open at the foot, and
+  the suggestions open upward, and under `[statusbar] show = "auto"` the field is insert
+  mode, so the bar shows while it is open. Pop-up windows,
   customize mode, F11 and DOM fullscreen, taskbar tabs and mini windows sit outside every rule
   of the hidden toolbar and keep Firefox's own bar. The field opens only on the user's own key or
   command, and a page could already draw a fake field anywhere over itself.
   [`a_prompt_moves_the_bar_to_the_top_and_back`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`a_prompt_anchored_outside_the_bar_opens_at_the_top`](../../tests/browser/browser_vimma_urlbar_position.ts),
   [`the_identity_panel_shows_the_site_identity`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`bottom_rests_on_the_status_bar_and_opens_upward`](../../tests/browser/browser_vimma_urlbar_position.ts),
   [`the_status_bar_is_never_covered`](../../tests/browser/browser_vimma_urlbar_position.ts),
   [`firefox_owned_windows_ignore_the_position`](../../tests/browser/browser_vimma_urlbar_position.ts),
   [`a_shown_toolbar_ignores_the_position`](../../tests/browser/browser_vimma_urlbar_position.ts)

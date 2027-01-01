@@ -177,7 +177,7 @@ stays 3 s to 10 s by its length, an error at least 6 s.
 | `tabline_width`     | `14`       | each tab name's width in the tab line: 4–60 columns, or "auto"                       |
 | `tabline_mouse`     | `false`    | true: a click on a tab line entry selects, a double click closes                     |
 | `notice_ms`         | `1500`     | notices' base time in ms (500–6000); times scale with it                             |
-| `urlbar_position`   | `"top"`    | where the hidden toolbar's address bar opens: "top" or "center"                      |
+| `urlbar_position`   | `"top"`    | where the address bar opens: "top", "center" or "bottom"                             |
 
 ### `[statusbar]`
 

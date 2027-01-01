@@ -24,6 +24,24 @@
   pointer-events: none;
 }
 
+/* Above the address bar resting on the status bar, which lends its box's height (toolbar.css,
+   docs/specs/urlbar-position.md behaviour 11), and which itself sits above any line open at the
+   foot (cmdline.css, whose sheet loads only once one of them opens). */
+:root[vimma-urlbar-position="bottom"][vimma-toolbar-minimal] #vimma-notice {
+  bottom: calc(
+    var(--vimma-statusbar-shown, 0px) + var(--vimma-notice-over-urlbar, 0px) +
+      max(
+        var(--vimma-notice-over-cmdline, 0px),
+        var(--vimma-notice-over-rename, 0px),
+        var(--vimma-notice-over-request, 0px),
+        var(--vimma-notice-over-token, 0px),
+        var(--vimma-notice-over-agent, 0px),
+        var(--vimma-notice-over-update, 0px)
+      ) +
+      0.5rem
+  );
+}
+
 /* The notice's live regions (spec m7-a11y): read by screen readers, never drawn. */
 .vimma-notice-live {
   position: fixed;

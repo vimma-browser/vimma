@@ -366,8 +366,8 @@ export type McpConfig = {
 
 export type PrivatePlacement = "swap" | "window";
 export type ToolbarSetting = "shown" | "hidden";
-/** `[ui] urlbar_position` (docs/specs/urlbar-position.md behaviour 1); "bottom" comes later. */
-export type UrlbarPosition = "top" | "center";
+/** `[ui] urlbar_position` (docs/specs/urlbar-position.md behaviour 1). */
+export type UrlbarPosition = "top" | "center" | "bottom";
 export type { BookmarksToolbarSetting };
 
 /**
@@ -521,11 +521,8 @@ export const PRIVATE_PLACEMENTS = Object.freeze<PrivatePlacement[]>(["swap", "wi
 const PRIVATE_KEYS = ["placement"];
 /** `[ui] toolbar` (docs/specs/toolbar-toggle.md, decision 3). */
 export const TOOLBAR_SETTINGS = Object.freeze<ToolbarSetting[]>(["shown", "hidden"]);
-/**
- * `[ui] urlbar_position` (docs/specs/urlbar-position.md decisions 1 and 14): "bottom" stays an
- * unknown value until its half of the design lands, so a release never holds half of it.
- */
-export const URLBAR_POSITIONS = Object.freeze<UrlbarPosition[]>(["top", "center"]);
+/** `[ui] urlbar_position` (docs/specs/urlbar-position.md decision 1). */
+export const URLBAR_POSITIONS = Object.freeze<UrlbarPosition[]>(["top", "center", "bottom"]);
 const UI_KEYS = [
   "toolbar",
   "bookmarks_toolbar",
@@ -1220,7 +1217,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         }
       } else if (key === "urlbar_position") {
         if (!URLBAR_POSITIONS.includes(v as UrlbarPosition)) {
-          fail(path, 'must be "top" or "center"', closest(v, URLBAR_POSITIONS));
+          fail(path, 'must be "top", "center" or "bottom"', closest(v, URLBAR_POSITIONS));
         }
       } else if (key === "bookmarks_toolbar") {
         if (!BOOKMARKS_TOOLBAR_SETTINGS.includes(v as BookmarksToolbarSetting)) {

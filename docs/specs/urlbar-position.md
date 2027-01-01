@@ -1,6 +1,6 @@
 # Spec: urlbar-position
 
-Status: accepted (sub-PR 1, `"center"`, built; sub-PR 2, `"bottom"`, remains) · Area: `packages/vimma-core/src/config/config.ts`, `config/defaults.ts`;
+Status: implemented · Area: `packages/vimma-core/src/config/config.ts`, `config/defaults.ts`;
 `src/browser/base/content/vimma/ui/toolbar.mts`, `config/ConfigHost.sys.mts`;
 `src/browser/themes/shared/vimma/toolbar.css`, `firefox-toolbar.css`, `notice.css`;
 `docs/security/06-chrome-ui-rendering.md` · Upstream patches: none · ADR: none
@@ -49,8 +49,9 @@ asking.
    picker: 48 rem scaled by the UI font size, and never wider than the window less 4 rem.
    Firefox's suggestions open directly below the field, as wide as the field. The page behind
    does not move, resize or dim.
-4. With `"bottom"`, the field is the same box, centred horizontally, with its bottom edge on the
-   status bar's top edge. The suggestions open above the field, in Firefox's order: the first
+4. With `"bottom"`, the field is the same box, centred horizontally, resting on the status bar:
+   the open box, whose background Firefox draws a few pixels past the field, ends on the status
+   bar's top edge, so the field stays put when the suggestions open. The suggestions open above the field, in Firefox's order: the first
    suggestion is the top row, and `Down`, `Up` and `Tab` move through them as they do today.
 5. The status bar must stay fully visible in every position: neither the field nor the
    suggestions may cover any part of it, because it names the page's site while the field is open
@@ -190,8 +191,9 @@ Read from `zen-browser/desktop` at commit `b1a73e65` (31 Dec 2026), which builds
 Sub-PR 1 starts with a mochitest that measures these, before any other code (Delivery). (Since
 changed: sub-PR 1's `a_fixed_field_keeps_its_suggestions` and
 `the_box_is_centred_in_the_window_with_a_split_and_the_side_panel` confirm the first and third in
-Firefox 162.0.2, and that the anchored view follows the fixed field; the upward view is sub-PR
-2's.)
+Firefox 162.0.2, and that the anchored view follows the fixed field; sub-PR 2's
+`bottom_rests_on_the_status_bar_and_opens_upward` confirms the second, with Firefox's `max-height`
+cutting the list at the window's top edge.)
 
 ## Design
 
@@ -216,8 +218,9 @@ Firefox 162.0.2, and that the anchored view follows the fixed field; the upward 
    exist to give a panel its anchor beside the site's identity (decision 6).
 5. **The field is restyled where it lives; it is not moved in the document and Firefox's code is
    not patched.** In the minimal size `#urlbar` gets `position: fixed`, the picker's width and
-   `inset-inline` that centre it, with `top: 20vh` for `"center"` and
-   `bottom: var(--vimma-statusbar-height)` for `"bottom"`. `#nav-bar` and `#urlbar-container`
+   `inset-inline` that centre it, with `top: 20vh` for `"center"` and, for `"bottom"`, a `bottom`
+   of the status bar's height on screen plus the overhang of Firefox's open background
+   (`--urlbar-background-overhang-open`), so that the open box, not the field, meets the bar. `#nav-bar` and `#urlbar-container`
    keep their boxes, so the overflow measurement is unchanged; the field stays inside a
    `toolbar`, so Firefox still allows the suggestions popover; and the popover's anchor is inside
    `#urlbar`, so the suggestions follow the field with no code of Vimma's. Rejected: moving
@@ -304,7 +307,10 @@ request gets the separate review that `docs/security/` changes need.
   position. The status bar stays the origin indicator and must stay uncovered (behaviour 5).
 - **No prompt moves.** Every doorhanger keeps its anchor beside the site's identity at the top
   (decision 6). C3's rule that a prompt never opens unanchored is unchanged, and gains a test
-  with each moved position.
+  with each moved position. A doorhanger whose own anchor is outside the toolbar and hidden makes
+  Firefox fall back to an icon in the address bar, and in search mode the minimal bar's engine
+  icon is one, which a moved position puts in the middle of the window or at its foot: such a
+  doorhanger asks for the prompt bar too, so the fallback is at the top.
 - **Imitation.** With the toolbar hidden there is no strip of the window a page cannot draw on,
   so a page can already draw a fake address field at the top. A field in the middle is no easier
   to fake than one at the top, and what the user types into a fake field goes to the page in
@@ -326,11 +332,13 @@ Written first and seen to fail.
   - `top_is_unchanged` (behaviour 2);
   - `center_places_the_field_and_the_suggestions_below_it` (behaviour 3);
   - `bottom_rests_on_the_status_bar_and_opens_upward` (behaviour 4);
-  - `the_status_bar_is_never_covered`, with ten suggestions in a short window, for each position
-    (behaviour 5);
+  - `the_status_bar_is_never_covered`, with ten suggestions in a short window, for each position,
+    with `[statusbar] show` `"always"` and `"auto"` (behaviour 5);
   - `enter_and_esc_leave_the_moved_bar` (behaviour 6);
   - `a_prompt_moves_the_bar_to_the_top_and_back` and
-    `a_permission_prompt_hangs_from_its_icon_in_every_position` (behaviour 7);
+    `a_permission_prompt_hangs_from_its_icon_in_every_position` (behaviour 7; since changed: the
+    first covers both, and `a_prompt_anchored_outside_the_bar_opens_at_the_top` the fallback
+    anchor of Security and privacy);
   - `a_shown_toolbar_ignores_the_position` and `firefox_owned_windows_ignore_the_position`
     (F11 fullscreen, a pop-up window, customize mode; behaviour 8);
   - `a_private_window_places_the_bar_the_same` (behaviour 9);

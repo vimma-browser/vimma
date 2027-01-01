@@ -47,8 +47,8 @@ Vimma for Android or iOS" row, which advertises an app that does not exist.
    page: only the URL field, with the typed text and Firefox's suggestions below it. No site
    identity or permission icons (the status bar names the site), no back, forward or reload, no
    add-on buttons, no bookmarks toolbar, no window controls. The page does not move. (Since
-   changed: `[ui] urlbar_position = "center"` opens it as a box in the centre of the window; see
-   [urlbar-position](urlbar-position.md).)
+   changed: `[ui] urlbar_position = "center"` opens it as a box in the centre of the window, and
+   `"bottom"` as a box resting on the status bar; see [urlbar-position](urlbar-position.md).)
 3. `Enter` in the minimal bar loads the page, focuses it and hides the bar. `Esc` gives up and
    hides it too. (Since changed: one `Esc` does it, toolbar shown or hidden; see
    m1-actor-insert-scroll, issue #1846.)
