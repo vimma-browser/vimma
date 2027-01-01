@@ -193,7 +193,10 @@ function assertStatusbarUncovered(what: string, win: BrowserWindow = window) {
   const b = rect(bar);
   Assert.ok(bar.checkVisibility(VISIBLE), `${what}: the status bar shows`);
   for (let x = b.left + 2; x < b.right; x += Math.max(8, b.width / 40)) {
-    for (const y of [b.top + 1, b.top + b.height / 2, b.bottom - 1]) {
+    // Only what the window shows: a status bar taller than the room left below the page's
+    // minimum height runs past the window's foot.
+    const bottom = Math.min(b.bottom, win.innerHeight);
+    for (const y of [b.top + 1, (b.top + bottom) / 2, bottom - 1]) {
       const hit = win.document.elementFromPoint(x, y);
       if (!hit || !bar.contains(hit)) {
         Assert.ok(false, `${what}: ${hit?.id || hit?.className || hit?.localName} at ${x},${y}`);
@@ -386,6 +389,27 @@ add_task(async function the_status_bar_is_never_covered() {
     assertStatusbarUncovered(`${position}, with the suggestions`);
     await escapeUrlbar();
   }
+  // A very short window with text scaled up, as a tiling window manager and a large
+  // `[theme] font_size` can give, with the status bar most of the window high: the page keeps its
+  // minimum height above the bar, which stays below the field at a fifth of the height. The
+  // scale is set on the root, where ui-font-size's sheet sets it.
+  await resize(outerWidth, 240);
+  // A status bar most of the window high: 20px a scale step (statusbar.css).
+  const scale = (0.85 * window.innerHeight - 20) / 20;
+  root().style.setProperty("--vimma-font-scale", String(scale));
+  await setPosition("center");
+  await focusField();
+  const field = rect(urlbarOf());
+  const bar = rect(statusbarOf());
+  Assert.greater(
+    bar.height,
+    window.innerHeight * 0.8 - field.height,
+    "the status bar reaches above a fifth of the window less the field",
+  );
+  Assert.lessOrEqual(field.bottom, bar.top + 0.5, "the centred field stays above the status bar");
+  assertStatusbarUncovered("center, a very short window");
+  await escapeUrlbar();
+  root().style.removeProperty("--vimma-font-scale");
   await resize(outerWidth, outerHeight);
   await setPosition("top");
   gBrowser.removeTab(tab);
