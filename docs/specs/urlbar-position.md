@@ -1,6 +1,6 @@
 # Spec: urlbar-position
 
-Status: draft · Area: `packages/vimma-core/src/config/config.ts`, `config/defaults.ts`;
+Status: accepted · Area: `packages/vimma-core/src/config/config.ts`, `config/defaults.ts`;
 `src/browser/base/content/vimma/ui/toolbar.mts`, `config/ConfigHost.sys.mts`;
 `src/browser/themes/shared/vimma/toolbar.css`, `firefox-toolbar.css`, `notice.css`;
 `docs/security/06-chrome-ui-rendering.md` · Upstream patches: none · ADR: none
@@ -84,7 +84,7 @@ asking.
 Out of scope: moving permission prompts, passkey prompts, tab dialogs (the passkey PIN entry among
 them) or any other Firefox panel (decision 6); moving the whole toolbar or the address bar of a
 shown toolbar; a position per window, workspace or site; a key or command that switches the
-position at run time; reversing the suggestions' order (open question 3); animating the bar.
+position at run time; reversing the suggestions' order (decision 9); animating the bar.
 
 ## Research
 
@@ -197,8 +197,9 @@ Sub-PR 1 starts with a mochitest that measures these, before any other code (Del
    and a key of the same name in two places read as one setting; a `[urlbar]` table, because one
    key does not earn a top-level table, and Firefox's address bar settings stay in `[firefox]`.
 2. **The default is `"top"`.** Nothing changes for a profile without the line, because the place
-   of the address bar is what a new user expects from a browser and a changed default needs its
-   own decision (open question 2).
+   of the address bar is what a new user expects from a browser. Rejected: `"center"` as the
+   default once it has been in a release, because it moves the address bar away from where a
+   browser user looks for it; the default can be proposed again after a release of use.
 3. **One state for every window, in a pref.** `vimma.ui.urlbar.position` (string, default
    `"top"`) is observed live in every window, and `ConfigHost` writes it from the config at
    startup and when the line changes, as it writes `vimma.ui.toolbar.hidden`, so that the two
@@ -240,15 +241,18 @@ Sub-PR 1 starts with a mochitest that measures these, before any other code (Del
    move the field while the user types into it. One fifth leaves room for ten rows below the
    field in a window 800 px tall or more; in a shorter window the list is cut by Firefox's own
    `max-height`. Rejected: the exact middle, because half the window is too little room for the
-   list on a laptop screen.
+   list on a laptop screen; a second setting for the offset, because it is a key few would
+   change and one more value to test in every position.
 9. **At the bottom the suggestions open upward in Firefox's order.** Vimma sets
    `position-area: block-start center` on the open view and mirrors the two halves of the joint
    background (the corner radii, the overhang and the clip at the seam), so that the view sits on
    top of the field as one surface. The rows keep their order, because the keys that move through
    them then need no change, and Vimma's command line already lists its completions above its
    line with the first at the top. Rejected: reversing the rows so that the best match is next to
-   the field, because `Up` and `Down` would have to be swapped inside Firefox's controller, and a
-   screen reader would read an order the screen does not show (open question 3).
+   the field, because `Up` and `Down` would have to be swapped inside Firefox's controller, which
+   breaks more easily on a Firefox update, and a screen reader would read an order the screen
+   does not show. A reversed order can follow as its own issue if the bottom position is used and
+   the order is missed.
 10. **The status bar is never covered.** The bottom field rests on the status bar's top edge, and
     in every moved position the view's `max-height` and inset leave the status bar's height free,
     because the status bar is the origin indicator while the field is open. The notice moves above
@@ -257,8 +261,9 @@ Sub-PR 1 starts with a mochitest that measures these, before any other code (Del
 11. **The box is centred in the window.** `#nav-bar` spans the window, and the pickers and the
     help overlay centre on the window too, so every keyboard-opened overlay lands in the same
     place whatever the split or the side panel looks like. Rejected: centring in the focused pane,
-    because the address bar belongs to the window and a field that changes place with the focused
-    pane has to be found again at each use (open question 4).
+    because the address bar belongs to the window, a field that changes place with the focused
+    pane has to be found again at each use, and the pane's rectangle would be needed at every
+    open.
 12. **The page is not dimmed.** The field opens on every new tab and every `I`, so a backdrop
     would flash over the page far more often than a picker's does, and the top position has none.
     The box has an opaque background, a border and the theme's radius, which keep it readable over
@@ -277,6 +282,13 @@ Sub-PR 1 starts with a mochitest that measures these, before any other code (Del
     anchor-positioned popover, the moved positions fall back to `"top"` until they are rebuilt,
     because a bar that opens at the top still works and one that opens detached from its
     suggestions does not.
+
+16. **F11 fullscreen keeps Firefox's own toolbox.** In browser fullscreen the address bar is in
+    Firefox's sliding toolbox at the top, as today, in every position, because
+    [toolbar-toggle](toolbar-toggle.md) leaves the fullscreen toolbox to Firefox and the position
+    then adds nothing to maintain there. Rejected: the chosen position in F11 fullscreen too,
+    because it means taking over Firefox's fullscreen toolbox handling; it can follow as its own
+    issue if it is asked for.
 
 ## Security and privacy
 
@@ -354,31 +366,4 @@ Each sub-PR is security-sensitive (chrome UI rendering), so each gets the separa
 
 ## Open questions
 
-1. **The setting's name and table.** Options: (a) `[ui] urlbar_position`; (b)
-   `[toolbar] urlbar_position`, a new table; (c) `[urlbar] position`, a new table. (a) keeps it
-   beside `[ui] toolbar` and adds no table; (b) and (c) read well alone but put a `toolbar` key
-   and a second table for the same bar in two places. Recommendation: (a), as decision 1 says.
-2. **The default.** Options: (a) `"top"` stays the default; (b) `"center"` becomes the default
-   once sub-PR 1 has been in a release. (a) changes nothing for anyone; (b) gives every user the
-   floating bar, at the cost of moving the address bar away from where a browser user looks for
-   it. Recommendation: (a) now, and revisit (b) after a release of use.
-3. **The order of the suggestions at the bottom.** Options: (a) Firefox's order, the first
-   suggestion at the top of the list, farthest from the field; (b) reversed, the first suggestion
-   next to the field, with `Up` and `Down` swapped. (a) needs CSS only and matches the command
-   line's completions; (b) puts the best match where the eyes are, but needs Vimma's key handling
-   inside Firefox's results, which breaks more easily on a Firefox update, and a reading order
-   for screen readers that differs from the screen. Recommendation: (a), and (b) as a later issue
-   if the bottom position is used and the order is missed.
-4. **What "centre" is centred in.** Options: (a) the window; (b) the focused pane of a split, or
-   the page area beside the side panel. (a) is one fixed place, shared with the pickers; (b)
-   keeps the field over the page the address is for, but moves it with the focused pane and
-   needs the pane's rectangle at every open. Recommendation: (a), as decision 11 says.
-5. **The centre's vertical place.** Options: (a) the field's top edge at one fifth of the
-   window's height; (b) the exact middle; (c) a second setting for the offset. (a) leaves room
-   for the full list and keeps the field still; (b) cuts the list on small screens; (c) is a
-   setting few would touch. Recommendation: (a), as decision 8 says.
-6. **F11 fullscreen.** Options: (a) Firefox's own sliding toolbox, at the top, as today; (b) the
-   chosen position also in F11 fullscreen. (a) adds nothing to maintain; (b) is consistent for a
-   user who lives in fullscreen, but means taking over Firefox's fullscreen toolbox handling,
-   which toolbar-toggle left to Firefox. Recommendation: (a) in this spec, and (b) as its own
-   issue if asked for.
+None.
