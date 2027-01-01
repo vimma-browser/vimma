@@ -1,9 +1,9 @@
 # Spec: statusbar-hide
 
-Status: accepted (sub-PRs 1, the rule in core, and 2, the setting, built; sub-PR 3 remains) · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
+Status: implemented · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
 `config/defaults.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/ui/statusbar.mts`, `config/ConfigHost.sys.mts`,
-`host/VimmaHost.sys.mts`; `src/browser/themes/shared/vimma/statusbar.css`, `cmdline.css`,
+`host/VimmaHost.sys.mts`, `host/runners.mts`, `host/toolbar-ops.mts`; `src/browser/themes/shared/vimma/statusbar.css`, `cmdline.css`,
 `notice.css`; `docs/security/06-chrome-ui-rendering.md` · Upstream patches: none · ADR: none
 
 Issue: [#2835](https://github.com/vimma-browser/vimma/issues/2835)

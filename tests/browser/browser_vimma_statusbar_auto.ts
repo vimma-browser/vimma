@@ -6,14 +6,17 @@
 // and draws it over the page's last line while it shows; it hides only in normal mode with
 // nothing pending, loading, revealing or held. The first task is the spec's feasibility check:
 // the overlaid bar paints over both panes of a split, the side panel and a toolbox docked at the
-// bottom, and Firefox's link status panel can sit above it.
+// bottom, and Firefox's link status panel can sit above it. `toggle_statusbar`, bound only in
+// config.toml, and `:statusbar [always | auto]` switch every window; the agent role reaches
+// neither.
 
 "use strict";
 
 /* global requestLongerTimeout, add_setup -- the browser-chrome harness (browser-test.js) */
 requestLongerTimeout(6);
 
-/* global waitUntil, focusContent, vimmaStateOf, waitForNotice -- from head.js */
+/* global waitUntil, focusContent, vimmaStateOf, waitForNotice, runCommandLine -- from head.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global XULBrowserWindow -- the browser window's global (browser.js) */
 
 const { PaneViews } = ChromeUtils.importESModule(
@@ -29,6 +32,15 @@ const { DOMFullscreenTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/DOMFullscreenTestUtils.sys.mjs",
 );
 DOMFullscreenTestUtils.init(this, window);
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
 
 const ROOT = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -523,4 +535,84 @@ add_task(async function the_end_of_a_load_and_leaving_fullscreen_show_the_bar() 
   await waitShown("leaving a page's fullscreen shows the bar");
   await waitHidden("for the reveal time");
   BrowserTestUtils.removeTab(tab);
+});
+
+/** `toggle_statusbar`'s key in these tests: it has no default key (decision 13). */
+const TOGGLE_KEYS = ["[keys]", 'toggle_statusbar = ["prefix+y"]'];
+
+/** Whether every window in `wins` has `setting`, and the pref says it. */
+const everyWindowIs = (setting: "always" | "auto", wins: Window[]) =>
+  Services.prefs.getStringPref("vimma.ui.statusbar", "") === setting &&
+  wins.every((w) => root(w).hasAttribute("vimma-statusbar-auto") === (setting === "auto"));
+
+add_task(async function the_toggle_and_the_command_switch_every_window() {
+  await writeConfig("[statusbar]", 'show = "always"', ...TOGGLE_KEYS);
+  const tab = await openPage();
+  const win = await BrowserTestUtils.openNewBrowserWindow();
+  const wins = [window, win];
+  try {
+    await SimpleTest.promiseFocus(window);
+    // Behaviour 8: without a word it switches between the two, in every window.
+    await runCommandLine("statusbar");
+    await waitForNotice("status bar: auto");
+    await waitUntil(() => everyWindowIs("auto", wins), ":statusbar switches every window to auto");
+    await runCommandLine("statusbar");
+    await waitForNotice("status bar: always");
+    await waitUntil(() => everyWindowIs("always", wins), "and back to always");
+    // A word sets a known state, also the one in force.
+    for (const word of ["auto", "auto", "always", "always"] as const) {
+      await runCommandLine(`statusbar ${word}`);
+      await waitForNotice(`status bar: ${word}`);
+      await waitUntil(() => everyWindowIs(word, wins), `:statusbar ${word}`);
+    }
+    await runCommandLine("statusbar never");
+    await waitForNotice(':statusbar takes "always", "auto" or nothing');
+    Assert.ok(everyWindowIs("always", wins), "a refused word changes nothing");
+
+    // The user's own key runs the same toggle.
+    await focusContent(tab.linkedBrowser);
+    vimmaStateOf(window).notice.hide();
+    EventUtils.synthesizeKey("b", { ctrlKey: true });
+    EventUtils.synthesizeKey("y");
+    await waitForNotice("status bar: auto");
+    await waitUntil(() => everyWindowIs("auto", wins), "the bound key switches every window");
+
+    // The toggle lasts until the `show` line changes: a reload of the same file keeps it.
+    await ConfigHost.reload();
+    Assert.ok(everyWindowIs("auto", wins), "a reload of an unchanged line keeps the toggle");
+  } finally {
+    // As a restart would: the file's line (always) is in force again for the next task.
+    Services.prefs.setStringPref("vimma.ui.statusbar", "always");
+    await BrowserTestUtils.closeWindow(win);
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
+add_task(async function the_agent_role_cannot_switch_it() {
+  await writeConfig("[statusbar]", 'show = "always"', ...TOGGLE_KEYS);
+  const tab = await openPage();
+  const c = await connectAgent("statusbar-agent", { mcpOn: true });
+  try {
+    const id = String(tab.linkedBrowser.browserId);
+    // Decision 14: vimma_keys reads the default keymap, whose whitelist has no command line,
+    // prefix or statusbar.toggle.
+    for (const keys of [
+      ":statusbar<CR>",
+      ":statusbar auto<CR>",
+      "<C-b>y",
+      ":toggle_statusbar<CR>",
+    ]) {
+      const r = await c.call("agent-keys", { tab: id, keys });
+      Assert.equal(r.error?.code, "invalid-args", `${keys}: refused`);
+    }
+    // The full role's keys are not the agent role's.
+    const sent = await c.call("send-keys", { keys: ":statusbar auto" });
+    Assert.equal(sent.error?.code, "unknown-command", "send-keys is never an agent command");
+    Assert.ok(everyWindowIs("always", [window]), "the setting is still always");
+  } finally {
+    c.close();
+    Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+    await VimmaControl.settled();
+    BrowserTestUtils.removeTab(tab);
+  }
 });

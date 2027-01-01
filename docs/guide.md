@@ -1817,6 +1817,12 @@ readers still hear the mode when it changes. Browser fullscreen (`F11`) follows 
 page in fullscreen hides the bar in both. A change to the line applies to every open window
 when you save the file.
 
+To switch between the two without editing the file, type `:statusbar`; `:statusbar auto` and
+`:statusbar always` set one, and `Tab` completes them. The notice says `status bar: auto` or
+`status bar: always`. The switch covers every window and lasts until you restart Vimma or change
+the `show` line. It has no key by default; bind one under `[keys]`, for example
+`toggle_statusbar = ["prefix+y"]`. Agents cannot switch it.
+
 The trade-off: with the toolbar hidden, the bar is the only place that names the site, so while
 it is hidden nothing on screen says which site the page belongs to. You see the name when you
 arrive and again on the first key that leaves normal mode, such as `i` or `:`, and the bar is

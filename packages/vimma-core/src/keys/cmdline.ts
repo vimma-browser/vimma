@@ -11,9 +11,11 @@ import { scoreField } from "../ui/picker.ts";
 import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
 import { parseDrop } from "../ui/drop.ts";
+import { STATUSBAR_SHOW_SETTINGS } from "../config/defaults.ts";
 
 import type { Action } from "./dispatcher.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
+import type { StatusbarShowSetting } from "../config/defaults.ts";
 import type { TabMove } from "../workspaces/tabs.ts";
 
 export interface CommandDef {
@@ -235,6 +237,8 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("tabline", "none", "tabline.toggle", "Show / hide the tab line"),
   // docs/specs/toolbar-toggle.md decision 2: show / hide set a known state (vimma-ctl).
   cmd("toolbar", "optional", "toolbar.toggle", "Show / hide the toolbar (show | hide)"),
+  // docs/specs/statusbar-hide.md behaviour 8: always / auto set a known state.
+  cmd("statusbar", "optional", "statusbar.toggle", "Show / hide the status bar (always | auto)"),
   // docs/specs/bookmarks.md: with a path, files the page without the prompt.
   cmd("bookmark", "optional", "bookmark.add", "Bookmark this page (optionally folders/title)", {
     endsChain: "always",
@@ -400,6 +404,26 @@ export function parseToolbarCommand(
   if (word === "show" || word === "hide") return { kind: word };
   const near = closest(word, [...TOOLBAR_WORDS]);
   const refusal = ':toolbar takes "show", "hide" or nothing';
+  return { kind: "refuse", text: near ? `${refusal}: did you mean "${near}"?` : refusal };
+}
+
+/**
+ * `:statusbar [always|auto]` (docs/specs/statusbar-hide.md behaviour 8): switches between the
+ * two without a word; a word sets `[statusbar] show`'s value until a restart or a changed line.
+ */
+export function parseStatusbarCommand(
+  text: string | undefined,
+):
+  | { kind: "toggle" }
+  | { kind: "set"; setting: StatusbarShowSetting }
+  | { kind: "refuse"; text: string } {
+  const word = (text ?? "").trim().toLowerCase();
+  if (!word) return { kind: "toggle" };
+  if ((STATUSBAR_SHOW_SETTINGS as readonly string[]).includes(word)) {
+    return { kind: "set", setting: word as StatusbarShowSetting };
+  }
+  const near = closest(word, [...STATUSBAR_SHOW_SETTINGS]);
+  const refusal = ':statusbar takes "always", "auto" or nothing';
   return { kind: "refuse", text: near ? `${refusal}: did you mean "${near}"?` : refusal };
 }
 
@@ -1017,6 +1041,7 @@ const ARGUMENT_KINDS: Readonly<
   // The two a first-time user reaches for, then back to following the system.
   theme: { names: "theme", kind: "appearance", fixed: ["dark", "light", "system"] },
   toolbar: { names: "toolbar", kind: "toolbar", fixed: TOOLBAR_WORDS },
+  statusbar: { names: "statusbar", kind: "status bar", fixed: STATUSBAR_SHOW_SETTINGS },
   settings: { names: "settings", kind: "settings pane", fixed: SETTINGS_PANES },
   bookmarkstoolbar: {
     names: "bookmarkstoolbar",

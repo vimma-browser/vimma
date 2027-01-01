@@ -1053,6 +1053,11 @@
           "keys": []
         },
         {
+          "name": "toggle_statusbar",
+          "description": "Show / hide the status bar",
+          "keys": []
+        },
+        {
           "name": "scroll_down",
           "description": "Scroll down",
           "keys": [
