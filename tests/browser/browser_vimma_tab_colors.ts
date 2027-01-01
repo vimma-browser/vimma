@@ -370,7 +370,15 @@ add_task(
     const red = await openTab(page(RED));
     const plain = await openTab(page(PLAIN));
     Assert.ok(panel().open(), "the side panel opens");
-    await waitUntil(() => entry(red)?.dataset.color === "red", "coloured");
+    // The line draws a title on the frame after the tab takes it: both entries by title first.
+    const name = (t: Tab) => part(entry(t), ".vimma-tabline-name")?.textContent;
+    await waitUntil(
+      () =>
+        entry(red)?.dataset.color === "red" &&
+        name(red) === "same page" &&
+        name(plain) === "same page",
+      "both entries drawn by their title, the red one coloured",
+    );
     const said = (e: Element | null) =>
       (e?.textContent ?? "").replace(
         String(e?.querySelector(".vimma-tabline-number")?.textContent),
