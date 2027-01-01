@@ -464,8 +464,9 @@ export function matchItem(item: AnyItem, query: string): Match | null {
               : [["display", item.display]]
       : [
           ["display", item.display],
-          // A rename or a rule's label hides the page's title, which still finds the tab.
-          ...(item.title && item.display !== item.title
+          // A rename or a rule's label hides the page's title, which still finds the tab. A
+          // prefix or suffix keeps it in the display, where its matches are highlighted.
+          ...(item.title && !item.display.includes(item.title)
             ? [["title", item.title] satisfies [Field, string]]
             : []),
           ["url", item.url],

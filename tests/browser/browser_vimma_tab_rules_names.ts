@@ -179,7 +179,7 @@ add_task(async function a_tab_of_a_named_site_shows_its_rules_name_in_every_list
     () => ["[EX] same page", "same page · one", "org page"].every((n) => titles().includes(n)),
     "tab search shows each rule's name",
   );
-  for (const ch of "org page") EventUtils.synthesizeKey(ch);
+  for (const ch of "org") EventUtils.synthesizeKey(ch);
   await waitUntil(
     () => titles().length === 1 && titles()[0] === "org page",
     "typing the label finds that tab alone",

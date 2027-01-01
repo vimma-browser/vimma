@@ -2162,7 +2162,7 @@ label = "calendar"            # in place of the page's title
   a `suffix` around a title the page changes. Saving `config.toml` renames the open tabs.
 - The text is cleaned as a rename is (invisible and direction-changing characters removed, runs
   of spaces as one, the space at the end of a `prefix` and the start of a `suffix` kept), and the
-  whole name is cut at 100 characters. An empty or longer text, or `label` beside `prefix`, is
+  whole name is cut at 100 characters. An empty or longer text, or `label` beside `prefix` or `suffix`, is
   reported by `:config` and left out.
 - The name is only what Vimma's lists show: the page's title, its address, history, bookmarks,
   the saved session, and the titles that the control socket and the agent tools report stay the

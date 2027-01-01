@@ -284,6 +284,10 @@ describe("a rule's name in the lists (behaviour 19)", () => {
   test("tab search finds a tab by its rule's text, and by the page's title under a label", () => {
     const [named] = pickerItems(model, info, {});
     expect(matchItem(named as NonNullable<typeof named>, "GH")).not.toBeNull();
+    // The title's words are highlighted where they are drawn: in the name.
+    const pull = matchItem(named as NonNullable<typeof named>, "pull");
+    expect(pull?.highlights.display).toEqual([[5, 9]]);
+    expect(pull?.highlights.title).toBeUndefined();
     const labelled = pickerItems(
       model,
       (id) => ({ ...info(id), name: { label: "prs" } }),
@@ -319,5 +323,16 @@ describe("a rule's name in the lists (behaviour 19)", () => {
       const address = (segs: typeof without) => segs.filter((s) => s.id !== "title");
       expect(address(withName)).toEqual(address(without));
     }
+  });
+
+  test("a label that hides the address leaves the address segment shown", () => {
+    const tab = { index: 1, count: 1, title: "", url: "https://github.com/pulls" };
+    const segs = statusSegments({ mode: "normal", tab: { ...tab, name: { label: "prs" } } });
+    const texts = segs.map((s) => [s.id, s.text]);
+    expect(texts).toContainEqual(["title", "prs"]);
+    expect(segs.some((s) => s.id !== "title" && s.text.includes("github.com"))).toBe(true);
+    // Without the rule the title is the address, which then stands in for the segment.
+    const bare = statusSegments({ mode: "normal", tab });
+    expect(bare.filter((s) => s.text.includes("github.com")).map((s) => s.id)).toEqual(["title"]);
   });
 });

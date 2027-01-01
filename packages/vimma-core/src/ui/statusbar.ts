@@ -730,10 +730,10 @@ export function statusSegments(input: StatusInput): Segment[] {
   }
   if (tab && !tabLineHasTab) {
     const title = displayLabel(tab);
-    // Toolbar hidden: the URL is the origin indicator, so a title cannot stand in for it. A
-    // rule's name leaves the address segment as it is (docs/specs/tab-colors.md, decision 23).
-    urlShownAsTitle =
-      !toolbarHidden && !!tab.url && displayLabel({ ...tab, name: null }) === tab.url;
+    // Toolbar hidden: the URL is the origin indicator, so a title cannot stand in for it. With
+    // the toolbar shown, a title that holds the whole URL (a rule's prefix around it) stands in;
+    // a rule's label that hides it does not (docs/specs/tab-colors.md, decision 23).
+    urlShownAsTitle = !toolbarHidden && !!tab.url && title.includes(tab.url);
     left.push(
       seg({
         id: "title",

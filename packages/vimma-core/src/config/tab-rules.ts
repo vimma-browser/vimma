@@ -99,7 +99,8 @@ function nameText(key: NameKey, v: unknown): { text: string } | { message: strin
   if (typeof v !== "string") return { message: `expected a string, got ${tomlTypeName(v)}` };
   const text = cleanTabRuleText(v, key);
   if (!text) return { message: "empty once cleaned of invisible and control characters" };
-  if (graphemes(text).length > MAX_TAB_LABEL) {
+  // The kept separating space does not count: the limit is the rename's, on visible text.
+  if (graphemes(text.trim()).length > MAX_TAB_LABEL) {
     return { message: `longer than ${MAX_TAB_LABEL} characters` };
   }
   return { text };

@@ -1032,7 +1032,10 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
   `document.title`, Firefox's tab label, history, bookmarks or the session, nor the `title` the
   control socket and the agent tools report, so that an agent or a script reads what the page
   set; and it never changes the status bar's address segment, the origin indicator while the
-  toolbar is hidden (06-chrome-ui-rendering.md).
+  toolbar is hidden (06-chrome-ui-rendering.md). Accepted risk: the page's title is drawn as
+  before, joined to the rule's text without isolation, so a title that ends in an unclosed
+  direction override can reverse a `suffix` in that tab's own entry; only a page the rule
+  already matches can do it, and no other entry or the address segment is affected.
   [`a rule's text is cleaned as a rename, and a prefix keeps its last space`](../../packages/vimma-core/test/tab-rules-names.test.ts),
   [`a rule with label and prefix, an empty label and a rule with nothing to set are errors`](../../packages/vimma-core/test/tab-rules-names.test.ts),
   [`the status bar's address segment is the same with and without a naming rule`](../../packages/vimma-core/test/tab-rules-names.test.ts),
