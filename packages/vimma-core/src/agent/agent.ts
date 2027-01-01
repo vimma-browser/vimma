@@ -1014,6 +1014,7 @@ export class AgentQueue {
       always: asked = false,
       covered,
       grants = false,
+      // Stryker disable next-line StringLiteral: the mode is only ever compared with "start"
       mode = "sends",
       startKeys,
     }: {
@@ -1185,6 +1186,7 @@ export class AgentQueue {
       // A plan (agent-browser-parity P23) adds no allowance: its sites are the host's to note.
       const key = typeof request.covered === "string" ? request.covered : undefined;
       if (key !== undefined) (c.allowed ??= new Set()).add(key);
+      // Stryker disable next-line ArrayDeclaration: no waiting request is covered by Stryker's placeholder string
       const named = made ? this.#startCovers(c, request) : [];
       // The same connection's waiting calls this grant now covers run: page tools when the grant
       // is new, and the same service's reads.
