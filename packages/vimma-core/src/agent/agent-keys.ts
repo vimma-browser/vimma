@@ -125,6 +125,8 @@ const REASONS: readonly (readonly [readonly string[], string])[] = [
   [
     [
       "page.yank_url",
+      "page.yank_title",
+      "page.yank_markdown",
       "page.open_clipboard",
       "page.open_clipboard_new_tab",
       "hint.copy_target",

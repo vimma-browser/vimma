@@ -150,6 +150,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Action                                                  | Config name          | Bindings                                                 |
 | ------------------------------------------------------- | -------------------- | -------------------------------------------------------- |
 | Copy the page's URL                                     | `yank_url`           | `yy`, `Y [pdf]`                                          |
+| Copy the page's title                                   | `yank_title`         | —                                                        |
+| Copy a Markdown link to the page: [title](url)          | `yank_markdown`      | —                                                        |
 | Open the clipboard's URL or search in this tab          | `open_clipboard`     | `p`                                                      |
 | Open the clipboard's URL or search in a new tab         | `open_clipboard_tab` | `P`                                                      |
 | Focus the first text field (with a count: the Nth)      | `focus_input`        | `gi`                                                     |

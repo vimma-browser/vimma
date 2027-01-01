@@ -126,6 +126,8 @@ Navigation
 
 Page
   yank_url                   yy, Y [pdf]                                          Copy the page's URL
+  yank_title                 (unbound)                                            Copy the page's title
+  yank_markdown              (unbound)                                            Copy a Markdown link to the page: [title](url)
   open_clipboard             p                                                    Open the clipboard's URL or search in this tab
   open_clipboard_tab         P                                                    Open the clipboard's URL or search in a new tab
   focus_input                gi                                                   Focus the first text field (with a count: the Nth)
@@ -509,6 +511,8 @@ Navigation
 
 Page
   yank_url                   yy, Y [pdf]                                          Copy the page's URL
+  yank_title                 (unbound)                                            Copy the page's title
+  yank_markdown              (unbound)                                            Copy a Markdown link to the page: [title](url)
   open_clipboard             p                                                    Open the clipboard's URL or search in this tab
   open_clipboard_tab         P                                                    Open the clipboard's URL or search in a new tab
   focus_input                gi                                                   Focus the first text field (with a count: the Nth)

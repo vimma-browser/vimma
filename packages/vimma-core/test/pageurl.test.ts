@@ -3,6 +3,8 @@ import {
   MAX_CLIPBOARD_CHARS,
   classifyClipboard,
   inputIndex,
+  markdownLink,
+  pageTitle,
   pageUrl,
   readerOriginalUrl,
   refusedScheme,
@@ -387,5 +389,55 @@ describe("readerOriginalUrl at its edges", () => {
   test("an address that is no string is no Reader View address", () => {
     expect(readerOriginalUrl(undefined as never)).toBeNull();
     expect(readerOriginalUrl(42 as never)).toBeNull();
+  });
+});
+
+// Issue #2842: yank_title and yank_markdown copy the page's title, alone or as a Markdown link.
+describe("pageTitle (yank_title)", () => {
+  test("the title, its white space trimmed and collapsed to single spaces", () => {
+    expect(pageTitle("  A   page\n title\t")).toBe("A page title");
+  });
+
+  test("no title, or only white space, is empty", () => {
+    expect(pageTitle("")).toBe("");
+    expect(pageTitle(" \n ")).toBe("");
+    expect(pageTitle(undefined)).toBe("");
+  });
+
+  test("control characters go", () => {
+    expect(pageTitle("a\u0000b\u007fc")).toBe("abc");
+  });
+});
+
+describe("markdownLink (yank_markdown)", () => {
+  test("[title](url)", () => {
+    expect(markdownLink("Example Domain", "https://example.com/")).toBe(
+      "[Example Domain](https://example.com/)",
+    );
+  });
+
+  test("characters that would end the text or start markup in it are escaped", () => {
+    expect(markdownLink("a [b] c", "https://e.x/")).toBe("[a \\[b\\] c](https://e.x/)");
+    expect(markdownLink("back\\slash", "https://e.x/")).toBe("[back\\\\slash](https://e.x/)");
+    expect(markdownLink("`code` *em* _u_ <b>", "https://e.x/")).toBe(
+      "[\\`code\\` \\*em\\* \\_u\\_ \\<b\\>](https://e.x/)",
+    );
+  });
+
+  test("parentheses, spaces, angle brackets and backslashes in the URL are percent-encoded", () => {
+    expect(markdownLink("W", "https://en.wikipedia.org/wiki/Vim_(text_editor)")).toBe(
+      "[W](https://en.wikipedia.org/wiki/Vim_%28text_editor%29)",
+    );
+    expect(markdownLink("W", "file:///tmp/a b<c>\\d")).toBe("[W](file:///tmp/a%20b%3Cc%3E%5Cd)");
+  });
+
+  test("brackets in an IPv6 host stay, as the destination allows them", () => {
+    expect(markdownLink("L", "http://[::1]:8000/")).toBe("[L](http://[::1]:8000/)");
+  });
+
+  test("a page without a title is linked by its URL", () => {
+    expect(markdownLink("", "https://example.com/a_(b)")).toBe(
+      "[https://example.com/a\\_(b)](https://example.com/a_%28b%29)",
+    );
   });
 });

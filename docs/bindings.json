@@ -1304,6 +1304,16 @@
           ]
         },
         {
+          "name": "yank_title",
+          "description": "Copy the page's title",
+          "keys": []
+        },
+        {
+          "name": "yank_markdown",
+          "description": "Copy a Markdown link to the page: [title](url)",
+          "keys": []
+        },
+        {
           "name": "open_clipboard",
           "description": "Open the clipboard's URL or search in this tab",
           "keys": [
