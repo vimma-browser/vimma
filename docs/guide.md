@@ -1976,8 +1976,8 @@ address bar away under it, so the line never moves. Each entry is the tab's numb
 (its rename from `ctrl+b shift+t`, else its title, else its URL), cut to `tabline_width`
 columns. With `tabline_width = "auto"` the entries share the whole line instead: a few tabs
 get wide entries with long names, and with more tabs than fit at 14 columns each the line
-scrolls as with the default. `♪` marks a tab playing sound and `▪` after the number a tab shown in a pane of the
-split. A split's tabs are listed in the order of their panes on screen. The current tab is a
+scrolls as with the default. `♪` marks a tab playing sound and `▪` after the number a tab
+shown in a pane of the split. A split's tabs are listed in the order of their panes on screen. The current tab is a
 bold block, as in the side panel, with its number in the accent colour. When the tabs do not
 fit, the line keeps the current tab in view and shows `‹3` and `5›` for the tabs hidden on each
 side.
