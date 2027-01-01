@@ -111,6 +111,33 @@ async function checkAndReplace() {
   return r;
 }
 
+/** The manifest requests so far. */
+async function checks(): Promise<unknown[]> {
+  return (await fetch(`${HOST}?log`)).json();
+}
+
+/**
+ * A new session after this one saved `saved`: nothing verified or tried in this process, and the
+ * saved result's last check `ago` ms back.
+ */
+function restartWith(saved: string, ago: number) {
+  const last = JSON.parse(saved);
+  last.checkedAt = Date.now() - ago;
+  last.okAt = last.checkedAt;
+  VimmaUpdates._reset();
+  Services.prefs.setStringPref("vimma.update.last", JSON.stringify(last));
+  VimmaUpdates._load();
+}
+
+/** The same session, its last check `ago` ms back, as the hourly timer finds it later. */
+function laterBy(ago: number) {
+  const last = JSON.parse(Services.prefs.getStringPref("vimma.update.last"));
+  last.checkedAt = Date.now() - ago;
+  last.okAt = last.checkedAt;
+  Services.prefs.setStringPref("vimma.update.last", JSON.stringify(last));
+  VimmaUpdates._load();
+}
+
 /** The status bar's update segment, or null when it shows none. */
 function segment() {
   return document.querySelector('#vimma-statusbar [data-segment="update"]') as HTMLElement | null;
@@ -504,4 +531,101 @@ add_task(async function a_symlinked_appimage_is_not_replaced() {
   const info = (await VimmaUpdates.describe()) as AppImageRefusal;
   Assert.equal(info.appImage.reason, "cannot read $APPIMAGE: $APPIMAGE is a symbolic link");
   await IOUtils.remove(link);
+});
+
+add_task(async function an_interrupted_download_is_tried_again_at_the_next_start() {
+  await freshInstall();
+  await serve(await manifest());
+  // The first session's download ended early (Vimma quit, the machine slept)...
+  await fetch(`${FILES}?fail`);
+  await checkAndReplace();
+  Assert.equal(await IOUtils.readUTF8(appImage), OLD);
+  const saved = Services.prefs.getStringPref("vimma.update.last");
+  // ... and a run killed mid-download left its part file, untouched for ten minutes.
+  const leftover = PathUtils.join(dir, ".vimma-update-20991231000000.AppImage-3.part");
+  await IOUtils.writeUTF8(leftover, "a killed run's download");
+  await IOUtils.setModificationTime(leftover, Date.now() - 10 * 60_000);
+  // The next start, 20 minutes after that check: the manifest is verified again, then the file
+  // is downloaded, without waiting 12 hours for the next check.
+  restartWith(saved, 20 * 60_000);
+  const before = (await checks()).length;
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, before + 1, "the signed manifest is fetched again first");
+  Assert.equal(await IOUtils.readUTF8(appImage), NEW, "the file is the new AppImage");
+  Assert.equal(VimmaUpdates.status().stage, "staged");
+  Assert.deepEqual(await partFiles(), [], "the killed run's part file is removed");
+  Services.prefs.clearUserPref("vimma.update.last");
+});
+
+add_task(async function a_start_soon_after_a_check_retries_once_ten_minutes_have_passed() {
+  await freshInstall();
+  await serve(await manifest());
+  await fetch(`${FILES}?fail`);
+  await checkAndReplace();
+  const saved = Services.prefs.getStringPref("vimma.update.last");
+  restartWith(saved, 60_000);
+  const before = (await checks()).length;
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, before, "no request within 10 minutes of the last");
+  Assert.equal(await IOUtils.readUTF8(appImage), OLD, "nothing downloaded yet");
+  const at = VimmaUpdates._retryAt as number;
+  const due = JSON.parse(Services.prefs.getStringPref("vimma.update.last")).checkedAt + 600_000;
+  Assert.equal(at, due, "the retry is timed for 10 minutes after the last check");
+  VimmaUpdates._reset();
+  Assert.equal(VimmaUpdates._retryAt, null, "and forgotten with the session");
+});
+
+add_task(async function a_saved_offer_downloads_nothing_while_the_host_is_unreachable() {
+  await freshInstall();
+  await serve(await manifest());
+  await fetch(`${FILES}?fail`);
+  await checkAndReplace();
+  const saved = Services.prefs.getStringPref("vimma.update.last");
+  // The host answers 404 now: the saved offer, which anyone can edit, stays unverified.
+  await fetch(`${HOST}?reset`);
+  await fetch(`${FILES}?reset`);
+  restartWith(saved, 20 * 60_000);
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, 1, "a check was attempted");
+  Assert.deepEqual(await downloads(), [], "no download without a verified manifest");
+  Assert.equal(await IOUtils.readUTF8(appImage), OLD);
+  Services.prefs.clearUserPref("vimma.update.last");
+});
+
+add_task(async function a_failed_download_is_tried_again_on_the_hourly_tick() {
+  await freshInstall();
+  await serve(await manifest());
+  await fetch(`${FILES}?fail`);
+  await checkAndReplace();
+  const info = (await VimmaUpdates.describe()) as AppImageRefusal;
+  Assert.equal(info.appImage.reason, "the download host answered 503");
+  // The timer at once: within 10 minutes of the check, nothing.
+  const before = (await checks()).length;
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, before, "no request within 10 minutes");
+  Assert.equal(await IOUtils.readUTF8(appImage), OLD);
+  // The timer an hour later: the manifest again, then the download.
+  laterBy(60 * 60_000);
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, before + 1, "the signed manifest is fetched again first");
+  Assert.equal(await IOUtils.readUTF8(appImage), NEW, "replaced on the retry");
+  Assert.equal(VimmaUpdates.status().stage, "staged");
+});
+
+add_task(async function a_wrong_hash_is_not_downloaded_again_every_hour() {
+  await freshInstall();
+  await serve(await manifest(), NEW.replace("9.9.9", "6.6.6"));
+  await checkAndReplace();
+  Assert.equal((await downloads()).length, 1);
+  const before = (await checks()).length;
+  laterBy(60 * 60_000);
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, before, "no extra check before the interval");
+  Assert.equal((await downloads()).length, 1, "no second download of a file that was refused");
 });

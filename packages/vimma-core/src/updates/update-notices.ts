@@ -60,6 +60,52 @@ export function checkDue({
  */
 export type Stage = "none" | "pending" | "staged";
 
+/**
+ * The AppImage's own replacement as far as this process got with it: `retry` when the last
+ * attempt failed in a way a later one may not (the download stalled, the host failed, the disk
+ * was full), never for a download that was refused (a wrong size or hash) or a folder it cannot
+ * write, which would only download 110 MB again for nothing.
+ */
+export type Replacement = { stage: Stage; buildId: string | null; retry: boolean };
+
+/**
+ * When a check is due so that an AppImage tries its saved or failed offer again, or null when
+ * none is wanted (#2881). An offer restored from the saved result (a download that a quit, a
+ * crash or a suspend cut short) is installed only once a check in this process verifies it
+ * (docs/security/16-update-check.md UP10), and the 12-hour interval would put that check up to 12
+ * hours away; a download that failed in this session would wait as long. The check is never
+ * sooner than CHECK_RETRY_MS after the last attempt, as in checkDue; a time at or before `now`
+ * means now, one after it is when to ask again.
+ * @param input
+ *   `verifiedBuildId`: the offer a check in this process verified; `triedAt`: the last attempt
+ */
+export function appImageRetryAt({
+  enabled,
+  installType,
+  offerBuildId,
+  verifiedBuildId,
+  replacement,
+  triedAt,
+  now,
+}: {
+  enabled: boolean;
+  installType: InstallType;
+  offerBuildId: string | null;
+  verifiedBuildId: string | null;
+  replacement: Replacement;
+  triedAt: number | null;
+  now: number;
+}): number | null {
+  if (!enabled || installType !== "appimage" || offerBuildId === null) return null;
+  const tried = replacement.buildId === offerBuildId;
+  if (tried && replacement.stage !== "none") return null;
+  // A verified offer not tried yet is started without a check; a failure is retried only when
+  // another attempt can end otherwise.
+  if (offerBuildId === verifiedBuildId && !(tried && replacement.retry)) return null;
+  if (triedAt === null || triedAt > now) return now;
+  return triedAt + CHECK_RETRY_MS;
+}
+
 type Announce = {
   enabled: boolean;
   installType: InstallType;

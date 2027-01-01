@@ -9514,7 +9514,10 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   never restarts by itself. Your file keeps its name, so `vimma-0.1.0-x86_64.AppImage` can hold
   0.3.1; `about:vimma` shows the version that runs. If the AppImage's directory is not writable,
   the download does not match, or it fails, your file stays as it was, `about:vimma` says why,
-  `:update` shows the manual steps, and the next check tries again.
+  `:update` shows the manual steps, and the next check tries again. A download that was cut short
+  (you closed Vimma, the machine slept, the connection dropped) starts again by itself: at the
+  next start, or within the hour while Vimma runs, after Vimma has checked the signed file again
+  (not sooner than 10 minutes after its last check).
 - **The tarball updates itself** once its release was built with Firefox's updater (the release
   lists `vimma-X.Y.Z-linux-x86_64.complete.mar` beside the tarball). Firefox's own updater checks
   the same signed file, downloads the new release's complete update (the `.complete.mar`, from
