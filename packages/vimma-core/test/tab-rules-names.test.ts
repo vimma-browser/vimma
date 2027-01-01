@@ -330,9 +330,14 @@ describe("a rule's name in the lists (behaviour 19)", () => {
     const segs = statusSegments({ mode: "normal", tab: { ...tab, name: { label: "prs" } } });
     const texts = segs.map((s) => [s.id, s.text]);
     expect(texts).toContainEqual(["title", "prs"]);
-    expect(segs.some((s) => s.id !== "title" && s.text.includes("github.com"))).toBe(true);
+    // The address keeps its own segment, as for a titled page without a rule.
+    const titled = statusSegments({ mode: "normal", tab: { ...tab, title: "Pulls" } });
+    const url = (list: typeof segs) => list.find((s) => s.id === "url")?.text;
+    expect(url(titled)).toBeTruthy();
+    expect(url(segs)).toBe(url(titled));
     // Without the rule the title is the address, which then stands in for the segment.
     const bare = statusSegments({ mode: "normal", tab });
-    expect(bare.filter((s) => s.text.includes("github.com")).map((s) => s.id)).toEqual(["title"]);
+    expect(url(bare)).toBeUndefined();
+    expect(bare.find((s) => s.id === "title")?.text).toBe(tab.url);
   });
 });
