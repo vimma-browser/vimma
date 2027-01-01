@@ -16,7 +16,8 @@ import { CHECKPOINT_GLYPH } from "../agent/agent-prompt.ts";
 import type { Chord } from "../keys/keys.ts";
 import type { Mode } from "../keys/modes.ts";
 
-import type { TabLineSetting } from "../config/defaults.ts";
+import { TABLINE_WIDTH } from "../config/defaults.ts";
+import type { TabLineSetting, TabLineWidth } from "../config/defaults.ts";
 
 /**
  * One tab of the line, before it is fitted. `asleep`: drawn muted, in the same columns
@@ -100,7 +101,8 @@ type PanelRows = readonly {
 }[];
 type FitOptions = {
   width: number;
-  nameWidth: number;
+  /** `[ui] tabline_width`: each name's columns, or "auto" (issue #2844) */
+  nameWidth: TabLineWidth;
   labels?: TabLineLabels | null;
   hold?: TabLineHold | null;
 };
@@ -225,7 +227,7 @@ export function lineWidth(fit: TabLineFit) {
  */
 export function fitTabLine(
   entries: readonly TabLineEntry[],
-  { width, nameWidth, labels = null, hold = null }: FitOptions,
+  { width, nameWidth: setting, labels = null, hold = null }: FitOptions,
 ): TabLineFit {
   const labelOf = new Map<string, string>();
   let list = entries;
@@ -263,10 +265,22 @@ export function fitTabLine(
         ...labelled(e),
       }),
     );
+  // "auto" (issue #2844): the widest names that let every entry fit, found by bisection as the
+  // total only grows with the width, and never fewer columns than the default, below which the
+  // line scrolls as under the default rather than cut every name to a few letters.
+  let nameWidth = setting === "auto" ? TABLINE_WIDTH.default : setting;
+  if (setting === "auto" && total(nameWidth) <= width) {
+    let hi = Math.max(nameWidth, ...names);
+    while (nameWidth < hi) {
+      const mid = (nameWidth + hi + 1) >> 1;
+      if (total(mid) <= width) nameWidth = mid;
+      else hi = mid - 1;
+    }
+  }
   // Stryker disable next-line ArithmeticOperator: slice stops at the list's end
   if (total(nameWidth) <= width) return { items: make(0, n - 1, nameWidth), before: 0, after: 0 };
 
-  let w = nameWidth;
+  let w: number = nameWidth;
   let widths: number[];
   if (labels) {
     // Every label in view first: the names give way (the widest that fits, by bisection, as the

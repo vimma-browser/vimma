@@ -97,7 +97,7 @@ import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { DownloadNotify } from "../ui/downloads.ts";
-import type { TabLineSetting, UnbindTable, UserConfig } from "./defaults.ts";
+import type { TabLineSetting, TabLineWidth, UnbindTable, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
@@ -209,7 +209,7 @@ export type ResolvedConfig = {
     bookmarksToolbar: BookmarksToolbarSetting | null;
     pdfOutline: ToolbarSetting;
     tabline: TabLineSetting;
-    tablineWidth: number;
+    tablineWidth: TabLineWidth;
     tablineMouse: boolean;
     noticeMs: number;
   };
@@ -1153,14 +1153,12 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         // docs/specs/tab-line-mouse.md behaviour 1.
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
       } else if (key === "tabline_width") {
-        // docs/specs/tab-line.md decision 4.
-        if (typeof v !== "bigint") typeError(path, v, "an integer");
-        else if (v < BigInt(TABLINE_WIDTH.min) || v > BigInt(TABLINE_WIDTH.max)) {
-          fail(
-            path,
-            `must be an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`,
-          );
-        }
+        // docs/specs/tab-line.md decision 4; "auto" since issue #2844.
+        const range = `must be "auto" or an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`;
+        if (typeof v === "string") {
+          if (v !== "auto") fail(path, range);
+        } else if (typeof v !== "bigint") typeError(path, v, 'an integer or "auto"');
+        else if (v < BigInt(TABLINE_WIDTH.min) || v > BigInt(TABLINE_WIDTH.max)) fail(path, range);
       } else if (key === "notice_ms") {
         // docs/specs/m2-tab-keys.md (Since changed): the base every notice time scales with.
         if (typeof v !== "bigint") typeError(path, v, "an integer");

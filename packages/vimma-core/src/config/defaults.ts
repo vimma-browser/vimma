@@ -79,6 +79,11 @@ export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always"
 
 /** `[ui] tabline_width`, the columns of one tab's name (docs/specs/tab-line.md decision 4). */
 export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
+/**
+ * `[ui] tabline_width`'s value: the columns of each name, or "auto", where the names share the
+ * line's free width and never get fewer columns than the default (issue #2844).
+ */
+export type TabLineWidth = number | "auto";
 
 export type UnbindTable = { all?: boolean } & Record<string, string[] | "all" | boolean>;
 
@@ -170,7 +175,7 @@ export type UserConfig = {
     bookmarks_toolbar?: BookmarksToolbarSetting;
     pdf_outline?: "shown" | "hidden";
     tabline?: TabLineSetting;
-    tabline_width?: number;
+    tabline_width?: TabLineWidth;
     tabline_mouse?: boolean;
     notice_ms?: number;
   };
@@ -1307,7 +1312,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "tabline_width",
             ui.tabline_width,
-            `the width of each tab's name in the tab line, in columns (${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max})`,
+            `each tab name's width in the tab line: ${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max} columns, or "auto"`,
           ),
           set(
             "tabline_mouse",

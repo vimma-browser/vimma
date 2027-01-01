@@ -213,6 +213,12 @@ the status bar's way of measuring and drawing. The host hands the line the side 
    surface it sets, and `tab_width` alone would read as a property of tabs everywhere (the side
    panel, the pickers). It takes 4 to 60 columns, default 14, so that a name stays readable and
    one tab cannot fill the line.
+   (Since changed (#2844): `tabline_width = "auto"` lets the names share the line: core fits
+   the widest name width at which every entry still fits, never below the default 14 columns,
+   and the entries stretch to fill the row, as wide as each other where their text allows.
+   With more tabs than fit at 14 columns, the line scrolls as under the default, because names
+   cut to a few letters no longer say which tab is which. The default stays 14, so a line with
+   two tabs does not change for anyone who has not asked.)
 5. **A pref carries the state, applied as `[ui] toolbar` is.** `vimma.ui.tabline` (`"off"`,
    `"always"` or `"auto"`) is read by every window and observed, so `:tabline` in one window
    changes every window at once, as `ctrl+b u` does. `ConfigHost` writes it only when the

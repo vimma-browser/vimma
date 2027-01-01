@@ -1963,7 +1963,7 @@ workspace has two or more tabs, and a window with one tab has no line. Set it in
 ```toml
 [ui]
 tabline = "always"   # "auto" (the default): only with 2 or more tabs; "always"; or "off"
-tabline_width = 14   # columns of each tab's name, 4 to 60
+tabline_width = 14   # columns of each tab's name, 4 to 60, or "auto" to fill the line
 tabline_mouse = true # a click on a tab switches to it, a double click closes it (off by default)
 
 [statusbar]
@@ -1976,8 +1976,10 @@ tab = false          # leave the tab number and title out of the status bar whil
 The line sits above the address bar, where Firefox's tab strip was. `ctrl+b u` takes only the
 address bar away under it, so the line never moves. Each entry is the tab's number and its name
 (its rename from `ctrl+b shift+t`, else its title, else its URL), cut to `tabline_width`
-columns; `♪` marks a tab playing sound and `▪` after the number a tab shown in a pane of the
-split. A split's tabs are listed in the order of their panes on screen. The current tab is a
+columns. With `tabline_width = "auto"` the entries share the whole line instead: a few tabs
+get wide entries with long names, and with more tabs than fit at 14 columns each the line
+scrolls as with the default. `♪` marks a tab playing sound and `▪` after the number a tab
+shown in a pane of the split. A split's tabs are listed in the order of their panes on screen. The current tab is a
 bold block, as in the side panel, with its number in the accent colour. When the tabs do not
 fit, the line keeps the current tab in view and shows `‹3` and `5›` for the tabs hidden on each
 side.

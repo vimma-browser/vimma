@@ -283,6 +283,91 @@ describe("fitTabLine", () => {
   });
 });
 
+// Issue #2844: `[ui] tabline_width = "auto"`, tab names share the line's free width.
+describe('fitTabLine with nameWidth "auto"', () => {
+  const long = (n: number) => `a rather long page title for tab number ${n}`;
+
+  test("two tabs: names take the line's whole width, not the default's 14 columns", () => {
+    const fit = fitTabLine(tabLineEntries(rows(2, 1, long), []), { width: 80, nameWidth: "auto" });
+    // Each entry: 2 of padding, a 1-column number, a space and the name: 2 × (4 + w) ≤ 80.
+    expect(fit.items.map((i) => textWidth(i.name))).toEqual([36, 36]);
+    expect(lineWidth(fit)).toBe(80);
+    expect(fit.before + fit.after).toBe(0);
+  });
+
+  test("short names stay whole; the longest one gets the room the others leave", () => {
+    const entries = tabLineEntries(
+      [row(1, "a", { active: true }), row(2, "b"), row(3, long(3))],
+      [],
+    );
+    // " 1 a " and " 2 b " leave 30 columns: " 3 " and a space, and 26 for the name.
+    const fit = fitTabLine(entries, { width: 40, nameWidth: "auto" });
+    expect(fit.items.map((i) => i.name)).toEqual(["a", "b", `${long(3).slice(0, 25)}…`]);
+    expect(lineWidth(fit)).toBe(40);
+  });
+
+  test("names are never cut shorter than the default: too many tabs scroll as with 14", () => {
+    const entries = tabLineEntries(rows(30, 15, long), []);
+    const auto = fitTabLine(entries, { width: 120, nameWidth: "auto" });
+    expect(auto).toEqual(fitTabLine(entries, { width: 120, nameWidth: TABLINE_WIDTH.default }));
+    expect(auto.before + auto.after).toBeGreaterThan(0);
+  });
+
+  test("gb's labels: a few tabs keep wide names, many tabs fit as under the default", () => {
+    const few = tabLineEntries(rows(3, 1, long), []);
+    const fewLabels = startTabLabels(["t1", "t2", "t3"], "asdf");
+    const wide = fitTabLine(few, { width: 150, nameWidth: "auto", labels: fewLabels });
+    expect(wide.items).toHaveLength(3);
+    for (const item of wide.items) expect(textWidth(item.name)).toBeGreaterThan(14);
+    expect(lineWidth(wide)).toBeLessThanOrEqual(150);
+
+    const many = tabLineEntries(rows(30, 1, long), []);
+    const ids = many.map((e) => e.tabId);
+    const labels = startTabLabels(ids, "asdf");
+    expect(fitTabLine(many, { width: 120, nameWidth: "auto", labels })).toEqual(
+      fitTabLine(many, { width: 120, nameWidth: TABLINE_WIDTH.default, labels }),
+    );
+    // Typing narrows the list to a few tabs, whose names widen into the room the others left.
+    const narrowed = fitTabLine(many, {
+      width: 120,
+      nameWidth: "auto",
+      labels: { ...labels, typed: "a" },
+    });
+    expect(narrowed.items.length).toBeLessThan(30);
+    expect(narrowed.before + narrowed.after).toBe(0);
+    for (const item of narrowed.items) expect(textWidth(item.name)).toBeGreaterThan(14);
+    expect(lineWidth(narrowed)).toBeLessThanOrEqual(120);
+  });
+
+  test("never wider than the line, never a name shorter than under the default", async () => {
+    await fc.assert(
+      fc.property(
+        fc.array(fc.string({ maxLength: 80 }), { minLength: 1, maxLength: 12 }),
+        fc.integer({ min: 20, max: 300 }),
+        (titles, width) => {
+          const entries = tabLineEntries(
+            titles.map((t, i) => row(i + 1, t, { active: i === 0 })),
+            [],
+          );
+          const auto = fitTabLine(entries, { width, nameWidth: "auto" });
+          const fixed = fitTabLine(entries, { width, nameWidth: TABLINE_WIDTH.default });
+          // A line that scrolls under the default is the default's, else every tab fits.
+          if (fixed.before + fixed.after > 0) expect(auto).toEqual(fixed);
+          else {
+            expect(auto.before + auto.after).toBe(0);
+            expect(lineWidth(auto)).toBeLessThanOrEqual(width);
+          }
+          expect(auto.items.length).toBeGreaterThanOrEqual(fixed.items.length);
+          for (const item of auto.items) {
+            const other = fixed.items.find((i) => i.tabId === item.tabId);
+            if (other) expect(textWidth(item.name)).toBeGreaterThanOrEqual(textWidth(other.name));
+          }
+        },
+      ),
+    );
+  });
+});
+
 // docs/specs/tab-line-mouse.md decision 10: the run under the pointer holds still.
 describe("fitTabLine with a hold", () => {
   const pages = (count: number, current: number) =>

@@ -170,7 +170,7 @@ its length, an error at least 6 s.
 | `bookmarks_toolbar` | unset      | "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b (example: `"shown"`) |
 | `pdf_outline`       | `"shown"`  | a PDF's outline as it opens: "shown", or "hidden" until Tab                          |
 | `tabline`           | `"auto"`   | the tab line: "auto" (with 2 or more tabs), "always" or "off"                        |
-| `tabline_width`     | `14`       | the width of each tab's name in the tab line, in columns (4–60)                      |
+| `tabline_width`     | `14`       | each tab name's width in the tab line: 4–60 columns, or "auto"                       |
 | `tabline_mouse`     | `false`    | true: a click on a tab line entry selects, a double click closes                     |
 | `notice_ms`         | `1500`     | notices' base time in ms (500–6000); times scale with it                             |
 
