@@ -1512,13 +1512,15 @@ of the same commit read it too, so a tree without it could not be released anywa
 - B30. The nightly startup benchmark (`startup-bench.yml`, spec
   [startup-benchmark](../specs/startup-benchmark.md), decisions 8 and 19) **must** measure in a
   job that holds no secret and a token that can only read (`contents: read`, and `actions: read`
-  to find its last successful run, given to the one step that asks), with checkouts that keep no
+  to find its last successful run, with the token passed as `GH_TOKEN` only to the step that
+  asks), with checkouts that keep no
   credentials; that job builds `main` and the baseline commit from Firefox tarballs verified as
   in B1, and launches them only on loopback with throwaway profiles. Only the `report` job holds
   `issues: write`; it checks out and runs no repository code, and posts the report the measuring
   job wrote, on `main` only. The report quotes the benchmark's own table, commit ids and the
-  subjects of `main`'s commits, the subjects inside a code block, so that no commit message
-  notifies an account or links an issue. While the workflow runs with `--report-only`
+  subjects of `main`'s commits, each line cut to 300 characters and inside a code block whose
+  fence is longer than any run of backticks in it, so that no commit message or launch error
+  notifies an account or links an issue; a report of 60000 bytes or more is not posted. While the workflow runs with `--report-only`
   (decision 11), the `report` job does not start at all. The workflow runs on a schedule and by
   hand, never on a pull request or a push, and not on a tag (B26).
   [`the_measuring_job_has_no_secret_and_cannot_write`](../../tools/test/startup-bench-workflow.test.ts),

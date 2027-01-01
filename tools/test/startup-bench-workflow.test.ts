@@ -78,6 +78,9 @@ describe("startup-bench workflow", () => {
     expect(firefox).toContain("tools/startup-bench/baseline.json");
     expect(firefox).toMatch(/surfer\.json/);
     expect(firefox).toContain("exit 1");
+    // The commit reaches git's arguments: a full id only, before any use.
+    expect(firefox).toMatch(/\[\[ \$commit =~ \^\[0-9a-f\]\{40\}\$ \]\]/);
+    expect(firefox.indexOf("=~")).toBeLessThan(firefox.indexOf("git show"));
     const base = step("measure", /^Check out the baseline/);
     expect(base.run).toMatch(/git worktree add --detach "\$RUNNER_TEMP\/base" "\$COMMIT"/);
     expect(base.env).toEqual({ COMMIT: "${{ steps.baseline.outputs.commit }}" });
@@ -106,12 +109,12 @@ describe("startup-bench workflow", () => {
     const script = String(step("report", /^Issue/).run);
 
     /** Runs the issue step with a fake gh; @returns the gh commands it ran */
-    function issueStep(status: string, openIssue: string) {
+    function issueStepRaw(status: string, openIssue: string, report = "the table\n") {
       const dir = tempDir("startup-bench-workflow-");
       const bin = join(dir, "bin");
       mkdirSync(bin);
       mkdirSync(join(dir, "out"));
-      writeFileSync(join(dir, "out/report.md"), "the table\n");
+      writeFileSync(join(dir, "out/report.md"), report);
       const log = join(dir, "gh.log");
       writeFileSync(
         join(bin, "gh"),
@@ -128,17 +131,23 @@ describe("startup-bench workflow", () => {
           RUN_URL: "https://example.invalid/runs/1",
         },
       });
-      expect(r.status, r.stderr).toBe(0);
       let ran = "";
       try {
         ran = readFileSync(log, "utf8");
       } catch {
         // gh never ran
       }
-      return ran
+      const gh = ran
         .trim()
         .split("\n")
         .filter((l) => l && !l.startsWith("label ") && !l.startsWith("issue list"));
+      return { status: r.status, stderr: r.stderr, gh };
+    }
+
+    function issueStep(status: string, openIssue: string) {
+      const r = issueStepRaw(status, openIssue);
+      expect(r.status, r.stderr).toBe(0);
+      return r.gh;
     }
 
     it("a regression opens the issue when none is open", () => {
@@ -159,6 +168,12 @@ describe("startup-bench workflow", () => {
         "issue close 42 --reason completed",
       ]);
       expect(issueStep("clean", "")).toEqual([]);
+    });
+
+    it("a report too large to post fails the step and posts nothing", () => {
+      const r = issueStepRaw("regressed", "", "x".repeat(70000));
+      expect(r.status).not.toBe(0);
+      expect(r.gh.filter((l) => /^issue (create|comment|close)/.test(l))).toEqual([]);
     });
 
     it("a run that lost pairs leaves the issue as it is", () => {

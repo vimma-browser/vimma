@@ -60,6 +60,10 @@ jobs:
         id: baseline
         run: |
           commit=$(node -p 'require("./tools/startup-bench/baseline.json").commit')
+          if ! [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::tools/startup-bench/baseline.json's commit is not a full commit id."
+            exit 1
+          fi
           ours=$(node -p 'require("./surfer.json").version.version')
           theirs=$(git show "$commit:surfer.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version.version')
           if [ "$ours" != "$theirs" ]; then
@@ -189,6 +193,11 @@ jobs:
         env:
           STATUS: ${{ needs.measure.outputs.status }}
         run: |
+          # The report comes from a job that installed packages; GitHub refuses a body over 65536.
+          if [ "$(wc -c < out/report.md)" -ge 60000 ]; then
+            echo "::error::out/report.md is too large to post; see the measure job's artifact."
+            exit 1
+          fi
           gh label create startup-regression --force --color D93F0B \
             --description "Startup became slower than the baseline (startup-bench.yml)"
           issue=$(gh issue list --label startup-regression --state open --limit 1 \

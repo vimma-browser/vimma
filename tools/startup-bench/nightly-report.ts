@@ -61,13 +61,36 @@ export function runStatus(run: BenchRun): Status {
 
 const short = (sha: string) => sha.slice(0, 12);
 
+/** The longest line a report keeps, so that a body stays far below GitHub's 65536 characters. */
+export const MAX_LINE = 300;
+
+/** One line of at most MAX_LINE characters: a launch error can span lines. */
+function oneLine(text: string): string {
+  const flat = text.replace(/\s*\r?\n\s*/g, " ");
+  return flat.length > MAX_LINE ? `${flat.slice(0, MAX_LINE - 1)}…` : flat;
+}
+
+/**
+ * A code block whose fence is longer than any run of backticks in it, so that no line inside
+ * can end it early and let the rest render as Markdown.
+ */
+function codeBlock(lines: readonly string[]): string[] {
+  const longest = Math.max(0, ...lines.flatMap((l) => (l.match(/`+/g) ?? []).map((m) => m.length)));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return [`${fence}text`, ...lines, fence];
+}
+
 /**
  * The report. Everything taken from commit messages sits in a code block, where GitHub neither
  * notifies an `@name` nor links a `#number`: a nightly issue must not ping the authors of
  * `build(deps): bump @types/node` or cross-reference every pull request it lists.
  */
 export function renderReport(input: ReportInput): string {
-  const { run, gate, runUrl, lastGood, commits } = input;
+  const { gate, runUrl, lastGood, commits } = input;
+  const run: BenchRun = {
+    ...input.run,
+    cases: input.run.cases.map((c) => ({ ...c, errors: c.errors.map(oneLine) })),
+  };
   const status = runStatus(run);
   const regressed = regressions(run);
   const lost = lossFailures(run);
@@ -91,29 +114,32 @@ export function renderReport(input: ReportInput): string {
   }
   if (regressed.length) out.push("", "Past the threshold:", "", ...regressed.map((r) => `- ${r}`));
   if (lost.length) out.push("", "Lost pairs:", "", ...lost.map((l) => `- ${l}`));
-  out.push("", "```text", formatTable(run), "```", "");
+  out.push("", ...codeBlock(formatTable(run).split("\n")), "");
+  // While the gate is report-only a run past a threshold still succeeds (decision 11).
+  const since =
+    gate === "check"
+      ? "Commits since the last run without a regression"
+      : "Commits since the last successful run";
   if (!lastGood) {
-    out.push("Commits: No earlier run completed without a regression.");
+    out.push(
+      gate === "check"
+        ? "Commits: No earlier run completed without a regression."
+        : "Commits: No earlier successful run.",
+    );
   } else if (commits === null) {
-    out.push(
-      `Commits since the last run without a regression (\`${short(lastGood.sha)}\`, ` +
-        `${lastGood.url}): could not be listed.`,
-    );
+    out.push(`${since} (\`${short(lastGood.sha)}\`, ` + `${lastGood.url}): could not be listed.`);
   } else if (commits.length === 0) {
-    out.push(
-      `Commits since the last run without a regression (${lastGood.url}): none: the same commit.`,
-    );
+    out.push(`${since} (${lastGood.url}): none: the same commit.`);
   } else {
     const shown = commits.slice(0, MAX_COMMITS);
     const more = commits.length - shown.length;
     out.push(
-      `Commits since the last run without a regression (\`${short(lastGood.sha)}\`, ` +
-        `${lastGood.url}), newest first:`,
+      `${since} (\`${short(lastGood.sha)}\`, ` + `${lastGood.url}), newest first:`,
       "",
-      "```text",
-      ...shown.map((c) => `${short(c.sha)} ${c.subject}`),
-      ...(more > 0 ? [`and ${more} more`] : []),
-      "```",
+      ...codeBlock([
+        ...shown.map((c) => oneLine(`${short(c.sha)} ${c.subject}`)),
+        ...(more > 0 ? [`and ${more} more`] : []),
+      ]),
     );
   }
   out.push("", `Run: ${runUrl}`, "");

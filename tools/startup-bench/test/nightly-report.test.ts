@@ -101,6 +101,37 @@ describe("the nightly report", () => {
     expect(text).toContain("@types/node (#13)");
   });
 
+  it("a_long_subject_or_error_is_cut_and_no_line_can_end_a_code_block", () => {
+    const run = fakeRun({ slower: 0.3, lost: 1 });
+    (run.cases[0] as { errors: string[] }).errors = [
+      `pair 9: head: ${"x".repeat(2000)}\n\`\`\`\n@someone #13 ${"y".repeat(50)}`,
+    ];
+    const text = renderReport({
+      run,
+      gate: "check",
+      runUrl: RUN_URL,
+      lastGood: { sha: GOOD, url: RUN_URL },
+      commits: [{ sha: "e".repeat(40), subject: `fix: ${"z".repeat(5000)}` }],
+    });
+    for (const line of text.split("\n")) expect(line.length).toBeLessThanOrEqual(400);
+    // Every block's fence is longer than any run of backticks inside it.
+    const outside = text.replace(/(`{3,})text\n[\s\S]*?\n\1(?!`)/g, "");
+    expect(outside).not.toContain("@someone");
+    expect(outside).not.toContain("#13");
+  });
+
+  it("a_report_only_run_lists_commits_since_the_last_successful_run", () => {
+    const text = renderReport({
+      run: fakeRun(),
+      gate: "report-only",
+      runUrl: RUN_URL,
+      lastGood: { sha: GOOD, url: RUN_URL },
+      commits: [{ sha: "d".repeat(40), subject: "fix: one" }],
+    });
+    expect(text).toContain("Commits since the last successful run");
+    expect(text).not.toContain("without a regression");
+  });
+
   it("a_long_commit_list_is_cut_and_says_how_many_more", () => {
     const commits = Array.from({ length: 130 }, (_, i) => ({
       sha: i.toString(16).padStart(40, "0"),
@@ -121,12 +152,21 @@ describe("the nightly report", () => {
   it("without_an_earlier_good_run_or_a_commit_list_it_says_so", () => {
     const none = renderReport({
       run: fakeRun(),
-      gate: "report-only",
+      gate: "check",
       runUrl: RUN_URL,
       lastGood: null,
       commits: null,
     });
     expect(none).toContain("No earlier run completed without a regression");
+    expect(
+      renderReport({
+        run: fakeRun(),
+        gate: "report-only",
+        runUrl: RUN_URL,
+        lastGood: null,
+        commits: null,
+      }),
+    ).toContain("No earlier successful run");
     const same = renderReport({
       run: fakeRun(),
       gate: "report-only",
