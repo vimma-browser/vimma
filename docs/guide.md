@@ -1820,7 +1820,7 @@ when you save the file.
 The trade-off: with the toolbar hidden, the bar is the only place that names the site, so while
 it is hidden nothing on screen says which site the page belongs to. You see the name when you
 arrive and again on the first key that leaves normal mode, such as `i` or `:`, and the bar is
-always up while you type into a page. A page could draw its own copy of the bar, with another
+always up while you type into a field. A page could draw its own copy of the bar, with another
 address, on its last line until the real bar next shows over it. If that matters to you, keep
 `"always"`, or show the toolbar with `ctrl+b u`.
 

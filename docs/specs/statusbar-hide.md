@@ -299,7 +299,8 @@ that did not write it, and updates section 06 in the same change.
 - **Typing.** Focus in a text field puts the tab in insert mode, which shows the bar
   (decision 5). A page that reads keys without a focused field, through the keys a site keeps
   ([site-unbind](site-unbind.md)), gets them in normal mode with the bar hidden; those
-  keys are listed for that site in the user's own `config.toml`.
+  keys are listed for that site in the user's own `config.toml`. The same holds for a key with
+  no binding in normal mode, which reaches the page as it does with `"always"`.
 - **Warnings are never hidden.** `not secure`, the devices in use, a config error and a waiting
   agent request hold the bar (decision 8). Permission prompts are unchanged: they hang from the
   address bar at the top with the site's identity.
@@ -307,8 +308,10 @@ that did not write it, and updates section 06 in the same change.
   role, which can already do everything. Not a page, and not an agent (decision 14).
 - **Pop-up windows** keep Firefox's read-only address bar, as today.
 - **Privacy.** The setting is one string in `config.toml` and one pref. Nothing is stored or
-  sent. A page cannot learn the setting from its size, because the page area does not change
-  when the bar shows (behaviour 3).
+  sent. A page cannot tell whether the bar shows, because the page area does not change when
+  it shows or hides (behaviour 3). It can tell the setting itself, as it can tell whether the
+  toolbar is shown: under `"auto"` the page area is one bar taller than the window's outer
+  height would otherwise leave it.
 
 ## Tests
 

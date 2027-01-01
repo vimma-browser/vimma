@@ -400,6 +400,9 @@ export class StatusBar {
         input.view?.index ?? null,
         input.workspace?.name ?? null,
         input.workspace?.index ?? null,
+        // Leaving a page's fullscreen is an arrival too: the bar was out of sight there, and a
+        // fragment or pushState made in it would otherwise have used up its reveal time.
+        this.win.document.documentElement.hasAttribute("inDOMFullscreen"),
       ]),
       // The bar's own address (barUrl): an about:blank's writer is part of it.
       url: input.tab?.url ?? null,
@@ -495,7 +498,15 @@ export class StatusBar {
 
   private render() {
     if (!this.bar) return;
-    this.renderBar(this.input());
+    try {
+      this.renderBar(this.input());
+    } catch (e) {
+      // A render that fails must not leave "auto" hidden: hidden is the exception, decided only
+      // by a render that reached the rule (docs/security/06-chrome-ui-rendering.md C3).
+      this.shown = true;
+      this.win.document.documentElement.removeAttribute(HIDDEN_ATTR);
+      console.error(e);
+    }
   }
 
   private renderBar(input: StatusInput) {

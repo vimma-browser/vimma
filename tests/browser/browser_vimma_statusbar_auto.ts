@@ -479,3 +479,48 @@ add_task(async function the_overlaid_bar_is_opaque_takes_the_theme_and_has_no_tr
   EventUtils.synthesizeKey("KEY_Escape");
   BrowserTestUtils.removeTab(tab);
 });
+
+add_task(async function a_failed_render_shows_the_bar() {
+  await setShow("auto");
+  const tab = await openPage();
+  await waitHidden();
+  const bar = vimmaStateOf(window).statusBar as unknown as {
+    input: () => unknown;
+    schedule: () => void;
+  };
+  const input = bar.input;
+  bar.input = () => {
+    throw new Error("a render that fails (test)");
+  };
+  try {
+    bar.schedule();
+    await waitShown("a render that throws leaves the bar shown, never hidden");
+  } finally {
+    bar.input = input;
+  }
+  bar.schedule();
+  await waitHidden("the next good render decides again");
+  BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function the_end_of_a_load_and_leaving_fullscreen_show_the_bar() {
+  await setShow("auto");
+  const tab = await openPage();
+  await waitHidden();
+  const other = PAGE.replace("example.com", "example.org");
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, other);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, other);
+  await waitUntil(() => !tab.hasAttribute("busy"), "the load ended");
+  Assert.ok(!hidden(), "the bar shows after the load ends");
+  await waitHidden("for the reveal time");
+
+  await DOMFullscreenTestUtils.changeFullscreen(tab.linkedBrowser, true);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.history.pushState({}, "", "#in-fullscreen");
+  });
+  await pastReveal();
+  await DOMFullscreenTestUtils.changeFullscreen(tab.linkedBrowser, false);
+  await waitShown("leaving a page's fullscreen shows the bar");
+  await waitHidden("for the reveal time");
+  BrowserTestUtils.removeTab(tab);
+});

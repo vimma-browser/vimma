@@ -120,12 +120,13 @@ text that pages, add-ons and bookmarks choose.
   pending keys, the tab's `busy` attribute, the bar's own address), so a page keeps the bar away
   only by doing nothing that loads, focuses or navigates. It shows for the reveal time (twice
   `[ui] notice_ms`) when the window opens, a load ends, the address changes (a fragment and
-  `history.pushState` too), another tab, pane, view or workspace is selected, or the mode
-  returns to normal. While it is hidden nothing on screen names the site: the user saw the name
-  on arrival and sees it again on the first key that leaves normal mode, and a page can draw an
-  imitation of the bar on its own last line until the real one next shows over it. The setting
-  is off by default and lives in the user's `config.toml`, which no page reaches
-  (`docs/guide.md` states the trade-off). DOM fullscreen hides the bar in both settings, as before, and Firefox's own
+  `history.pushState` too), another tab, pane, view or workspace is selected, the mode
+  returns to normal, or a page leaves its fullscreen. A render that fails leaves the bar shown.
+  While it is hidden nothing on screen names the site: the user saw the name on arrival and
+  sees it again on the first key that leaves normal mode, and a page can draw an imitation of
+  the bar on its own last line until the real one next shows over it. The setting is off by
+  default and lives in the user's `config.toml`, which no page reaches (`docs/guide.md` states
+  the trade-off). DOM fullscreen hides the bar in both settings, as before, and Firefox's own
   fullscreen warning names the site there. The overlaid bar paints over both panes of a split,
   the side panel and a docked toolbox, and is opaque.
   [`auto hides only in normal mode with nothing pending, loading or held`](../../packages/vimma-core/test/statusbar.test.ts),
@@ -143,7 +144,9 @@ text that pages, add-ons and bookmarks choose.
   [`selecting_a_tab_shows_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts),
   [`not_secure_and_a_config_error_hold_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts),
   [`a_private_window_says_private_when_the_bar_shows`](../../tests/browser/browser_vimma_statusbar_auto.ts),
-  [`the_overlaid_bar_is_opaque_takes_the_theme_and_has_no_transition`](../../tests/browser/browser_vimma_statusbar_auto.ts)
+  [`the_overlaid_bar_is_opaque_takes_the_theme_and_has_no_transition`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`a_failed_render_shows_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`the_end_of_a_load_and_leaving_fullscreen_show_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts)
 - It **must** say `not secure` wherever Firefox's address bar would warn (plain http, a
   certificate error page or exception, mixed content), read from the browser's security state,
   never from the hidden address bar, and `private` in a private window.
