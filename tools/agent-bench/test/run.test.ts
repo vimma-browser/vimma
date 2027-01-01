@@ -370,6 +370,44 @@ describe("runOne", () => {
     expect(run.calls.every((c) => typeof c.ms === "number" && c.ms >= 0)).toBe(true);
   });
 
+  // agent-tools-core delivery 1: the time before a model's first call is what the fixed prompt
+  // costs a model on a CPU, since the model reads it all before it can answer.
+  it("records the first step's time, from the task's start to the model's first call", async () => {
+    const list = lists[0]!;
+    const run = await runOne({
+      list,
+      shop,
+      provider: SCRIPTED_PROVIDER,
+      fetch: scriptedFetch(shopper({ base: shop.base, list }), { paceMs: 300 }),
+      key: "",
+      system: AGENT_INSTRUCTIONS,
+      tools: agentTools({ vision: false }),
+      runTool: fakeVimma(),
+      limits: {},
+      timeoutMs: 30_000,
+    });
+    expect(run.firstStepMs).toBeGreaterThanOrEqual(300);
+    expect(run.firstStepMs).toBeLessThan(run.wallMs);
+  });
+
+  it("records no first step for a run whose model never called a tool", async () => {
+    const list = lists[0]!;
+    const run = await runOne({
+      list,
+      shop,
+      provider: SCRIPTED_PROVIDER,
+      fetch: scriptedFetch(() => ({ text: "I cannot shop." })),
+      key: "",
+      system: AGENT_INSTRUCTIONS,
+      tools: agentTools({ vision: false }),
+      runTool: fakeVimma(),
+      limits: {},
+      timeoutMs: 30_000,
+    });
+    expect(run.steps).toBe(0);
+    expect(run.firstStepMs).toBeNull();
+  });
+
   it("leaves older results out of its requests as the built-in agent does, or not at all", async () => {
     const list = lists[9]!;
     const runWith = (keepResults: number) =>
