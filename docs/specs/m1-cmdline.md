@@ -99,11 +99,12 @@ completion list.
   and are not meant for growing lists. **Persistence must exclude private-window input**: only
   the shared store is ever written.
 - **Completion popup:** a plain list (`ul[role=listbox]`) above the input, keyboard only, up to
-  core's 20 candidates with a scroll, each row the name and its description. It follows typing
-  while the line is just the command word; `Tab` selects the next candidate into the input
-  (`shift+Tab` the previous, both wrapping), typing ends the cycle. (Since changed: `Down` and
-  `Up` walk the list too, #1222; see [cmdline-arrow-completion](cmdline-arrow-completion.md).) A
-  line with an argument has no candidates (core: argument completion is out of scope).
+  core's 20 candidates with a scroll, each row the name and its description. (Since changed: a
+  row also names up to three of its keys in normal mode, from the keymap in force, #2858.) It
+  follows typing while the line is just the command word; `Tab` selects the next candidate into
+  the input (`shift+Tab` the previous, both wrapping), typing ends the cycle. (Since changed:
+  `Down` and `Up` walk the list too, #1222; see
+  [cmdline-arrow-completion](cmdline-arrow-completion.md).) A line with an argument has no candidates (core: argument completion is out of scope).
 - **Errors** show inline under the input (`role="alert"`), core's message plus "did you mean"
   with its suggestions; the line stays open with the text, the next edit clears it. An empty
   line (`:` Enter) just closes, as Vim.

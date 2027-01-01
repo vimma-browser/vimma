@@ -81,6 +81,8 @@ interface Callbacks {
   hidden?: () => readonly string[];
   /** `[commands]` of config.toml: names that run a chain (docs/specs/command-chains.md) */
   commands?: () => UserCommands;
+  /** a candidate's keys in normal mode, as the keymap in force has them (#2858) */
+  keys?: (candidate: Candidate) => readonly string[];
 }
 
 export class CommandLine {
@@ -90,6 +92,7 @@ export class CommandLine {
   declare args: (line: string) => CompletionArgs;
   declare hidden: () => readonly string[];
   declare commands: () => UserCommands;
+  declare keys: (candidate: Candidate) => readonly string[];
   declare el: HTMLElement | null;
   declare input: HTMLInputElement | null;
   declare list: HTMLElement | null;
@@ -120,6 +123,7 @@ export class CommandLine {
       args = () => ({}),
       hidden = () => [],
       commands = () => ({}),
+      keys = () => [],
     }: Callbacks,
   ) {
     this.win = win;
@@ -128,6 +132,7 @@ export class CommandLine {
     this.args = args;
     this.hidden = hidden;
     this.commands = commands;
+    this.keys = keys;
     this.el = null;
     this.input = null;
     this.list = null;
@@ -456,7 +461,10 @@ export class CommandLine {
         const description = doc.createElementNS(HTML_NS, "span");
         description.className = "vimma-cmdline-description";
         description.textContent = c.description;
-        row.append(name, description);
+        const keys = doc.createElementNS(HTML_NS, "span");
+        keys.className = "vimma-cmdline-keys";
+        keys.textContent = this.keys(c).join(", ");
+        row.append(name, description, keys);
         return row;
       }),
     );

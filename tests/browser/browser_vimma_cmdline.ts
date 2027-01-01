@@ -358,6 +358,41 @@ add_task(async function tab_completes_and_cycles() {
   closeTabs(tabs);
 });
 
+add_task(async function each_row_names_its_keys_as_the_keymap_has_them() {
+  // #2858: the list names a command's keys, so that finding it by name also teaches its key.
+  const { compileKeymap } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/core/keymap.mjs",
+  );
+  const mac = { mac: Services.appinfo.OS === "Darwin" };
+  const keysOf = (value: string) =>
+    options()
+      .find((o) => (o as HTMLElement).dataset.value === value)
+      ?.querySelector(".vimma-cmdline-keys")?.textContent;
+  const tabs = await openTabs(1);
+  VimmaHost.configure({
+    keymap: compileKeymap(
+      {
+        keys: { history_back: ["prefix+o"], prefix: "ctrl+a", new_tab: ["prefix+n"] },
+        modal: { normal: { "<C-S-y>": ":tabline" } },
+      },
+      mac,
+    ),
+  });
+  try {
+    await focusContent(tabs[0].linkedBrowser);
+    typeCommand("tab");
+    Assert.equal(keysOf("tabnew"), "ctrl+a n, t", "a command shows the user's keys and prefix");
+    Assert.equal(keysOf("tabline"), "ctrl+shift+y", "and a key bound to its `:` line");
+    Assert.equal(keysOf("tabmove"), "", "a command without a key shows none");
+    EventUtils.synthesizeKey("KEY_Escape");
+  } finally {
+    VimmaHost.configure({
+      keymap: compileKeymap({ keys: { history_back: ["prefix+o"] } }, mac),
+    });
+  }
+  closeTabs(tabs);
+});
+
 add_task(async function setup_is_listed_once() {
   // #1414: the :setup command and the setup action run the same thing, so one row.
   typeCommand("setup");

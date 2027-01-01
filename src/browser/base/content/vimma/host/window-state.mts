@@ -16,6 +16,7 @@ import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
 import { viewSourceTyped } from "../core/cmdline.mjs";
+import { candidateKeys } from "../core/key-hints.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
@@ -400,6 +401,7 @@ export function newWindowState(
         host._emit(state);
       },
       commands: () => state.keymap.userCommands(),
+      keys: (c) => candidateKeys(state.keymap, c),
       args: (line) => ({
         addon: addonNames(),
         firefox: firefoxIds(win),
