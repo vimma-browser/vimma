@@ -50,7 +50,7 @@ import {
   ownAppImage,
   stagedSteps,
 } from "../core/appimage-update.mjs";
-import { appImageRetryAt, checkDue } from "../core/update-notices.mjs";
+import { appImageRetryAt, checkDue, savedTries, triesAfter } from "../core/update-notices.mjs";
 // The control socket's `state.update` names the same outcomes (m6a-updater, decision 41).
 import { UPDATE_OUTCOMES as OUTCOMES } from "../core/control.mjs";
 
@@ -88,6 +88,8 @@ const URL_PREF = "vimma.update.url";
 const SERIAL_PREF = "vimma.update.serial";
 /** The last check and its result, as JSON, so an offer shows again after a restart. */
 const LAST_PREF = "vimma.update.last";
+/** The AppImage's failed downloads of one offer, across restarts (core AppImageTries). */
+const TRIES_PREF = "vimma.update.appImageTries";
 /** Firefox's update interval, in seconds (decision 13: 43200 in Vimma's branding). */
 const INTERVAL_PREF = "app.update.interval";
 /** Test-only, honoured only in automation: extra pinned keys, and the install type. */
@@ -241,6 +243,8 @@ let pollTimer: number | null = null;
 /** The one check timed for when the last attempt's CHECK_RETRY_MS ends (core appImageRetryAt). */
 let retryTimer: number | null = null;
 let retryAt = null as number | null;
+/** quit-application came: no timer is set after it. */
+let quitting = false;
 /** Firefox's updater as this module uses it; a test replaces it (automation only). */
 let firefoxForTest = null as FirefoxUpdater | null;
 /** The check `:update` started through Firefox's updater: it runs while checks are held. */
@@ -917,10 +921,13 @@ async function replaceAppImage(decided: () => void) {
   let part: string;
   try {
     // A name no other file has (createUniqueFile adds a number), created by this process alone:
-    // a second Vimma running the same AppImage downloads into a file of its own.
+    // a second Vimma running the same AppImage downloads into a file of its own. The random
+    // number keeps a name from being used again after removeLeftovers took a file whose writer
+    // was only asleep (a suspend), which would then write into another process's file.
+    const token = crypto.getRandomValues(new Uint32Array(1))[0];
     part = await IOUtils.createUniqueFile(
       PathUtils.parent(plan.target) as string,
-      PathUtils.filename(plan.part),
+      PathUtils.filename(plan.part).replace(".AppImage.part", `-${token}.AppImage.part`),
       0o600,
     );
   } catch (e) {
@@ -947,9 +954,15 @@ async function replaceAppImage(decided: () => void) {
     }
     await IOUtils.move(part, plan.target);
     ours = false;
+    Services.prefs.clearUserPref(TRIES_PREF);
     setReplacement({ stage: "staged", buildId: offer.buildId, reason: null });
   } catch (e) {
     const why = (e as Thrown)?.message ?? String(e);
+    // A download that a quit cut short is the next start's to finish, not a failure to count.
+    if (!Services.startup.shuttingDown) {
+      const tries = triesAfter(loadTries(), offer.buildId, e instanceof Refusal);
+      Services.prefs.setStringPref(TRIES_PREF, JSON.stringify(tries));
+    }
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -958,6 +971,15 @@ async function replaceAppImage(decided: () => void) {
     });
   } finally {
     if (ours) await IOUtils.remove(part).catch(() => {});
+  }
+}
+
+/** The saved failed downloads (TRIES_PREF), or null for none or a malformed pref. */
+function loadTries() {
+  try {
+    return savedTries(JSON.parse(Services.prefs.getStringPref(TRIES_PREF, "null")));
+  } catch {
+    return null;
   }
 }
 
@@ -1049,6 +1071,7 @@ async function maybeCheck() {
     offerBuildId: state.offer?.buildId ?? null,
     verifiedBuildId,
     replacement,
+    tries: loadTries(),
     triedAt: state.checkedAt,
     now,
   });
@@ -1070,10 +1093,11 @@ async function maybeCheck() {
   // failed attempt is tried again only after a new check (appImageRetryAt above).
   else if (verifiedBuildId === state.offer?.buildId && replacement.buildId !== verifiedBuildId) {
     maybeReplace();
-  } else if (retry !== null) {
+  } else if (retry !== null && !quitting) {
     // A start soon after the last check (a restart that cut a download short): the check waits
     // for CHECK_RETRY_MS, not for the next hourly tick.
     retryAt = retry;
+    lazy.clearTimeout(retryTimer);
     retryTimer = lazy.setTimeout(() => {
       retryTimer = null;
       maybeCheck().catch((e) => console.error("vimma: update check failed", e));
@@ -1113,6 +1137,7 @@ export const VimmaUpdates = {
     Services.obs.addObserver(onMarRequest, "http-on-modify-request-before-cookies");
     Services.obs.addObserver(onMarRequest, "http-on-examine-response");
     Services.obs.addObserver(() => {
+      quitting = true;
       if (firstWindow) Services.obs.removeObserver(firstWindow, "browser-delayed-startup-finished");
       firstWindow = null;
       lazy.clearTimeout(firstTimer);
@@ -1438,6 +1463,7 @@ export const VimmaUpdates = {
     offSince = null;
     Services.prefs.clearUserPref(SERIAL_PREF);
     Services.prefs.clearUserPref(LAST_PREF);
+    Services.prefs.clearUserPref(TRIES_PREF);
     notify();
   },
 };

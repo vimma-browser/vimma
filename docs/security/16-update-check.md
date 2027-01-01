@@ -403,14 +403,19 @@ _Pages_ and _extensions_ cannot reach it.
   anonymous (no cookies, no referrer, an empty `Accept-Language`), follows GitHub's redirect to its
   asset host but must end on https, stops past the signed size or after 60 seconds without data or
   after 6 hours, and is written to a hidden file in the same directory whose name no other file has,
-  created by this process alone, so a second Vimma never writes into it or removes it while its
-  download is under way (it writes its file at least every 30 seconds); part files left by a
-  killed run, untouched for five minutes, are removed at the next attempt. An offer restored from
-  the saved result, and a download that failed in this session (it stalled, the host failed, the
-  disk was full), are tried again at startup and on the hourly timer, but only through a new check
-  whose verified manifest offers that build, never from the saved result, and not within 10
-  minutes of the last attempt (#2881); a download refused for its size or hash, and a directory
-  Vimma cannot write, wait for the next 12-hour check. A symbolic link at `$APPIMAGE` is refused. The file
+  created by this process alone, with a random number in its name that is never used twice, so a
+  second Vimma never writes into it; part files left by a killed run, untouched for five minutes,
+  are removed at the next attempt (a download under way writes its file at least every 30
+  seconds; one whose machine slept longer than that may lose its file to another Vimma's attempt,
+  and then fails the size and hash check). An offer restored from the saved result is tried
+  again at startup and on the hourly timer only through a new check in this process whose
+  verified manifest offers that build, never from the saved result; a download that failed in
+  this session (it stalled, the host failed, the disk was full) is tried again after the next
+  check on the hourly timer, on this process's earlier verification when that check gets no
+  answer. Neither is tried within 10 minutes of the last attempt, and after three failed
+  downloads of one build, or one refused for its size or hash, counted across restarts in the
+  pref `vimma.update.appImageTries`, only the 12-hour check tries again, so a link that always
+  stalls costs at most three extra downloads; editing that pref can only stop retries (#2881). A symbolic link at `$APPIMAGE` is refused. The file
   is made `0755` and renamed over `$APPIMAGE`; the running Vimma keeps its mounted image, and
   nothing restarts it. Checks off (UP4) download nothing, and turning them off stops a download
   under way. **⚠ limit:** the manifest's hash is the AppImage's only signature: an AppImage carries
@@ -428,6 +433,9 @@ _Pages_ and _extensions_ cannot reach it.
   [`a_saved_offer_downloads_nothing_while_the_host_is_unreachable`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`a_failed_download_is_tried_again_on_the_hourly_tick`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`a_wrong_hash_is_not_downloaded_again_every_hour`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_refused_download_is_not_retried_at_every_start`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_download_that_keeps_failing_stops_after_three`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`the pref's form only; anything else is none`](../../packages/vimma-core/test/update-notices.test.ts),
   [`a saved offer this process has not verified: a check is due now`](../../packages/vimma-core/test/update-notices.test.ts),
   [`another_downloads_part_file_neither_blocks_nor_is_removed`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`a_symlinked_appimage_is_not_replaced`](../../tests/browser/browser_vimma_update_appimage.ts),

@@ -882,8 +882,10 @@ mar` needs the host `mar` tool from the same objdir. Nothing here can ship befor
     by side. (Since changed: a download cut short by a quit or a suspend, or one that failed while
     Vimma runs, is tried again at the next start or on the hourly timer, after a new check
     verifies the offer, because the 12-hour interval left the offer waiting for up to 12 hours;
-    a killed run's part file is removed at that attempt once untouched for five minutes, instead
-    of after a day; [#2881](https://github.com/vimma-browser/vimma/issues/2881).)
+    after three failed downloads of one build, or one refused for its size or hash, only the
+    12-hour check tries again, because a link that always fails would otherwise download 110 MB
+    every hour; a killed run's part file is removed at that attempt once untouched for five
+    minutes, instead of after a day; [#2881](https://github.com/vimma-browser/vimma/issues/2881).)
 20. **`.deb` installs get a hint only** ("download the new `.deb`", with a link to the release),
     because an apt repository would be a second signing system (a signed `Release` file, a second
     key with its own ceremony and custody, hosting for every `.deb`) for one package format. It is

@@ -556,6 +556,7 @@ add_task(async function an_interrupted_download_is_tried_again_at_the_next_start
   Assert.equal(VimmaUpdates.status().stage, "staged");
   Assert.deepEqual(await partFiles(), [], "the killed run's part file is removed");
   Services.prefs.clearUserPref("vimma.update.last");
+  Assert.ok(!Services.prefs.prefHasUserValue("vimma.update.appImageTries"), "no failures kept");
 });
 
 add_task(async function a_start_soon_after_a_check_retries_once_ten_minutes_have_passed() {
@@ -628,4 +629,48 @@ add_task(async function a_wrong_hash_is_not_downloaded_again_every_hour() {
   await VimmaUpdates._replacing();
   Assert.equal((await checks()).length, before, "no extra check before the interval");
   Assert.equal((await downloads()).length, 1, "no second download of a file that was refused");
+});
+
+add_task(async function a_refused_download_is_not_retried_at_every_start() {
+  await freshInstall();
+  await serve(await manifest(), NEW.replace("9.9.9", "6.6.6"));
+  await checkAndReplace();
+  const saved = Services.prefs.getStringPref("vimma.update.last");
+  const tries = Services.prefs.getStringPref("vimma.update.appImageTries");
+  restartWith(saved, 20 * 60_000);
+  Services.prefs.setStringPref("vimma.update.appImageTries", tries);
+  const before = (await checks()).length;
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, before, "no check for an offer already refused");
+  Assert.equal((await downloads()).length, 1, "and no second download");
+  Services.prefs.clearUserPref("vimma.update.last");
+});
+
+add_task(async function a_download_that_keeps_failing_stops_after_three() {
+  await freshInstall();
+  await serve(await manifest());
+  await fetch(`${FILES}?fail`);
+  await checkAndReplace();
+  for (let i = 0; i < 2; i++) {
+    await fetch(`${FILES}?fail`);
+    laterBy(60 * 60_000);
+    await VimmaUpdates._startupCheck();
+    await VimmaUpdates._replacing();
+  }
+  Assert.equal((await downloads()).length, 3, "three attempts");
+  const tries = JSON.parse(Services.prefs.getStringPref("vimma.update.appImageTries"));
+  Assert.deepEqual(tries, { buildId: "20991231000000", failures: 3, refused: false });
+  const before = (await checks()).length;
+  laterBy(60 * 60_000);
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal((await checks()).length, before, "no fourth retry of its own");
+  Assert.equal((await downloads()).length, 3);
+  // The 12-hour check still tries, as before.
+  laterBy(13 * 60 * 60_000);
+  await VimmaUpdates._startupCheck();
+  await VimmaUpdates._replacing();
+  Assert.equal(await IOUtils.readUTF8(appImage), NEW, "replaced at the 12-hour check");
+  Assert.ok(!Services.prefs.prefHasUserValue("vimma.update.appImageTries"), "tries forgotten");
 });

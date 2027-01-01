@@ -3,6 +3,7 @@
 import { describe, test, expect } from "vitest";
 import {
   CHECK_RETRY_MS,
+  MAX_APPIMAGE_RETRIES,
   QUESTION_HINT,
   RESTART_HINT,
   RESTART_REASK_MS,
@@ -11,6 +12,8 @@ import {
   checkDue,
   questionAnswer,
   restartQuestion,
+  savedTries,
+  triesAfter,
   securityQuestion,
   shouldAsk,
   shouldAskRestart,
@@ -142,11 +145,66 @@ describe("appImageRetryAt (an AppImage tries its offer again without waiting 12 
     expect(appImageRetryAt(verified)).toBe(null);
   });
 
+  test("an offer refused in an earlier session: left to the 12-hour check, not every start", () => {
+    const tries = { buildId: BUILD, failures: 1, refused: true };
+    expect(appImageRetryAt({ ...base, tries })).toBe(null);
+  });
+
+  test("three failed downloads of the offer: no more retries of its own", () => {
+    expect(MAX_APPIMAGE_RETRIES).toBe(3);
+    const failed = {
+      ...base,
+      verifiedBuildId: BUILD,
+      replacement: { stage: "none" as const, buildId: BUILD, retry: true },
+    };
+    const tries = (failures: number) => ({ buildId: BUILD, failures, refused: false });
+    expect(appImageRetryAt({ ...failed, tries: tries(2) })).not.toBe(null);
+    expect(appImageRetryAt({ ...failed, tries: tries(3) })).toBe(null);
+    expect(appImageRetryAt({ ...base, tries: tries(3) })).toBe(null);
+  });
+
+  test("tries saved for another build do not count", () => {
+    const tries = { buildId: "20261001000000", failures: 9, refused: true };
+    expect(appImageRetryAt({ ...base, tries })).not.toBe(null);
+  });
+
   test("no offer, checks off, or another install type: nothing", () => {
     expect(appImageRetryAt({ ...base, offerBuildId: null })).toBe(null);
     expect(appImageRetryAt({ ...base, enabled: false })).toBe(null);
     expect(appImageRetryAt({ ...base, installType: "tarball" })).toBe(null);
     expect(appImageRetryAt({ ...base, installType: "deb" })).toBe(null);
+  });
+});
+
+describe("savedTries and triesAfter (failed AppImage downloads across restarts)", () => {
+  test("the pref's form only; anything else is none", () => {
+    const ok = { buildId: "20261017000000", failures: 2, refused: false };
+    expect(savedTries(ok)).toEqual(ok);
+    for (const bad of [
+      null,
+      "x",
+      [ok],
+      { ...ok, buildId: "2026" },
+      { ...ok, buildId: ["20261017000000"] },
+      { ...ok, failures: -1 },
+      { ...ok, failures: 1.5 },
+      { ...ok, refused: "no" },
+    ]) {
+      expect(savedTries(bad)).toBe(null);
+    }
+  });
+
+  test("a failure counts for its build; a refusal stays", () => {
+    const one = triesAfter(null, "20261017000000", false);
+    expect(one).toEqual({ buildId: "20261017000000", failures: 1, refused: false });
+    const two = triesAfter(one, "20261017000000", true);
+    expect(two).toEqual({ buildId: "20261017000000", failures: 2, refused: true });
+    expect(triesAfter(two, "20261017000000", false).refused).toBe(true);
+    expect(triesAfter(two, "20261101000000", false)).toEqual({
+      buildId: "20261101000000",
+      failures: 1,
+      refused: false,
+    });
   });
 });
 

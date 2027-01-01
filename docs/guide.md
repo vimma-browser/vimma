@@ -9517,7 +9517,8 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   `:update` shows the manual steps, and the next check tries again. A download that was cut short
   (you closed Vimma, the machine slept, the connection dropped) starts again by itself: at the
   next start, or within the hour while Vimma runs, after Vimma has checked the signed file again
-  (not sooner than 10 minutes after its last check).
+  (not sooner than 10 minutes after its last check). After three failed attempts at one version,
+  or a file that did not match, it waits for the 12-hour check instead.
 - **The tarball updates itself** once its release was built with Firefox's updater (the release
   lists `vimma-X.Y.Z-linux-x86_64.complete.mar` beside the tarball). Firefox's own updater checks
   the same signed file, downloads the new release's complete update (the `.complete.mar`, from
