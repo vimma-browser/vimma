@@ -116,10 +116,11 @@ export function parseDomain(text: string): RouteDomain | null {
  * What the user probably meant by a `domain` that is not a hostname.
  */
 export function domainSuggestion(text: string) {
-  const host = text
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
-    .replace(/[/?#].*$/, "")
-    .replace(/:\d*$/, "");
+  const rest = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  // Cut at the first "/", "?" or "#" by its index: /[/?#].*$/ would retry from each of them,
+  // which is quadratic in a value of many "#" (CodeQL js/polynomial-redos).
+  const end = rest.search(/[/?#]/);
+  const host = (end < 0 ? rest : rest.slice(0, end)).replace(/:\d*$/, "");
   // Stryker disable next-line ConditionalExpression: validateRoutes asks only for a text parseDomain refused, so an unchanged host fails parseDomain too
   return host !== text && parseDomain(host) ? host : undefined;
 }

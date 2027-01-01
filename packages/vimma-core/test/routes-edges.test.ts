@@ -36,6 +36,24 @@ describe("domain values", () => {
     ]);
   });
 
+  test("the suggestion cuts a domain at its first path, query or fragment mark", () => {
+    for (const [domain, suggestion] of [
+      ["https://github.com/a?b#c", "github.com"],
+      ["github.com?x/y", "github.com"],
+      ["github.com#/x", "github.com"],
+      ["github.com:8080/x", "github.com"],
+    ]) {
+      expect(validateRoutes([{ domain, workspace: "w" }]), domain).toEqual([
+        { path: [0, "domain"], message: BAD_DOMAIN, suggestion },
+      ]);
+    }
+    // A long run of marks is cut once, not retried from each (CodeQL js/polynomial-redos).
+    const many = `github.com${"#".repeat(50_000)}`;
+    expect(validateRoutes([{ domain: many, workspace: "w" }])).toEqual([
+      { path: [0, "domain"], message: BAD_DOMAIN, suggestion: "github.com" },
+    ]);
+  });
+
   test("text before a bracketed IPv6 address is not dropped", () => {
     expect(validateRoutes([{ domain: "1[::2]", workspace: "w" }])).toEqual([
       { path: [0, "domain"], message: BAD_DOMAIN },
