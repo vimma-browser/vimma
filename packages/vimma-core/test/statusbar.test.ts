@@ -2168,11 +2168,20 @@ describe("the status bar's auto rule (docs/specs/statusbar-hide.md)", () => {
     expect(statusbarShows(at(read, { mode: "insert" }))).toBe(true);
   });
 
+  test("a reveal time that is not a number keeps the bar up", () => {
+    expect(shows(read, { revealUntil: NaN })).toBe(true);
+    expect(shows(read, { revealUntil: Infinity })).toBe(true);
+    // A notice_ms the config would refuse still gives a reveal time in its range.
+    expect(revealMs(NaN)).toBe(revealMs(NOTICE_BASE_MS.default));
+    expect(revealMs(0)).toBe(revealMs(NOTICE_BASE_MS.min));
+    expect(revealMs(1e9)).toBe(revealMs(NOTICE_BASE_MS.max));
+  });
+
   test("the reveal time is twice notice_ms", () => {
     expect(revealMs(1500)).toBe(3000);
     expect(revealMs(NOTICE_BASE_MS.default)).toBe(3000);
-    expect(revealMs(400)).toBe(800);
-    expect(revealMs(5000)).toBe(10_000);
+    expect(revealMs(600)).toBe(1200);
+    expect(revealMs(6000)).toBe(12_000);
   });
 
   /** What the bar shows at one moment, for startsReveal. */
@@ -2196,6 +2205,13 @@ describe("the status bar's auto rule (docs/specs/statusbar-hide.md)", () => {
     // The address changes, also without a load (a fragment, pushState).
     const moved = { ...read, tab: { ...read.tab!, url: "https://github.com/#readme" } };
     expect(startsReveal(before, moment(moved))).toBe(true);
+    // The bar's address is the host's (barUrl): an about:blank another site wrote names it, so
+    // a new writer is a new address.
+    const blank = (from: string) => ({
+      ...read,
+      tab: { ...read.tab!, url: `about:blank from ${from}` },
+    });
+    expect(startsReveal(moment(blank("a.example")), moment(blank("b.example")))).toBe(true);
     // Another tab, pane, view or workspace is selected, even on the same address.
     expect(startsReveal(before, moment(read, "w1 t3"))).toBe(true);
     expect(startsReveal(before, moment(read, "w2 t2"))).toBe(true);
@@ -2236,6 +2252,23 @@ describe("the status bar's auto rule (docs/specs/statusbar-hide.md)", () => {
         { ...read, agent: { waiting: 0, minutes: null, ran: false, builtin: "◇ task 1/3" } },
       ],
       ["popups", { ...read, popups: "pop-up blocked" }, { ...read, popups: "pop-ups blocked" }],
+      [
+        "agent",
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, handoffs: "◇ 1 tab for you" } },
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 3 writes" } },
+      ],
+      [
+        "agent",
+        // Each write a standing allowance lets run is shown as it happens (security/12): the
+        // count of writes left is the state.
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 3 writes" } },
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 2 writes" } },
+      ],
+      [
+        "agent",
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 3 writes" } },
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, builtin: "◇ task 1/3" } },
+      ],
     ];
     for (const [id, first, second] of cases) {
       const seg = statusSegments(first).find((s) => s.id === id);
@@ -2294,6 +2327,8 @@ describe("the status bar's auto rule (docs/specs/statusbar-hide.md)", () => {
         { ...read, downloads: { text: "↓ blocked", label: "", problem: true, kind: "blocked" } },
       ],
       ["update", { ...read, update: { text: "⇡ 0.2.0 security: :update", tone: "urgent" } }],
+      ["update", { ...read, update: { text: "updates: check failed", tone: "warn" } }],
+      ["update", { ...read, update: { text: "updates: no news for 9 days", tone: "warn" } }],
       ["agent", { ...read, agent: { waiting: 2, minutes: null, ran: false } }],
       ["agent", { ...read, agent: { waiting: 1, minutes: 30, ran: true, builtin: "◇ t 1/3" } }],
       ["recording", { ...read, recording: { name: "shop", count: 3 } }],
@@ -2398,6 +2433,35 @@ describe("the status bar's auto rule (docs/specs/statusbar-hide.md)", () => {
     expect([...seen].sort()).toEqual(Object.keys(expected).sort());
   });
 
+  test("what a page writes never decides whether the bar shows (property)", async () => {
+    const text = fc.string({ maxLength: 40 });
+    await fc.assert(
+      fc.property(
+        fc.record({
+          title: text,
+          path: text,
+          query: text,
+          hover: text,
+          agentHere: text,
+          file: text,
+        }),
+        fc.constantFrom<SecurityLevel>("secure", "insecure", "neutral"),
+        ({ title, path, query, hover, agentHere, file }, security) => {
+          const plain = { ...read, security };
+          const page: StatusInput = {
+            ...plain,
+            tab: { ...read.tab!, title, url: `https://github.com/${encodeURI(path)}` },
+            find: { query: query || "x", current: 1, total: 2 },
+            hover: { text: hover, agent: false },
+            agentHere: agentHere || null,
+            downloads: { text: `↓ ${file}`, label: file, problem: false, kind: "progress" },
+          };
+          expect(statusbarShows(at(page))).toBe(statusbarShows(at(plain)));
+        },
+      ),
+    );
+  });
+
   test("no warning, insecure, pending or loading state is ever hidden (property)", async () => {
     const input = fc.record({
       mode: fc.constantFrom(...MODES),
@@ -2451,7 +2515,7 @@ describe("the status bar's auto rule (docs/specs/statusbar-hide.md)", () => {
           i.alerts!.length > 0 ||
           i.popups === popupCue({ bar: true, hint: "y allow · n block" }) ||
           !!i.downloads?.problem ||
-          i.update?.tone === "urgent" ||
+          (!!i.update && i.update.tone !== "info") ||
           (i.agent?.waiting ?? 0) > 0 ||
           !!i.recording;
         const busy =

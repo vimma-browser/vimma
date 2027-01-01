@@ -22,6 +22,7 @@ import {
 } from "../workspaces/tempcontainers.ts";
 import { upperLast } from "../page/hints.ts";
 import { popupCueHolds } from "./popups.ts";
+import { NOTICE_BASE_MS } from "./notice.ts";
 
 export { textWidth };
 
@@ -900,7 +901,9 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "update",
-        ...(update.tone === "urgent" ? HOLD : brief(update.text)),
+        // A security update and the updater's warnings (a failed check, no news for days, which can
+        // be a frozen update server) last: they hold. Only news brings the bar briefly.
+        ...(update.tone === "info" ? brief(update.text) : HOLD),
         text: update.text,
         fg: UPDATE_TONES[update.tone],
         side: "right",
@@ -1029,7 +1032,9 @@ export function statusSegments(input: StatusInput): Segment[] {
  */
 function agentState(agent: NonNullable<StatusInput["agent"]>) {
   if (agent.handoffs) return "handoffs";
-  if (agent.allowance) return "allowance";
+  // Each write the allowance runs is shown as it happens (docs/security/12-agents-mcp.md), and
+  // its count changes only then.
+  if (agent.allowance) return `allowance ${agent.allowance}`;
   if (agent.builtin) return "task";
   return agent.minutes !== null ? "granted" : "connected";
 }
@@ -1390,7 +1395,12 @@ export function statusAnnouncement(
  * decision 7).
  */
 export function revealMs(noticeMs: number) {
-  return noticeMs * 2;
+  const { min, max } = NOTICE_BASE_MS;
+  // A value the config would refuse still gives a reveal time, never none.
+  const base = Number.isNaN(noticeMs)
+    ? NOTICE_BASE_MS.default
+    : Math.min(max, Math.max(min, noticeMs));
+  return base * 2;
 }
 
 /** What the auto rule reads of the window's bar (docs/specs/statusbar-hide.md behaviour 4). */
@@ -1429,7 +1439,8 @@ export function statusbarShows({
     mode === "normal" &&
     pending.length === 0 &&
     !loading &&
-    !(revealUntil !== null && now < revealUntil) &&
+    // Written as "the time is over", so that a time that is not a number keeps the bar up.
+    (revealUntil === null || now >= revealUntil) &&
     !segments.some((s) => s.hold);
   return !hidden;
 }
@@ -1442,7 +1453,11 @@ export type StatusbarMoment = {
    * selection, also on the same address
    */
   place: string;
-  /** the selected tab's address, from its progress listener */
+  /**
+   * the address the bar shows, as statusSegments receives it (the host's barUrl): an
+   * about:blank names the site that wrote it and Reader View its article, so a new writer or
+   * article is a new address
+   */
   url: string | null;
   loading: boolean;
   segments: readonly Segment[];
