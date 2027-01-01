@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Tab colours by address (docs/specs/tab-colors.md): the colour names a tab takes, the
+ * Tab colours and names by address (docs/specs/tab-colors.md): the colour names a tab takes, the
  * `[[tab_rules]]` list and its checks, and the lookup from a tab's committed address to its
- * colour. Pure: the host builds the rules from the config once per read and looks a tab up when
- * its address changes (decision 8).
+ * colour and its name. Pure: the host builds the rules from the config once per read and looks a
+ * tab up when its address changes (decisions 8 and 25).
  */
 
 import { closest } from "../keys/actions.ts";
@@ -21,8 +21,13 @@ import {
   urlHit,
 } from "./routes.ts";
 import { tomlTypeName } from "./toml.ts";
+import { graphemes } from "../text/textwidth.ts";
+import { cleanTabRuleText, MAX_TAB_LABEL } from "../workspaces/tablabels.ts";
 
 import type { RouteDomain, RouteProblem } from "./routes.ts";
+import type { TabName } from "../workspaces/tablabels.ts";
+
+export type { TabName } from "../workspaces/tablabels.ts";
 
 /**
  * The names a tab's colour takes: the workspace colours (`CONTAINER_COLORS`) without `gray`,
@@ -82,13 +87,31 @@ export function tabColorProblem(v: unknown): { message: string; suggestion?: str
 }
 
 /** A `[[tab_rules]]` rule's keys. */
-export const TAB_RULE_KEYS = Object.freeze(["domain", "url", "color"]);
+export const TAB_RULE_KEYS = Object.freeze(["domain", "url", "color", "prefix", "suffix", "label"]);
+
+/** The keys that name a tab, one property between them (decision 19). */
+const NAME_KEYS = Object.freeze(["prefix", "suffix", "label"] as const);
+type NameKey = (typeof NAME_KEYS)[number];
+const isNameKey = (key: string): key is NameKey => (NAME_KEYS as readonly string[]).includes(key);
+
+/** What is wrong with a `prefix`, `suffix` or `label` value, or its cleaned text (behaviour 23). */
+function nameText(key: NameKey, v: unknown): { text: string } | { message: string } {
+  if (typeof v !== "string") return { message: `expected a string, got ${tomlTypeName(v)}` };
+  const text = cleanTabRuleText(v, key);
+  if (!text) return { message: "empty once cleaned of invisible and control characters" };
+  // The kept separating space does not count: the limit is the rename's, on visible text.
+  if (graphemes(text.trim()).length > MAX_TAB_LABEL) {
+    return { message: `longer than ${MAX_TAB_LABEL} characters` };
+  }
+  return { text };
+}
 
 /**
  * A `[[tab_rules]]` rule as matching uses it: exactly one of `domain` and `url`, written and
- * matched as a `[[routes]]` rule's (decision 6), and the colour's own name.
+ * matched as a `[[routes]]` rule's (decision 6), the colour's own name, and the name's cleaned
+ * text (behaviours 16 and 21): `label`, or `prefix` and `suffix`.
  */
-export type TabRule = {
+export type TabRule = TabName & {
   /** 1-based place in the list */
   readonly index: number;
   readonly domain?: RouteDomain;
@@ -102,10 +125,11 @@ const isTable = (v: unknown): v is Record<string, unknown> =>
 
 /**
  * One `[[tab_rules]]` rule's problems, paths relative to the list, and the rule as matching uses
- * it, or null when it is left out. An unknown key or a bad colour leaves that value out; a rule
- * without exactly one good matcher, or with nothing left to set, is left out whole (behaviour
- * 13). A missing matcher or colour is told unless a problem already names it (a refused colour,
- * or a mistyped key that suggests the missing one), so one typo is told once.
+ * it, or null when it is left out. An unknown key, a bad colour or a bad name text leaves that
+ * value out, and `label` beside `prefix` or `suffix` leaves the name out; a rule without exactly
+ * one good matcher, or with nothing left to set, is left out whole (behaviours 13 and 23). A
+ * missing matcher or key to set is told unless a problem already names it (a refused value, or a
+ * mistyped key that suggests the missing one), so one typo is told once.
  */
 function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule: TabRule | null } {
   if (!isTable(value)) {
@@ -115,9 +139,11 @@ function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule:
     };
   }
   const problems: RouteProblem[] = [];
+  const has = (key: string) => Object.hasOwn(value, key);
   let domain: RouteDomain | null = null;
   let url: string | null = null;
   let color: string | null = null;
+  const name: { -readonly [K in NameKey]?: string } = {};
   let matcherBad = false;
   for (const [key, v] of Object.entries(value)) {
     const path = [i, key];
@@ -132,6 +158,10 @@ function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule:
       const problem = tabColorProblem(v);
       if (problem) problems.push({ path, ...problem });
       else color = tabColorName(v as string);
+    } else if (isNameKey(key)) {
+      const text = nameText(key, v);
+      if ("message" in text) problems.push({ path, message: text.message });
+      else name[key] = text.text;
     } else if (typeof v !== "string") {
       matcherBad = true;
       problems.push({ path, message: `expected a string, got ${tomlTypeName(v)}` });
@@ -151,7 +181,6 @@ function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule:
     }
   }
   if (matcherBad) return { problems, rule: null };
-  const has = (key: string) => Object.hasOwn(value, key);
   if (has("domain") && has("url")) {
     return {
       problems: [...problems, { path: [i, "url"], message: "use domain or url, not both" }],
@@ -159,17 +188,25 @@ function checkRule(value: unknown, i: number): { problems: RouteProblem[]; rule:
     };
   }
   const told = (key: string) => problems.some((p) => p.path[1] === key || p.suggestion === key);
+  if (has("label") && NAME_KEYS.some((k) => k !== "label" && has(k))) {
+    problems.push({ path: [i, "label"], message: "use label, or prefix and suffix, not both" });
+    for (const k of NAME_KEYS) delete name[k];
+  }
+  const named = NAME_KEYS.some((k) => name[k] !== undefined);
   const noMatcher = !domain && url === null;
   if (noMatcher && !told("domain") && !told("url")) {
     problems.push({ path: [i], message: "a rule needs domain or url" });
   }
-  if (!color && !told("color")) problems.push({ path: [i], message: 'a rule needs "color"' });
-  if (noMatcher || !color) return { problems, rule: null };
+  if (!color && !named && !["color", ...NAME_KEYS].some(told)) {
+    problems.push({ path: [i], message: "a rule needs color, prefix, suffix or label" });
+  }
+  if (noMatcher || (!color && !named)) return { problems, rule: null };
   const rule: TabRule = Object.freeze({
     index: i + 1,
     ...(domain ? { domain: Object.freeze(domain) } : {}),
     ...(url !== null ? { url } : {}),
-    color,
+    ...(color ? { color } : {}),
+    ...name,
   });
   return { problems, rule };
 }
@@ -201,16 +238,18 @@ export function resolveTabRuleList(value: unknown): TabRule[] {
 /** A resolved `[sites."<host>"]` table, as far as colours read it. */
 type SiteColorRule = { readonly match: string; readonly tabColor?: string };
 
-/** The rules a tab's colour is looked up in, built by resolveTabRules. */
+/** The rules a tab's colour and name are looked up in, built by resolveTabRules. */
 export type TabRules = {
   readonly list: readonly TabRule[];
+  readonly names: readonly TabRule[];
   readonly sites: readonly SiteColorRule[];
 };
 
 /**
- * The form `tabColorFor` matches: the `[[tab_rules]]` rules that set a colour, in file order,
- * and every `[sites]` table, with or without `tab_color`, since the most specific table is the
- * site's whole rule (behaviours 1 and 3, decisions 5 and 6).
+ * The form `tabColorFor` and `tabNameFor` match: the `[[tab_rules]]` rules that set a colour,
+ * and those that set a name, each in file order, since the two are looked up separately
+ * (decision 19), and every `[sites]` table, with or without `tab_color`, since the most specific
+ * table is the site's whole rule (behaviours 1 and 3, decisions 5 and 6).
  */
 export function resolveTabRules(
   sites: readonly SiteColorRule[],
@@ -218,6 +257,7 @@ export function resolveTabRules(
 ): TabRules {
   return Object.freeze({
     list: Object.freeze(list.filter((r) => r.color !== undefined)),
+    names: Object.freeze(list.filter((r) => NAME_KEYS.some((k) => r[k] !== undefined))),
     sites: Object.freeze(sites.map(({ match, tabColor }) => ({ match, tabColor }))),
   });
 }
@@ -247,4 +287,21 @@ export function tabColorFor(url: string, rules: TabRules): string | null {
   for (const r of rules.list) if (ruleHit(r, u)) return r.color ?? null;
   if (!u.hostname) return null;
   return matchSiteRule(u.hostname, rules.sites)?.tabColor ?? null;
+}
+
+/**
+ * The name of a tab that shows `url`, or null: the `prefix` and `suffix`, or the `label`, of the
+ * first `[[tab_rules]]` rule that matches and has one (behaviour 18), matched as tabColorFor
+ * matches. The rule itself is returned, so the same rule gives the same object at each lookup.
+ * `displayLabel` joins it with the page's title at each draw (decision 25).
+ */
+export function tabNameFor(url: string, rules: TabRules): TabName | null {
+  if (!url || !rules.names.length) return null;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  return rules.names.find((r) => ruleHit(r, u)) ?? null;
 }

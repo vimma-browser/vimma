@@ -1672,8 +1672,9 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     {
       name: "tab_rules",
       lines: annotate([
-        say("Tab colors by domain or URL prefix: the first rule that matches wins, over"),
-        say("a tab_color in [sites]. None by default."),
+        say("Tab colors and names by domain or URL prefix: the first rule that matches and"),
+        say("sets a color wins, over a tab_color in [sites], and so does the first that sets"),
+        say("a name; a rename wins over a rule's name. None by default."),
         example("[[tab_rules]]"),
         example(
           'url = "https://github.com/vimma-browser/"',
@@ -1686,6 +1687,13 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           "in place of url, as in [[routes]]; *. for subdomains only",
         ),
         example('color = "orange"', "the color of those tabs"),
+        example("[[tab_rules]]"),
+        example('domain = "github.com"', "github.com and its subdomains"),
+        example('prefix = "[GH] "', "text before the page's title; suffix: after it"),
+        example('suffix = " · gh"', "a rule may have both, and a color"),
+        example("[[tab_rules]]"),
+        example('url = "https://calendar.example.com/"', "every page under this address"),
+        example('label = "calendar"', "in place of the page's title; not with prefix or suffix"),
       ]),
     },
     {

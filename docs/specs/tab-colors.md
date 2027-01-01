@@ -1,7 +1,6 @@
 # Spec: tab-colors
 
-Status: accepted (sub-PRs 1 and 2 built: `tab_color` in `[sites]`, `[[tab_rules]]` with
-`color`) · Area: `packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
+Status: implemented · Area: `packages/vimma-core/src/config/config.ts`, `config/routes.ts`, a new
 `config/tab-rules.ts`, `workspaces/tablabels.ts`, `ui/sidepanel.ts`, `ui/tabline.ts`,
 `ui/picker.ts`, `ui/statusbar.ts` (`WORKSPACE_COLOR_TOKENS`), `config/defaults.ts`;
 `src/browser/base/content/vimma/ui/tabline.mts`, `ui/side-panel.mts`, a new `ui/tab-colors.mts`,
@@ -455,8 +454,7 @@ vitest, `packages/vimma-core/test/sidepanel.test.ts` and `tabline.test.ts`:
 - `an entry carries its row's colour, current, asleep and labelled too` (5, 7, 8)
 - `a coloured entry takes the same columns as an uncoloured one` (5)
 
-vitest, `packages/vimma-core/test/tab-rules.test.ts`, `tablabels.test.ts` and `config.test.ts`,
-for the names:
+vitest, `packages/vimma-core/test/tab-rules-names.test.ts`, for the names:
 
 - `a rule's prefix and suffix go around the title, and a label replaces it` (16, 17)
 - `a prefix goes around the address while the page has no title` (17)
@@ -468,11 +466,10 @@ for the names:
 - `a rule with label and prefix, an empty label and a rule with nothing to set are errors` (13, 23)
 - `braces in a rule's text are drawn as written` (16)
 
-vitest, `packages/vimma-core/test/sidepanel.test.ts`, `picker.test.ts`, `tabsearch.test.ts` and
-`statusbar.test.ts`:
+vitest, `packages/vimma-core/test/tab-rules-names.test.ts`, for the lists:
 
 - `a row, a picker item and the status bar's title carry the rule's name` (19)
-- `tab search finds a tab by its rule's text` (19)
+- `tab search finds a tab by its rule's text, and by the page's title under a label` (19)
 - `a closed tab's item keeps the page's title` (19)
 - `the status bar's address segment is the same with and without a naming rule` (22)
 
@@ -493,10 +490,9 @@ mochitest, `tests/browser/browser_vimma_tab_colors.ts` (new):
 
 mochitest, `tests/browser/browser_vimma_tab_rules_names.ts` (new):
 
-- `a tab of a named site shows its rule's name in the tab line, the side panel and tab search`
-  (16, 19)
-- `a pushState to another path changes the name` and `a title change keeps the prefix` (20)
-- `a rename hides the rule's name, and clearing it brings the name back` (17)
+- `a tab of a named site shows its rule's name in every list` (16, 19)
+- `a pushState to another path changes the name and a title keeps the prefix` (20)
+- `a rename hides the rule's name and clearing it brings the name back` (17)
 - `a sleeping tab is named by its address` (20)
 - `a config change renames the open tabs` (20)
 - `document.title and the control socket's title are the page's own` (22)

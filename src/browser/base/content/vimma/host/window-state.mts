@@ -820,8 +820,9 @@ export function newWindowState(
       if (state.resize && !hasPanes(win)) state.resize = false;
       host._emit(state);
     }),
-    // docs/specs/tab-colors.md behaviours 9 and 11: a tab that takes another colour, background
-    // tabs too, and a change of the rules, list the tabs again; the tab line follows the emit.
+    // docs/specs/tab-colors.md behaviours 9, 11 and 20: a tab that takes another colour or name,
+    // background tabs too, and a change of the rules, list the tabs again; the tab line and the
+    // status bar follow the emit.
     stopTabColors: TabColors.watch(win, () => {
       state.panel.refresh();
       host._emit(state);
@@ -864,6 +865,7 @@ export function newWindowState(
           asleep: tabAsleep(tab),
           // docs/specs/tab-colors.md: kept per address, so a redraw looks nothing up.
           color: TabColors.of(browser),
+          name: TabColors.nameOf(browser),
         };
       },
       closeTab: (tabId) => {

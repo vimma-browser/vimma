@@ -29,6 +29,7 @@ export { textWidth };
 import type { Mode } from "../keys/modes.ts";
 import type { ConfigError } from "../config/config.ts";
 import type { FindStatus } from "../page/find.ts";
+import type { TabName } from "../workspaces/tablabels.ts";
 import type { HintAction } from "../page/hints.ts";
 import type { PdfState } from "../page/pdf.ts";
 import type { UpdateNotice } from "../updates/updates.ts";
@@ -125,6 +126,8 @@ export type StatusInput = {
     title?: string | null;
     url?: string | null;
     label?: string | null;
+    /** the name a `[[tab_rules]]` rule gives its address (docs/specs/tab-colors.md) */
+    name?: TabName | null;
     origin?: UrlOrigin | null;
   } | null;
   /**
@@ -727,8 +730,10 @@ export function statusSegments(input: StatusInput): Segment[] {
   }
   if (tab && !tabLineHasTab) {
     const title = displayLabel(tab);
-    // Toolbar hidden: the URL is the origin indicator, so a title cannot stand in for it.
-    urlShownAsTitle = !toolbarHidden && !!tab.url && title === tab.url;
+    // Toolbar hidden: the URL is the origin indicator, so a title cannot stand in for it. With
+    // the toolbar shown, a title that holds the whole URL (a rule's prefix around it) stands in;
+    // a rule's label that hides it does not (docs/specs/tab-colors.md, decision 23).
+    urlShownAsTitle = !toolbarHidden && !!tab.url && title.includes(tab.url);
     left.push(
       seg({
         id: "title",
