@@ -105,7 +105,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [firefox-surfaces-trim](specs/firefox-surfaces-trim.md),
   [firefox-sidebar-theme](specs/firefox-sidebar-theme.md),
   [toolbar-toggle](specs/toolbar-toggle.md), [tab-line](specs/tab-line.md),
-  [tab-colors](specs/tab-colors.md),
+  [tab-colors](specs/tab-colors.md), [urlbar-position](specs/urlbar-position.md),
   [bookmarks-toolbar-hidden](specs/bookmarks-toolbar-hidden.md),
   [search-engines](specs/search-engines.md), [config-imports](specs/config-imports.md),
   [m7-a11y](specs/m7-a11y.md).
