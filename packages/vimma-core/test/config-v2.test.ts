@@ -1099,7 +1099,7 @@ describe("[ui] tabline", () => {
     const c = ok(cfg());
     expect(c.ui.tabline).toBe("auto");
     expect(c.ui.tablineWidth).toBe(14);
-    expect(c.statusbar).toEqual({ tab: true, progress: "off" });
+    expect(c.statusbar).toEqual({ tab: true, progress: "off", show: "always" });
     expect(DEFAULT_CONFIG.ui).toMatchObject({ tabline: "auto", tabline_width: 14 });
     expect(formatDefaultsToml()).toMatch(
       /^\[ui\]\n(#.*\n|\w+ = .*\n)*tabline = "auto"(?: +#.*)?$/m,
@@ -1194,6 +1194,7 @@ describe("[ui] tabline", () => {
     expect(ok(cfg("[statusbar]", "tab = false")).statusbar).toEqual({
       tab: false,
       progress: "off",
+      show: "always",
     });
     expect(errors(cfg("[statusbar]", 'tab = "no"'))).toEqual([
       { line: 3, path: "statusbar.tab", message: "expected a boolean, got a string" },

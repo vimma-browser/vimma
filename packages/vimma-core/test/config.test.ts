@@ -477,7 +477,7 @@ describe("mergeWithDefaults", () => {
         tablineMouse: false,
         noticeMs: 1500,
       },
-      statusbar: { tab: true, progress: "off" },
+      statusbar: { tab: true, progress: "off", show: "always" },
       downloads: { notice: true, notify: "plain" },
       files: { textExtensions: [...TEXT_EXTENSIONS_DEFAULT] },
       tabs: {

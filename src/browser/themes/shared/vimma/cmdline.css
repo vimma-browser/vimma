@@ -20,6 +20,10 @@
   flex: none;
   height: 0;
   z-index: 10;
+  /* Under `[statusbar] show = "auto"` the row is the window's last, as the bar takes no room:
+     it sits on the bar while the bar shows (docs/specs/statusbar-hide.md decision 12). 0 in
+     "always" and while the bar is hidden. */
+  bottom: calc(var(--vimma-statusbar-shown, 0px) - var(--vimma-statusbar-room, 0px));
 
   &[hidden],
   & [hidden] {
@@ -79,7 +83,7 @@
   )
   #vimma-notice {
   bottom: calc(
-    var(--vimma-statusbar-height, 0px) +
+    var(--vimma-statusbar-shown, 0px) +
       max(
         var(--vimma-notice-over-cmdline, 0px),
         var(--vimma-notice-over-rename, 0px),

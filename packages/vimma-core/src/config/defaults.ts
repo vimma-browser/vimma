@@ -77,6 +77,14 @@ export const TEXT_EXTENSIONS_DEFAULT = Object.freeze([
 /** `[ui] tabline`'s words (docs/specs/tab-line.md decision 3). */
 export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always", "auto"]);
 
+/**
+ * `[statusbar] show`'s words (docs/specs/statusbar-hide.md behaviour 1 and decision 1): the bar
+ * always takes the window's last line, or it leaves the layout and shows over the page only when
+ * it has something to say. No word hides it for good (decision 3).
+ */
+export const STATUSBAR_SHOW_SETTINGS = Object.freeze(["always", "auto"] as const);
+export type StatusbarShowSetting = (typeof STATUSBAR_SHOW_SETTINGS)[number];
+
 /** `[ui] tabline_width`, the columns of one tab's name (docs/specs/tab-line.md decision 4). */
 export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
 /**
@@ -190,7 +198,7 @@ export type UserConfig = {
    * (docs/specs/tab-line.md decision 16), and what it shows of a page load's progress
    * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
-  statusbar?: { tab?: boolean; progress?: ProgressSetting };
+  statusbar?: { tab?: boolean; progress?: ProgressSetting; show?: StatusbarShowSetting };
   /**
    * the notice when a download ends, and the desktop notification while Vimma is not in use
    * (docs/specs/download-notifications.md decisions 8, 10 and 11)
@@ -780,7 +788,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
   },
-  statusbar: { tab: true, progress: "off" },
+  statusbar: { tab: true, progress: "off", show: "always" },
   // Decision 11: no file name, since a notification can show on a lock screen.
   downloads: { notice: true, notify: "plain" },
   files: { text_extensions: [...TEXT_EXTENSIONS_DEFAULT] },
@@ -1344,6 +1352,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "progress",
             c.statusbar.progress,
             'page load progress: "off", "line", "percent" or "both" (Firefox\'s estimate)',
+          ),
+          set(
+            "show",
+            c.statusbar.show,
+            '"auto" hides the bar while a loaded page is read; "always" keeps it',
           ),
         ]),
       ],

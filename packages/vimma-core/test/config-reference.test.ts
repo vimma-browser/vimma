@@ -92,6 +92,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "ui.notice_ms",
         "statusbar.tab",
         "statusbar.progress",
+        "statusbar.show",
         "downloads.notice",
         "downloads.notify",
         "tabs.sleep_after",
