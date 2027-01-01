@@ -24,6 +24,7 @@ import {
   stepText,
 } from "./agent-prompt.ts";
 import { LOCAL_SERVERS } from "./agent-setup.ts";
+import type { ToolsProfile } from "./agent-tools.ts";
 import { formatConfigError } from "../config/config.ts";
 import type { TaskEvent } from "./agent-loop.ts";
 import type { Exceeded } from "./agent-budget.ts";
@@ -636,6 +637,7 @@ type HeaderState = {
   budget?: BudgetStatus | null;
   refused?: string | null;
   cli?: { model: string; tools: string[] | null } | null;
+  tools?: ToolsProfile | null;
 };
 
 /**
@@ -644,7 +646,8 @@ type HeaderState = {
  * was sent with ctrl+Enter. Without a grant or such a task the approval is left unsaid, because
  * the next task sent with Enter is itself the grant (Behaviour 24). `refused`: noModelReason's
  * text, shown in place of the setup hint; `cli`: what an agent CLI reported when its last run
- * started.
+ * started; `tools`: the tool profile its task uses when that is not the provider's default
+ * (shownToolsProfile, agent-tools-core behaviour 10), else null.
  */
 export function chatHeader({
   provider,
@@ -654,8 +657,10 @@ export function chatHeader({
   budget = null,
   refused = null,
   cli = null,
+  tools = null,
 }: HeaderState): [string, string] {
   const approval = granted ? ["granted"] : asking ? ["asks every step"] : [];
+  const profile = provider && tools ? [`tool profile: ${tools}`] : [];
   const info = provider?.kind === "cli" ? cliEntry(provider.cli) : null;
   if (provider && info) {
     // docs/specs/builtin-agent-cli.md Behaviour 5: the CLI, the model it reported (else the
@@ -665,6 +670,7 @@ export function chatHeader({
       [info.id, ...(model ? [model] : []), cliWhere(info)].join(" · "),
       [
         "works in: agent workspace",
+        ...profile,
         ...approval,
         ...(budget ? [stepsText(budget, " steps")] : []),
         `its own tools: ${ownToolsText(cli ? cli.tools : null)}`,
@@ -678,6 +684,7 @@ export function chatHeader({
       : "no model set up";
   const second = [
     "works in: agent workspace",
+    ...profile,
     ...approval,
     ...(budget ? [stepsText(budget, " steps")] : []),
   ].join(" · ");

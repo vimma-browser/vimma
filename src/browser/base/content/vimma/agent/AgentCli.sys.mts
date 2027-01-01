@@ -51,6 +51,7 @@ import { endProcess } from "../services/end-process.mjs";
 import type { Budget, Exceeded } from "../core/agent-budget.mjs";
 import type { CliEvent, CliInfo } from "../core/agent-cli.mjs";
 import type { TaskResult } from "../core/agent-loop.mjs";
+import type { ToolsProfile } from "../core/agent-tools.mjs";
 import type { AgentProviderConfig } from "../core/config.mjs";
 import type { AgentConn } from "../ctl/agent-commands.mjs";
 
@@ -939,13 +940,15 @@ export const AgentCli = {
    * One task of a conversation with a CLI provider (Behaviour 7-16). Resolves to the task's
    * handle, as the model loop's: `stop` (the ticket goes first, then SIGTERM, then SIGKILL
    * after 3 s), `steer` (a line on the CLI's input), and `done`.
-   * @param o  `onCommandEnd`: one of the CLI's calls to the browser ended (agent-chat-v2 V3)
+   * @param o  `onCommandEnd`: one of the CLI's calls to the browser ended (agent-chat-v2 V3);
+   *   `tools`: the profile its `vimma-ctl mcp` lists (agent-tools-core behaviour 9)
    */
   start(o: {
     provider: AgentProviderConfig;
     conn: string;
     state: AgentConn;
     text: string;
+    tools?: ToolsProfile;
     messages: { role: string; text?: string }[];
     budget: Budget;
     onEvent: (e: RunEvent) => void;
@@ -1070,6 +1073,7 @@ export const AgentCli = {
           ticket: issued.ticket,
           port: issued.port,
           others,
+          tools: o.tools,
         });
         const file = config ? PathUtils.join(dir, ...cli.configFile.split("/")) : "";
         if (config) {
@@ -1084,13 +1088,20 @@ export const AgentCli = {
           await IOUtils.writeUTF8(file, text, { mode: "overwrite" });
         }
         // Vimma's own files for the CLI to read in its folder (D8), 0600 as the configuration.
-        for (const [name, text] of Object.entries(cli.runFiles())) {
+        for (const [name, text] of Object.entries(cli.runFiles({ tools: o.tools }))) {
           const path = PathUtils.join(dir, name);
           await IOUtils.writeUTF8(path, "", { mode: "create" });
           await IOUtils.setPermissions(path, 0o600);
           await IOUtils.writeUTF8(path, text, { mode: "overwrite" });
         }
-        const run = { mcpConfig: file, vimmaCtl: ctl.path, dir, model: o.provider.model, others };
+        const run = {
+          mcpConfig: file,
+          vimmaCtl: ctl.path,
+          dir,
+          model: o.provider.model,
+          others,
+          tools: o.tools,
+        };
         proc = await lazy.Subprocess.call({
           command: checked.path,
           arguments: cli.args(run),

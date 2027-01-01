@@ -1,6 +1,6 @@
 # Spec: agent-tools-core
 
-Status: accepted (deliveries 1, 2 and 4 built; behaviours 9 and 10, and delivery 3, remain) · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
+Status: accepted (deliveries 1, 2 and 4, and behaviours 9 and 10, built; delivery 3 remains) · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
 `src/mcp/server.rs`, `src/cli.rs`; `tests/fixtures/mcp/`); `tools/gen-agent-tools.ts`;
 `packages/vimma-core/src/agent/` (`agent-tools.ts`, `agent-tools-data.ts`, `agent-providers.ts`,
 `agent-loop.ts`); `packages/vimma-core/src/config/defaults.ts`;
@@ -257,6 +257,20 @@ may do.
     adding it on a call would offer what that condition withholds. Such a call keeps the loop's
     own refusal, as under `full`. The refusal names the setting, `tools = "core"`, and the value
     that offers every tool, and reaches no runner and no question.
+24. **An agent CLI's profile comes from `[agent] tools` alone, behind the same flag** (behaviour
+    9), because a CLI's table names no endpoint to judge and takes no `tools` key: the model is
+    the CLI's, and Vimma cannot tell where it runs. `--tools core` goes on the run's
+    `vimma-ctl mcp` in each CLI's own form (Claude Code's and Gemini CLI's configuration file,
+    Codex's `-c` table, Vibe's `config.toml`), beside the ticket, which stays out of every
+    argument. Vibe's model reads the server's instructions from the run folder's `AGENTS.md`
+    rather than from the server, so that file carries the `core` instructions with `core`,
+    because it must say what the server would.
+    <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+25. **The header names the profile as `tool profile: core` on its second line** (behaviour 10),
+    beside where the agent works and its grant, because the profile is a fact of the task, as
+    they are. It names the running task's profile while one runs and the next task's otherwise,
+    and nothing when that is the provider's default, which is `full` for every provider until
+    delivery 3. `:agent` without a word opens the window, so that header is its status.
 
 ## Security and privacy
 

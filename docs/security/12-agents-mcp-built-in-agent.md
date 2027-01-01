@@ -46,6 +46,21 @@ the long descriptions carried lives now is in 12-agents-mcp.md, under agent-tool
 [`a_provider_with_tools_core_sends_the_core_list`](../../tests/browser/browser_vimma_agent_tools_core.ts),
 [`with_the_pref_off_tools_is_not_read`](../../tests/browser/browser_vimma_agent_tools_core.ts)
 
+**An agent CLI's tool profile.** With the same pref on and `[agent] tools = "core"`, the
+`vimma-ctl mcp` a CLI's run starts gets `--tools core` in that CLI's own configuration form
+(agent-tools-core behaviour 9, decision 24); a CLI's table takes no `tools`, and unset the
+server is plain `mcp`. Only the server's list and instructions change: the ticket stays in
+vimma-ctl's own environment and out of every argument, the server refuses a tool its `core`
+list leaves out before anything reaches Vimma (12-agents-mcp.md, under agent-tools-core), and
+every call it passes on is gated as under `full`. A Vibe run's `AGENTS.md` carries the `core`
+instructions with it, since Vibe's model reads them there rather than from the server; its
+allow rules still name every tool, which gives a tool the server does not list no way in.
+<!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+
+[`test_agent_tools_core_starts_the_cli_s_server_with_tools_core`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+[`gets --tools core with the core profile, for every CLI`](../../packages/vimma-core/test/agent-tools-core-cli.test.ts),
+[`the ticket stays out of every argument with core`](../../packages/vimma-core/test/agent-tools-core-cli.test.ts)
+
 **Tools added during a `core` task.** The five tools `core` leaves out (`vimma_hover`,
 `vimma_press`, `vimma_console`, `vimma_inspect`, `vimma_bookmarklet`) join a task's list, in
 their `full` texts, when one of Vimma's own facts says they can apply (agent-tools-core

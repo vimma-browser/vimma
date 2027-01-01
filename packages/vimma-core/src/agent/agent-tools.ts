@@ -108,15 +108,33 @@ const SAVE_TOOL_CORE_DEF = Object.freeze({
 });
 
 /**
+ * The profile a provider's tasks use when neither it nor `[agent] tools` names one
+ * (agent-tools-core behaviour 1): `full` for every provider until the bench's results turn on
+ * `core` for a model provider on this machine (decision 3, delivery 3), which gives this the
+ * provider to judge. An agent CLI keeps `full` even then (behaviour 9, decision 24).
+ */
+export function defaultToolsProfile(): ToolsProfile {
+  return "full";
+}
+
+/**
+ * The profile the chat header names (agent-tools-core behaviour 10): `profile` when it is not the
+ * provider's default, else null, since the default goes without saying.
+ */
+export function shownToolsProfile(profile: ToolsProfile): ToolsProfile | null {
+  return profile === defaultToolsProfile() ? null : profile;
+}
+
+/**
  * The profile a provider's tasks use (agent-tools-core behaviour 1, decision 17): the
- * provider's own `tools`, else `[agent] tools`, else `full`. The default for a provider on this
- * machine turns to `core` only with the bench's results (decision 3, delivery 3).
+ * provider's own `tools`, else `[agent] tools`, else its default. An agent CLI's table takes no
+ * `tools`, so a CLI gets `core` only from `[agent] tools` (behaviour 9).
  */
 export function toolsProfileFor(
   provider: { endpoint: string; tools?: ToolsProfile },
   configured: ToolsProfile | null | undefined,
 ): ToolsProfile {
-  return provider.tools ?? configured ?? "full";
+  return provider.tools ?? configured ?? defaultToolsProfile();
 }
 
 /**

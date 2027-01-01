@@ -1008,6 +1008,39 @@ addTidyTask(async function test_ticket_never_in_cmdline_prefs_or_log() {
   for (const line of texts(c.id)) Assert.ok(!/[0-9a-f]{64}/.test(line), "not in the transcript");
 });
 
+// agent-tools-core behaviours 9 and 10, decision 11: with the pref on, `[agent] tools = "core"`
+// starts the run's vimma-ctl with `--tools core`, whose core list still runs the CLI's calls, and
+// the conversation names the profile; unset, or with the pref off, the server is plain `mcp` and
+// the default profile goes unnamed.
+addTidyTask(async function test_agent_tools_core_starts_the_cli_s_server_with_tools_core() {
+  if (!(await needCtl())) return;
+  const PREF = "vimma.feature.agent_tools_core";
+  const serverArgs = async (tools: "core" | null) => {
+    McpHost.configureAgent(agentConfig({ default: "claude", providers: [CLI], tools }));
+    await IOUtils.remove(fake.report, { ignoreAbsent: true });
+    const c = conversation();
+    const result = await run(c.id, "[[tabs]]");
+    Assert.equal(result.outcome, "done", `done: ${result.error}`);
+    const report = await readReport(fake.report);
+    Assert.ok(!report.calls.at(-1)?.isError, `vimma_tabs ran: ${report.calls.at(-1)?.text}`);
+    const view = found(AgentChat.list().find((x) => x.id === c.id));
+    AgentChat.delete(c.id);
+    return { args: report.server_args, tools: view.tools };
+  };
+  Assert.deepEqual(await serverArgs("core"), { args: ["mcp"], tools: null }, "pref off");
+  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
+  try {
+    Assert.deepEqual(
+      await serverArgs("core"),
+      { args: ["mcp", "--tools", "core"], tools: "core" },
+      "[agent] tools = core",
+    );
+    Assert.deepEqual(await serverArgs(null), { args: ["mcp"], tools: null }, "unset: full");
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 // agent-one-question behaviours 8 and 13: under the conversation's grant a show asks nothing
 // and hands the tab to the user, named after the CLI that asks.
 addTidyTask(async function test_enter_grant_covers_cli_steps_and_a_show_is_handed_over() {

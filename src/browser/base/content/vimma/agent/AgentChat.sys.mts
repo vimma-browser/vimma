@@ -58,7 +58,12 @@ import {
   unavailableText,
 } from "../core/agent-setup.mjs";
 import { transcriptTabTitle } from "../core/agent-owners.mjs";
-import { agentInstructions, agentTools, toolsProfileFor } from "../core/agent-tools.mjs";
+import {
+  agentInstructions,
+  agentTools,
+  shownToolsProfile,
+  toolsProfileFor,
+} from "../core/agent-tools.mjs";
 import { CoreOffer, withAddedLine } from "../core/agent-tools-offer.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
@@ -93,6 +98,7 @@ import type { CoveredTally, StoredEntry } from "../core/agent-store.mjs";
 import type { CallToolResult, Failure } from "../core/agent-results.mjs";
 import type { ModelState } from "../core/agent-setup.mjs";
 import type { AgentProviderConfig } from "../core/config.mjs";
+import type { ToolsProfile } from "../core/agent-tools.mjs";
 import type { AgentConn } from "../ctl/agent-commands.mjs";
 import type { GateEvent } from "../host/AgentGate.sys.mjs";
 
@@ -124,7 +130,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   `open`: the generations of tasks not yet summarized; `late`: the record lines of a stopped
  *   task that ends after the next one began, for its summary; `writes`: API writes allowed and
  *   not yet ended, with the generation each was asked in (agent-chat-v2 Behaviour 21);
- *   `storedWith`: where its last save went, as its transcript was told (tellStored)
+ *   `storedWith`: where its last save went, as its transcript was told (tellStored); `tools`: the
+ *   tool profile of its latest task, for the header while it runs (agent-tools-core behaviour 10)
  */
 type Conversation = {
   id: number;
@@ -160,6 +167,7 @@ type Conversation = {
   costNoted: boolean;
   held: { text: string; ask: boolean }[];
   storedWith: string | null;
+  tools: ToolsProfile | null;
 };
 
 /** A conversation's title: the first line of its first message, cut at 40 columns (Behaviour 19). */
@@ -488,6 +496,7 @@ function make(o: {
     costNoted: false,
     held: [],
     storedWith: null,
+    tools: null,
   };
   for (const e of restoredEntries(stored)) {
     if (e.kind === "user") c.transcript.user(e.text);
@@ -596,6 +605,16 @@ const isRunning = (c: Conversation) => (c.task !== null && !c.stopped) || c.star
  */
 /** docs/specs/agent-tools-core.md decision 11: `[agent] tools` is read only with it on. */
 const TOOLS_CORE_PREF = "vimma.feature.agent_tools_core";
+
+/**
+ * The profile a task with `provider` starts in (agent-tools-core behaviour 1, 9): `full` while
+ * the pref is off; an agent CLI's `vimma-ctl mcp` gets `--tools core` with it (AgentCli).
+ */
+function toolsProfile(provider: AgentProviderConfig): ToolsProfile {
+  return Services.prefs.getBoolPref(TOOLS_CORE_PREF, false)
+    ? toolsProfileFor(provider, config()?.tools)
+    : "full";
+}
 
 /**
  * The user has sent a task in this profile (agent-chat-v2 Behaviour 28, Since changed): state of
@@ -773,7 +792,7 @@ function releaseHeld(c: Conversation, outcome: string) {
  * replies and own-tool steps go into the transcript, its steps in the browser come from the
  * gate (onGate), and what it reported at its start is kept for the header.
  */
-function startCli(c: Conversation, text: string, budget: Budget) {
+function startCli(c: Conversation, text: string, budget: Budget, tools: ToolsProfile) {
   const cli = CLIS[c.provider.cli ?? ""];
   if (cli && !c.costNoted) {
     c.costNoted = true;
@@ -786,6 +805,7 @@ function startCli(c: Conversation, text: string, budget: Budget) {
     conn: c.conn,
     state: c.state,
     text,
+    tools,
     // What is stored, never this session's tool results: the CLI keeps no session (C5).
     messages: modelMessages(c.stored.slice(0, -1)),
     budget,
@@ -854,6 +874,9 @@ function view(c: Conversation) {
     running: isRunning(c),
     granted: AgentGate.grants().some((g) => g.conn === c.conn),
     asking: c.asking,
+    // agent-tools-core behaviour 10: the running task's profile, else the next task's, when it
+    // is not the default.
+    tools: shownToolsProfile(isRunning(c) && c.tools ? c.tools : toolsProfile(c.provider)),
     waiting: AgentGate.waiting.some((q) => q.conn === c.conn),
     budget: c.budget?.status() ?? null,
     last: c.last,
@@ -1014,9 +1037,8 @@ export const AgentChat = {
       );
     // docs/specs/agent-tools-core.md behaviour 1, decision 11: the profile a task's model is
     // told, fixed for the task so the cached prefix stays; `full` while the pref is off.
-    const profile = Services.prefs.getBoolPref(TOOLS_CORE_PREF, false)
-      ? toolsProfileFor(c.provider, config()?.tools)
-      : "full";
+    const profile = toolsProfile(c.provider);
+    c.tools = profile;
     // agent-tools-core behaviour 6: the tools `core` left out that this task has met the
     // condition of; a new task starts with none but the bookmarklet tool its setting offers.
     const offer =
@@ -1024,7 +1046,7 @@ export const AgentChat = {
         ? new CoreOffer({ bookmarklets: bookmarkletsSetting() === "agent" })
         : null;
     const handle = isCli
-      ? startCli(c, text, budget)
+      ? startCli(c, text, budget, profile)
       : startTask({
           // A model provider: an agent CLI's kind went to startCli.
           provider: c.provider as Provider,
