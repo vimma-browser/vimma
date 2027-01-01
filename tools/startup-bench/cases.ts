@@ -74,7 +74,11 @@ const [urls, done] = arguments;
     "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
   );
   const main = WorkspaceStore.definitions.workspaces.find((w) => w.name === "main");
-  const defs = [main, WorkspaceStore.newWorkspace("bench-2"), WorkspaceStore.newWorkspace("bench-3")];
+  const defs = [
+    main,
+    WorkspaceStore.newWorkspace("bench-2"),
+    WorkspaceStore.newWorkspace("bench-3"),
+  ];
   const before = [...gb.tabs];
   const per = urls.length / defs.length;
   const ours = urls.map((url, i) =>

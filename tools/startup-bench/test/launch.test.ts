@@ -19,6 +19,12 @@ const build = (() => {
 })();
 const enabled = process.env.VIMMA_STARTUP_BENCH_LAUNCH === "1" && build !== null;
 
+// With the switch set, as the e2e job sets it, a missing build fails instead of skipping every
+// launch test, so the step cannot pass on tests that never ran.
+it.runIf(process.env.VIMMA_STARTUP_BENCH_LAUNCH === "1")("the_switch_requires_a_build", () => {
+  expect(build, "VIMMA_STARTUP_BENCH_LAUNCH=1 and no artifact build found").not.toBeNull();
+});
+
 /** Chrome code: the address of every tab. */
 const URLS = `
 const done = arguments[arguments.length - 1];

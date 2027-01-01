@@ -134,9 +134,8 @@ median of 1211 ms, and a paired change of 0.0 % with an interval of [-4.9 %, +7.
 `vimmaScript` between 75 and 464 ms, around 97 ms, interval [-12.9 %, +6.1 %]. The noise on a
 hosted runner is what the nightly workflow's first 30 nights measure (spec, decision 11).
 
-On the same machine, 10 pairs of each of the four cases with both
-sides on one build (4 min 23 s): first paint's interval was within [-4 %, +6 %] for `warm`,
-[-11 %, +4 %] for `restore-30` and [-5 %, +5 %] for `cache-dropped`, and [+0.4 %, +20 %] for
-`fresh`, whose first start writes a new profile and varies the most. First paint's median was
-about 770 ms warm, 780 ms with 30 tabs restored, 1350 ms without a startup cache and 1500 ms on
-a first start; `vimmaScript` about 36, 36, 165 and 170 ms.
+On the same machine, 10 pairs of each of the four cases with both sides on one build (4 min 23 s):
+first paint's interval was within [-4 %, +6 %] for `warm`, [-11 %, +4 %] for `restore-30` and [-5 %,
++5 %] for `cache-dropped`, and [+0.4 %, +20 %] for `fresh`, whose first start writes a new profile
+and varies the most. First paint's median was about 770 ms warm, 780 ms with 30 tabs restored, 1350
+ms without a startup cache and 1500 ms on a first start; `vimmaScript` about 36, 36, 165 and 170 ms.

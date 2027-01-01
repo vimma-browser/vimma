@@ -143,3 +143,18 @@ describe("Marionette's connect", () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 });
+
+describe("Marionette's connect to a listener that never greets", () => {
+  it("a_connect_waiting_for_a_greeting_gives_up_when_stopped", async () => {
+    server = createServer((sock: Socket) => sock.on("error", () => {}));
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("no port");
+    const stop = new AbortController();
+    const started = Date.now();
+    const connecting = Marionette.connect(address.port, Date.now() + 60_000, stop.signal);
+    setTimeout(() => stop.abort(), 200);
+    await expect(connecting).rejects.toThrow(/gave up/);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});

@@ -94,6 +94,7 @@ export class Marionette {
             m.#greeted,
             new Promise((_, reject) => {
               timer = setTimeout(() => reject(new Error("no greeting")), left);
+              stop?.addEventListener("abort", () => reject(new Error("stopped")), { once: true });
             }),
           ]);
         } catch (e) {

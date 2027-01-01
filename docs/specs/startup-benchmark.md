@@ -265,7 +265,10 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
     expects the two tabs of a first start (the start page and the setup page) and removes each
     profile before making the next, because 40 first-start profiles of about 50 MB each would
     take 2 GB of the about 7 GB a hosted runner has left after the build. Without `--cases`, a
-    run measures all four cases, as the nightly workflow runs them.
+    run measures all four cases, as the nightly workflow runs them. The e2e job's smoke run
+    (decision 9) also runs the launch tests, because they cover what one warm pair does not
+    (each case's profile, no browser left after an error or an interrupt), and with its switch
+    set a missing build fails them instead of skipping them.
 
 ## Security and privacy
 
