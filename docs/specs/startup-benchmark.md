@@ -1,7 +1,8 @@
 # Spec: startup-benchmark
 
-Status: accepted (deliveries 1 to 3 built: the launcher, the four cases, the statistics, the
-baseline lane, `--base-build`, `baseline.json`, `--check`, and the smoke run in the e2e job) · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
+Status: accepted (deliveries 1 to 4 built: the launcher, the four cases, the statistics, the
+baseline lane, `--base-build`, `baseline.json`, `--check`, the smoke run in the e2e job, and the
+nightly workflow with its report, report only) · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
 (`src/browser/base/content/vimma/vimma.js`, two `performance.mark` calls), CI
 (`.github/workflows/startup-bench.yml` (new), `.github/workflows/e2e.yml`), docs
 (`docs/runbook/`, `ARCHITECTURE.md`) · Upstream patches: none · ADR: none
@@ -270,6 +271,19 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
     (each case's profile, no browser left after an error or an interrupt), and with its switch
     set a missing build fails them instead of skipping them.
 
+19. **The nightly builds the baseline from its own checkout.** On the hosted runner,
+    `startup-bench.yml` adds a worktree at the baseline commit, verifies and unpacks the same
+    Firefox tarball into it as into `main`'s checkout (downloaded once), makes that commit's own
+    artifact build, and passes it with `--base-build`; the workflow refuses a baseline on another
+    Firefox than `main` itself, since `--base-build` cannot check it. Not the baseline lane of
+    decision 15, because a lane resets its engine copy with the engine's git history, which a CI
+    engine does not have (`tools/upstream/firefox-source.sh` unpacks without it), and a second
+    unpack of a verified tarball gives the same clean tree without that history. The two engines
+    need about 14 GB, which the runner has once its Android SDK and .NET are removed. The report
+    lists the commits since the last successful run of the workflow, because the run fails on a
+    regression (with `--check`) and on lost pairs, so that run is the last one without a
+    regression, and it needs no state kept between runs.
+
 ## Security and privacy
 
 The tool starts browsers with Marionette and system access enabled, which gives whoever reaches
@@ -278,8 +292,11 @@ loopback port, with a throwaway profile and a throwaway `HOME`, and it ends them
 the product gains no switch, pref or command. The two marks in `vimma.js` are visible only to
 chrome code. The profiles' prefs turn off telemetry upload, update checks and the default-browser
 check, and the cases load local files only, so a run makes no request to the network. The
-workflow has no secret; its measuring job has `contents: read`, and only the reporting job has
-`issues: write`. The issue's text is the tool's own table and commit ids, never page content.
+workflow has no secret; its measuring job has `contents: read` and `actions: read` (to find the
+last successful run), and only the reporting job has `issues: write`, in which no repository
+code runs. The issue's text is the tool's own table, commit ids and the subjects of `main`'s
+commits, never page content; the subjects sit in a code block, where GitHub notifies no `@name`
+and links no `#number`.
 
 ## Tests
 
@@ -314,6 +331,9 @@ Written first and seen to fail.
   - `restore_30_restores_30_tabs_in_three_workspaces` (behaviours 3 and 5)
   - `cache_dropped_starts_without_a_startup_cache` (behaviour 3)
   - `no_browser_is_left_after_an_error` (behaviour 7)
+- **vitest** `tools/startup-bench/test/nightly-report.test.ts` (the workflow's report): the
+  table, the baseline and the commits since the last successful run; commit subjects in a code
+  block; the run's status (`regressed`, `incomplete`, `clean`).
 - **vitest** `tools/test/startup-bench-workflow.test.ts`:
   - `the_measuring_job_has_no_secret_and_cannot_write` and
     `the_report_opens_updates_and_closes_one_issue` (behaviour 8)

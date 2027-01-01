@@ -1297,7 +1297,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   that someone with write access dispatches on the tag (spec
   [nix-package](../specs/nix-package.md), decision 13). Those release-path jobs restore no cache;
   a dispatch on a tag could otherwise start jobs that do, such as the `cache: npm` of `ci.yml`,
-  `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` and `sites.yml`, or CodeQL's TRAP cache in
+  `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml`, `sites.yml` and `startup-bench.yml`, or CodeQL's TRAP cache in
   `codeql.yml`. So every other job that a tag's run can start carries the guard
   `!startsWith(github.ref, 'refs/tags/')` as an operand of its condition's outermost `&&`, or a
   condition such as `github.ref == 'refs/heads/main'` that a tag's ref fails on any tag name, or
@@ -1509,3 +1509,20 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`refuses a record with %s`](../../tools/package/test/sbom.test.ts),
   [`writes the record the release's SBOM names the profile by`](../../tools/release/test/pgo-profile.test.ts),
   [`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts)
+- B30. The nightly startup benchmark (`startup-bench.yml`, spec
+  [startup-benchmark](../specs/startup-benchmark.md), decisions 8 and 19) **must** measure in a
+  job that holds no secret and a token that can only read (`contents: read`, and `actions: read`
+  to find its last successful run, given to the one step that asks), with checkouts that keep no
+  credentials; that job builds `main` and the baseline commit from Firefox tarballs verified as
+  in B1, and launches them only on loopback with throwaway profiles. Only the `report` job holds
+  `issues: write`; it checks out and runs no repository code, and posts the report the measuring
+  job wrote, on `main` only. The report quotes the benchmark's own table, commit ids and the
+  subjects of `main`'s commits, the subjects inside a code block, so that no commit message
+  notifies an account or links an issue. While the workflow runs with `--report-only`
+  (decision 11), the `report` job does not start at all. The workflow runs on a schedule and by
+  hand, never on a pull request or a push, and not on a tag (B26).
+  [`the_measuring_job_has_no_secret_and_cannot_write`](../../tools/test/startup-bench-workflow.test.ts),
+  [`the job holding the issue token runs no repository code`](../../tools/test/startup-bench-workflow.test.ts),
+  [`a_report_only_run_opens_no_issue`](../../tools/test/startup-bench-workflow.test.ts),
+  [`measures the baseline's own build, on the same Firefox, with every case`](../../tools/test/startup-bench-workflow.test.ts),
+  [`commit_subjects_mention_nobody_and_link_no_issue`](../../tools/startup-bench/test/nightly-report.test.ts)

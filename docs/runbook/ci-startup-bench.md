@@ -8,8 +8,8 @@ explains the same choice for the key-to-action bench).
 
 The baseline is the commit `tools/startup-bench/baseline.json` pins, built once in a lane of its
 own and reused, or a build that exists already (`--base-build`). Every pull request runs its
-launch tests and one pair of `warm` in the e2e job, so a change that breaks the tool fails there;
-the nightly workflow that measures follows in the spec's later deliveries.
+launch tests and one pair of `warm` in the e2e job, so a change that breaks the tool fails there,
+and `startup-bench.yml` measures `main` every night ("The nightly run", below).
 
 #### Running it
 
@@ -99,6 +99,36 @@ The e2e job runs the same launch tests on every pull request, then
 `npm run startup-bench -- --cases warm --pairs 1 --base HEAD` (spec, decision 9). It checks no
 number: one pair gives no statistic. It fails when a launch, a case's profile or the quit fails,
 so a change that breaks the tool fails its own pull request.
+
+#### The nightly run
+
+`startup-bench.yml` runs at 03:07 UTC every day and by hand (`gh workflow run startup-bench.yml`).
+It measures `main` against the commit `baseline.json` pins, all four cases of 20 pairs, on a
+hosted runner (about 45 min: two setups and 160 launches). Its summary page shows the table, what
+is past a threshold, the lost pairs and the commits since the last successful run; the artifact
+`startup-bench` holds the same report, the JSON of every sample and the log, for 90 days.
+
+- **Two builds, one Firefox.** The runner checks out `main`, adds a worktree at the baseline
+  commit outside the workspace, verifies and unpacks the same Firefox tarball into each (it is
+  downloaded once), and makes each commit's own artifact build, then runs
+  `npm run startup-bench -- --report-only --base-build <the baseline's worktree>`. A lane cannot
+  be made there, because a CI engine has no git history for the lane's reset. A baseline on
+  another Firefox than `main` fails the run in its first minute: move `baseline.json` past the
+  Firefox update.
+- **Report only, for now.** The thresholds are the spec's estimates until the first 30 nights
+  show a hosted runner's spread (spec, decision 11), so the run exits 0 when something is past
+  them, and the job that keeps the issue does not start. The run fails when a case lost more than
+  one pair in ten, or the benchmark could not run.
+- **The issue, once the gate is on.** With `GATE: check` in the workflow (the spec's delivery 5),
+  a run with a regression opens the one issue labelled `startup-regression`, or comments on it
+  when it is open, with the report; the next run without one comments and closes it; a run that
+  lost pairs leaves it as it is. A regressed run then fails, so the last successful run, whose
+  commits the report lists from, is the last one without a regression. The job with the issue
+  token runs no repository code: it posts the report the measuring job wrote.
+- **When the issue opens:** read the listed commits for the change that made startup slower, and
+  measure the suspect locally against its parent (`--base <parent> --cases <the case>`). A fix
+  closes the issue at the next night. A slowdown that is accepted moves `baseline.json` past it,
+  in a pull request that says why.
 
 #### Reading the table
 
