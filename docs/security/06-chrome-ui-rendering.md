@@ -105,6 +105,27 @@ text that pages, add-ons and bookmarks choose.
   [`an_article_with_credentials_shows_and_copies_none`](../../tests/browser/browser_vimma_reader_url.ts),
   [`an_about_blank_names_its_writer_after_the_opener_leaves`](../../tests/browser/browser_vimma_toolbar.ts),
   [`the security cues outrank the kept URL`](../../packages/vimma-core/test/statusbar.test.ts)
+- The status bar's hidden state of `[statusbar] show = "auto"`
+  ([statusbar-hide](../specs/statusbar-hide.md), being built: no setting reaches it yet, so the
+  bar always shows) **must** be the exception, decided in core by `statusbarShows`: normal mode,
+  no pending keys, no load, no reveal time running and no holding segment. Every other state
+  shows the bar, so a new mode or segment shows it until decided otherwise. A config error or
+  warning, an alert, `not secure` and the devices in use (while the toolbar is hidden, where the
+  bar carries them), the pop-up cue with its keys, a failed or blocked download, a security
+  update, the updater's warnings, an agent request that waits and a running recording hold it
+  for as long as they are present, read from the bar's whole segment list, never the list
+  fitted to the width. Each segment states whether it holds, shows the bar briefly or neither,
+  and a title change **never** reveals it. Whenever it shows, it is the same bar, with every
+  rule above.
+  [`auto hides only in normal mode with nothing pending, loading or held`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`every mode but normal shows the bar`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`each warning holds the bar`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a held bar stays held when fitting drops the holding segment`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`every segment says whether it holds, shows briefly or neither`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`no warning, insecure, pending or loading state is ever hidden (property)`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a title change does not start the reveal time`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`what a page writes never decides whether the bar shows (property)`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a reveal time that is not a number keeps the bar up`](../../packages/vimma-core/test/statusbar.test.ts)
 - It **must** say `not secure` wherever Firefox's address bar would warn (plain http, a
   certificate error page or exception, mixed content), read from the browser's security state,
   never from the hidden address bar, and `private` in a private window.
