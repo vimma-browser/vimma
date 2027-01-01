@@ -108,13 +108,14 @@ site keeps](guide.md#keys-a-site-keeps).
 
 ### `[theme]`
 
-| Key          | Default       | What it does                                                                     |
-| ------------ | ------------- | -------------------------------------------------------------------------------- |
-| `source`     | `"omarchy"`   | "omarchy" follows Omarchy where installed; "file" always uses name               |
-| `name`       | `"vimma"`     | the built-in palette: "vimma", vimma.dev's colors, dark and light                |
-| `appearance` | unset         | "system", "dark" or "light" variant; unset, :theme sets it (example: `"system"`) |
-| `font`       | `"monospace"` | the font of Vimma's interface: font names, separated by commas                   |
-| `font_size`  | `13`          | px, 9 to 32: the command line and pickers; the other text in proportion          |
+| Key              | Default       | What it does                                                                     |
+| ---------------- | ------------- | -------------------------------------------------------------------------------- |
+| `source`         | `"omarchy"`   | "omarchy" follows Omarchy where installed; "file" always uses name               |
+| `name`           | `"vimma"`     | the built-in palette: "vimma", vimma.dev's colors, dark and light                |
+| `appearance`     | unset         | "system", "dark" or "light" variant; unset, :theme sets it (example: `"system"`) |
+| `font`           | `"monospace"` | the font of Vimma's interface: font names, separated by commas                   |
+| `font_size`      | `13`          | px, 9 to 32: the command line and pickers; the other text in proportion          |
+| `hint_font_size` | unset         | px, 9 to 32: link-hint labels; unset, 11/13 of font_size (example: `16`)         |
 
 ### `[theme.colors]`
 

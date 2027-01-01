@@ -246,6 +246,8 @@ export type ThemeInput = {
   font?: string;
   /** CSS pixels; the TOML parser gives a bigint */
   font_size?: number | bigint;
+  /** CSS pixels; left out, the link-hint labels follow font_size */
+  hint_font_size?: number | bigint;
   colors?: Record<string, string>;
 };
 
@@ -1162,6 +1164,10 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "font_size",
             theme.font_size,
             "px, 9 to 32: the command line and pickers; the other text in proportion",
+          ),
+          example(
+            "hint_font_size = 16",
+            "px, 9 to 32: link-hint labels; unset, 11/13 of font_size",
           ),
         ]),
       ],

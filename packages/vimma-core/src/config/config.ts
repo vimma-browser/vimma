@@ -424,7 +424,15 @@ const KEYMAP_SECTIONS = new Set([
  */
 const ADDONS_KEYS = ["keys"];
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
-const THEME_KEYS = ["source", "name", "appearance", "font", "font_size", "colors"];
+const THEME_KEYS = [
+  "source",
+  "name",
+  "appearance",
+  "font",
+  "font_size",
+  "hint_font_size",
+  "colors",
+];
 const THEME_NAMES = Object.keys(BUILTIN_THEMES);
 /**
  * Built-in palettes Vimma no longer has (#1383). A file that names one still applies, with the
@@ -1391,7 +1399,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         else if (FONT_FORBIDDEN.test(v) || hasControl(v)) {
           fail(path, `must not contain quotes, ; { } \\ < > or control characters`);
         }
-      } else if (key === "font_size") {
+      } else if (key === "font_size" || key === "hint_font_size") {
         // docs/specs/ui-font-size.md decision 9: refused, not clamped, with the range for any
         // value that is not one of its integers.
         if (typeof v !== "bigint" || v < BigInt(FONT_SIZE_MIN) || v > BigInt(FONT_SIZE_MAX)) {
@@ -1988,6 +1996,8 @@ export function mergeWithDefaults(
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
       font: theme.font ?? defTheme.font,
       fontSize: Number(theme.font_size ?? defTheme.font_size ?? FONT_SIZE_DEFAULT),
+      // Only when the file sets it: left out, the labels follow font_size (issue #2846).
+      ...(theme.hint_font_size === undefined ? {} : { hintFontSize: Number(theme.hint_font_size) }),
       colors,
     },
     panes: {

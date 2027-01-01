@@ -432,6 +432,7 @@ name = "vimma"           # the built-in palette: "vimma", vimma.dev's colors, da
 # appearance = "system"  # "system", "dark" or "light" variant; unset, :theme sets it
 font = "monospace"       # the font of Vimma's interface: font names, separated by commas
 font_size = 13           # px, 9 to 32: the command line and pickers; the other text in proportion
+# hint_font_size = 16    # px, 9 to 32: link-hint labels; unset, 11/13 of font_size
 
 [theme.colors]
 # Each key sets one color over the theme; unset, the theme's own color applies.

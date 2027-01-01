@@ -117,7 +117,7 @@ What works today. Each line links to the section that explains it.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
   take your own colours. [`[theme] font_size`](#text-size) makes Vimma's own text larger or
-  smaller without touching web pages.
+  smaller without touching web pages, and `hint_font_size` the link-hint labels alone.
 - **[Accessible](#accessibility):** Vimma's own UI works with a screen reader and meets WCAG AA
   contrast in dark and light themes.
 
@@ -1293,6 +1293,8 @@ text field gets focus and the tab is in insert mode, and a list box (`<select>`)
 The page takes your label as your click: a link that opens a new tab opens it, and a button that
 opens a window or goes full screen does so, without Firefox's pop-up blocker stepping in. Labels
 use the home row (`a s d f g h j k l`), in reading order: targets near the top get the shortest.
+Labels too small to read comfortably can be enlarged on their own with
+[`[theme] hint_font_size`](#text-size).
 As you type, labels that no longer match disappear. `Backspace` takes back a key and `Esc` leaves
 hints without doing anything. `f` right after a scroll key (`d f`) labels what is on screen where the
 scroll ends, at once, and scrolling with the mouse wheel while the labels are up draws them again
@@ -2224,7 +2226,8 @@ names the line.
 **What has no setting of its own.** The hint labels have no colour key of their own: they share
 `magenta` (or `yellow` on Omarchy) as above, and their letters are always picked for contrast.
 Their font is a bold monospace, not `[theme] font`, and their size follows
-[`[theme] font_size`](#text-size) (11 px at the default 13) with no size of its own.
+[`[theme] font_size`](#text-size) (11 px at the default 13) unless
+[`hint_font_size`](#text-size) sets one of their own.
 
 #### Your own theme
 
@@ -2311,6 +2314,18 @@ nothing changes. The other surfaces keep their proportion to it. At the default 
 [theme]
 font_size = 16         # the command line at 16px; the status bar and hint labels in proportion
 ```
+
+- **Larger hint labels on their own.** `[theme] hint_font_size` sets the size of the link-hint
+  labels (`f`, `F`, `gF` and the other hint keys) in CSS pixels, a whole number from 9 to 32,
+  so that they are easy to read without enlarging the rest of the interface. The `gx` labels in
+  the agent chat keep the size of the chat's text. Left out, the
+  labels keep their proportion to `font_size` (11 px at the default). It applies live, like
+  `font_size`, and a value outside 9 to 32 is a config error that keeps the size in force.
+
+  ```toml
+  [theme]
+  hint_font_size = 18    # hint labels at 18px; everything else at font_size
+  ```
 
 - **The bars grow with their text.** The status bar and the tab line are 20 px high at the
   default and taller at larger sizes, and the pickers, the overlay, notices, the find prompt, the

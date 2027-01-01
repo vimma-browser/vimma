@@ -20,7 +20,8 @@
     background: var(--vimma-hint-bg, #ff4fb8);
     color: var(--vimma-hint-fg, #071011);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
-    font: bold calc(11px * var(--vimma-font-scale, 1))/1.4 monospace;
+    /* [theme] hint_font_size's factor; core gives the font factor when it is left out. */
+    font: bold calc(11px * var(--vimma-hint-font-scale, var(--vimma-font-scale, 1)))/1.4 monospace;
     text-transform: uppercase;
     white-space: nowrap;
 

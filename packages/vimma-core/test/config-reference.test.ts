@@ -68,6 +68,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "theme.appearance",
         "theme.font",
         "theme.font_size",
+        "theme.hint_font_size",
         // Every colour key, the logo's included (#2675).
         ...THEME_COLOR_KEYS.map((k) => `theme.colors.${k}`),
         "panes.max",

@@ -778,6 +778,37 @@ describe("[theme] font_size", () => {
   });
 });
 
+// Issue #2846: the link-hint labels' own size, in CSS pixels, over font_size's proportion.
+describe("[theme] hint_font_size", () => {
+  test.each([9, 18, 32])("[theme] hint_font_size accepts %i", (n) => {
+    const r = parseConfig(toml("[theme]", `hint_font_size = ${n}`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.theme.hintFontSize).toBe(n);
+  });
+
+  test.each(["8", "33", "13.5", '"14"', "true"])(
+    "hint_font_size %s is an error naming the range",
+    (v) => {
+      const e = oneError(toml("[theme]", `hint_font_size = ${v}`));
+      expect(e).toMatchObject({ line: 2, path: "theme.hint_font_size" });
+      expect(e.message).toBe("must be an integer between 9 and 32 (CSS pixels)");
+    },
+  );
+
+  test("hint_font_size left out is left out: the labels follow font_size", () => {
+    expect(parseConfig(toml("[theme]", "font_size = 16")).config?.theme).not.toHaveProperty(
+      "hintFontSize",
+    );
+    expect(mergeWithDefaults({}).theme).not.toHaveProperty("hintFontSize");
+  });
+
+  test("the annotated config shows hint_font_size as an example, not a set value", () => {
+    const text = formatDefaultsToml();
+    expect(text).toMatch(/^# hint_font_size = \d+ +# /m);
+    expect(text).not.toMatch(/^hint_font_size =/m);
+  });
+});
+
 // docs/specs/agent-one-question.md behaviour 16, decision 16.
 describe("[mcp] max_tabs", () => {
   test("[mcp] max_tabs takes 1 to 30 and defaults to 6", () => {
