@@ -117,10 +117,14 @@ export function parseDomain(text: string): RouteDomain | null {
  */
 export function domainSuggestion(text: string) {
   const rest = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
-  // Cut at the first "/", "?" or "#" by its index: /[/?#].*$/ would retry from each of them,
-  // which is quadratic in a value of many "#" (CodeQL js/polynomial-redos).
-  const end = rest.search(/[/?#]/);
-  const host = (end < 0 ? rest : rest.slice(0, end)).replace(/:\d*$/, "");
+  // The first "/", "?" or "#" by its index: /[/?#].*$/ would retry from each of them, which
+  // is quadratic in a value of many "#" (CodeQL js/polynomial-redos). Like that pattern, only a
+  // mark after the last line break counts ("." stops at a break), so a value with a break keeps
+  // it and gets no suggestion that would hide it.
+  const lastLine =
+    Math.max(...["\n", "\r", "\u2028", "\u2029"].map((b) => rest.lastIndexOf(b))) + 1;
+  const mark = rest.slice(lastLine).search(/[/?#]/);
+  const host = (mark < 0 ? rest : rest.slice(0, lastLine + mark)).replace(/:\d*$/, "");
   // Stryker disable next-line ConditionalExpression: validateRoutes asks only for a text parseDomain refused, so an unchanged host fails parseDomain too
   return host !== text && parseDomain(host) ? host : undefined;
 }
