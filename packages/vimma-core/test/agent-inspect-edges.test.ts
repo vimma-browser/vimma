@@ -48,7 +48,7 @@ describe("a box", () => {
     expect(parseInspectBox({ ...box, depth: 1 })).toBeNull();
   });
 
-  test("the four keys are its own: one inherited does not count", () => {
+  test("its four own keys are x, y, width and height: an inherited one does not stand in", () => {
     const inherited = Object.assign(Object.create({ height: 32 }), { x: 1, y: 2, width: 3, z: 4 });
     expect(parseInspectBox(inherited)).toBeNull();
   });

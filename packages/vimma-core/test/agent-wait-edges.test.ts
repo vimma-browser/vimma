@@ -25,9 +25,8 @@ describe("a wait's text", () => {
     expect(textOnPage("Buy \n now", "buy now")).toBe(true);
   });
 
-  test("case is folded to lower case, so ß and ss stay apart", () => {
-    expect(textOnPage("STRASSE", "straße")).toBe(false);
-    expect(textOnPage("Straße", "STRAßE")).toBe(true);
+  test("case is ignored, the capital ẞ included", () => {
+    expect(textOnPage("STRAẞE", "straße")).toBe(true);
   });
 });
 

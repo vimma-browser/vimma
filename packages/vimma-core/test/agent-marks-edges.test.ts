@@ -57,6 +57,10 @@ describe("sweep", () => {
     marks.touch("t1", "a", 0);
     marks.touch("t2", "b", 1000);
     expect(marks.sweep(500)).toBe(AGENT_MARK_MS);
+    const reversed = new AgentMarks<string>();
+    reversed.touch("t2", "b", 1000);
+    reversed.touch("t1", "a", 0);
+    expect(reversed.sweep(500)).toBe(AGENT_MARK_MS);
   });
 
   test("forgets an ended mark, even when asked about a time before it ended", () => {
