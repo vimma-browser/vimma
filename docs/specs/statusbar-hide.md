@@ -204,17 +204,16 @@ Sub-PR 2 starts with a mochitest that measures these, before any other code (Del
    waits for an answer holds the bar. Rejected: a connected agent, or one with a grant to act
    without asking, holding the bar, because `"auto"` would then do nothing for the length of an
    agent session.
-   A brief segment counts as changed when its state changes, not its count: the download's
-   state (in progress, paused, done) and the agent's (connected, granted, a task, a hand-off, a
-   write allowance), because a download's percentage, a grant's minutes and a task's progress
-   change for as long as they run. A write allowance's count of writes left is its state, because it
-   changes only when a write runs and each such write is to be seen as it happens. The updater's
-   warnings (a failed check, no news for days) hold as a security update does, because they last
-   and no news can mean a frozen update server; only news of an update shows briefly. Three
-   segments the behaviours do not name are decided by the
-   same rule: an alert (containers off) holds, because it is a lasting error as a config error
-   is; the mark of an agent acting in the selected tab and the mark of a recording not yet kept
-   show briefly, as the agent segment and a finished download do.
+   A brief segment counts as changed when its state changes, not its count: the download's state (in
+   progress, paused, done) and the agent's (connected, granted, a task, a hand-off, a write
+   allowance), because a download's percentage, a grant's minutes and a task's progress change for
+   as long as they run. A write allowance's count of writes left is its state, because it changes
+   only when a write runs and each such write is to be seen as it happens. The updater's warnings (a
+   failed check, no news for days) hold as a security update does, because they last and no news can
+   mean a frozen update server; only news of an update shows briefly. Three segments the behaviours
+   do not name are decided by the same rule: an alert (containers off) holds, because it is a
+   lasting error as a config error is; the mark of an agent acting in the selected tab and the mark
+   of a recording not yet kept show briefly, as the agent segment and a finished download do.
 9. **In `"auto"` the bar leaves the layout and is drawn over the page's last line.** The bar is
    `position: fixed` at the window's bottom, and `#browser` takes the room it had. Showing and
    hiding then never resizes the page, so that a mode change does not move the page's layout,
