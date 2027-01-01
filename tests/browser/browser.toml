@@ -198,6 +198,8 @@ support-files = ["file_vimma_test.pdf"]
 
 ["browser_vimma_tab_duplicate.js"]
 
+["browser_vimma_close_tab_forget.js"]
+
 ["browser_vimma_tab_number.js"]
 
 ["browser_vimma_system_addons.js"]

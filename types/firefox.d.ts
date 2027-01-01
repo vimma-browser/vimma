@@ -1419,6 +1419,8 @@ interface TabbrowserRemoveOptions {
   animate?: boolean;
   skipPermitUnload?: boolean;
   closeWindowWithLastTab?: boolean;
+  /** No closed-tab record in SessionStore (Tabbrowser `#beginRemoveTab`). */
+  skipSessionStore?: boolean;
 }
 interface TabbrowserAddOptions {
   triggeringPrincipal?: unknown;

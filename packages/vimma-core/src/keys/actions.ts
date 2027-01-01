@@ -75,6 +75,12 @@ group("Tabs", [
   ...numbered("select_view", "tab.goto_view", (n) => `Show view ${n} in this workspace`),
   ["rename_tab", "tab.rename", "Rename tab"],
   ["close_tab", "tab.close", "Close tab"],
+  // Issue #2842: no default key. Only the closed-tab record goes; the browsing history stays.
+  [
+    "close_tab_forget",
+    "tab.close_forget",
+    "Close the tab, left out of the closed tabs: restore_tab cannot bring it back",
+  ],
   // docs/specs/firefox-keys.md decision 3: Firefox's tab keys, by name.
   ["select_last_tab", "tab.goto_last", "Jump to the last tab in this workspace"],
   ["alternate_tab", "tab.alternate", "The tab you used before this one; again toggles back"],

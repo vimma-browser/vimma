@@ -126,6 +126,15 @@ describe("the whitelist (D9)", () => {
     }
   });
 
+  // Issue #2842: an agent never closes a tab past the user's undo.
+  test("tab.close_forget is an action, and not an agent key action", () => {
+    expect(ACTIONS.some((a) => a.id === "tab.close_forget")).toBe(true);
+    expect(AGENT_KEY_ACTIONS.has("tab.close_forget")).toBe(false);
+    expect(refusalReason("tab.close_forget")).toBe(
+      "the tabs, workspaces, windows and layout are the user's",
+    );
+  });
+
   // docs/specs/zoom-next-pane.md, Security and privacy.
   test("pane.zoom_next and pane.zoom_previous are actions, and not agent key actions", () => {
     for (const id of ["pane.zoom_next", "pane.zoom_previous"]) {

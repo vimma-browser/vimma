@@ -355,6 +355,11 @@
           ]
         },
         {
+          "name": "close_tab_forget",
+          "description": "Close the tab, left out of the closed tabs: restore_tab cannot bring it back",
+          "keys": []
+        },
+        {
           "name": "select_last_tab",
           "description": "Jump to the last tab in this workspace",
           "keys": [
