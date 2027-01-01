@@ -90,6 +90,7 @@ export function labelAgentElements<
   T extends { rect: { x: number; y: number; width: number; height: number }; offscreen?: true },
 >(targets: readonly T[]): { elements: { label: string; target: T }[]; dropped: number } {
   const off = targets.filter((t) => t.offscreen);
+  // Stryker disable next-line BlockStatement: a shortcut only: with nothing off screen the general path below keeps, orders and labels the same targets
   if (!off.length) {
     const { links, dropped } = labelAgentLinks(targets);
     return { elements: links, dropped };
@@ -121,11 +122,12 @@ const line = (s: unknown, max: number) =>
  * name, so it is left off its line rather than failing the list.
  */
 const imageShown = (s: string | undefined) => {
-  const name = s === undefined ? "" : line(s, IMAGE_NAME_MAX);
+  const name = line(s, IMAGE_NAME_MAX);
   return name && !/[/\\]/.test(name) ? name : undefined;
 };
 
 /** @param max  a value: its line breaks kept as \n in JSON */
+// Stryker disable next-line StringLiteral: no caller passes null or undefined: a list's value is checked defined first, a console message is a string
 const valueText = (s: unknown, max: number) => cutTo(shown(String(s ?? "")), max);
 
 /**
@@ -1385,6 +1387,7 @@ export function consoleArgsText(args: unknown): string {
     let text: string;
     if (type === "string") {
       cut ||= (v as string).length > room;
+      // Stryker disable next-line MethodExpression: the slice bounds only the memory held: the text is cut at room at the end all the same
       text = (v as string).slice(0, room);
     } else if (v === null) text = "null";
     else if (type === "number" || type === "boolean" || type === "bigint" || type === "undefined") {
@@ -1626,6 +1629,7 @@ export function newestConsoleEntries(
   since: number,
   max: number,
   levels: readonly string[] = CONSOLE_LEVELS,
+  // Stryker disable next-line ArrayDeclaration: any entry that is no object is dropped before it is read or counted
   parents: readonly unknown[] = [],
 ): { entries: ConsoleEntry[]; left: number } {
   const own = new Set(parents);
