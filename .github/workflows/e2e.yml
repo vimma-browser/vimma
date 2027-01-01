@@ -146,8 +146,9 @@ jobs:
     # A shard: about 1.4 times its run on the slowest measured runner (3 min of setup and a
     # quarter of the 57.8 min of mochitests measured on 30 December 2026), so a hung run still
     # fails here with its own log. The e2e job: its scenarios' 15-minute budget
-    # (tools/e2e/runner.ts) plus about 10 for setup, the harness tests and the benches, so a suite
-    # that runs out of budget fails with its own report, not this timeout.
+    # (tools/e2e/runner.ts), about 10 for setup, the harness tests and the benches, and 5 to spare
+    # for the warm-up start outside the budget, so a suite that runs out of budget fails with its
+    # own report, not this timeout.
     timeout-minutes: ${{ matrix.timeout }}
     # For the aggregate job: the same in every job of the matrix.
     outputs:

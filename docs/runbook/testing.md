@@ -330,9 +330,9 @@ first 42 of 47 scenarios on #2596, where 7.5 minutes ran out before the last fiv
 81 scenarios at 11 s. Raising it, rather than splitting the scenarios over a second job, keeps
 them in the required `mochitest (artifact build)` check without another engine download and
 artifact build. The e2e job's `timeout` in the `suites` matrix of `e2e.yml` (30 minutes) is the
-budget plus about 10 minutes for setup, the harness tests and the benches, so a suite that runs
-out of budget fails with its own report; `tools/test/linux-mochitest-workflow.test.ts` holds the
-two together. `tools/e2e/test/runner.test.ts` ("the default budget") fails once the committed
+budget, about 10 minutes for setup, the harness tests and the benches, and 5 to spare for the
+warm-up start outside the budget, so a suite that runs out of budget fails with its own report;
+`tools/test/linux-mochitest-workflow.test.ts` holds the two together. `tools/e2e/test/runner.test.ts` ("the default budget") fails once the committed
 scenarios no longer fit at 11 s each. Past 81 scenarios, split the suite into two e2e jobs
 rather than raising the budget again, so that the check a pull request waits for runs two
 shorter suites side by side instead of one longer one.
