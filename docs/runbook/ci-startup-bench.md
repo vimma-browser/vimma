@@ -104,7 +104,7 @@ so a change that breaks the tool fails its own pull request.
 
 `startup-bench.yml` runs at 03:07 UTC every day and by hand (`gh workflow run startup-bench.yml`).
 It measures `main` against the commit `baseline.json` pins, all four cases of 20 pairs, on a
-hosted runner (about 45 min: two setups and 160 launches). Its summary page shows the table, what
+hosted runner (about 10 min: 5 for the two setups, 5 for the 160 launches). Its summary page shows the table, what
 is past a threshold, the lost pairs and the commits since the last successful run; the artifact
 `startup-bench` holds the same report, the JSON of every sample and the log, for 90 days.
 
@@ -162,7 +162,11 @@ On a developer machine (16 threads) that ran other jobs at the same time, 20 pai
 with both sides on one build: first paint between 957 and 5236 ms over the 40 launches, around a
 median of 1211 ms, and a paired change of 0.0 % with an interval of [-4.9 %, +7.1 %];
 `vimmaScript` between 75 and 464 ms, around 97 ms, interval [-12.9 %, +6.1 %]. The noise on a
-hosted runner is what the nightly workflow's first 30 nights measure (spec, decision 11).
+hosted runner is what the nightly workflow's first 30 nights measure (spec, decision 11). Its
+first run (main at c67710944803 against d197f7398af1, 20 pairs a case, 1 January 2027) gave
+first paint intervals no wider than 3.5 points: warm [-1.7 %, +0.8 %], restore-30 [-3.1 %,
++1.1 %], fresh [-7.2 %, -3.7 %] and cache-dropped [-5.6 %, -4.0 %]; and `vimmaScript` about
+21 to 26 % faster on `main` in every case, with intervals under 6 points wide.
 
 On the same machine, 10 pairs of each of the four cases with both sides on one build (4 min 23 s):
 first paint's interval was within [-4 %, +6 %] for `warm`, [-11 %, +4 %] for `restore-30` and [-5 %,
