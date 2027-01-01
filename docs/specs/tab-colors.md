@@ -502,9 +502,12 @@ mochitest, `tests/browser/browser_vimma_tab_rules_names.ts` (new):
 - `document.title and the control socket's title are the page's own` (22)
 - `a private window names its tabs by the same rules` (24)
 
-e2e, `tests/e2e/scenarios/tab-colors.json` and `tab-colors-omarchy.json`: the tab line and the
-side panel with three coloured tabs, one of them current and one asleep, in the built-in theme
-and with the Omarchy theme (5, 6, 7).
+No committed e2e scenario: the committed scenarios already fill the e2e job's time budget
+(`tools/e2e/test/runner.test.ts`, "fits every committed scenario at the slowest measured CI
+pace"), so the tab line and the side panel with three coloured tabs, one current and one asleep,
+in the built-in theme and with an Omarchy theme (5, 6, 7), are checked with throwaway scenarios
+when a change touches them, and the mochitest compares each entry's computed colour with its
+token's.
 
 `docs/config.md` and `defaults.toml` are generated, and the existing gen-docs check fails when
 they are stale (15).
