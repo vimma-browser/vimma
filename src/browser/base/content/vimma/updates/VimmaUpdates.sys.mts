@@ -888,6 +888,7 @@ async function replaceAppImage(decided: () => void) {
     forced: where.forced,
   });
   if (!plan.ok) {
+    countFailure(offer.buildId, true);
     setReplacement({ stage: "none", buildId: offer.buildId, reason: plan.why });
     return;
   }
@@ -910,6 +911,7 @@ async function replaceAppImage(decided: () => void) {
     }
   } catch (e) {
     const why = (e as Thrown)?.message ?? String(e);
+    countFailure(offer.buildId, true);
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -932,6 +934,7 @@ async function replaceAppImage(decided: () => void) {
     );
   } catch (e) {
     const why = (e as Thrown)?.message ?? String(e);
+    countFailure(offer.buildId, true);
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -958,11 +961,7 @@ async function replaceAppImage(decided: () => void) {
     setReplacement({ stage: "staged", buildId: offer.buildId, reason: null });
   } catch (e) {
     const why = (e as Thrown)?.message ?? String(e);
-    // A download that a quit cut short is the next start's to finish, not a failure to count.
-    if (!Services.startup.shuttingDown) {
-      const tries = triesAfter(loadTries(), offer.buildId, e instanceof Refusal);
-      Services.prefs.setStringPref(TRIES_PREF, JSON.stringify(tries));
-    }
+    countFailure(offer.buildId, e instanceof Refusal);
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -972,6 +971,20 @@ async function replaceAppImage(decided: () => void) {
   } finally {
     if (ours) await IOUtils.remove(part).catch(() => {});
   }
+}
+
+/**
+ * Saves one more failed attempt at `buildId` (TRIES_PREF). `refused`: one a retry would not mend
+ * (a refused download, a folder it cannot write, a `$APPIMAGE` it cannot replace), which waits
+ * for the 12-hour check instead of a manifest request at every start.
+ */
+function countFailure(buildId: string, refused: boolean) {
+  // A download that a quit cut short is the next start's to finish, not a failure to count.
+  if (Services.startup.shuttingDown) return;
+  Services.prefs.setStringPref(
+    TRIES_PREF,
+    JSON.stringify(triesAfter(loadTries(), buildId, refused)),
+  );
 }
 
 /** The saved failed downloads (TRIES_PREF), or null for none or a malformed pref. */

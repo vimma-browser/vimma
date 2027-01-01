@@ -407,15 +407,17 @@ _Pages_ and _extensions_ cannot reach it.
   second Vimma never writes into it; part files left by a killed run, untouched for five minutes,
   are removed at the next attempt (a download under way writes its file at least every 30
   seconds; one whose machine slept longer than that may lose its file to another Vimma's attempt,
-  and then fails the size and hash check). An offer restored from the saved result is tried
-  again at startup and on the hourly timer only through a new check in this process whose
+  and then fails, since its next write finds no file). An offer restored from the saved result is
+  tried again at startup and on the hourly timer only through a new check in this process whose
   verified manifest offers that build, never from the saved result; a download that failed in
   this session (it stalled, the host failed, the disk was full) is tried again after the next
   check on the hourly timer, on this process's earlier verification when that check gets no
   answer. Neither is tried within 10 minutes of the last attempt, and after three failed
-  downloads of one build, or one refused for its size or hash, counted across restarts in the
-  pref `vimma.update.appImageTries`, only the 12-hour check tries again, so a link that always
-  stalls costs at most three extra downloads; editing that pref can only stop retries (#2881). A symbolic link at `$APPIMAGE` is refused. The file
+  downloads of one build, or one attempt that another would not mend (a download refused for
+  its size, its hash or a redirect off https, a directory Vimma cannot write), counted
+  across restarts in the pref `vimma.update.appImageTries`, only the 12-hour check and `:update`
+  try again, so a link that always stalls costs at most three extra downloads; editing that pref
+  can only stop retries (#2881). A symbolic link at `$APPIMAGE` is refused. The file
   is made `0755` and renamed over `$APPIMAGE`; the running Vimma keeps its mounted image, and
   nothing restarts it. Checks off (UP4) download nothing, and turning them off stops a download
   under way. **⚠ limit:** the manifest's hash is the AppImage's only signature: an AppImage carries
@@ -435,6 +437,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`a_wrong_hash_is_not_downloaded_again_every_hour`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`a_refused_download_is_not_retried_at_every_start`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`a_download_that_keeps_failing_stops_after_three`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`an_unwritable_directory_is_not_checked_again_at_every_start`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`the pref's form only; anything else is none`](../../packages/vimma-core/test/update-notices.test.ts),
   [`a saved offer this process has not verified: a check is due now`](../../packages/vimma-core/test/update-notices.test.ts),
   [`another_downloads_part_file_neither_blocks_nor_is_removed`](../../tests/browser/browser_vimma_update_appimage.ts),

@@ -674,3 +674,22 @@ add_task(async function a_download_that_keeps_failing_stops_after_three() {
   Assert.equal(await IOUtils.readUTF8(appImage), NEW, "replaced at the 12-hour check");
   Assert.ok(!Services.prefs.prefHasUserValue("vimma.update.appImageTries"), "tries forgotten");
 });
+
+add_task(async function an_unwritable_directory_is_not_checked_again_at_every_start() {
+  await freshInstall();
+  await serve(await manifest());
+  await IOUtils.setPermissions(dir, 0o555);
+  try {
+    await checkAndReplace();
+  } finally {
+    await IOUtils.setPermissions(dir, 0o755);
+  }
+  const saved = Services.prefs.getStringPref("vimma.update.last");
+  const tries = Services.prefs.getStringPref("vimma.update.appImageTries");
+  restartWith(saved, 20 * 60_000);
+  Services.prefs.setStringPref("vimma.update.appImageTries", tries);
+  const before = (await checks()).length;
+  await VimmaUpdates._startupCheck();
+  Assert.equal((await checks()).length, before, "the 12-hour check, not every start");
+  Services.prefs.clearUserPref("vimma.update.last");
+});
