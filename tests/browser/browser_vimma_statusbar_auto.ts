@@ -289,7 +289,7 @@ add_task(async function insert_mode_shows_the_bar_with_the_address() {
   await waitShown("a focused field shows the bar");
   await pastReveal();
   Assert.ok(!hidden(), "and keeps it for the whole of insert mode");
-  Assert.ok(segText("url")?.includes("example.com"), "the shown bar names the site");
+  Assert.ok(segText("url")?.split("/")[0] === "example.com", "the shown bar names the site");
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     (content.document.activeElement as HTMLElement).blur();
   });
