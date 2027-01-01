@@ -133,10 +133,11 @@ describe("Omarchy colors.toml fuzzing", () => {
           fontSize,
           hintFontSize,
           hintColors,
-          (text, f, size, hint, colors: Record<string, string>) => {
+          fc.constantFrom("omarchy" as const, "file" as const),
+          (text, f, size, hint, colors: Record<string, string>, source) => {
             const { tokens } = resolveTheme({
               theme: {
-                source: "omarchy",
+                source,
                 font: f,
                 fontSize: size,
                 ...(hint === undefined ? {} : { hintFontSize: hint }),

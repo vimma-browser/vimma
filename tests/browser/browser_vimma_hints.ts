@@ -1289,7 +1289,10 @@ add_task(async function hint_colour_keys_colour_the_labels_and_the_typed_letters
       "the theme's own hint colour is back",
     );
     const unset = await typedLabel();
-    Assert.notEqual(unset.background, "rgb(30, 58, 138)", "unset: the theme's label colour");
+    const own = getComputedStyle(document.documentElement).getPropertyValue("--vimma-hint-bg");
+    const probe = document.createElement("span");
+    probe.style.color = own;
+    Assert.equal(unset.background, probe.style.color, "unset: the theme's label colour");
     Assert.equal(unset.typed, unset.text, "unset: the typed letters are the label's text");
     Assert.equal(unset.underline, "underline", "and stay underlined");
   });

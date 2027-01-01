@@ -2217,10 +2217,11 @@ hints alone, leaving the `VISUAL` badge and the rest, set `hint_background` (bel
   the built-in palette. If yours suits only one, keep the palette there with `[theme] appearance`
   (as in the example) or `[theme.colors] mode`.
 - **It stays readable.** The letters on a hint label (unless `hint_text` sets them), a mode badge
-  and a delete button are picked to contrast with the colour you set, and coloured text (errors, warnings, matched letters) is
-  made a shade lighter or darker where it would not read on its background. Two badges you give
-  nearly the same colour are kept apart: the later one takes a lighter or darker shade. The theme
-  table of `about:vimma` lists, under Warnings, any pair that falls below WCAG AA contrast.
+  and a delete button are picked to contrast with the colour you set, and coloured text (errors,
+  warnings, matched letters) is made a shade lighter or darker where it would not read on its
+  background. Two badges you give nearly the same colour are kept apart: the later one takes a
+  lighter or darker shade. The theme table of `about:vimma` lists, under Warnings, any pair that
+  falls below WCAG AA contrast.
 
 **Seeing the change.** Save `config.toml` (`:config` opens it) and every window and start page
 recolours within 2 seconds, without a restart; `:source` applies it at once. A value that is not
@@ -2238,8 +2239,9 @@ hint_text = "#ffffff"         # their letters
 hint_typed = "#f2c94c"        # the letters typed so far, still underlined
 ```
 
-- `hint_background` colours the labels of `f`, `gF` and the other hint keys, `gb`'s tab labels
-  and `gx`'s labels in the agent chat. Left out, they keep the theme's colour.
+- `hint_background` colours the labels of `f`, `gF` and the other hint keys, `gb`'s tab labels,
+  `gx`'s labels in the agent chat, and the labels on an agent's screenshots. Left out, they keep
+  the theme's colour.
 - `hint_text` colours their letters. Left out, the letters are picked to read on the label, as
   before, also on a `hint_background` of your own.
 - `hint_typed` colours the letters you have typed so far, which stay underlined. Left out, they
