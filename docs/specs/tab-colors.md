@@ -111,11 +111,11 @@ hand. Nothing changes for a profile whose config has no such line.
     config, to the tabs already open.
 12. A tab's colour shows nowhere else: the status bar, the tab search picker, the workspace
     picker and the page are drawn without it.
-13. A value that is not one of the names is an error on its line with the closest name:
+13. A value that is not one of the names is reported on its line with the closest name:
     `unknown colour "rd" (did you mean "red"?)`. A hex value, `gray`, a `[[tab_rules]]` rule
     with both `domain` and `url`, with neither, or with none of `color`, `prefix`, `suffix` and
-    `label`, and an unknown key are errors too, reported as the config's other errors are (`:config`), and the rest of the file still
-    applies.
+    `label`, and an unknown key are reported too, as warnings that `:config` lists: the value
+    or rule is left out and the rest of the file still applies.
 14. Colour is never the only sign of anything: a coloured tab keeps its number and name, the
     current tab keeps its block and bold, and a screen reader hears the tab's name as it is
     shown, without the colour.
@@ -286,8 +286,8 @@ token. `src/browser/base/content/vimma/ui/tab-colors.mts` holds the rules Config
 each tab's colour with the address it was looked up for, and the listener of decision 8, which
 `host/window-state.mts` starts for each window. A `tab_color` that is not a name is a warning
 that `:config` lists at its line and the key is left out, because that is how a config problem
-is reported while the rest of the file still applies (behaviour 13). `displayLabel` in `workspaces/tablabels.ts` takes the naming rule beside the rename, the
-title and the address.
+is reported while the rest of the file still applies (behaviour 13). `displayLabel` in
+`workspaces/tablabels.ts` takes the naming rule beside the rename, the title and the address.
 
 1. **One colour for a tab, drawn as its text.** A rule names one colour, and the tab's number
    and name are drawn in it, because a text colour from `TEXT_TOKENS` is readable on every

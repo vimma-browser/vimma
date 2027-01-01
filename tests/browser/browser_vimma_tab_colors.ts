@@ -245,6 +245,17 @@ add_task(async function a_sleeping_tab_keeps_the_colour_on_its_number_and_a_mute
   closeOthers();
 });
 
+// Behaviour 9: a tab restored at startup has never loaded; its lazy browser answers the address
+// it will load, which colours it.
+add_task(async function a_tab_that_never_loaded_is_coloured_by_the_address_it_will_load() {
+  await openTab(page(PLAIN), { select: true });
+  const t = BrowserTestUtils.addTab(gBrowser, page(GREEN), { createLazyBrowser: true }) as Tab;
+  Assert.ok(!t.linkedPanel, "the tab has no loaded page");
+  await waitUntil(() => entry(t)?.dataset.color === "green", "green before it loads");
+  Assert.ok(!t.linkedPanel, "and it is still not loaded");
+  closeOthers();
+});
+
 add_task(async function gb_labels_keep_the_hint_colours_beside_a_coloured_entry() {
   await openTab(page(PLAIN), { select: true });
   const t = await openTab(page(RED));

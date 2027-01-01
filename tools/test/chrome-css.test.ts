@@ -367,7 +367,6 @@ describe("chrome CSS", () => {
     }
   });
 
-  // docs/specs/browser-typescript.md: a module written as .mts is read as its source.
   // docs/specs/tab-colors.md, behaviours 4 to 7: each name draws a tab's number and name in the
   // text token a workspace of that colour takes, and a sleeping tab's name stays muted.
   it("colours a tab's number and name in the tab line and the side panel by its data-color", () => {
@@ -405,6 +404,7 @@ describe("chrome CSS", () => {
     }
   });
 
+  // docs/specs/browser-typescript.md: a module written as .mts is read as its source.
   it("reads a folder's .mjs and .mts modules, not a .d.mts", () => {
     const dir = tempDir("vimma-chrome-css-");
     for (const f of ["a.mjs", "b.mts", "c.d.mts", "d.html"]) writeFileSync(join(dir, f), "");

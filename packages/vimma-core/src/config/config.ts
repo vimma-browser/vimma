@@ -129,7 +129,7 @@ function tabColorProblem(v: unknown): { message: string; suggestion?: string } |
     return { message: `expected a colour name, got ${tomlTypeName(v)}; use ${TAB_COLOR_LIST}` };
   }
   if (tabColorName(v)) return null;
-  if (v === "gray" || COLOR_ALIASES[v] === "gray") {
+  if (v === "gray" || (Object.hasOwn(COLOR_ALIASES, v) && COLOR_ALIASES[v] === "gray")) {
     return {
       message: `"${v}" is not a tab colour: a tab's number is drawn in it already; use ${TAB_COLOR_LIST}`,
     };
