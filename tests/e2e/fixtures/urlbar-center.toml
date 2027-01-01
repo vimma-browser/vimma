@@ -1,3 +1,0 @@
-# docs/specs/urlbar-position.md: the address bar opens in the centre of the window.
-[ui]
-urlbar_position = "center"
