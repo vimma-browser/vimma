@@ -289,8 +289,13 @@ add_task(async function a_fixed_field_keeps_its_suggestions() {
   assertBelowTheField("typed", topHang);
 
   // A row picked with the keys loads, as at the top.
-  EventUtils.synthesizeKey("KEY_ArrowDown");
-  const url = found(gURLBar.view.selectedResult?.payload.url);
+  // Earlier test files leave pages of their own in history, which may list first: the row to
+  // pick is found by its URL, not by its place in the list.
+  const picked = () => gURLBar.view.selectedResult?.payload.url ?? "";
+  for (let i = 0; i < 10 && !picked().includes("?many="); i++) {
+    EventUtils.synthesizeKey("KEY_ArrowDown");
+  }
+  const url = picked();
   Assert.ok(url.includes("?many="), "Down selects a suggested page");
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   EventUtils.synthesizeKey("KEY_Enter");
@@ -364,11 +369,18 @@ add_task(async function center_places_the_field_and_the_suggestions_below_it() {
 
   const { outerWidth, outerHeight } = window;
   await resize(600, outerHeight);
+  // Firefox's own geometry at the top in this window, which its width can change.
+  await setPosition("top");
+  await focusField();
+  await typeWords();
+  const narrowHang = hangOf();
+  await escapeUrlbar();
+  await setPosition("center");
   await focusField();
   assertCentred("a narrow window");
   Assert.less(boxWidth(), 48 * 16, "where the box is the window less 4 rem");
   await typeWords();
-  assertBelowTheField("a narrow window", topHang);
+  assertBelowTheField("a narrow window", narrowHang);
   await escapeUrlbar();
   await resize(outerWidth, outerHeight);
 
