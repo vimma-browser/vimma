@@ -126,6 +126,20 @@ describe("the whitelist (D9)", () => {
     }
   });
 
+  // docs/specs/statusbar-hide.md decision 14: an agent that could hide the origin indicator
+  // could prepare a page that imitates it.
+  test("vimma_keys cannot reach statusbar.toggle", () => {
+    expect(ACTIONS.some((a) => a.id === "statusbar.toggle")).toBe(true);
+    expect(AGENT_KEY_ACTIONS.has("statusbar.toggle")).toBe(false);
+    expect(refusalReason("statusbar.toggle")).toBe(
+      "the status bar names the site; whether it shows is the user's",
+    );
+    // No default key reaches it; the agent's keys are read over the default keymap only (D9).
+    expect(refusal(":statusbar<CR>")).toBe(
+      'key ":" (command.open) is refused: the command line is the user\'s',
+    );
+  });
+
   // Issue #2842: an agent never closes a tab past the user's undo.
   test("tab.close_forget is an action, and not an agent key action", () => {
     expect(ACTIONS.some((a) => a.id === "tab.close_forget")).toBe(true);

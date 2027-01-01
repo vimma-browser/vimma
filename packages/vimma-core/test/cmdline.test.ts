@@ -10,6 +10,7 @@ import {
   historyNext,
   resetHistoryCursor,
   parseToolbarCommand,
+  parseStatusbarCommand,
   parseBookmarksToolbarCommand,
   parseSettingsCommand,
   cmdlineArrow,
@@ -134,6 +135,11 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":toggle_toolbar", run("toggle_toolbar", "toolbar.toggle")],
     [":show_toolbar", run("show_toolbar", "toolbar.show")],
     [":hide_toolbar", run("hide_toolbar", "toolbar.hide")],
+    // docs/specs/statusbar-hide.md behaviour 8: toggles; always / auto set a known state.
+    [":statusbar", run("statusbar", "statusbar.toggle")],
+    [":statusbar always", run("statusbar", "statusbar.toggle", { text: "always" })],
+    [":statusbar auto", run("statusbar", "statusbar.toggle", { text: "auto" })],
+    [":toggle_statusbar", run("toggle_statusbar", "statusbar.toggle")],
     // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
     [":bookmarkstoolbar", run("bookmarkstoolbar", "browser.bookmarks_toolbar")],
     [
@@ -446,6 +452,13 @@ describe("completeCommandLine", () => {
     expect(c).toMatchObject({ label: "show", kind: "argument", description: "toolbar" });
   });
 
+  test(":statusbar completes always and auto", () => {
+    expect(values(":statusbar ")).toEqual(["statusbar always", "statusbar auto"]);
+    expect(values(":statusbar au")[0]).toBe("statusbar auto");
+    const c = completeCommandLine(":statusbar al").candidates[0];
+    expect(c).toMatchObject({ label: "always", kind: "argument", description: "status bar" });
+  });
+
   test(":bookmarkstoolbar completes show, hide and newtab", () => {
     expect(values(":bookmarkstoolbar ")).toEqual([
       "bookmarkstoolbar show",
@@ -521,6 +534,27 @@ describe("parseToolbarCommand: :toolbar [show|hide]", () => {
     expect(parseToolbarCommand("sideways")).toEqual({
       kind: "refuse",
       text: ':toolbar takes "show", "hide" or nothing',
+    });
+  });
+});
+
+// docs/specs/statusbar-hide.md behaviour 8.
+describe("parseStatusbarCommand: :statusbar toggles, and takes always and auto", () => {
+  test("without text it toggles; always and auto set the setting, in any case", () => {
+    expect(parseStatusbarCommand(undefined)).toEqual({ kind: "toggle" });
+    expect(parseStatusbarCommand("  ")).toEqual({ kind: "toggle" });
+    expect(parseStatusbarCommand("always")).toEqual({ kind: "set", setting: "always" });
+    expect(parseStatusbarCommand(" AUTO ")).toEqual({ kind: "set", setting: "auto" });
+  });
+
+  test("an unknown word is refused, with the closest name when one is close", () => {
+    expect(parseStatusbarCommand("alwys")).toEqual({
+      kind: "refuse",
+      text: ':statusbar takes "always", "auto" or nothing: did you mean "always"?',
+    });
+    expect(parseStatusbarCommand("never")).toEqual({
+      kind: "refuse",
+      text: ':statusbar takes "always", "auto" or nothing',
     });
   });
 });

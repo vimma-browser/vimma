@@ -128,6 +128,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Show / hide the toolbar (URL bar and add-on buttons)  | `toggle_toolbar`   | `ctrl+b u`                                        |
 | Show the toolbar                                      | `show_toolbar`     | —                                                 |
 | Hide the toolbar (the address bar shows when focused) | `hide_toolbar`     | —                                                 |
+| Show / hide the status bar                            | `toggle_statusbar` | —                                                 |
 | Scroll down                                           | `scroll_down`      | `j`, `ctrl+e`                                     |
 | Scroll up                                             | `scroll_up`        | `k`, `ctrl+y`                                     |
 | Scroll left                                           | `scroll_left`      | `h`                                               |

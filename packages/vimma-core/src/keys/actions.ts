@@ -208,6 +208,8 @@ group("Navigation", [
   ["toggle_toolbar", "toolbar.toggle", "Show / hide the toolbar (URL bar and add-on buttons)"],
   ["show_toolbar", "toolbar.show", "Show the toolbar"],
   ["hide_toolbar", "toolbar.hide", "Hide the toolbar (the address bar shows when focused)"],
+  // docs/specs/statusbar-hide.md behaviour 8, decision 13: no default key, `:statusbar` runs it.
+  ["toggle_statusbar", "statusbar.toggle", "Show / hide the status bar"],
   ["scroll_down", "scroll.down", "Scroll down"],
   ["scroll_up", "scroll.up", "Scroll up"],
   ["scroll_left", "scroll.left", "Scroll left"],

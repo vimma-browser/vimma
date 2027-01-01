@@ -139,6 +139,9 @@ const REASONS: readonly (readonly [readonly string[], string])[] = [
     "it opens a tab; vimma_open does that, asked",
   ],
   [["page.reload"], "a reload can send a form again"],
+  // docs/specs/statusbar-hide.md decision 14: an agent that hid the origin indicator could
+  // prepare a page that imitates it.
+  [["statusbar.toggle"], "the status bar names the site; whether it shows is the user's"],
   [
     ["workspace.", "window.", "tab.", "pane.", "panel.", "goto.", "sidebar.", "grep."],
     "the tabs, workspaces, windows and layout are the user's",

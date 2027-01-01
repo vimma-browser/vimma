@@ -255,7 +255,7 @@ support-files = ["head_vimma_control.js", "file_vimma_slow.sjs"]
 support-files = ["file_vimma_title.html"]
 
 ["browser_vimma_statusbar_auto.js"]
-support-files = ["file_vimma_plain.html", "file_vimma_slow.sjs"]
+support-files = ["file_vimma_plain.html", "file_vimma_slow.sjs", "head_vimma_control.js"]
 
 ["browser_vimma_statusbar_progress.js"]
 support-files = ["file_vimma_progress.sjs", "file_vimma_title.html"]
