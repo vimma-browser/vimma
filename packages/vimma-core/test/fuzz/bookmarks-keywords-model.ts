@@ -80,7 +80,7 @@ import {
   planMirror,
 } from "../../src/config/bookmarks-file.ts";
 import { forgottenLocal, marksOutside, mergeOutside } from "../../src/config/bookmarks-merge.ts";
-import { whileApplying } from "../../src/config/bookmarks-meta.ts";
+import { recordKeywords, whileApplying } from "../../src/config/bookmarks-meta.ts";
 import { PLACES_ROOTS } from "../../src/ui/bookmarks.ts";
 import {
   BM,
@@ -966,7 +966,20 @@ export class World {
     // After a failed apply the closing compare starts from the plan's own base, with the
     // file's keywords as Places holds them.
     const next = first.base;
-    const merged = applying;
+    // After a failed apply the merge's base stays, without each of the file's keywords the
+    // apply removed that Places holds again where the file had set it: the user's now. One
+    // still gone stays in the record, which tells the merge that the file removed it.
+    let merged = applying;
+    const back = (applying?.fileKeywords ?? []).filter((k) => {
+      const e = this.store.keywords.get(k.keyword);
+      return first.removed.includes(k.keyword) && e?.url === k.url && !e.postData;
+    });
+    if (failed && applying && back.length) {
+      const { fileKeywords: had, ...rest } = applying;
+      const removed = back.map((k) => k.keyword);
+      const fileKeywords = recordKeywords(had, { set: [], removed });
+      merged = fileKeywords ? { ...rest, fileKeywords } : rest;
+    }
     this.base = next;
     // The closing compare (bookmarks-file D5).
     const closing = this.plan(hold, keep);
