@@ -76,13 +76,15 @@ describe("the Linux suites in e2e.yml", () => {
     expect(mochitest.run).not.toContain("tests/browser/");
   });
 
-  it("run the e2e harness tests, scenarios, site gate and agent bench in the e2e job only", () => {
+  it("run the e2e harness tests, scenarios, site gate, agent bench and startup bench in the e2e job only", () => {
     for (const text of [
       "vitest run tools/e2e/",
       "getent",
       "npm run e2e --",
       "npm run sites --",
       "npm run agent-bench --",
+      "vitest run tools/startup-bench/test/launch.test.ts",
+      "npm run startup-bench --",
     ]) {
       expect(runStep(suites(), text).if, text).toBe("matrix.part == 'e2e'");
     }
@@ -90,6 +92,17 @@ describe("the Linux suites in e2e.yml", () => {
       const upload = steps(suites()).find((s) => s.with?.name === name);
       expect(String(upload?.if), name).toMatch(/^matrix\.part == 'e2e' && \(failure\(\) \|\| /);
     }
+  });
+
+  // docs/specs/startup-benchmark.md, decision 9: proves the launcher against this build, without
+  // the launch tests skipping for want of their switch, and gates nothing on one pair's numbers.
+  it("smoke-test the startup benchmark: its launch tests, and one warm pair against HEAD", () => {
+    const step = runStep(suites(), "npm run startup-bench --");
+    expect(step.id).toBe("startup-bench");
+    expect(step.env).toMatchObject({ VIMMA_STARTUP_BENCH_LAUNCH: "1" });
+    expect(step.run).toContain("vitest run tools/startup-bench/test/launch.test.ts");
+    expect(step.run).toContain("npm run startup-bench -- --cases warm --pairs 1 --base HEAD");
+    expect(step.run).not.toMatch(/--check|--report-only/);
   });
 
   it("build vimma-ctl in every job: the mochitests require it (VIMMA_REQUIRE_CTL)", () => {

@@ -70,10 +70,12 @@ export class Marionette {
   /**
    * Connects to Marionette on the loopback `port`, retrying until `deadline` (ms since the
    * epoch): the browser opens the port only once its startup has reached Marionette. Resolves
-   * once the server has greeted.
+   * once the server has greeted. Gives up when `stop` aborts: once the browser has exited, a
+   * retry until the deadline would keep the command alive for a minute after an interrupt.
    */
-  static async connect(port: number, deadline: number): Promise<Marionette> {
+  static async connect(port: number, deadline: number, stop?: AbortSignal): Promise<Marionette> {
     for (;;) {
+      if (stop?.aborted) throw new Error(`gave up on Marionette on port ${port}`);
       try {
         const socket = await new Promise<Socket>((resolve, reject) => {
           const s = netConnect(port, "127.0.0.1", () => {
