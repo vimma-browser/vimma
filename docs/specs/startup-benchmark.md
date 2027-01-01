@@ -1,7 +1,7 @@
 # Spec: startup-benchmark
 
-Status: accepted (deliveries 1 and 2 built: the launcher, the `warm` case, the statistics, the
-baseline lane, `--base-build`, `baseline.json` and `--check`) · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
+Status: accepted (deliveries 1 to 3 built: the launcher, the four cases, the statistics, the
+baseline lane, `--base-build`, `baseline.json`, `--check`, and the smoke run in the e2e job) · Area: tools (`tools/startup-bench/` (new), `package.json`), chrome
 (`src/browser/base/content/vimma/vimma.js`, two `performance.mark` calls), CI
 (`.github/workflows/startup-bench.yml` (new), `.github/workflows/e2e.yml`), docs
 (`docs/runbook/`, `ARCHITECTURE.md`) · Upstream patches: none · ADR: none
@@ -255,6 +255,20 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
     a case past its threshold on one measurement (behaviour 9 comes with delivery 5), because
     the thresholds are estimates until the report-only nights and a second measurement against
     an estimate adds run time without adding certainty.
+
+18. **The cases' profiles, as built.** `restore-30` writes its 30 pages into the run's own
+    temporary folder, so that a run depends on no file outside it, and seeds its session in the
+    profile folder the launches use, copying the seed back into that same folder before each
+    launch, because a profile records its own path (its add-on and cache files) and a copy at
+    another path would start as a moved profile, which no user's start is. A workspace is a
+    container, so the seed opens each workspace's pages in that workspace's container. `fresh`
+    expects the two tabs of a first start (the start page and the setup page) and removes each
+    profile before making the next, because 40 first-start profiles of about 50 MB each would
+    take 2 GB of the about 7 GB a hosted runner has left after the build. Without `--cases`, a
+    run measures all four cases, as the nightly workflow runs them. The e2e job's smoke run
+    (decision 9) also runs the launch tests, because they cover what one warm pair does not
+    (each case's profile, no browser left after an error or an interrupt), and with its switch
+    set a missing build fails them instead of skipping them.
 
 ## Security and privacy
 

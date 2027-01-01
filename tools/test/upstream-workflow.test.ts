@@ -341,7 +341,7 @@ describe("e2e.yml Beta mode", () => {
   it("e2e.yml continues after a failed suite only in beta mode", () => {
     const lines = [...e2e.matchAll(/^\s*continue-on-error:.*$/gm)].map((m) => m[0].trim());
     expect(lines).toEqual(
-      Array(7).fill("continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}"),
+      Array(8).fill("continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}"),
     );
     for (const id of [
       "brandings",
@@ -351,6 +351,7 @@ describe("e2e.yml Beta mode", () => {
       "e2e",
       "sites-offline",
       "agent-bench",
+      "startup-bench",
     ]) {
       expect(step(e2e, id), id).toContain(
         "continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}",

@@ -13,8 +13,9 @@
  * own (base.ts) and reused; --base-build <dir> takes a build that exists instead, such as another
  * lane's. With --base HEAD both sides launch the lane's build, which measures the tool's own noise.
  *
- * Usage: npm run startup-bench -- [--base <commit> | --base-build <dir>] [--cases warm]
- *   [--pairs 20] [--json out.json] [--check | --report-only]
+ * Usage: npm run startup-bench -- [--base <commit> | --base-build <dir>]
+ *   [--cases warm,fresh,restore-30,cache-dropped] [--pairs 20] [--json out.json]
+ *   [--check | --report-only]
  *
  * Runs under its own Xvfb from :100 up (or DISPLAY when that is one from :100 up), with
  * throwaway profiles and HOME under one temporary folder, all removed at the end, also after an
@@ -55,7 +56,7 @@ export function parseArgs(argv: readonly string[]): Options {
   const o: Options = {
     base: null,
     baseBuild: null,
-    cases: ["warm"],
+    cases: [...CASES],
     pairs: DEFAULT_PAIRS,
     json: null,
     gate: null,

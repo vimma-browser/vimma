@@ -251,7 +251,7 @@ they test.
 | `tools/branding/`           | Generated brand strings and icon rendering.                                                                 |
 | `tools/sites/`              | The site-compatibility suite, live and from recorded pages.                                                 |
 | `tools/bench/`              | The key-to-action benchmark and its regression gate.                                                        |
-| `tools/startup-bench/`      | The startup benchmark: launches through Marionette, paired against a baseline, the change per metric.       |
+| `tools/startup-bench/`      | The startup benchmark: four cases launched by Marionette, paired against a baseline.                        |
 | `tools/agent-bench/`        | The built-in agent's model bench against a local test shop ([docs/agent-bench.md](docs/agent-bench.md)).    |
 | `tools/mutation/`           | Stryker mutation testing: the split into shards, the merge of their reports, and the issue report.          |
 | `tools/spec-lint/`          | Checks of spec and ADR headers, decision reasons, and spec statuses against their issues.                   |
@@ -401,7 +401,7 @@ hold secrets are in security.md §10 and §14.
 | Workflow                   | Runs on                     | What it does                                                                                                                          |
 | -------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `ci.yml`                   | Pull requests, `main`       | Lint, typecheck, Vitest with coverage, the bench gate, commitlint, licences, vimma-ctl tests.                                         |
-| `e2e.yml`                  | Pull requests               | Artifact build, mochitests (Linux and macOS, four shards each), e2e scenarios, the recorded-site gate.                                |
+| `e2e.yml`                  | Pull requests               | Artifact build, mochitests (Linux and macOS, four shards each), e2e scenarios, the site gate, startup-bench smoke.                    |
 | `key-guard.yml`            | Pull requests               | Holds a change to Mozilla's pinned release key until a maintainer labels it.                                                          |
 | `pkgbuild.yml`             | Packaging changes           | Installs the Arch package, `.rpm` and Homebrew cask from a stub; tests the package repositories.                                      |
 | `flatpak.yml`              | Packaging changes, releases | Builds and runs the Flatpak.                                                                                                          |

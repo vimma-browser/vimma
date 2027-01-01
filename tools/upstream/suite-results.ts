@@ -36,6 +36,7 @@ export const STEPS = [
   "e2e",
   "sites-offline",
   "agent-bench",
+  "startup-bench",
 ];
 
 /** The build and check steps every Linux job runs before its suites. */
@@ -44,7 +45,7 @@ const SHARED = ["brandings", "import", "branding", "upstream-prefs", "artifact-b
 /** The steps each kind of part runs: the shared ones, then its suites. */
 export const PART_STEPS = {
   mochitest: [...SHARED, "mochitest"],
-  e2e: [...SHARED, "e2e", "sites-offline", "agent-bench"],
+  e2e: [...SHARED, "e2e", "sites-offline", "agent-bench", "startup-bench"],
 };
 
 export type Kind = keyof typeof PART_STEPS;

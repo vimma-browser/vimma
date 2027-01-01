@@ -59,7 +59,7 @@ describe("mochitestFailures", () => {
 });
 
 const SHARED = ["brandings", "import", "branding", "upstream-prefs", "artifact-build"];
-const E2E_STEPS = ["e2e", "sites-offline", "agent-bench"];
+const E2E_STEPS = ["e2e", "sites-offline", "agent-bench", "startup-bench"];
 /** @returns the steps context of a part where every step it runs succeeded */
 const allOk = (kind: "mochitest" | "e2e") =>
   Object.fromEntries(PART_STEPS[kind].map((id) => [id, OK]));
@@ -98,6 +98,7 @@ describe("suiteResults", () => {
             e2e: FAILED,
             "sites-offline": FAILED,
             "agent-bench": FAILED,
+            "startup-bench": FAILED,
           },
           mochitestLog: null,
           e2eReport,
@@ -116,6 +117,7 @@ describe("suiteResults", () => {
       e2e: "failure",
       "sites-offline": "failure",
       "agent-bench": "failure",
+      "startup-bench": "failure",
     });
     expect(r.mochitest.failures).toHaveLength(3);
     expect(r.e2e).toEqual(e2eReport);

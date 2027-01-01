@@ -80,6 +80,11 @@ describe("startup-bench's command line", () => {
     const d = deps();
     expect(await main(["--cases", "warm,lukewarm"], d)).toBe(2);
     expect(d.err.join("\n")).toMatch(/unknown case "lukewarm".*warm/s);
+    expect(parseArgs(["--cases", "restore-30,cache-dropped,fresh"]).cases).toEqual([
+      "restore-30",
+      "cache-dropped",
+      "fresh",
+    ]);
     expect(await main(["--base", "no-such-commit"], d)).toBe(2);
     expect(d.err.join("\n")).toMatch(/unknown commit "no-such-commit"/);
     expect(d.run).not.toHaveBeenCalled();
@@ -92,11 +97,11 @@ describe("startup-bench's command line", () => {
     expect(() => parseArgs(["--json"])).toThrow(/--json/);
   });
 
-  it("defaults to 20 pairs of the warm case against the pinned baseline, without a gate", () => {
+  it("defaults to 20 pairs of every case against the pinned baseline, without a gate", () => {
     expect(parseArgs([])).toMatchObject({
       base: null,
       baseBuild: null,
-      cases: ["warm"],
+      cases: ["warm", "fresh", "restore-30", "cache-dropped"],
       pairs: 20,
       json: null,
       gate: null,
@@ -107,7 +112,9 @@ describe("startup-bench's command line", () => {
     dir = mkdtempSync(join(tmpdir(), "startup-bench-cli-"));
     const json = join(dir, "out.json");
     const d = deps();
-    expect(await main(["--pairs", "4", "--json", json, "--base", "HEAD"], d)).toBe(0);
+    expect(
+      await main(["--cases", "warm", "--pairs", "4", "--json", json, "--base", "HEAD"], d),
+    ).toBe(0);
     expect(d.run).toHaveBeenCalledWith(
       expect.objectContaining({
         cases: ["warm"],

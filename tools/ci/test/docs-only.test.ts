@@ -133,6 +133,9 @@ const BROWSER_INPUTS = [
   "tools/e2e/e2e.ts",
   "tools/e2e/test/runner.test.ts",
   "tools/branding/test/brandings.test.ts",
+  // e2e.yml runs the startup benchmark's launch tests (spec startup-benchmark, decision 9)
+  "tools/startup-bench/test/launch.test.ts",
+  "tools/startup-bench/launch.ts",
   "tools/mochitest.ts",
   "tools/mochitest-shards.ts",
   "tools/mochitest-times.json",
