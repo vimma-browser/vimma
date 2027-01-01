@@ -258,14 +258,18 @@ Typed as @gh before the words: address bar, :open, :tabnew.
 
 ### `[[tab_rules]]`
 
-Tab colors by domain or URL prefix: the first rule that matches wins, over a tab_color in [sites].
-None by default.
+Tab colors and names by domain or URL prefix: the first rule that matches and sets a color wins,
+over a tab_color in [sites], and so does the first that sets a name; a rename wins over a rule's
+name. None by default.
 
 | Key      | Example                               | What it does                                               |
 | -------- | ------------------------------------- | ---------------------------------------------------------- |
 | `url`    | `"https://github.com/vimma-browser/"` | a URL prefix; file: and about: pages too                   |
 | `color`  | `"green"`                             | its tabs in the tab line and side panel: a workspace color |
 | `domain` | `"*.corp.example"`                    | in place of url, as in [[routes]]; *. for subdomains only  |
+| `prefix` | `"[GH] "`                             | text before the page's title; suffix: after it             |
+| `suffix` | `" · gh"`                             | a rule may have both, and a color                          |
+| `label`  | `"calendar"`                          | in place of the page's title; not with prefix or suffix    |
 
 ### `[passwords]`
 

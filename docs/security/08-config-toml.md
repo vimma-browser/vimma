@@ -1022,3 +1022,18 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
   [`an entry that is not a host name is reported and left out; the rest apply`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`a value that is not a list of strings is an error, and the file is not applied`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`none by default, and the reference file shows the key`](../../packages/vimma-core/test/config-mcp-sites.test.ts)
+- F18. A `[[tab_rules]]` rule's `prefix`, `suffix` and `label` (spec:
+  [tab-colors](../specs/tab-colors.md), behaviours 16 to 24) are text from the user's own file
+  drawn beside or in place of a page's title, in Vimma's tab lists only. The text **must** be
+  cleaned as a rename is (format and direction-changing characters removed, control characters
+  and runs of spaces as one space), so that it cannot be invisible or reorder the entries beside
+  it, and a text that is empty after cleaning or longer than 100 grapheme clusters is left out
+  with a warning (F2). The name **must** stay display only: it never changes the page's
+  `document.title`, Firefox's tab label, history, bookmarks or the session, nor the `title` the
+  control socket and the agent tools report, so that an agent or a script reads what the page
+  set; and it never changes the status bar's address segment, the origin indicator while the
+  toolbar is hidden (06-chrome-ui-rendering.md).
+  [`a rule's text is cleaned as a rename, and a prefix keeps its last space`](../../packages/vimma-core/test/tab-rules-names.test.ts),
+  [`a rule with label and prefix, an empty label and a rule with nothing to set are errors`](../../packages/vimma-core/test/tab-rules-names.test.ts),
+  [`the status bar's address segment is the same with and without a naming rule`](../../packages/vimma-core/test/tab-rules-names.test.ts),
+  [`document_title_and_the_control_sockets_title_are_the_pages_own`](../../tests/browser/browser_vimma_tab_rules_names.ts)

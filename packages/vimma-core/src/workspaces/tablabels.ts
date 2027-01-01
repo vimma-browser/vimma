@@ -4,8 +4,8 @@
 
 /**
  * Tab rename (`prefix+shift+t`, spec m2-core-logic): a label override per tab id, and the label
- * every view shows (rename > title > URL). Persisted as the optional `tabLabels` field of the
- * state snapshot (schema v1, additive). No-ops return the input itself.
+ * every view shows (rename > a tab rule's name > title > URL). Persisted as the optional
+ * `tabLabels` field of the state snapshot (schema v1, additive). No-ops return the input itself.
  */
 import { graphemes } from "../text/textwidth.ts";
 
@@ -27,13 +27,44 @@ const EMOJI_START = /^\p{Extended_Pictographic}/u;
  * become one space; trimmed; at most MAX_TAB_LABEL grapheme clusters.
  */
 export function normalizeTabLabel(text: string): string {
+  return cutTabLabel(flatten(text).trim());
+}
+
+/** normalizeTabLabel before the trim and the cut: format characters out, runs as one space. */
+function flatten(text: string): string {
   const visible = graphemes(String(text))
     .map(({ segment }) => (EMOJI_START.test(segment) ? segment : segment.replace(/\p{Cf}/gu, "")))
     .join("");
-  const flat = visible.replace(/[\s\p{Cc}]+/gu, " ").trim();
-  const cut = graphemes(flat)[MAX_TAB_LABEL];
-  return cut ? flat.slice(0, cut.index).trimEnd() : flat;
+  return visible.replace(/[\s\p{Cc}]+/gu, " ");
 }
+
+/** `text` cut at MAX_TAB_LABEL grapheme clusters, without a space left at the cut. */
+function cutTabLabel(text: string): string {
+  const cut = graphemes(text)[MAX_TAB_LABEL];
+  return cut ? text.slice(0, cut.index).trimEnd() : text;
+}
+
+/**
+ * A `[[tab_rules]]` rule's `prefix`, `suffix` or `label` (docs/specs/tab-colors.md, decision 22),
+ * cleaned as a rename is, but not cut: the one space at the end of a prefix and at the start of
+ * a suffix is kept, as it separates the tag from the title. "" when only spaces are left.
+ */
+export function cleanTabRuleText(text: string, key: "prefix" | "suffix" | "label"): string {
+  const flat = flatten(text);
+  if (!flat.trim()) return "";
+  if (key === "prefix") return flat.trimStart();
+  return key === "suffix" ? flat.trimEnd() : flat.trim();
+}
+
+/**
+ * A tab's name from a `[[tab_rules]]` rule (docs/specs/tab-colors.md, behaviour 16): fixed text
+ * before or after the page's title, or in its place.
+ */
+export type TabName = {
+  readonly prefix?: string;
+  readonly suffix?: string;
+  readonly label?: string;
+};
 
 function freeze(labels: Record<string, string>): TabLabels {
   return Object.freeze(labels);
@@ -68,21 +99,29 @@ export function pruneTabLabels(labels: TabLabels, liveTabIds: Iterable<string>):
 }
 
 /**
- * What the status bar, picker and side panel show: rename > non-blank title > URL > "New Tab".
+ * What the status bar, picker and side panel show: rename > the name of the tab's rule >
+ * non-blank title > URL > "New Tab". A rename is shown bare; a rule's `prefix` and `suffix` go
+ * around the title, or the URL while there is none, and the joined name is cut as a rename is
+ * (docs/specs/tab-colors.md, behaviours 17 and 21).
  */
 export function displayLabel({
   label,
   title,
   url,
+  name,
 }: {
   label?: string | null;
   title?: string | null;
   url?: string | null;
+  name?: TabName | null;
 }): string {
   if (label) return label;
-  if (title && title.trim()) return title;
-  if (url) return url;
-  return "New Tab";
+  const page = title && title.trim() ? title : url || "";
+  if (name && page) {
+    if (name.label) return name.label;
+    return cutTabLabel(`${name.prefix ?? ""}${page}${name.suffix ?? ""}`);
+  }
+  return page || "New Tab";
 }
 
 /**

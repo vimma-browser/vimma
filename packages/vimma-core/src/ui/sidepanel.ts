@@ -8,6 +8,8 @@
  */
 import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces/workspaces.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
+
+import type { TabName } from "../workspaces/tablabels.ts";
 import { splitLabel } from "../panes/splits.ts";
 
 import type { Workspaces } from "../workspaces/workspaces.ts";
@@ -17,7 +19,8 @@ import type { Workspaces } from "../workspaces/workspaces.ts";
  * `temporary`: its temporary container's number in the window
  * (docs/specs/temporary-containers.md decision 16), absent or null for every other tab.
  * `color`: the colour its address takes from config.toml (docs/specs/tab-colors.md), absent or
- * null without one.
+ * null without one; `name`: the name its address takes from a `[[tab_rules]]` rule, put around
+ * its title by displayLabel.
  */
 export type PanelTabInfo = {
   title?: string;
@@ -29,6 +32,7 @@ export type PanelTabInfo = {
   asleep?: boolean;
   temporary?: number | null;
   color?: string | null;
+  name?: TabName | null;
 };
 /**
  * `split`: the number of the split showing the tab, null in none (docs/specs/multiple-splits.md

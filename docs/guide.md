@@ -85,7 +85,8 @@ What works today. Each line links to the section that explains it.
   tabs with their numbers once there are two or more. `gb` labels them and one more key goes
   there; `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches to it and
   a double click closes it. [Tab colours](#tab-colours) mark a site's tabs, or the tabs of a
-  domain or a URL prefix, there and in the side panel.
+  domain or a URL prefix, there and in the side panel, and
+  [tab rules can name them](#naming-a-sites-tabs): `[GH] Pull requests` or `calendar`.
 - **[No toolbar](#hiding-the-toolbar)** by default: the page reaches the top of the window, the
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
@@ -2019,7 +2020,8 @@ tab = false          # leave the tab number and title out of the status bar whil
 
 The line sits above the address bar, where Firefox's tab strip was. `ctrl+b u` takes only the
 address bar away under it, so the line never moves. Each entry is the tab's number and its name
-(its rename from `ctrl+b shift+t`, else its title, else its URL), cut to `tabline_width`
+(its rename from `ctrl+b shift+t`, else the name a [tab rule](#naming-a-sites-tabs) gives it,
+else its title, else its URL), cut to `tabline_width`
 columns. With `tabline_width = "auto"` the entries share the whole line instead: a few tabs
 get wide entries with long names, and with more tabs than fit at 14 columns each the line
 scrolls as with the default. `♪` marks a tab playing sound and `▪` after the number a tab
@@ -2117,12 +2119,54 @@ color = "blue"
 - The first rule that matches, in file order, gives the colour, and the list wins over a
   `tab_color` in `[sites]`: put a path's rule above its site's. A page no rule matches takes its
   `[sites]` colour, or none.
-- A rule needs one of `domain` and `url`, not both, and a `color`. A rule that breaks this, an
+- A rule needs one of `domain` and `url`, not both, and a `color` or a
+  [name](#naming-a-sites-tabs). A rule that breaks this, an
   unknown key or a colour that is not a name is reported by `:config`; that rule or value is
   left out, and the rest of the file applies.
 - With [several files](#several-files), the list is one value: `config.toml`'s
   `[[tab_rules]]`, or a later imported file's, replaces an earlier file's list whole, while
   `[sites]` tables are merged one by one.
+
+#### Naming a site's tabs
+
+Many pages share a short title (`Home`, `Inbox`, `Pull requests`), so several tabs read the same.
+A `[[tab_rules]]` rule can name every tab of a site, with or without a `color`, and you tell them
+apart in the tab line without renaming each tab by hand:
+
+```toml
+[[tab_rules]]
+domain = "github.com"
+prefix = "[GH] "              # "[GH] Pull requests"
+
+[[tab_rules]]
+domain = "mail.example.com"
+suffix = " · mail"            # "Inbox (3) · mail"
+color = "red"
+
+[[tab_rules]]
+url = "https://calendar.example.com/"
+label = "calendar"            # in place of the page's title
+```
+
+- `prefix` goes before the page's title and `suffix` after it, around the address while the page
+  has no title; a rule may have both. `label` replaces the title, and cannot sit beside `prefix`
+  or `suffix`. Each is fixed text: `{` and `}` are drawn as written.
+- The name shows wherever the tab's name does: the tab line, the side panel, the status bar's
+  title and tab search, which also finds the tab by the rule's text. A recently closed tab's row
+  shows the page's title.
+- A [rename](#tab-search-and-tab-rename) wins and shows as you typed it, without the rule's text;
+  clearing the rename brings the rule's name back.
+- The first rule that matches and has a name gives it, and the colour is looked up on its own, so
+  a tab can take its name from one rule and its colour from another, or from `[sites]`.
+- The name follows the page, also a change of address within the page, and keeps a `prefix` and
+  a `suffix` around a title the page changes. Saving `config.toml` renames the open tabs.
+- The text is cleaned as a rename is (invisible and direction-changing characters removed, runs
+  of spaces as one, the space at the end of a `prefix` and the start of a `suffix` kept), and the
+  whole name is cut at 100 characters. An empty or longer text, or `label` beside `prefix`, is
+  reported by `:config` and left out.
+- The name is only what Vimma's lists show: the page's title, its address, history, bookmarks,
+  the saved session, and the titles that the control socket and the agent tools report stay the
+  page's own.
 
 ### Colours and themes
 
@@ -8571,8 +8615,10 @@ Bookmarks are not in tab search; `:bookmarkopen` lists them in a picker of its o
 
 `ctrl+b shift+t` opens a one-line prompt at the foot of the window with the tab's current name.
 Type a name and press `Enter`; `Esc` cancels. An empty name removes the rename, so the page title
-shows again. `:tabrename name` does the same in one step (`:tabrename` alone opens the prompt).
-The name replaces the title in the status bar and in tab search and is saved with the session, so
+shows again, or the name a [tab rule](#naming-a-sites-tabs) gives the site's tabs.
+`:tabrename name` does the same in one step (`:tabrename` alone opens the prompt).
+The name replaces the title, and a tab rule's name, in the status bar and in tab search, and is
+saved with the session, so
 it survives a restart (with Firefox's "Open previous windows and tabs") and undoing a closed tab.
 Invisible and direction-changing characters are removed, runs of spaces become one, and a name
 is cut at 100 characters.

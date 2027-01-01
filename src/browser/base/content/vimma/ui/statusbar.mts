@@ -24,6 +24,7 @@ import { readerOriginalUrl } from "../core/pageurl.mjs";
 import { HIDDEN_ATTR as TOOLBAR_HIDDEN_ATTR } from "./toolbar.mjs";
 import { TABLINE_ATTR, TabLineConfig } from "./tabline.mjs";
 import { LoadProgress } from "./load-progress.mjs";
+import { TabColors } from "./tab-colors.mjs";
 
 import type { Mode } from "../core/modes.mjs";
 import type { FindStatus } from "../core/find.mjs";
@@ -455,6 +456,8 @@ export class StatusBar {
         title: browser.contentTitle || tab.label || null,
         ...barUrl(this.win as BrowserWindow, browser),
         label: this.host.labelFor?.(tab) ?? null,
+        // docs/specs/tab-colors.md behaviour 19: the title segment shows the rule's name.
+        name: TabColors.nameOf(browser),
       },
       loading,
       // docs/specs/statusbar-load-progress.md: the line is drawn here, the percentage by core.

@@ -13,6 +13,8 @@ import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
 import { API_LIST_KEYS } from "../api/api-list.ts";
 import { deleteWordBackward } from "../text/strings.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
+
+import type { TabName } from "../workspaces/tablabels.ts";
 import { PINNED_TEXT } from "./sidepanel.ts";
 import { graphemes } from "../text/textwidth.ts";
 
@@ -40,7 +42,7 @@ export type PickerItem = {
   url: string;
   /** the rename, when there is one */
   label: string | null;
-  /** displayLabel(label, title, url) */
+  /** displayLabel(label, title, url, name) */
   display: string;
   /** the active workspace's active tab */
   active: boolean;
@@ -462,7 +464,10 @@ export function matchItem(item: AnyItem, query: string): Match | null {
               : [["display", item.display]]
       : [
           ["display", item.display],
-          ...(item.label ? [["title", item.title] satisfies [Field, string]] : []),
+          // A rename or a rule's label hides the page's title, which still finds the tab.
+          ...(item.title && item.display !== item.title
+            ? [["title", item.title] satisfies [Field, string]]
+            : []),
           ["url", item.url],
           ["workspace", item.workspaceName],
           ...(item.markers ? [["markers", item.markers] satisfies [Field, string]] : []),
@@ -549,6 +554,8 @@ export function sectionOf(item: AnyItem) {
 
 export type PickerTabInfo = {
   title?: string | null;
+  /** the name a `[[tab_rules]]` rule gives its address (docs/specs/tab-colors.md) */
+  name?: TabName | null;
   url?: string | null;
   playing?: boolean;
   muted?: boolean;
@@ -573,7 +580,7 @@ export function pickerItems(
     .sort((a, b) => rank(a.w) - rank(b.w) || a.wi - b.wi);
   return order.flatMap(({ w, wi }) =>
     w.tabs.map((tabId, ti) => {
-      const { title, url, playing, muted, pinned } = info(tabId) ?? {};
+      const { title, url, name, playing, muted, pinned } = info(tabId) ?? {};
       const label = Object.hasOwn(labels, tabId) ? labels[tabId]! : null;
       const agent = w.id === agentId;
       const markers = markerWords({ playing, muted, pinned, agent });
@@ -586,7 +593,7 @@ export function pickerItems(
         title: title ?? "",
         url: url ?? "",
         label,
-        display: displayLabel({ label, title, url }),
+        display: displayLabel({ label, title, url, name }),
         active: w.id === state.active && w.activeTab === tabId,
         ...(markers ? { markers } : {}),
         ...(window !== undefined ? { window } : {}),

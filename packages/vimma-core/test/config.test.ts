@@ -818,7 +818,7 @@ describe("[[tab_rules]] color", () => {
     expect(r.warnings).toEqual([
       [1, "tab_rules[0]", "a rule needs domain or url", undefined],
       [5, "tab_rules[1].url", "use domain or url, not both", undefined],
-      [7, "tab_rules[2]", 'a rule needs "color"', undefined],
+      [7, "tab_rules[2]", "a rule needs color, prefix, suffix or label", undefined],
       [
         10,
         "tab_rules[3].domain",
@@ -834,7 +834,7 @@ describe("[[tab_rules]] color", () => {
       [16, "tab_rules[5].url", "expected a string, got an integer", undefined],
       // A typo that suggests the missing key is told once; an unrelated one does not hide it.
       [22, "tab_rules[7].domian", 'unknown key "domian"; skipped', "domain"],
-      [24, "tab_rules[8]", 'a rule needs "color"', undefined],
+      [24, "tab_rules[8]", "a rule needs color, prefix, suffix or label", undefined],
       [26, "tab_rules[8].shade", 'unknown key "shade"; skipped', undefined],
     ]);
     // Each bad rule is left out; the good one still applies.
