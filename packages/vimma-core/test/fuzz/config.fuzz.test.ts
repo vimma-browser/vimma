@@ -213,6 +213,24 @@ describe("config.toml fuzzing", () => {
     }
   });
 
+  test("a [[tab_rules]] colour or key named after an Object member is skipped, not a value", () => {
+    for (const name of PROTO_NAMES) {
+      const q = JSON.stringify(name);
+      const r = parseConfig(
+        `[[tab_rules]]\ndomain = "example.com"\ncolor = ${q}\n` +
+          `[[tab_rules]]\ndomain = "example.org"\ncolor = "red"\n${q} = "red"\n`,
+      );
+      expect(r.errors, name).toEqual([]);
+      expect(
+        r.warnings.map((w) => w.path.replace(/\..*/, "")),
+        name,
+      ).toEqual(["tab_rules[0]", "tab_rules[1]"]);
+      expect(r.config?.tabRules, name).toEqual([
+        { index: 2, domain: { host: "example.org", sub: false, ip: false }, color: "red" },
+      ]);
+    }
+  });
+
   test(
     "a rejected text keeps the active config, the very same object",
     async () => {
