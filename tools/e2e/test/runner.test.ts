@@ -295,6 +295,10 @@ describe("the default budget", () => {
     const runs = loadScenarios(dir).filter((s) => !s.pending && !s.update);
     expect(runs.length * WORST_SECONDS_PER_SCENARIO * 1000).toBeLessThanOrEqual(DEFAULT_BUDGET_MS);
   });
+
+  it("leaves room for 81 scenarios at that pace, so the suite stays one job for a while", () => {
+    expect(Math.floor(DEFAULT_BUDGET_MS / 1000 / WORST_SECONDS_PER_SCENARIO)).toBe(81);
+  });
 });
 
 describe("report", () => {
