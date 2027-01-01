@@ -16,6 +16,8 @@ import type { Workspaces } from "../workspaces/workspaces.ts";
  * What the host knows of a tab; undefined for one it no longer has.
  * `temporary`: its temporary container's number in the window
  * (docs/specs/temporary-containers.md decision 16), absent or null for every other tab.
+ * `color`: the colour its address takes from config.toml (docs/specs/tab-colors.md), absent or
+ * null without one.
  */
 export type PanelTabInfo = {
   title?: string;
@@ -26,12 +28,14 @@ export type PanelTabInfo = {
   pinned?: boolean;
   asleep?: boolean;
   temporary?: number | null;
+  color?: string | null;
 };
 /**
  * `split`: the number of the split showing the tab, null in none (docs/specs/multiple-splits.md
  * decision 10). `asleep`: the tab has no loaded page (docs/specs/tab-sleep.md, behaviour 14).
  * `temporary`: its temporary container's number, `tmp1` (temporary-containers decision 16); only
- * on a temporary tab's row.
+ * on a temporary tab's row. `color`: its tab colour's name (docs/specs/tab-colors.md, behaviour
+ * 6); only on a coloured tab's row.
  */
 export type PanelRow = {
   readonly tabId: string;
@@ -45,6 +49,7 @@ export type PanelRow = {
   readonly asleep: boolean;
   readonly split: number | null;
   readonly temporary?: number;
+  readonly color?: string;
 };
 /** One split of the workspace as the panel shows it: its number and its tabs. */
 export type PanelSplit = { readonly number: number; readonly tabs: readonly string[] };
@@ -257,6 +262,7 @@ export function openPanel(
       asleep: !!t.asleep,
       split: splitOf.get(tabId) ?? null,
       ...(t.temporary ? { temporary: t.temporary } : {}),
+      ...(t.color ? { color: t.color } : {}),
     });
   });
   const find = (id: string | null) => rows.findIndex((r) => r.tabId === id);

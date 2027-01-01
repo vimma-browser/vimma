@@ -350,6 +350,7 @@ export interface WindowState {
   stopPdf: () => void;
   /** ends the pane watch that ends resize mode (PaneView.mts) */
   stopPanes: () => void;
+  stopTabColors: () => void;
   /** a private window: its keys are not logged (private-workspace) */
   private: boolean;
   /** in resize mode (`prefix+r`, m4-split-panes sub-spec 5, ADR-014) */
@@ -1384,6 +1385,7 @@ export const VimmaHost = {
     state.stopPdf();
     state.stopOutline();
     state.stopPanes();
+    state.stopTabColors();
     state.listeners.clear();
     states.delete(win);
     windows.delete(win);

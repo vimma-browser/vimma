@@ -50,6 +50,7 @@ import {
 } from "./theme.ts";
 import { mergeConfigFiles, readImports } from "./imports.ts";
 import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.ts";
+import { TAB_COLORS, TAB_COLOR_ALIASES, tabColorName } from "./tab-rules.ts";
 import {
   formatPath,
   locateKeys,
@@ -110,10 +111,40 @@ import type { ResolvedSearch } from "./search.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 /**
- * A `[sites."<host>"]` table: its insert mode, and whether its tabs may sleep
- * (docs/specs/tab-sleep.md, decision 12).
+ * A `[sites."<host>"]` table: its insert mode, whether its tabs may sleep
+ * (docs/specs/tab-sleep.md, decision 12), and its tabs' colour, only when it sets one
+ * (docs/specs/tab-colors.md, behaviour 1).
  */
-export type SiteRule = InsertSiteRule & { sleep: boolean };
+export type SiteRule = InsertSiteRule & { sleep: boolean; tabColor?: string };
+
+/** The names a `tab_color` takes, for its problems' text. */
+const TAB_COLOR_LIST = `${TAB_COLORS.slice(0, -1).join(", ")} or ${TAB_COLORS.at(-1)}`;
+
+/**
+ * What is wrong with a `tab_color` value, or null for one of the names
+ * (docs/specs/tab-colors.md, behaviours 4 and 13).
+ */
+function tabColorProblem(v: unknown): { message: string; suggestion?: string } | null {
+  if (typeof v !== "string") {
+    return { message: `expected a colour name, got ${tomlTypeName(v)}; use ${TAB_COLOR_LIST}` };
+  }
+  if (tabColorName(v)) return null;
+  if (v === "gray" || (Object.hasOwn(COLOR_ALIASES, v) && COLOR_ALIASES[v] === "gray")) {
+    return {
+      message: `"${v}" is not a tab colour: a tab's number is drawn in it already; use ${TAB_COLOR_LIST}`,
+    };
+  }
+  const near = closest(v, [...TAB_COLORS, ...Object.keys(TAB_COLOR_ALIASES)]);
+  return near
+    ? { message: `unknown colour "${v}"`, suggestion: near }
+    : { message: `unknown colour "${v}"; use ${TAB_COLOR_LIST}` };
+}
+
+/** A site's resolved `tabColor`: the colour's own name, and no field without one. */
+const siteTabColor = (v: string | undefined) => {
+  const color = v === undefined ? null : tabColorName(v);
+  return color ? { tabColor: color } : {};
+};
 
 export type ConfigError = {
   /** 1-based; absent when nothing in the file locates it */
@@ -451,7 +482,7 @@ export const PANES_NEW_TAB_MODES = Object.freeze(["alone", "pane"]);
 /** `[panes] main_size` bounds, in percent. */
 export const MAIN_SIZE_MIN = 20;
 export const MAIN_SIZE_MAX = 80;
-const SITE_KEYS = ["insert", "unbind", "sleep"];
+const SITE_KEYS = ["insert", "unbind", "sleep", "tab_color"];
 /**
  * `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md;
  * docs/specs/tab-search.md, decision 3; docs/specs/new-tab-place.md).
@@ -1353,6 +1384,14 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         } else if (key === "sleep") {
           // docs/specs/tab-sleep.md, decision 12.
           if (typeof v !== "boolean") typeError(at, v, "a boolean");
+        } else if (key === "tab_color") {
+          // docs/specs/tab-colors.md, behaviour 13: reported and left out, so a mistyped colour
+          // never keeps the rest of the file from applying.
+          const problem = tabColorProblem(v);
+          if (problem) {
+            warnings.push({ path: at, ...problem });
+            delete (site as Record<string, unknown>)[key];
+          }
         } else if (key !== "insert") unknownKey(at, key, SITE_KEYS);
         else if (typeof v !== "string") typeError(at, v, "a string");
         else if (!INSERT_SITE_MODES.includes(v as InsertSiteMode)) {
@@ -2011,6 +2050,7 @@ export function mergeWithDefaults(
       match,
       insert: (user.sites as NonNullable<UserConfig["sites"]>)[match]?.insert ?? "auto",
       sleep: (user.sites as NonNullable<UserConfig["sites"]>)[match]?.sleep ?? true,
+      ...siteTabColor((user.sites as NonNullable<UserConfig["sites"]>)[match]?.tab_color),
     })),
     routes: resolveRoutes(user.routes ?? []),
     routing: { defaultWorkspace: user.routing?.default_workspace ?? null },

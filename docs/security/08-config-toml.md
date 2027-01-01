@@ -139,6 +139,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`an accepted config holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`huge and deeply nested files are refused or read in bounded time`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`a workspace colour named after an Object member is an error, not a value`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+  [`a tab colour named after an Object member is skipped, not a value`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`a prototype member name is never a key or a modifier: constructor, toString, __proto__`](../../packages/vimma-core/test/fuzz/keys.fuzz.test.ts),
   [`a table named __proto__ never reaches Object.prototype`](../../packages/vimma-core/test/site-keys.test.ts),
   [`nesting deeper than MAX_DEPTH, by dotted keys, headers or values, is refused at its line`](../../packages/vimma-core/test/toml.test.ts)

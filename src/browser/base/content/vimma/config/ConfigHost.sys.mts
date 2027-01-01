@@ -79,6 +79,7 @@ import { BookmarksToolbar } from "../ui/bookmarks-toolbar.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { PanelNumbers } from "../ui/side-panel.mjs";
 import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
+import { TabColors } from "../ui/tab-colors.mjs";
 import { LoadProgressConfig } from "../ui/load-progress.mjs";
 import { NoticeConfig } from "../ui/notice.mjs";
 import { DownloadConfig } from "../host/download-ops.mjs";
@@ -374,6 +375,8 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
     appliedTabline = config.ui.tabline;
     TabLine.setting = config.ui.tabline;
   }
+  // docs/specs/tab-colors.md behaviour 11: the open tabs take the new rules' colours.
+  TabColors.configure(config.sites);
   TabLineConfig.set({
     width: config.ui.tablineWidth,
     statusTab: config.statusbar.tab,
