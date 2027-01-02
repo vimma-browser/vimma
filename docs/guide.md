@@ -1508,8 +1508,9 @@ Edit menu's Find in Page, and there `Enter` goes to the next match.
 
 ### Live grep
 
-`ctrl+b f g` searches the text of every tab in your workspace as you type, as Telescope's
-`live_grep` searches files in Neovim. `/` finds text in one page; live grep finds the page.
+Live grep searches the text of your open tabs as you type, and takes you to the page that holds
+a match. `ctrl+b f g` opens it on every tab in your workspace. `/` finds text in one page; live
+grep finds the page.
 
 - **The picker** covers the page area, from below the toolbar (or the window's top when the
   toolbar is hidden) to the status bar. The prompt, titled `Live Grep`, is at the bottom, with
