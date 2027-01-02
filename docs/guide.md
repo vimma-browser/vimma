@@ -2237,7 +2237,7 @@ colours](#changing-colours) says which key paints what, [Your own theme](#your-o
 make a whole theme in a file of its own, and the [configuration reference](config.md) lists
 every key.
 
-**Dark, light or the system's: `:theme`.** The start page says it too:
+**Dark mode, light mode or the system's: `:theme`.** The start page says it too:
 
 - `:theme dark` or `:theme light` keeps the built-in palette dark or light whatever the system
   says; `:theme system` follows the system again (the default). Tab completes the three.
@@ -8231,16 +8231,12 @@ To go back, move them into `config.toml` again and delete `routes.toml`.
 
 ### Temporary containers
 
-A temporary container is a tab with cookies and site storage of its own, inside the workspace
-you are in, deleted with everything a site stored in it when its last tab closes. Use one to
-look at a site signed out, or signed in as a second account, beside your normal tabs, in the
-same split if you like.
+A temporary container is a throwaway session in a tab: cookies and site storage of its own,
+inside the workspace you are in. The container is deleted with everything a site stored in it
+when its last tab closes.
 
-It is not private browsing. While it is open, its cookies, storage and cache are on disk like any
-container's. Form history, passwords you choose to save, bookmarks you add, downloads and the
-downloads list, and HSTS entries are kept after it closes. The pages you visit in it stay out of
-history and the address bar's suggestions. For nothing on disk, use the
-[private workspace](#private-workspace).
+Use one to look at a site signed out, or signed in as a second account, beside your normal tabs,
+in the same split if you like.
 
 | Keys       | Command                      | What it does                                                                 |
 | ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
@@ -8249,41 +8245,88 @@ history and the address bar's suggestions. For nothing on disk, use the
 |            | `:tmp <url or search>`       | That page in a new temporary container.                                      |
 |            | `:tmp vsplit` / `:tmp split` | Split the pane right / down, with the new pane in a new temporary container. |
 
-`ctrl+b t` puts the temporary session beside the page you are signed in to: like
-`ctrl+b enter`, it splits the focused pane along its longer side (to the right with
-`[panes] layout = "manual"`), also from a tab shown alone, and says so when `[panes] max` is
-reached.
+`ctrl+b t` puts the temporary session beside the page you are signed in to. Like `ctrl+b enter`,
+it splits the focused pane along its longer side, also from a tab shown alone.
 
-- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share
-  cookies, so two `ctrl+b t` give you two separate sign-ins side by side.
+- With `[panes] layout = "manual"` it splits to the right.
+- When `[panes] max` is reached, it says so.
+
+#### What a temporary container leaves on disk
+
+A temporary container is not private browsing. While it is open, its cookies, storage and cache
+are on disk like any container's. For nothing on disk, use the
+[private workspace](#private-workspace).
+
+| Deleted when its last tab closes | Kept after it closes             |
+| -------------------------------- | -------------------------------- |
+| Cookies                          | Form history                     |
+| Site storage                     | Passwords you choose to save     |
+| Cache                            | Bookmarks you add                |
+|                                  | Downloads and the downloads list |
+|                                  | HSTS entries                     |
+
+The pages you visit in it stay out of history and the address bar's suggestions.
+
+#### What belongs to a temporary container
+
+- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share cookies,
+  so two `ctrl+b t` give you two separate sign-ins side by side.
 - **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
   window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
-  A tab you open yourself (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
-- **Markers.** The tab line and the side panel show `tmp1`, `tmp2` beside each temporary tab, the
-  status bar shows `◇ tmp1` when the current tab is one, and the workspace picker counts
-  `2 temporary`. The numbers tell two temporary containers in one split apart.
-- **Closing its last tab** deletes the container with its cookies, storage and cache at once, and
-  `ctrl+shift+t` cannot bring its tabs back. A temporary container is never restored at the next
-  start, and one left behind by a crash is deleted then.
-- **It stays in its workspace.** `:wsmove`, the picker's `m` and the side panel's move refuse a
-  temporary tab: open it again with `:tmp` in the other workspace.
-- **Not in the agent workspace or the private workspace.** `ctrl+b t` and `:tmp` are refused
-  there: agents work only with the agent workspace's own tabs and never see a temporary one, and
-  the private workspace is discarded when it closes already. Links from other apps never open in
-  a temporary container. `vimma-ctl state` marks temporary tabs with `"temporary": true`.
-- **Your key.** `ctrl+b t` is `temporary_pane` in `[keys]`; bind it to another key, or to `[]`
-  to free `ctrl+b t`. `temporary_tab` (`:tmp`) has no key until you bind one. To get the tab
-  back on `ctrl+b t`, bind both: `temporary_tab = ["prefix+t"]` and `temporary_pane = []` (or
-  another key for it). A `config.toml` that binds `prefix+t` to something else keeps its
-  binding, with a warning that `temporary_pane` has no key until you bind one
-  ([A default's key](#configtoml)).
+- **A tab you open yourself** (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
+- **Links from other apps** never open in a temporary container.
+
+#### How a temporary tab is marked
+
+| Where                        | What it shows                  |
+| ---------------------------- | ------------------------------ |
+| The tab line, the side panel | `tmp1`, `tmp2` beside the tab  |
+| The status bar               | `◇ tmp1` on a temporary tab    |
+| The workspace picker         | `2 temporary` in the tab count |
+| `vimma-ctl state`            | `"temporary": true` on the tab |
+
+The numbers tell two temporary containers in one split apart.
+
+#### When a temporary container ends
+
+Closing its last tab deletes the container with its cookies, storage and cache at once.
+
+- `ctrl+shift+t` cannot bring its tabs back.
+- A temporary container is never restored at the next start.
+- One left behind by a crash is deleted at the next start.
+
+#### Where temporary containers are refused
+
+- **Moving to another workspace.** A temporary tab stays in its workspace: `:wsmove`, the
+  picker's `m` and the side panel's move refuse it. Open it again with `:tmp` in the other
+  workspace.
+- **The agent workspace.** `ctrl+b t` and `:tmp` are refused there. Agents work only with the
+  agent workspace's own tabs and never see a temporary one.
+- **The private workspace.** They are refused there too: the private workspace is discarded when
+  it closes already.
+
+#### The temporary container keys in config.toml
+
+| Action           | Default key | Command     |
+| ---------------- | ----------- | ----------- |
+| `temporary_pane` | `ctrl+b t`  | `:tmp pane` |
+| `temporary_tab`  | None        | `:tmp`      |
+
+- **Another key.** Bind `temporary_pane` in `[keys]` to another key, or to `[]` to free
+  `ctrl+b t`.
+- **The tab on `ctrl+b t`.** Bind both: `temporary_tab = ["prefix+t"]` and `temporary_pane = []`
+  (or another key for the pane).
+- **A `config.toml` that binds `prefix+t` to something else** keeps its binding, with a warning
+  that `temporary_pane` has no key until you bind one ([A default's key](#configtoml)).
 
 ### Private workspace
 
-The private workspace is a Firefox private window that Vimma treats as a workspace. Everything
-a private window promises, it keeps, because it is one: nothing you do there stays on disk.
+The private workspace is private browsing as a workspace: browsing in it leaves no traces on
+disk. It is a Firefox private window that Vimma treats as a workspace, and it keeps everything a
+private window promises, because it is one.
+
 History, cookies and site storage, the cache, form history, the downloads list and session
-restore all forget it, and so do Vimma's own files.
+restore all forget it, as in Firefox's private browsing, and so do Vimma's own files.
 
 | Keys                             | Command          | What it does                                                               |
 | -------------------------------- | ---------------- | -------------------------------------------------------------------------- |
@@ -8294,119 +8337,196 @@ restore all forget it, and so do Vimma's own files.
 | `ctrl+b w`                       | `:workspaces`    | The picker; the private workspace is its last row.                         |
 
 - **Its own key only.** The private workspace is never a stop on `ctrl+b (` / `ctrl+b )`,
-  `]w` / `[w`, `:wn` / `:wp`, nor the `ctrl+^` of a normal window, so cycling never drops you
-  into it by accident. From inside it, those keys take you out.
-- **In it**, the status bar says `◆ private` (in the theme's magenta), and `ctrl+b b` lists its
-  tabs under a `◆ private` head. Splits, hints, find, copy mode, marks in the side panel and the
-  command line work as in any workspace; the command line's history there is its own and is
-  never written.
-- **There is one private workspace.** Every private window is part of it: `ctrl+b shift+c` in
-  it, or Firefox's "Open Link in New Private Window", makes another, and the key takes you to the
-  most recent one. They share one cookie jar, as Firefox's private windows do.
-- **Closing it** (`ctrl+b shift+d` or `:wd` in it, or `:private close` anywhere) asks
-  `Close the private workspace (5 tabs)? Its history, cookies and site data are discarded. y/N`,
-  then closes every private window, pop-ups included (an open sign-in pop-up would otherwise
-  keep the data alive), and Firefox discards their data. The windows close as a script closes
-  them: your `y` was the question, so Firefox's own warnings do not follow, and a private
-  download still in progress is cancelled. Closing a private window with your window manager
-  or `ctrl+shift+w` asks nothing; the data goes once the last private window has closed.
+  `]w` / `[w`, `:wn` / `:wp`, nor the `ctrl+^` of a normal window. Cycling never drops you into
+  it by accident.
+- **From inside it**, those keys take you out.
+
+#### Working in the private workspace
+
+In it, the status bar says `◆ private` (in the theme's magenta), and `ctrl+b b` lists its tabs
+under a `◆ private` head.
+
+- **The same tools.** Splits, hints, find, copy mode, marks in the side panel and the command
+  line work as in any workspace.
+- **The command line's history** there is its own and is never written.
+- **There is one private workspace.** Every private window is part of it. `ctrl+b shift+c` in it,
+  or Firefox's "Open Link in New Private Window", makes another, and the key takes you to the
+  most recent one.
+- **One cookie jar.** The private windows share it, as Firefox's private windows do.
 - **Add-ons** run there only if you allowed them in private windows (`ctrl+b e`, then `P`).
-  Searches use Firefox's private search engine if you set one. Vimma's own keys and pages need
-  no add-on.
-- **Links from other apps** open in your normal window, as Firefox does, so you leave the
-  private workspace to see them (on Hyprland and macOS the normal window swaps back into place;
-  the private workspace stays one key away). Routing rules never send a page into or out of it.
-- **Scripts:** `vimma-ctl state` in the private workspace says `"private": true` and
-  `"workspace": "private"`, and gives every tab's `url` and `title` as `null`; each tab's
-  `loading` still says whether its page has finished loading. `vimma-ctl open`
-  and `send-keys` act on the focused window, so with the private workspace focused they load
-  into it and type there.
-- **Diagnostics:** `about:vimma` and `:bug` in a normal window leave private windows out, and
-  keys typed in a private window are never added to their key log.
-- **What a private window does not hide:** the clipboard (copy mode's `y` copies to the system
-  clipboard, as in Firefox). Its window title, which your window manager, its bar and screen
-  sharing see, is only `Vimma Private Browsing`, never the page's title (see
-  [Privacy defaults](#privacy-defaults)).
-- **Permanent private browsing** (`browser.privatebrowsing.autostart`) makes every window
-  private, so there is no private workspace: the key and `:private close` say
-  `every window is private (permanent private browsing)` and do nothing, and private windows
-  behave as in Firefox (no workspaces, no `◆ private`). A policy
-  that turns private browsing off makes it say `private browsing is turned off by policy`.
+  Vimma's own keys and pages need no add-on.
+- **Searches** use Firefox's private search engine if you set one.
 
-**On Hyprland it takes your Vimma window's place.** Firefox keeps privacy per window, so the
-private workspace is a window of its own, but you never see the two side by side: going to it
-puts the private window exactly where your Vimma window was (same workspace, same tile, same
-size, fullscreen or floating if it was), and the other tiles keep their sizes. Your normal window
-waits in a hidden special workspace, `special:vimma`, and comes back in the same place when you
-switch back (any of the keys above), when the private window closes (`ctrl+b shift+d`,
-`ctrl+shift+w`, `SUPER+W`), or when a link from another app arrives. If Vimma quits or crashes
-meanwhile, the next start shows your normal window as usual: nothing about the swap is written
-to disk.
+#### Closing the private workspace
 
-- **How:** Vimma talks to Hyprland over Hyprland's own socket (`$XDG_RUNTIME_DIR/hypr/…`), from
-  the browser process only, with a fixed set of commands: move, swap, focus, fullscreen state,
-  float or tile, exact size and position. They carry only window addresses, workspace numbers
-  and sizes, never a page title or URL, and Vimma runs no `hyprctl` and no other program. To
-  learn which window is which, a new Vimma window carries a random title (`vimma-` and 32 hex
-  digits) for a moment when it opens. Checked with Hyprland 0.56.2 and a Lua config, as
-  Omarchy has; older configs use the legacy command names, which Vimma also speaks.
-- **Grouped or pinned:** a grouped (`SUPER+G`) or pinned Vimma window is not swapped. The private
-  workspace opens beside it in the group, as a group tab, and switching moves the focus.
-- **If Hyprland refuses a swap**, Vimma shows your normal window, says
-  `private: the window manager refused the swap; showing it as a window`, and opens the private
-  workspace as a window of its own until the config is next reloaded. `about:vimma` shows the
-  Hyprland version and which placement is in force, or why it is not swapping.
-- **On a busy machine** Hyprland can take a moment to see a new window's random title. While
-  Vimma waits for it, up to 2 seconds, the fresh private window shows beside your Vimma window
-  as a tile titled `vimma-` and 32 hex digits, then takes your window's place.
-- **If Hyprland never names a Vimma window** (its random title does not show up within 2
-  seconds), that switch shows the private workspace as a window of its own, the Browser
-  Console says
+1. Press `ctrl+b shift+d` or run `:wd` in it, or run `:private close` anywhere.
+2. Answer `y` to
+   `Close the private workspace (5 tabs)? Its history, cookies and site data are discarded. y/N`.
 
-  `private: Hyprland did not name the Vimma window; showing it as a window` once, and
-  `about:vimma` adds `(last switch: window not named)`. The next switch tries again, waiting
-  only half a second so that switches are not held up, until Hyprland names a window again or
-  the config is next reloaded.
+Every private window then closes, and Firefox discards their data.
 
-- **Never stuck:** if a swap cannot be done, for example because you moved the private window
-  to a scratchpad, going back brings your normal window out of `special:vimma` to the
-  workspace you are on.
-- **Opting out:** `[private] placement = "window"` in `config.toml` (below) opens it as a second
-  window, as on other systems.
+- **Pop-ups close too.** An open sign-in pop-up would otherwise keep the data alive.
+- **No second warning.** The windows close as a script closes them: your `y` was the question,
+  so Firefox's own warnings do not follow.
+- **A private download still in progress** is cancelled.
+- **Closing a private window another way** (your window manager, or `ctrl+shift+w`) asks
+  nothing. The data goes once the last private window has closed.
 
-**On macOS it takes your Vimma window's place too.** Going to the private workspace opens the
-private window exactly where your Vimma window was (same screen, position and size, and zoomed
-if it was zoomed), with macOS's window animations turned off (zooming may still animate), and
-hides your normal window. Going back (any of the keys above) shows your normal window where the
-private window is now, so if you moved or resized the private window, your normal window takes
-that frame. Your normal window comes back in its place
-when the private window closes in any way (`ctrl+b shift+d`, `ctrl+shift+w`, `cmd+shift+w`,
-`cmd+w` on its last tab, the red close button, File → Close Window), when a link from another
-app arrives, and when you pick it from the Window menu or the Dock menu if macOS lists it there.
-If Vimma quits or crashes meanwhile, the next start shows your normal window as usual: nothing
-about the swap is written to disk.
+#### Links from other apps and the private workspace
 
-- **How:** no window manager is involved. Vimma's browser process owns both windows and hides
-  and shows them itself, with the same call Firefox uses to hide its windows while it quits.
-  Other normal windows stay on screen: the private workspace replaces one window, not the app.
-- **A window that comes back at another size** (you resized the other one meanwhile) appears
-  once its page has been drawn at that size, so it does not show the page at its old size
-  first. That takes a frame or two, and never more than 0.3 seconds, even if the page is busy.
-  A window that comes back zoomed, or moves to a screen with another scale, appears at once as
-  before.
-- **Full screen:** a window in full screen (its own Space) is never hidden. From a fullscreen
+Links from other apps open in your normal window, as Firefox does, so you leave the private
+workspace to see them.
+
+- On Hyprland and macOS the normal window swaps back into place, and the private workspace stays
+  one key away.
+- Routing rules never send a page into or out of the private workspace.
+
+#### What the private workspace does not hide
+
+- **The clipboard.** Copy mode's `y` copies to the system clipboard, as in Firefox.
+- **That a private window is open.** Its window title, which your window manager, its bar and
+  screen sharing see, is only `Vimma Private Browsing`, never the page's title
+  ([Privacy defaults](#privacy-defaults)).
+
+#### Scripts and diagnostics in the private workspace
+
+- **`vimma-ctl state`** in the private workspace says `"private": true` and
+  `"workspace": "private"`, and gives every tab's `url` and `title` as `null`. Each tab's
+  `loading` still says whether its page has finished loading.
+- **`vimma-ctl open` and `send-keys`** act on the focused window. With the private workspace
+  focused, they load into it and type there.
+- **`about:vimma` and `:bug`** in a normal window leave private windows out.
+- **The key log.** Keys typed in a private window are never added to their key log.
+
+#### When every window is private, or private windows are off
+
+| Firefox setting                                                  | What the key and `:private close` say                  |
+| ---------------------------------------------------------------- | ------------------------------------------------------ |
+| Permanent private browsing (`browser.privatebrowsing.autostart`) | `every window is private (permanent private browsing)` |
+| A policy that turns private browsing off                         | `private browsing is turned off by policy`             |
+
+In both cases they do nothing more.
+
+With permanent private browsing every window is private, so there is no private workspace.
+Private windows then behave as in Firefox: no workspaces, no `◆ private`.
+
+#### Where the private window opens
+
+Firefox keeps privacy per window, so the private workspace is a window of its own. Where it can,
+Vimma puts that window exactly where your Vimma window was, so you never see the two side by
+side.
+
+| System                 | Where the private window opens                                              |
+| ---------------------- | --------------------------------------------------------------------------- |
+| Hyprland               | In your Vimma window's place ([below](#the-private-workspace-on-hyprland)). |
+| macOS                  | In your Vimma window's place ([below](#the-private-workspace-on-macos)).    |
+| Linux without Hyprland | As a second window.                                                         |
+| `placement = "window"` | As a second window, on every system.                                        |
+
+- **A second window** opens at the current window's size and, on X11 and floating window
+  managers, at its position. Vimma focuses it when you switch.
+- **Opting out of the swap.** Set `placement` in `config.toml`:
+
+  ```toml
+  [private]
+  placement = "window"  # "swap" (the default) takes the window's place
+  ```
+
+- **If Vimma quits or crashes** while the private window is in place, the next start shows your
+  normal window as usual. Nothing about the swap is written to disk.
+
+#### The private workspace on Hyprland
+
+Going to the private workspace puts the private window exactly where your Vimma window was: the
+same workspace, the same tile, the same size, and fullscreen or floating if it was. The other
+tiles keep their sizes.
+
+Your normal window waits in a hidden special workspace, `special:vimma`. It comes back in the
+same place:
+
+- when you switch back, with any of the keys above;
+- when the private window closes (`ctrl+b shift+d`, `ctrl+shift+w`, `SUPER+W`);
+- when a link from another app arrives.
+
+A grouped (`SUPER+G`) or pinned Vimma window is not swapped. The private workspace opens beside
+it in the group, as a group tab, and switching moves the focus.
+
+##### How the swap works on Hyprland
+
+Vimma talks to Hyprland over Hyprland's own socket (`$XDG_RUNTIME_DIR/hypr/…`), from the browser
+process only.
+
+- **A fixed set of commands:** move, swap, focus, fullscreen state, float or tile, exact size and
+  position.
+- **What they carry.** Only window addresses, workspace numbers and sizes, never a page title or
+  URL.
+- **No other program.** Vimma runs no `hyprctl` and no other program.
+- **Telling windows apart.** A new Vimma window carries a random title (`vimma-` and 32 hex
+  digits) for a moment when it opens, so that Vimma learns which window is which.
+- **Versions.** Checked with Hyprland 0.56.2 and a Lua config, as Omarchy has. Older configs use
+  the legacy command names, which Vimma also speaks.
+
+##### When a swap on Hyprland does not work
+
+- **Never stuck.** If a swap cannot be done, for example because you moved the private window to
+  a scratchpad, going back brings your normal window out of `special:vimma` to the workspace you
+  are on.
+- **Hyprland refuses a swap.** Vimma shows your normal window and says
+  `private: the window manager refused the swap; showing it as a window`. The private workspace
+  then opens as a window of its own until the config is next reloaded.
+- **What is in force.** `about:vimma` shows the Hyprland version and which placement is in force,
+  or why it is not swapping.
+- **A busy machine.** Hyprland can take a moment to see a new window's random title. While Vimma
+  waits for it, up to 2 seconds, the fresh private window shows beside your Vimma window as a
+  tile titled `vimma-` and 32 hex digits. Then it takes your window's place.
+
+If Hyprland never names a Vimma window (its random title does not show up within 2 seconds):
+
+1. That switch shows the private workspace as a window of its own.
+2. The Browser Console says
+   `private: Hyprland did not name the Vimma window; showing it as a window`, once.
+3. `about:vimma` adds `(last switch: window not named)`.
+4. The next switch tries again. It waits only half a second, so that switches are not held up,
+   until Hyprland names a window again or the config is next reloaded.
+
+#### The private workspace on macOS
+
+Going to the private workspace opens the private window exactly where your Vimma window was (the
+same screen, position and size, and zoomed if it was zoomed) and hides your normal window.
+macOS's window animations are turned off for it; zooming may still animate.
+
+Going back, with any of the keys above, shows your normal window where the private window is
+now. If you moved or resized the private window, your normal window takes that frame.
+
+Your normal window also comes back in its place:
+
+- when the private window closes in any way: `ctrl+b shift+d`, `ctrl+shift+w`, `cmd+shift+w`,
+  `cmd+w` on its last tab, the red close button, File → Close Window;
+- when a link from another app arrives;
+- when you pick it from the Window menu, or from the Dock menu if macOS lists it there.
+
+##### How the swap works on macOS
+
+- **No window manager is involved.** Vimma's browser process owns both windows and hides and
+  shows them itself, with the same call Firefox uses to hide its windows while it quits.
+- **Other normal windows stay on screen.** The private workspace replaces one window, not the
+  app.
+- **A window that comes back at another size** (you resized the other one meanwhile) appears once
+  its page has been drawn at that size, so it does not show the page at its old size first. That
+  takes a frame or two, and never more than 0.3 seconds, even if the page is busy.
+- **A window that comes back zoomed**, or moves to a screen with another scale, appears at once
+  as before.
+
+##### Full screen and a failed swap on macOS
+
+- **Full screen.** A window in full screen (its own Space) is never hidden. From a fullscreen
   window, the private workspace opens in a fullscreen Space of its own, and switching moves
   between the two Spaces, with macOS's animation.
-- **If a swap fails**, Vimma shows your normal window, says
-  `private: the swap failed; showing it as a window`, and opens the private workspace as a
-  window of its own until the config is next reloaded. `about:vimma` says
-  `Window manager: none needed (macOS)` and which placement is in force.
-- **Opting out:** `[private] placement = "window"` in `config.toml` (below) opens it as a second
-  window.
-
-**Elsewhere** (Linux without Hyprland, or `placement = "window"`) it is a second window:
-Vimma opens it at the current window's size (and, on X11 and floating window managers, its
-position) and focuses it when you switch.
+- **If a swap fails**, Vimma shows your normal window and says
+  `private: the swap failed; showing it as a window`. The private workspace then opens as a
+  window of its own until the config is next reloaded.
+- **What is in force.** `about:vimma` says `Window manager: none needed (macOS)` and which
+  placement is in force.
 
 ## Bookmarks
 
