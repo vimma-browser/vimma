@@ -1452,7 +1452,7 @@ const CHANGES = ["bookmark-added", "bookmark-title-changed", "bookmark-moved"];
 
 for (const mode of [null, "vimma"]) {
   for (const starts of ["bookmark-added", "bookmark-title-changed"]) {
-    add_task(async function a_change_whose_event_comes_after_a_run_read_it_is_kept_out() {
+    addTidyTask(async function a_change_whose_event_comes_after_a_run_read_it_is_kept_out() {
       info(`write_back = ${mode ?? "all"}, the burst started by ${starts}`);
       notANewDatabase();
       await setWriteBack(mode);
@@ -1519,7 +1519,6 @@ for (const mode of [null, "vimma"]) {
         mode === "vimma" ? LOADED : [...LOADED, "secret https://private.example/"],
         "the rename and the move put back; the new bookmark kept in Places only under all",
       );
-      await reset();
     });
   }
 }
