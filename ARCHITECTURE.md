@@ -147,10 +147,37 @@ from pages: [docs/specs/firefox-keys.md](docs/specs/firefox-keys.md) and
 
 `vimma.js` is the entry point. It starts the modules in a fixed order, each step commented with
 its reason: the process-wide services (the app launcher first, before anything starts Firefox's
-shell service), the start page, `about:vimma`, the address bar's rows, the actors, the theme and
-the Omarchy hook, the host, workspaces, split panes, `config.toml`, the first-run setup, the
-update check, the control server, the agent modules and the private-workspace swap. `jar.mn` lists
-every file that ships; `moz.build` adds the folder to the build.
+shell service), the start page, the about pages' registrar, the address bar's rows, the actors,
+the theme and the Omarchy hook, the host, workspaces, split panes, `config.toml`, the agent
+workspace's page guards and the private-workspace swap. `jar.mn` lists every file that ships;
+`moz.build` adds the folder to the build.
+
+`vimma.js` runs in the window's head, before the window can paint, so every module it imports
+delays the first paint. Each module loads at one of three points
+([startup-lazy-modules](docs/specs/startup-lazy-modules.md), decision 1):
+
+- **Eager**, before the first paint: what the first paint draws, what the first key press needs,
+  and what Firefox asks while it opens the first tab. That is key capture and the host with
+  core's dispatcher and keymap, the status bar and tab line (`ui/`), the theme, the workspaces,
+  the split panes, the actors' registration, `ConfigHost`, the services that set a default before
+  a page loads, the about pages' registrar (`about/about-pages.sys.mts`), the loaders of the
+  built-in agent's services (`agent/host-loaders.mts`) and the agent workspace's page guards
+  (`ctl/AgentPages.sys.mts`), which must be in place before a restored tab loads.
+- **After startup**, in one step per window as its delayed startup ends: what every start needs
+  but nothing shows before the window is up. The agent console, the update client, the control
+  server (`ctl/VimmaControl.sys.mts`, with `ControlHost`), the agent CLI's sweep, tab sleep,
+  recorded APIs, the status bar's update and recording marks and the first-run setup's offer, in
+  the order the security model sets (`docs/security/01-control-socket.md`, S16). The host
+  registers the update line (`host/update-ui.mts`) at the same moment, and the built-in agent's
+  conversations load from an idle callback after it.
+- **First use**, by the code that needs it: each about page's own module, the agent chat window
+  (`ui/agent-chat.mts`), the agent CLIs and keys and the tutorial's page, through
+  a lazy getter (`ChromeUtils.defineESModuleGetters`) or an `await import()`.
+
+`tests/browser/startup-modules.json` records the modules loaded before the first paint, and two
+tests hold them to it: `tools/layering/test/eager-closure.test.ts` computes them from the import
+graph in `npm test`, and `tests/browser/browser_vimma_startup_modules.ts` counts what a real
+start loads. `CONTRIBUTING.md`, "Startup: when a module loads", says how to add a module.
 
 Two folders here are generated and git-ignored, and neither is edited by hand: `core/`, the copy
 of `packages/vimma-core` that sync-core writes, and `erased/`, which mirrors the folders below
