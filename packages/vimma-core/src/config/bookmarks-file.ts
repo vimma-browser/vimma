@@ -197,6 +197,62 @@ export type PlacesSeen = {
   removed?: true;
 };
 
+/** The fields of a Places tree event that noteTreeEvent reads (PlacesEvent.webidl). */
+export type PlacesTreeEvent = {
+  type: string;
+  guid: string;
+  id?: number;
+  title?: string;
+  url?: string;
+  parentGuid?: string;
+  index?: number;
+};
+
+/**
+ * Keeps in `log` what `e` says of its item (PlacesSeen), dated `seq`; `byId` follows each item
+ * id's guid. A guid change (Sync's dedupe) moves what the old guid's events said to the new
+ * guid, because Places keeps the item and its id; it names no folder itself, since Sync reads
+ * the folder after its whole apply, where a private window may already have moved the item.
+ */
+export function noteTreeEvent(
+  log: Map<string, { seq: number; seen: PlacesSeen }>,
+  byId: Map<number, string>,
+  e: PlacesTreeEvent,
+  seq: number,
+) {
+  let said: PlacesSeen | null = null;
+  let carried: PlacesSeen | undefined;
+  if (e.type === "bookmark-added") {
+    said = {
+      title: e.title ?? "",
+      ...(e.url ? { url: e.url } : {}),
+      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+      ...(e.index !== undefined ? { index: e.index } : {}),
+    };
+  } else if (e.type === "bookmark-guid-changed") {
+    said = { known: true, ...(e.id !== undefined ? { id: e.id } : {}) };
+    const old = e.id === undefined ? undefined : byId.get(e.id);
+    if (old !== undefined && old !== e.guid) {
+      carried = log.get(old)?.seen;
+      log.delete(old);
+    }
+  } else if (e.type === "bookmark-title-changed") {
+    said = { title: e.title ?? "" };
+  } else if (e.type === "bookmark-url-changed") {
+    said = { url: e.url ?? "" };
+  } else if (e.type === "bookmark-moved") {
+    said = {
+      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+      ...(e.index !== undefined ? { index: e.index } : {}),
+    };
+  } else if (e.type === "bookmark-removed") {
+    said = { removed: true };
+  }
+  if (!said) return;
+  if (e.id !== undefined) byId.set(e.id, e.guid);
+  log.set(e.guid, { seq, seen: { ...carried, ...log.get(e.guid)?.seen, ...said } });
+}
+
 type Was = { node: PlacesNode; parent: string | null; index: number; depth: number };
 
 /**
@@ -242,7 +298,9 @@ export function treeAsShown(
   for (const [g, s] of seen) {
     if (!s.known || s.id === undefined || was.has(g) || !inRead.has(g)) continue;
     const old = byId.get(s.id);
-    if (old === undefined || inRead.has(old) || aliased.has(old)) continue;
+    if (old === undefined || inRead.has(old) || aliased.has(old) || seen.get(old)?.removed) {
+      continue;
+    }
     alias.set(g, was.get(old) as Was);
     aliased.add(old);
   }

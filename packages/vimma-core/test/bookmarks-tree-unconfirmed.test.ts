@@ -5,7 +5,7 @@
 // docs/specs/bookmarks-file.md, Behaviour 12: a change to Places' tree that Places holds before
 // its event has come is read as the last read showed it.
 import { describe, expect, test } from "vitest";
-import { treeAsShown } from "../src/config/bookmarks-file.ts";
+import { noteTreeEvent, treeAsShown } from "../src/config/bookmarks-file.ts";
 
 import type { PlacesNode, PlacesSeen } from "../src/config/bookmarks-file.ts";
 
@@ -298,5 +298,77 @@ describe("treeAsShown", () => {
     // s moved into a new folder n, and x removed, without their events.
     const read = root(folder("w", [folder("n", [folder("s", [])])]));
     expect(lines(treeAsShown(read, shown, new Map()))).toEqual(lines(shown));
+  });
+
+  test("a reused item id does not bring back the removed item", () => {
+    const shown = root(folder("work", [bm("a"), bm("x")]));
+    const read = root(
+      folder("work", [bm("a"), { ...bm("G", "y", "https://y.example/"), id: idOf("x") }]),
+    );
+    const out = treeAsShown(
+      read,
+      shown,
+      seen(["x", { removed: true }], ["G", { known: true, id: idOf("x"), parent: "work" }]),
+    );
+    expect(lines(out)).toEqual(["work/", "work/a https://a.example/", "work/y https://y.example/"]);
+  });
+});
+
+describe("noteTreeEvent", () => {
+  const note = (events: Record<string, unknown>[]) => {
+    const log = new Map<string, { seq: number; seen: PlacesSeen }>();
+    const byId = new Map<number, string>();
+    events.forEach((e, i) => noteTreeEvent(log, byId, e as never, i + 1));
+    return log;
+  };
+
+  test("a guid change carries what the old guid's events said, and names no folder itself", () => {
+    const log = note([
+      {
+        type: "bookmark-added",
+        guid: "g0",
+        id: 7,
+        title: "Y",
+        url: "https://y.example/",
+        parentGuid: "w",
+        index: 0,
+      },
+      { type: "bookmark-guid-changed", guid: "G", id: 7, parentGuid: "elsewhere" },
+    ]);
+    expect(log.get("G")?.seen).toEqual({
+      title: "Y",
+      url: "https://y.example/",
+      parent: "w",
+      index: 0,
+      known: true,
+      id: 7,
+    });
+    expect(log.has("g0")).toBe(false);
+  });
+
+  test("a guid change with no earlier event names only the item", () => {
+    const log = note([{ type: "bookmark-guid-changed", guid: "G", id: 7, parentGuid: "w" }]);
+    expect(log.get("G")?.seen).toEqual({ known: true, id: 7 });
+  });
+
+  test("a new guid's item is left out until an event names its folder, then kept with its title", () => {
+    const shown = root(folder("w", []));
+    const read = root(folder("w", [{ ...bm("G", "PRIVATE", "https://y.example/"), id: 7 }]));
+    const log = note([
+      {
+        type: "bookmark-added",
+        guid: "g0",
+        id: 7,
+        title: "Y",
+        url: "https://y.example/",
+        parentGuid: "w",
+        index: 0,
+      },
+      { type: "bookmark-guid-changed", guid: "G", id: 7, parentGuid: "w" },
+    ]);
+    const seenNow = new Map([...log].map(([g, c]) => [g, c.seen]));
+    expect(lines(treeAsShown(read, shown, seenNow))).toEqual(["w/", "w/Y https://y.example/"]);
+    const only = new Map([["G", { known: true as const, id: 7 }]]);
+    expect(lines(treeAsShown(read, shown, only))).toEqual(["w/"]);
   });
 });

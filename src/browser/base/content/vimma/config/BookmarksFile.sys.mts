@@ -30,6 +30,7 @@ import {
   formatBookmarksFileError,
   parseBase,
   planMirror,
+  noteTreeEvent,
   readBookmarks,
   tooManyRemoved,
   treeAsShown,
@@ -428,6 +429,7 @@ export class BookmarksFileImpl {
   declare changeSeq: number;
   declare changesSeen: Map<string, { seq: number; seen: PlacesSeen }>;
   declare seenListener: ((events: unknown[]) => void) | null;
+  declare seenIds: Map<number, string>;
 
   /**
    * @param options
@@ -564,6 +566,8 @@ export class BookmarksFileImpl {
     /** Counts the tree's events (onChangeSeen); `changesSeen`: what each guid's said, and when. */
     this.changeSeq = 0;
     this.changesSeen = new Map();
+    /** Each item id's guid, as changesSeen's events named it (noteTreeEvent). */
+    this.seenIds = new Map();
     this.seenListener = null;
   }
 
@@ -652,6 +656,7 @@ export class BookmarksFileImpl {
     this.treeShown = null;
     this.treeShownAt = 0;
     this.changesSeen = new Map();
+    this.seenIds = new Map();
     this.mirrored(new Set(), MIRRORED_REFUSAL, null, false);
     this.held.clear();
     this.putBacks.clear();
@@ -1452,6 +1457,7 @@ export class BookmarksFileImpl {
     this.treeShown = tree;
     this.treeShownAt = at;
     for (const [g, { seq }] of this.changesSeen) if (seq <= at) this.changesSeen.delete(g);
+    for (const [id, g] of this.seenIds) if (!this.changesSeen.has(g)) this.seenIds.delete(id);
   }
 
   /** What each guid's events said, for those with one since the last read began (treeAsShown). */
@@ -1468,37 +1474,7 @@ export class BookmarksFileImpl {
    * listener.
    */
   onChangeSeen(events: BookmarkEvent[]) {
-    for (const e of events) {
-      const said: PlacesSeen | null =
-        e.type === "bookmark-added"
-          ? {
-              title: e.title ?? "",
-              ...(e.url ? { url: e.url } : {}),
-              ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
-              ...(e.index !== undefined ? { index: e.index } : {}),
-            }
-          : e.type === "bookmark-guid-changed"
-            ? {
-                known: true,
-                ...(e.id !== undefined ? { id: e.id } : {}),
-                ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
-              }
-            : e.type === "bookmark-title-changed"
-              ? { title: e.title ?? "" }
-              : e.type === "bookmark-url-changed"
-                ? { url: e.url ?? "" }
-                : e.type === "bookmark-moved"
-                  ? {
-                      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
-                      ...(e.index !== undefined ? { index: e.index } : {}),
-                    }
-                  : e.type === "bookmark-removed"
-                    ? { removed: true }
-                    : null;
-      if (!said) continue;
-      const seen = { ...this.changesSeen.get(e.guid)?.seen, ...said };
-      this.changesSeen.set(e.guid, { seq: ++this.changeSeq, seen });
-    }
+    for (const e of events) noteTreeEvent(this.changesSeen, this.seenIds, e, ++this.changeSeq);
   }
 
   listenSeen() {
