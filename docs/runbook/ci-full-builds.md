@@ -30,7 +30,7 @@ Both build jobs run on `ubuntu-24.04` and start from nothing: a clean checkout, 
 `.nvmrc` with no npm cache, no Actions cache and no compiler cache (rule B2). The Firefox source
 comes only from `tools/upstream/firefox-source.sh`, which downloads the tarball `surfer.json`
 names, checks it against Mozilla's `SHA512SUMS` and Mozilla's signature on it (rule B1, next
-section), deletes `engine/` and lets Surfer extract the verified file. After `npm run import` the build step deletes `engine/.git`: `surfer import` needs
+section), deletes `engine/` and extracts the verified file into it (as `surfer download` would, #2922). After `npm run import` the build step deletes `engine/.git`: `surfer import` needs
 that empty repository, but with it `mach` finds none of Mozilla's toolchains for
 `--enable-bootstrap` (spec build-supply-chain, R14).
 
