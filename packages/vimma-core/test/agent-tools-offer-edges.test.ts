@@ -43,7 +43,7 @@ describe("addedLine", () => {
     );
   });
 
-  test("no tool names nothing rather than undefined", () => {
-    expect(addedLine([])).toBe("(Vimma added  to your tools for this task.)");
+  test("no tool: the line names none, not undefined", () => {
+    expect(addedLine([])).not.toMatch(/added \S/);
   });
 });

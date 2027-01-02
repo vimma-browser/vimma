@@ -38,6 +38,7 @@ describe("appImageRetryAt: which replacement counts", () => {
   test("a download of the offer under way waits for it, verified in this process or not", () => {
     const replacement = { stage: "pending" as const, buildId: BUILD, retry: false };
     expect(appImageRetryAt({ ...base, replacement })).toBe(null);
+    expect(appImageRetryAt({ ...base, verifiedBuildId: BUILD, replacement })).toBe(null);
   });
 
   test("a replacement of another build does not stop a check for this offer", () => {
