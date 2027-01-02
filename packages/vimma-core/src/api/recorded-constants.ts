@@ -378,8 +378,8 @@ export function keptBodyType(value: unknown, format: BodyFormat): string | null 
   // Stryker disable next-line ObjectLiteral: `list` left out is false
   const kept = keptMediaType(value, { list: false });
   if (kept === null) return null;
-  const [bare = "", ...params] = kept.split(";");
-  const type = bare.toLowerCase();
+  const [bare, ...params] = kept.split(";");
+  const type = bare!.toLowerCase();
   const fits =
     format === "json"
       ? type === "application/json" || /^application\/[a-z0-9.!#$&^_+-]+\+json$/.test(type)
@@ -611,7 +611,7 @@ export class ConstantsTracker {
       }
       if (counts) f.count++;
       if (counts && body && op !== undefined) f.body.set(op, (f.body.get(op) ?? 0) + 1);
-      if (f.bad) continue;
+      // A bad name's later values are never read: every reader skips a bad name first.
       if (two || refused || !value) f.bad = true;
       else if (f.text !== null && f.text !== value.text) f.bad = true;
       else if (value.type !== null && f.type !== null && f.type !== value.type) f.bad = true;
@@ -661,7 +661,6 @@ export class ConstantsTracker {
       f.count++;
       if (op !== undefined && inBody.has(name) && !inQuery.has(name))
         f.body.set(op, (f.body.get(op) ?? 0) + 1);
-      if (f.bad) continue;
       if (!value || (f.text !== null && f.text !== value.text)) f.bad = true;
       else if (value.type !== null && f.type !== null && f.type !== value.type) f.bad = true;
       else {
@@ -721,9 +720,7 @@ export class ConstantsTracker {
     const scoped = found.values.filter(({ name }) => keepable(name) && !named.has(name));
     const typed = ({ text, type }: Plain) =>
       type === "number" ? Number(text) : type === "boolean" ? text === "true" : text;
-    const defaults = [...service, ...scoped]
-      .sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-      .slice(0, MAX_KEPT_DEFAULTS);
+    const defaults = [...service, ...scoped].sort(byCount).slice(0, MAX_KEPT_DEFAULTS);
     const kept = new Set(defaults);
     // The cap keeps or drops a name's values together, so that it never leaves one operation's
     // value where another operation's was cut.
@@ -741,7 +738,7 @@ export class ConstantsTracker {
             scoped: out,
             carried: [...new Set(out.map(([name]) => name))].map((name): [string, string[]] => [
               name,
-              [...(found.carried.get(name) ?? [])],
+              [...found.carried.get(name)!],
             ]),
           }
         : {}),
@@ -791,13 +788,15 @@ export class ConstantsTracker {
     for (const [id, merged] of byId) {
       for (const [name, f] of merged) {
         carried.set(name, [...(carried.get(name) ?? []), id].sort());
-        if (f.bad || f.text === null || f.count < minRequests(name)) continue;
+        // A name that is not bad holds a value: #takeOp gives it one or marks it bad.
+        if (f.bad || f.count < minRequests(name)) continue;
+        const text = f.text!;
         const outside = this.#outside.get(name);
-        if (outside && (outside.bad || outside.text !== f.text)) continue;
+        if (outside && (outside.bad || outside.text !== text)) continue;
         const forName = values.get(name) ?? new Map();
         values.set(name, forName);
-        const key = `${f.type ?? ""} ${f.text}`;
-        const v = forName.get(key) ?? { text: f.text, type: f.type, ids: [], count: 0, own: false };
+        const key = `${f.type} ${text}`;
+        const v = forName.get(key) ?? { text, type: f.type, ids: [], count: 0, own: false };
         forName.set(key, v);
         v.ids.push(id);
         v.count += f.count;
@@ -828,8 +827,9 @@ export class ConstantsTracker {
     for (const [key, list] of byKey) {
       if (this.#unfollowed.has(`${kind}${key}`)) continue;
       const first = list[0] as Followed;
-      const text = first.text;
-      if (text === null || list.some((f) => f.bad || f.text !== text)) continue;
+      // A name that is not bad holds a value: #take gives it one or marks it bad.
+      if (list.some((f) => f.bad || f.text !== first.text)) continue;
+      const text = first.text!;
       const types = new Set(list.map((f) => f.type).filter((t) => t !== null));
       if (types.size > 1) continue;
       const { name } = first;
@@ -842,9 +842,7 @@ export class ConstantsTracker {
       const type: string | null = [...types][0] ?? null;
       out.push({ name, text, type, count: list.reduce((n, f) => n + f.count, 0) });
     }
-    return out.sort(
-      (a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-    );
+    return out.sort(byCount);
   }
 
   /** Drops every value followed. */
@@ -862,6 +860,10 @@ export class ConstantsTracker {
     this.#opOverflow = false;
   }
 }
+
+/** Those most requests carried first, then by name. */
+const byCount = (a: Passed, b: Passed) =>
+  b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /** How many of the requests that carried a followed name were writes' bodies (decision 68). */
 function fromWrites(f: Followed, writes: ReadonlySet<string>) {
@@ -886,13 +888,13 @@ export function keptFor(
   if (!values) return { headers: [], defaults: [], more: 0 };
   const named = new Set(ids);
   const byName: Map<string, (string | number | boolean)[]> = new Map();
-  /** The kept operations that sent each name with a kept value. */
+  /** The operations that sent each name with a kept value; agree reads only those the keep names. */
   const valued: Map<string, Set<string>> = new Map();
   for (const [name, value, from] of values.scoped ?? []) {
     if (!from.some((id) => named.has(id))) continue;
     byName.set(name, [...(byName.get(name) ?? []), value]);
     const set = valued.get(name) ?? new Set();
-    for (const id of from) if (named.has(id)) set.add(id);
+    for (const id of from) set.add(id);
     valued.set(name, set);
   }
   // A seen list without `carried` (none kept per operation) has nothing to compare.

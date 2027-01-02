@@ -211,12 +211,12 @@ function stepsOut(text: string) {
   }
   for (const form of [...forms]) forms.push(form.normalize("NFKC"));
   return forms.some((form) =>
-    form.split(/[/\\]/).some((piece) => /^\.[.\s]*$/.test(piece.split(";")[0] ?? "")),
+    form.split(/[/\\]/).some((piece) => /^\.[.\s]*$/.test(piece.split(";")[0]!)),
   );
 }
 
 const isScalar = (v: unknown): v is string | number | boolean =>
-  typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
+  typeof v === "string" || typeof v === "boolean" || Number.isFinite(v);
 
 /**
  * Names the description chose (its parameters, headers, fixed query and body types), after `lead`: inside
@@ -236,7 +236,7 @@ const described = (lead: string, names: readonly string[]) =>
  * `API KEY` reach such a server as `api_key`.
  */
 const flat = (name: string) =>
-  (name.split("\0")[0] ?? "").replace(/^ +/, "").toLowerCase().replace(/[. ]/g, "_");
+  name.split("\0")[0]!.replace(/^ +/, "").toLowerCase().replace(/[. ]/g, "_");
 
 /**
  * The names a server may read `name` as: `flat`, and PHP's two readings of its first `[`, the
@@ -258,7 +258,7 @@ function checkOperation(op: Operation, service: string) {
     fail(
       `the index entry of ${op.id} is not usable; rebuild the index with :api refresh ${service}`,
     );
-  if (typeof op.method !== "string" || !METHODS.has(op.method)) unusable();
+  if (!METHODS.has(op.method)) unusable();
   // `declared` decides whether read_ops can make the operation a read (isRead).
   if (typeof op.declared !== "boolean") unusable();
   if (typeof op.path !== "string") unusable();
@@ -506,8 +506,9 @@ export function buildRequest(
 
   const segments: Record<string, string> = {};
   for (const p of op.params) {
-    const text = values.get(p.name)?.[0];
-    if (p.in !== "path" || text === undefined) continue;
+    if (p.in !== "path") continue;
+    // checkOperation makes every path parameter required, and `missing` failed on one left out.
+    const text = values.get(p.name)![0]!;
     if (text === "") fail(`${p.name} is empty; a path argument cannot be`);
     if (stepsOut(text)) fail(`${p.name} cannot be . or .., or hold a . or .. between slashes`);
     segments[p.name] = encode(text, p.name);
