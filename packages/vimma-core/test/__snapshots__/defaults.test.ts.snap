@@ -593,6 +593,7 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # keep_days = 30                # delete conversations unused this long (1–3650 days); unset, kept
 # keep_results = 6              # tool results kept whole (0: all); unset, 20 local, 6 hosted
 # tools = "core"                # "core": the tools most tasks use, in short texts; unset, "full"
+# help = true                   # a question that names Vimma may search this build's guide
 # [[agent.providers]]           # a model behind an API, one table each; never its key
 # name = "local"                # what default and the model picker call it (1–32 characters)
 # kind = "openai"               # "openai" (OpenAI-compatible API) or "anthropic" (Messages API)

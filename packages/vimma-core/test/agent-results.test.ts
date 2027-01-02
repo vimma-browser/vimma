@@ -33,6 +33,8 @@ describe("tool calls as agent commands", () => {
           (n) => n !== "vimma_batch" && n !== "vimma_plan",
         ),
         "vimma_save",
+        // docs/specs/agent-help.md: the built-in agent's until vimma-ctl lists it (delivery 4).
+        "vimma_help",
       ].sort(),
     );
     expect(toolCommand("vimma_batch", { steps: [] })).toBeNull();

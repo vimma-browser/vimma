@@ -1,0 +1,18 @@
+{
+  "description": "Vimma's text from the build, and the section it read, for the transcript's step and source lines (agent-help behaviours 16 and 24)",
+  "kind": "response",
+  "command": "agent-help",
+  "message": {
+    "type": "response",
+    "id": 32,
+    "ok": true,
+    "result": {
+      "text": "Vimma's guide, this build: section 60, \"Managing workspaces\" (Vimma user guide › Workspaces › Managing workspaces)\n## Managing workspaces\n\nctrl+b shift+w renames the current workspace.",
+      "section": {
+        "number": 60,
+        "title": "Managing workspaces",
+        "url": "about:vimma-guide#managing-workspaces"
+      }
+    }
+  }
+}

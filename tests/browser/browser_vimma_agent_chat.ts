@@ -1649,6 +1649,67 @@ addTidyTask(async function test_gx_shows_hints_over_several_links() {
   Assert.equal(agentTabs().length, 0, "n opens nothing");
 });
 
+// docs/specs/agent-help.md behaviour 24, security.md M140: the sections a task read are listed
+// under its reply, labelled by gx after the reply's own links, and open without a question in the
+// user's workspace, never the agent one.
+addTidyTask(async function test_gx_opens_a_section_of_the_source_line_without_a_question() {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.agent_help", true]] });
+  McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER], help: true }));
+  try {
+    const page = await openPage();
+    await openChat();
+    send(
+      script([
+        { call: "vimma_help", args: { about: "rename a workspace" } },
+        { reply: "See [one](https://example.com/one)." },
+      ]),
+    );
+    await finished();
+    const sources = () => [...log().querySelectorAll(".vimma-agent-chat-sources")];
+    await waitUntil(() => sources().length === 1, "a source line under the reply");
+    const line = found(sources()[0]);
+    Assert.ok(
+      line.textContent?.startsWith("in the guide, gx opens it: "),
+      `Vimma's words: ${line.textContent}`,
+    );
+    const entry = found(line.closest(".vimma-agent-chat-entry"));
+    Assert.ok(entry.querySelector(".vimma-agent-chat-md"), "in the reply's own entry");
+    Assert.ok(
+      entry.getAttribute("data-text")?.endsWith(line.textContent ?? "-"),
+      "and copied with it",
+    );
+    selectLastReply();
+    EventUtils.synthesizeKey("g");
+    EventUtils.synthesizeKey("x");
+    const hints = () =>
+      [...log().querySelectorAll(".vimma-agent-chat-hint")].map((h) => h.textContent);
+    // The reply's link, then each section the task read: the one Vimma looked up for the message
+    // (it names the tool, so it names Vimma) and the one the call read, when they differ.
+    const titles = () => found(sources()[0]).querySelectorAll(".vimma-agent-chat-source").length;
+    await waitUntil(
+      () => hints().length === 1 + titles(),
+      "a hint over the reply's link and each section",
+    );
+    Assert.ok(
+      // Drawn again with its labels: the line is a new node.
+      found(sources()[0]).querySelector(".vimma-agent-chat-hint"),
+      "the second label is on the source line",
+    );
+    EventUtils.synthesizeKey(found(hints().at(-1)));
+    await waitUntil(
+      () => gBrowser.selectedBrowser.currentURI.spec.startsWith("about:vimma-guide#"),
+      "the section opened",
+    );
+    Assert.ok(!shown("vimma-rename"), "without a question");
+    Assert.equal(agentTabs().length, 0, "and not in the agent workspace");
+    Assert.notEqual(gBrowser.selectedTab, page, "in a tab of its own");
+    BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  } finally {
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() {
   await openChat();
   send(script([{ reply: "[one](https://example.com/one) and [two](https://example.org/two)" }]));

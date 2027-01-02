@@ -5,7 +5,8 @@
 // The built-in agent's tools (docs/specs/builtin-agent.md B2, B6, B7): the MCP agent tools,
 // unchanged, from the generated agent-tools-data.ts, and `vimma_save`, which only Vimma's own
 // agent has (docs/specs/agent-export.md decision 13): a model behind a provider's API has no disk,
-// where an MCP client's program writes files with its own tools.
+// where an MCP client's program writes files with its own tools. `vimma_help`
+// (docs/specs/agent-help.md) is defined here until vimma-ctl's list holds it too (delivery 4).
 
 import {
   AGENT_CORE_API_INSTRUCTIONS,
@@ -108,6 +109,61 @@ const SAVE_TOOL_CORE_DEF = Object.freeze({
 });
 
 /**
+ * `vimma_help` (docs/specs/agent-help.md behaviours 15 and 21, decisions 7 and 16): words, or a
+ * section of an earlier result, and an offset to read on; nothing that names an address, a path
+ * or a tab (decision 9). Its definition is all a model is told of it: no sentence joins the
+ * instructions, which are sent whether or not the tool is listed.
+ */
+export const HELP_TOOL_DEF = Object.freeze({
+  name: "vimma_help",
+  description:
+    "Answer a question about Vimma, the browser you work in, from the guide of this build: " +
+    "the matching section, the user's keys and settings for it, and other sections to read. " +
+    "It runs at once and asks the user nothing. For how Vimma works, not for web pages.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      about: {
+        type: "string",
+        minLength: 1,
+        maxLength: 200,
+        description: 'What to look up, in a few words, such as "rename a workspace".',
+      },
+      section: {
+        type: "integer",
+        minimum: 1,
+        description: "A section's number from an earlier result, to read that section.",
+      },
+      offset: {
+        type: "integer",
+        minimum: 0,
+        description: "Where to read on in a cut section, as the result says.",
+      },
+    },
+    additionalProperties: false,
+  },
+});
+
+/** `vimma_help` in the `core` profile: the same tool, its description cut. */
+export const HELP_TOOL_CORE_DEF = Object.freeze({
+  name: "vimma_help",
+  description:
+    "Look up how Vimma, this browser, works in its own guide: the section, the user's keys " +
+    "and settings. Asks nothing.",
+  inputSchema: {
+    ...HELP_TOOL_DEF.inputSchema,
+    properties: {
+      about: { ...HELP_TOOL_DEF.inputSchema.properties.about, description: "The words." },
+      section: {
+        ...HELP_TOOL_DEF.inputSchema.properties.section,
+        description: "A section's number.",
+      },
+      offset: { ...HELP_TOOL_DEF.inputSchema.properties.offset, description: "Where to read on." },
+    },
+  },
+});
+
+/**
  * The profile a provider's tasks use (agent-tools-core behaviour 1, decision 17): the
  * provider's own `tools`, else `[agent] tools`, else `full`. The default for a provider on this
  * machine turns to `core` only with the bench's results (decision 3, delivery 3).
@@ -144,7 +200,9 @@ export function agentInstructions(profile: ToolsProfile, { apis }: { apis: boole
  * `vimma_screenshot` and the API tools under the same conditions in their `full` texts
  * (agent-tools-core behaviour 2). `added`: the tools `core` left out that the task has met the
  * condition of (agent-tools-offer.ts, behaviour 6), offered in their `full` texts, since `core`
- * has none for them; ignored under `full`, which offers them all.
+ * has none for them; ignored under `full`, which offers them all. `help`: the conversation's user
+ * named Vimma with `[agent] help` on (docs/specs/agent-help.md behaviour 12), which offers
+ * `vimma_help` last, in the profile's text.
  */
 export function agentTools({
   vision,
@@ -152,12 +210,14 @@ export function agentTools({
   record = false,
   profile = "full",
   added = [],
+  help = false,
 }: {
   vision: boolean;
   apis?: boolean;
   record?: boolean;
   profile?: ToolsProfile;
   added?: readonly string[];
+  help?: boolean;
 }): AgentToolDef[] {
   const core = profile === "core";
   const joined = added.filter((n) => CORE_LEFT_OUT.includes(n));
@@ -182,6 +242,7 @@ export function agentTools({
           t.name !== PLAN_TOOL,
       ),
     core ? SAVE_TOOL_CORE_DEF : SAVE_TOOL_DEF,
+    ...(help ? [core ? HELP_TOOL_CORE_DEF : HELP_TOOL_DEF] : []),
   ].map((t) => ({
     name: t.name,
     description: t.description,

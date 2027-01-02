@@ -842,6 +842,9 @@ support-files = [
 ["browser_vimma_agent_save.js"]
 support-files = ["head_vimma_agent_model.js", "head_vimma_control.js"]
 
+["browser_vimma_agent_help.js"]
+support-files = ["head_vimma_agent_model.js", "head_vimma_control.js"]
+
 ["browser_vimma_agent_download_folder.js"]
 
 ["browser_vimma_agent_outside_opens.js"]

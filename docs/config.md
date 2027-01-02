@@ -387,6 +387,7 @@ Vimma's own agent (ctrl+b i). A model you pick in its window is added here, neve
 | `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
 | `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
 | `tools`        | unset     | "core": the tools most tasks use, in short texts; unset, "full" (example: `"core"`)   |
+| `help`         | `true`    | a question that names Vimma may search this build's guide                             |
 
 ### `[[agent.providers]]` for a model behind an API
 

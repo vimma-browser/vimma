@@ -10,6 +10,7 @@
 // workspace, never in the user's own.
 
 import { hintLabels } from "../page/hints.ts";
+import { GUIDE_PAGE_URL } from "../system/tutor.ts";
 import { inlineText, parseMarkdown } from "./agent-markdown.ts";
 import type { Entry } from "./agent-chat.ts";
 import type { Block, Inline } from "./agent-markdown.ts";
@@ -60,6 +61,31 @@ export function entryLinks(entry: Entry): string[] {
   const out: string[] = [];
   blockLinks(parseMarkdown(entry.text), out);
   return out;
+}
+
+/**
+ * The links of an entry in the order the window draws them, each marked `own` when Vimma wrote
+ * it: a reply's links first (model output), then the sections of its source line
+ * (docs/specs/agent-help.md behaviour 24, decision 12), whose addresses Vimma built from the
+ * guide's index. Only an `own` link opens without the full-address question (M140); a reply's
+ * link that names the same page is still the model's and is asked about.
+ */
+export function entryTargets(entry: Entry): { url: string; own: boolean }[] {
+  return [
+    ...entryLinks(entry).map((url) => ({ url, own: false })),
+    ...(entry.sources ?? []).map((s) => ({ url: s.url, own: true })),
+  ];
+}
+
+/**
+ * The address `gx` opens for a source line's section: the bundled guide page at a section's
+ * fragment (an anchor, or `limits:` and an anchor, as core guide-page's sectionHash writes them),
+ * or null for anything else, which opens nothing.
+ */
+export function guideTarget(url: string): string | null {
+  const head = `${GUIDE_PAGE_URL}#`;
+  if (!url.startsWith(head)) return null;
+  return /^(?:[a-z]+:)?[\p{L}\p{N}_-]+$/u.test(url.slice(head.length)) ? url : null;
 }
 
 /**

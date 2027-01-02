@@ -371,6 +371,7 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   // that the file's `[mcp] api_propose = "off"` refuses, so `[mcp]` stays unknown until a good read.
   McpHost.configure(fallback ? null : config.mcp);
   McpHost.configureAgent(config.agent);
+  McpHost.configureHelp(config, keymap);
   if (config.ui.toolbar !== appliedToolbar) {
     appliedToolbar = config.ui.toolbar;
     Toolbar.setHidden(config.ui.toolbar === "hidden");

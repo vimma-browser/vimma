@@ -1,8 +1,10 @@
 # Spec: agent-help
 
-Status: accepted (delivery 2 of 6 built: the index, the search and `tools/sync-docs.ts`;
-`about:vimma-guide`, `:help <words>`, `:guide` and the tutorial's links, behind
-`vimma.feature.agent_help`) ·
+Status: accepted (delivery 3 of 6 built: the index, the search and `tools/sync-docs.ts`;
+`about:vimma-guide`, `:help <words>`, `:guide` and the tutorial's links; the agent command
+`agent-help`, `[agent] help`, `vimma_help` in a conversation of Vimma's own agent, the guide's
+answer in the first turn of every provider of the chat window, and the step and source lines; all
+behind `vimma.feature.agent_help`) ·
 Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`, `system/guide-search.ts`,
 `system/guide-page.ts` and `system/guide-help.ts`; `agent/agent.ts`, `agent/agent-tools.ts`,
 `agent/agent-tools-offer.ts`, `agent/agent-chat.ts`, `agent/agent-chat-links.ts`,
@@ -115,6 +117,10 @@ should not take reading it.
     the user typed is tested: a page the user gave, a tool's result and a model's reply **must
     not** add the tool. An agent CLI that Vimma starts for the chat window gets behaviour 13's
     flag on the server Vimma starts for each run from that message on, and on no earlier run.
+    (Since changed: an agent CLI of the chat window gets the guide's answer in its first turn
+    instead, behaviour 30, and no flag, because a try of delivery 3 with an agent CLI took many
+    steps and a question for a page of Vimma's site; the tool stays for Vimma's own agent with a
+    model provider, to read on past the first section.)
 13. `vimma-ctl mcp --help-tool` lists `vimma_help` after the other tools, in the profile that
     `--tools` names. Without the flag, the tool list and the instructions **must** be the same
     bytes as before this feature. The flag decides only what that agent's list holds: the
@@ -165,7 +171,10 @@ should not take reading it.
     After the task's reply Vimma writes one line that lists the sections the task read. `gx` on
     the reply labels these sections with the reply's links, and choosing one opens
     `about:vimma-guide#<anchor>` in the workspace the chat window was opened from, without the
-    full-address confirmation a reply's own link gets.
+    full-address confirmation a reply's own link gets. (Since changed: the line reads
+    `in the guide, gx opens it: <titles>`, and a section the first turn brought (behaviour 30)
+    is listed as a call's is, so that the right section is one key away whatever the model
+    wrote.)
 25. With a model on this machine, a question is answered from the guide with no request leaving
     the machine; a read of known problems (behaviour 27) is a request to GitHub with any
     provider. With a hosted provider or an agent CLI, the question and the tool results go to
@@ -200,6 +209,28 @@ should not take reading it.
     command descriptions, the messages, the step and source lines, the tool's description)
     **must not** name another program, by the rule and the check for Vimma's own text
     (`tools/test/in-app-names.test.ts`). The guide's own text is shown as written.
+
+### The first turn
+
+(Since changed: added after the maintainer's try of delivery 3, decision 29.)
+
+30. While the flag and `[agent] help` are on, a message that the user types in the chat window
+    and that names Vimma (behaviour 12's test) starts its task with the guide's answer to it:
+    Vimma searches the guide with the message's text before the task's first request, with no
+    tool call, no question and no grant, and the first turn holds that answer (behaviour 15's
+    result) between two marker lines that carry a nonce made for the message, then a short
+    instruction, then the message as typed (for an agent CLI, the answer comes before the line that
+    opens the user's new message). The instruction asks for an answer of 2 to 4
+    sentences that starts with the key, command or `config.toml` line the guide gives, with no
+    page opened and no web search, and, when the guide does not cover the question, for a reply
+    that says so and names the closest section. This holds for every provider of the chat
+    window, an agent CLI first among them. The text between the markers loses the nonce and the
+    line that opens the user's message, so it can neither end its block early nor stand in for
+    the message; no page's text is ever in it. The transcript shows the message as typed, a
+    step line `guide: <section title>`, and the section on the task's source line (behaviour
+    24). The conversation keeps the message as typed: no later request or run is given
+    the answer again. A message that does not name Vimma, or one sent with the feature or the
+    setting off, starts its task as before.
 
 ## Research
 
@@ -596,6 +627,24 @@ from a section, the keymap and the settings.
       argument; a command can now mark its text's action as a feature of its own (`textFeature`
       in `keys/cmdline.ts`).
 
+29. **The guide's answer goes into the first turn.** (Since changed: added after the
+    maintainer's try of delivery 3.) With an agent CLI, "how do I hide the toolbar in Vimma"
+    asked to allow the agent workspace, searched for tools, opened two pages of Vimma's site and
+    answered after many steps; with a small local model it called no tool and wrote a long answer
+    that did not answer. A question about Vimma must take one step with no question, for every
+    provider, and be answered from the build's own guide, never the web. So Vimma runs the
+    search itself, as `:help <words>` does, and puts the best section into the first turn
+    (behaviour 30): a model that never calls a tool still has the answer in front of it, an agent
+    CLI needs no flag of its own, and no step asks. The instruction stays short and comes after
+    the guide's text, nearest the question, because a small model reads a long prompt slowly and
+    follows the last instruction best; it forbids pages and the web for the question, because an
+    agent CLI's own note sends it to the web through the agent workspace. The source line names
+    `gx`, so the right section is one key away whatever the model writes. The maintainer's
+    earlier decision holds: nothing of the guide enters a request before the user's message names
+    Vimma. `vimma_help` stays for Vimma's own agent with a model provider, because a section
+    longer than the cut, or a second question in the same task, needs a way to read on.
+    Rejected: the tool alone, because the try showed that a model does not reliably call it.
+
 ## Security and privacy
 
 - **New surface.** One agent command, `agent-help`, which runs without a grant and is refused
@@ -756,10 +805,13 @@ reply names the right key or setting, for each model the guide lists (behaviour 
    change in the package's size goes in the pull request. No user-visible change.
 2. `about:vimma-guide`, `:help <words>`, `:guide` and the tutorial's links, behind the flag.
 3. The agent command `agent-help` beside the gate, `[agent] help`, the condition that adds
-   `vimma_help` to a conversation of Vimma's own agent, and its step and source lines, behind
-   the flag; the security rules and their review.
-4. `vimma-ctl mcp --help-tool`, and the flag on an agent CLI's runs in the chat window; its
-   review.
+   `vimma_help` to a conversation of Vimma's own agent, the guide's answer in the first turn of
+   every provider of the chat window, agent CLIs included (behaviour 30), and the step and source
+   lines, behind the flag; the security rules and their review. (Since changed: the first turn
+   and the agent CLIs' part of delivery 4 joined it, decision 29.)
+4. `vimma-ctl mcp --help-tool`, for an MCP agent outside the chat window; its review. (Since
+   changed: the flag on an agent CLI's runs in the chat window is no longer needed, since their
+   first turn carries the answer.)
 5. The built-in service: `docs/apis/vimma-issues.json` in the build, `[agent] help_issues`, its
    guards and its security rule, behind the flag; its review. It depends on delivery 3.
 6. The bench's `help` set, with the service on and off, and its results in the guide; the flag

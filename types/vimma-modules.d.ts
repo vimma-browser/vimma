@@ -123,6 +123,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/firefox-keys.mjs": typeof import("../src/browser/base/content/vimma/core/firefox-keys.mjs");
   "chrome://browser/content/vimma/core/frame-hints.mjs": typeof import("../src/browser/base/content/vimma/core/frame-hints.mjs");
   "chrome://browser/content/vimma/core/grep.mjs": typeof import("../src/browser/base/content/vimma/core/grep.mjs");
+  "chrome://browser/content/vimma/core/guide-help.mjs": typeof import("../src/browser/base/content/vimma/core/guide-help.mjs");
   "chrome://browser/content/vimma/core/guide-index.mjs": typeof import("../src/browser/base/content/vimma/core/guide-index.mjs");
   "chrome://browser/content/vimma/core/guide-page.mjs": typeof import("../src/browser/base/content/vimma/core/guide-page.mjs");
   "chrome://browser/content/vimma/core/guide-search.mjs": typeof import("../src/browser/base/content/vimma/core/guide-search.mjs");

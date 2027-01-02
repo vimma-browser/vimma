@@ -1630,6 +1630,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           'tools = "core"',
           '"core": the tools most tasks use, in short texts; unset, "full"',
         ),
+        example("help = true", "a question that names Vimma may search this build's guide"),
         example("[[agent.providers]]", "a model behind an API, one table each; never its key"),
         example('name = "local"', "what default and the model picker call it (1–32 characters)"),
         example(

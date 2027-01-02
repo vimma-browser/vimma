@@ -45,6 +45,7 @@ describe("[agent]", () => {
       keepDays: null,
       keepResults: null,
       tools: null,
+      help: false,
       providers: [],
     });
     expect(AGENT_DEFAULTS.maxRunning).toBe(3);
@@ -77,6 +78,7 @@ describe("[agent]", () => {
       keepDays: 30,
       keepResults: 10,
       tools: null,
+      help: false,
       providers: [
         {
           name: "local",

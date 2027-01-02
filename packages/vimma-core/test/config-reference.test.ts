@@ -138,6 +138,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "agent.keep_days",
         "agent.keep_results",
         "agent.tools",
+        "agent.help",
         "agent.providers.name",
         "agent.providers.kind",
         "agent.providers.endpoint",

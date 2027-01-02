@@ -11,7 +11,8 @@
 // text beside each link the window drew; nothing of the reply becomes markup or a link.
 
 import {
-  entryLinks,
+  entryTargets,
+  guideTarget,
   linkHintKey,
   linkHints,
   linkQuestion,
@@ -126,21 +127,23 @@ export function navAction(chat: AgentChatWindow, what: string, at: number) {
  */
 function followLink(chat: AgentChatWindow, at: number) {
   const entry = entriesOf(chat)[at];
-  const urls = entry ? entryLinks(entry) : [];
-  if (!urls.length) {
+  const targets = entry ? entryTargets(entry) : [];
+  const urls = targets.map((t) => t.url);
+  if (!targets.length) {
     chat.host.say("agent: that entry has no link");
     return;
   }
-  if (new Set(urls).size === 1) {
-    askToOpen(chat, urls[0] as string);
+  if (targets.length === 1 || (new Set(urls).size === 1 && !targets.some((t) => t.own))) {
+    follow(chat, targets[0] as { url: string; own: boolean });
     return;
   }
   chat.linkHints = {
     entry: at,
     ref: entry as Entry,
     text: entry?.text ?? "",
-    labels: linkHints(urls.length),
+    labels: linkHints(targets.length),
     urls,
+    own: targets.map((t) => t.own),
     typed: "",
   };
   chat.drawn = -1;
@@ -175,7 +178,21 @@ export function linkHintsKey(chat: AgentChatWindow, key: string) {
   chat.linkHints = null;
   chat.drawn = -1;
   chat.render();
-  if (r.kind === "pick") askToOpen(chat, hints.urls[r.index] as string);
+  if (r.kind === "pick") {
+    follow(chat, { url: hints.urls[r.index] as string, own: hints.own[r.index] === true });
+  }
+}
+
+/**
+ * A picked link: a section of the source line opens at once (docs/specs/agent-help.md behaviour
+ * 24, decision 12, security.md M140), since Vimma built its address from the guide's index; any
+ * link of the reply is the model's and is asked about in full.
+ */
+function follow(chat: AgentChatWindow, target: { url: string; own: boolean }) {
+  const guide = target.own ? guideTarget(target.url) : null;
+  if (guide) chat.host.openGuide(guide);
+  else if (target.own) chat.host.say("agent: that section has no address in the guide", true);
+  else askToOpen(chat, target.url);
 }
 
 /**
