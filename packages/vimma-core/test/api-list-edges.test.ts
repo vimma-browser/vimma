@@ -624,7 +624,7 @@ describe("a row or question whose facts are missing", () => {
     expect(parts[1]).toMatch(/^token /);
   });
 
-  test("removing a file whose name is no service's and which lists no file names none", () => {
+  test("a remove question with no file names no file", () => {
     expect(removeQuestion("Not A Name", [], false)).toBe("remove apis/? it is moved aside y/N");
   });
 

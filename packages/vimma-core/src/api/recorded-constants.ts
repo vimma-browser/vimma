@@ -611,7 +611,7 @@ export class ConstantsTracker {
       }
       if (counts) f.count++;
       if (counts && body && op !== undefined) f.body.set(op, (f.body.get(op) ?? 0) + 1);
-      // A value after a name is bad changes nothing: every reader skips a bad name first.
+      // A bad name's later values are never read: every reader skips a bad name first.
       if (two || refused || !value) f.bad = true;
       else if (f.text !== null && f.text !== value.text) f.bad = true;
       else if (value.type !== null && f.type !== null && f.type !== value.type) f.bad = true;
@@ -888,7 +888,7 @@ export function keptFor(
   if (!values) return { headers: [], defaults: [], more: 0 };
   const named = new Set(ids);
   const byName: Map<string, (string | number | boolean)[]> = new Map();
-  /** The operations that sent each name with a kept value; agree reads only the kept ones. */
+  /** The operations that sent each name with a kept value; agree reads only those the keep names. */
   const valued: Map<string, Set<string>> = new Map();
   for (const [name, value, from] of values.scoped ?? []) {
     if (!from.some((id) => named.has(id))) continue;

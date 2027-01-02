@@ -43,7 +43,7 @@ describe("diffText's kept values", () => {
 });
 
 describe("a diff without its id lists", () => {
-  // Any id stays: one named like a placeholder as much as any other.
+  // Any id stays, whatever its text.
   const IDS = ["get-api-products-p1", "Stryker was here", "x"];
 
   test("narrows no id of only", () => {
