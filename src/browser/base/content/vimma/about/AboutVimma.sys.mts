@@ -9,6 +9,7 @@
 // page only renders it.
 
 import { bindingTable } from "../core/help.mjs";
+import { AGENT_HELP_PREF } from "../core/guide-page.mjs";
 import { compileKeymap } from "../core/keymap.mjs";
 import { formatConfigError } from "../core/config.mjs";
 import type { ConfigError } from "../core/config.mjs";
@@ -379,12 +380,15 @@ export const AboutVimma = {
           formatConfigError(e, e.filePath ?? ConfigHost.errorsPath),
         ),
       },
-      bindings: bindingTable(keymap).map((r) => ({
-        name: r.name,
-        group: r.group,
-        bindings: r.bindings,
-        overridden: r.overridden,
-      })),
+      bindings: bindingTable(keymap)
+        // docs/specs/agent-help.md decision 19: no guide row while its feature is off.
+        .filter((r) => r.name !== "guide" || Services.prefs.getBoolPref(AGENT_HELP_PREF, false))
+        .map((r) => ({
+          name: r.name,
+          group: r.group,
+          bindings: r.bindings,
+          overridden: r.overridden,
+        })),
       theme: {
         ...theme,
         name:

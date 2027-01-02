@@ -26,6 +26,9 @@ and its content sniffer in the parent process declines a listed file whose first
 NUL byte; `config/ConfigHost.sys.mts` calls `TextFiles.configure()` after each read.
 `end-process.mts` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
+`GuideDocs.sys.mts` loads the documents the build carries (the guide, `docs/limits.md` and the
+index of their headings) on first use and searches them with core's word search, for
+`:help <words>` (`host/guide-ops.mts`) and `about:vimma-guide`.
 `StartupSnapshot.sys.mts` copies the list of loaded modules at the first window's first paint
 for the startup test (`tests/browser/browser_vimma_startup_modules.ts`); `vimma.js` loads it only
 when `browser.startup.record` is true, which that test's manifest sets.

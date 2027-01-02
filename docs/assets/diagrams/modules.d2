@@ -38,13 +38,18 @@ layer1: "Layer 1" {
   ui: "ui/ · 1" { class: folder }
   updates: "updates/ · 1" { class: folder }
 }
+docs: "docs/ · 0" { class: folder }
 
 about -> agent { class: order }
 actors -> layer1 { class: order }
 omarchy -> agent { class: order }
+layer1.search -> docs { class: order }
 setup -> agent { class: order }
+layer1.split -> docs { class: order }
 start -> agent { class: order }
 tutor -> agent { class: order }
+layer1.ui -> docs { class: order }
+layer1.updates -> docs { class: order }
 
 about -> config { class: down }
 about -> ctl { class: down }
@@ -66,6 +71,7 @@ host -> actors { class: down }
 host -> layer1: "5" { class: down }
 host -> workspaces { class: down }
 omarchy -> layer1.ui { class: down-lazy }
+layer1.services -> docs { class: down-lazy }
 setup -> config { class: down }
 setup -> host { class: down }
 setup -> layer1: "3" { class: down }
@@ -77,4 +83,4 @@ tutor -> host { class: down }
 tutor -> layer1.ui { class: down }
 workspaces -> layer1.split { class: down }
 
-legend: "An arrow points from a folder to one it imports: solid when the import loads with the\nmodule (eager), dashed when a getter or a call loads it later (lazy).\nGrey: down the layers, as ADR-026 allows.\nAn arrow to a band: imports that many of its folders.\nNo arrow points up: ADR-026 allows no upward import.\nvimma.js imports every folder drawn here except tutor/.\ncore/ is imported by every folder drawn here except omarchy/." { class: legend }
+legend: "An arrow points from a folder to one it imports: solid when the import loads with the\nmodule (eager), dashed when a getter or a call loads it later (lazy).\nGrey: down the layers, as ADR-026 allows.\nAn arrow to a band: imports that many of its folders.\nNo arrow points up: ADR-026 allows no upward import.\nvimma.js imports every folder drawn here except docs/ and tutor/.\ncore/ is imported by every folder drawn here except docs/ and omarchy/." { class: legend }

@@ -15,7 +15,8 @@ import { HoverOps } from "./hover-ops.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
-import { viewSourceTyped } from "../core/cmdline.mjs";
+import { guideTyped, viewSourceTyped } from "../core/cmdline.mjs";
+import { AGENT_HELP_PREF } from "../core/tutor.mjs";
 import { displayLabel } from "../core/tablabels.mjs";
 import { candidateKeys } from "../core/key-hints.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
@@ -152,6 +153,16 @@ const lazy = {} as Lazy<"AgentChatWindow">;
 ChromeUtils.defineESModuleGetters(lazy, {
   AgentChatWindow: "chrome://browser/content/vimma/ui/agent-chat.mjs",
 });
+
+/**
+ * The guide's commands wait behind this pref while the feature is built (docs/specs/agent-help.md,
+ * decision 19). Read at each use, so that a pref flipped in about:config applies without a
+ * restart.
+ */
+const guideOn = () => Services.prefs.getBoolPref(AGENT_HELP_PREF, false);
+/** While it is off: the action the command line hides, and its row in the key list. */
+const GUIDE_IDS: readonly string[] = Object.freeze(["help.guide"]);
+const GUIDE_NAMES: readonly string[] = Object.freeze(["guide"]);
 
 let updateUi: VimmaModules["chrome://browser/content/vimma/host/update-ui.mjs"] | null = null;
 
@@ -388,8 +399,8 @@ export function newWindowState(
       keymap,
       env.runnable,
       () => state.firefoxKeys?.status().on ?? [],
-      // No row is hidden: no unfinished feature waits behind a pref now.
-      () => [],
+      // docs/specs/agent-help.md decision 19: no guide row while its feature is off.
+      () => (guideOn() ? [] : GUIDE_NAMES),
       () => host._emit(state),
     ),
     notice: new Notice(win),
@@ -403,6 +414,8 @@ export function newWindowState(
         host._emit(state);
       },
       commands: () => state.keymap.userCommands(),
+      // docs/specs/agent-help.md decision 19: no `:guide` or `:help <words>` while it is off.
+      hidden: () => (guideOn() ? [] : GUIDE_IDS),
       keys: (c) => candidateKeys(state.keymap, c),
       args: (line) => ({
         addon: addonNames(),
@@ -421,6 +434,14 @@ export function newWindowState(
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
         bookmarkfolder: bookmarkFolderCompletions(win),
+        // `:help <words>` lists the guide's sections that match (docs/specs/agent-help.md,
+        // behaviour 4); the search loads with the first words typed, not before the first paint.
+        guide: ((words) =>
+          words === null || !guideOn()
+            ? []
+            : ChromeUtils.importESModule(
+                "chrome://browser/content/vimma/host/guide-ops.mjs",
+              ).guideCompletions(words, () => state.cmdline.refresh()))(guideTyped(line)),
         viewsource:
           viewSourceTyped(line) === null
             ? []

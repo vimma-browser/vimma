@@ -1,12 +1,15 @@
 # Spec: agent-help
 
-Status: accepted (delivery 1 of 6 built: the index, the search and `tools/sync-docs.ts`) ·
-Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`, `system/guide-search.ts` and
-`system/guide-help.ts`; `agent/agent.ts`, `agent/agent-tools.ts`,
+Status: accepted (delivery 2 of 6 built: the index, the search and `tools/sync-docs.ts`;
+`about:vimma-guide`, `:help <words>`, `:guide` and the tutorial's links, behind
+`vimma.feature.agent_help`) ·
+Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`, `system/guide-search.ts`,
+`system/guide-page.ts` and `system/guide-help.ts`; `agent/agent.ts`, `agent/agent-tools.ts`,
 `agent/agent-tools-offer.ts`, `agent/agent-chat.ts`, `agent/agent-chat-links.ts`,
 `agent/agent-cli.ts`; `control/control.ts`; `config/defaults.ts`; `config/apis-file.ts`;
 `keys/cmdline.ts`; `system/tutor.ts`); `src/browser/base/content/vimma/` (a new
-`services/GuideDocs.sys.mts`, `about/AboutGuide.sys.mts` and `about/guide.mts`;
+`services/GuideDocs.sys.mts`, `host/guide-ops.mts`, `about/guide.mts` and `about/guide.html`;
+`about/about-pages.sys.mts`; `host/window-state.mts` and `host/runners.mts`;
 `ctl/agent-commands.mts` and the API commands beside it; `host/AgentGate.sys.mts`;
 `agent/AgentChat.sys.mts`; `tutor/tutor.mts`; `jar.mn`); `tools/vimma-ctl/src/mcp/` (the flag, the
 tool and its result); a new `tools/sync-docs.ts`; `tools/agent-bench/`; a new
@@ -569,6 +572,29 @@ from a section, the keymap and the settings.
     specs as well, because they are written for contributors and are several times the guide's size.
 27. **The tutorial's links open the bundled page.** Behaviour 9 replaces `GUIDE_URL`, so that
     the tutorial makes no request at all and shows the guide of the build it teaches.
+28. **The page's addresses and the command line's names.** Delivery 2 settles what behaviours 4
+    to 7 leave open:
+    - A section of the guide is `about:vimma-guide#<anchor>`, and one of `docs/limits.md` is
+      `#limits:<anchor>`, because the two documents share five anchors ("Copy mode", "Bookmarks")
+      and an anchor never holds `:`, while the guide's own sections keep the fragment GitHub
+      gives them.
+    - A completion writes the section's title, or its titles above it too
+      (`Known limits › Copy mode`) when another section has the same title, and `:help` opens a
+      section whose name is the words exactly before it searches, because a chosen completion
+      must open the section it named, whatever the search ranks first for its words.
+    - A document's own title (its level-1 heading) draws its text and links to its sections, not
+      the whole document, which decision 15 keeps the page from drawing.
+    - A web address in the guide stays a link to itself: the page itself loads nothing, and a
+      link is followed only when the user follows it, as the GitHub links are (behaviour 7).
+      Any other scheme is drawn as text.
+    - The page is registered by the registrar of the other about pages
+      (`about/about-pages.sys.mts`) and only while the flag is on, because that registrar is the
+      one module of `about/` that loads before the first paint, and a module of its own would add
+      one more there.
+    - While the flag is off, `:help` alone shows the key list as before and `:help <words>` says
+      it takes no argument, because `:help` must not disappear with the feature that adds its
+      argument; a command can now mark its text's action as a feature of its own (`textFeature`
+      in `keys/cmdline.ts`).
 
 ## Security and privacy
 

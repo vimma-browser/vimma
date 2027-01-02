@@ -33,6 +33,11 @@ export interface CommandDef {
   /** its text as typed, quotes kept: the command splits it into arguments itself */
   raw?: boolean;
   /**
+   * Its textAction is a feature of its own (`:help <words>`): while that action is hidden, the
+   * command stays and takes no argument, where every other command with a hidden action is gone.
+   */
+  textFeature?: boolean;
+  /**
    * It may open a prompt, picker or question after its runner has returned, so a chain ends at
    * it (docs/specs/command-chains.md decision 15): always, or only with a bookmark's title.
    */
@@ -82,10 +87,17 @@ export interface TabCompletion {
 }
 /**
  * What arguments complete to: names by `ARGUMENT_KINDS` key, `search`, the `@aliases` `:open`
- * completes, as AliasCompletion, and `tab`, the workspace's tabs, as TabCompletion.
+ * completes, as AliasCompletion, `tab`, the workspace's tabs, as TabCompletion, and `guide`, the
+ * guide's sections that match the words typed, as GuideCompletion.
  */
 export type CompletionArgs = Readonly<
-  Record<string, readonly string[] | readonly AliasCompletion[] | readonly TabCompletion[]>
+  Record<
+    string,
+    | readonly string[]
+    | readonly AliasCompletion[]
+    | readonly TabCompletion[]
+    | readonly GuideCompletion[]
+  >
 >;
 export interface History {
   /** oldest first */
@@ -103,6 +115,7 @@ interface CommandExtra {
   text?: string;
   exact?: boolean;
   raw?: boolean;
+  textFeature?: boolean;
   endsChain?: CommandDef["endsChain"];
 }
 
@@ -111,7 +124,7 @@ const cmd = (
   argument: CommandDef["argument"],
   action: string,
   description: string,
-  { aliases = [], textAction, text, exact, raw, endsChain }: CommandExtra = {},
+  { aliases = [], textAction, text, exact, raw, textFeature, endsChain }: CommandExtra = {},
 ): CommandDef =>
   Object.freeze({
     name,
@@ -122,6 +135,7 @@ const cmd = (
     ...(text ? { text } : {}),
     ...(exact ? { exact } : {}),
     ...(raw ? { raw } : {}),
+    ...(textFeature ? { textFeature } : {}),
     ...(endsChain ? { endsChain } : {}),
     description,
   });
@@ -280,7 +294,14 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "Firefox's Bookmarks Toolbar (show | hide | newtab)",
   ),
   cmd("map", "none", "help.show", "Show all bindings"),
-  cmd("help", "none", "help.show", "Show all bindings", { aliases: ["h"] }),
+  // docs/specs/agent-help.md behaviours 3 to 5: alone the key list; with words, or as `:guide`,
+  // the guide's section that matches them, and `:guide` alone its contents (decision 24).
+  cmd("help", "optional", "help.show", "Show all bindings", {
+    aliases: ["h"],
+    textAction: "help.guide",
+    textFeature: true,
+  }),
+  cmd("guide", "optional", "help.guide", "The guide: its contents, or the section that matches"),
   // Issue #1686: as Vim's `:messages`, the notices that went by.
   cmd("messages", "none", "notice.messages", "The window's last notices, with their time", {
     aliases: ["mes"],
@@ -585,8 +606,15 @@ function wordIds(word: string, kind: "command" | "action"): string[] {
     return id ? [id] : [];
   }
   const c = byWord.get(word);
-  return c ? idsOf(c) : [];
+  return c ? hiddenIds(c) : [];
 }
+
+/** The action ids that hide `c` when one is hidden: both, or its own alone for a textFeature. */
+const hiddenIds = (c: CommandDef) => (c.textFeature ? [c.action] : idsOf(c));
+
+/** Whether `c` runs text with an action that is hidden now, and so takes no argument. */
+const textHidden = (c: CommandDef, hidden: readonly string[]) =>
+  !!c.textFeature && !!c.textAction && hidden.includes(c.textAction);
 
 function idsOf(c: CommandDef) {
   return c.textAction ? [c.action, c.textAction] : [c.action];
@@ -657,7 +685,8 @@ const commandsWithPrefix = (word: string, hidden: readonly string[] = []) => [
   ...new Set(
     [...byWord]
       .filter(
-        ([w, c]) => w.startsWith(word) && !c.exact && !idsOf(c).some((id) => hidden.includes(id)),
+        ([w, c]) =>
+          w.startsWith(word) && !c.exact && !hiddenIds(c).some((id) => hidden.includes(id)),
       )
       .map(([, c]) => c),
   ),
@@ -763,7 +792,7 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
     return fail("unknown-command", `not a command: "${word}"`, suggestions);
   }
 
-  if (command.argument === "none" && raw) {
+  if ((command.argument === "none" || textHidden(command, hidden)) && raw) {
     return unexpected(
       command.name,
       command.name === "map" ? "; bindings are set in config.toml" : "",
@@ -1171,6 +1200,46 @@ export function viewSourceTyped(line: string): string | null {
 }
 
 /**
+ * The argument typed so far when the line's last step is `:help` or `:guide` with a space after
+ * it, else null (also while `hidden` holds the guide's action): the host searches the guide for
+ * it and passes the sections as `args.guide` (docs/specs/agent-help.md, behaviour 4).
+ */
+export function guideTyped(line: string, hidden: readonly string[] = []): string | null {
+  const rest = lastStep(line).tail.replace(/^[\s:]*/, "");
+  const m = /^(\S*)\s/.exec(rest);
+  const c = m ? byWord.get(m[1]!.toLowerCase()) : undefined;
+  if (!c || (c.name !== "help" && c.name !== "guide")) return null;
+  if (isHidden(m![1]!.toLowerCase(), hidden, "command") || textHidden(c, hidden)) return null;
+  return rest.slice(m![1]!.length + 1).trim();
+}
+
+/** A section of the guide for completion: its name (what `:help <name>` opens) and the titles
+ * above it, joined by ` › `, empty for a document's own title. */
+export interface GuideCompletion {
+  name: string;
+  path: string;
+}
+
+/** The sections `:help` completes to, at most (behaviour 4). */
+const GUIDE_LIMIT = 10;
+
+/**
+ * `:help rename wo` → `help Rename a workspace`: the sections the host found for the words, in its
+ * order (best first), each with the titles above it.
+ * @param command  as typed (`h`, `help`, `guide`)
+ */
+function guideCandidates(command: string, sections: readonly GuideCompletion[]): Candidate[] {
+  return sections.map((s) =>
+    Object.freeze<Candidate>({
+      value: `${command} ${s.name}`,
+      kind: "argument",
+      description: s.path || "the guide",
+      label: s.name,
+    }),
+  );
+}
+
+/**
  * `:open @g` → `open @gh ` (search-engines decision 11): the aliases starting with the one word
  * typed, each with its engine, the words to follow after the space.
  * @param aliases  from searchCompletions
@@ -1249,6 +1318,10 @@ function completeStep(
       const text = rest.slice(m[1]!.length + 1);
       const names = (args.viewsource as readonly string[] | undefined) ?? [];
       return { word, candidates: pathCandidates(word, text, names).slice(0, limit) };
+    }
+    if ((command === "help" || command === "guide") && !textHidden(entry!, hidden)) {
+      const sections = (args.guide as readonly GuideCompletion[] | undefined) ?? [];
+      return { word, candidates: guideCandidates(word, sections).slice(0, GUIDE_LIMIT) };
     }
     if (command === "tab") {
       const text = rest.slice(m[1]!.length + 1);

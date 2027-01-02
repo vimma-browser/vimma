@@ -768,6 +768,23 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
         s.notice.show(`:viewsource failed: ${e?.message ?? e}`, { error: true });
       });
     },
+    // `:guide [words]` and `:help <words>` (docs/specs/agent-help.md behaviours 4 to 6).
+    "help.guide": (s: WindowState, _a, text: string | undefined) => {
+      s.notice.hide();
+      // Loaded at first use, not before the first paint (docs/specs/startup-lazy-modules.md).
+      const { openGuide } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/host/guide-ops.mjs",
+      );
+      return openGuide(s, text).then(
+        (said: string | null) => {
+          if (said) s.notice.show(said, { error: true });
+        },
+        (e: Error) => {
+          console.error("vimma: the guide did not open", e);
+          s.notice.show(`the guide did not open: ${e?.message ?? e}`, { error: true });
+        },
+      );
+    },
     // `:tutor [N]` (docs/specs/tutor.md behaviour 1).
     "app.tutor": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
