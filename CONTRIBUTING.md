@@ -1,51 +1,78 @@
 # Developing Vimma
 
-How to build, run and test Vimma, and how changes get in. For why Vimma exists, see the
-[README](README.md); for what it does and how to use it, the [user guide](docs/guide.md).
+How to build, run and test Vimma, and how changes get in.
+
+- **Why Vimma exists:** the [README](README.md).
+- **What it does and how to use it:** the [user guide](docs/guide.md).
+- **Reporting a bug or asking for a feature:**
+  [Reporting bugs and requesting features](#reporting-bugs-and-requesting-features) below; it
+  needs no build.
 
 ## Requirements
 
-- Linux x86_64 for a full build. Releases ship for Linux x86_64 and for macOS on Apple Silicon;
-  the macOS build is cross-compiled on Linux, and a Mac runs the front-end tests on an artifact
-  build (see "Building on macOS").
-- About 35 GB of free disk space, as measured on one machine: `engine/` 27 GB (source and the
-  full build), the sccache compiler cache 6.8 GB, toolchains in `~/.mozbuild` 3.1 GB and the
-  Firefox source download in `.surfer/` 0.8 GB.
-- Node.js 22.18 or later in the 22 line, or 24.3 or later in the 24 line: they run the TypeScript
-  tools under `tools/` without a flag or a warning ([ADR-025](docs/adr/025-typescript-for-tools.md)).
-  Node 26 fails `npm run import` (issue #1538), which stops up front on it. `.nvmrc` pins the
-  version CI uses. git.
-- Python 3.10 to 3.14: the range `engine/mach` declares it supports. A newer Python breaks mach in
-  places; Python 3.15 cannot parse the test manifests.
-- Time: the first full build took 39 min on a 16-thread Ryzen with 58 GB RAM. The Firefox source
-  download took 12.5 min. See [docs/runbook/](docs/runbook/README.md).
+| What    | Needed                                                         |
+| ------- | -------------------------------------------------------------- |
+| System  | Linux x86_64 for a full build                                  |
+| Disk    | About 35 GB free                                               |
+| Node.js | 22.18 or later in the 22 line, or 24.3 or later in the 24 line |
+| Python  | 3.10 to 3.14                                                   |
+| Also    | git                                                            |
+
+- **System.** Releases ship for Linux x86_64 and for macOS on Apple Silicon. The macOS build is
+  cross-compiled on Linux, and a Mac runs the front-end tests on an artifact build (see
+  "Building on macOS").
+- **Disk.** As measured on one machine: `engine/` 27 GB (source and the full build), the sccache
+  compiler cache 6.8 GB, toolchains in `~/.mozbuild` 3.1 GB and the Firefox source download in
+  `.surfer/` 0.8 GB.
+- **Node.js.** Those versions run the TypeScript tools under `tools/` without a flag or a
+  warning ([ADR-025](docs/adr/025-typescript-for-tools.md)). Node 26 fails `npm run import`
+  (issue #1538), which stops up front on it. `.nvmrc` pins the version CI uses.
+- **Python.** The range is the one `engine/mach` declares it supports. A newer Python breaks
+  mach in places; Python 3.15 cannot parse the test manifests.
+- **Time.** The first full build took 39 min on a 16-thread Ryzen with 58 GB RAM. The Firefox
+  source download took 12.5 min. See [docs/runbook/](docs/runbook/README.md).
 
 ## Reporting bugs and requesting features
 
-- **Use the forms.** [New issue](https://github.com/vimma-browser/vimma/issues/new/choose)
-  offers a bug report, a feature request and a spec proposal form; blank issues are turned off. A
-  bug report needs the Vimma version (`:version` copies it), the install type and the steps to
-  reproduce; `:bug` in Vimma opens the form with the version filled in, and `:feature` the feature
-  request.
-- **Feature request or spec proposal.** A feature request fits a small idea: a key, an option, a
-  change to something that already works. A spec proposal fits a larger feature, anything in an
-  area that [docs/security/](docs/security/) covers (the control socket, agents and MCP, the
-  updater, add-on installs, config writes from a page), and a new `config.toml` section. Its
-  fields follow the template in [docs/specs/README.md](docs/specs/README.md): summary, problem,
-  behaviour, research, design, security and privacy, tests, delivery and open questions, with
-  platform notes; it is labelled `spec-proposal`. The maintainer decides whether a proposal
-  becomes a spec: an accepted proposal is turned into a draft spec under `docs/specs/` following
-  that page, and the proposer is thanked on the issue.
-- **Security goes private.** Report a vulnerability through
-  [private vulnerability reporting](https://github.com/vimma-browser/vimma/security/advisories/new),
-  as [SECURITY.md](SECURITY.md) describes, never in a public issue.
-- **Questions go to Discussions.** How something works, or an idea that is not yet a concrete
-  request, goes to [Discussions](https://github.com/vimma-browser/vimma/discussions).
+| You have                                                                 | It goes to                                                                                                              |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| A bug                                                                    | The bug report form; `:bug` in Vimma opens it with the version filled in                                                |
+| A small idea: a key, an option, a change to something that already works | The feature request form; `:feature` in Vimma opens it                                                                  |
+| A larger feature                                                         | The spec proposal form                                                                                                  |
+| A vulnerability                                                          | [Private vulnerability reporting](https://github.com/vimma-browser/vimma/security/advisories/new), never a public issue |
+| A question, or an idea that is not yet a concrete request                | [Discussions](https://github.com/vimma-browser/vimma/discussions)                                                       |
 
-**Triage.** Every new issue carries `needs-triage` until the maintainer has read it. Triage
-reproduces a bug or asks for what is missing, closes duplicates and requests outside Vimma's
-scope with a reason, and removes `needs-triage`. An issue moves onto the
-[roadmap](https://github.com/orgs/vimma-browser/projects/1) in three steps:
+- **Use the forms.** [New issue](https://github.com/vimma-browser/vimma/issues/new/choose)
+  offers a bug report, a feature request and a spec proposal form; blank issues are turned off.
+- **A bug report** needs the Vimma version (`:version` copies it), the install type and the
+  steps to reproduce.
+- **Security goes private**, as [SECURITY.md](SECURITY.md) describes.
+- **Questions go to Discussions**, as does how something works.
+
+### Feature request or spec proposal
+
+A feature request fits a small idea. A spec proposal fits:
+
+- a larger feature;
+- anything in an area that [docs/security/](docs/security/) covers (the control socket, agents
+  and MCP, the updater, add-on installs, config writes from a page);
+- a new `config.toml` section.
+
+A spec proposal's fields follow the template in [docs/specs/README.md](docs/specs/README.md):
+summary, problem, behaviour, research, design, security and privacy, tests, delivery and open
+questions, with platform notes. It is labelled `spec-proposal`.
+
+The maintainer decides whether a proposal becomes a spec. An accepted proposal is turned into a
+draft spec under `docs/specs/` following that page, and the proposer is thanked on the issue.
+
+### Triage
+
+Every new issue carries `needs-triage` until the maintainer has read it. Triage reproduces a bug
+or asks for what is missing, closes duplicates and requests outside Vimma's scope with a reason,
+and removes `needs-triage`.
+
+An issue moves onto the [roadmap](https://github.com/orgs/vimma-browser/projects/1) in three
+steps:
 
 1. **Triage:** the issue is read and kept, labelled `bug` or `enhancement`.
 2. **Accepted:** the maintainer decides Vimma should have it. A bug fix is accepted as it is; a
@@ -57,22 +84,32 @@ scope with a reason, and removes `needs-triage`. An issue moves onto the
 Labels are set by the maintainer only: a reporter's issue gets the form's labels and nothing
 more, and no workflow reads labels from an issue's title or text.
 
-Two labels concern security, and they mean different things. `security` routes a change: it
-touches an area [docs/security/](docs/security/README.md) covers and gets a separate review by a
-fresh session before it merges, whether it is a feature or a fix. `security-fix` sets the
-update's urgency: it marks a fix users should be urged to install, so the release that carries it
-is offered as a security update (shown in red, with a restart question once it is installed). A
-pull request can carry both. Only a Firefox bump also counts with `security` alone, because the
-upstream autopilot uses that label for a bump whose advisories it could not read
-([docs/runbook/ci-update-keys-and-update-host.md](docs/runbook/ci-update-keys-and-update-host.md),
-step 7). On the issues the autopilot opens (a Firefox release with advisories, a release-key
-change, drift past the limit), `security` means the issue needs action within days, as the
-label's description says.
+**The two security labels.** Two labels concern security, and they mean different things. A pull
+request can carry both.
+
+| Label          | What it does                                                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `security`     | Routes a change: it touches an area [docs/security/](docs/security/README.md) covers and gets a separate review by a fresh session before it merges, whether it is a feature or a fix.                   |
+| `security-fix` | Sets the update's urgency: it marks a fix users should be urged to install, so the release that carries it is offered as a security update (shown in red, with a restart question once it is installed). |
+
+- **A Firefox bump.** Only a Firefox bump also counts with `security` alone, because the
+  upstream autopilot uses that label for a bump whose advisories it could not read
+  ([docs/runbook/ci-update-keys-and-update-host.md](docs/runbook/ci-update-keys-and-update-host.md),
+  step 7).
+- **On the issues the autopilot opens** (a Firefox release with advisories, a release-key
+  change, drift past the limit), `security` means the issue needs action within days, as the
+  label's description says.
+
+### Thanking contributors
 
 [CONTRIBUTORS.md](CONTRIBUTORS.md) thanks the people whose reports, proposals and fixes shaped
-Vimma. Each implemented issue is thanked on the issue; once five of the issues a person opened are
-implemented (closed as completed by a merged change, bug reports and proposals alike), the pull
-request for the fifth adds them to that page and credits them with a `Co-authored-by:` trailer.
+Vimma.
+
+- Each implemented issue is thanked on the issue.
+- Once five of the issues a person opened are implemented (closed as completed by a merged
+  change, bug reports and proposals alike), the pull request for the fifth adds them to that
+  page and credits them with a `Co-authored-by:` trailer.
+
 The threshold rewards sustained help rather than a single report.
 
 ## Build and run
