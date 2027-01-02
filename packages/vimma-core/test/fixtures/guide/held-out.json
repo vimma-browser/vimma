@@ -1,9 +1,6 @@
 [
   { "question": "open a pdf and jump to a page", "section": "guide.md#pdf-viewer" },
-  {
-    "question": "move a tab to another workspace",
-    "section": "guide.md#moving-a-tab-to-another-workspace"
-  },
+  { "question": "move a tab to another workspace", "section": "guide.md#managing-workspaces" },
   { "question": "show two tabs side by side", "section": "guide.md#showing-tabs-together" },
   { "question": "stop an agent right now", "section": "guide.md#ending-an-agents-access" },
   { "question": "the agent timed out", "section": "guide.md#timeouts-in-agent-tools" },

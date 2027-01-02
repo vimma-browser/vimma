@@ -3326,7 +3326,7 @@ press `Enter`.
 
 A workspace from `[workspaces]` in `config.toml` is renamed in `config.toml` instead.
 
-#### Moving a tab to another workspace
+**To move a tab to another workspace:**
 
 Run `:wsmove work` or `:wsmove 2`, with the workspace's name or number. `m` in the
 [workspace picker](#workspace-picker) or the [side panel](#side-panel) does the same. You stay in
