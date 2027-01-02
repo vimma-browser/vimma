@@ -91,6 +91,24 @@ async function reset() {
   await waitUntil(() => !mirror.privateNow(), "a change counts as a normal window's again");
 }
 
+/**
+ * `task` under its own name, then reset() however it ended: a task that fails part-way leaves
+ * nothing behind for the next task to fail on.
+ */
+function addTidyTask(task: () => Promise<void>) {
+  add_task(
+    {
+      async [task.name]() {
+        try {
+          await task();
+        } finally {
+          await reset();
+        }
+      },
+    }[task.name]!,
+  );
+}
+
 /** Writes the file and waits until its bookmarks are in Places. */
 async function load() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -213,7 +231,7 @@ add_task(async function setup() {
   Assert.equal(ConfigHost.config?.bookmarks.writeBack, "all", 'write_back is "all", the default');
 });
 
-add_task(async function a_normal_windows_bookmark_panel_change_is_written() {
+addTidyTask(async function a_normal_windows_bookmark_panel_change_is_written() {
   await load();
   const { marked, written } = await saving("Handbook", async () => {
     const { panel, tab } = await openStarPanel(window);
@@ -227,73 +245,74 @@ add_task(async function a_normal_windows_bookmark_panel_change_is_written() {
     FILE.replace('"Guide"', '"Handbook"'),
     "the new title is written to bookmarks.toml",
   );
-  await reset();
 });
 
-add_task(async function a_private_windows_bookmark_panel_saves_after_a_normal_window_is_focused() {
-  await load();
-  const settleMs = mirror.panelSettleMs;
-  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
-  try {
-    await SimpleTest.promiseFocus(priv);
-    // Without the settle time: the save itself is known to be the private window's.
-    mirror.panelSettleMs = 0;
-    const result = await saving(SECRET, async () => {
-      const { panel } = await openStarPanel(priv);
-      typeTitle(priv, SECRET);
-      // The user clicks into a normal window: the panel is hidden, and saves after that.
-      await SimpleTest.promiseFocus(window);
-      Assert.equal(Services.focus.activeWindow, window, "the normal window has the focus");
-      await untilHidden(panel);
-    });
-    await expectKeptOut(result, "the star's panel");
-  } finally {
-    mirror.panelSettleMs = settleMs;
-    await BrowserTestUtils.closeWindow(priv);
-    await SimpleTest.promiseFocus(window);
-  }
-  await reset();
-});
-
-add_task(async function a_change_while_a_private_windows_bookmark_panel_is_open_is_not_written() {
-  // The fallback: whatever the panel's save goes through, a change that lands while a private
-  // window's bookmark panel is open, or has just closed, counts as that window's.
-  await load();
-  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
-  try {
-    await SimpleTest.promiseFocus(priv);
-    const { panel } = await openStarPanel(priv, true);
-    await SimpleTest.promiseFocus(window);
-    Assert.equal(panel.state, "open", "the panel is still open");
-    const guid = await guidOf(GUIDE);
-    const open = await saving(SECRET, () =>
-      PlacesUtils.bookmarks.update({ guid, title: SECRET }).then(() => {}),
-    );
-    await expectKeptOut(open, "while the panel is open");
-    // Hidden without a save of its own, as Escape does: a change that lands within the settle
-    // time still counts, however slow the machine is.
+addTidyTask(
+  async function a_private_windows_bookmark_panel_saves_after_a_normal_window_is_focused() {
+    await load();
     const settleMs = mirror.panelSettleMs;
-    mirror.panelSettleMs = 600_000;
+    const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
     try {
-      places(priv).StarUI._cancelOnPopupHidden = true;
-      const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
-      panel.hidePopup();
-      await hidden;
-      Assert.equal(panel.state, "closed", "the panel is closed");
-      const closed = await saving(SECRET, () =>
-        PlacesUtils.bookmarks.update({ guid, title: SECRET }).then(() => {}),
-      );
-      await expectKeptOut(closed, "just after the panel closed");
+      await SimpleTest.promiseFocus(priv);
+      // Without the settle time: the save itself is known to be the private window's.
+      mirror.panelSettleMs = 0;
+      const result = await saving(SECRET, async () => {
+        const { panel } = await openStarPanel(priv);
+        typeTitle(priv, SECRET);
+        // The user clicks into a normal window: the panel is hidden, and saves after that.
+        await SimpleTest.promiseFocus(window);
+        Assert.equal(Services.focus.activeWindow, window, "the normal window has the focus");
+        await untilHidden(panel);
+      });
+      await expectKeptOut(result, "the star's panel");
     } finally {
       mirror.panelSettleMs = settleMs;
-      panel.removeAttribute("noautohide");
+      await BrowserTestUtils.closeWindow(priv);
+      await SimpleTest.promiseFocus(window);
     }
-  } finally {
-    await BrowserTestUtils.closeWindow(priv);
-    await SimpleTest.promiseFocus(window);
-  }
-  await reset();
-});
+  },
+);
+
+addTidyTask(
+  async function a_change_while_a_private_windows_bookmark_panel_is_open_is_not_written() {
+    // The fallback: whatever the panel's save goes through, a change that lands while a private
+    // window's bookmark panel is open, or has just closed, counts as that window's.
+    await load();
+    const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    try {
+      await SimpleTest.promiseFocus(priv);
+      const { panel } = await openStarPanel(priv, true);
+      await SimpleTest.promiseFocus(window);
+      Assert.equal(panel.state, "open", "the panel is still open");
+      const guid = await guidOf(GUIDE);
+      const open = await saving(SECRET, () =>
+        PlacesUtils.bookmarks.update({ guid, title: SECRET }).then(() => {}),
+      );
+      await expectKeptOut(open, "while the panel is open");
+      // Hidden without a save of its own, as Escape does: a change that lands within the settle
+      // time still counts, however slow the machine is.
+      const settleMs = mirror.panelSettleMs;
+      mirror.panelSettleMs = 600_000;
+      try {
+        places(priv).StarUI._cancelOnPopupHidden = true;
+        const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
+        panel.hidePopup();
+        await hidden;
+        Assert.equal(panel.state, "closed", "the panel is closed");
+        const closed = await saving(SECRET, () =>
+          PlacesUtils.bookmarks.update({ guid, title: SECRET }).then(() => {}),
+        );
+        await expectKeptOut(closed, "just after the panel closed");
+      } finally {
+        mirror.panelSettleMs = settleMs;
+        panel.removeAttribute("noautohide");
+      }
+    } finally {
+      await BrowserTestUtils.closeWindow(priv);
+      await SimpleTest.promiseFocus(window);
+    }
+  },
+);
 
 /** Opens the Library from `win` with the Guide bookmark in its details pane. */
 async function openLibrary(win: Window) {
@@ -313,28 +332,29 @@ async function openLibrary(win: Window) {
   return library;
 }
 
-add_task(async function a_private_windows_library_field_saves_after_a_normal_window_is_focused() {
-  await load();
-  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
-  await SimpleTest.promiseFocus(priv);
-  const library = await openLibrary(priv);
-  try {
-    const result = await saving(SECRET, async () => {
-      typeTitle(library, SECRET);
-      // The field saves when it loses the focus, which clicking into a normal window does.
+addTidyTask(
+  async function a_private_windows_library_field_saves_after_a_normal_window_is_focused() {
+    await load();
+    const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    await SimpleTest.promiseFocus(priv);
+    const library = await openLibrary(priv);
+    try {
+      const result = await saving(SECRET, async () => {
+        typeTitle(library, SECRET);
+        // The field saves when it loses the focus, which clicking into a normal window does.
+        await SimpleTest.promiseFocus(window);
+        Assert.equal(Services.focus.activeWindow, window, "the normal window has the focus");
+      });
+      await expectKeptOut(result, "the Library");
+    } finally {
+      await BrowserTestUtils.closeWindow(library);
+      await BrowserTestUtils.closeWindow(priv);
       await SimpleTest.promiseFocus(window);
-      Assert.equal(Services.focus.activeWindow, window, "the normal window has the focus");
-    });
-    await expectKeptOut(result, "the Library");
-  } finally {
-    await BrowserTestUtils.closeWindow(library);
-    await BrowserTestUtils.closeWindow(priv);
-    await SimpleTest.promiseFocus(window);
-  }
-  await reset();
-});
+    }
+  },
+);
 
-add_task(async function a_library_whose_normal_window_closed_still_writes() {
+addTidyTask(async function a_library_whose_normal_window_closed_still_writes() {
   // The Library outlives the window that opened it; its changes are then judged as any other.
   await load();
   const other = await BrowserTestUtils.openNewBrowserWindow();
@@ -357,45 +377,45 @@ add_task(async function a_library_whose_normal_window_closed_still_writes() {
     await BrowserTestUtils.closeWindow(library);
     await SimpleTest.promiseFocus(window);
   }
-  await reset();
 });
 
-add_task(async function a_private_windows_bookmark_dialog_saves_after_a_normal_window_is_focused() {
-  await load();
-  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
-  try {
-    await SimpleTest.promiseFocus(priv);
-    const bookmark = await PlacesUtils.bookmarks.fetch({ url: GUIDE });
-    const node = await PlacesUIUtils.promiseNodeLikeFromFetchInfo(bookmark);
-    const dialogOpen = BrowserTestUtils.promiseAlertDialogOpen(
-      null,
-      "chrome://browser/content/places/bookmarkProperties.xhtml",
-      { isSubDialog: true },
-    );
-    // As "Edit Bookmark…" of a bookmark's menu in the sidebar or the toolbar does.
-    const saved = PlacesUIUtils.showBookmarkDialog({ action: "edit", node }, priv);
-    const dialog = (await dialogOpen) as Window & { gEditItemOverlay: EditOverlay };
-    const box = dialog.document.querySelector("dialog") as unknown as {
-      getButton(type: string): XULElement & { disabled: boolean };
-      acceptDialog(): void;
-    };
-    // The dialog enables its button once its fields are filled in (bookmarkProperties.js).
-    await waitUntil(
-      () => dialog.gEditItemOverlay.initialized && !box.getButton("accept").disabled,
-      "the dialog is ready",
-    );
-    const result = await saving(SECRET, async () => {
-      typeTitle(dialog, SECRET);
-      // The dialog saves after it closed; the focus is in a normal window by then.
+addTidyTask(
+  async function a_private_windows_bookmark_dialog_saves_after_a_normal_window_is_focused() {
+    await load();
+    const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    try {
+      await SimpleTest.promiseFocus(priv);
+      const bookmark = await PlacesUtils.bookmarks.fetch({ url: GUIDE });
+      const node = await PlacesUIUtils.promiseNodeLikeFromFetchInfo(bookmark);
+      const dialogOpen = BrowserTestUtils.promiseAlertDialogOpen(
+        null,
+        "chrome://browser/content/places/bookmarkProperties.xhtml",
+        { isSubDialog: true },
+      );
+      // As "Edit Bookmark…" of a bookmark's menu in the sidebar or the toolbar does.
+      const saved = PlacesUIUtils.showBookmarkDialog({ action: "edit", node }, priv);
+      const dialog = (await dialogOpen) as Window & { gEditItemOverlay: EditOverlay };
+      const box = dialog.document.querySelector("dialog") as unknown as {
+        getButton(type: string): XULElement & { disabled: boolean };
+        acceptDialog(): void;
+      };
+      // The dialog enables its button once its fields are filled in (bookmarkProperties.js).
+      await waitUntil(
+        () => dialog.gEditItemOverlay.initialized && !box.getButton("accept").disabled,
+        "the dialog is ready",
+      );
+      const result = await saving(SECRET, async () => {
+        typeTitle(dialog, SECRET);
+        // The dialog saves after it closed; the focus is in a normal window by then.
+        await SimpleTest.promiseFocus(window);
+        Assert.equal(Services.focus.activeWindow, window, "the normal window has the focus");
+        box.acceptDialog();
+        await saved;
+      });
+      await expectKeptOut(result, "the properties dialog");
+    } finally {
+      await BrowserTestUtils.closeWindow(priv);
       await SimpleTest.promiseFocus(window);
-      Assert.equal(Services.focus.activeWindow, window, "the normal window has the focus");
-      box.acceptDialog();
-      await saved;
-    });
-    await expectKeptOut(result, "the properties dialog");
-  } finally {
-    await BrowserTestUtils.closeWindow(priv);
-    await SimpleTest.promiseFocus(window);
-  }
-  await reset();
-});
+    }
+  },
+);
