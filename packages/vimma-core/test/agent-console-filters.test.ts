@@ -359,6 +359,32 @@ describe("card numbers joined to other digits, and keys with a dot in their name
     expect(redactSecrets("db.password:654321")).toBe(`db.password:${R}`);
   });
 
+  test("a card number or a parameter that begins in a secret key's value is hidden whole", () => {
+    expect(redactSecrets("config.key:x4111 1111 1111 1111 exp")).toBe(`config.key:${R} exp`);
+    expect(redactSecrets("app.secret:id4111,1111,1111,1111")).toBe(`app.secret:${R}`);
+    expect(redactSecrets("config.key:4111-1111 1111 1111 end")).toBe(`config.key:${R} end`);
+    expect(redactSecrets("pwd:x4111 1111 1111 1111 exp")).toBe(`pwd:${R} exp`);
+    expect(redactSecrets("cfg.auth:token= hunter2secret next")).toBe(`cfg.auth:${R} next`);
+    expect(redactSecrets("pwd:token= hunter2secret next")).toBe(`pwd:${R} next`);
+    // Digits after a value that do not finish a card stay.
+    expect(redactSecrets("config.key:abcdef 2027 01 02")).toBe(`config.key:${R} 2027 01 02`);
+  });
+
+  test("redacting again changes nothing more, whatever the shapes around a card", () => {
+    for (const s of ["{abc378282246310005123= token", "0378282246310005Bearer a.key01111-"]) {
+      const once = redactSecrets(s);
+      expect(redactSecrets(once), s).toBe(once);
+    }
+  });
+
+  test("only a port from 1 to 65535 keeps the value after a dotted key", () => {
+    expect(redactSecrets("db.password:0")).toBe(`db.password:${R}`);
+    expect(redactSecrets("db.password:00000")).toBe(`db.password:${R}`);
+    expect(redactSecrets("db.password:65536")).toBe(`db.password:${R}`);
+    expect(redactSecrets("see keys.example:8443.")).toBe("see keys.example:8443.");
+    expect(redactSecrets("(keys.example:8443)")).toBe("(keys.example:8443)");
+  });
+
   test("a host and its port stay, a path and a query after them too", () => {
     for (const s of [
       "keys.example:8443/path",

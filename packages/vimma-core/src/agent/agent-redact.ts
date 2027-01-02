@@ -224,6 +224,35 @@ function quotedEnd(s: string, from: number, quote: string, escapes: number): num
   return s.length;
 }
 
+/** The characters of a parameter's name, as PARAM reads them. */
+const PARAM_NAME_END = /[^\s=&?#;"'<>\x60\\/,(){}:|!]+$/;
+/** The digits and separators a card number may go on with after a value ends. */
+const CARD_GOES_ON = /^(?:[\s.\-/_,]{1,3}\p{Nd}+)+/u;
+
+/**
+ * How far past `to`, the end of a secret key's unquoted `value` in `s`, a secret that begins in
+ * the value goes on: a card number whose first digits end the value, or the value after a secret
+ * parameter's `=` and a space. The later passes would find either whole, but no longer once the
+ * start of it is redacted.
+ */
+function keyedTail(s: string, value: string, to: number): number {
+  const rest = s.slice(to);
+  if (value.endsWith("=") && isSecretName(PARAM_NAME_END.exec(value.slice(0, -1))?.[0] ?? "")) {
+    const next = /^[ \t]+[^\s&#;"'<>\x60]+/.exec(rest);
+    if (next) return next[0].length;
+  }
+  const tail = /[\p{Nd}.\-/_]*$/u.exec(value)?.[0] ?? "";
+  const more = /\p{Nd}/u.test(tail) ? CARD_GOES_ON.exec(rest) : null;
+  if (!more) return 0;
+  const joined = tail + more[0];
+  let far = 0;
+  for (const m of joined.matchAll(CARD)) {
+    const past = m.index + m[0].length - tail.length;
+    if (past > far && luhnCard(m[0])) far = past;
+  }
+  return far;
+}
+
 /**
  * The values of secret keys hidden: a quoted value whole; an unquoted one, after a colon and
  * white space, when it has at least six characters (so `code: 500` stays); an authorization or
@@ -261,10 +290,10 @@ function redactKeyed(s: string): string {
       const plain = plainName(name);
       const strong = SECRET_NAMES.some((w) => !WEAK_PARTS.has(w) && plain.includes(w));
       if (!quotedKey && !strong && value[2].length < 6) continue;
-      // Without a space after the colon, an unquoted key before a port (at most 65535, then the
-      // end, a path, a query or a fragment) is a host (`keys.example:8443/path`) or a scheme's
+      // Without a space after the colon, an unquoted key before a port (1 to 65535, then the
+      // end, a path, a query, a fragment, a full stop or a closing bracket) is a host (`keys.example:8443/path`) or a scheme's
       // authority (`ws://keyserver:9000`); any other value after it is a secret's.
-      const port = /^([0-9]{1,5})(?:[/?#]|$)/.exec(value[2]);
+      const port = /^([1-9][0-9]{0,4})(?:[/?#.)]|$)/.exec(value[2]);
       if (
         !value[1] &&
         !quotedKey &&
@@ -276,6 +305,7 @@ function redactKeyed(s: string): string {
       }
       from = end + value[0].length - value[2].length;
       to = from + value[2].length;
+      to += keyedTail(s, value[2], to);
     }
     if (to <= from) continue;
     out += s.slice(at, from) + REDACTED;
@@ -327,6 +357,20 @@ function redactParams(s: string): string {
  */
 export function redactSecrets(text: string): string {
   let s = shown(String(text ?? ""));
+  // A placeholder can join what is around it into a new shape (a name before it, a word boundary
+  // after it), so the passes run again until nothing changes; twice is enough in practice, and
+  // the bound keeps the work linear.
+  for (let i = 0; i < 3; i++) {
+    const next = redactOnce(s);
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
+/** One run of redactSecrets' passes over text already made as an agent sees it. */
+function redactOnce(text: string): string {
+  let s = text;
   s = s.replace(USERINFO, (_, scheme: string) => `${scheme}${REDACTED}@`);
   // A credential of a letter or more of each case, a digit or a sign; or a long one of any.
   s = s.replace(SCHEME, (all, scheme: string, space: string, cred: string) =>
