@@ -10,12 +10,16 @@
 "use strict";
 
 /* global waitUntil, runCommandLine, waitForNotice, focusContent -- from head.js */
+/* global Components -- the component registrar, which says whether the page is registered */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+const { AboutVimma } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
 );
 const { validateMessage } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/control.mjs",
@@ -25,20 +29,27 @@ const FLAG = "vimma.feature.agent_help";
 const PAGE = "about:vimma-guide";
 const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-guide";
 
+/** Whether about:vimma-guide resolves now: Cc keeps a contract it has looked up once. */
+const registered = () =>
+  Components.manager.QueryInterface(Ci.nsIComponentRegistrar).isContractIDRegistered(CONTRACT);
+
 const guideTabs = () =>
   [...gBrowser.tabs].filter((t) => t.linkedBrowser.currentURI.specIgnoringRef === PAGE);
 
 /** The page's document once it has drawn the section its address names (in the parent). */
 async function pageOf(tab: MozTabbrowserTab, section: string) {
   const browser = tab.linkedBrowser;
-  await waitUntil(() => {
-    const root = browser.contentDocument?.documentElement;
-    return (
-      browser.currentURI.specIgnoringRef === PAGE &&
-      root?.dataset.ready === "true" &&
-      root.dataset.section === section
-    );
-  }, `the page drew ${section || "its contents"}`);
+  await waitUntil(
+    () => {
+      const root = browser.contentDocument?.documentElement;
+      return (
+        browser.currentURI.specIgnoringRef === PAGE &&
+        root?.dataset.ready === "true" &&
+        root.dataset.section === section
+      );
+    },
+    `the page drew ${section || "its contents"}`,
+  );
   return browser.contentDocument as Document;
 }
 
@@ -57,6 +68,10 @@ const completions = () =>
     row.querySelector(".vimma-cmdline-name")?.textContent,
     row.querySelector(".vimma-cmdline-description")?.textContent,
   ]);
+
+/** The command line's error as it shows. */
+const cmdlineError = () =>
+  document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent ?? "";
 
 /** Whether ctrl+b ? shows the guide row: opens the help overlay, reads, closes it. */
 async function helpShowsGuide() {
@@ -80,23 +95,35 @@ function tidy() {
 
 add_task(async function with_the_flag_off_the_commands_and_the_page_are_absent() {
   Assert.equal(Services.prefs.getBoolPref(FLAG, false), false, "decision 19: off by default");
-  Assert.ok(!Cc[CONTRACT], "about:vimma-guide is not registered");
+  Assert.ok(!registered(), "about:vimma-guide is not registered");
   await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
-  await runCommandLine("guide");
-  await waitForNotice('not a command: "guide"');
-  await runCommandLine("help tab line");
-  await waitForNotice(":help takes no argument");
+  for (const [line, said] of [
+    ["guide", 'not a command: "guide"'],
+    ["help tab line", ":help takes no argument"],
+  ]) {
+    await runCommandLine(line as string);
+    await waitUntil(() => cmdlineError().includes(said as string), `:${line} says ${said}`);
+    EventUtils.synthesizeKey("KEY_Escape");
+  }
   Assert.deepEqual(guideTabs(), [], "nothing opened");
   Assert.ok(!(await helpShowsGuide()), "ctrl+b ? lists no guide row");
+  Assert.ok(
+    !(await AboutVimma.collect(window)).bindings.some((b) => b.name === "guide"),
+    "about:vimma lists no guide action",
+  );
   tidy();
 });
 
 add_task(async function the_flag_registers_the_page_and_takes_it_away() {
   await SpecialPowers.pushPrefEnv({ set: [[FLAG, true]] });
-  Assert.ok(Cc[CONTRACT], "about:vimma-guide exists while the flag is on");
+  Assert.ok(registered(), "about:vimma-guide exists while the flag is on");
   Assert.ok(await helpShowsGuide(), "ctrl+b ? lists the guide row");
+  Assert.ok(
+    (await AboutVimma.collect(window)).bindings.some((b) => b.name === "guide"),
+    "about:vimma lists the guide action",
+  );
   await SpecialPowers.popPrefEnv();
-  Assert.ok(!Cc[CONTRACT], "and not once it is off again");
+  Assert.ok(!registered(), "and not once it is off again");
 });
 
 add_task(async function help_words_opens_the_matching_section() {
@@ -152,11 +179,15 @@ add_task(async function help_command_completes_sections_best_first() {
   await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("help tab li");
+  EventUtils.sendString("help tab line");
   await waitUntil(() => completions().length > 0, "the sections are listed");
   const rows = completions();
   Assert.lessOrEqual(rows.length, 10, "at most ten");
-  Assert.deepEqual(rows[0], ["Tab line", "Vimma user guide › Status bar"], "the best first, with its path");
+  Assert.deepEqual(
+    rows[0],
+    ["Tab line", "Vimma user guide › Status bar"],
+    "the best first, with its path",
+  );
   EventUtils.synthesizeKey("KEY_Escape");
   tidy();
   await SpecialPowers.popPrefEnv();
@@ -166,7 +197,7 @@ add_task(async function a_section_link_stays_in_the_page_and_the_page_makes_no_r
   await SpecialPowers.pushPrefEnv({ set: [[FLAG, true]] });
   const requests: string[] = [];
   const seen = (subject: nsISupports) => {
-    requests.push((subject as nsIChannel).URI?.spec ?? "");
+    requests.push(subject.QueryInterface(Ci.nsIChannel).URI.spec);
   };
   Services.obs.addObserver(seen, "http-on-opening-request");
   try {
@@ -301,6 +332,8 @@ add_task(async function the_tutor_links_open_the_page() {
     .filter((href) => !href.startsWith("#") && href !== PAGE);
   Assert.deepEqual(out, [], "decision 27: the tutorial has no address out of the browser");
   tidy();
+  // Opening the tutorial records that it was opened (docs/specs/tutor.md).
+  Services.prefs.clearUserPref("vimma.tutor.opened");
   await SpecialPowers.popPrefEnv();
 });
 

@@ -86,7 +86,11 @@ function table(guide: Guide, from: string, b: Extract<Block, { type: "table" }>)
       {},
       ...cells.map((cell, i) => {
         const align = b.align[i];
-        return el(tag, align ? { style: `text-align: ${align}` } : {}, ...inline(guide, from, cell));
+        return el(
+          tag,
+          align ? { style: `text-align: ${align}` } : {},
+          ...inline(guide, from, cell),
+        );
       }),
     );
   const out: Node[] = [
@@ -172,7 +176,9 @@ function sectionView(guide: Guide, s: GuideSection): Node[] {
   if (s.level === 1) {
     out.push(el("h2", {}, s.title), ...body(guide, s));
     const next = under.filter((t) => t.level === 2);
-    out.push(el("ul", { class: "guide-contents" }, ...next.map((t) => el("li", {}, sectionLink(t)))));
+    out.push(
+      el("ul", { class: "guide-contents" }, ...next.map((t) => el("li", {}, sectionLink(t)))),
+    );
   } else {
     for (const t of under) {
       const title = t === s ? t.title : sectionLink(t);

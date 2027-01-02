@@ -8,17 +8,15 @@
  * name on the command line, the sections around it, and where each of the documents' links leads.
  * Pure, so that the page and the host read the same answers and a test holds them.
  */
+import { GUIDE_PAGE_URL } from "./tutor.ts";
+
 import type { GuideIndex, GuideSection } from "./guide-index.ts";
 
-/** The page (behaviour 4); a section is its fragment, sectionHash(). */
-export const GUIDE_PAGE_URL = "about:vimma-guide";
-
 /**
- * The pref the page, `:guide` and `:help <words>` wait behind while the feature is built
- * (decision 19). The window's command line and the about pages' registrar, which load before the
- * first paint, name it themselves so that this module does not load then.
+ * The page (behaviour 4; a section is its fragment, sectionHash()) and the pref the page,
+ * `:guide` and `:help <words>` wait behind while the feature is built (decision 19).
  */
-export const AGENT_HELP_PREF = "vimma.feature.agent_help";
+export { AGENT_HELP_PREF, GUIDE_PAGE_URL } from "./tutor.ts";
 
 /** The document whose sections' fragments are their anchors alone. */
 const MAIN_FILE = "guide.md";
@@ -124,9 +122,7 @@ function decoded(text: string): string {
 }
 
 /** Where a link of the documents leads: a section of the page, or an address on the web. */
-export type LinkTarget =
-  | { kind: "section"; section: GuideSection }
-  | { kind: "web"; url: string };
+export type LinkTarget = { kind: "section"; section: GuideSection } | { kind: "web"; url: string };
 
 /**
  * Where a link of document `from` leads (behaviour 7): a link to a section the build carries

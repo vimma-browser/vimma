@@ -61,7 +61,11 @@ group("Help", [
   ["messages", "notice.messages", "List the window's last notices with their time (:messages)"],
   // docs/specs/agent-help.md behaviours 4 and 5: no default key; `:guide [words]` and
   // `:help <words>`, behind vimma.feature.agent_help.
-  ["guide", "help.guide", "The guide: its contents, or the section that matches the words (:guide)"],
+  [
+    "guide",
+    "help.guide",
+    "The guide: its contents, or the section that matches the words (:guide)",
+  ],
 ]);
 
 group("Tabs", [

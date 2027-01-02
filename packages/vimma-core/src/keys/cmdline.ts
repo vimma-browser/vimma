@@ -34,7 +34,7 @@ export interface CommandDef {
   raw?: boolean;
   /**
    * Its textAction is a feature of its own (`:help <words>`): while that action is hidden, the
-   * command stays and takes no argument, where any other command with a hidden action is gone.
+   * command stays and takes no argument, where every other command with a hidden action is gone.
    */
   textFeature?: boolean;
   /**

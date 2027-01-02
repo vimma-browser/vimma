@@ -26,7 +26,6 @@ const {
   COPY_BLOCK,
   COPY_WORD,
   FIND_WORD,
-  GUIDE_URL,
   HALVES,
   KEYS_EXAMPLE,
   LESSONS,
@@ -43,18 +42,9 @@ const {
 const { textParts } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/setup-steps.mjs",
 );
-const { AGENT_HELP_PREF, GUIDE_PAGE_URL } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/core/guide-page.mjs",
-);
 
-/**
- * The guide the two links open: the build's own, about:vimma-guide, while its feature is on
- * (docs/specs/agent-help.md, behaviour 9 and decision 27), so that the tutorial makes no request
- * at all; until then the guide on GitHub.
- */
-const guideUrl: string = Services.prefs.getBoolPref(AGENT_HELP_PREF, false)
-  ? GUIDE_PAGE_URL
-  : GUIDE_URL;
+/** The guide the two links open (Tutor.guideUrl). */
+const guideUrl: string = Tutor.guideUrl();
 const { ThemeHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ui/theme-host.mjs",
 );

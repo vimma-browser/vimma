@@ -64,7 +64,7 @@
         },
         {
           "name": "guide",
-          "description": "The guide: its contents, or the section that matches the words",
+          "description": "The guide: its contents, or the section that matches the words (:guide)",
           "keys": []
         }
       ]

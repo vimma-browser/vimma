@@ -16,6 +16,7 @@ import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
 import { guideTyped, viewSourceTyped } from "../core/cmdline.mjs";
+import { AGENT_HELP_PREF } from "../core/tutor.mjs";
 import { displayLabel } from "../core/tablabels.mjs";
 import { candidateKeys } from "../core/key-hints.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
@@ -155,11 +156,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /**
  * The guide's commands wait behind this pref while the feature is built (docs/specs/agent-help.md,
- * decision 19): core's AGENT_HELP_PREF (guide-page.ts), named here so that the guide's modules do
- * not load before the first paint. Read at each use, so that a pref flipped in about:config
- * applies without a restart.
+ * decision 19). Read at each use, so that a pref flipped in about:config applies without a
+ * restart.
  */
-const guideOn = () => Services.prefs.getBoolPref("vimma.feature.agent_help", false);
+const guideOn = () => Services.prefs.getBoolPref(AGENT_HELP_PREF, false);
 /** While it is off: the action the command line hides, and its row in the key list. */
 const GUIDE_IDS: readonly string[] = Object.freeze(["help.guide"]);
 const GUIDE_NAMES: readonly string[] = Object.freeze(["guide"]);

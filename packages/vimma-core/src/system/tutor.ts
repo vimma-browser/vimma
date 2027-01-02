@@ -88,6 +88,15 @@ export const HALVES = Object.freeze({
 export const GUIDE_URL = "https://github.com/vimma-browser/vimma/blob/main/docs/guide.md";
 
 /**
+ * The guide the build carries (docs/specs/agent-help.md, behaviour 9 and decision 27), which the
+ * two links open in place of GUIDE_URL while the pref its feature waits behind is on (decision
+ * 19). Here, and re-exported by guide-page.ts, so that the tutorial and the window's command line
+ * read them from a module that loads before the first paint anyway.
+ */
+export const GUIDE_PAGE_URL = "about:vimma-guide";
+export const AGENT_HELP_PREF = "vimma.feature.agent_help";
+
+/**
  * Lesson 12's `[keys]` example, shown as a block of text: the prefix moved and a second key for
  * the side panel, as the guide's "Every key is yours" writes them. The page never writes it
  * anywhere (behaviour 12); the Vitest test loads it as a config.toml.

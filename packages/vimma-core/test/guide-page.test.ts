@@ -122,7 +122,10 @@ describe("the guide's links (behaviour 7)", () => {
   });
 
   test("a link to a section the build carries opens it in the page", () => {
-    expect(linkTarget(index, "guide.md", "#keys", ref)).toEqual({ kind: "section", section: at(5) });
+    expect(linkTarget(index, "guide.md", "#keys", ref)).toEqual({
+      kind: "section",
+      section: at(5),
+    });
     expect(linkTarget(index, "limits.md", "guide.md#copy-mode", ref)).toEqual({
       kind: "section",
       section: at(4),

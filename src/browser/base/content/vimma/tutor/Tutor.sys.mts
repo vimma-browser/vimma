@@ -22,7 +22,10 @@
 // window.
 
 import {
+  AGENT_HELP_PREF,
   DONE_PREF,
+  GUIDE_PAGE_URL,
+  GUIDE_URL,
   OPENED_PREF,
   TUTOR_SHOW_TOPIC,
   formatDone,
@@ -284,6 +287,15 @@ export const Tutor = {
   isPrivate(win: Window): boolean {
     const top = chromeOf(win);
     return !top || lazy.PrivateBrowsingUtils.isWindowPrivate(top);
+  },
+
+  /**
+   * The guide the page's two links open: the build's own while its feature's pref is on
+   * (docs/specs/agent-help.md, behaviour 9 and decision 27), so that the tutorial makes no request
+   * at all; until then the guide on GitHub.
+   */
+  guideUrl(): string {
+    return Services.prefs.getBoolPref(AGENT_HELP_PREF, false) ? GUIDE_PAGE_URL : GUIDE_URL;
   },
 
   /** The finished lessons, none in a private window. */
