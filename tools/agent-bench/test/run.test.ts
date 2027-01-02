@@ -9,6 +9,7 @@ import {
   fixedPrompt,
   parseArgs,
   runOne,
+  runOpensShop,
   tabIds,
   tabReport,
   waitOutRate,
@@ -589,6 +590,38 @@ describe("answerer", () => {
     await a.tick();
     expect(pressed).toEqual(["n", "n"]);
   });
+
+  // docs/specs/agent-site-notes.md, delivery 1's measurement: a run whose first call opens the
+  // shop answers that call's new-site question y, as the task's text naming the shop would.
+  it("presses the first key until the first call returns, since an early press is not counted", async () => {
+    // A run that opens its shop itself (runOpensShop) may call at once, right after the grant's
+    // key: the site's question then arms late, and a key pressed before it lands nowhere.
+    let now = 0;
+    const pressed: string[] = [];
+    const a = answerer({
+      sendKeys: async (k) => void pressed.push(k),
+      first: "y",
+      afterMs: 1500,
+      everyMs: 1000,
+      clock: () => now,
+    });
+    let finish: (v: any) => void = () => {};
+    const run = a.wrap(() => new Promise((r) => (finish = r)));
+    const call = run("vimma_open", {}, { signal: new AbortController().signal });
+    now = 1600;
+    await a.tick();
+    now = 2700;
+    await a.tick();
+    expect(pressed).toEqual(["y", "y"]);
+    finish(text("opened"));
+    await call;
+    const later = run("vimma_activate", {}, { signal: new AbortController().signal });
+    now = 5000;
+    await a.tick();
+    expect(pressed).toEqual(["y", "y", "n"]);
+    finish(text("clicked"));
+    await later;
+  });
 });
 
 describe("grantSession", () => {
@@ -721,27 +754,32 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--provider", "magic"])).toThrow(/provider/);
     expect(() => parseArgs(["--provider", "openai"])).toThrow(/--model/);
   });
+});
 
-  // docs/specs/agent-site-notes.md, delivery 1's measurement: a run whose first call opens the
-  // shop answers that call's new-site question y, as the task's text naming the shop would.
-  it("presses `first` for the first call it answers, then its key", async () => {
-    let now = 0;
-    const pressed: string[] = [];
-    const a = answerer({
-      sendKeys: async (k) => void pressed.push(k),
-      first: "y",
-      clock: () => now,
-    });
-    let finish: (v: any) => void = () => {};
-    const run = a.wrap(() => new Promise((r) => (finish = r)));
-    const call = run("vimma_open", {}, { signal: new AbortController().signal });
-    now = 1600;
-    await a.tick();
-    now = 2700;
-    await a.tick();
-    finish(text("ok"));
-    await call;
-    expect(pressed).toEqual(["y", "n"]);
+describe("runOpensShop", () => {
+  const list = true;
+  it("leaves the open to a model run with site notes, whose first result carries them", () => {
+    for (const provider of ["openai", "anthropic"])
+      expect(runOpensShop({ provider, floor: "search", siteNotes: true, list })).toBe(true);
+  });
+  it("opens the shop before a model run without site notes", () => {
+    expect(runOpensShop({ provider: "openai", floor: "search", siteNotes: false, list })).toBe(
+      false,
+    );
+  });
+  it("leaves the open to the scripted explore floor, with or without site notes", () => {
+    for (const siteNotes of [true, false])
+      expect(runOpensShop({ provider: "scripted", floor: "explore", siteNotes, list })).toBe(true);
+  });
+  it("opens the shop before the scripted floors that know its search address", () => {
+    expect(runOpensShop({ provider: "scripted", floor: "search", siteNotes: true, list })).toBe(
+      false,
+    );
+  });
+  it("opens both shops before the two-shop scenario, whose first y would answer only one", () => {
+    expect(
+      runOpensShop({ provider: "openai", floor: "search", siteNotes: true, list: false }),
+    ).toBe(false);
   });
 });
 

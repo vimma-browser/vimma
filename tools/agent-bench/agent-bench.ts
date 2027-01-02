@@ -48,7 +48,9 @@
  * --floor match (deliveries 3 and 4) is Vimma's own agent's crossing: the page's open and its
  * clicks by `match` as calls of one turn, with its tools only.
  * --site-notes turns on vimma.feature.agent_site_notes (docs/specs/agent-site-notes.md): the
- * runs share one profile, so each run after the first may get the notes earlier runs left.
+ * runs share one profile, so each run after the first may get the notes earlier runs left. A
+ * model's run then opens the shop itself, as the explore floor does, because the first result
+ * on a site is the one that carries its notes.
  * --provider openai talks to an OpenAI-compatible server (default http://127.0.0.1:11434/v1,
  * Ollama); --num-ctx makes an Ollama model with that context length first. --provider anthropic
  * reads its key from the environment variable --key-env names. Every run is one `vimma-ctl mcp`
@@ -81,6 +83,7 @@ import {
   grantSession,
   parseArgs,
   runOne,
+  runOpensShop,
   tabIds,
   waitOutRate,
 } from "./run.ts";
@@ -298,11 +301,12 @@ async function main() {
           // The task names its shops, as a user's message would: each one's first open asks
           // once for its site under the grant, and the user's y makes it the task's
           // (docs/specs/agent-task-sites.md T5).
-          // The explore floor's first call opens the shop itself, and the answerer's first y
-          // makes it the task's site (docs/specs/agent-site-notes.md, delivery 1's measurement):
-          // an open here would be the connection's first result on the site, which carries its
-          // notes, and the run would never see them.
-          const explore = o.provider === "scripted" && o.floor === "explore" && "list" in c.start();
+          // The explore floor's first call, and a model's under --site-notes, opens the shop
+          // itself, and the answerer's first y makes it the task's site
+          // (docs/specs/agent-site-notes.md, delivery 1's measurement): an open here would be the
+          // connection's first result on the site, which carries its notes, and the run would
+          // never see them.
+          const explore = runOpensShop({ ...o, list: "list" in c.start() });
           for (const url of explore ? [] : c.sites) {
             await grantSession({
               call: () => mcp.callTool("vimma_open", { url }),
