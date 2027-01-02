@@ -364,6 +364,7 @@ describe("card numbers joined to other digits, and keys with a dot in their name
     expect(redactSecrets("app.secret:id4111,1111,1111,1111")).toBe(`app.secret:${R}`);
     expect(redactSecrets("config.key:4111-1111 1111 1111 end")).toBe(`config.key:${R} end`);
     expect(redactSecrets("cfg.auth:token= hunter2secret next")).not.toContain("hunter2");
+    expect(redactSecrets("a.key:4111111111111111abcdef next")).toBe(`a.key:${R} next`);
     // Digits after a value that do not finish a card stay.
     expect(redactSecrets("config.key:abcdef 2027 01 02")).toBe(`config.key:${R} 2027 01 02`);
   });

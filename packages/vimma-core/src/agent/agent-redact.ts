@@ -232,9 +232,9 @@ const PORTS_VALUE = /^([ \t]*)((?:\[redacted\]|[^\s,;}\]"'<>])+)/;
  * white space, when it has at least six characters (so `code: 500` stays); an authorization or
  * cookie header to the end of its line or its quote.
  *
- * `ports`: only the values main's rule keeps as a host and its port (an unquoted key with a dot in
- * its name or a `/` before it, no space after its colon) are redacted, when they are not a port.
- * That pass runs over the text the other passes already redacted, so it can only hide more.
+ * `ports`: only the values the first pass keeps as a host and its port (an unquoted key with a
+ * dot in its name or a `/` before it, no space after its colon) are redacted, when they are not a
+ * port. That pass runs over the text the other passes already redacted, so it can only hide more.
  */
 function redactKeyed(s: string, ports = false): string {
   let out = "";
@@ -263,8 +263,10 @@ function redactKeyed(s: string, ports = false): string {
       // The `ports` pass reads a value over what the other passes already redacted in it, so
       // that no part of it is left beside the placeholder.
       const value = (ports ? PORTS_VALUE : /^([ \t]*)([^\s,;}\]"'<>]+)/).exec(rest);
-      // A value already redacted stays as it is, so redacting twice gives what once gave.
-      if (!value?.[2] || rest.startsWith(REDACTED, value[1]?.length)) continue;
+      // A value already redacted stays as it is, so redacting twice gives what once gave; the
+      // `ports` pass still hides what a placeholder left of a value (`[redacted]abc`).
+      if (!value?.[2]) continue;
+      if (ports ? value[2] === REDACTED : rest.startsWith(REDACTED, value[1]?.length)) continue;
       // A quoted key's value is a secret whatever its length (a number in logged JSON); so is
       // that of a name with a strong part (`key`, `cvv`, `otp`…); under a name only a weak part
       // makes secret, an unquoted value needs at least six characters, so `code: 500` stays.
