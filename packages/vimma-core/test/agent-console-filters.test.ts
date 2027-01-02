@@ -427,6 +427,8 @@ describe("card numbers joined to other digits, and keys with a dot in their name
         (n: number) => `pwd:${"1".repeat(n)}x`,
         (n: number) => `pwd:${"a".repeat(n)}?b=`,
         (n: number) => `a.key:${"x?".repeat(n / 2)}`,
+        (n: number) => `a.key:${"a.key:1.".repeat(n / 8)}`,
+        (n: number) => `a.key:${"a.key:8443/".repeat(n / 11)}`,
       ]) {
         const g = growth((size) => {
           const text = flat(make(size));
@@ -451,6 +453,13 @@ describe("card numbers joined to other digits, and keys with a dot in their name
     expect(redactSecrets("db.password:65536")).toBe(`db.password:${R}`);
     expect(redactSecrets("see keys.example:8443.")).toBe("see keys.example:8443.");
     expect(redactSecrets("(keys.example:8443)")).toBe("(keys.example:8443)");
+    for (const s of [
+      "db.password:2024.Summer!",
+      "db.password:9)abcdef",
+      "db.password:1.Hunter2x",
+    ]) {
+      expect(redactSecrets(s), s).toBe(`db.password:${R}`);
+    }
   });
 
   test("a host and its port stay, a path and a query after them too", () => {

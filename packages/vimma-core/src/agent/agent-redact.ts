@@ -224,6 +224,13 @@ function quotedEnd(s: string, from: number, quote: string, escapes: number): num
   return s.length;
 }
 
+/** White space or a quote, escaped or not, at a position: no host's port begins with either. */
+const SPACE_OR_QUOTE = /[ \t]|\\*["']/y;
+/**
+ * A port at a position: 1 to 65535, then a path, a query or a fragment, or the end of the value,
+ * with a full stop or a closing bracket before it (a sentence's or a bracket's end).
+ */
+const PORT = /([1-9][0-9]{0,4})(?:[/?#]|[.)]?(?=[\s,;}\]"'<>]|$))/y;
 /** An unquoted value, placeholders in it included, as the `ports` pass of redactKeyed reads it. */
 const PORTS_VALUE = /^([ \t]*)((?:\[redacted\]|[^\s,;}\]"'<>])+)/;
 
@@ -244,6 +251,20 @@ function redactKeyed(s: string, ports = false): string {
     const end = m.index + m[0].length;
     const name = m[2] ?? m[3] ?? "";
     if (!isSecretName(name)) continue;
+    // A value the rule below keeps, or leaves to the other pass, is passed over before it is
+    // read, so a chain of host-like keys costs no scan of the rest of the text each.
+    SPACE_OR_QUOTE.lastIndex = end;
+    const hostLike =
+      m[3] !== undefined &&
+      !SPACE_OR_QUOTE.test(s) &&
+      (name.includes(".") || s[m.index - 1] === "/") &&
+      !HEADER_NAMES.has(plainName(name));
+    if (hostLike !== ports) continue;
+    if (ports) {
+      PORT.lastIndex = end;
+      const port = PORT.exec(s);
+      if (port && Number(port[1]) <= 65535) continue;
+    }
     const rest = s.slice(end);
     const quoted = /^[ \t]*(\\*)(["'])/.exec(rest);
     let from: number;
@@ -277,11 +298,9 @@ function redactKeyed(s: string, ports = false): string {
       // Without a space after the colon, an unquoted key with a dot in its name or a `/` before
       // it may be a host (`keys.example:8443/path`) or a scheme's authority
       // (`ws://keyserver:9000`): the first pass keeps its value, and the `ports` pass, run
-      // after every other, redacts it unless it is a port (1 to 65535, then the end, a path, a
-      // query, a fragment, a full stop or a closing bracket).
-      const hostLike = !value[1] && !quotedKey && (name.includes(".") || s[m.index - 1] === "/");
-      const port = /^([1-9][0-9]{0,4})(?:[/?#.)]|$)/.exec(value[2]);
-      if (hostLike !== ports || (ports && port && Number(port[1]) <= 65535)) continue;
+      // after every other, redacts it unless it is a port (PORT).
+      const host = !value[1] && !quotedKey && (name.includes(".") || s[m.index - 1] === "/");
+      if (host !== ports) continue;
       from = end + value[0].length - value[2].length;
       to = from + value[2].length;
     }
