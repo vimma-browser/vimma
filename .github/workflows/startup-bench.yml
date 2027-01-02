@@ -96,7 +96,7 @@ jobs:
             exit 1
           fi
 
-      # As in e2e.yml: verified against Mozilla's signed SHA512SUMS before Surfer unpacks it. The
+      # As in e2e.yml: verified against Mozilla's signed SHA512SUMS before it is unpacked. The
       # baseline's copy is a hard link to the same file, which its own script verifies again.
       - name: Firefox source tarball, verified and unpacked without history (both)
         run: |
