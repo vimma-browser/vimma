@@ -140,11 +140,15 @@ const ANSWERS: Readonly<Record<string, string>> = Object.freeze({
 const answerText = (answer: string | undefined) => ANSWERS[answer ?? ""] ?? "denied";
 
 /**
- * The line that lists the sections a task read (docs/specs/agent-help.md behaviour 24), under
- * its reply.
+ * The start of the line that lists the sections a task read (docs/specs/agent-help.md behaviour
+ * 24), under its reply: it names gx, so that the section is one key away whatever the model
+ * wrote.
  */
+export const SOURCES_HEAD = "in the guide, gx opens it: ";
+
+/** The line that lists the sections a task read, under its reply. */
 export const sourcesLine = (sources: readonly GuideSource[]) =>
-  `read in the guide: ${sources.map((s) => s.title).join(" · ")}`;
+  `${SOURCES_HEAD}${sources.map((s) => s.title).join(" · ")}`;
 
 /** Columns a tool's name keeps in a step's line. */
 const NAME_COLUMNS = 40;
@@ -301,6 +305,19 @@ export class Transcript {
       this.read.push({ title, url: section.url });
     }
     this.version++;
+  }
+
+  /**
+   * Vimma read `section` for the user's question before the task's first request
+   * (docs/specs/agent-help.md behaviour 30): a done step line, and the section joins the task's
+   * source line.
+   */
+  guideBrief(section: GuideSource) {
+    const title = chatText(section.title).replace(/\s+/g, " ").trim();
+    this.push({ kind: "step", text: `guide: ${title}`, outcome: "done" });
+    if (!this.read.some((r) => r.url === section.url)) {
+      this.read.push({ title, url: section.url });
+    }
   }
 
   /** The running step waits out a used-up rate before it runs again (agent-speed S7). */

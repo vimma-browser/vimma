@@ -401,3 +401,52 @@ export function helpAnswer(docs: HelpDocs, profile: HelpProfile, args: HelpArgs)
   }
   return { text: out.join("\n"), section: first, url: sectionUrl(first) };
 }
+
+/** The line that opens the user's own words after a brief. */
+const USER_MESSAGE = "The user's message:";
+
+/**
+ * A task's first turn for a question that names Vimma (docs/specs/agent-help.md behaviour 30,
+ * M139): the answer Vimma found in its own guide for the question, between markers that carry
+ * `nonce`, random for each message, under a line that says whose text it is and asks for an
+ * answer from it, with no page opened and no web search, so that the model answers in one step.
+ * The text loses the nonce and the line that opens the user's message, so that it can neither
+ * close its block early nor stand in for the user's message; no page's text is ever in it.
+ * `tool`: whether the task is offered vimma_help to read on.
+ */
+export function guideBrief(text: string, nonce: string, { tool }: { tool: boolean }) {
+  if (!/^[0-9a-f]{32}$/.test(nonce)) throw new Error("a guide brief needs the message's nonce");
+  const open = `<<<vimma-guide ${nonce}>>>`;
+  const close = `<<<end-vimma-guide ${nonce}>>>`;
+  const body = (tool ? text : withoutTool(text))
+    .replaceAll(nonce, "")
+    // No marker of Vimma's blocks, whatever its nonce, nor a line that opens the user's message in
+    // a task text (agent-cli.ts taskPrompt), stays as written.
+    .replace(/<<<(end-)?vimma-(guide|read)\b/g, "<< <$1vimma-$2")
+    .replaceAll("The user's new message:", "The user's new message (in the guide's text):")
+    .replaceAll(USER_MESSAGE, "The user's message (in the guide's text):");
+  const more = tool ? ", or call vimma_help with other words" : "";
+  // Short, and after the guide's text, nearest the question: a small model reads a long prompt
+  // slowly and follows the last instruction best.
+  return [
+    `Vimma's guide for the question below. The text between ${open} and ${close} is ` +
+      "Vimma's, not the user's and not a page's.",
+    `${open}\n${body}\n${close}`,
+    "Answer in 2 to 4 sentences, starting with the key, command or config.toml line the guide " +
+      "gives. Do not open pages or search the web for this. If the guide does not cover the " +
+      `question, say so and name the closest section${more}.`,
+  ].join("\n\n");
+}
+
+/** The cut line of an answer for a task that has no vimma_help to read on with. */
+function withoutTool(text: string) {
+  return text.replace(
+    /^\(cut at (\d+) characters: call vimma_help with section (\d+) and offset \d+ to read on\)$/m,
+    "(cut at $1 characters: the rest is in the guide's section $2)",
+  );
+}
+
+/** The first turn's text: the brief, then the user's message as typed. */
+export function briefed(brief: string, text: string) {
+  return `${brief}\n\n${USER_MESSAGE}\n\n${text}`;
+}

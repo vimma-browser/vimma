@@ -870,7 +870,8 @@ const NEW_MESSAGE = "The user's new message:";
  * tasks. `messages`: the stored conversation, as sent to a model; `text`: the new message;
  * `note`: the CLI's; `reads`: the kept reads, newest first (KeptReads); `nonce`: random for each
  * run, in the markers around each read, so that a page cannot end its block early (needed with
- * reads).
+ * reads); `brief`: the guide's answer Vimma found for a message that names it
+ * (docs/specs/agent-help.md behaviour 30), read before the new message, as Vimma's.
  */
 export function taskPrompt(
   messages: { role: string; text?: string }[],
@@ -879,6 +880,7 @@ export function taskPrompt(
   reads: KeptRead[] = [],
   // Stryker disable next-line StringLiteral: a nonce is read only with reads, and keptReadsText refuses either default
   nonce = "",
+  brief = "",
 ) {
   const earlier = messages
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.text)
@@ -902,6 +904,7 @@ export function taskPrompt(
   }
   const kept = keptReadsText(reads, nonce);
   if (kept) parts.push(kept);
+  if (brief) parts.push(brief);
   const body = parts.length ? `${parts.join("\n\n")}\n\n${NEW_MESSAGE}\n\n${text}` : text;
   return note ? `${note}\n\n${body}` : body;
 }

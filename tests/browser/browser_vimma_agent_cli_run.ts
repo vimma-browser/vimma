@@ -942,6 +942,44 @@ addTidyTask(async function test_task_on_stdin_and_fixed_arguments() {
   );
 });
 
+// docs/specs/agent-help.md behaviour 30, security.md M140: a question that names Vimma reaches the
+// CLI with the guide's answer before it, as Vimma's marked text, so it needs no tool and no
+// question; the conversation keeps the message as typed.
+addTidyTask(async function test_a_vimma_question_reaches_the_cli_with_the_guides_answer() {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.agent_help", true]] });
+  McpHost.configureAgent(agentConfig({ default: "claude", providers: [CLI], help: true }));
+  try {
+    const c = conversation();
+    const task = "how do i hide toolbar in vimma";
+    const result = await run(c.id, task);
+    Assert.equal(result.outcome, "done", `done: ${result.error}`);
+    const text = await lastTaskText();
+    const nonce = /<<<vimma-guide ([0-9a-f]{32})>>>/.exec(text)?.[1];
+    Assert.ok(nonce, `the task holds the guide's block: ${text.slice(0, 300)}`);
+    Assert.ok(text.includes(`<<<vimma-guide ${nonce}>>>\nVimma's guide, this build:`));
+    Assert.ok(text.includes("Hiding the toolbar"), "the section that answers it");
+    Assert.ok(
+      text.endsWith(`\n\nThe user's new message:\n\n${task}`),
+      "then the message, as the user's new message",
+    );
+    Assert.ok(text.indexOf("<<<vimma-guide") < text.indexOf("The user's new message:"), "after it");
+    Assert.ok(!text.includes("vimma_help"), "no tool the CLI is not given is named");
+    Assert.ok(
+      texts(c.id).includes("step: guide: Hiding the toolbar — done"),
+      `the step line: ${texts(c.id).join(" | ")}`,
+    );
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    // The next run is given the message as typed, not the brief again.
+    const next = await run(c.id, "thanks");
+    Assert.equal(next.outcome, "done", `done: ${next.error}`);
+    const later = await lastTaskText();
+    Assert.ok(!later.includes("<<<vimma-guide"), "the brief went with its run");
+    Assert.ok(later.includes(`User: ${task}`), "the message is kept as typed");
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 addTidyTask(async function test_runs_in_an_empty_private_directory_removed_after() {
   if (!(await needCtl())) return;
   const c = conversation();

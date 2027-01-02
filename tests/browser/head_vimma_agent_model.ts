@@ -96,11 +96,16 @@ function scripted(req: nsIHttpRequest, res: nsIHttpResponse, format: "openai" | 
     body,
   });
   const messages = format === "anthropic" ? fromAnthropic(body.messages) : body.messages;
-  const at = messages.findLastIndex(
-    (m) => m.role === "user" && String(m.content).startsWith("SCRIPT:"),
+  // A task's text starts a line: the first turn of a question that names Vimma puts the guide's
+  // brief before it (docs/specs/agent-help.md behaviour 30).
+  const taskAt = (m: { content?: unknown }) => /(?:^|\n)SCRIPT:/.exec(String(m.content));
+  const at = messages.findLastIndex((m) => m.role === "user" && !!taskAt(m));
+  // findLastIndex matched it, so it has a line that starts with SCRIPT:; the held steps are
+  // keyed by the task's text from there.
+  const whole = String(messages[at].content);
+  const task = whole.slice(
+    whole.indexOf("SCRIPT:", (taskAt(messages[at]) as RegExpExecArray).index),
   );
-  // The task's text: findLastIndex matched it as a string that starts with SCRIPT:.
-  const task = String(messages[at].content);
   const script: ScriptStep[] = JSON.parse(task.slice("SCRIPT:".length));
   const after = messages.slice(at + 1);
   const step = script[after.filter((m) => m.role === "assistant").length] ?? { reply: "done" };

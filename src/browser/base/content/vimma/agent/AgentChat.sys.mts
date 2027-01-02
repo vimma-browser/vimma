@@ -72,6 +72,7 @@ import {
   forgetAgentConnection,
   forgetListedSites,
   recordToolsOf,
+  guideAnswer,
   runAgentCommand,
   widgetsListedOf,
 } from "../ctl/agent-commands.mjs";
@@ -630,6 +631,36 @@ function noteHelp(c: Conversation, text: string) {
  */
 const helpOn = () => Services.prefs.getBoolPref(AGENT_HELP_PREF, false) && config()?.help === true;
 
+/**
+ * The first turn for `text`, a question that names Vimma (docs/specs/agent-help.md behaviour 30,
+ * security.md M140): the guide's answer to it as Vimma's marked text, then the message; null
+ * when the guide has nothing for it or cannot be read, so the task goes on as typed.
+ */
+const BRIEF_QUESTION_CHARS = 2000;
+
+async function briefFor(c: Conversation, text: string) {
+  try {
+    // The search reads words: a long message gives it nothing more than its start does.
+    const answer = await guideAnswer({ about: text.slice(0, BRIEF_QUESTION_CHARS) });
+    if ("refused" in answer) return null;
+    const { briefed, guideBrief } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/core/guide-help.mjs",
+    );
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    const brief = guideBrief(answer.text, nonce, { tool: c.provider.kind !== "cli" });
+    return {
+      brief: brief as string,
+      turn: briefed(brief, text) as string,
+      source: { title: answer.section.title, url: answer.url },
+    };
+  } catch (e) {
+    console.error("vimma: the guide brief failed", e);
+    return null;
+  }
+}
+
 function offersApis(c: Conversation) {
   if (ApiHost.servicesFor(c.conn).length > 0) return true;
   const mcp = McpHost.config;
@@ -804,7 +835,11 @@ function releaseHeld(c: Conversation, outcome: string) {
  * replies and own-tool steps go into the transcript, its steps in the browser come from the
  * gate (onGate), and what it reported at its start is kept for the header.
  */
-function startCli(c: Conversation, text: string, budget: Budget) {
+/**
+ * @param brief  the guide's answer for `text` (docs/specs/agent-help.md behaviour 30), which only
+ *   this run is given: the conversation keeps the message as typed
+ */
+function startCli(c: Conversation, text: string, budget: Budget, brief?: string) {
   const cli = CLIS[c.provider.cli ?? ""];
   if (cli && !c.costNoted) {
     c.costNoted = true;
@@ -817,6 +852,7 @@ function startCli(c: Conversation, text: string, budget: Budget) {
     conn: c.conn,
     state: c.state,
     text,
+    ...(brief ? { brief } : {}),
     // What is stored, never this session's tool results: the CLI keeps no session (C5).
     messages: modelMessages(c.stored.slice(0, -1)),
     budget,
@@ -1006,8 +1042,17 @@ export const AgentChat = {
       changed();
       return { refused: `${c.provider.name} has no API key; m in the window sets one` };
     }
+    // docs/specs/agent-help.md behaviour 30: a question that names Vimma is looked up in the
+    // guide by Vimma itself, before the first request, with no tool call and no question.
+    const brief = helpOn() && namesVimma(text) ? await briefFor(c, text) : null;
+    if (stale()) return { refused: "the conversation was stopped" };
     if (!held) c.transcript.user(text);
+    if (brief) c.transcript.guideBrief(brief.source);
     noteHelp(c, text);
+    const sent = brief ? brief.turn : text;
+    // Where the message sits in the conversation: a task's end puts it back as typed there, so
+    // that no later request is given the brief again.
+    const at = c.messages.length;
     c.stored.push({ kind: "user", text });
     rememberSent();
     c.used = Date.now();
@@ -1057,7 +1102,7 @@ export const AgentChat = {
         ? new CoreOffer({ bookmarklets: bookmarkletsSetting() === "agent" })
         : null;
     const handle = isCli
-      ? startCli(c, text, budget)
+      ? startCli(c, text, budget, brief?.brief)
       : startTask({
           // A model provider: an agent CLI's kind went to startCli.
           provider: c.provider as Provider,
@@ -1087,7 +1132,7 @@ export const AgentChat = {
           },
           // agent-tools-core behaviour 7: a left-out tool's call is refused and the tool added.
           ...(offer ? { unoffered: (name: string) => offer.refuse(name) } : {}),
-          messages: [...c.messages, { role: "user", text }],
+          messages: [...c.messages, { role: "user", text: sent }],
           runTool: async (name, args, opts) => {
             const result = await runTool(c, name, args, opts, offer);
             return offer ? withAddedLine(offer, result) : result;
@@ -1141,6 +1186,10 @@ export const AgentChat = {
     c.done = handle.done.then(
       (result) => {
         c.messages = result.messages;
+        const turn = c.messages[at];
+        if (brief && turn?.role === "user" && turn.text === sent) {
+          c.messages[at] = { role: "user", text };
+        }
         const mine = c.task === handle;
         try {
           ended();

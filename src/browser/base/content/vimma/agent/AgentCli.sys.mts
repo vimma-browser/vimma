@@ -946,6 +946,8 @@ export const AgentCli = {
     conn: string;
     state: AgentConn;
     text: string;
+    /** The guide's answer for the message, read before it (agent-help behaviour 30). */
+    brief?: string;
     messages: { role: string; text?: string }[];
     budget: Budget;
     onEvent: (e: RunEvent) => void;
@@ -1123,7 +1125,9 @@ export const AgentCli = {
         else {
           const reads = keptReads(o.conn);
           const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
-          await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));
+          await proc.stdin.write(
+            cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce, o.brief)),
+          );
           if (cli.live) {
             // Lines added meanwhile, in order, before a later one may go straight to the input.
             while (pending.length) await proc.stdin.write(pending.shift() as string);

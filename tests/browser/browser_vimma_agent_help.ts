@@ -116,6 +116,57 @@ function cleanConversations() {
 
 const HELP_STEP = { call: "vimma_help", args: { about: "rename a workspace" } };
 
+/** The user turn of `body`'s last user message, as sent. */
+const userTurn = (body: Sent) =>
+  String(body.messages.findLast((m) => m.role === "user")?.content ?? "");
+
+// docs/specs/agent-help.md behaviour 30, security.md M140 (Since changed: the maintainer's try of
+// delivery 3): a question that names Vimma is looked up by Vimma before the first request, and
+// answered in one step with no tool call and no question.
+add_task(async function a_vimma_question_is_answered_in_one_step_from_the_guide() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  const asked: unknown[] = [];
+  const heard = (e?: { kind?: string }) => {
+    if (e?.kind === "asked") asked.push(e);
+  };
+  AgentGate.addListener(heard);
+  try {
+    const before = requests.length;
+    await run(c.id, script([{ reply: "Vimma hides it by default; ctrl+b u shows it." }]), {
+      ask: true,
+    });
+    const bodies = sentSince(before);
+    Assert.equal(bodies.length, 1, "one request");
+    const turn = userTurn(bodies[0]!);
+    const nonce = /<<<vimma-guide ([0-9a-f]{32})>>>/.exec(turn)?.[1];
+    Assert.ok(nonce, `the first turn holds the guide's block: ${turn.slice(0, 200)}`);
+    Assert.ok(turn.startsWith("Vimma's guide for the question below."), "before the message");
+    Assert.ok(turn.includes(`<<<vimma-guide ${nonce}>>>\n${HELP_HEAD}`), "the guide's answer");
+    Assert.ok(turn.includes(`<<<end-vimma-guide ${nonce}>>>`), "closed");
+    Assert.ok(/\nThe user's message:\n\nSCRIPT:/.test(turn), "then the message as typed");
+    Assert.deepEqual(asked, [], "nothing was asked");
+    const entries = AgentChat.transcript(c.id).entries;
+    const step = entries.find((e) => e.kind === "step" && e.text.startsWith("guide: "));
+    Assert.ok(step, "a step line names the section");
+    const reply = entries.find((e) => e.kind === "agent");
+    Assert.equal(`guide: ${reply?.sources?.[0]?.title}`, step?.text, "the reply lists it");
+    Assert.ok(
+      !entries.some((e) => e.kind === "user" && e.text.includes("<<<vimma-guide")),
+      "the transcript shows the message as typed",
+    );
+    Assert.ok(!AgentGate.log.some((r) => r.tool === "vimma_help"), "no call of the tool");
+    // The conversation keeps the message as typed: the next request is not given the brief.
+    const next = requests.length;
+    await run(c.id, script([{ reply: "ok" }]));
+    for (const body of sentSince(next)) {
+      Assert.ok(!JSON.stringify(body).includes("<<<vimma-guide"), "no brief in a later request");
+    }
+  } finally {
+    AgentGate.removeListener(heard);
+    cleanConversations();
+  }
+});
+
 add_task(async function no_request_holds_the_tool_before_the_user_names_vimma() {
   const c = AgentChat.create({ provider: PROVIDER });
   try {
@@ -222,6 +273,7 @@ add_task(async function with_the_setting_or_the_flag_off_no_tool_is_offered() {
       await run(c.id, script([{ reply: "Vimma says hello" }]));
       for (const body of sentSince(before)) {
         Assert.ok(!names(body).includes("vimma_help"), `flag ${flag}, help ${help}: no tool`);
+        Assert.ok(!JSON.stringify(body).includes(HELP_HEAD), "and no brief");
       }
     } finally {
       cleanConversations();

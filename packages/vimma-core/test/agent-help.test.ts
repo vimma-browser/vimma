@@ -238,7 +238,7 @@ describe("the step and source lines", () => {
     );
     const reply = t.entries.find((e) => e.kind === "agent")!;
     expect(reply.sources).toEqual([SECTION]);
-    expect(sourcesLine(reply.sources!)).toBe("read in the guide: Renaming a workspace");
+    expect(sourcesLine(reply.sources!)).toBe("in the guide, gx opens it: Renaming a workspace");
     // gx labels the reply's own links first, then the sections; only the sections are Vimma's.
     expect(entryTargets(reply)).toEqual([
       { url: "about:vimma-guide#the-tab-line", own: false },
@@ -280,7 +280,7 @@ describe("the step and source lines", () => {
     t.end({ outcome: "stopped", by: "you" });
     const line = t.entries.find((e) => e.sources);
     expect(line?.kind).toBe("notice");
-    expect(line?.text).toBe("read in the guide: Renaming a workspace");
+    expect(line?.text).toBe("in the guide, gx opens it: Renaming a workspace");
     expect(t.entries.find((e) => e.kind === "agent")?.sources).toBeUndefined();
   });
 
@@ -301,5 +301,23 @@ describe("the step and source lines", () => {
     ]) {
       expect(guideTarget(bad), bad).toBeNull();
     }
+  });
+});
+
+describe("the brief's lines", () => {
+  test("a_brief_writes_its_step_line_and_the_source_line_under_the_reply", () => {
+    const t = new Transcript();
+    t.user("how do i hide toolbar in vimma");
+    t.guideBrief({ title: "Hiding the toolbar", url: "about:vimma-guide#hiding-the-toolbar" });
+    t.task({ type: "reply", text: "Press ctrl+b u." } as never);
+    t.end({ outcome: "done" } as never);
+    const entries = t.entries;
+    const step = entries.find((e) => e.kind === "step");
+    expect(step?.text).toBe("guide: Hiding the toolbar");
+    expect(step?.quiet).toBeUndefined();
+    const reply = entries.find((e) => e.kind === "agent");
+    expect(reply?.sources).toEqual([
+      { title: "Hiding the toolbar", url: "about:vimma-guide#hiding-the-toolbar" },
+    ]);
   });
 });

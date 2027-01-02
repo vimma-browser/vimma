@@ -270,8 +270,10 @@ describe("chrome code", () => {
     // No aliasing, no bracket access, no shell, and the task never an argument.
     expect(text).not.toMatch(/Subprocess\s*\[|=\s*(lazy\.)?Subprocess\b|\}\s*=\s*lazy\b/);
     expect(text).not.toMatch(/lazy\s*\[|nsIProcess|\/bin\/sh|"sh"|"-c"/);
-    expect(text).toContain(
-      "await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));",
+    // The guide's brief (agent-help behaviour 30) goes on stdin with the task, never as an
+    // argument.
+    expect(text).toMatch(
+      /await proc\.stdin\.write\(\s*cli\.input\(taskPrompt\(o\.messages, o\.text, cli\.note, reads, nonce, o\.brief\)\),?\s*\);/,
     );
     const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.ts"), "utf8");
     expect(core).toContain('versionArgs: Object.freeze(["--version"]),');

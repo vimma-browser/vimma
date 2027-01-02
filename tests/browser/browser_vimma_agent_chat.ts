@@ -1669,7 +1669,7 @@ addTidyTask(async function test_gx_opens_a_section_of_the_source_line_without_a_
     await waitUntil(() => sources().length === 1, "a source line under the reply");
     const line = found(sources()[0]);
     Assert.ok(
-      line.textContent?.startsWith("read in the guide: "),
+      line.textContent?.startsWith("in the guide, gx opens it: "),
       `Vimma's words: ${line.textContent}`,
     );
     const entry = found(line.closest(".vimma-agent-chat-entry"));
@@ -1683,13 +1683,19 @@ addTidyTask(async function test_gx_opens_a_section_of_the_source_line_without_a_
     EventUtils.synthesizeKey("x");
     const hints = () =>
       [...log().querySelectorAll(".vimma-agent-chat-hint")].map((h) => h.textContent);
-    await waitUntil(() => hints().length === 2, "a hint over the reply's link and the section");
+    // The reply's link, then each section the task read: the one Vimma looked up for the message
+    // (it names the tool, so it names Vimma) and the one the call read, when they differ.
+    const titles = () => found(sources()[0]).querySelectorAll(".vimma-agent-chat-source").length;
+    await waitUntil(
+      () => hints().length === 1 + titles(),
+      "a hint over the reply's link and each section",
+    );
     Assert.ok(
       // Drawn again with its labels: the line is a new node.
       found(sources()[0]).querySelector(".vimma-agent-chat-hint"),
       "the second label is on the source line",
     );
-    EventUtils.synthesizeKey(found(hints()[1]));
+    EventUtils.synthesizeKey(found(hints().at(-1)));
     await waitUntil(
       () => gBrowser.selectedBrowser.currentURI.spec.startsWith("about:vimma-guide#"),
       "the section opened",

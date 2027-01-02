@@ -990,23 +990,16 @@ let defaultKeymap: ReturnType<typeof compileKeymap> | null = null;
  * sends no request and writes nothing but its log row and its count. The documents and the
  * result's builder load on the first call, not with this module.
  */
-async function runHelp(conn: ConnId, args: AgentArgs["agent-help"]) {
-  const asked = { detail: args.about ?? `section ${args.section}` };
-  if (!Services.prefs.getBoolPref(AGENT_HELP_PREF, false) || McpHost.agentConfig?.help !== true) {
-    throw new AgentError(
-      "failed",
-      `${HELP_TOOL} is off in this profile: ask the user to turn it on with help = true under ` +
-        "[agent] in config.toml",
-    );
-  }
-  const { HELP_RATE, helpAnswer } = ChromeUtils.importESModule(
+/**
+ * core helpAnswer over the documents the build carries and the keymap and settings in force:
+ * `agent-help`'s answer, and the brief a question that names Vimma brings into a task of the
+ * chat window (docs/specs/agent-help.md behaviour 30). It checks no setting and counts nothing:
+ * its callers do. The documents and the builder load at the first call.
+ */
+export async function guideAnswer(args: AgentArgs["agent-help"]) {
+  const { helpAnswer } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/core/guide-help.mjs",
   );
-  helpCalls ??= new CallRate(HELP_RATE);
-  if (!helpCalls.take(conn, Date.now())) {
-    AgentGate.note(conn, HELP_TOOL, asked, "busy");
-    throw rateDenied(helpCalls, conn, `${HELP_TOOL} calls`);
-  }
   const { GuideDocs } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/services/GuideDocs.sys.mjs",
   );
@@ -1016,11 +1009,31 @@ async function runHelp(conn: ConnId, args: AgentArgs["agent-help"]) {
     { mac: (Services.appinfo as { OS?: string }).OS === "Darwin" },
   );
   const { config, keymap } = McpHost.helpProfile;
-  const answer = helpAnswer(
+  return helpAnswer(
     guide,
     { keymap: keymap ?? defaultKeymap, defaults: defaultKeymap, config },
     args,
   );
+}
+
+async function runHelp(conn: ConnId, args: AgentArgs["agent-help"]) {
+  const asked = { detail: args.about ?? `section ${args.section}` };
+  if (!Services.prefs.getBoolPref(AGENT_HELP_PREF, false) || McpHost.agentConfig?.help !== true) {
+    throw new AgentError(
+      "failed",
+      `${HELP_TOOL} is off in this profile: ask the user to turn it on with help = true under ` +
+        "[agent] in config.toml",
+    );
+  }
+  const { HELP_RATE } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/core/guide-help.mjs",
+  );
+  helpCalls ??= new CallRate(HELP_RATE);
+  if (!helpCalls.take(conn, Date.now())) {
+    AgentGate.note(conn, HELP_TOOL, asked, "busy");
+    throw rateDenied(helpCalls, conn, `${HELP_TOOL} calls`);
+  }
+  const answer = await guideAnswer(args);
   if ("refused" in answer) {
     AgentGate.note(conn, HELP_TOOL, asked, "failed");
     throw new AgentError("failed", answer.refused);

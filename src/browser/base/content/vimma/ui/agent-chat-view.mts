@@ -16,6 +16,7 @@ import {
   entryView,
   noModelLines,
   noModelReason,
+  SOURCES_HEAD,
   sourcesLine,
   whereDataGoes,
 } from "../core/agent-chat.mjs";
@@ -230,7 +231,7 @@ function replyNode(doc: Document, entry: Entry, text: string) {
  * text, as every line of the window is.
  */
 function sourcesNode(doc: Document, sources: readonly { title: string }[]) {
-  const line = el(doc, "div", "vimma-agent-chat-sources", "read in the guide: ");
+  const line = el(doc, "div", "vimma-agent-chat-sources", SOURCES_HEAD);
   sources.forEach((s, i) => {
     if (i) line.append(" · ");
     line.append(el(doc, "span", "vimma-agent-chat-md-link vimma-agent-chat-source", s.title));
