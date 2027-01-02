@@ -24,7 +24,7 @@ A workspace holds four tabs: Mail, then Calendar and Code shown together as a sp
 Each pane counts as a tab ([pane-order](pane-order.md), behaviour 1), so the tab line numbers
 them 1 to 4. With Code focused:
 
-- `:tabmove 2` does nothing and says `tab is tab 3 already`. The user asked for tab 2 and the
+- `:tabmove 2` does nothing and says `tab is tab 3 already`. The command names tab 2 and the
   tab line shows a tab 2, so the notice reads as wrong.
 - `:tabmove 1` moves Calendar and Code together in front of Mail. Code is now tab 2, not tab 1,
   and a tab the user did not name has moved.
