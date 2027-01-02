@@ -46,6 +46,7 @@ export function isDevAddress(url: string): boolean {
     return false;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  // Stryker disable next-line Regex: a host holds brackets only around an IPv6 address
   const host = parsed.hostname.replace(/^\[|\]$/g, "");
   if (isPrivateAddress(host)) return true;
   // isLocalName counts every address of numbers as local; those were decided above.
