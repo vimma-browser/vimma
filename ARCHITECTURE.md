@@ -246,6 +246,8 @@ they test.
 - `src/browser/branding/vimma/`: default prefs (`firefox-branding.js`, where unfinished features'
   `vimma.feature.*` prefs live), brand strings. `configs/branding/` holds the icons.
 - `src/**/*.patch`: the upstream edits, each listed in ADR-003.
+- `src/toolkit/xre/VimmaSenderNames.h`: the native helpers that name the app a macOS link came
+  from, included by `MacApplicationDelegate-mm.patch` (app-routes, decision 11).
 - `configs/`: mozconfigs per platform, the updater's certificates and the package repositories'
   OpenPGP certificate (`package-signing/`).
 

@@ -343,6 +343,7 @@ describe("macos.yml", () => {
         "tools/package/macos-icons.ts",
         "tools/package/render-icon.swift",
         "src/toolkit/xre/MacApplicationDelegate-mm.patch",
+        "src/toolkit/xre/VimmaSenderNames.h",
         "tools/e2e/e2e.ts",
         "tools/e2e/macos-app-routes.ts",
         "tools/package/test/link-opener.swift",

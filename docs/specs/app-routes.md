@@ -580,7 +580,9 @@ macOS app ─ kAEGetURL ─▶ openURLs: (patch) ─▶ -vimma-from N, or VIMMA_
     it; `openURLs:` reads the `kAEGetURL` event's sender (`keySenderPIDAttr`, then
     `NSRunningApplication`) and passes its bundle identifier and executable name as `-vimma-from`,
     or as `VIMMA_FROM` at a cold start (unsetting an inherited one), for `[[routes]]` `app` rules
-    (app-routes). Only native code sees the event.
+    (app-routes). Only native code sees the event. (Since changed: the helpers moved out of the
+    patch into Vimma's own `src/toolkit/xre/VimmaSenderNames.h`, which the patch includes, so the
+    patch is an `#include`, the two calls and the `-vimma-from` insertion, 10 lines.)
 
 12. **A non-app sender names nothing; a walk from it is a later step.** When the sender is
     `/usr/bin/open` or `osascript` (a CLI run without `BROWSER`), Vimma names nothing, and
