@@ -5112,7 +5112,13 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
     public suffix, and a site whose page answered an agent's addressed load from a loopback,
     private, shared, link-local or unique local address (a router's own name such as
     `fritz.box`, a wildcard DNS name, a rebinding), read from the response's own address, not
-    through a proxy or the cache. Such a load, under a grant, **must** stop before its page is
+    through a proxy or the cache. An IPv6 address that carries an IPv4 one is judged by the IPv4
+    address inside: IPv4-mapped (`::ffff:0:0/96`), IPv4-translated (`::ffff:0:0:0/96`),
+    IPv4-compatible (`::/96`), and NAT64, the well-known prefix `64:ff9b::/96` and the local-use
+    `64:ff9b:1::/48` (RFC 8215), read at each place RFC 6052 allows for a prefix of 48, 56, 64 or
+    96 bits (a reading in `0.0.0.0/8` is left out there, since it is the zero bytes of another
+    form's), in compressed, written-out and dotted forms. Not covered: a NAT64 prefix a network picks from its own global range, which
+    the address alone does not reveal. Such a load, under a grant, **must** stop before its page is
     read unless the task has its site, and the agent's next open of it asks. Every other site
     counts as the task's.
   - A plan (M109) under a grant **must** run without a question; without a grant it asks, as the
@@ -5132,6 +5138,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
     [`its cover is the one its first read's question asks with`](../../packages/vimma-core/test/api-agent.test.ts),
     [`localhost, local names, single labels and addresses are the user's own`](../../packages/vimma-core/test/agent-plan.test.ts),
     [`loopback, private, shared, link-local and unique local addresses are the user's`](../../packages/vimma-core/test/agent-plan.test.ts),
+    [`a well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it carries`](../../packages/vimma-core/test/agent-plan-edges.test.ts),
+    [`a local-use NAT64 address (64:ff9b:1::/48) is judged by each place RFC 6052 allows`](../../packages/vimma-core/test/agent-plan-edges.test.ts),
+    [`an IPv4-compatible or translated address (::a.b.c.d) is judged by the IPv4 address it carries`](../../packages/vimma-core/test/agent-plan-edges.test.ts),
     [`test_the_first_question_says_what_the_grant_allows`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
     [`test_a_new_public_site_asks_nothing_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
     [`test_a_new_public_site_asks_in_the_mode_sends`](../../tests/browser/browser_vimma_mcp_ask_start.ts),

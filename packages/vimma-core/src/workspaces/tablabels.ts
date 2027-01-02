@@ -51,7 +51,7 @@ function cutTabLabel(text: string): string {
  */
 export function cleanTabRuleText(text: string, key: "prefix" | "suffix" | "label"): string {
   const flat = flatten(text);
-  if (!flat.trim()) return "";
+  // Text with nothing visible flattens to spaces, which each trim below removes whole.
   if (key === "prefix") return flat.trimStart();
   return key === "suffix" ? flat.trimEnd() : flat.trim();
 }

@@ -112,6 +112,22 @@ async function quiet() {
   await mirror.settledRuns();
 }
 
+/**
+ * Makes `fn`'s changes as one burst, as changes a burst's time apart or closer are. Each is a
+ * Places write of its own, and on a loaded machine one can take longer than the test's 200 ms
+ * burst, which would split them into two runs: the burst stays open while `fn` runs, and ends the
+ * usual burst's time after it, as it would after its last event.
+ */
+async function oneBurst(fn: () => Promise<void>) {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.burstMs", 600_000]] });
+  try {
+    await fn();
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+  if (mirror.burstTimer !== null) mirror.queueBurst();
+}
+
 /** Writes config.toml with `write_back` (none: the default) and reads it. */
 async function setWriteBack(value: string | null) {
   await IOUtils.writeUTF8(configFile, value ? `[bookmarks]\nwrite_back = "${value}"\n` : "");
@@ -200,20 +216,22 @@ add_task(async function write_back_all_is_the_default_and_writes_a_library_chang
   )?.guid as string;
   // The Library: an add, a new title, a new URL and a removal, as one burst.
   const writes = await countWrites(async () => {
-    await PlacesUtils.bookmarks.insert({
-      parentGuid: docs,
-      url: "https://lib.example/",
-      title: "Library add",
+    await oneBurst(async () => {
+      await PlacesUtils.bookmarks.insert({
+        parentGuid: docs,
+        url: "https://lib.example/",
+        title: "Library add",
+      });
+      await PlacesUtils.bookmarks.update({
+        guid: await guidOf("https://calendar.example.com/"),
+        title: "Agenda",
+      });
+      await PlacesUtils.bookmarks.update({
+        guid: await guidOf("https://mail.example.com/"),
+        url: "https://mail.example.com/inbox",
+      });
+      await PlacesUtils.bookmarks.remove(await guidOf("https://searchfox.org/"));
     });
-    await PlacesUtils.bookmarks.update({
-      guid: await guidOf("https://calendar.example.com/"),
-      title: "Agenda",
-    });
-    await PlacesUtils.bookmarks.update({
-      guid: await guidOf("https://mail.example.com/"),
-      url: "https://mail.example.com/inbox",
-    });
-    await PlacesUtils.bookmarks.remove(await guidOf("https://searchfox.org/"));
     await untilText(
       [
         "# my links",
@@ -1696,11 +1714,15 @@ for (const [mode, out] of [
     const work = ((await topFolder("work")) as Node).guid;
     const mail = await guidOf("https://mail.example.com/");
     await inPrivate(async () => {
-      await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
-      await PlacesUtils.bookmarks.update({
-        guid: mail,
-        parentGuid: out,
-        index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+      // One burst: a run between the two would put the rename back while the bookmark is still
+      // in the table's folder.
+      await oneBurst(async () => {
+        await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
+        await PlacesUtils.bookmarks.update({
+          guid: mail,
+          parentGuid: out,
+          index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+        });
       });
       await quiet();
     });
@@ -1746,8 +1768,10 @@ for (const mode of [null, "vimma"]) {
       const work = ((await topFolder("work")) as Node).guid;
       const docs = (await PlacesUtils.bookmarks.fetch({ parentGuid: work, index: 0 }))?.guid ?? "";
       await inPrivate(async () => {
-        await PlacesUtils.bookmarks.update({ guid: docs, title: "secret folder" });
-        await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+        await oneBurst(async () => {
+          await PlacesUtils.bookmarks.update({ guid: docs, title: "secret folder" });
+          await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+        });
         await quiet();
       });
       await quiet();
@@ -1787,8 +1811,13 @@ add_task(async function a_folder_at_the_toolbar_top_a_table_names_is_not_listed_
   const work = ((await topFolder("work")) as Node).guid;
   const docs = (await PlacesUtils.bookmarks.fetch({ parentGuid: work, index: 0 }))?.guid ?? "";
   await inPrivate(async () => {
-    await PlacesUtils.bookmarks.update({ guid: docs, title: "play" });
-    await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+    // One burst: a run between the two would put the rename back while the folder is still in
+    // the table's, and the folder that reaches the toolbar's top would be "docs", which no table
+    // names.
+    await oneBurst(async () => {
+      await PlacesUtils.bookmarks.update({ guid: docs, title: "play" });
+      await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+    });
     await quiet();
   });
   await quiet();

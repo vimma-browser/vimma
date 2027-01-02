@@ -168,3 +168,135 @@ describe("isPrivateAddress: IPv6", () => {
     }
   });
 });
+
+// RFC 6052 and 8215: a NAT64 gateway reaches an IPv4 address through an IPv6 one that carries
+// it, so the IPv4 address inside says whose network the response came from. The forms are those
+// inet_ntop prints (compressed, with a hexadecimal or a dotted tail) and the written-out ones.
+describe("isPrivateAddress: IPv4 inside a NAT64 or an IPv4-compatible address", () => {
+  test("a well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it carries", () => {
+    for (const addr of [
+      "64:ff9b::a00:1",
+      "64:ff9b::7f00:1",
+      "64:ff9b::c0a8:101",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b::ac10:1",
+      "64:ff9b::6440:1",
+      "64:ff9b::10.0.0.1",
+      "64:ff9b::192.168.1.1",
+      "64:FF9B::A00:1",
+      "[64:ff9b::a00:1]",
+      "64:ff9b:0:0:0:0:a00:1",
+      "64:ff9b:0:0:0:0:10.0.0.1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(true);
+    }
+    for (const addr of [
+      "64:ff9b::808:808",
+      "64:ff9b::8.8.8.8",
+      "64:ff9b::5db8:d822",
+      "64:ff9b::ac20:1",
+      "64:ff9b:0:1::a00:1",
+      "64:ff9b:0:0:1::a00:1",
+      "64:ff9a::a00:1",
+      "65:ff9b::a00:1",
+      "164:ff9b::a00:1",
+      "64:9b::a00:1",
+      "64:ff9b:101::a00:1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(false);
+    }
+  });
+
+  test("a local-use NAT64 address (64:ff9b:1::/48) is judged by each place RFC 6052 allows", () => {
+    for (const addr of [
+      "64:ff9b:1::a00:1", // a /96 prefix
+      "64:ff9b:1:abcd:0:0:c0a8:101", // a /96 prefix with a subnet
+      "64:ff9b:1::192.168.1.1",
+      "64:ff9b:1:a00:0:100::", // a /48 prefix: 10.0.0.1
+      "64:ff9b:1:a:0:1::", // a /56 prefix: 10.0.0.1
+      "64:ff9b:1:5:a:0:100:0", // a /64 prefix: 10.0.0.1
+      // A translator need not check byte 8 or the bytes after the IPv4 address.
+      "64:ff9b:1:a00:100:100::",
+      "64:ff9b:1:a00:0:100:0:1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(true);
+    }
+    for (const addr of [
+      "64:ff9b:1::808:808",
+      "64:ff9b:1::8.0.0.0",
+      "64:ff9b:1:808:8:800::", // a /48 prefix: 8.8.8.8
+      "64:ff9b:1:5:8:808:800:0", // a /64 prefix: 8.8.8.8
+      "64:ff9b:2::a00:1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(false);
+    }
+  });
+
+  test("an IPv4-compatible or translated address (::a.b.c.d) is judged by the IPv4 address it carries", () => {
+    for (const addr of [
+      "::127.0.0.1",
+      "::10.0.0.1",
+      "::192.168.1.1",
+      "::7f00:1",
+      "::a00:1",
+      "::c0a8:101",
+      "0:0:0:0:0:0:0:1",
+      "0:0:0:0:0:0:0:0",
+      "0:0:0:0:0:0:a00:1",
+      "0:0:0:0:0:ffff:a00:1",
+      "0:0:0:0:0:ffff:10.0.0.1",
+      "0:0:0:0:0::a00:1",
+      "::ffff:0:a00:1",
+      "::ffff:0:10.0.0.1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(true);
+    }
+    for (const addr of [
+      "::8.8.8.8",
+      "::808:808",
+      "0:0:0:0:0:0:808:808",
+      "0:0:0:0:0:ffff:808:808",
+      "::ffff:0:808:808",
+      "::0:0:0:808:808",
+      // Only all of ::/96, ::ffff:0:0/96 and ::ffff:0:0:0/96 carry one.
+      "::1:a00:1",
+      "::ff00:a00:1",
+      "::ff:a00:1",
+      "::1:0:a00:1",
+      "::ffff:1:a00:1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(false);
+    }
+  });
+
+  test("an address of the wrong shape is no address of the user's", () => {
+    for (const addr of [
+      "64:ff9b::a00::1",
+      "64:ff9b:::a00:1",
+      "64:ff9b:0:0:0:0:0:a00:1",
+      "64:ff9b:0:0:0:a00:1",
+      "64:ff9b::10.0.0.1:0",
+      "64:ff9b:10.0.0.1::",
+      "64:ff9b::10.0.0.256",
+      "64:ff9b::1a00:12345",
+      ":64:ff9b::a00:1",
+      "64:ff9b::a00:1:",
+      "::0.0.0.0.1",
+      "0:0:0:0:0:0.0.10.0::",
+      "::0.0.10.0:0",
+      "0:0:0:0:0:0:a00::1",
+      "0:0:0:0:0:0:0::a00:1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(false);
+    }
+  });
+});
+
+describe("isPrivateAddress: link-local is fe80::/10 only", () => {
+  test("a neighbour of fe80::/10 is not the user's", () => {
+    for (const addr of ["febf::1", "fe80::1"]) expect(isPrivateAddress(addr), addr).toBe(true);
+    for (const addr of ["2080::1", "fe00::1", "fec0::1", "ff80::1"]) {
+      expect(isPrivateAddress(addr), addr).toBe(false);
+    }
+  });
+});
