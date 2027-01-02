@@ -23,12 +23,11 @@
  * Markup is setup-steps' (`<kbd>`, `<code>`), so the page splits it with textParts.
  */
 
-import { kbdList, sequenceOf } from "./setup-steps.ts";
+import { kbdList } from "./setup-steps.ts";
 import { COMMANDS } from "../keys/cmdline.ts";
 import { getAction } from "../keys/actions.ts";
 import { displayBinding, displayKey, formatKey, parseKey } from "../keys/keys.ts";
 import { compileKeymap } from "../keys/keymap.ts";
-import { isMode } from "../keys/modes.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { Mode } from "../keys/modes.ts";
@@ -1030,28 +1029,12 @@ const PRACTICE = new Set(LESSONS.filter((l) => l.steps.length > 0).map((l) => l.
 
 /**
  * The keys of `action` that run it in `mode`, as the key list shows them without their mode:
- * keysFor's bindings of that mode, kept only when the mode's trie still runs the action on them
- * (a binding another one took is no longer the action's). In normal mode these are stepKeys'
- * keys, but for a key that ends in ` [` (copy_mode's `ctrl+b [`), which stepKeys takes for a
- * mode's tag: only a mode's name in brackets is read as one here.
+ * the keymap's bindings in force in that mode (a binding another one took is no longer the
+ * action's). They come from the mode's own bindings rather than from keysFor's text, whose
+ * ` [mode]` tag a key's own characters can also end in (`g [insert]` in normal mode).
  */
 export function modeKeys(keymap: Keymap, action: string, mode: Mode): string[] {
-  const live = new Set(
-    keymap
-      .sequences(mode)
-      .filter((s) => s.name === action)
-      .map((s) => s.seq),
-  );
-  const out: string[] = [];
-  for (const shown of keymap.keysFor(action)) {
-    const tag = / \[([a-z]+)\]$/.exec(shown);
-    // A tag always holds its group, and `of` is set only from a tag.
-    const of = tag && isMode(tag[1]!) ? tag[1] : null;
-    if (of !== null && of !== mode) continue;
-    const key = of === null ? shown : shown.slice(0, -tag![0].length);
-    if (live.has(sequenceOf(key)) && !out.includes(key)) out.push(key);
-  }
-  return out;
+  return keymap.keysIn(action, mode);
 }
 
 /** The default prefix and leader, which a `{key:}` placeholder's binding is shown with. */
