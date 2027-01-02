@@ -67,6 +67,11 @@ const STDERR_KEEP = 4000;
  * Chrome code run through Marionette once the window is up: waits for delayed startup and the
  * session restore, then reads the timeline (behaviour 4). sessionRestored is recorded a moment
  * after promiseAllWindowsRestored, by an idle task, so the read waits up to 5 s for it.
+ * Glean's testGetValue deadlocks the main thread until FOG is initialized
+ * (toolkit/components/glean/xpcom/nsIFOG.idl, `initialized`), and FOG is initialized by an idle
+ * task that awaits file reads first (browser/components/StartupTelemetry.sys.mjs, initFOG). On a
+ * new profile's first start under load, that task can still be pending when Marionette answers,
+ * so the read waits for `Services.fog.initialized` before reading Glean.
  */
 export const READ_SCRIPT = `
 const [done] = arguments;
@@ -77,6 +82,8 @@ const [done] = arguments;
   for (let i = 0; i < 100 && !Services.startup.getStartupInfo().sessionRestored; i++) {
     await new Promise((r) => win.setTimeout(r, 50));
   }
+  // no limit of its own: a FOG that never initializes is the launch's read timeout
+  while (!Services.fog.initialized) await new Promise((r) => win.setTimeout(r, 50));
   const info = Services.startup.getStartupInfo();
   const t0 = info.process.getTime();
   const at = (k) => (info[k] ? info[k].getTime() - t0 : null);
