@@ -321,6 +321,7 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
     rearm() {},
     prompt() {},
     openLink() {},
+    openGuide() {},
     changed() {},
   };
   const chat = new AgentChatWindow(

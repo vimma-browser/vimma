@@ -27,7 +27,8 @@ import { ApiHooks } from "../services/api-hooks.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
-import type { AgentConfig, McpConfig } from "../core/config.mjs";
+import type { AgentConfig, McpConfig, ResolvedConfig } from "../core/config.mjs";
+import type { Keymap } from "../core/keymap.mjs";
 import type { LogFilter } from "../core/agent-prompt.mjs";
 import type { AllowanceItem } from "../core/mcp-sites.mjs";
 import type { AskMode, ConnId } from "../core/agent.mjs";
@@ -81,6 +82,15 @@ const inAutomation = () =>
   (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
 /** config.toml's `[agent]` (docs/specs/builtin-agent.md), once read. */
 let agentConfig: AgentConfig | null = null;
+/**
+ * The settings and keymap in force, for `vimma_help`'s key and setting rows
+ * (docs/specs/agent-help.md behaviours 16 to 18): the agent commands may not reach ConfigHost,
+ * of their own layer (ADR-026).
+ */
+let helpProfile: { config: ResolvedConfig | null; keymap: Keymap | null } = {
+  config: null,
+  keymap: null,
+};
 /**
  * `:mcp off` this session (setup-v2 decision 16): in memory only, so that a restart clears it,
  * and never touched by `configure`, so that no read of config.toml clears it; `:mcp on` does.
@@ -170,6 +180,19 @@ export const McpHost = {
   /** `[agent]` in force, or null before config.toml was read. */
   get agentConfig() {
     return agentConfig;
+  },
+
+  /**
+   * The resolved config and keymap in force (ConfigHost, at every read), which `agent-help`
+   * reads its rows from (docs/specs/agent-help.md behaviours 16 to 18).
+   */
+  configureHelp(config: ResolvedConfig | null, keymap: Keymap | null) {
+    helpProfile = { config, keymap };
+  },
+
+  /** What configureHelp was last given. */
+  get helpProfile() {
+    return helpProfile;
   },
 
   /**

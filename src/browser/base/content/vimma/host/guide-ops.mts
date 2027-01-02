@@ -69,6 +69,25 @@ export async function openGuide(
   return null;
 }
 
+/**
+ * `gx` on a section of the chat window's source line (docs/specs/agent-help.md behaviour 24,
+ * decision 12): `url`, a section's address in the page that core's guideTarget checked, opens in
+ * the window's workspace, or in the one that was active before the agent workspace, as
+ * `:help <words>` does. Without the feature, nothing opens.
+ * @returns the error notice's text, or null
+ */
+export function openGuideSection(s: WindowState, url: string): string | null {
+  if (!guideOn()) return "the guide is not in this build";
+  if (!url.startsWith(`${GUIDE_PAGE_URL}#`)) return "not a section of the guide";
+  const win = s.win;
+  if (inAgentWorkspace(win)) {
+    const refused = leaveAgentWorkspace(win, "gx");
+    if (refused) return refused;
+  }
+  show(win, url);
+  return null;
+}
+
 /** The last search for completion, so that redrawing the list does not search again. */
 let last: { words: string; found: GuideCompletion[] } | null = null;
 

@@ -76,6 +76,8 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * `agent-save` writes one
  * file of the agent's content to the agent download folder after a question
  * (docs/specs/agent-export.md behaviour 6); the browser runs it for Vimma's own agent only.
+ * `agent-help` answers from the build's own guide, asking nothing (docs/specs/agent-help.md
+ * behaviours 15 and 22).
  */
 export const AGENT_COMMANDS = Object.freeze([
   "agent-hello",
@@ -103,6 +105,7 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-api-propose",
   "agent-api-record",
   "agent-save",
+  "agent-help",
 ]);
 /**
  * Why a recording ended, as `agent-api-record`'s stop gives it (docs/specs/recorded-apis.md
@@ -607,6 +610,38 @@ function checkListFilters(args: Obj, errors: string[]) {
 // eslint-disable-next-line no-control-regex -- the control characters are what it refuses
 const KEYS_CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/;
 
+/** `agent-help`'s bounds (docs/specs/agent-help.md behaviour 15): far above the documents'. */
+const MAX_HELP_ABOUT = 200;
+const MAX_HELP_SECTION = 10_000;
+const MAX_HELP_OFFSET = 10_000_000;
+/** The page a section's address is on (core guide-page's GUIDE_PAGE_URL). */
+const HELP_PAGE = "about:vimma-guide";
+/** Any control character: `about` is a few words on one line. */
+// eslint-disable-next-line no-control-regex -- the control characters are what it refuses
+const HELP_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+
+/**
+ * `agent-help` takes words or a section's number, and an offset (docs/specs/agent-help.md
+ * behaviour 15, decision 9): nothing that names an address, a path or a tab.
+ */
+function checkAgentHelpArgs(args: Obj, errors: string[]) {
+  noExtraFields(args, ["about", "section", "offset"], errors, "args.");
+  const hasAbout = "about" in args;
+  if (hasAbout === "section" in args) errors.push("exactly one of about and section is required");
+  if (hasAbout) {
+    const about = args.about;
+    if (typeof about !== "string" || ![...about].length || [...about].length > MAX_HELP_ABOUT) {
+      errors.push(`about must be a string of 1 to ${MAX_HELP_ABOUT} characters`);
+    } else if (HELP_CONTROL.test(about)) errors.push("about must not hold control characters");
+  }
+  if ("section" in args && !isInt(args.section, 1, MAX_HELP_SECTION)) {
+    errors.push(`section must be an integer from 1 to ${MAX_HELP_SECTION}`);
+  }
+  if ("offset" in args && !isInt(args.offset, 0, MAX_HELP_OFFSET)) {
+    errors.push(`offset must be an integer from 0 to ${MAX_HELP_OFFSET}`);
+  }
+}
+
 /**
  * `agent-keys` (mcp-drive D15): which keys run is the browser's parse (core agent-keys.ts);
  * this checks only their size and characters. A `label` of the connection's element list is
@@ -1091,6 +1126,7 @@ function checkRequest(m: Obj, errors: string[]) {
   else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
   else if (command === "agent-api-propose") checkAgentApiProposeArgs(args, errors);
   else if (command === "agent-api-record") checkAgentApiRecordArgs(args, errors);
+  else if (command === "agent-help") checkAgentHelpArgs(args, errors);
   else if (command === "agent-save") {
     // A base name and the content, never a folder (agent-export behaviour 6): the browser checks
     // the content against the name's type, and its size, before anything is asked.
@@ -1356,6 +1392,9 @@ export type AgentArgs = {
     | { action: "start"; name: string; tab: string }
     | { action: "stop"; name?: undefined; tab?: undefined };
   "agent-save": { name: string; content: unknown };
+  "agent-help":
+    | { about: string; section?: undefined; offset?: number }
+    | { section: number; about?: undefined; offset?: number };
 };
 export type AgentCommand = keyof AgentArgs;
 export type AgentRequest = {
@@ -1512,6 +1551,15 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused both
     return isPlanTask(task) && isPlanSites(sites)
       ? { command, args: { task: task as string, sites: [...sites] } }
+      : null;
+  }
+  if (command === "agent-help") {
+    const { about, section, offset } = args;
+    const from = isInt(offset, 0, MAX_HELP_OFFSET) ? { offset: offset as number } : {};
+    if (typeof about === "string") return { command, args: { about, ...from } };
+    // Stryker disable next-line ConditionalExpression: checkRequest refused a section out of range
+    return isInt(section, 1, MAX_HELP_SECTION)
+      ? { command, args: { section: section as number, ...from } }
       : null;
   }
   if (command === "agent-save") {
@@ -2735,6 +2783,28 @@ function checkSaveResult(result: Obj, errors: string[]) {
   }
 }
 
+/**
+ * `agent-help`'s result (docs/specs/agent-help.md behaviours 16 and 24): Vimma's text, and the
+ * section it read, for the transcript's step and source lines; its address is the bundled page's.
+ */
+function checkHelpResult(result: Obj, errors: string[]) {
+  noExtraFields(result, ["text", "section"], errors, "result.");
+  if (typeof result.text !== "string") errors.push("result.text must be a string");
+  const s = result.section;
+  if (!isObject(s)) {
+    errors.push("result.section must be an object");
+    return;
+  }
+  noExtraFields(s, ["number", "title", "url"], errors, "result.section.");
+  if (!isInt(s.number, 1, MAX_HELP_SECTION)) {
+    errors.push(`result.section.number must be an integer from 1 to ${MAX_HELP_SECTION}`);
+  }
+  if (typeof s.title !== "string") errors.push("result.section.title must be a string");
+  if (typeof s.url !== "string" || !s.url.startsWith(`${HELP_PAGE}#`)) {
+    errors.push(`result.section.url must be an address of ${HELP_PAGE}`);
+  }
+}
+
 /** The fields of each kind of read part, and whether each may be null. */
 const READ_PARTS: Record<string, Record<string, "count" | "count?" | "flag">> = {
   overview: { sections: "count", length: "count", cut: "flag" },
@@ -2915,6 +2985,8 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkApiRecordResult(result, errors);
   } else if (command === "agent-save") {
     checkSaveResult(result, errors);
+  } else if (command === "agent-help") {
+    checkHelpResult(result, errors);
   }
 }
 

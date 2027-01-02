@@ -971,6 +971,13 @@ export function newWindowState(
             openReplyLink(win, id, href, (text, error) =>
               state.notice.show(text, { error: !!error }),
             ),
+          // docs/specs/agent-help.md behaviour 24: loaded at the first gx on a source line.
+          openGuide: (url) => {
+            const said = ChromeUtils.importESModule(
+              "chrome://browser/content/vimma/host/guide-ops.mjs",
+            ).openGuideSection(state, url);
+            if (said) state.notice.show(said, { error: true });
+          },
           rearm: () => AgentUi.rearmSlot(win),
           prompt: (o) => state.rename.prompt(o),
           changed: () => {

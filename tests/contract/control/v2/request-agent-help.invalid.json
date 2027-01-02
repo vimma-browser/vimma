@@ -1,0 +1,13 @@
+{
+  "description": "agent-help takes words, a section and an offset, never an address, a path or a tab (agent-help decision 9)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 32,
+    "command": "agent-help",
+    "args": {
+      "about": "rename a workspace",
+      "url": "https://example.com/"
+    }
+  }
+}

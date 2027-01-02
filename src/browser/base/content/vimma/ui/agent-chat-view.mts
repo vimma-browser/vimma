@@ -16,6 +16,7 @@ import {
   entryView,
   noModelLines,
   noModelReason,
+  sourcesLine,
   whereDataGoes,
 } from "../core/agent-chat.mjs";
 import { emptyTranscript } from "../core/agent-chat-intro.mjs";
@@ -224,6 +225,20 @@ function replyNode(doc: Document, entry: Entry, text: string) {
 }
 
 /**
+ * The sections a task read (docs/specs/agent-help.md behaviour 24): Vimma's line, each title drawn
+ * as a link the hints of `gx` label after the reply's own, in core entryTargets' order. Set as
+ * text, as every line of the window is.
+ */
+function sourcesNode(doc: Document, sources: readonly { title: string }[]) {
+  const line = el(doc, "div", "vimma-agent-chat-sources", "read in the guide: ");
+  sources.forEach((s, i) => {
+    if (i) line.append(" · ");
+    line.append(el(doc, "span", "vimma-agent-chat-md-link vimma-agent-chat-source", s.title));
+  });
+  return line;
+}
+
+/**
  * One transcript entry: a label line, then its lines, indented (B19); an agent's reply drawn
  * from its Markdown (Behaviour 13); its detail below it while `open` (#1696). `data-text`, what
  * `y` copies, is the entry as written, a reply's Markdown included, with its detail.
@@ -232,7 +247,9 @@ export function entryNode(doc: Document, entry: Entry, selected: boolean, open =
   const view = entryView(entry);
   const node = el(doc, "div", `vimma-agent-chat-entry vimma-agent-chat-${view.tone}`);
   const text = view.lines.join("\n");
-  node.setAttribute("data-text", view.detail ? `${text}\n${view.detail}` : text);
+  // docs/specs/agent-help.md behaviour 24: a reply's source line is copied with it.
+  const sources = entry.kind === "agent" && entry.sources ? `\n${sourcesLine(entry.sources)}` : "";
+  node.setAttribute("data-text", (view.detail ? `${text}\n${view.detail}` : text) + sources);
   if (selected) node.setAttribute("aria-current", "true");
   if (view.label) {
     const label = el(doc, "div", "vimma-agent-chat-label", view.label);
@@ -241,6 +258,9 @@ export function entryNode(doc: Document, entry: Entry, selected: boolean, open =
   }
   if (entry.kind === "agent") {
     node.append(replyNode(doc, entry, text));
+    if (entry.sources) node.append(sourcesNode(doc, entry.sources));
+  } else if (entry.sources) {
+    node.append(sourcesNode(doc, entry.sources));
   } else {
     for (const line of view.lines) {
       node.append(el(doc, "div", view.indent ? "vimma-agent-chat-line" : "", line));

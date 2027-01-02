@@ -59,7 +59,8 @@ import {
 } from "../core/agent-setup.mjs";
 import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { agentInstructions, agentTools, toolsProfileFor } from "../core/agent-tools.mjs";
-import { CoreOffer, withAddedLine } from "../core/agent-tools-offer.mjs";
+import { CoreOffer, namesVimma, withAddedLine } from "../core/agent-tools-offer.mjs";
+import { AGENT_HELP_PREF } from "../core/guide-page.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
 import { validateMessage } from "../core/control.mjs";
@@ -124,7 +125,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   `open`: the generations of tasks not yet summarized; `late`: the record lines of a stopped
  *   task that ends after the next one began, for its summary; `writes`: API writes allowed and
  *   not yet ended, with the generation each was asked in (agent-chat-v2 Behaviour 21);
- *   `storedWith`: where its last save went, as its transcript was told (tellStored)
+ *   `storedWith`: where its last save went, as its transcript was told (tellStored); `help`: a
+ *   message the user typed named Vimma while `[agent] help` was on, so its requests offer
+ *   `vimma_help` until it ends (docs/specs/agent-help.md behaviour 12)
  */
 type Conversation = {
   id: number;
@@ -160,6 +163,7 @@ type Conversation = {
   costNoted: boolean;
   held: { text: string; ask: boolean }[];
   storedWith: string | null;
+  help: boolean;
 };
 
 /** A conversation's title: the first line of its first message, cut at 40 columns (Behaviour 19). */
@@ -487,6 +491,7 @@ function make(o: {
     cli: null,
     costNoted: false,
     held: [],
+    help: false,
     storedWith: null,
   };
   for (const e of restoredEntries(stored)) {
@@ -607,6 +612,19 @@ const SENT_PREF = "vimma.agent.sentTask";
 
 const rememberSent = () => Services.prefs.setBoolPref(SENT_PREF, true);
 
+/**
+ * docs/specs/agent-help.md behaviour 12, decision 21: `text`, a message the user typed, names
+ * Vimma while the feature and `[agent] help` are on, so `vimma_help` joins the conversation from
+ * this message's first request and stays until it ends. Only the user's own text is tested: a
+ * page, a tool's result or a reply never reaches this. An agent CLI's runs get the tool through
+ * its server's flag (delivery 4), not here.
+ */
+function noteHelp(c: Conversation, text: string) {
+  if (c.help || c.provider.kind === "cli") return;
+  if (!Services.prefs.getBoolPref(AGENT_HELP_PREF, false) || config()?.help !== true) return;
+  c.help = namesVimma(text);
+}
+
 function offersApis(c: Conversation) {
   if (ApiHost.servicesFor(c.conn).length > 0) return true;
   const mcp = McpHost.config;
@@ -689,6 +707,14 @@ async function runOnce(
   widgetsListedOf(c.conn);
   try {
     const result = await runAgentCommand(c.conn, c.state, mapped.command, mapped.args, rid);
+    // docs/specs/agent-help.md behaviour 24: the step line names the section, and the task's
+    // source line lists it, from the command's own record of what it read.
+    if (mapped.command === "agent-help") {
+      const section = (result as { section?: { title?: unknown; url?: unknown } }).section;
+      if (typeof section?.title === "string" && typeof section.url === "string") {
+        c.transcript.guideRead({ title: section.title, url: section.url });
+      }
+    }
     // agent-tools-core behaviour 6: Vimma's own facts after the call, never the page's words.
     const widgets = widgetsListedOf(c.conn);
     offer?.observe(name, args, result, {
@@ -936,6 +962,7 @@ export const AgentChat = {
       c.used = Date.now();
       persist(c);
       applyGrant();
+      noteHelp(c, text);
       c.task.steer(text);
       changed();
       return { steered: true };
@@ -975,6 +1002,7 @@ export const AgentChat = {
       return { refused: `${c.provider.name} has no API key; m in the window sets one` };
     }
     if (!held) c.transcript.user(text);
+    noteHelp(c, text);
     c.stored.push({ kind: "user", text });
     rememberSent();
     c.used = Date.now();
@@ -1049,6 +1077,7 @@ export const AgentChat = {
               record: rec.record,
               profile,
               added: offer?.tools ?? [],
+              help: c.help,
             });
           },
           // agent-tools-core behaviour 7: a left-out tool's call is refused and the tool added.

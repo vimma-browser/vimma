@@ -46,7 +46,15 @@ export type Entry = {
   detail?: string;
   /** A step that ran without a question: kept, but drawn only in the task's live line. */
   quiet?: boolean;
+  /**
+   * The sections of the guide the task read, on its reply or, without one, on a line of their
+   * own (docs/specs/agent-help.md behaviour 24): written from the record of the calls, never
+   * from the reply, so their addresses are Vimma's.
+   */
+  sources?: GuideSource[];
 };
+/** A section of the guide a `vimma_help` call read: its title and its address in the page. */
+export type GuideSource = { title: string; url: string };
 /**
  * One of AgentGate's events about this conversation's connection; `allowed`: an API write a
  * standing allowance covered, with its notice's `text` (agent-apis behaviour 42).
@@ -131,6 +139,13 @@ const ANSWERS: Readonly<Record<string, string>> = Object.freeze({
 // Stryker disable next-line StringLiteral: no answer is named "Stryker was here!" either
 const answerText = (answer: string | undefined) => ANSWERS[answer ?? ""] ?? "denied";
 
+/**
+ * The line that lists the sections a task read (docs/specs/agent-help.md behaviour 24), under
+ * its reply.
+ */
+export const sourcesLine = (sources: readonly GuideSource[]) =>
+  `read in the guide: ${sources.map((s) => s.title).join(" · ")}`;
+
 /** Columns a tool's name keeps in a step's line. */
 const NAME_COLUMNS = 40;
 
@@ -163,6 +178,10 @@ export class Transcript {
   declare progress: Entry | null;
   /** The running task's steps so far, for its live line. */
   declare taskSteps: number;
+  /** The sections of the guide the running task read, each once, in the order read. */
+  declare read: GuideSource[];
+  /** The running task's last reply, which its source line goes under. */
+  declare reply: Entry | null;
 
   constructor() {
     this.log = [];
@@ -171,6 +190,8 @@ export class Transcript {
     this.wait = null;
     this.progress = null;
     this.taskSteps = 0;
+    this.read = [];
+    this.reply = null;
   }
 
   /**
@@ -226,6 +247,8 @@ export class Transcript {
       : during
         ? " (added during the task)"
         : "";
+    // A reply before the user's message is not the one a source line goes under.
+    this.reply = null;
     this.push({ kind: "user", text: chatText(text) + mark });
   }
 
@@ -263,6 +286,23 @@ export class Transcript {
     this.version++;
   }
 
+  /**
+   * The running step was a `vimma_help` call that read `section` (docs/specs/agent-help.md
+   * behaviour 24): its line names the section and shows though no question was asked, and the
+   * section joins the task's source line.
+   */
+  guideRead(section: GuideSource) {
+    const title = chatText(section.title).replace(/\s+/g, " ").trim();
+    if (this.step) {
+      this.step.text = `guide: ${title}`;
+      delete this.step.quiet;
+    }
+    if (!this.read.some((r) => r.url === section.url)) {
+      this.read.push({ title, url: section.url });
+    }
+    this.version++;
+  }
+
   /** The running step waits out a used-up rate before it runs again (agent-speed S7). */
   rateWait(ms: number) {
     if (!this.step) return;
@@ -286,7 +326,7 @@ export class Transcript {
     switch (e.type) {
       case "reply":
         this.dropProgress();
-        this.push({ kind: "agent", text: chatText(e.text) });
+        this.reply = this.push({ kind: "agent", text: chatText(e.text) });
         return;
       case "call":
         this.step = this.quietStep(toolName(e.call.name), "…");
@@ -405,6 +445,15 @@ export class Transcript {
     this.dropWait();
     this.dropProgress();
     this.taskSteps = 0;
+    // docs/specs/agent-help.md behaviour 24: the sections the task read, under its reply, or on
+    // a line of their own when it ended without one.
+    if (this.read.length) {
+      const sources = this.read;
+      if (this.reply) this.reply.sources = sources;
+      else this.push({ kind: "notice", text: sourcesLine(sources), sources });
+    }
+    this.read = [];
+    this.reply = null;
     const running = this.step;
     this.step = null;
     // A checkpoint still waiting is withdrawn by the end too (agent-chat-v2 Behaviour 2).

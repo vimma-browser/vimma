@@ -288,6 +288,7 @@ function fakeWindow({
       prompt?.(o);
     },
     openLink() {},
+    openGuide() {},
     changed() {},
   };
   const chat = new AgentChatWindow(

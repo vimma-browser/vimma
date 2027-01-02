@@ -100,6 +100,7 @@ describe("protocol 2 constants", () => {
       "agent-api-propose",
       "agent-api-record",
       "agent-save",
+      "agent-help",
     ]);
     expect(AGENT_COMMANDS.some((c) => CONTROL_COMMANDS.includes(c))).toBe(false);
     expect(ERROR_CODES).toContain("role-off");

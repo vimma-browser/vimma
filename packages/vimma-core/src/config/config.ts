@@ -323,6 +323,11 @@ export type AgentConfig = {
    * Optional so that a config made in code without it means unset.
    */
   tools?: "core" | "full" | null;
+  /**
+   * `help` (docs/specs/agent-help.md behaviour 11): `vimma_help` may join a conversation, and
+   * `agent-help` answers. Optional so that a config made in code without it means off.
+   */
+  help?: boolean;
   providers: AgentProviderConfig[];
 };
 
@@ -645,6 +650,7 @@ const AGENT_KEYS = [
   "keep_days",
   "keep_results",
   "tools",
+  "help",
   "providers",
 ];
 const AGENT_PROVIDER_KEYS = [
@@ -1645,7 +1651,7 @@ function validateAgent(
     const path = ["agent", key];
     // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
-    else if (key === "local_only") {
+    else if (key === "local_only" || key === "help") {
       if (typeof v !== "boolean") typeError(path, v, "a boolean");
     } else if (key === "default") text(path, v, MAX_PROVIDER_NAME);
     else if (key === "max_running") integer(path, v, 1, 10);
@@ -1831,6 +1837,7 @@ export type AgentInput = {
   keep_days?: number;
   keep_results?: number;
   tools?: "core" | "full";
+  help?: boolean;
   providers?: (AgentProviderInput | AgentCliProviderInput)[];
 };
 
@@ -1857,6 +1864,7 @@ function resolveAgent(agent: AgentInput | undefined): AgentConfig {
     keepDays: num(agent?.keep_days, null),
     keepResults: num(agent?.keep_results, null),
     tools: agent?.tools ?? null,
+    help: agent?.help ?? false,
     providers: providers.map((p) =>
       p.kind === "cli" ? resolveCliProvider(p) : resolveProvider(p),
     ),

@@ -1,0 +1,18 @@
+{
+  "description": "A section's address is the bundled guide page's, never a web address (agent-help decision 12)",
+  "kind": "response",
+  "command": "agent-help",
+  "message": {
+    "type": "response",
+    "id": 32,
+    "ok": true,
+    "result": {
+      "text": "Vimma's guide, this build: section 60, \"Managing workspaces\"",
+      "section": {
+        "number": 60,
+        "title": "Managing workspaces",
+        "url": "https://example.com/managing-workspaces"
+      }
+    }
+  }
+}

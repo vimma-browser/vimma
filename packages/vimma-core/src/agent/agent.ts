@@ -242,6 +242,23 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-save": "vimma_save",
 });
 /**
+ * The agent commands that ask nothing and need no grant (security.md M1, M139): a connection's
+ * hello, ping and cancel, which act on the connection alone, and `agent-help`, which answers from
+ * the documents the build carries (docs/specs/agent-help.md decision 9). Every other agent
+ * command is one of AGENT_TOOLS and goes through the gate.
+ */
+export const UNASKED_COMMANDS = Object.freeze([
+  "agent-hello",
+  "agent-ping",
+  "agent-cancel",
+  "agent-help",
+]);
+/**
+ * Of those, the commands whose result is text an agent reads (M139): `agent-help` alone. A test
+ * fails when a second joins it, since each is a read that no question covers.
+ */
+export const TEXT_WITHOUT_GRANT = Object.freeze(["agent-help"]);
+/**
  * Tools whose answer never makes a grant, and that ask every time without one: showing a page
  * changes what the user sees, so no answer to it may let an agent do it at any moment
  * (docs/specs/mcp-drive.md D4, mcp-grants G2, security.md M19). Running a bookmarklet runs code
@@ -497,7 +514,9 @@ const API_LOG_TOOLS: Set<string> = new Set([
  * (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31), or `m`
  * on a write's question (`more`), or a write a standing allowance covered (`allowance`, `why`:
  * which of its writes, behaviour 42), or a close of a tab the agent did not open (`not-yours`)
- * or an open past `[mcp] max_tabs` (`tab-cap`; agent-one-question behaviours 16 and 18).
+ * or an open past `[mcp] max_tabs` (`tab-cap`; agent-one-question behaviours 16 and 18), or a call
+ * that ran without a question or a grant, `vimma_help` (`unasked`; docs/specs/agent-help.md
+ * behaviour 23).
  */
 export type LogOutcome =
   | "yes"
@@ -526,7 +545,8 @@ export type LogOutcome =
   | "secret"
   | "handed"
   | "not-yours"
-  | "tab-cap";
+  | "tab-cap"
+  | "unasked";
 /**
  * `detail`: the keys or URL, as the question showed them; `service` and `host`: what
  * `:mcp log <text>` filters by (docs/specs/agent-apis.md behaviour 62), from the question's

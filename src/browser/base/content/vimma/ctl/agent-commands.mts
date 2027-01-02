@@ -32,6 +32,8 @@ import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import { AGENT_COMMANDS, API_HINT_COMMANDS, parseAgentRequest } from "../core/control.mjs";
+import { AGENT_HELP_PREF } from "../core/guide-page.mjs";
+import { compileKeymap } from "../core/keymap.mjs";
 import { HoverOps } from "../host/hover-ops.mjs";
 import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
@@ -404,6 +406,11 @@ const COMMANDS = {
     return {};
   },
 
+  /** Answered beside the gate (runHelp; runAgentCommand calls it before anything else). */
+  "agent-help"(conn: ConnId, _state: AgentConn, args: AgentArgs["agent-help"]) {
+    return runHelp(conn, args);
+  },
+
   /**
    * Withdraw the question of this connection's request `id`, if it still waits (decision 17).
    * Another connection's requests are not in `state`, so out of reach.
@@ -615,6 +622,7 @@ export function forgetAgentConnection(conn: ConnId) {
   keyCalls.forget(conn);
   showCalls.forget(conn);
   planCalls.forget(conn);
+  helpCalls?.forget(conn);
   elementCalls.forget(conn);
   listedSites.forget(conn);
   actCalls.forget(conn);
@@ -919,6 +927,9 @@ export async function runAgentCommand(
   }
   const request = parseAgentRequest(command, args);
   if (!request) throw new AgentError("invalid-args", `${command}: invalid arguments`);
+  // docs/specs/agent-help.md behaviour 22, decision 9: beside the gate. It names no tab, holds no
+  // login wait, tells of no download and asks nothing.
+  if (request.command === "agent-help") return COMMANDS["agent-help"](conn, state, request.args);
   // The tab the command names runs at foreground priority from the request until its reply,
   // the wait for the user's answer included (issue #605). The handler starts before this
   // function first awaits, as any other command: questions keep the order their requests came
@@ -961,6 +972,64 @@ export async function runAgentCommand(
       state.withdrawn?.delete(rid);
     }
   }
+}
+
+/** `agent-help`'s tool, as the log names it. */
+const HELP_TOOL = "vimma_help";
+/** Each connection's `agent-help` calls (behaviour 23), made at the first call. */
+let helpCalls: CallRate | null = null;
+/** The default keymap of this platform, which the keys in force are told apart from. */
+let defaultKeymap: ReturnType<typeof compileKeymap> | null = null;
+
+/**
+ * `agent-help` (docs/specs/agent-help.md behaviours 15 to 23, decision 9; security.md M139): an
+ * answer from the documents the build carries, the keymap in force and the closed-valued
+ * settings, with no question and no grant, and making none. Refused unless the feature is on and
+ * the user set `[agent] help = true`, the one consent it needs; limited to HELP_RATE a minute for
+ * each connection; listed in `:mcp log`. It reads no page, tab, file of the user's or history,
+ * sends no request and writes nothing but its log row and its count. The documents and the
+ * result's builder load on the first call, not with this module.
+ */
+async function runHelp(conn: ConnId, args: AgentArgs["agent-help"]) {
+  const asked = { detail: args.about ?? `section ${args.section}` };
+  if (!Services.prefs.getBoolPref(AGENT_HELP_PREF, false) || McpHost.agentConfig?.help !== true) {
+    throw new AgentError(
+      "failed",
+      `${HELP_TOOL} is off in this profile: ask the user to turn it on with help = true under ` +
+        "[agent] in config.toml",
+    );
+  }
+  const { HELP_RATE, helpAnswer } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/core/guide-help.mjs",
+  );
+  helpCalls ??= new CallRate(HELP_RATE);
+  if (!helpCalls.take(conn, Date.now())) {
+    AgentGate.note(conn, HELP_TOOL, asked, "busy");
+    throw rateDenied(helpCalls, conn, `${HELP_TOOL} calls`);
+  }
+  const { GuideDocs } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/GuideDocs.sys.mjs",
+  );
+  const guide = await GuideDocs.load();
+  defaultKeymap ??= compileKeymap(
+    {},
+    { mac: (Services.appinfo as { OS?: string }).OS === "Darwin" },
+  );
+  const { config, keymap } = McpHost.helpProfile;
+  const answer = helpAnswer(
+    guide,
+    { keymap: keymap ?? defaultKeymap, defaults: defaultKeymap, config },
+    args,
+  );
+  if ("refused" in answer) {
+    AgentGate.note(conn, HELP_TOOL, asked, "failed");
+    throw new AgentError("failed", answer.refused);
+  }
+  AgentGate.note(conn, HELP_TOOL, { detail: args.about ?? answer.section.title }, "unasked");
+  return {
+    text: answer.text,
+    section: { number: answer.section.number, title: answer.section.title, url: answer.url },
+  };
 }
 
 /** The steps whose result waits a moment for the outcome of a download they started. */

@@ -1,8 +1,9 @@
 # Spec: agent-help
 
-Status: accepted (delivery 2 of 6 built: the index, the search and `tools/sync-docs.ts`;
-`about:vimma-guide`, `:help <words>`, `:guide` and the tutorial's links, behind
-`vimma.feature.agent_help`) ·
+Status: accepted (delivery 3 of 6 built: the index, the search and `tools/sync-docs.ts`;
+`about:vimma-guide`, `:help <words>`, `:guide` and the tutorial's links; the agent command
+`agent-help`, `[agent] help`, `vimma_help` in a conversation of Vimma's own agent and its step and
+source lines; all behind `vimma.feature.agent_help`) ·
 Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`, `system/guide-search.ts`,
 `system/guide-page.ts` and `system/guide-help.ts`; `agent/agent.ts`, `agent/agent-tools.ts`,
 `agent/agent-tools-offer.ts`, `agent/agent-chat.ts`, `agent/agent-chat-links.ts`,

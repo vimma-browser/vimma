@@ -79,6 +79,8 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_api_record: "agent-api-record",
   // Vimma's own agent's only (docs/specs/agent-export.md decision 13): vimma-ctl has no such tool.
   vimma_save: "agent-save",
+  // docs/specs/agent-help.md behaviour 22: beside the gate, asking nothing.
+  vimma_help: "agent-help",
 });
 
 /** Flags left out of the command when false, as mcp/command.rs's `flag_into` does. */
@@ -483,6 +485,13 @@ export function toolResult(
         ? apiBatchResult(result as AgentResult)
         : apiCallResult(result as AgentResult);
       return { ...api, content: withDownloads(result as AgentResult, api.content) };
+    }
+    // docs/specs/agent-help.md decision 10: the build's own text, as Vimma wrote it, with no
+    // header, download line or hint of another tool's, and not marked as untrusted.
+    if (name === "vimma_help") {
+      const text = (result as { text?: unknown } | null)?.text;
+      if (typeof text !== "string") throw new Broken("Vimma's result has no text");
+      return { content: [item(text)] };
     }
     // docs/specs/agent-act-by-match.md behaviours 6 and 7: a match that was not one element.
     if ((result as Part)?.ambiguous !== undefined) {

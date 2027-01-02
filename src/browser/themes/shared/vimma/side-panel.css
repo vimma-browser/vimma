@@ -482,6 +482,17 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
+  /* The sections of the guide a task read (docs/specs/agent-help.md behaviour 24): Vimma's line
+     under the reply, dim as its other lines, each title in the colour of a reply's address. */
+  & .vimma-agent-chat-sources {
+    margin-block-start: 0.2rem;
+    color: var(--vimma-fg-dim, GrayText);
+
+    & .vimma-agent-chat-source {
+      color: var(--vimma-text-cyan, inherit);
+    }
+  }
+
   /* An entry's detail, shown with Enter in normal mode (#1696): a run's tool list, an own
      tool's whole input. */
   & .vimma-agent-chat-detail {

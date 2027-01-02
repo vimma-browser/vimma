@@ -1191,3 +1191,23 @@ own process, not a process group.
   [`a vibe conversation's questions end at 50 s; the other clis' wait`](../../packages/vimma-core/test/agent-cli-vibe.test.ts),
   [`test_vibe_question_ends_unanswered_at_50s`](../../tests/browser/browser_vimma_agent_cli_vibe.ts),
   [`test_a_show_line_waits_no_longer_than_its_tasks_question_limit`](../../tests/browser/browser_vimma_mcp_handoff.ts)
+
+- M140. Vimma's own agent **must** be offered `vimma_help` ([agent-help](../specs/agent-help.md)
+  behaviours 12 and 24, decisions 12 and 21) only while `vimma.feature.agent_help` is on and
+  `[agent] help = true`, and only from the first request after a message that the user typed in
+  the chat window names Vimma; only that typed text is tested, never a page the user gave, a
+  tool's result or a reply, so that a page cannot add the tool. Before such a message no request
+  of the conversation holds anything of the feature. The transcript's step line and the line that
+  lists the sections a task read **must** be built from the calls' own results, never from the
+  model's reply, and `gx` **must** open such a section without the full-address question only
+  when its address is a section of `about:vimma-guide` as the index built it, in the workspace
+  the chat window was opened from and never the agent workspace; every link of a reply is asked
+  about as before (M42).
+  [`a_typed_message_that_names_vimma_adds_the_tool_in_both_profiles`](../../packages/vimma-core/test/agent-help.test.ts),
+  [`a message that does not name vimma adds nothing`](../../packages/vimma-core/test/agent-help.test.ts),
+  [`source_lines_are_built_from_the_calls_not_the_reply`](../../packages/vimma-core/test/agent-help.test.ts),
+  [`gx opens only a section's address of Vimma's, built from the index`](../../packages/vimma-core/test/agent-help.test.ts),
+  [`no_request_holds_the_tool_before_the_user_names_vimma`](../../tests/browser/browser_vimma_agent_help.ts),
+  [`with_the_setting_or_the_flag_off_no_tool_is_offered`](../../tests/browser/browser_vimma_agent_help.ts),
+  [`the_section_opens_in_the_users_workspace`](../../tests/browser/browser_vimma_agent_help.ts),
+  [`test_gx_opens_a_section_of_the_source_line_without_a_question`](../../tests/browser/browser_vimma_agent_chat.ts)

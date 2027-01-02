@@ -154,3 +154,14 @@ export function withAddedLine(offer: CoreOffer, result: CallToolResult): CallToo
   if (added.length === 0) return result;
   return { ...result, content: [...result.content, { type: "text", text: addedLine(added) }] };
 }
+
+/**
+ * Whether a message the user typed names Vimma (docs/specs/agent-help.md behaviour 12, decision
+ * 21): a word that begins with `vimma`, in any case and inflection ("Vimma's", "Vimmassa"), so
+ * that it works in any language. Only the user's typed text is tested, never a page, a tool's
+ * result or a reply, so that a page's words cannot add `vimma_help` to a conversation. A word
+ * that only holds the name ("myvimma") is not one.
+ */
+export function namesVimma(text: string): boolean {
+  return /(?:^|[^\p{L}\p{N}_])vimma/iu.test(text);
+}

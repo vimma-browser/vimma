@@ -2681,6 +2681,8 @@ const OUTCOMES = Object.freeze({
   // docs/specs/agent-one-question.md behaviours 16 and 18.
   "not-yours": "refused (not a tab the agent opened)",
   "tab-cap": "refused (too many tabs open)",
+  // docs/specs/agent-help.md behaviour 23.
+  unasked: "ran without a grant (reads the build's guide)",
 });
 
 const OUTCOME_TEXT: Readonly<Record<string, string>> = OUTCOMES;

@@ -502,6 +502,7 @@ describe("mergeWithDefaults", () => {
         keepDays: null,
         keepResults: null,
         tools: null,
+        help: false,
         providers: [],
       },
     });

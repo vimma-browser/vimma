@@ -210,6 +210,11 @@ export type AgentChatHost = {
    * workspace (agent-chat-v2 V19)
    */
   openLink: (id: number, href: string) => void;
+  /**
+   * `gx` on a section of a source line (docs/specs/agent-help.md behaviour 24): the bundled guide
+   * page at that section, in the workspace the window was opened from, never the agent one
+   */
+  openGuide: (url: string) => void;
   /** focus came into the window: its slot's question arms again */
   rearm: () => void;
   /**
@@ -328,6 +333,8 @@ export class AgentChatWindow {
     text: string;
     labels: string[];
     urls: string[];
+    /** Whether each link is Vimma's own (a source line's section), not the reply's. */
+    own: boolean[];
     typed: string;
   } | null;
   /** The transcript version last drawn, and whose. */

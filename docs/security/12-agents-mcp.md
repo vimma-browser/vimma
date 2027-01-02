@@ -393,7 +393,8 @@ waits for a connection with the same id for two minutes and then ends (M5). The 
 credential beyond the token: it is sent only over the authenticated socket, and a process that
 can read it out of `vimma-ctl`'s memory runs as the user and can read the token as well (§11).
 
-- M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
+- M1. Every agent command but `agent-hello`, `agent-ping`, `agent-cancel` and `agent-help` (M139)
+  **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
   that always ask (M11, M13, M28, M63, M109), runs a show only as a hand-off that
   changes no view (M19), and never a payment step, which is refused
@@ -408,7 +409,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
-  only ends an observation.
+  only ends an observation. Of the commands that run unasked, only `agent-help` returns text, and
+  only the build's own documentation and the profile's keys and closed-valued settings (M139).
+  [`agent-help is an agent command that asks nothing and the only one that returns text`](../../packages/vimma-core/test/agent-help.test.ts),
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.ts),
   [`a grant covers every tool of its connection, not another connection's`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a grant lets the connection's queued calls of every tool run, not an always-ask one`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -5928,3 +5931,44 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   again for a second step that would pay or send. `vimma_bookmarklet`, which runs one of the
   user's own bookmarklets, and a reply Vimma sent malformed keep their words. Vimma's built-in
   agent calls the commands in the browser's process, with no socket to lose an answer on.
+- M139. `agent-help` (`vimma_help`, [agent-help](../specs/agent-help.md) behaviours 11 and 15 to
+  23, decision 9) **must** run beside the gate: it asks no question, needs no grant and makes
+  none, counts as no step of a grant, and leaves every other call of its agent asked and granted
+  as before, for Vimma's own agent (a task sent with `ctrl+Enter` included) and an MCP agent
+  alike. A grant is the user's approval of work in the agent workspace, and this call does none:
+  it answers from the documentation the build carries. So that running it unasked stays safe:
+  - it **must** read only the guide and the tutorial the build carries, their index, the keymap
+    in force and the settings, and nothing else: no page, tab, file of the user's, history or
+    network; its result is Vimma's own text, never fetched text;
+  - of the profile it **must** return only key bindings and the values of settings with a closed
+    set of values (on or off, a number, one of a fixed set of words); a setting that holds free
+    text, a list, a path or an address is never given, and a setting that no test classes fails
+    the test;
+  - its arguments **must** be words, a section number and an offset, and a test fails if they
+    gain one that names an address, a path or a tab; it takes no tab and needs no agent tab;
+  - it **must** be refused, naming the setting, unless `vimma.feature.agent_help` is on and the
+    user set `[agent] help = true`, the one consent it needs, checked at every call;
+  - it **must** be limited to 30 calls a minute for each connection, a call over the limit
+    refused and logged as `busy`, and every call listed in `:mcp log` with its words or its
+    section's title, marked as run without a grant;
+  - it **must** write nothing and change no state but its own log row and rate count.
+    Before any grant, a connection can therefore learn the guide's text, which is public, the keys
+    the user remapped and the values of closed-valued settings, and only while the user has turned
+    the setting on; it cannot load, read or change a page with the call, nor get a grant from it.
+    A process that can open the agent role of the control socket runs as the user and can read
+    `config.toml` itself.
+    [`vimma_help_arguments_name_no_address_path_or_tab`](../../packages/vimma-core/test/agent-help.test.ts),
+    [`its arguments: words, or a section, with an offset`](../../packages/vimma-core/test/agent-help.test.ts),
+    [`its result: Vimma's text and the section it read`](../../packages/vimma-core/test/agent-help.test.ts),
+    [`thirty calls a minute for each agent`](../../packages/vimma-core/test/agent-help.test.ts),
+    [`the_log_names_the_words_and_that_no_grant_was_used`](../../packages/vimma-core/test/agent-help.test.ts),
+    [`help_result_never_holds_a_free_text_setting`](../../packages/vimma-core/test/guide-help.test.ts),
+    [`help_result_is_built_from_the_build_and_the_profile_alone`](../../packages/vimma-core/test/guide-help.test.ts),
+    [`a_help_call_without_a_grant_asks_nothing_and_makes_no_grant`](../../tests/browser/browser_vimma_agent_help.ts),
+    [`a_help_call_in_a_task_that_asks_every_step_asks_nothing`](../../tests/browser/browser_vimma_agent_help.ts),
+    [`a_help_call_with_the_setting_off_is_refused_and_names_it`](../../tests/browser/browser_vimma_agent_help.ts),
+    [`the_thirty_first_call_in_a_minute_is_refused`](../../tests/browser/browser_vimma_agent_help.ts)
+    Not covered: an agent can call it to learn which keys the user remapped and how closed
+    settings are set; the setting is off until the user turns it on for that reason. A page read
+    in the same task can ask the model to call it; the result holds nothing a page could use to
+    reach anything but the agent workspace, behind the gate, and the provider.
