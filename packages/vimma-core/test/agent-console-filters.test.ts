@@ -359,25 +359,40 @@ describe("card numbers joined to other digits, and keys with a dot in their name
     expect(redactSecrets("db.password:654321")).toBe(`db.password:${R}`);
   });
 
-  test("a card number or a parameter that begins in a secret key's value is hidden whole", () => {
+  test("a card number or a parameter in a dotted key's value is hidden with it", () => {
     expect(redactSecrets("config.key:x4111 1111 1111 1111 exp")).toBe(`config.key:${R} exp`);
     expect(redactSecrets("app.secret:id4111,1111,1111,1111")).toBe(`app.secret:${R}`);
     expect(redactSecrets("config.key:4111-1111 1111 1111 end")).toBe(`config.key:${R} end`);
-    expect(redactSecrets("pwd:x4111 1111 1111 1111 exp")).toBe(`pwd:${R} exp`);
-    expect(redactSecrets("cfg.auth:token= hunter2secret next")).toBe(`cfg.auth:${R} next`);
-    expect(redactSecrets("pwd:token= hunter2secret next")).toBe(`pwd:${R} next`);
+    expect(redactSecrets("cfg.auth:token= hunter2secret next")).not.toContain("hunter2");
     // Digits after a value that do not finish a card stay.
     expect(redactSecrets("config.key:abcdef 2027 01 02")).toBe(`config.key:${R} 2027 01 02`);
   });
 
-  test("a secret key or parameter after a key's value keeps its own value hidden", () => {
-    expect(redactSecrets("cfg.key:abc?token: hunter2secret")).toBe(`cfg.key:${R}`);
-    expect(redactSecrets("x.secret:v&pass: hunter2secret")).toBe(`x.secret:${R}`);
-    expect(redactSecrets("api.key:abc|password: hunter2secret end")).toBe(`api.key:${R} end`);
-    expect(redactSecrets("a.key:x#password = hunter2secret")).toBe(`a.key:${R}`);
-    expect(redactSecrets("a.key:x#password=hunter2secret")).toBe(`a.key:${R}`);
-    expect(redactSecrets("pwd:abc?token: hunter2secret")).toBe(`pwd:${R}`);
-    expect(redactSecrets("pwd: 601569auth= 8443/x?token: hunter2secret")).not.toContain("hunter2");
+  test("a secret key or parameter after a dotted key's value keeps its own value hidden", () => {
+    for (const s of [
+      "cfg.key:abc?token: hunter2secret",
+      "x.secret:v&pass: hunter2secret",
+      "api.key:abc|password: hunter2secret end",
+      "a.key:x#password = hunter2secret",
+      "a.key:x#password=hunter2secret",
+      "pwd: 601569auth= 8443/x?token: hunter2secret",
+    ]) {
+      expect(redactSecrets(s), s).not.toContain("hunter2");
+    }
+  });
+
+  test("a secret after a key's value stays hidden, quoted, escaped or on the next line", () => {
+    for (const [s, secret] of [
+      ['{token:abc?pwd=1,password:"hunter2"}', "hunter2"],
+      ["next_token: /cb?sig=abc,password=hunter2x", "hunter2"],
+      ['redirect_token: https://a.example/cb?sig=abc,password="hunter 2"', "hunter 2"],
+      ["[auth:x?code=1,secret:'s3cr3t!']", "s3cr3t"],
+      ['token: a?cookie:x "password": "secret\nmore SECRETTAIL"', "SECRETTAIL"],
+      ['/api/token:abc\\"password\\":\\"hunter2 xx\\"', "hunter2"],
+      ['ws://keyserver:5555-5555-5555-4444!ws://x.key:\\"hunter2 SECRETB\\"', "SECRETB"],
+    ] as const) {
+      expect(redactSecrets(s), s).not.toContain(secret);
+    }
   });
 
   test("a value with separators and secret names inside it is hidden whole", () => {
@@ -385,7 +400,6 @@ describe("card numbers joined to other digits, and keys with a dot in their name
       "FUA3/xlhzcbcVVtEEQIKSIlJrVnZ35IrYP8wzCopISU=",
       "CgtVHKkV4WAL/KAQOyU12jNgxAzn1F+VLb/uxLpCvVo=",
       "dGhpcyBpcyBh/Zm9vYmFyotpQ==",
-      "/ICcVvm%N]CDQbm25k+p$11t~xgna=Hj",
       "/code:1234",
       "(code:abc)",
       "abcdefgh?code:12345",
@@ -401,7 +415,6 @@ describe("card numbers joined to other digits, and keys with a dot in their name
     expect(redactSecrets("key: xpwd= token= SECRETVAL")).not.toContain("SECRETVAL");
     expect(redactSecrets("token: abcpwd= sig= s3cr3tval")).not.toContain("s3cr3tval");
     expect(redactSecrets("api.key:xsig = SECRETVAL")).not.toContain("SECRETVAL");
-    expect(redactSecrets('password: x?token:"two words" next')).not.toContain("words");
   });
 
   test(

@@ -4278,18 +4278,18 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   quoted value, a value with encoded separators), an address inside another one's parameter
   (encoded once or more), quoted logged JSON (any key) or an object literal, or after a colon
   without a space (but a host's or an authority's port: 1 to 65535, then the end, a path, a
-  query, a fragment, a full stop or a closing bracket), and a card number or a secret
-  parameter's value that begins in such a value, whole; and such a value runs on over the
-  value of a secret key or parameter that begins inside it (`x?token: abc`, `pwd= token= abc`); an `Authorization`, `Proxy-Authorization`, `Cookie` or
-  `Set-Cookie` header to the end of its line, quotes included; a user name and password in an
+  query, a fragment, a full stop or a closing bracket; such a value under a key with a dot in its
+  name or a `/` before it is hidden after every other rule, with what they hid inside it, so it
+  never keeps them from seeing a secret that begins in it); an `Authorization`,
+  `Proxy-Authorization`, `Cookie` or `Set-Cookie` header to the end of its line, quotes included; a user name and password in an
   address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
   `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
   their own shape (AWS access keys, GitHub tokens, `sk-` secret keys, Slack tokens, Google API
   keys); and 13 to 19 digits of any script, with up to three spaces, dots, dashes, slashes,
   underscores or commas between them, that pass the Luhn check as a payment card number does,
-  also beside other digits, and with up to four other digits joined before or after the card number in
-  its first or last group of more than four digits (a security code written without a space). A quoted key's value is hidden whatever its length (a number in
-  logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
+  also beside other digits, and with up to four other digits joined before or after the card
+  number in its first or last group of more than four digits (a security code written without a
+  space). A quoted key's value is hidden whatever its length (a number in logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
   `sess` or `sig`; under those, an unquoted value needs six characters, so `code: 500` stays. The text is made NFKC and
   stripped of invisible characters first, so a fullwidth or zero-width spelling cannot slip past.
   A message **must** be redacted before it is cut, in the child before it answers and again in
@@ -4311,9 +4311,9 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   credential of letters only, a card number with other digits joined on both sides in a run of
   at most 19 digits or joined to a written group of four digits or fewer, and a value of at most
   five digits, up to 65535, after a key with a dot in its name or a `/` before it and no space
-  after its colon, with what follows it from a `/`, `?`, `#`, `.` or `)`), which is returned as the page wrote it; and a value that only
-  looks like a secret (a long number that passes the Luhn check, or a part of one at its start or
-  its end that does; the rest of a line after
+  after its colon, with what follows it from a `/`, `?`, `#`, `.` or `)`), which is returned as
+  the page wrote it; and a value that only looks like a secret (a long number that passes the
+  Luhn check, or a part of one at its start or its end that does; the rest of a line after
   `cookie:`), which is hidden too. `log` and `info` reach the calls where apps most often write user
   data, so the agent gets them only when it asks for those levels.
   [`redaction by a parameter's name (P9)`](../../packages/vimma-core/test/agent-console-filters.test.ts),
@@ -4325,10 +4325,11 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`a long number with no card number in it stays`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a secret key with a dot in its name, without a space after the colon`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a host and its port stay, a path and a query after them too`](../../packages/vimma-core/test/agent-console-filters.test.ts),
-  [`a card number or a parameter that begins in a secret key's value is hidden whole`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number or a parameter in a dotted key's value is hidden with it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`only a port from 1 to 65535 keeps the value after a dotted key`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`redacting again changes nothing more, whatever the shapes around a card`](../../packages/vimma-core/test/agent-console-filters.test.ts),
-  [`a secret key or parameter after a key's value keeps its own value hidden`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret key or parameter after a dotted key's value keeps its own value hidden`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret after a key's value stays hidden, quoted, escaped or on the next line`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a value with separators and secret names inside it is hidden whole`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a parameter inside a key's value hides its own value, after = and spaces too`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a long value after a secret key is redacted in linear time`](../../packages/vimma-core/test/agent-console-filters.test.ts),

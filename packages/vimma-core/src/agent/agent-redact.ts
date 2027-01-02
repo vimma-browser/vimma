@@ -224,76 +224,19 @@ function quotedEnd(s: string, from: number, quote: string, escapes: number): num
   return s.length;
 }
 
-/** The digits and separators a card number may go on with after a value ends. */
-const CARD_GOES_ON = /^(?:[\s.\-/_,]{1,3}\p{Nd}+)+/u;
-
-/**
- * How far past `to`, the end of a secret key's unquoted `value` in `s`, a card number whose first
- * digits end the value goes on. The card pass would find it whole, but no longer once the start
- * of it is redacted.
- */
-function keyedTail(s: string, value: string, to: number): number {
-  const rest = s.slice(to);
-  // Only the end of the value is searched, so that the end-anchored pattern stays linear: a card
-  // with its separators is fewer than 80 characters.
-  const tail = /[\p{Nd}.\-/_]*$/u.exec(value.slice(-80))?.[0] ?? "";
-  const more = /\p{Nd}/u.test(tail) ? CARD_GOES_ON.exec(rest) : null;
-  if (!more) return 0;
-  const joined = tail + more[0];
-  let far = 0;
-  for (const m of joined.matchAll(CARD)) {
-    const past = m.index + m[0].length - tail.length;
-    if (past > far && luhnCard(m[0])) far = past;
-  }
-  return far;
-}
-
-/** A separator after which a key or a parameter may begin inside an unquoted value. */
-const NEXT_SEPARATOR = /[\s?&#|!(){}/:=]/;
-/** A key's or a parameter's name, its `:` or `=` and the white space after it, at a position. */
-const NEXT_NAME = /([^\s=&?#;"'<>\x60\\/,(){}:|!]{1,128}?)[ \t]*[:=][ \t]*/y;
-/** A raw value, as RAW_VALUE reads it, at a position. */
-const NEXT_RAW = /[^\s&#;"'<>\x60]*/y;
-/** The rest of a line, at a position. */
-const NEXT_LINE = /[^\r\n]*/y;
-
-/**
- * How far an unquoted secret value in `s` from `from` to `to` runs on: past the value of each
- * secret key or parameter that begins inside it, at its start or after a separator
- * (`x?token: abc`, `pwd= token= abc`), as far as that value goes (a quoted one to its quote, a
- * header's to the end of its line). The value only grows, so everything the value itself held
- * stays hidden, and each character is looked at a bounded number of times.
- */
-function nestedSecretEnd(s: string, from: number, to: number): number {
-  let end = to;
-  for (let i = from; i < end; i++) {
-    if (i > from && !NEXT_SEPARATOR.test(s[i - 1] ?? "")) continue;
-    NEXT_NAME.lastIndex = i;
-    const m = NEXT_NAME.exec(s);
-    if (!m || !isSecretName(m[1] ?? "")) continue;
-    const at = Math.max(NEXT_NAME.lastIndex, end);
-    const quote = s[NEXT_NAME.lastIndex];
-    if (NEXT_NAME.lastIndex >= end && (quote === '"' || quote === "'")) {
-      end = Math.min(s.length, quotedEnd(s, at + 1, quote, 0) + 1);
-    } else if (HEADER_NAMES.has(plainName(m[1] ?? ""))) {
-      NEXT_LINE.lastIndex = at;
-      NEXT_LINE.exec(s);
-      end = Math.max(end, NEXT_LINE.lastIndex);
-    } else {
-      NEXT_RAW.lastIndex = at;
-      NEXT_RAW.exec(s);
-      end = Math.max(end, NEXT_RAW.lastIndex);
-    }
-  }
-  return end;
-}
+/** An unquoted value, placeholders in it included, as the `ports` pass of redactKeyed reads it. */
+const PORTS_VALUE = /^([ \t]*)((?:\[redacted\]|[^\s,;}\]"'<>])+)/;
 
 /**
  * The values of secret keys hidden: a quoted value whole; an unquoted one, after a colon and
  * white space, when it has at least six characters (so `code: 500` stays); an authorization or
  * cookie header to the end of its line or its quote.
+ *
+ * `ports`: only the values main's rule keeps as a host and its port (an unquoted key with a dot in
+ * its name or a `/` before it, no space after its colon) are redacted, when they are not a port.
+ * That pass runs over the text the other passes already redacted, so it can only hide more.
  */
-function redactKeyed(s: string): string {
+function redactKeyed(s: string, ports = false): string {
   let out = "";
   let at = 0;
   KEY.lastIndex = 0;
@@ -306,16 +249,20 @@ function redactKeyed(s: string): string {
     let from: number;
     let to: number;
     if (quoted) {
+      if (ports) continue;
       from = end + quoted[0].length;
       to = quotedEnd(s, from, quoted[2] ?? "", (quoted[1] ?? "").length);
     } else if (HEADER_NAMES.has(plainName(name))) {
+      if (ports) continue;
       // Quotes included: a cookie's value may be quoted (RFC 6265).
       const value = /^[ \t]*([^\r\n]+)/.exec(rest);
       if (!value?.[1]) continue;
       from = end + value[0].length - value[1].length;
       to = from + value[1].length;
     } else {
-      const value = /^([ \t]*)([^\s,;}\]"'<>]+)/.exec(rest);
+      // The `ports` pass reads a value over what the other passes already redacted in it, so
+      // that no part of it is left beside the placeholder.
+      const value = (ports ? PORTS_VALUE : /^([ \t]*)([^\s,;}\]"'<>]+)/).exec(rest);
       // A value already redacted stays as it is, so redacting twice gives what once gave.
       if (!value?.[2] || rest.startsWith(REDACTED, value[1]?.length)) continue;
       // A quoted key's value is a secret whatever its length (a number in logged JSON); so is
@@ -325,22 +272,16 @@ function redactKeyed(s: string): string {
       const plain = plainName(name);
       const strong = SECRET_NAMES.some((w) => !WEAK_PARTS.has(w) && plain.includes(w));
       if (!quotedKey && !strong && value[2].length < 6) continue;
-      // Without a space after the colon, an unquoted key before a port (1 to 65535, then the
-      // end, a path, a query, a fragment, a full stop or a closing bracket) is a host (`keys.example:8443/path`) or a scheme's
-      // authority (`ws://keyserver:9000`); any other value after it is a secret's.
+      // Without a space after the colon, an unquoted key with a dot in its name or a `/` before
+      // it may be a host (`keys.example:8443/path`) or a scheme's authority
+      // (`ws://keyserver:9000`): the first pass keeps its value, and the `ports` pass, run
+      // after every other, redacts it unless it is a port (1 to 65535, then the end, a path, a
+      // query, a fragment, a full stop or a closing bracket).
+      const hostLike = !value[1] && !quotedKey && (name.includes(".") || s[m.index - 1] === "/");
       const port = /^([1-9][0-9]{0,4})(?:[/?#.)]|$)/.exec(value[2]);
-      if (
-        !value[1] &&
-        !quotedKey &&
-        (name.includes(".") || s[m.index - 1] === "/") &&
-        port &&
-        Number(port[1]) <= 65535
-      ) {
-        continue;
-      }
+      if (hostLike !== ports || (ports && port && Number(port[1]) <= 65535)) continue;
       from = end + value[0].length - value[2].length;
       to = from + value[2].length;
-      to = nestedSecretEnd(s, from, to + keyedTail(s, value[2], to));
     }
     if (to <= from) continue;
     out += s.slice(at, from) + REDACTED;
@@ -417,7 +358,7 @@ function redactOnce(text: string): string {
   s = redactKeyed(s);
   s = redactParams(s);
   s = s.replace(CARD, (all) => (luhnCard(all) ? REDACTED : all));
-  return s;
+  return redactKeyed(s, true);
 }
 
 /**
