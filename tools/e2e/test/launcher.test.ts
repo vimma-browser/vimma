@@ -34,6 +34,8 @@ import {
   pickDisplay,
   quitBrowser,
   scenarioFontconfig,
+  SOCKET_PATH_MAX,
+  socketDir,
   startSessionBus,
   startXvfb,
   stderrTimeline,
@@ -1482,7 +1484,8 @@ describe("external step", () => {
     }
   })();
   it.skipIf(!dbus)("starts a private session bus and stops it", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "e2e-bus-"));
+    // Under /tmp itself, so the socket fits in `dir` whatever TMPDIR is.
+    const dir = mkdtempSync("/tmp/e2e-bus-");
     try {
       const bus = await startSessionBus(dir);
       expect(bus.address).toMatch(/^unix:path=.*\.e2e-bus/);
@@ -1491,5 +1494,51 @@ describe("external step", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  // A unix socket path fits in sun_path (108 bytes with its NUL); an agent's TMPDIR can be longer.
+  it.skipIf(!dbus)("starts the bus from a folder too deep for a socket path", async () => {
+    const dir = join(tempDir(), "d".repeat(SOCKET_PATH_MAX));
+    mkdirSync(dir);
+    const bus = await startSessionBus(dir);
+    cleanups.push(bus.stop);
+    const socket = /^unix:path=([^,]+)/.exec(bus.address)?.[1] ?? "";
+    expect(Buffer.byteLength(socket)).toBeLessThanOrEqual(SOCKET_PATH_MAX);
+    expect(existsSync(socket)).toBe(true);
+    expect(statSync(dirname(socket)).mode & 0o777).toBe(0o700);
+    await bus.stop();
+    expect(existsSync(dirname(socket))).toBe(false);
+  });
+});
+
+describe("socketDir", () => {
+  it("keeps the folder when the socket's path fits", () => {
+    const dir = mkdtempSync("/tmp/e2e-bus-");
+    dirs.push(dir);
+    const got = socketDir(dir, ".e2e-bus");
+    expect(got.dir).toBe(dir);
+    got.remove();
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  it("makes a private folder under the short base when the path does not fit, and removes it", () => {
+    const base = tempDir();
+    const deep = join(tempDir(), "d".repeat(SOCKET_PATH_MAX));
+    const got = socketDir(deep, ".e2e-bus", { base });
+    dirs.push(got.dir);
+    expect(dirname(got.dir)).toBe(base);
+    expect(statSync(got.dir).mode & 0o777).toBe(0o700);
+    got.remove();
+    expect(existsSync(got.dir)).toBe(false);
+  });
+
+  it("counts bytes, not characters", () => {
+    // 60 characters, 121 bytes.
+    const dir = "/" + "ä".repeat(60);
+    expect(join(dir, "s").length).toBeLessThan(SOCKET_PATH_MAX);
+    const base = tempDir();
+    const got = socketDir(dir, "s", { base });
+    dirs.push(got.dir);
+    expect(dirname(got.dir)).toBe(base);
   });
 });

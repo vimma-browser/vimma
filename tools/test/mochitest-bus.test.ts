@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { SOCKET_PATH_MAX } from "../e2e/launcher.ts";
 import { runWithBus, startTestBus } from "../mochitest-bus.ts";
 
 /**
@@ -68,6 +69,31 @@ describe("startTestBus", () => {
         await bus.stop();
       }
       for (const pid of bus.pids) expect(alive(pid)).toBe(false);
+    },
+    30_000,
+  );
+
+  // The e2e harness starts it in the scenario's profile, under TMPDIR, which can be too deep for
+  // the bus's and gnome-keyring's sockets.
+  it.skipIf(!keyring)(
+    "runs the bus and the Secret Service from a folder too deep for a socket path",
+    async () => {
+      // As long as a socket path can be: gnome-keyring-daemon cuts a longer path to this length,
+      // and then finds the folder itself there.
+      const parent = busDir();
+      const dir = join(parent, "d".repeat(SOCKET_PATH_MAX - parent.length - 1));
+      mkdirSync(dir);
+      const bus = await startTestBus(dir);
+      const socket = /^unix:path=([^,]+)/.exec(bus.address)?.[1] ?? "";
+      try {
+        expect(bus.noSecrets).toBe(null);
+        expect(bus.secrets).toBe(true);
+        expect(existsSync(socket)).toBe(true);
+      } finally {
+        await bus.stop();
+      }
+      expect(existsSync(dirname(socket))).toBe(false);
+      expect(readdirSync(parent)).toEqual([basename(dir)]);
     },
     30_000,
   );

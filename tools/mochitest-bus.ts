@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { killTree, startSessionBus } from "./e2e/launcher.ts";
+import { killTree, socketDir, startSessionBus } from "./e2e/launcher.ts";
 
 export type TestBus = {
   /** DBUS_SESSION_BUS_ADDRESS for the browser */
@@ -50,10 +50,11 @@ function owned(address: string, name: string, dbusSend: string): boolean | null 
 }
 
 /**
- * Starts a session bus with no service folders in `dir` (keep its path short: a unix socket path
- * has at most 107 bytes), then gnome-keyring-daemon on it with its home, data and runtime folders
- * inside `dir` and a login keyring unlocked from the start, so nothing prompts. Rejects when the
- * bus cannot start; a missing or silent gnome-keyring-daemon gives a bus with `secrets: false`.
+ * Starts a session bus with no service folders in `dir`, then gnome-keyring-daemon on it with its
+ * home and data folders inside `dir` and a login keyring unlocked from the start, so nothing
+ * prompts. Its runtime folder, which holds its sockets, is inside `dir` too unless `dir` is too
+ * deep for a socket path (socketDir); so is the bus's socket. Rejects when the bus cannot start;
+ * a missing or silent gnome-keyring-daemon gives a bus with `secrets: false`.
  */
 export async function startTestBus(
   dir: string,
@@ -66,9 +67,15 @@ export async function startTestBus(
 ): Promise<TestBus> {
   const bus = await startSessionBus(dir, { bin: dbusDaemon, timeoutMs });
   let keyring: ChildProcess | null = null;
+  // gnome-keyring-daemon cuts a longer socket path short, and then binds somewhere else or fails.
+  const runs = socketDir(join(dir, "run"), join("keyring", "control"));
+  const stopAll = async () => {
+    if (keyring) await killTree(keyring, { graceMs: 1000 });
+    await bus.stop().finally(runs.remove);
+  };
   try {
     const home = join(dir, "home");
-    const run = join(dir, "run");
+    const run = runs.dir;
     mkdirSync(join(home, ".local", "share"), { recursive: true });
     mkdirSync(run, { recursive: true, mode: 0o700 });
     const started: ChildProcess = spawn(
@@ -118,14 +125,10 @@ export async function startTestBus(
       secrets: !noSecrets,
       noSecrets: noSecrets?.trim() ?? null,
       pids,
-      stop: async () => {
-        if (keyring) await killTree(keyring, { graceMs: 1000 });
-        await bus.stop();
-      },
+      stop: stopAll,
     };
   } catch (e) {
-    if (keyring) await killTree(keyring, { graceMs: 1000 });
-    await bus.stop();
+    await stopAll();
     throw e;
   }
 }
