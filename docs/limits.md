@@ -184,7 +184,7 @@ grant does not cover. How agents work is in the guide's [agent workspace](guide.
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).
 
-### An MCP agent's tabs
+An agent's tabs:
 
 - One agent holds at most `[mcp] max_tabs` tabs it opened (6 by default, at most 30), counting
   the tabs their pages opened. A comparison of more pages at once needs a higher number in
@@ -200,19 +200,39 @@ grant does not cover. How agents work is in the guide's [agent workspace](guide.
   `Cross-Origin-Embedder-Policy` is not cross-origin isolated there: it has no
   `SharedArrayBuffer`.
 
-### Reading a page's text
+### Reading a page and naming its elements
 
 - `vimma_read_page` leaves out the text of SVG graphics, an SVG link's own text included, as
   Firefox's page extractor does.
 - A page with blocks of HTML inside an SVG link is read as plain text, without its links, in
   every format, because the extractor fails on such a link's markdown.
 
-### Element names and images
+Names and images in a list:
 
 - `vimma_elements` names an element that shows only images by at most its first 16 images.
 - It gives an image's file name (`image`) only for an `img` or an image button whose address is
   `http` or `https`, cut at 64 characters. A CSS background image or an SVG `image` gives none.
 - An SVG shape is named by its own title or its nearest group's, never by `text` drawn beside it.
+
+Regions:
+
+- `vimma_elements` with `region` in `kinds` lists a region only when its box is at least 48 by
+  48 CSS pixels and it shows on screen, at most 200 regions a frame.
+- It gives a region's caption or first heading cut at 200 characters, never its body.
+- A region's image is the part on screen; a taller one is taken a screen at a time, scrolling
+  with `vimma_keys` in between.
+- A nameless element's `at` is its box on screen, cut to the viewport, in whole CSS pixels of the
+  top frame.
+
+Inspecting an element:
+
+- `vimma_inspect` gives an element's box in CSS pixels of its own frame's viewport, so the box of
+  an element in a frame is not where it is on the page; the result says when it is in a frame.
+- It gives at most 30 `aria-` attributes, saying how many it left out, each value cut at 200
+  characters and a link's address at 2,048.
+- It knows a sensitive field as `vimma_fill` does ([Filling fields](#filling-fields-for-an-agent)),
+  so it gives every `aria-` attribute of a custom widget that is no form field, such as a `div`
+  with `role="textbox"`, even one that holds a value the page typed there.
 
 ### The count of elements off screen
 
@@ -258,16 +278,6 @@ grant does not cover. How agents work is in the guide's [agent workspace](guide.
 - **Far away:** an element more than 1,000,000 pixels from the screen is not listed.
 - **Frames:** a match in a frame is placed above or below by where its box is on the page's
   screen, which for a frame's own scroll may not say which way to scroll the page.
-
-### Regions of a page
-
-- `vimma_elements` with `region` in `kinds` lists a region only when its box is at least 48 by
-  48 CSS pixels and it shows on screen, at most 200 regions a frame.
-- It gives a region's caption or first heading cut at 200 characters, never its body.
-- A region's image is the part on screen; a taller one is taken a screen at a time, scrolling
-  with `vimma_keys` in between.
-- A nameless element's `at` is its box on screen, cut to the viewport, in whole CSS pixels of the
-  top frame.
 
 ### Matching an element by words
 
@@ -318,7 +328,7 @@ With `save_as`, the image is saved:
 - It counts against the 5 saves a minute and 50 a connection of every agent file, and is asked
   every time.
 
-### Batches of steps
+### Batches and waits
 
 - `vimma_batch` runs its steps one after another, never two at once.
 - It runs no further step once its results pass 4 MB. Each step's result is as long as that
@@ -340,7 +350,7 @@ With `each`:
 - A step waits for a limit at most 3 times, and only a page tool's step. A `vimma_api_call` step
   that a service's pause or the loop breaker refuses stops the batch, so the agent reads why.
 
-### Waiting for a page to change
+Waiting for a page:
 
 - `vimma_wait` looks at the page about every 250 ms for at most 30 s, so a text that shows for a
   shorter moment can be missed.
@@ -351,30 +361,6 @@ With `each`:
   does, and each look is given 2 s to answer.
 - A page that changes its address (a new page, or a script's `history.pushState`) or loads again
   while it waits ends the wait as changed.
-
-### Inspecting an element
-
-- `vimma_inspect` gives an element's box in CSS pixels of its own frame's viewport, so the box of
-  an element in a frame is not where it is on the page; the result says when it is in a frame.
-- It gives at most 30 `aria-` attributes, saying how many it left out, each value cut at 200
-  characters and a link's address at 2,048.
-- It knows a sensitive field as `vimma_fill` does ([Filling fields](#filling-fields-for-an-agent)),
-  so it gives every `aria-` attribute of a custom widget that is no form field, such as a `div`
-  with `role="textbox"`, even one that holds a value the page typed there.
-
-### An agent's plan
-
-- `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
-  at most 6 times a minute for each agent.
-- Each site is a public host name. A plan that names `localhost`, a single-label name, a common
-  local suffix, a name under no public domain, a public suffix or an address of numbers is
-  refused, so such a site asks on its own unless `[mcp] sites` lists it.
-- A public name that leads to your own network (a router's name under a real top-level domain
-  such as `fritz.box`, or a service such as `nip.io` that answers with any address) is taken as
-  a site.
-- The task is the agent's own words. Vimma shows it and does not check that the agent's steps
-  fit it, so a step on a site of the plan that has nothing to do with the task runs as any step
-  on a task site.
 
 ### Filling fields for an agent
 
@@ -426,14 +412,28 @@ With `requests: "all"`:
 - A secret in an address's path rather than in a named parameter is returned as the page wrote
   it.
 
+### An agent's plan
+
+- `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
+  at most 6 times a minute for each agent.
+- Each site is a public host name. A plan that names `localhost`, a single-label name, a common
+  local suffix, a name under no public domain, a public suffix or an address of numbers is
+  refused, so such a site asks on its own unless `[mcp] sites` lists it.
+- A public name that leads to your own network (a router's name under a real top-level domain
+  such as `fritz.box`, or a service such as `nip.io` that answers with any address) is taken as
+  a site.
+- The task is the agent's own words. Vimma shows it and does not check that the agent's steps
+  fit it, so a step on a site of the plan that has nothing to do with the task runs as any step
+  on a task site.
+
 ### What a grant does not cover
 
 A grant covers every agent tool until it ends (by default, when the agent quits), but for:
 
 - showing you a page;
 - running a bookmarklet;
-- a dangerous download, one ClamAV could not fully scan or scanned with outdated definitions
-  (without ClamAV nothing is scanned, and that alone does not ask) or one a page started by
+- a dangerous download, one ClamAV could not fully check or checked with outdated definitions
+  (without ClamAV nothing is checked, and that alone does not ask) or one a page started by
   itself;
 - the checkpoint of sending a form with text or personal details, or one whose fields Vimma
   cannot read whole.
@@ -442,7 +442,7 @@ Text or personal details are free text, a name, an email address, a phone number
 birth date, a username or organisation, a password, a payment card or one-time-code field, or a
 file.
 
-### Forms an agent sends under a grant
+Forms under a grant:
 
 - **A form of only the page's own values** (hidden fields, numbers, dates, checkboxes, choices
   from its lists, none of them personal details): a click that sends it runs under the grant,
@@ -464,7 +464,7 @@ send. These still ask:
 - a value too long for Vimma to read whole (over 1024 characters);
 - a form whose fields Vimma could not read.
 
-### Paying is never an agent's
+### A payment step and the hand-off
 
 A payment step is refused for every agent and its tab handed to you; no answer or grant lets an
 agent pay.
@@ -483,7 +483,7 @@ agent pay.
 - **The total.** The total the hand-off notice quotes is what the page states, and a total drawn
   as an image, or split across elements, is not seen.
 
-### A tab handed to you
+The hand-off:
 
 - The hand-off holds the agents' acting calls in that tab only until you have been there, a page
   has loaded and you have left it; after that, an agent may act in it again.
@@ -515,7 +515,7 @@ agent pay.
   `name=value` pairs, or with a fragment that is not one word, is left out. One whose fixed
   pair's name looks like a credential (`access_token=…`) cannot be called.
 
-### API calls, their rates and the log
+### API calls and saved replies
 
 - A `GET` that changes something, on a service that misuses the method, runs as a read, under
   the agent's grant.
@@ -528,7 +528,7 @@ agent pay.
   the loop breaker's pause are held in memory. A restart forgets them, and an agent that
   reconnects starts with fresh rates of its own, while each service's rates hold across agents.
 
-### Saving an API reply
+Saving a reply:
 
 - `save_as` saves JSON replies of at most 5 MiB each, into a file of at most 20,971,520
   characters for one reply.
@@ -546,7 +546,7 @@ agent pay.
   save `.json`.
 - A number beyond 2^53, such as a 64-bit id, is written rounded.
 
-### Asking to record a site's API
+### What a recording holds
 
 - An agent asks for a recording of a site's API (`vimma_api_record`) at most 3 times a minute
   and 10 times on one connection or in one task of a conversation. After your `n`, it is not
@@ -558,8 +558,6 @@ agent pay.
   requests, names the three other hosts with the most of them, and the agent uses the site's
   pages for that part.
 - It cannot tell a search host from a tracker's by its name.
-
-### What a recorded API holds
 
 [A recorded site's API](guide.md#recording-a-sites-api) holds what Vimma saw the site's pages do
 while you recorded, and nothing else:
