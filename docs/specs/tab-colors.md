@@ -156,6 +156,10 @@ hand. Nothing changes for a profile whose config has no such line.
     any name), the side panel's tab list, the status bar's title and the open tabs of tab search
     (`ctrl+b g`), which also finds the tab by the text its rule adds. A recently
     closed tab's row shows the page's title, as it does for a tab that had a rename.
+    (Since changed: the list `Tab` shows after `:tab ` is one of these places too. It lists each
+    tab by number with its name, a rename bare, and typing finds a tab by that name or by the
+    page's title that a `label` or a rename hides, as tab search does, because the same tab should
+    read the same in every list that picks it.)
 20. The name follows the page. A tab that navigates, also within one document
     (`history.pushState`), takes the name of the rule that matches the new address, or none, when
     the address is committed. When the page changes its title, a `prefix` and a `suffix` stay

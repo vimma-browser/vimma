@@ -1200,9 +1200,11 @@ describe(":tab N and :tabnext N (#1302)", () => {
     expect(noTabText("2", 1)).toBe("no tab 2 (this workspace has 1)");
   });
 
+  /** Tabs no rule or rename names: each shows its page's title. */
+  const asTabs = (pages: readonly string[]) => pages.map((title) => ({ name: title, title }));
   const titles = ["Inbox", "GitHub", "Docs", "Vimma issues"];
   const complete = (line: string) =>
-    completeCommandLine(line, { args: { tab: titles } }).candidates;
+    completeCommandLine(line, { args: { tab: asTabs(titles) } }).candidates;
 
   test("completion offers each tab, by number and title", () => {
     expect(complete(":tab ").map((c) => c.value)).toEqual(["tab 1", "tab 2", "tab 3", "tab 4"]);
@@ -1219,26 +1221,30 @@ describe(":tab N and :tabnext N (#1302)", () => {
     expect(complete(":tabnext vim").map((c) => c.value)).toEqual(["tabnext 4"]);
     const many = Array.from({ length: 12 }, (_, i) => `t${i + 1}`);
     expect(
-      completeCommandLine(":tab 1", { args: { tab: many } }).candidates.map((c) => c.value),
+      completeCommandLine(":tab 1", { args: { tab: asTabs(many) } }).candidates.map((c) => c.value),
     ).toEqual(["tab 1", "tab 10", "tab 11", "tab 12"]);
   });
 
   test("tabs whose titles match rank best first, whatever their order", () => {
     const ranked = ["the docs", "docs list", "docs"];
     expect(
-      completeCommandLine(":tab docs", { args: { tab: ranked } }).candidates.map((c) => c.value),
+      completeCommandLine(":tab docs", { args: { tab: asTabs(ranked) } }).candidates.map(
+        (c) => c.value,
+      ),
     ).toEqual(["tab 3", "tab 2", "tab 1"]);
   });
 
   test("only digits alone are a number; digits with letters match titles", () => {
     const named = ["x2 notes", "2x speed", "Inbox"];
     const of = (line: string) =>
-      completeCommandLine(line, { args: { tab: named } }).candidates.map((c) => c.value);
+      completeCommandLine(line, { args: { tab: asTabs(named) } }).candidates.map((c) => c.value);
     expect(of(":tab x2")).toEqual(["tab 1"]);
     expect(of(":tab 2x")).toEqual(["tab 2"]);
     const pages = Array.from({ length: 12 }, () => "page");
     expect(
-      completeCommandLine(":tab 12", { args: { tab: pages } }).candidates.map((c) => c.value),
+      completeCommandLine(":tab 12", { args: { tab: asTabs(pages) } }).candidates.map(
+        (c) => c.value,
+      ),
     ).toEqual(["tab 12"]);
   });
 
@@ -1247,10 +1253,33 @@ describe(":tab N and :tabnext N (#1302)", () => {
     expect(complete(":tab  3").map((c) => c.value)).toEqual(["tab 3"]);
   });
 
+  // docs/specs/tab-colors.md, behaviour 19 (Since changed): the list shows each tab's name.
+  const ruled = [
+    { name: "[GH] Pull requests", title: "Pull requests" },
+    { name: "calendar", title: "Week 12 - Calendar" },
+    { name: "mine", title: "Inbox" },
+  ];
+  const ofNamed = (line: string) =>
+    completeCommandLine(line, { args: { tab: ruled } }).candidates.map((c) => c.value);
+
+  test("each tab shows the name its tab line shows, not the page's title", () => {
+    expect(
+      completeCommandLine(":tab ", { args: { tab: ruled } }).candidates.map((c) => c.description),
+    ).toEqual(["[GH] Pull requests", "calendar", "mine"]);
+  });
+
+  test("typing finds a tab by its name, and by the page's title that a label or rename hides", () => {
+    expect(ofNamed(":tab gh")).toEqual(["tab 1"]);
+    expect(ofNamed(":tab calendar")).toEqual(["tab 2"]);
+    expect(ofNamed(":tab week")).toEqual(["tab 2"]);
+    expect(ofNamed(":tab inbox")).toEqual(["tab 3"]);
+    expect(ofNamed(":tab mine")).toEqual(["tab 3"]);
+  });
+
   test("without the host's titles there are no tabs to offer; the limit applies", () => {
     expect(completeCommandLine(":tab ").candidates).toEqual([]);
     expect(
-      completeCommandLine(":tab ", { args: { tab: titles }, limit: 2 }).candidates.map(
+      completeCommandLine(":tab ", { args: { tab: asTabs(titles) }, limit: 2 }).candidates.map(
         (c) => c.value,
       ),
     ).toEqual(["tab 1", "tab 2"]);
