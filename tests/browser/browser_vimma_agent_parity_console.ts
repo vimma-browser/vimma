@@ -89,6 +89,12 @@ async function putBack() {
   if (ww().model.active !== mainId()) ww().switchTo({ id: mainId() });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
+  // The requests fixture sets a cookie on example.com in the agent container: a later file that
+  // calls a recorded service there would find a sign-in it never made.
+  Services.cookies.removeCookiesWithOriginAttributes(
+    JSON.stringify({ userContextId: agent().userContextId }),
+    "example.com",
+  );
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 }
