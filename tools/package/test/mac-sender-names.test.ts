@@ -83,7 +83,8 @@ describe("MacApplicationDelegate-mm.patch", () => {
   it("includes VimmaSenderNames.h and defines no function of its own", () => {
     const adds = patchAdds(readFileSync(PATCH, "utf8"));
     expect(adds).toContain('#include "VimmaSenderNames.h"');
-    expect(adds.filter((l) => /^static\b/.test(l))).toEqual([]);
+    // At file scope only the include, its comment and blank lines: no function or method.
+    expect(adds.filter((l) => /^\S/.test(l) && !/^(\/\/ |#include )/.test(l))).toEqual([]);
     expect(adds.join("\n")).toContain("VimmaSenderNames(");
     expect(adds.join("\n")).toContain("VimmaSetColdStartNames(");
   });

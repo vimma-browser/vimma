@@ -6,7 +6,7 @@ index 50b2ec2..16ef7f7 100644
    NSLog(@"Failed to continue user activity %@: %@", userActivityType, error);
  }
  
-+// Vimma (app-routes, decision 11): VimmaSenderNames and VimmaSetColdStartNames.
++// Vimma (app-routes, decision 11): its helpers are Vimma's own file (ADR-003).
 +#include "VimmaSenderNames.h"
 +
  - (BOOL)openURLs:(NSArray<NSURL*>*)urls {

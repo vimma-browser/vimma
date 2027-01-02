@@ -582,7 +582,7 @@ macOS app ─ kAEGetURL ─▶ openURLs: (patch) ─▶ -vimma-from N, or VIMMA_
     or as `VIMMA_FROM` at a cold start (unsetting an inherited one), for `[[routes]]` `app` rules
     (app-routes). Only native code sees the event. (Since changed: the helpers moved out of the
     patch into Vimma's own `src/toolkit/xre/VimmaSenderNames.h`, which the patch includes, so the
-    patch is an `#include` and the two calls, 10 lines.)
+    patch is an `#include`, the two calls and the `-vimma-from` insertion, 10 lines.)
 
 12. **A non-app sender names nothing; a walk from it is a later step.** When the sender is
     `/usr/bin/open` or `osascript` (a CLI run without `BROWSER`), Vimma names nothing, and
