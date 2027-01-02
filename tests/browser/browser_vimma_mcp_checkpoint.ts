@@ -2,14 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/mcp-checkpoints.md (security.md M33): under a grant, a step that may pay asks
-// with y or n only, and its answer neither makes nor ends a grant (C1, C4). A step may pay when
-// the tab's page shows a payment card field in any frame, payment providers' frames of other
-// sites included, or the control it presses has a pay phrase in its words (C6), also a button
-// that submits no form; the question names the button, the site and the total the page states
-// (C7). Basket buttons with no such words run unasked.
+// Spec: docs/specs/mcp-checkpoints.md and mcp-consequence.md (security.md M28): under a grant, a
+// click that sends a form asks when it sends text, personal details, a secret or a file. Basket
+// buttons with no pay words run unasked. A payment step is refused, not asked, since
+// docs/specs/agent-one-question.md (security.md M111): browser_vimma_mcp_handoff.ts tests it.
 
-/* global contextOf, waitUntil, shownNoticeText, question -- from head.js */
+/* global waitUntil, shownNoticeText, question -- from head.js */
 
 "use strict";
 
@@ -23,7 +21,7 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+const { MCP_ENABLED_PREF, McpHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 const { WorkspaceStore } = ChromeUtils.importESModule(
@@ -35,16 +33,12 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { checkpointNotice, questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
-const { MockRegistrar } = ChromeUtils.importESModule(
-  "resource://testing-common/MockRegistrar.sys.mjs",
-);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
   "https://example.com",
 );
 const SHOP = `${DIR}file_vimma_agent_shop.html`;
-const CHECKOUT = `${DIR}file_vimma_agent_checkout.html`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const BASKET = `${DIR}file_vimma_agent_basket_form.html`;
 
@@ -85,6 +79,8 @@ const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask). */
 async function putBack() {
+  // head.js's mode for the next task (agent-one-question decision 9).
+  McpHost._askForTests = "sends";
   for (const c of clients.splice(0)) c.close();
   if (ww().model.active !== mainId()) ww().switchTo({ id: mainId() });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
@@ -127,59 +123,6 @@ const clicked = (tab: MozTabbrowserTab) =>
 /** The grant's end, which no checkpoint may move. */
 const grantEnd = () => AgentGate.grants()[0]?.until;
 
-addTidyTask(async function test_pay_button_outside_a_form_asks_under_a_grant() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  const until0 = grantEnd();
-  Assert.ok(until0, "a grant is in force");
-  // A type=submit button outside any form submits nothing: only its words say that it pays.
-  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
-  const q = await question();
-  Assert.equal(q.tool, "vimma_activate", "the click asks under the grant (C1)");
-  Assert.deepEqual(
-    q.what.pay,
-    { text: "Vahvista tilaus", site: "example.com", total: "Yhteensä 42,90 €" },
-    "as a payment, with the button, the site and the total before it (C7)",
-  );
-  Assert.ok(!("submit" in q.what), "though it sends no form");
-  Assert.equal(
-    questionLine(q, { grantMinutes: 15 }).label,
-    '▲ claude-code wants to pay: "Vahvista tilaus" on example.com · the page says "Yhteensä 42,90 €"',
-    "the question line",
-  );
-  Assert.deepEqual(await clicked(tab), [], "nothing is clicked before the answer");
-  AgentGate.answer(q.id, { kind: "once" });
-  const r = await c.response(id);
-  Assert.ok(r.ok, "the yes runs the click");
-  await waitUntil(async () => (await clicked(tab)).includes("confirm"), "the page saw it");
-  Assert.equal(grantEnd(), until0, "the yes leaves the grant as it was (C1)");
-  // An accessible name says it too: an arrow button named "Pay now".
-  const arrow = c.request("agent-activate", { tab: idOf(tab), label: by["→"] });
-  const q2 = await question();
-  Assert.equal(q2.what.pay?.text, "→", "the arrow's own text is what the question quotes");
-  AgentGate.answer(q2.id, { kind: "once" });
-  Assert.ok((await c.response(arrow)).ok, "and its yes runs it");
-});
-
-addTidyTask(async function test_button_named_by_aria_labelledby_asks_under_a_grant() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  // A check-mark button outside any form, on a page with no card field: only the hidden text its
-  // aria-labelledby names says "Place order", the name the model is shown as its caption (C6).
-  const id = c.request("agent-activate", { tab: idOf(tab), label: by["✓"] });
-  const q = await question();
-  Assert.equal(q.tool, "vimma_activate", "the click asks under the grant (C1)");
-  Assert.equal(q.what.pay?.text, "✓", "as a payment, quoting the button's own text (C7)");
-  Assert.deepEqual(await clicked(tab), [], "nothing is clicked before the answer");
-  AgentGate.answer(q.id, { kind: "once" });
-  Assert.ok((await c.response(id)).ok, "the yes runs the click");
-  await waitUntil(async () => (await clicked(tab)).includes("tick"), "the page saw it");
-});
-
 addTidyTask(async function test_basket_button_does_not_ask() {
   await mcp(true);
   const tab = await openAgentTab();
@@ -190,259 +133,6 @@ addTidyTask(async function test_basket_button_does_not_ask() {
   Assert.equal(AgentGate.waiting.length, 0, "unasked");
   Assert.deepEqual(await clicked(tab), ["add"], "and the page saw the click");
   Assert.equal(AgentGate.log[0].outcome, "grant", "logged as run under the grant");
-});
-
-addTidyTask(async function test_card_fields_in_a_cross_site_frame_make_a_pay_step() {
-  await mcp(true);
-  const tab = await openAgentTab(CHECKOUT);
-  // The payment provider's frame of another site has loaded its card field.
-  await waitUntil(
-    () =>
-      contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.host ===
-      "example.org",
-    "the provider's frame loaded",
-  );
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Apply coupon"] });
-  const q = await question();
-  Assert.deepEqual(
-    q.what.pay,
-    { text: "Apply coupon", site: "example.com", total: "Order total: 42.90 EUR" },
-    "a button with no pay words asks as a payment where a card field shows (C6)",
-  );
-  AgentGate.answer(q.id, { kind: "once" });
-  Assert.ok((await c.response(id)).ok, "and runs after the yes");
-  Assert.deepEqual(await clicked(tab), ["apply"], "once");
-});
-
-// A payment provider's hosted frame takes the money: the question names its site, then the
-// tab's, and so do the notices; a yes allows the click, which runs after it.
-addTidyTask(async function test_a_pay_button_in_a_cross_site_frame_names_the_frames_site() {
-  await mcp(true);
-  const tab = await openAgentTab(`${CHECKOUT}?frame=hosted_pay`);
-  const frame = () => contextOf(tab.linkedBrowser).children[0];
-  await waitUntil(
-    () =>
-      frame()?.currentWindowGlobal?.documentURI?.host === "example.org" &&
-      !!frame()?.currentWindowGlobal?.documentURI?.spec.endsWith("hosted_pay.html"),
-    "the provider's frame loaded",
-  );
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  let id = c.request("agent-activate", { tab: idOf(tab), label: by["Pay 42.90 EUR"] });
-  let q = await question();
-  Assert.deepEqual(
-    q.what.pay,
-    { text: "Pay 42.90 EUR", site: "example.org", top: "example.com", total: "Total 42.90 EUR" },
-    "the frame's site, then the tab's",
-  );
-  Assert.equal(
-    questionLine(q, { grantMinutes: 10 })
-      .parts.map((p: { text: string }) => p.text)
-      .join(""),
-    '▲ claude-code wants to pay: "Pay 42.90 EUR" on example.org (in example.com) · the page says "Total 42.90 EUR"',
-    "as the question shows it",
-  );
-  AgentGate.answer(q.id, { kind: "once" });
-  await waitUntil(
-    () => shownNoticeText() === "allowed payment on example.org (in example.com)",
-    "a yes says what it allowed, and where",
-  );
-  Assert.ok((await c.response(id)).ok, "and the click runs after it");
-  const clicks = await SpecialPowers.spawn(frame(), [], () =>
-    [...content.document.querySelectorAll("#log li")].map((li) => li.textContent),
-  );
-  Assert.deepEqual(clicks, ["pay"], "once, in the frame");
-  id = c.request("agent-activate", { tab: idOf(tab), label: by["Pay 42.90 EUR"] });
-  q = await question();
-  AgentGate.answer(q.id, { kind: "deny" });
-  await c.response(id);
-  await waitUntil(
-    () => shownNoticeText() === "stopped a payment on example.org (in example.com) by claude-code",
-    "a no names both too",
-  );
-});
-
-// A link followed by a label of `f`'s own list, in the provider's frame, names that frame's site
-// too: the follow loads it there.
-addTidyTask(async function test_a_followed_pay_link_in_a_cross_site_frame_names_the_frames_site() {
-  await mcp(true);
-  const tab = await openAgentTab(`${CHECKOUT}?frame=hosted_pay`);
-  const frame = () => contextOf(tab.linkedBrowser).children[0];
-  await waitUntil(
-    () => frame()?.currentWindowGlobal?.documentURI?.spec.endsWith("hosted_pay.html"),
-    "the provider's frame loaded",
-  );
-  const c = await agentClient();
-  await grantedLabels(c, tab);
-  const list = await c.call("agent-keys", { tab: idOf(tab), keys: "f" });
-  Assert.ok(list.ok, "f lists the links under the grant");
-  const line = list.result.links?.split("\n").find((l: string) => l.includes('"Pay by bank"'));
-  Assert.ok(line, "the frame's link is listed");
-  const id = c.request("agent-keys", { tab: idOf(tab), keys: `f${line.split(" ")[0]}` });
-  const q = await question();
-  Assert.equal(q.what.pay?.text, "Pay by bank", "the follow asks as a payment");
-  Assert.equal(q.what.pay?.site, "example.org", "naming the frame's site");
-  Assert.equal(q.what.pay?.top, "example.com", "then the tab's");
-  AgentGate.answer(q.id, { kind: "deny" });
-  Assert.equal((await c.response(id)).error?.reason, "user", "a no stops it");
-});
-
-addTidyTask(async function test_a_no_stops_the_step_and_keeps_the_grant() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  const until0 = grantEnd();
-  for (const answer of [{ kind: "deny" }, { kind: "mute" }] as GateAnswer[]) {
-    const id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
-    const q = await question();
-    // `x` is a plain no at a checkpoint (Behaviour 2): it does not mute the agent.
-    AgentGate.answer(q.id, answer);
-    const r = await c.response(id);
-    Assert.equal(r.error?.reason, "user", `${answer.kind}: the step is denied`);
-  }
-  Assert.deepEqual(await clicked(tab), [], "nothing was clicked");
-  Assert.equal(grantEnd(), until0, "the grant stays (C4)");
-  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Lisää ostoskoriin"] });
-  Assert.ok(r.ok, "the agent goes on under it");
-  Assert.equal(AgentGate.waiting.length, 0, "unasked");
-});
-
-addTidyTask(async function test_the_stated_total_is_quoted() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  // The confirm button: the total before it, not the subtotal, the delivery or one after it.
-  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
-  const q = await question();
-  Assert.equal(q.what.pay?.total, "Yhteensä 42,90 €", "the nearest total before the button");
-  AgentGate.answer(q.id, { kind: "deny" });
-  await c.response(id);
-  // With no total on the page, none is quoted.
-  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    for (const p of content.document.querySelectorAll(".sum")) p.remove();
-  });
-  const by2 = await grantedLabels(c, tab);
-  const id2 = c.request("agent-activate", { tab: idOf(tab), label: by2["Vahvista tilaus"] });
-  const q2 = await question();
-  Assert.deepEqual(q2.what.pay, { text: "Vahvista tilaus", site: "example.com" }, "no total");
-  AgentGate.answer(q2.id, { kind: "deny" });
-  await c.response(id2);
-});
-
-addTidyTask(async function test_a_key_that_acts_where_it_may_pay_asks() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  // A follow of a link whose words pay asks in the call's own question, once.
-  const id = c.request("agent-keys", { tab: idOf(tab), keys: `f${by["Maksa nyt"]}` });
-  const q = await question();
-  Assert.equal(q.tool, "vimma_keys", "the keys ask under the grant");
-  Assert.equal(q.what.pay?.text, "Maksa nyt", "as a payment naming the link");
-  AgentGate.answer(q.id, { kind: "once" });
-  const r = await c.response(id);
-  Assert.ok(r.ok && r.result.steps[0].ok, "the yes follows it, with no second question");
-  Assert.equal(r.result.url, `${PAGE}?paid`, "to the link's page");
-  // Back on a page with card fields, H asks too: it acts there, and the keys stand in for a button.
-  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, CHECKOUT);
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, CHECKOUT);
-  await waitUntil(
-    () =>
-      contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.host ===
-      "example.org",
-    "the provider's frame loaded",
-  );
-  const back = c.request("agent-keys", { tab: idOf(tab), keys: "H" });
-  const q2 = await question();
-  Assert.equal(q2.what.pay?.keys, "H", "a key step shows its keys");
-  AgentGate.answer(q2.id, { kind: "deny" });
-  const r2 = await c.response(back);
-  Assert.equal(r2.error?.reason, "user", "a no stops it");
-  Assert.equal(String(tab.linkedBrowser.currentURI.spec), CHECKOUT, "nothing loaded");
-  // A yes to H asked in the call's own question runs it, with no second question.
-  const again = c.request("agent-keys", { tab: idOf(tab), keys: "H" });
-  AgentGate.answer((await question()).id, { kind: "once" });
-  const r3 = await c.response(again);
-  Assert.ok(r3.ok && r3.result.steps[0].ok, "the yes goes back once, unasked again");
-  Assert.equal(r3.result.url, `${PAGE}?paid`, "to the page before");
-});
-
-// A step later in the call that may pay asks when it comes (C6); it reuses what it found before
-// the question (here the history entry), so a page that moved on while it was asked stops the
-// call, whatever the answer (agent-chat-v2 V1: a conversation's question may wait for hours).
-addTidyTask(async function test_a_page_that_moves_on_during_a_later_payment_question_stops() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  const c = await agentClient();
-  await grantedLabels(c, tab);
-  for (const url of [CHECKOUT, PAGE]) {
-    BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, url);
-    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  }
-  // The first H, from a page with nothing to pay, runs under the grant; the second, on the
-  // checkout, asks.
-  const id = c.request("agent-keys", { tab: idOf(tab), keys: "H H" });
-  const q = await question();
-  Assert.equal(q.what.pay?.keys, "H", "the second H asks as a payment");
-  Assert.equal(String(tab.linkedBrowser.currentURI.spec), CHECKOUT, "on the checkout");
-  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, BASKET);
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, BASKET);
-  AgentGate.answer(q.id, { kind: "once" });
-  const r = await c.response(id);
-  Assert.ok(r.ok, `the call answers: ${JSON.stringify(r.error)}`);
-  Assert.equal(r.result.stopped, "changed", "the page moved on while it was asked");
-  Assert.ok(!r.result.steps[1]?.ok, "and the H did not run");
-  Assert.equal(String(tab.linkedBrowser.currentURI.spec), BASKET, "nothing went back");
-});
-
-addTidyTask(async function test_checkpoint_notice_log_row_and_notification() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  let id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
-  AgentGate.answer((await question()).id, { kind: "once" });
-  await c.response(id);
-  await waitUntil(
-    () => shownNoticeText() === "allowed payment on example.com",
-    "a yes says what it allowed",
-  );
-  Assert.equal(AgentGate.log[0].outcome, "checkpoint-yes", ":mcp log: allowed (checkpoint)");
-  id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
-  AgentGate.answer((await question()).id, { kind: "deny" });
-  await c.response(id);
-  await waitUntil(
-    () => shownNoticeText() === "stopped a payment on example.com by claude-code",
-    "a no says what it stopped",
-  );
-  Assert.equal(AgentGate.log[0].outcome, "checkpoint-no", ":mcp log: denied (checkpoint)");
-
-  // A window not in front: the desktop notification says what is asked, never where or how much.
-  const alerts: string[] = [];
-  const cid = MockRegistrar.register("@mozilla.org/alerts-service;1", {
-    QueryInterface: ChromeUtils.generateQI(["nsIAlertsService"]),
-    showAlert(alert: nsIAlertNotification) {
-      alerts.push(alert.text);
-    },
-    showAlertNotification() {},
-    closeAlert() {},
-  });
-  const other = await BrowserTestUtils.openNewBrowserWindow({ private: true });
-  await SimpleTest.promiseFocus(other);
-  try {
-    id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
-    await waitUntil(() => alerts.length === 1, "one desktop notification");
-    Assert.equal(alerts[0], "claude-code asks to pay", "who and what, nothing else");
-    AgentGate.answer((await question()).id, { kind: "deny" });
-    await c.response(id);
-  } finally {
-    await BrowserTestUtils.closeWindow(other);
-    MockRegistrar.unregister(cid);
-  }
 });
 
 // docs/specs/mcp-consequence.md (security.md M28): under a grant, a click that sends a form asks
@@ -582,21 +272,31 @@ addTidyTask(async function test_a_allows_that_button_on_that_site() {
   await c.response(id);
 });
 
-addTidyTask(async function test_a_is_not_offered_on_a_pay_step() {
+// docs/specs/agent-one-question.md decision 4 (security.md M111): a form whose button says buy
+// is a payment step only where the page states a total or shows a card field; without either it
+// is a form like any other, and this one sends only a hidden field.
+addTidyTask(async function test_a_buy_form_pays_only_where_the_page_states_a_total() {
   await mcp(true);
   const tab = await openAgentTab(BASKET);
   const c = await agentClient();
-  const by = await grantedLabels(c, tab);
-  const id = activate(c, tab, by.Osta);
-  const q = await question();
-  Assert.ok(q.what.pay, "a form whose button says buy is a payment step");
-  Assert.ok(!("here" in q.what), "with no a to offer (K5)");
-  Assert.equal(questionLine(q, { grantMinutes: 0 }).hint, "y pay · n stop", "the hint");
-  Assert.equal(AgentGate.answer(q.id, { kind: "here" }), null, "a is no answer there");
-  Assert.equal(AgentGate.waiting[0]?.id, q.id, "the question still waits");
-  AgentGate.answer(q.id, { kind: "deny" });
-  Assert.equal((await c.response(id)).error?.reason, "user", "a no");
-  Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "sends nothing");
+  let by = await grantedLabels(c, tab);
+  const r = await c.response(activate(c, tab, by.Osta));
+  Assert.ok(r.ok, `with no total, it runs under the grant: ${JSON.stringify(r.error)}`);
+  await waitUntil(
+    () => tab.linkedBrowser.currentURI.spec.includes("order=1"),
+    "and sends its form",
+  );
+  await backToBasket(c, tab);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const p = content.document.createElement("p");
+    p.textContent = "Total 9,90 €";
+    content.document.getElementById("buy")?.before(p);
+  });
+  by = await grantedLabels(c, tab);
+  const paid = await c.response(activate(c, tab, by.Osta));
+  Assert.equal(paid.error?.code, "failed", "with a total before it, it is refused as a payment");
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "and sends nothing");
 });
 
 addTidyTask(async function test_a_message_cut_or_written_late_still_asks() {
@@ -660,3 +360,152 @@ addTidyTask(async function test_a_long_button_value_or_chosen_option_asks() {
     Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, `${button}: sends nothing`);
   }
 });
+
+// docs/specs/agent-one-question.md behaviour 3, decision 5 (delivery 7): in the mode `start`, the
+// default, a form with text, a script's send of typed text and a form a page's script submits as
+// the agent's step ends run under the grant; a form to one of the user's own hosts still asks
+// (behaviour 12), and the mode `sends` asks as before (behaviour 14).
+
+addTidyTask(async function test_a_form_with_text_runs_under_a_grant_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const r = await c.response(activate(c, tab, by["Lähetä viesti"]));
+  Assert.ok(r.ok, `a message form runs under the grant: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  Assert.equal(r.result.url, `${PAGE}?message=Hei`, "and it was sent");
+  Assert.equal(AgentGate.log[0].outcome, "grant", ":mcp log: run under the grant");
+});
+
+addTidyTask(async function test_a_form_with_text_asks_in_the_mode_sends() {
+  McpHost._askForTests = "sends";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const id = activate(c, tab, by["Lähetä viesti"]);
+  const q = await question();
+  Assert.ok(q.what.submit, "the message form asks under the grant");
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.equal((await c.response(id)).error?.reason, "user", "a no");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "sends nothing");
+});
+
+addTidyTask(async function test_a_form_to_a_local_host_asks_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.body.insertAdjacentHTML(
+      "beforeend",
+      `<form method="get" action="http://127.0.0.1:9/send">
+         <textarea name="m" aria-label="Laite">x</textarea><button type="submit">Laitteelle</button>
+       </form>`,
+    );
+  });
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const id = activate(c, tab, by.Laitteelle);
+  const q = await question();
+  Assert.ok(q.what.submit, "a form to the user's own host asks under the grant");
+  AgentGate.answer(q.id, { kind: "deny" });
+  Assert.equal((await c.response(id)).error?.reason, "user", "a no");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "sends nothing");
+});
+
+addTidyTask(async function test_a_typed_send_runs_under_a_grant_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    doc.body.insertAdjacentHTML(
+      "beforeend",
+      `<input id="who" aria-label="Kenelle" /><button type="button" id="js">Lähetä nimi</button>`,
+    );
+    doc.getElementById("js")?.addEventListener("click", () => {
+      const who = (doc.getElementById("who") as HTMLInputElement).value;
+      content.location.href = `file_vimma_agent_page.html?to=${encodeURIComponent(who)}`;
+    });
+  });
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const filled = await c.call("agent-fill", {
+    tab: idOf(tab),
+    fields: [{ label: by.Kenelle, value: "Matti Meikäläinen" }],
+  });
+  Assert.ok(filled.ok, "the fill runs under the grant");
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, (url) =>
+    url.includes("to="),
+  );
+  const r = await c.response(activate(c, tab, by["Lähetä nimi"]));
+  Assert.ok(r.ok, `the script's send of typed text runs: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "unasked");
+  await loaded;
+  Assert.ok(tab.linkedBrowser.currentURI.spec.includes("to=Matti"), "and it was sent");
+});
+
+// security.md M117: while a step the grant ran is under way, the page's own script may send a
+// form, but not to one of the user's own hosts: that send is still stopped, unasked.
+addTidyTask(async function test_a_scripts_send_to_a_local_host_is_stopped_in_the_mode_start() {
+  McpHost._askForTests = "start";
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    doc.body.insertAdjacentHTML(
+      "beforeend",
+      `<form id="lan" method="post" action="http://127.0.0.1:8888/admin"></form>
+       <button type="button" id="go">Jatka</button>`,
+    );
+    doc.getElementById("go")?.addEventListener("click", () => {
+      (doc.getElementById("lan") as HTMLFormElement).requestSubmit();
+    });
+  });
+  const c = await agentClient();
+  const by = await grantedLabels(c, tab);
+  const r = await c.response(activate(c, tab, by.Jatka));
+  Assert.equal(AgentGate.waiting.length, 0, "the click is not asked");
+  Assert.ok(r.ok, `the click runs: ${JSON.stringify(r.error)}`);
+  Assert.ok(
+    JSON.stringify(r.result).includes("127.0.0.1"),
+    `the result names the stopped send: ${JSON.stringify(r.result)}`,
+  );
+  Assert.equal(tab.linkedBrowser.currentURI.spec, BASKET, "nothing was sent");
+});
+
+addTidyTask(
+  async function test_a_select_that_submits_its_form_runs_under_a_grant_in_the_mode_start() {
+    McpHost._askForTests = "start";
+    await mcp(true);
+    const tab = await openAgentTab(BASKET);
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+      const doc = content.document;
+      doc.body.insertAdjacentHTML(
+        "beforeend",
+        `<form id="sort" method="get" action="file_vimma_agent_page.html">
+         <select name="sort" aria-label="Järjestys">
+           <option value="name">Nimi</option><option value="price">Hinta</option>
+         </select>
+       </form>`,
+      );
+      const form = doc.getElementById("sort") as HTMLFormElement;
+      form.querySelector("select")?.addEventListener("change", () => form.submit());
+    });
+    const c = await agentClient();
+    const by = await grantedLabels(c, tab);
+    const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, (url) =>
+      url.includes("sort=price"),
+    );
+    const r = await c.call("agent-fill", {
+      tab: idOf(tab),
+      fields: [{ label: by["Järjestys"], value: "Hinta" }],
+    });
+    Assert.ok(r.ok, `the select is set under the grant: ${JSON.stringify(r.error)}`);
+    Assert.equal(AgentGate.waiting.length, 0, "unasked");
+    await loaded;
+    Assert.equal(tab.linkedBrowser.currentURI.spec, `${PAGE}?sort=price`, "its form was sent");
+  },
+);

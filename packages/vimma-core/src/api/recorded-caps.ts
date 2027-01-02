@@ -44,11 +44,14 @@ const PAGES = "use the site's pages";
 function pruned(list: unknown, now: number): number[] {
   // Stryker disable next-line ArrayDeclaration: every caller prunes or filters the list again
   if (!Array.isArray(list)) return [];
-  return list
-    .filter((t) => typeof t === "number" && Number.isFinite(t) && t > now - DAY_MS)
-    .map((t) => Math.min(t, now))
-    .sort((a, b) => a - b)
-    .slice(-MAX_KEPT);
+  return (
+    list
+      // Number.isFinite is false for anything that is not a number, without converting it.
+      .filter((t) => Number.isFinite(t) && t > now - DAY_MS)
+      .map((t) => Math.min(t, now))
+      .sort((a, b) => a - b)
+      .slice(-MAX_KEPT)
+  );
 }
 
 /** Each recorded service's calls sent in the last 24 hours, by kind (behaviour 33). */
@@ -178,14 +181,15 @@ export class RecordedCounts {
     try {
       value = JSON.parse(text);
     } catch {
-      return new RecordedCounts();
+      // Unreadable text leaves `value` undefined, which counts nothing below.
     }
     const times: Record<string, RecordedTimes> = Object.create(null);
     if (value && typeof value === "object" && !Array.isArray(value)) {
       for (const [name, entry] of Object.entries(value)) {
-        if (!entry || typeof entry !== "object") continue;
-        const kept = { reads: pruned(entry.reads, now), writes: pruned(entry.writes, now) };
-        if (kept.reads.length || kept.writes.length) times[name] = kept;
+        if (!entry) continue;
+        // A service without a call in the last 24 hours is kept empty: every count prunes again,
+        // and text() leaves it out.
+        times[name] = { reads: pruned(entry.reads, now), writes: pruned(entry.writes, now) };
       }
     }
     return new RecordedCounts(times);

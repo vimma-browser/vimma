@@ -11,9 +11,11 @@ import { scoreField } from "../ui/picker.ts";
 import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
 import { parseDrop } from "../ui/drop.ts";
+import { STATUSBAR_SHOW_SETTINGS } from "../config/defaults.ts";
 
 import type { Action } from "./dispatcher.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
+import type { StatusbarShowSetting } from "../config/defaults.ts";
 import type { TabMove } from "../workspaces/tabs.ts";
 
 export interface CommandDef {
@@ -30,6 +32,11 @@ export interface CommandDef {
   exact?: boolean;
   /** its text as typed, quotes kept: the command splits it into arguments itself */
   raw?: boolean;
+  /**
+   * Its textAction is a feature of its own (`:help <words>`): while that action is hidden, the
+   * command stays and takes no argument, where every other command with a hidden action is gone.
+   */
+  textFeature?: boolean;
   /**
    * It may open a prompt, picker or question after its runner has returned, so a chain ends at
    * it (docs/specs/command-chains.md decision 15): always, or only with a bookmark's title.
@@ -73,12 +80,24 @@ export interface AliasCompletion {
   name: string;
   description: string;
 }
+/** A tab `:tab ` lists: the name its tab line shows, and the page's own title. */
+export interface TabCompletion {
+  name: string;
+  title: string;
+}
 /**
- * What arguments complete to: names by `ARGUMENT_KINDS` key, and `search`, the `@aliases`
- * `:open` completes, as AliasCompletion.
+ * What arguments complete to: names by `ARGUMENT_KINDS` key, `search`, the `@aliases` `:open`
+ * completes, as AliasCompletion, `tab`, the workspace's tabs, as TabCompletion, and `guide`, the
+ * guide's sections that match the words typed, as GuideCompletion.
  */
 export type CompletionArgs = Readonly<
-  Record<string, readonly string[] | readonly AliasCompletion[]>
+  Record<
+    string,
+    | readonly string[]
+    | readonly AliasCompletion[]
+    | readonly TabCompletion[]
+    | readonly GuideCompletion[]
+  >
 >;
 export interface History {
   /** oldest first */
@@ -96,6 +115,7 @@ interface CommandExtra {
   text?: string;
   exact?: boolean;
   raw?: boolean;
+  textFeature?: boolean;
   endsChain?: CommandDef["endsChain"];
 }
 
@@ -104,7 +124,7 @@ const cmd = (
   argument: CommandDef["argument"],
   action: string,
   description: string,
-  { aliases = [], textAction, text, exact, raw, endsChain }: CommandExtra = {},
+  { aliases = [], textAction, text, exact, raw, textFeature, endsChain }: CommandExtra = {},
 ): CommandDef =>
   Object.freeze({
     name,
@@ -115,6 +135,7 @@ const cmd = (
     ...(text ? { text } : {}),
     ...(exact ? { exact } : {}),
     ...(raw ? { raw } : {}),
+    ...(textFeature ? { textFeature } : {}),
     ...(endsChain ? { endsChain } : {}),
     description,
   });
@@ -123,9 +144,9 @@ const cmd = (
  * The Vim-style commands (docs/guide.md, "The command line"; spec m1-cmdline). Any action name is
  * a command too. `endsChain` marks a command that may ask after its runner has returned
  * (command-chains decision 15): `:restart` after the AppImage check; `:bookmark`,
- * `:bookmarkopen`, `:bookmarktab` and `:drop` with a title once the bookmarks have loaded;
- * `:addon`, `:addoncommands` and `:login` once the add-ons have answered; `:api` and `:agent`
- * after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
+ * `:bookmarkopen`, `:bookmarktab`, `:bookmarkfolder`, `:bookmarkfoldertabs` and `:drop` with a
+ * title once the bookmarks have loaded; `:addon`, `:addoncommands` and `:login` once the add-ons
+ * have answered; `:api` and `:agent` after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
  * `:firefox`, whose command may open a Firefox dialog (print, save) a moment later.
  */
 export const COMMANDS: readonly CommandDef[] = Object.freeze([
@@ -144,6 +165,13 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "optional",
     "tab.move_to",
     "Move the tab to place N of this workspace ($, +N, -N)",
+  ),
+  // Issue #2842: named as `:tabnew` and `:tabmove`; `:tabd` reaches it, as nothing else starts so.
+  cmd(
+    "tabduplicate",
+    "none",
+    "tab.duplicate",
+    "Open the tab again right after it, with its history",
   ),
   // docs/specs/drop.md: Vim's `:drop`; two arguments, so the quotes are its own to read.
   cmd("drop", "required", "tab.drop", "Go to the tab showing a URL, or open it (pattern [url])", {
@@ -171,9 +199,11 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     { aliases: ["ws"], textAction: "workspace.switch" },
   ),
   cmd("workspaces", "none", "workspace.picker", "Workspace picker (as :ls lists buffers)"),
-  // m3-workspaces 4a/4b. Without text, new / rename / move ask on the command line.
-  cmd("wsnew", "optional", "workspace.new", "New workspace (and switch to it)", {
+  // m3-workspaces 4a/4b. Without text, rename / move ask on the command line; new names the
+  // workspace itself, ws-1, ws-2, … (issue #2674), so Enter on the key's `wsnew ` is enough.
+  cmd("wsnew", "optional", "workspace.new_unnamed", "New workspace (and switch to it)", {
     aliases: ["wa"],
+    textAction: "workspace.new",
   }),
   cmd("wsrename", "optional", "workspace.rename", "Rename this workspace"),
   cmd("wsdelete", "optional", "workspace.close", "Close this (or the named) workspace; asks", {
@@ -226,6 +256,8 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("tabline", "none", "tabline.toggle", "Show / hide the tab line"),
   // docs/specs/toolbar-toggle.md decision 2: show / hide set a known state (vimma-ctl).
   cmd("toolbar", "optional", "toolbar.toggle", "Show / hide the toolbar (show | hide)"),
+  // docs/specs/statusbar-hide.md behaviour 8: always / auto set a known state.
+  cmd("statusbar", "optional", "statusbar.toggle", "Show / hide the status bar (always | auto)"),
   // docs/specs/bookmarks.md: with a path, files the page without the prompt.
   cmd("bookmark", "optional", "bookmark.add", "Bookmark this page (optionally folders/title)", {
     endsChain: "always",
@@ -242,6 +274,18 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("bookmarktab", "optional", "bookmark.open_tab", "Open a bookmark by title in a new tab", {
     endsChain: "always",
   }),
+  // docs/specs/bookmark-folder-open.md behaviour 1: the picker over one folder, named exactly.
+  cmd("bookmarkfolder", "optional", "bookmark.open_folder", "Pick from one bookmark folder", {
+    endsChain: "always",
+  }),
+  // docs/specs/bookmark-folder-open.md behaviour 11: the whole folder, without the view.
+  cmd(
+    "bookmarkfoldertabs",
+    "optional",
+    "bookmark.open_folder_tabs",
+    "Open every bookmark of a folder as tabs",
+    { endsChain: "always" },
+  ),
   // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
   cmd(
     "bookmarkstoolbar",
@@ -250,13 +294,30 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "Firefox's Bookmarks Toolbar (show | hide | newtab)",
   ),
   cmd("map", "none", "help.show", "Show all bindings"),
-  cmd("help", "none", "help.show", "Show all bindings", { aliases: ["h"] }),
+  // docs/specs/agent-help.md behaviours 3 to 5: alone the key list; with words, or as `:guide`,
+  // the guide's section that matches them, and `:guide` alone its contents (decision 24).
+  cmd("help", "optional", "help.show", "Show all bindings", {
+    aliases: ["h"],
+    textAction: "help.guide",
+    textFeature: true,
+  }),
+  cmd("guide", "optional", "help.guide", "The guide: its contents, or the section that matches"),
   // Issue #1686: as Vim's `:messages`, the notices that went by.
   cmd("messages", "none", "notice.messages", "The window's last notices, with their time", {
     aliases: ["mes"],
   }),
   // m5-config-load: with a path, that file replaces the config in force (all or nothing).
   cmd("source", "optional", "config.reload", "Reload config (or load the given file)"),
+  // docs/specs/local-text-files.md behaviour 11: a local file of any kind as text; alone, `gf`.
+  cmd(
+    "viewsource",
+    "optional",
+    "page.view_source",
+    "View a local file's source (alone: the page's)",
+    {
+      textAction: "file.view_source",
+    },
+  ),
   cmd("setup", "none", "setup.open", "Set up add-ons and the search engine again"),
   cmd("config", "none", "config.edit", "Open config.toml in a tab (created if missing)"),
   // docs/specs/theme-appearance.md: without a word, the other of dark and light.
@@ -309,6 +370,9 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("popups", "none", "popups.picker", "Blocked pop-ups picker"),
   // docs/specs/downloads.md decision 2.
   cmd("downloads", "none", "downloads.picker", "Downloads picker"),
+  // docs/specs/download-notifications.md decision 9.
+  cmd("downloadopen", "none", "downloads.open_last", "Open the last finished download"),
+  cmd("downloadshow", "none", "downloads.show_last", "Show the last finished download's folder"),
   // docs/specs/pdf-mode.md decision 21: zathura's r, d and F5, whose keys stay Vimma's.
   cmd("rotate", "none", "pdf.rotate", "PDF viewer: rotate the pages 90 degrees clockwise"),
   cmd("dual", "none", "pdf.dual_page", "PDF viewer: two pages side by side, or one"),
@@ -366,6 +430,26 @@ export function parseToolbarCommand(
   if (word === "show" || word === "hide") return { kind: word };
   const near = closest(word, [...TOOLBAR_WORDS]);
   const refusal = ':toolbar takes "show", "hide" or nothing';
+  return { kind: "refuse", text: near ? `${refusal}: did you mean "${near}"?` : refusal };
+}
+
+/**
+ * `:statusbar [always|auto]` (docs/specs/statusbar-hide.md behaviour 8): switches between the
+ * two without a word; a word sets `[statusbar] show`'s value until a restart or a changed line.
+ */
+export function parseStatusbarCommand(
+  text: string | undefined,
+):
+  | { kind: "toggle" }
+  | { kind: "set"; setting: StatusbarShowSetting }
+  | { kind: "refuse"; text: string } {
+  const word = (text ?? "").trim().toLowerCase();
+  if (!word) return { kind: "toggle" };
+  if ((STATUSBAR_SHOW_SETTINGS as readonly string[]).includes(word)) {
+    return { kind: "set", setting: word as StatusbarShowSetting };
+  }
+  const near = closest(word, [...STATUSBAR_SHOW_SETTINGS]);
+  const refusal = ':statusbar takes "always", "auto" or nothing';
   return { kind: "refuse", text: near ? `${refusal}: did you mean "${near}"?` : refusal };
 }
 
@@ -503,6 +587,11 @@ export const noTabText = (typed: string, length: number) =>
 const byWord = new Map<string, CommandDef>();
 for (const c of COMMANDS) for (const w of [c.name, ...c.aliases]) byWord.set(w, c);
 
+/** The command a word names, by its name or one of its aliases. */
+export function commandNamed(word: string): CommandDef | undefined {
+  return byWord.get(word);
+}
+
 /** Config names of actions, once each (aliases are left out of completion). */
 const ACTION_NAMES = [...new Set(ACTIONS.map((a) => a.name))];
 
@@ -517,8 +606,15 @@ function wordIds(word: string, kind: "command" | "action"): string[] {
     return id ? [id] : [];
   }
   const c = byWord.get(word);
-  return c ? idsOf(c) : [];
+  return c ? hiddenIds(c) : [];
 }
+
+/** The action ids that hide `c` when one is hidden: both, or its own alone for a textFeature. */
+const hiddenIds = (c: CommandDef) => (c.textFeature ? [c.action] : idsOf(c));
+
+/** Whether `c` runs text with an action that is hidden now, and so takes no argument. */
+const textHidden = (c: CommandDef, hidden: readonly string[]) =>
+  !!c.textFeature && !!c.textAction && hidden.includes(c.textAction);
 
 function idsOf(c: CommandDef) {
   return c.textAction ? [c.action, c.textAction] : [c.action];
@@ -589,7 +685,8 @@ const commandsWithPrefix = (word: string, hidden: readonly string[] = []) => [
   ...new Set(
     [...byWord]
       .filter(
-        ([w, c]) => w.startsWith(word) && !c.exact && !idsOf(c).some((id) => hidden.includes(id)),
+        ([w, c]) =>
+          w.startsWith(word) && !c.exact && !hiddenIds(c).some((id) => hidden.includes(id)),
       )
       .map(([, c]) => c),
   ),
@@ -655,7 +752,7 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
     const found = resolveActionName(word);
     const def = found && !hidden.includes(found.id) ? found : undefined;
     if (def) {
-      if (raw) return unexpected(word);
+      if (raw) return actionWithText(word, def, raw, hidden);
       const action: Action = { id: def.id };
       if (def.arg !== undefined) action.arg = def.arg;
       return runResult(word, action);
@@ -695,7 +792,7 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
     return fail("unknown-command", `not a command: "${word}"`, suggestions);
   }
 
-  if (command.argument === "none" && raw) {
+  if ((command.argument === "none" || textHidden(command, hidden)) && raw) {
     return unexpected(
       command.name,
       command.name === "map" ? "; bindings are set in config.toml" : "",
@@ -713,6 +810,31 @@ export function parseCommandLine(line: string, options: ParseOptions = {}): Comm
 
 const unexpected = (name: string, hint = "") =>
   fail("unexpected-argument", `:${name} takes no argument${hint}`);
+
+/**
+ * An action typed with text (issue #2777): actions take none, but when a command runs the same
+ * action with its text (`:new_workspace work` against `:wsnew work`), the refusal names it, so
+ * one keybinding's name leads to the command that takes the argument.
+ */
+function actionWithText(
+  word: string,
+  def: { id: string; arg?: unknown },
+  raw: string,
+  hidden: readonly string[],
+): CommandResult {
+  const command =
+    def.arg === undefined ? COMMANDS.find((c) => takesTextFor(c, def.id, hidden)) : undefined;
+  if (!command) return unexpected(word);
+  return fail("unexpected-argument", `:${word} takes no argument; use :${command.name} ${raw}`, [
+    command.name,
+  ]);
+}
+
+/** Whether `c` runs action `id` with the text typed after it, and is not hidden. */
+const takesTextFor = (c: CommandDef, id: string, hidden: readonly string[]) =>
+  c.argument !== "none" &&
+  (c.textAction ?? c.action) === id &&
+  !idsOf(c).some((i) => hidden.includes(i));
 
 /** A name of `[commands]`, which takes no argument (behaviour 17). */
 function userResult(name: string, raw: string, commands: UserCommands): CommandResult {
@@ -953,6 +1075,7 @@ const ARGUMENT_KINDS: Readonly<
   // The two a first-time user reaches for, then back to following the system.
   theme: { names: "theme", kind: "appearance", fixed: ["dark", "light", "system"] },
   toolbar: { names: "toolbar", kind: "toolbar", fixed: TOOLBAR_WORDS },
+  statusbar: { names: "statusbar", kind: "status bar", fixed: STATUSBAR_SHOW_SETTINGS },
   settings: { names: "settings", kind: "settings pane", fixed: SETTINGS_PANES },
   bookmarkstoolbar: {
     names: "bookmarkstoolbar",
@@ -967,6 +1090,9 @@ const ARGUMENT_KINDS: Readonly<
   api: { names: "api", kind: "API command", describe: describeApi },
   wsdelete: { names: "workspace", kind: "workspace" },
   wsmove: { names: "workspace", kind: "workspace" },
+  // docs/specs/bookmark-folder-open.md behaviour 1: the folders, `@name/…` for other workspaces.
+  bookmarkfolder: { names: "bookmarkfolder", kind: "bookmark folder" },
+  bookmarkfoldertabs: { names: "bookmarkfolder", kind: "bookmark folder" },
 });
 
 /**
@@ -1006,30 +1132,109 @@ function argumentCandidates(
 }
 
 /**
- * `:tab ` lists the workspace's tabs by number, each with its title (`args.tab`, in tab order):
- * digits keep the numbers they begin, other text the titles it matches fuzzily, best first.
+ * `:tab ` lists the workspace's tabs by number, each with the name its tab line shows
+ * (`args.tab`, in tab order): digits keep the numbers they begin, other text the tabs it matches
+ * fuzzily, best first. As in tab search, a page's title that a rename or a rule's `label` hides
+ * still finds its tab (docs/specs/tab-colors.md, behaviour 19).
  * @param command  as typed (`tab`, `tabnext`)
  */
-function tabCandidates(command: string, text: string, titles: readonly string[]): Candidate[] {
+function tabCandidates(command: string, text: string, tabs: readonly TabCompletion[]): Candidate[] {
   const t = text.trim();
-  const numbered = titles.map((title, i) => ({ n: String(i + 1), title }));
+  const numbered = tabs.map((tab, i) => ({ n: String(i + 1), ...tab }));
   const shown = /^\d+$/.test(t)
     ? numbered.filter((r) => r.n.startsWith(t))
     : t
       ? numbered
           .flatMap((r) => {
-            const m = scoreField(r.title, t);
-            return m ? [{ r, score: m.score }] : [];
+            const texts = r.title && !r.name.includes(r.title) ? [r.name, r.title] : [r.name];
+            const scores = texts.flatMap((text) => scoreField(text, t)?.score ?? []);
+            return scores.length ? [{ r, score: Math.max(...scores) }] : [];
           })
           .sort((a, b) => b.score - a.score)
           .map((x) => x.r)
       : numbered;
-  return shown.map(({ n, title }) =>
+  return shown.map(({ n, name }) =>
     Object.freeze<Candidate>({
       value: `${command} ${n}`,
       kind: "argument",
-      description: title,
+      description: name,
       label: n,
+    }),
+  );
+}
+
+/**
+ * `:viewsource ~/no` → `viewsource ~/notes/`, as a shell completes a path: the host lists the
+ * typed folder (`args.viewsource`, each name written as typed, a folder's ending in `/`), and the
+ * names that start with what is typed are kept, in the host's order. A name starting with a dot
+ * shows only once a dot is typed, as `ls` hides it.
+ */
+function pathCandidates(command: string, text: string, names: readonly string[]): Candidate[] {
+  const typed = text.replace(/^\s+/, "");
+  const leaf = typed.slice(typed.lastIndexOf("/") + 1);
+  return names
+    .filter((name) => name.startsWith(typed))
+    .flatMap((name) => {
+      const label = name.slice(name.lastIndexOf("/", name.length - 2) + 1);
+      if (label.startsWith(".") && !leaf.startsWith(".")) return [];
+      return [
+        Object.freeze<Candidate>({
+          value: `${command} ${name}`,
+          kind: "argument",
+          description: name.endsWith("/") ? "folder" : "file",
+          label,
+        }),
+      ];
+    });
+}
+
+/**
+ * The argument typed so far when the line's last step is `:viewsource` with a space after it,
+ * else null: the host lists the folder it names for completion (pathCandidates).
+ */
+export function viewSourceTyped(line: string): string | null {
+  const rest = lastStep(line).tail.replace(/^[\s:]*/, "");
+  const m = /^(\S*)\s/.exec(rest);
+  if (!m || byWord.get(m[1]!.toLowerCase())?.name !== "viewsource") return null;
+  return rest.slice(m[1]!.length + 1).replace(/^\s+/, "");
+}
+
+/**
+ * The argument typed so far when the line's last step is `:help` or `:guide` with a space after
+ * it, else null (also while `hidden` holds the guide's action): the host searches the guide for
+ * it and passes the sections as `args.guide` (docs/specs/agent-help.md, behaviour 4).
+ */
+export function guideTyped(line: string, hidden: readonly string[] = []): string | null {
+  const rest = lastStep(line).tail.replace(/^[\s:]*/, "");
+  const m = /^(\S*)\s/.exec(rest);
+  const c = m ? byWord.get(m[1]!.toLowerCase()) : undefined;
+  if (!c || (c.name !== "help" && c.name !== "guide")) return null;
+  if (isHidden(m![1]!.toLowerCase(), hidden, "command") || textHidden(c, hidden)) return null;
+  return rest.slice(m![1]!.length + 1).trim();
+}
+
+/** A section of the guide for completion: its name (what `:help <name>` opens) and the titles
+ * above it, joined by ` › `, empty for a document's own title. */
+export interface GuideCompletion {
+  name: string;
+  path: string;
+}
+
+/** The sections `:help` completes to, at most (behaviour 4). */
+const GUIDE_LIMIT = 10;
+
+/**
+ * `:help rename wo` → `help Rename a workspace`: the sections the host found for the words, in its
+ * order (best first), each with the titles above it.
+ * @param command  as typed (`h`, `help`, `guide`)
+ */
+function guideCandidates(command: string, sections: readonly GuideCompletion[]): Candidate[] {
+  return sections.map((s) =>
+    Object.freeze<Candidate>({
+      value: `${command} ${s.name}`,
+      kind: "argument",
+      description: s.path || "the guide",
+      label: s.name,
     }),
   );
 }
@@ -1109,10 +1314,19 @@ function completeStep(
     // A hidden command (an unfinished feature's) completes no argument, as it does not run.
     // Stryker disable next-line StringLiteral: no command word is also an action name, so with no kind isHidden reads the same command meaning
     const command = entry && !isHidden(word, hidden, "command") ? entry.name : undefined;
+    if (command === "viewsource") {
+      const text = rest.slice(m[1]!.length + 1);
+      const names = (args.viewsource as readonly string[] | undefined) ?? [];
+      return { word, candidates: pathCandidates(word, text, names).slice(0, limit) };
+    }
+    if ((command === "help" || command === "guide") && !textHidden(entry!, hidden)) {
+      const sections = (args.guide as readonly GuideCompletion[] | undefined) ?? [];
+      return { word, candidates: guideCandidates(word, sections).slice(0, GUIDE_LIMIT) };
+    }
     if (command === "tab") {
       const text = rest.slice(m[1]!.length + 1);
-      const titles = (args.tab as readonly string[] | undefined) ?? [];
-      return { word, candidates: tabCandidates(word, text, titles).slice(0, limit) };
+      const tabs = (args.tab as readonly TabCompletion[] | undefined) ?? [];
+      return { word, candidates: tabCandidates(word, text, tabs).slice(0, limit) };
     }
     // Stryker disable next-line LogicalOperator: no command name is an Object.prototype key: spec is undefined, as null
     const spec = command && Object.hasOwn(ARGUMENT_KINDS, command) ? ARGUMENT_KINDS[command] : null;

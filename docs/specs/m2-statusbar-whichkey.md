@@ -85,6 +85,9 @@ screenshot baselines (the e2e harness).
   it: the find bar, the devtools toolbox and M4's split view all live inside `#tabbrowser-tabpanels`
   and simply get one line less. No upstream patch. Customize mode (`:root[customizing]`) hides
   it, since `#browser` is replaced by the customization container there.
+  (Since changed: with `[statusbar] show = "auto"` the bar is `position: fixed` over the page's
+  last line and `#browser` reaches the window's bottom; [statusbar-hide](statusbar-hide.md)
+  decision 9.)
 - **Which-key strip** is a child of the bar, `position: absolute; bottom: 100%`: it overlays the
   bottom of the content instead of resizing `#browser`, so a prefix press never reflows the page
   or changes `innerHeight`.
@@ -92,6 +95,8 @@ screenshot baselines (the e2e harness).
   `requestFullscreen`) hides the bar: the page asked for the whole screen and Firefox hides all its
   chrome there. Browser fullscreen (F11, `:root[inFullscreen]` alone) keeps it: it is the one line
   Vimma promises is always visible, and the toolbox already auto-hides. Kiosk mode follows F11.
+  (Since changed: F11 follows `[statusbar] show`, so with `"auto"` the bar hides there while a
+  page is read; [statusbar-hide](statusbar-hide.md) decision 18.)
 - **Width.** Columns = `floor(bar content width / one monospace column)`, with the column
   measured from a hidden 10-character probe in the bar's font. The ResizeObserver watches the
   probe as well as the bar, so a font change (M5's `[theme] font`, zoom) re-measures even when
@@ -111,6 +116,9 @@ screenshot baselines (the e2e harness).
   (Since changed (#1792): the 20px height and the bar's 12px text are multiplied by
   `[theme] font_size` over 13, the height rounded up to a whole pixel;
   [ui-font-size](ui-font-size.md) decision 4.)
+  (Since changed: `--vimma-statusbar-shown` is the height of the bar on screen, 0 while
+  `[statusbar] show = "auto"` has it hidden, and the notice and the command line read it;
+  [statusbar-hide](statusbar-hide.md) decision 12.)
 - **Accessibility.** The bar is `role="status"` with `aria-live="off"`, so title and URL changes
   are not announced; a visually hidden child with `aria-live="polite"` holds the mode name and
   changes only when the mode does. The strip is plain text with

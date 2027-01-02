@@ -376,6 +376,15 @@ or spent context, with the Vimma behaviour that answers it.
     dialog, inert, without pointer events, clipped away or before the page's start), because the
     list's hit test cannot run there and a list must not show what a person could not. `kinds` alone keeps
     to the screen, because a query is what keeps a whole-page list small.
+    (Since changed: a list whose `query` or `kinds` match nothing leaves the connection's
+    earlier list of the page as it was, and says so with `kept` and the last line
+    `(your labels from the list before this one still stand: a list that matches nothing replaces none of them)`,
+    because an empty search otherwise cost the agent its labels and a call to list them again
+    ([#2619](https://github.com/vimma-browser/vimma/issues/2619)). No rule on label freshness
+    is weakened: [mcp-forms](mcp-forms.md) F3's replacement is of a list that gives labels, and a
+    kept label is still refused once its page, document or element changes (behaviours 2 and 3;
+    security.md M25). A list with a match still replaces the labels, even of elements it leaves
+    out, because the agent reads its last list as the page's state.)
 15. **A rich text editor takes text as an insertion.** `vimma_fill` sets the text of a labelled
     editable element through the editor's own insert-text path, with no key events and no focus
     kept, and that text counts as typed text for the send question
@@ -566,7 +575,9 @@ or spent context, with the Vimma behaviour that answers it.
   rules in `docs/security/12-agents-mcp.md` before it is built, and a review by a session that
   did not write the change. So does a file upload or a drag, should P20 or P17 be taken further.
 - **A file on disk is asked every time** (P19): a saved image goes only to the agent download
-  folder, under the question a saved file already asks.
+  folder, under the question a saved file already asks. (Since changed, at
+  [agent-one-question](agent-one-question.md) delivery 5: under a grant the file is written
+  without a question, as a saved file is; security.md M122.)
 - **The user's own site list gives no grant** (P24): `[mcp] sites` removes the site question for
   the sites it names and nothing else, and only the user's `config.toml` can name them.
 

@@ -34,6 +34,7 @@ import { notCoveredText } from "./recorded-uncovered.ts";
 import { quoteLikes } from "../text/strings.ts";
 
 import type { ApiAuth } from "../config/apis-file.ts";
+import type { AskMode } from "../agent/agent.ts";
 import type { LastCall, ServicePause } from "./api-rate.ts";
 import type { RecordedDescription, RecordedOperation } from "./recorded-description.ts";
 import type { NotCovered } from "./recorded-uncovered.ts";
@@ -682,6 +683,8 @@ type ConfirmFacts = {
     writes: readonly string[];
     routes?: readonly (readonly string[])[];
   };
+  /** `[mcp] ask`, whose `start` the list of a recorded service's changes words (changesWord) */
+  mode?: AskMode;
 };
 
 /**
@@ -709,7 +712,7 @@ export function confirmQuestion(s: ConfirmFacts) {
     const listed = [
       s.operations ?? "not indexed yet",
       ...(reads.length ? [`${counted(reads.length, "read")} (${of(reads)})`] : []),
-      ...(writes.length ? [`${changesWord(writes.length)} (${of(writes)})`] : []),
+      ...(writes.length ? [`${changesWord(writes.length, s.mode)} (${of(writes)})`] : []),
     ].join(" · ");
     return (
       `confirm API ${s.name} on ${shownName(site)}${forWhat}? ${listed} · y removes ` +
@@ -1551,8 +1554,9 @@ const counted = (n: number, noun: string) => `${grouped(n)} ${noun}${n === 1 ? "
  * the keep writes go on the line above it (pickKeptValues), so that this line keeps its room for
  * the purpose however many there are; it counts them, so that the count shows however far that
  * line scrolls.
+ * @param mode  `[mcp] ask`, whose `start` the changes word (changesWord)
  */
-export function pickKeepLabel(state: PickState) {
+export function pickKeepLabel(state: PickState, mode: AskMode = "sends") {
   const marked = new Set(state.marked);
   const reads = new Set(state.reads);
   const kept = state.rows.filter((r) => marked.has(r.id));
@@ -1561,7 +1565,7 @@ export function pickKeepLabel(state: PickState) {
   const what = [
     ...(nReads ? [counted(nReads, "read")] : []),
     // Decision 71: in the words of a proposal's question (behaviour 17).
-    ...(nWrites ? [changesWord(nWrites)] : []),
+    ...(nWrites ? [changesWord(nWrites, mode)] : []),
   ].join(", ");
   const values = pickValues(state).length;
   const above = values ? ` · sends ${counted(values, "fixed value")}` : "";

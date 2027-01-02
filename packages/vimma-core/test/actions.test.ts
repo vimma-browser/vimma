@@ -69,13 +69,16 @@ describe("actions", () => {
       show_keybinds: ["prefix+?"],
       // Firefox's own tab keys too (docs/specs/firefox-keys.md).
       new_tab: ["prefix+c", "ctrl+t", "t"],
-      next_tab: ["prefix+n", "ctrl+tab", "ctrl+pagedown", "gt"],
-      previous_tab: ["prefix+p", "ctrl+shift+tab", "ctrl+pageup", "gT"],
+      // The prefix's n, p and digits step between views (docs/specs/next-view.md decision 11).
+      next_view: ["prefix+n"],
+      previous_view: ["prefix+p"],
       ...Object.fromEntries(
-        Array.from({ length: 9 }, (_, i) => [
-          `select_tab_${i + 1}`,
-          i < 8 ? [`prefix+${i + 1}`, `alt+${i + 1}`] : [`prefix+${i + 1}`],
-        ]),
+        Array.from({ length: 9 }, (_, i) => [`select_view_${i + 1}`, [`prefix+${i + 1}`]]),
+      ),
+      next_tab: ["ctrl+tab", "ctrl+pagedown", "gt"],
+      previous_tab: ["ctrl+shift+tab", "ctrl+pageup", "gT"],
+      ...Object.fromEntries(
+        Array.from({ length: 9 }, (_, i) => [`select_tab_${i + 1}`, i < 8 ? [`alt+${i + 1}`] : []]),
       ),
       rename_tab: ["prefix+shift+t"],
       close_tab: ["prefix+shift+x", "ctrl+f4", "x"],
@@ -151,6 +154,16 @@ describe("actions", () => {
       group: "Workspaces",
     });
     expect(km.bindingsFor("temporary_tab")).toEqual([]);
+  });
+
+  // docs/specs/statusbar-hide.md behaviour 8, decision 13: bound only in the user's config.toml.
+  test("toggle_statusbar: statusbar.toggle, with no default key on either platform", () => {
+    expect(getAction("toggle_statusbar")).toMatchObject({
+      id: "statusbar.toggle",
+      description: "Show / hide the status bar",
+    });
+    expect(compileKeymap().bindingsFor("toggle_statusbar")).toEqual([]);
+    expect(compileKeymap({}, { mac: true }).bindingsFor("toggle_statusbar")).toEqual([]);
   });
 
   // docs/specs/tutor.md behaviour 2 and decision 3: an action a user can bind, with no default key.

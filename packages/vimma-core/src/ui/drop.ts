@@ -88,8 +88,9 @@ export function dropBookmark(url: string, open: string | null): DropBookmark {
   if (kind === "bookmarklet") return { kind: "error", message: DROP_BOOKMARKLET };
   if (refusedScheme(url)) return { kind: "refused" };
   if (kind === "refused") {
-    // With bookmarklets off and a new tab as the place, the decision can only refuse: it never
-    // says run.
+    // A URL neither openable nor a bookmarklet is refused whatever the setting, the caller and
+    // the place: the decision never says run.
+    // Stryker disable next-line StringLiteral: a URL neither openable nor a bookmarklet is refused whatever the setting, the caller and the place
     const d = bookmarkletDecision({ url, setting: "none", by: "user", where: "tab" });
     return { kind: "error", message: `drop: ${d.kind === "refuse" ? d.text : url}` };
   }
@@ -172,7 +173,7 @@ export function dropAddress(url: string): string {
   const port = /:\d*$/.exec(authority)?.[0] ?? "";
   let host = authority.slice(0, authority.length - port.length).replace(/\.$/, "");
   if (host.startsWith("www.") && host.length > 4) host = host.slice(4);
-  const scheme = http?.[1]!.toLowerCase();
+  const scheme = http ? http[1]!.toLowerCase() : undefined;
   // Without a scheme, either default port is the address with no port, as `http` and `https`
   // are one to the comparison.
   const defaults = scheme === "https" ? [":443"] : scheme === "http" ? [":80"] : [":80", ":443"];
@@ -205,7 +206,8 @@ const OPENABLE = new Set(["http", "https", "file", "about", "moz-extension"]);
 
 /** Whether the URL fixup made of a miss's text, without keyword lookup, may be opened. */
 export function dropOpenable(spec: string): boolean {
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(spec)?.[1]!.toLowerCase();
+  const named = /^([a-z][a-z0-9+.-]*):/i.exec(spec);
+  const scheme = named ? named[1]!.toLowerCase() : undefined;
   return !!scheme && OPENABLE.has(scheme) && !refusedScheme(spec);
 }
 

@@ -19,22 +19,28 @@ mod args;
 mod batch;
 mod command;
 mod instructions;
+mod instructions_core;
+#[cfg(test)]
+mod match_tests;
 mod render;
 mod server;
 #[cfg(test)]
 mod test_support;
 mod tool_list;
+mod tool_list_core;
 mod types;
 
 pub use args::{MAX_FILL_FIELDS, MAX_FILL_VALUE};
-pub use batch::{Batch, Stop, step_failure};
+pub use batch::{Batch, MAX_RATE_WAITS, Stop, step_failure};
 pub use instructions::INSTRUCTIONS;
-pub use render::{failure_text, tool_result, with_note};
+pub use instructions_core::{CORE_API_INSTRUCTIONS, CORE_INSTRUCTIONS};
+pub use render::{acts_on_page, failure_text, tool_result, with_note};
 pub use server::{Protocol, clean_label, parse_error, too_long};
 pub use tool_list::tools;
+pub use tool_list_core::{ToolProfile, core_tools, in_core};
 pub use types::{
     Action, Call, ClientLabel, ConsoleFilters, Era, Failure, FillField, FillSubmit, FillValue,
-    Format, ListFilters, ReadPart, RecordAction, ToolCall,
+    Format, ListFilters, Match, ReadPart, RecordAction, Target, ToolCall, WaitMore,
 };
 
 /// The modern revision (per-request `_meta`, `server/discover`).
@@ -70,6 +76,16 @@ pub const MAX_COUNT: u32 = 99;
 /// how long after its start a step may still start.
 pub const MAX_BATCH_STEPS: usize = 20;
 pub const BATCH_TIME: std::time::Duration = std::time::Duration::from_secs(60);
+/// `vimma_batch`'s `each` (docs/specs/agent-act-by-match.md behaviours 18 to 21): the values
+/// of one batch, the names of one value, the steps the template makes in all, and how long after
+/// its start a step may still start, long enough to wait out a rate's minute once or twice.
+pub const MAX_EACH_VALUES: usize = 30;
+pub const MAX_EACH_NAMES: usize = 8;
+pub const MAX_EACH_STEPS: usize = 60;
+/// The most bytes of argument text the steps of `each` may hold together once its values are
+/// put in, counted as they are made.
+pub const MAX_EACH_TEXT: usize = 4 * 1024 * 1024;
+pub const BATCH_EACH_TIME: std::time::Duration = std::time::Duration::from_secs(180);
 /// The most bytes of results a batch keeps before it runs no further step: its reply is one line
 /// held here until its last step, where a call alone is written out as it ends.
 pub const MAX_BATCH_RESULT: usize = 4 * 1024 * 1024;

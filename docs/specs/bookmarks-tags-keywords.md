@@ -251,6 +251,15 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     record withholds and what a private window gave since the last run (Behaviour 18), because
     the file it writes may be committed as any other.
 
+    (Since changed: the mirror learns which bookmarks a private window changed from Places'
+    events, and Places holds a keyword before it sends its event, so a run could read a private
+    window's keyword before its mark and take it for a normal window's. While a private window is
+    in front as a run reads Places, a URL's keywords and tags that changed since the last read
+    and that no mark covers are now read as the last read had them, because the event's mark is
+    judged the same way and may still be on its way. A later run reads them with their mark, or,
+    for a change that no private window made (Sync's), with no private window in front: such a
+    change is written at the first run after the private window leaves the front.)
+
 17. A keyword or tag in Places that the file's rules refuse (Behaviours 2 and 3) is not written
     and is left in Places as it is, as a URL the file refuses is today. Of more than 100 tags the
     file gets the first 100 in its order. The line is then an inline table and owns its
@@ -928,6 +937,9 @@ Written first and seen to fail.
 - `a_line_whose_new_url_would_move_a_keyword_set_in_firefox_is_held`
 - `a_removed_line_whose_bookmark_holds_a_keyword_set_in_firefox_is_held`
 - `a_rename_whose_write_fails_is_not_renamed_back_in_the_file`
+- `a_keyword_whose_event_comes_after_a_run_read_it_is_withheld`, under `"all"` and `"vimma"`
+- `a_synced_keyword_read_with_a_private_window_in_front_is_written_later`
+- `a_keyword_whose_event_comes_late_without_a_private_window_is_written`
 - `a_change_being_put_back_stays_out_of_the_file_when_the_write_fails`
 - `a_private_window_change_made_before_a_restart_is_not_written`
   (`browser_vimma_bookmarks_file_outside.ts`), and there too:

@@ -10,15 +10,21 @@
 
 import {
   fitStatus,
+  revealMs,
   securityFromState,
   sharingCues,
+  startsReveal,
   statusAnnouncement,
+  statusbarShows,
   statusSegments,
 } from "../core/statusbar.mjs";
+import { DEFAULT_CONFIG, STATUSBAR_SHOW_SETTINGS } from "../core/defaults.mjs";
+import { NoticeConfig } from "./notice.mjs";
 import { readerOriginalUrl } from "../core/pageurl.mjs";
 import { HIDDEN_ATTR as TOOLBAR_HIDDEN_ATTR } from "./toolbar.mjs";
 import { TABLINE_ATTR, TabLineConfig } from "./tabline.mjs";
 import { LoadProgress } from "./load-progress.mjs";
+import { TabColors } from "./tab-colors.mjs";
 
 import type { Mode } from "../core/modes.mjs";
 import type { FindStatus } from "../core/find.mjs";
@@ -28,9 +34,11 @@ import type {
   HintStatus,
   HoverStatus,
   Segment,
+  StatusbarMoment,
   StatusInput,
   UrlOrigin,
 } from "../core/statusbar.mjs";
+import type { StatusbarShowSetting } from "../core/defaults.mjs";
 import type { ConfigError } from "../core/config.mjs";
 import type { UpdateNotice } from "../core/updates.mjs";
 import type { PdfState } from "../core/pdf.mjs";
@@ -42,6 +50,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 export const STATUSBAR_ID = "vimma-statusbar";
+/**
+ * `[statusbar] show` for every window (docs/specs/statusbar-hide.md decision 11): ConfigHost
+ * writes it from the config, as `vimma.ui.tabline` and `vimma.ui.toolbar.hidden` work.
+ */
+export const STATUSBAR_PREF = "vimma.ui.statusbar";
+/** On the root while the setting is "auto": the bar leaves the layout (decision 9). */
+export const AUTO_ATTR = "vimma-statusbar-auto";
+/** On the root while "auto" has the bar out of sight (behaviour 4). */
+export const HIDDEN_ATTR = "vimma-statusbar-hidden";
 const STYLESHEET = "chrome://browser/skin/vimma/statusbar.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** Characters in the probe that measures one column of the bar's font. */
@@ -71,6 +88,7 @@ interface StatusBarHost {
     pending: readonly string[];
     find?: FindStatus | null;
     pane?: { index: number; count: number } | null;
+    view?: { index: number; count: number } | null;
     workspace?: { name: string; index: number; color?: string } | null;
     temporary?: number | null;
     configErrors?: readonly ConfigError[];
@@ -93,6 +111,7 @@ interface StatusBarHost {
     downloads?: DownloadSegment | null;
     recording?: { name: string; count: number } | null;
     unkept?: readonly string[];
+    agentKey?: string | null;
   };
   /** host state changes; returns unsubscribe */
   subscribe: (fn: () => void) => () => void;
@@ -139,6 +158,31 @@ export class StatusBar {
   declare progress: { onLocationChange: () => void; onSecurityChange: () => void };
   /** the load's line and percentage (docs/specs/statusbar-load-progress.md) */
   declare load: LoadProgress;
+  /** the last render's moment, which startsReveal compares the next with */
+  declare moment: StatusbarMoment | null;
+  /** when the reveal time ends (docs/specs/statusbar-hide.md behaviour 6), or null */
+  declare revealUntil: number | null;
+  /** renders again when the reveal time ends */
+  declare revealTimer: number;
+  /** whether the last render left the bar shown under "auto" (always true under "always") */
+  declare shown: boolean;
+  declare onSetting: () => void;
+
+  /**
+   * The pref, else `[statusbar] show`'s default, so a window drawn before the config is read
+   * agrees with it, as the tab line's pref does.
+   */
+  static get setting(): StatusbarShowSetting {
+    const fallback = DEFAULT_CONFIG.statusbar?.show ?? "always";
+    const v = Services.prefs.getStringPref(STATUSBAR_PREF, fallback);
+    return (STATUSBAR_SHOW_SETTINGS as readonly string[]).includes(v)
+      ? (v as StatusbarShowSetting)
+      : fallback;
+  }
+
+  static set setting(setting: StatusbarShowSetting) {
+    Services.prefs.setStringPref(STATUSBAR_PREF, setting);
+  }
 
   /** @param win  a browser window, possibly before its body exists */
   constructor(win: BrowserWindow, host: StatusBarHost) {
@@ -173,6 +217,14 @@ export class StatusBar {
       onSecurityChange: () => this.schedule(),
     };
     this.load = new LoadProgress(win, () => this.schedule());
+    this.moment = null;
+    this.revealUntil = null;
+    this.revealTimer = 0;
+    this.shown = true;
+    this.onSetting = () => {
+      this.applySetting();
+      this.schedule();
+    };
   }
 
   init() {
@@ -203,7 +255,12 @@ export class StatusBar {
       }
       win.removeEventListener("focus", this.update, true);
       win.gBrowser?.removeProgressListener(this.progress);
+      Services.prefs.removeObserver(STATUSBAR_PREF, this.onSetting);
     }
+    if (this.revealTimer) win.clearTimeout(this.revealTimer);
+    this.revealTimer = 0;
+    win.document.documentElement?.removeAttribute(AUTO_ATTR);
+    win.document.documentElement?.removeAttribute(HIDDEN_ATTR);
     this.load.detach();
     this.bar?.remove();
     this.bar = this.left = this.right = this.live = this.probe = null;
@@ -313,7 +370,72 @@ export class StatusBar {
       });
     }
     this.unsubscribe = this.host.subscribe(this.update);
+    Services.prefs.addObserver(STATUSBAR_PREF, this.onSetting);
+    this.applySetting();
     this.schedule();
+  }
+
+  /** Marks the root with the setting; the next render decides the hidden state. */
+  private applySetting() {
+    const root = this.win.document.documentElement;
+    const auto = StatusBar.setting === "auto";
+    root.toggleAttribute(AUTO_ATTR, auto);
+    if (!auto) root.removeAttribute(HIDDEN_ATTR);
+  }
+
+  /**
+   * docs/specs/statusbar-hide.md behaviours 4 to 7: core's rule decides from the host's mode and
+   * pending keys, the selected tab's load, the reveal time and the whole segment list (a warning
+   * the width left out still holds the bar). The moment is kept under "always" too, so a switch
+   * to "auto" starts from the window's real state.
+   */
+  private decideShown(input: StatusInput, all: readonly Segment[]) {
+    const win = this.win as BrowserWindow;
+    const tab = win.gBrowser.selectedTab;
+    const moment: StatusbarMoment = {
+      mode: input.mode,
+      // Another tab, pane, view or workspace, also on the same address (behaviour 6).
+      place: JSON.stringify([
+        tab.linkedPanel,
+        input.pane?.index ?? null,
+        input.view?.index ?? null,
+        input.workspace?.name ?? null,
+        input.workspace?.index ?? null,
+        // Leaving a page's fullscreen is an arrival too: the bar was out of sight there, and a
+        // fragment or pushState made in it would otherwise have used up its reveal time.
+        this.win.document.documentElement.hasAttribute("inDOMFullscreen"),
+      ]),
+      // The bar's own address (barUrl): an about:blank's writer is part of it.
+      url: input.tab?.url ?? null,
+      loading: input.loading ?? false,
+      segments: all,
+    };
+    const now = Date.now();
+    if (startsReveal(this.moment, moment)) {
+      this.revealUntil = now + revealMs(NoticeConfig.base);
+      if (this.revealTimer) win.clearTimeout(this.revealTimer);
+      // The end of the time changes nothing the bar listens to, so it renders again itself.
+      this.revealTimer = win.setTimeout(
+        () => {
+          this.revealTimer = 0;
+          this.schedule();
+        },
+        (this.revealUntil as number) - now + 20,
+      );
+    }
+    this.moment = moment;
+    const auto = this.win.document.documentElement.hasAttribute(AUTO_ATTR);
+    this.shown =
+      !auto ||
+      statusbarShows({
+        mode: input.mode,
+        pending: input.pending ?? [],
+        loading: input.loading ?? false,
+        now,
+        revealUntil: this.revealUntil,
+        segments: all,
+      });
+    this.win.document.documentElement.toggleAttribute(HIDDEN_ATTR, !this.shown);
   }
 
   private input() {
@@ -334,12 +456,15 @@ export class StatusBar {
         title: browser.contentTitle || tab.label || null,
         ...barUrl(this.win as BrowserWindow, browser),
         label: this.host.labelFor?.(tab) ?? null,
+        // docs/specs/tab-colors.md behaviour 19: the title segment shows the rule's name.
+        name: TabColors.nameOf(browser),
       },
       loading,
       // docs/specs/statusbar-load-progress.md: the line is drawn here, the percentage by core.
       progress: this.load.render(browser, loading).percent,
       find,
       pane,
+      view: status.view ?? null,
       workspace,
       temporary: status.temporary ?? null,
       configErrors: status.configErrors ?? [],
@@ -359,6 +484,7 @@ export class StatusBar {
       recording: status.recording ?? null,
       // Behaviour 3: `○ shop not kept` while a stopped recording waits to be kept.
       unkept: status.unkept ?? [],
+      agentKey: status.agentKey ?? null,
     };
     // docs/specs/toolbar-toggle.md decision 12: the hidden toolbar's cues; shown, none.
     const root = this.win.document.documentElement;
@@ -375,11 +501,20 @@ export class StatusBar {
 
   private render() {
     if (!this.bar) return;
-    this.renderBar(this.input());
+    try {
+      this.renderBar(this.input());
+    } catch (e) {
+      // A render that fails must not leave "auto" hidden: hidden is the exception, decided only
+      // by a render that reached the rule (docs/security/06-chrome-ui-rendering.md C3).
+      this.shown = true;
+      this.win.document.documentElement.removeAttribute(HIDDEN_ATTR);
+      console.error(e);
+    }
   }
 
   private renderBar(input: StatusInput) {
     const all = statusSegments(input);
+    this.decideShown(input, all);
     const columns = this.column > 0 ? Math.floor(this.width / this.column + 0.01) : 0;
     // A badge (a segment with a background) has half a column of padding on each side.
     const badges = all.filter((s) => s.bg).length;
@@ -407,6 +542,7 @@ export class StatusBar {
       find: input.find,
       url: input.tab?.url ?? null,
       agentWaiting: input.agent?.waiting ?? 0,
+      agentKey: input.agentKey ?? null,
       element: input.element ?? null,
       hint: input.hint ?? null,
       hover: input.hover ?? null,

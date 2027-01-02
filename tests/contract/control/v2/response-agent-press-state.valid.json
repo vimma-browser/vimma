@@ -1,0 +1,19 @@
+{
+  "description": "A key that moved a list box's selection and active option: the state words, and the labels of the listed option now selected and now active",
+  "kind": "response",
+  "command": "agent-press",
+  "message": {
+    "type": "response",
+    "id": 12,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/list",
+      "title": "List · Example",
+      "loading": false,
+      "navigated": false,
+      "changed": ["selected", "focus"],
+      "on": ["sd"],
+      "focused": "sd"
+    }
+  }
+}

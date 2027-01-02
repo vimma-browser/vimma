@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // about:vimma-whatsnew's page script (spec: docs/specs/whats-new.md, behaviours 4, 5 and 9). It
-// runs with the system principal (AboutWhatsNew.sys.mjs), so the notes are untrusted text to it,
+// runs with the system principal (about-pages.sys.mjs), so the notes are untrusted text to it,
 // although they come from the build: every line goes in through textContent, split by core's
 // lineParts, and the page builds each link itself from a version or an issue number, to the
 // project on GitHub only (decision 7). No element is made from a note's text.

@@ -4,6 +4,10 @@ Status: implemented · Area: `packages/vimma-core/src/agent/` (`agent.mjs`, `age
 `agent-checkpoint.mjs`, `task-sites.mjs`) · Upstream patches: none · ADR:
 [ADR-019](../adr/019-agents-over-mcp.md) (unchanged). No new dependency, pref or feature flag.
 
+Since changed: a click on a purchase's last step (FC2) is refused, not asked with `y pay · n stop`,
+and only where the page states a total or shows a card field
+([agent-one-question](agent-one-question.md) behaviour 5 and decision 4, security.md M111).
+
 Changes [mcp-consequence](mcp-consequence.md) K5 (how long `a` on a form lasts) and K6, and
 [mcp-checkpoints](mcp-checkpoints.md) C6 (the pay phrases), which are implemented and keep their
 text with a "Since changed" note; [agent-typed-sends](agent-typed-sends.md) Y3 uses the same

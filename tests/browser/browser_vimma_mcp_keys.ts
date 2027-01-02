@@ -486,10 +486,13 @@ add_task(async function test_loads_count_towards_the_load_rate() {
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, b);
   const c = await agentClient();
   // Two loads, the most a minute with load_per_minute = 2, under a grant.
+  // Waited for from before the open: its reply comes once the page shows, which on a slow
+  // runner is after the load event has fired, and a waiter added then never resolves.
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${PAGE}?1`);
   let id = c.request("agent-open", { url: `${PAGE}?1`, tab: idOf(tab) });
   AgentGate.answer((await question()).id, { kind: "grant", minutes: 5 });
   await c.response(id);
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${PAGE}?1`);
+  await loaded;
   Assert.ok((await c.call("agent-open", { url: `${PAGE}?2`, tab: idOf(other) })).ok, "load 2");
   // A new tab takes no load slot.
   Assert.ok((await c.call("agent-open", { url: `${PAGE}?x` })).ok, "a new tab still opens");

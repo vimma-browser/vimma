@@ -174,6 +174,7 @@ describe("each refusal says which rule the file broke", () => {
   test("the file as a whole", () => {
     expect(why(5)).toBe("not text within its cap");
     expect(why(" ".repeat(MAX_WAITING_CHARS))).toBe("not JSON");
+    expect(why(" ".repeat(MAX_WAITING_CHARS + 1))).toBe("not text within its cap");
     for (const raw of ["null", "5", "[]"]) expect(why(raw)).toBe("not an object");
     expect(why(whole({ traffic: "x" }))).toBe("traffic is not expected");
     const missing = JSON.parse(file({}));
@@ -181,6 +182,8 @@ describe("each refusal says which rule the file broke", () => {
     expect(why(JSON.stringify(missing))).toBe("reason is missing");
     expect(why(whole({ format: 2 }))).toBe("format is not 1");
     expect(why(file({ name: "Shop!" }))).toBe("not a service's name");
+    // A name that is not text, though its text would be a service's.
+    expect(why(file({ name: true }))).toBe("not a service's name");
     expect(why(file({ reason: "nonsense" }))).toBe("not a stop's reason");
     expect(why(file({ site: "other.example" }))).toBe("the site is not the description's");
     expect(why(file({ description: { ...description(), site: "localhost" } }))).toBe(

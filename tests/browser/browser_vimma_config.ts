@@ -15,6 +15,9 @@ const { ConfigHost } = ChromeUtils.importESModule(
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
+const { NewTabPlacement } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/tab-ops.mjs",
+);
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
 );
@@ -495,6 +498,38 @@ add_task(async function panes_new_tab_reaches_the_pane_view() {
   await waitUntil(() => paneView().newTab === "pane", "[panes] new_tab reaches the pane view");
   await resetConfig();
   Assert.equal(paneView().newTab, "alone", "the default comes back without the file");
+});
+
+// docs/specs/new-tab-place.md behaviour 1: [tabs] new_tab applies live, and its default comes
+// back without the file.
+add_task(async function tabs_new_tab_applies_live() {
+  const a = await openPage("a");
+  const b = await openPage("b");
+  await BrowserTestUtils.switchTab(gBrowser, a);
+  await focusContent(a.linkedBrowser);
+  const newTabAt = async () => {
+    const event = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
+    prefix("c");
+    const tab = (await event).target as MozTabbrowserTab;
+    const index = gBrowser.tabs.indexOf(tab);
+    gBrowser.removeTab(tab);
+    if (gBrowser.selectedTab !== a) await BrowserTestUtils.switchTab(gBrowser, a);
+    await focusContent(a.linkedBrowser);
+    return index;
+  };
+  const end = gBrowser.tabs.length;
+  Assert.equal(await newTabAt(), end, '"end" without the file: ctrl+b c opens it last');
+  await writeConfig(`[tabs]\nnew_tab = "before"`);
+  await waitUntil(
+    () => NewTabPlacement.setting === "before",
+    "[tabs] new_tab reaches the host without a restart",
+  );
+  Assert.equal(await newTabAt(), gBrowser.tabs.indexOf(a), '"before": right before tab a');
+  await resetConfig();
+  Assert.equal(NewTabPlacement.setting, "end", "the default comes back without the file");
+  Assert.equal(await newTabAt(), end, '"end" again: last');
+  gBrowser.removeTab(a);
+  gBrowser.removeTab(b);
 });
 
 add_task(async function theme_source_and_colors_feed_the_theme() {

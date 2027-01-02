@@ -217,6 +217,13 @@ describe("headers and their names", () => {
     expect(keptLineRefused("headers", "X-Page", 5)).toBe(true);
     expect(keptLineRefused("defaults", "page", 5)).toBe(false);
   });
+
+  test("keptLineRefused refuses a number that is not a whole number, and never throws", () => {
+    expect(keptLineRefused("defaults", "page", 1.5)).toBe(true);
+    expect(keptLineRefused("defaults", "page", Number.NaN)).toBe(true);
+    expect(keptLineRefused("defaults", "page", 2 ** 60)).toBe(true);
+    expect(keptLineRefused("headers", "X-Page", 1.5)).toBe(true);
+  });
 });
 
 describe("signsIn and needsWords", () => {
@@ -666,5 +673,16 @@ describe("editServiceFile: the kept values of a recorded file", () => {
     ).toEqual({
       error: "apis/shop.toml: [headers] is not a plain table; change it in the file",
     });
+  });
+
+  test("a default that is not a whole number writes nothing, and never throws", () => {
+    const keep = (value: number) =>
+      editServiceFile("shop.toml", base, [], { values: { defaults: [["page", value]] } });
+    expect(keep(1.5)).toEqual({
+      error: "apis/shop.toml would not read as a service with that change; nothing was written",
+    });
+    // NaN has no TOML literal and 2 ** 60 is past what the line edit reads back, so it fails.
+    expect(keep(Number.NaN)).toHaveProperty("error");
+    expect(keep(2 ** 60)).toHaveProperty("error");
   });
 });

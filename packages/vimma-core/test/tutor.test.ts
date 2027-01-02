@@ -1,7 +1,7 @@
 // docs/specs/tutor.md, Delivery 1 and the lessons after it: the lesson table of lessons 1 to 14, the keys its text names
-// filled per action and mode from the keymap in force (decision 6), the tmux lines shown only
-// while their keys are the defaults (behaviour 10), the checks as pure reducers over observed
-// state (decision 10), and the progress pref's value (decision 13).
+// filled per action and mode from the keymap in force (decision 6), the opening lines of lessons
+// 5 to 8 (behaviour 26), the notes that name a default shown only while it is one (behaviour
+// 10), the checks as pure reducers over observed state (decision 10), and the progress pref's value (decision 13).
 import { describe, expect, test } from "vitest";
 import {
   COPY_BLOCK,
@@ -12,6 +12,7 @@ import {
   KEYS_EXAMPLE,
   LESSONS,
   NO_CHECK,
+  askLesson,
   backLine,
   checkLesson,
   fillTutorText,
@@ -23,8 +24,9 @@ import {
   startLesson,
   strayLine,
   strayPane,
+  takeLesson,
   taughtKeys,
-  tmuxLines,
+  introLines,
   tutorLesson,
 } from "../src/system/tutor.ts";
 import { stepKeys } from "../src/system/setup-steps.ts";
@@ -62,7 +64,7 @@ const allText = (l: TutorLesson) => [
   l.goal,
   ...l.steps.map((s) => s.text),
   ...l.notes,
-  ...(l.tmux ? [l.tmux.tmux, l.tmux.plain] : []),
+  ...(l.intro === null ? [] : [l.intro]),
 ];
 const keysPlaceholders = (text: string) =>
   [...text.matchAll(/\{keys:([a-z_0-9]+)\}/g)].map((m) => m[1] ?? "");
@@ -203,9 +205,9 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       [3, "page", "Type, and get unstuck"],
       [4, "page", "Go somewhere"],
       [5, "window", "The prefix, and every other key"],
-      [6, "window", "Tabs, as tmux windows"],
+      [6, "window", "Tabs"],
       [7, "window", "Panes"],
-      [8, "window", "Workspaces, as tmux sessions"],
+      [8, "window", "Workspaces"],
       [9, "day", "Find"],
       [10, "day", "Copy"],
       [11, "day", "The side panel and bookmarks"],
@@ -214,8 +216,8 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       [14, "reading", "Where next"],
     ]);
     expect(HALVES).toEqual({
-      page: "On the page: Vim-style keys",
-      window: "In the window: tmux-style keys",
+      page: "On the page: move, follow links, type and go somewhere",
+      window: "In the window: the prefix, tabs, panes and workspaces",
       day: "Every day: find, copy, the side panel and bookmarks",
       reading: "To read: your keys, colours and where next",
     });
@@ -247,10 +249,10 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       ["show_keybinds [normal]", "help_filter [help]", "help_close [help]"],
       [
         "new_tab [normal]",
-        "previous_tab [normal]",
-        "next_tab [normal]",
-        "select_tab_1 [normal]",
-        "select_tab_9 [normal]",
+        "previous_view [normal]",
+        "next_view [normal]",
+        "select_view_1 [normal]",
+        "select_view_9 [normal]",
         "close_tab [normal]",
       ],
       [
@@ -286,7 +288,7 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
         "normal_mode [insert]",
         "focus_element [normal]",
         "element_yank [element]",
-        "copy_mode [normal]",
+        "copy_mode_select [normal]",
         "caret_down [visual]",
         "caret_line_start [visual]",
         "select_inner_word [visual]",
@@ -336,9 +338,9 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
     }
   });
 
-  test("the goal and the steps name no key that may be hidden: only notes and tmux lines do", () => {
+  test("the goal, the steps and the opening line name no key that may be hidden: notes do", () => {
     for (const l of LESSONS) {
-      for (const t of [l.goal, ...l.steps.map((s) => s.text)]) {
+      for (const t of [l.goal, ...l.steps.map((s) => s.text), ...(l.intro ? [l.intro] : [])]) {
         expect(keyPlaceholders(t), `${l.n}: ${t}`).toEqual([]);
       }
     }
@@ -356,8 +358,8 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
     ]);
   });
 
-  test("lessons 5 to 8 have a tmux line and a line for everyone else; the others have none", () => {
-    expect(LESSONS.map((l) => l.tmux !== null)).toEqual([
+  test("lessons 5 to 8 have an opening line; the others have none", () => {
+    expect(LESSONS.map((l) => l.intro !== null)).toEqual([
       false,
       false,
       false,
@@ -494,9 +496,10 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   });
 
   test("an action of another mode with no key is named, not given a command", () => {
-    const own = compileKeymap({ unbind: { insert: ["<Esc>"] } });
-    expect(fillTutorText(lesson(3), "{keys:normal_mode}", own)).toBe(
-      "<code>normal_mode</code> (no key)",
+    // Not a way out, which a config cannot leave without a key (unbind-all behaviour 6).
+    const own = compileKeymap({ unbind: { visual: ["y"] } });
+    expect(fillTutorText(lesson(10), "{keys:yank_selection}", own)).toBe(
+      "<code>yank_selection</code> (no key)",
     );
   });
 
@@ -515,7 +518,10 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   });
 
   test("the rules every reader needs stay under a remap: the count and esc", () => {
-    const own = compileKeymap({ unbind: { normal: ["j"], insert: ["<Esc>"] } });
+    const own = compileKeymap({
+      unbind: { normal: ["j"], insert: ["<Esc>"] },
+      modal: { insert: { "<C-c>": "mode.normal" } },
+    });
     expect(lessonText(lesson(1), own).notes.join("\n")).toMatch(/A count/);
     expect(lessonText(lesson(3), own).notes.join("\n")).toMatch(/When keys do nothing/);
   });
@@ -591,13 +597,13 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   test.each([
     ["linux", linux],
     ["macOS", mac],
-  ] as const)("under the defaults every note and tmux line shows (%s)", (_, keymap) => {
+  ] as const)("under the defaults every note and opening line shows (%s)", (_, keymap) => {
     for (const l of LESSONS) {
       const t = lessonText(l, keymap);
       // Of lesson 7's two notes on [panes] layout, the one for the default shows.
       const layoutNotes = l.notes.filter((n) => n.includes("{if:manual}")).length;
       expect(t.notes.length, `${l.n}`).toBe(l.notes.length - layoutNotes);
-      expect(t.tmux.length, `${l.n}`).toBe(l.tmux ? 2 : 0);
+      expect(t.intro.length, `${l.n}`).toBe(l.intro === null ? 0 : 1);
     }
   });
 
@@ -627,27 +633,20 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   });
 });
 
-describe("the tmux lines (behaviour 26)", () => {
-  test("shown with the default keys, on Linux and on macOS", () => {
+describe("the opening lines (behaviour 26)", () => {
+  test("shown with any keymap, on Linux and on macOS: they name no key", () => {
     for (const n of [5, 6, 7, 8]) {
-      expect(tmuxLines(lesson(n), linux), `${n}`).toHaveLength(2);
-      expect(tmuxLines(lesson(n), mac), `${n}`).toHaveLength(2);
+      for (const keymap of [linux, mac, remapped]) {
+        expect(introLines(lesson(n), keymap), `${n}`).toHaveLength(1);
+      }
     }
-    expect(tmuxLines(lesson(6), linux)[0]).toMatch(/^From tmux: <kbd>ctrl\+b c<\/kbd> new/);
-  });
-
-  test("hidden with another prefix", () => {
-    for (const n of [5, 6, 7, 8]) expect(tmuxLines(lesson(n), remapped), `${n}`).toEqual([]);
-  });
-
-  test("hidden when one key it names is rebound, the prefix kept", () => {
-    const own = compileKeymap({ keys: { zoom: ["prefix+m"] } });
-    expect(tmuxLines(lesson(7), own)).toEqual([]);
-    expect(tmuxLines(lesson(6), own)).toHaveLength(2);
+    expect(introLines(lesson(7), linux)).toEqual([
+      "A pane is a tab shown beside other tabs in the same window.",
+    ]);
   });
 
   test("none for lessons 1 to 4", () => {
-    for (const n of [1, 2, 3, 4]) expect(tmuxLines(lesson(n), linux)).toEqual([]);
+    for (const n of [1, 2, 3, 4]) expect(introLines(lesson(n), linux)).toEqual([]);
   });
 });
 
@@ -714,7 +713,7 @@ describe("the lesson text (decision 15)", () => {
   test("every placeholder is filled under the defaults", () => {
     for (const l of LESSONS) {
       const t = lessonText(l, linux);
-      const flat = [t.goal, ...t.steps.map((s) => s.text), ...t.notes, ...t.tmux].join("\n");
+      const flat = [t.goal, ...t.steps.map((s) => s.text), ...t.notes, ...t.intro].join("\n");
       expect(flat, `${l.n}`).not.toMatch(/\{/);
     }
   });
@@ -1258,5 +1257,33 @@ describe("progress (decision 13)", () => {
         error: `:tutor: no lesson "${bad.trim()}": the lessons are 1 to 14`,
       });
     }
+  });
+});
+
+// docs/specs/startup-lazy-modules.md, decision 3: the page's module loads with the page, after
+// `:tutor` opened it, so the lesson waits here, by the tab's browser, until the page takes it.
+describe("the lesson :tutor asks for waits for its page", () => {
+  test("a page takes the lesson asked for its tab once", () => {
+    const tab = {};
+    askLesson(tab, 5);
+    expect(takeLesson(tab)).toBe(5);
+    expect(takeLesson(tab), "a reload asks for nothing").toBeUndefined();
+  });
+
+  test("the contents list is null, and no lesson asked is undefined", () => {
+    const tab = {};
+    expect(takeLesson(tab)).toBeUndefined();
+    askLesson(tab, null);
+    expect(takeLesson(tab)).toBeNull();
+  });
+
+  test("each tab has its own, and the last ask wins", () => {
+    const one = {};
+    const two = {};
+    askLesson(one, 2);
+    askLesson(two, 7);
+    askLesson(one, 3);
+    expect(takeLesson(two)).toBe(7);
+    expect(takeLesson(one)).toBe(3);
   });
 });

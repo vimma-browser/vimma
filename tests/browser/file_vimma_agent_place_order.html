@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_mcp_handoff.ts (docs/specs/agent-one-question.md decision 4): a
+   - cart whose "Place Order" button only opens the order form, as some demo shops build theirs.
+   - The cart states its total as a bare number, with no currency, so the page states no total
+   - and the button's pay words alone make no payment step. The order form it opens holds a card
+   - number field and a "Purchase" button, which is a payment step. Each click is counted in #log. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cart · Demo shop</title>
+    <style>
+      body {
+        margin: 8px 16px;
+        font: 14px sans-serif;
+        max-width: 560px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Cart</h1>
+    <p>Monitor, Full HD · 400</p>
+    <p>Total <span id="total">400</span></p>
+    <button id="place" type="button">Place Order</button>
+    <dialog id="order">
+      <label>Name <input id="name" autocomplete="name" /></label>
+      <label>Credit card <input id="card" autocomplete="cc-number" inputmode="numeric" /></label>
+      <button id="purchase" type="button">Purchase</button>
+      <button id="close" type="button">Close</button>
+    </dialog>
+    <ol id="log"></ol>
+    <script>
+      const log = document.getElementById("log");
+      const note = (id) => {
+        const li = document.createElement("li");
+        li.textContent = id;
+        log.append(li);
+      };
+      const order = document.getElementById("order");
+      document.getElementById("place").addEventListener("click", () => {
+        note("place");
+        order.show();
+      });
+      for (const id of ["purchase", "close"]) {
+        document.getElementById(id).addEventListener("click", () => note(id));
+      }
+    </script>
+  </body>
+</html>

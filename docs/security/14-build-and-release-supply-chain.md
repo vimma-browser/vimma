@@ -1,4 +1,4 @@
-## 14. Build and release supply chain (`release.yml`, `aur.yml`, `homebrew.yml`, `nix.yml`, `nightly.yml`, `macos.yml`, `flatpak.yml`, `site-dispatch.yml`)
+## 14. Build and release supply chain (`release.yml`, `aur.yml`, `homebrew.yml`, `nix.yml`, `nightly.yml`, `macos.yml`, `flatpak.yml`, `site-dispatch.yml`, `release-pgo-trial.yml`)
 
 Vimma's binaries are built from Mozilla's Firefox source, this repository, and the npm packages
 that drive the build, chiefly Surfer. These rules keep what reaches a build pinned and reviewed.
@@ -1216,10 +1216,22 @@ of the same commit read it too, so a tree without it could not be released anywa
   only blank text: on every run, sync-core checks that the output is the source with some
   characters replaced by U+0020, the same length in UTF-16 code units and the same line breaks,
   with every other character in its place and no surrogate pair split, and stops the build
-  otherwise. A fault in the stripper, or a compromised one, can then only remove text and
-  **never** adds code that is not in the reviewed file. **⚠ limit:** a removal can still change
-  what runs: a blanked `!` inverts a condition, and blanked comment or string delimiters turn
-  reviewed comment text into code. Such a change has to pass the parser and the tests that run
+  otherwise. The one other character it accepts is the `;` amaro 2 writes over the first letter
+  of a declaration it erases, and only in that layout, read in the source as well as the output
+  so that blanking cannot make it: the source has `export`, `import`, `type`, `interface`,
+  `function` or `namespace` first on its line; the rest of that line of the output is blank; only
+  `\n` ends the lines involved; and the nearest line above that is not blank or a comment is
+  the same in source and output and ends in a `}` with no comment, string or template
+  substitution on it, or is a script's `"use strict";` with only comments above it, or holds
+  only such a `;` in the same column, or does not exist and no string statement follows. Such a
+  `;` is an empty statement where the source already ends one (a word at the start of a line
+  never continues an expression that ends in `}`, and a `}` never leaves a statement body open),
+  so it adds no code. A fault in the stripper, or
+  a compromised one, can then only remove text and **never** adds code that is not in the
+  reviewed file. **⚠ limit:** a removal can still change what runs: a blanked `!` inverts a
+  condition, and blanked comment or string delimiters turn reviewed comment text into code;
+  inside a template literal whose text has a line ending in `}`, an accepted `;` changes the text
+  as a blank would. Such a change has to pass the parser and the tests that run
   the erased copy (the mochitests and the e2e scenarios load it), which is the backstop, as
   ADR-027 decision 4 says. The stripper is `amaro` in strip-only mode (the engine Node itself
   uses), locked in `package-lock.json` and a release-path root (B3), so its updates wait for a
@@ -1229,9 +1241,12 @@ of the same commit read it too, so a tree without it could not be released anywa
   it would copy without erasing. The `.d.mts` files that let the browser code's tsc read the
   source's types are not packed: jar.mn packs `core/**/*.mjs`. The browser code itself never
   imports a `.ts` file. Firefox loads amaro's erasure while the unit tests (Vite) and the tools
-  (Node) erase the same source themselves; a test compares amaro's syntax tree with Node's.
+  (Node) erase the same source themselves; a test compares amaro's syntax tree with Node's,
+  empty statements aside.
   [`flatCore writes keys/keys.ts as keys.mjs, the source with its types blanked`](../../tools/test/sync-core.test.ts),
   [`refuses an erasure that does more than blank characters`](../../tools/test/sync-core.test.ts),
+  [`accepts the semicolon amaro writes over a declaration that opens the module or follows a brace`](../../tools/test/sync-core.test.ts),
+  [`refuses a semicolon where amaro writes none, and any other character in its place`](../../tools/test/sync-core.test.ts),
   [`stripTypes refuses syntax that is not erasable, naming the file and line`](../../tools/test/sync-core.test.ts),
   [`refuses a default export in a .ts module, which the shim cannot pass on`](../../tools/test/sync-core.test.ts),
   [`refuses a TypeScript file under vendor/, which would be copied without erasure`](../../tools/test/sync-core.test.ts),
@@ -1247,7 +1262,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   `vimma/erased/<path>.mjs`, a git-ignored folder that `jar.mn` packages under the module's own
   URL (the packaging rule, `12-agents-mcp.md`). It calls sync-core's `stripTypes`, so the erasure
   **must** pass the same blanks-only check as B24, with the same ⚠ limit: what Firefox loads is
-  the reviewed `.mts` file with spaces over its types, and nothing is rewritten afterwards. A
+  the reviewed `.mts` file with spaces over its types (and amaro's `;` where B24 accepts it), and
+  nothing is rewritten afterwards. A
   module whose erasure fails loses its erased copy, so the text of an earlier run **never** stays
   loadable, and the step stops with the file, line and column. The step **must** remove every
   file under `erased/` that has no `.mts` source and every dangling link under
@@ -1291,7 +1307,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   that someone with write access dispatches on the tag (spec
   [nix-package](../specs/nix-package.md), decision 13). Those release-path jobs restore no cache;
   a dispatch on a tag could otherwise start jobs that do, such as the `cache: npm` of `ci.yml`,
-  `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` and `sites.yml`, or CodeQL's TRAP cache in
+  `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml`, `sites.yml` and `startup-bench.yml`, or CodeQL's TRAP cache in
   `codeql.yml`. So every other job that a tag's run can start carries the guard
   `!startsWith(github.ref, 'refs/tags/')` as an operand of its condition's outermost `&&`, or a
   condition such as `github.ref == 'refs/heads/main'` that a tag's ref fails on any tag name, or
@@ -1404,3 +1420,121 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
   [`only the macOS builds fetch the macOS SDK`](../../tools/test/full-build-workflows.test.ts)
+- B29. A build with `VIMMA_PGO=use` (spec [release-pgo-lto](../specs/release-pgo-lto.md):
+  `release-pgo-trial.yml`, and `release.yml`'s Linux `build` job while the repository variable
+  `RELEASE_PGO_ENABLED` is `true`) **must** take its compiler profile only from
+  `tools/release/pgo-profile.ts`, run after `firefox-source.sh` and before the build. The script
+  reads the Firefox revision from the verified source's `sourcestamp.txt` (B1), asks Mozilla's
+  Taskcluster index for that revision's `linux64-profile` task, and accepts the task's
+  chain-of-trust file only when it names that task and that revision. It downloads
+  `profdata.tar.xz` over HTTPS only, follows each redirect itself and only over HTTPS to
+  Taskcluster's own hosts (at most five), refuses more than 256 MB,
+  and **must** fail unless the archive's SHA-256 is the one the chain-of-trust file lists. The
+  archive may hold only `merged.profdata` and Mozilla's jar log `en-US.log`, each once; only
+  `merged.profdata` is unpacked, and it must be a plain file. A revision without a profile task
+  fails: no build is optimised from another revision's profile. The profile is never restored
+  from the Actions cache (B2), and the job logs the task and the SHA-256 it used.
+  `configs/common/mozconfig` adds the profile and LTO options only for `VIMMA_PGO=use` with
+  `VIMMA_PGO_PROFILE` naming a non-empty file by an absolute path of letters, digits, `.`, `_`,
+  `-` and `/` (mach's loader echoes each option unquoted, so configure gets the path that was
+  checked), and stops configure for any other value, so a missing profile never becomes configure's default path in the objdir, and an
+  unset `VIMMA_PGO` (the nightly, pull requests, local builds, `release.yml` with the variable
+  off) changes nothing. A profile steers the optimiser (which code is inlined, laid out or specialised) and
+  cannot change what the code does; it is parsed by `llvm-profdata`
+  and clang, which come from the same Taskcluster through `--enable-bootstrap` with the same
+  check, so it adds no party the build does not already trust
+  ([11](11-out-of-scope-and-trust-boundaries.md)).
+  Such a build **must** compile Rust with the version `tools/release/rust-toolchain.ts` reads
+  from the verified source's `taskcluster/kinds/toolchain/rust.yml` (the `--channel` of the one
+  task aliased `linux64-rust`, accepted only as a plain `MAJOR.MINOR.PATCH`), installed by the
+  runner's rustup from the Rust project's channel over HTTPS, which checks each component
+  against the SHA-256 its channel manifest lists, and **must** fail unless `rustc --version`
+  then names that version and configure's log shows it took that version; every workflow that
+  sets `VIMMA_PGO` must run that step. It is the compiler the build already trusts at another version: no
+  installer script is downloaded and run, and nothing is restored from the Actions cache.
+  The jar log run (`tools/release/jarlog-run.ts`) starts the packaged build once, in a new
+  profile and with a `HOME` of its own, both in a temporary folder deleted afterwards, with
+  `MOZ_DISABLE_NONLOCAL_CONNECTIONS=1`, which aborts the browser on a connection to a public
+  address, and prefs that turn off its background network and Vimma's update check;
+  the log it leaves holds only archive and file names from the package. The trial's `build` job
+  holds no secret and no environment, has a read-only token and checks out without credentials,
+  and signs and publishes nothing; only its `report` job, which runs nothing from the
+  repository and quotes no log, may write an issue.
+  In `release.yml`, `VIMMA_PGO` is set in the `build` job alone, from the variable, and every
+  step it adds runs only while it is `use`: with the variable off, the job runs the steps and
+  uploads the files it did before, under its old 230-minute timeout (300 minutes with it on).
+  The optimised release changes no other job, no published file name, the build ID rule (one
+  `MOZ_BUILD_DATE`, and `build-id.ts` checks the second package as the first), the signing
+  identity (B10) or the update chain. Before its tarball is uploaded the job **must** fail
+  unless configure's `config.log` and `config.status` name the pinned Rust, `about:buildconfig`
+  in that tarball lists `--enable-profile-use=cross` and `--enable-lto=cross`, and each
+  `omni.ja` starts with the jar log's reads (`tools/release/pgo-checks.ts`); the release's SBOM
+  names the profile by its task, revision and SHA-256 (`tools/package/sbom.ts`, which checks
+  the record's form), and the run keeps that record and the jar log as an artifact no other job
+  downloads. The jar log run starts the build in the job that holds the Safe Browsing key file,
+  before `mach package` needs that file for the last time: the browser gets only `PATH`, the
+  display and locale variables, not the file's path, and the key is compiled into the binary
+  it runs anyway, so the run reaches nothing the job's own build code could not.
+  ⚠ limit: the chain-of-trust file's own signature (`chain-of-trust.json.sig`) is not checked,
+  as `mach` does not check it for a toolchain: the file and the archive come over HTTPS from
+  Mozilla's Taskcluster, so the check catches a damaged or swapped download, not a compromise of
+  Taskcluster, which would already reach the compiler. ⚠ limit: `MOZ_DISABLE_NONLOCAL_CONNECTIONS`
+  does not block loopback, private or link-local addresses (the runner's metadata address
+  included) nor name lookups; the run's job holds no secret, and its prefs, not that variable,
+  are what keep the browser from asking. ⚠ limit: the unpacked size of `merged.profdata` is not
+  capped; only an archive with the listed SHA-256 is unpacked. ⚠ limit: rustup does not check a
+  signature on the channel manifest, only HTTPS to `static.rust-lang.org`, the same trust every
+  other Rust build of the repository places in the runner's rustup (B13).
+  [`VIMMA_PGO unset adds no option`](../../tools/test/mozconfig-pgo.test.ts),
+  [`VIMMA_PGO=use adds profile-use, lto and the profile path`](../../tools/test/mozconfig-pgo.test.ts),
+  [`VIMMA_PGO=use without a profile stops configure`](../../tools/test/mozconfig-pgo.test.ts),
+  [`an unknown VIMMA_PGO value stops configure`](../../tools/test/mozconfig-pgo.test.ts),
+  [`VIMMA_PGO=use refuses a profile path that the shell would split or expand`](../../tools/test/mozconfig-pgo.test.ts),
+  [`a profile with another SHA-256 is refused`](../../tools/release/test/pgo-profile.test.ts),
+  [`a task without profdata.tar.xz is refused`](../../tools/release/test/pgo-profile.test.ts),
+  [`the archive may hold only merged.profdata and en-US.log`](../../tools/release/test/pgo-profile.test.ts),
+  [`takes the SHA-256 only from the chain-of-trust file of the task and revision asked for`](../../tools/release/test/pgo-profile.test.ts),
+  [`follows a redirect only over HTTPS and only to Taskcluster's storage, at every hop`](../../tools/release/test/pgo-profile.test.ts),
+  [`refuses a revision that has no profile task`](../../tools/release/test/pgo-profile.test.ts),
+  [`names the channel of the task Mozilla's Linux build uses as linux64-rust`](../../tools/release/test/rust-toolchain.test.ts),
+  [`refuses a channel that is not a fixed version`](../../tools/release/test/rust-toolchain.test.ts),
+  [`pins Rust to the verified source's toolchain list for VIMMA_PGO=use, before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`fails unless configure itself took the pinned Rust`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`every workflow that sets VIMMA_PGO pins Rust with rust-toolchain.ts`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`the jar log run sets MOZ_DISABLE_NONLOCAL_CONNECTIONS and a new profile`](../../tools/release/test/jarlog-run.test.ts),
+  [`the build job holds no secret, no environment and only a read-only token`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`fetches the profile from the verified source's revision before any mach call`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`only a scheduled run that did not succeed reports, from a job that runs nothing from the repository`](../../tools/test/release-pgo-trial-workflow.test.ts),
+  [`sets VIMMA_PGO for the build job only while RELEASE_PGO_ENABLED is true`](../../tools/package/test/release-workflow.test.ts),
+  [`every step this spec adds is conditional on RELEASE_PGO_ENABLED`](../../tools/package/test/release-workflow.test.ts),
+  [`with RELEASE_PGO_ENABLED off, a release runs the steps it ran before`](../../tools/package/test/release-workflow.test.ts),
+  [`stops at 230 minutes as before, and at 300 for the optimised build`](../../tools/package/test/release-workflow.test.ts),
+  [`fetches the profile and pins Rust from the verified source, before any mach call`](../../tools/package/test/release-workflow.test.ts),
+  [`fails unless configure itself took the pinned Rust`](../../tools/package/test/release-workflow.test.ts),
+  [`the Rust check reads configure's answer from %s`](../../tools/package/test/release-workflow.test.ts),
+  [`records the jar log from the package, packages again and checks it while the key is there`](../../tools/package/test/release-workflow.test.ts),
+  [`MOZ_BUILD_DATE is set before the first mach call and never again`](../../tools/package/test/release-workflow.test.ts),
+  [`the build job's uploads are unchanged`](../../tools/package/test/release-workflow.test.ts),
+  [`names the profile by its task, revision and SHA-256, and the SBOM stays valid`](../../tools/package/test/sbom.test.ts),
+  [`refuses a record with %s`](../../tools/package/test/sbom.test.ts),
+  [`writes the record the release's SBOM names the profile by`](../../tools/release/test/pgo-profile.test.ts),
+  [`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts)
+- B30. The nightly startup benchmark (`startup-bench.yml`, spec
+  [startup-benchmark](../specs/startup-benchmark.md), decisions 8 and 19) **must** measure in a
+  job that holds no secret and a token that can only read (`contents: read`, and `actions: read`
+  to find its last successful run, with the token passed as `GH_TOKEN` only to the step that
+  asks), with checkouts that keep no
+  credentials; that job builds `main` and the baseline commit from Firefox tarballs verified as
+  in B1, and launches them only on loopback with throwaway profiles. Only the `report` job holds
+  `issues: write`; it checks out and runs no repository code, and posts the report the measuring
+  job wrote, on `main` only. The report quotes the benchmark's own table, commit ids and the
+  subjects of `main`'s commits, each line cut to 300 characters and inside a code block whose
+  fence is longer than any run of backticks in it, so that no commit message or launch error
+  notifies an account or links an issue; a report of 60000 bytes or more is not posted. While the workflow runs with `--report-only`
+  (decision 11), the `report` job does not start at all. The workflow runs on a schedule and by
+  hand, never on a pull request or a push, and not on a tag (B26).
+  [`the_measuring_job_has_no_secret_and_cannot_write`](../../tools/test/startup-bench-workflow.test.ts),
+  [`the job holding the issue token runs no repository code`](../../tools/test/startup-bench-workflow.test.ts),
+  [`a_report_only_run_opens_no_issue`](../../tools/test/startup-bench-workflow.test.ts),
+  [`measures the baseline's own build, on the same Firefox, with every case`](../../tools/test/startup-bench-workflow.test.ts),
+  [`commit_subjects_mention_nobody_and_link_no_issue`](../../tools/startup-bench/test/nightly-report.test.ts)

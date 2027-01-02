@@ -94,6 +94,8 @@ export type ChatConversations = {
   restored: boolean;
   /** the model picked this session */
   chosen: AgentProviderConfig | null;
+  /** no task was sent yet in this profile: the empty transcript shows starter tasks */
+  firstUse: boolean;
   restore: () => Promise<void>;
   list: () => ChatConversation[];
   get: (id: number) => ChatConversation;

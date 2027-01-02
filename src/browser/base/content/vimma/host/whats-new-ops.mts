@@ -7,16 +7,21 @@
 // of the current workspace, or that tab selected when it is open there; never in the agent
 // workspace, whose tabs an agent lists, reads and closes.
 
-import { WHATS_NEW_URL, WhatsNew } from "../updates/WhatsNew.sys.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
 import type { WindowState } from "./VimmaHost.sys.mjs";
 
-const lazy = {} as Lazy<"PrivateBrowsingUtils">;
+// The notes' module loads when the page or `:whatsnew` first needs it, after the first paint
+// (docs/specs/startup-lazy-modules.md, decision 4).
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "WhatsNew">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  WhatsNew: "chrome://browser/content/vimma/updates/WhatsNew.sys.mjs",
 });
+
+/** WhatsNew's page (WHATS_NEW_URL), named here so that this module does not load the notes. */
+const WHATS_NEW_URL = "about:vimma-whatsnew";
 
 /** Whether the window shows the agent workspace. */
 export function inAgentWorkspace(win: BrowserWindow): boolean {
@@ -107,7 +112,7 @@ export function openAfterUpdate(win: BrowserWindow): void {
       ...(last ? { tabIndex: gBrowser.tabs.indexOf(last) + 1 } : {}),
     });
   }
-  WhatsNew.opened();
+  lazy.WhatsNew.opened();
 }
 
 /**
@@ -125,6 +130,6 @@ export function openWhatsNew(s: WindowState): string | null {
   const open = openPage(win);
   if (open) gBrowser.selectedTab = open;
   else gBrowser.selectedTab = gBrowser.addTrustedTab(WHATS_NEW_URL);
-  if (!lazy.PrivateBrowsingUtils.isWindowPrivate(win)) WhatsNew.record();
+  if (!lazy.PrivateBrowsingUtils.isWindowPrivate(win)) lazy.WhatsNew.record();
   return null;
 }

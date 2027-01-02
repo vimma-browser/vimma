@@ -219,6 +219,9 @@ char? }` actions (`:18`) over a compiled keymap trie, with counts in normal mode
    `agent-prompt.mjs:208-228`; `x` is a plain no). A grant would let an agent switch the user's
    view at any moment, while they type or read something else, and showing a page is rare
    enough that one question per show costs little.
+   (Since changed: under a grant a show no longer asks; it marks the tab for the user and
+   changes the view only on their `y` on the hand-off line,
+   [agent-one-question](agent-one-question.md) behaviour 8.)
 5. **Never mid-typing, never in a private window.** The switch happens only after a `y` in the
    question line, and the line opens by itself only when the user is not typing, not in a field
    and not in another prompt (`mayOpenByItself`); otherwise it waits behind `◇ agent 1?` and

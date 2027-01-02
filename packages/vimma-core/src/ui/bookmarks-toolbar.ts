@@ -23,10 +23,17 @@ export function visibilityFor(setting: BookmarksToolbarSetting): BookmarksToolba
   return VISIBILITY[setting];
 }
 
-/** Decision 7: said once, when an upgraded profile's toolbar is hidden. */
-export const MIGRATION_NOTICE =
-  "bookmarks toolbar hidden: ctrl+b shift+b opens your bookmarks; " +
-  ":bookmarkstoolbar show brings it back";
+/**
+ * Decision 7: said once, when an upgraded profile's toolbar is hidden.
+ * @param how  keymap.howToRun("toggle_bookmarks"), the key in force (docs/specs/unbind-all.md
+ *   behaviour 11)
+ */
+export function migrationNotice(how: string | null): string {
+  return (
+    `bookmarks toolbar hidden: ${how ?? ":bookmarks"} opens your bookmarks; ` +
+    ":bookmarkstoolbar show brings it back"
+  );
+}
 
 const NOTICES = Object.freeze({
   always: "bookmarks toolbar shown",

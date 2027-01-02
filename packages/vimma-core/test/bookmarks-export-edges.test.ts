@@ -113,6 +113,21 @@ describe("names", () => {
     expect(r.bookmarks).toBe(1);
   });
 
+  test("a second item of a title at Places' limit is cut so that its (2) fits", () => {
+    const long = "t".repeat(MAX_BOOKMARK_TITLE);
+    const cut = `${"t".repeat(MAX_BOOKMARK_TITLE - 4)} (2)`;
+    const b = bm(long, "https://u.example/");
+    const r = ok(exportWork([bm(long, "https://t.example/"), b]));
+    expect(lines(r.text)).toEqual([
+      `"${long}" = "https://t.example/"`,
+      `"${cut}" = "https://u.example/"`,
+    ]);
+    expect(r.renames).toEqual([{ guid: b.guid, title: cut }]);
+    const f = ok(exportWork([folder(long, [bm("a", "https://a.example/")]), folder(long, [])]));
+    const names = parseBookmarksFile(f.text).tables[0]?.children.map((c) => c.title);
+    expect(names).toEqual([long, cut]);
+  });
+
   test.each([
     ["a name the file refuses", " spaced"],
     ["a name with half a UTF-16 pair", "a\ud800"],

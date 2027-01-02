@@ -8,12 +8,20 @@
 
 import { refusedScheme } from "../core/pageurl.mjs";
 import { parseTabMove, TABMOVE_REFUSAL } from "../core/cmdline.mjs";
-import { tabMoveTarget, tabTarget } from "../core/tabs.mjs";
+import {
+  alternateTabIndex,
+  NEW_TAB_PLACE_DEFAULT,
+  newTabIndex,
+  tabMoveTarget,
+  tabTarget,
+} from "../core/tabs.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
+import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { xulElementById } from "./browser-ops.mjs";
 
 import type { Action } from "../core/dispatcher.mjs";
+import type { NewTabPlace } from "../core/tabs.mjs";
 import type { LastTabRule } from "./close-last-ops.mjs";
 import type { WindowState } from "./VimmaHost.sys.mjs";
 
@@ -46,8 +54,9 @@ const isBrowserWindowGlobal = (win: Window): win is BrowserWindow =>
 const gBrowserOf = (win: BrowserWindow) => win.gBrowser;
 
 /**
- * The tabs prefix+n/p and prefix+1..9 count through, in order. Firefox's visible tabs: hidden
- * tabs (an extension's, or another workspace's from M3) are skipped.
+ * The tabs gt/gT, ctrl+tab and alt+1..8 count through, in order, and that the views are made of.
+ * Firefox's visible tabs: hidden tabs (an extension's, or another workspace's from M3) are
+ * skipped.
  */
 export function selectableTabs(win: BrowserWindow): MozTabbrowserTab[] {
   return gBrowserOf(win).visibleTabs;
@@ -60,14 +69,78 @@ export function newTab(win: BrowserWindow) {
   win.BrowserCommands.openTab();
 }
 
+let newTabSetting: NewTabPlace = NEW_TAB_PLACE_DEFAULT;
+/** The place `beside` asked for, until the tab it opens has taken it. */
+let forced: NewTabPlace | null = null;
+
+/**
+ * `[tabs] new_tab` (docs/specs/new-tab-place.md). Firefox's `#insertTabAtIndex` asks `tabIndex`
+ * for a tab given no index, no opener and no bulk order (Tabbrowser-sys-mjs.patch, decision
+ * 10), so a link, a reopened tab, a restored session and a bookmark-folder set keep their own
+ * place (behaviour 5).
+ */
+export const NewTabPlacement = {
+  /** The value of the config just read; it applies from the next new tab (behaviour 1). */
+  configure(value: NewTabPlace) {
+    newTabSetting = value;
+  },
+
+  get setting() {
+    return newTabSetting;
+  },
+
+  /**
+   * Runs `open`, which opens one tab at once, with that tab put right after or right before the
+   * current tab whatever the key says (behaviour 9).
+   */
+  beside(place: "after" | "before", open: () => void) {
+    forced = place;
+    try {
+      open();
+    } finally {
+      forced = null;
+    }
+  },
+
+  /**
+   * The index in `win`'s tabs for `tab`, opened without a place of its own, or null for
+   * Firefox's. Null for a tab that does not join the shown workspace or that an agent opens
+   * (decision 4), and with `[panes] new_tab = "pane"` beside a shown split, where the tab takes
+   * the focused pane (decision 8). A split counts as one: a tab never lands inside it
+   * (behaviour 6). Pinned tabs need nothing here: Firefox clamps the index past them
+   * (behaviour 7).
+   */
+  tabIndex(win: BrowserWindow, tab: MozTabbrowserTab): number | null {
+    const place = forced ?? newTabSetting;
+    forced = null;
+    if (place === "end") return null;
+    if (WindowWorkspaces.get(win)?.opensHere(tab) === false) return null;
+    const gBrowser = gBrowserOf(win);
+    const current = gBrowser.selectedTab as MozTabbrowserTab & {
+      splitview?: { tabs: MozTabbrowserTab[] } | null;
+    };
+    if (!current || current === tab || current.hidden || current.closing) return null;
+    if (current.splitview && PaneViews.get(win)?.newTab === "pane") return null;
+    const span = current.splitview?.tabs.length ? current.splitview.tabs : [current];
+    const first = gBrowser.tabs.indexOf(span[0] as MozTabbrowserTab);
+    const last = gBrowser.tabs.indexOf(span.at(-1) as MozTabbrowserTab);
+    return newTabIndex(place, first < 0 || last < 0 ? null : { first, last });
+  },
+};
+
 /**
  * tab.close: what Firefox's ctrl+w does (BrowserCommands.closeTabOrWindow with a modifier
  * event, browser-commands.js): on a pinned tab it selects the first unpinned tab instead of
  * closing; otherwise it closes the selected tab. The window's last tab follows `[tabs]
  * close_last` through `lastTab` (docs/specs/close-last-tab.md). Metrics as for ctrl+w.
  * @param lastTab  a user close's rule (close-last-ops.mts)
+ * @param forget  `tab.close_forget` (issue #2842): the tab is not recorded as a closed tab
  */
-export function closeTab(win: BrowserWindow, lastTab: LastTabRule | null = null) {
+export function closeTab(
+  win: BrowserWindow,
+  lastTab: LastTabRule | null = null,
+  { forget = false } = {},
+) {
   const gBrowser = gBrowserOf(win);
   if (gBrowser.selectedTab.pinned) {
     if (gBrowser.visibleTabs.length > gBrowser.pinnedTabCount) {
@@ -75,7 +148,7 @@ export function closeTab(win: BrowserWindow, lastTab: LastTabRule | null = null)
     }
     return;
   }
-  removeTab(win, gBrowser.selectedTab, lastTab);
+  removeTab(win, gBrowser.selectedTab, lastTab, forget);
 }
 
 /**
@@ -106,8 +179,17 @@ export function closeTabById(
  * leaves it out; the private workspace's last tab is left open and closes with its window
  * (`instead`). Otherwise Firefox decides as before: Vimma's pref keeps a browser window open,
  * and a pop-up without a toolbar closes with its last tab.
+ *
+ * `forget` passes Firefox's `skipSessionStore`: SessionStore drops the tab without a closed-tab
+ * record (its TabClose handler), so neither restore_tab nor the next start brings it back; a
+ * window closed after it by `lastTab` no longer holds it.
  */
-function removeTab(win: BrowserWindow, tab: MozTabbrowserTab, lastTab: LastTabRule | null) {
+function removeTab(
+  win: BrowserWindow,
+  tab: MozTabbrowserTab,
+  lastTab: LastTabRule | null,
+  forget = false,
+) {
   const last = lastTab?.before(tab) ?? null;
   if (last && "keep" in last) return;
   if (last && "instead" in last) return last.instead();
@@ -120,6 +202,7 @@ function removeTab(win: BrowserWindow, tab: MozTabbrowserTab, lastTab: LastTabRu
     animate: true,
     // The rule acts once the tab has closed, so the window must not close with it.
     ...(last ? { closeWindowWithLastTab: false } : {}),
+    ...(forget ? { skipSessionStore: true } : {}),
     metricsContext: TabMetrics.userTriggeredContext(TabMetrics.METRIC_SOURCE.KEYBOARD),
   });
   // A beforeunload prompt answered "stay" keeps the tab: its successor goes back as it was.
@@ -135,6 +218,25 @@ function removeTab(win: BrowserWindow, tab: MozTabbrowserTab, lastTab: LastTabRu
  */
 export function restoreTab(win: BrowserWindow) {
   xulElementById(win, "History:RestoreLastClosedTabOrWindowOrSession")?.doCommand();
+}
+
+/**
+ * `tab.duplicate` (issue #2842): Firefox's Duplicate Tab (SessionStore.duplicateTab, as
+ * BrowserCommands.duplicateTab runs it), selected, with the tab's history and its container, so
+ * the copy joins the tab's workspace and, in the agent workspace, the tab's conversation (its
+ * opener is the tab). Its place is given: Firefox's own would follow the tabs opened from this
+ * one since (browser.tabs.insertRelatedAfterCurrent), and could fall inside a split, which the
+ * copy follows instead.
+ */
+export function duplicateTab(win: BrowserWindow) {
+  const gBrowser = gBrowserOf(win);
+  const tab = gBrowser.selectedTab;
+  const span = tab.splitview?.tabs.length ? tab.splitview.tabs : [tab];
+  const last = gBrowser.tabs.indexOf(span.at(-1) as MozTabbrowserTab);
+  gBrowser.duplicateTab(tab, true, {
+    inBackground: false,
+    ...(last < 0 ? {} : { tabIndex: last + 1 }),
+  });
 }
 
 /**
@@ -154,6 +256,43 @@ export function selectTab(win: BrowserWindow, action: Action): boolean {
   const index = tabTarget(action, current < 0 && absolute ? 0 : current, tabs.length);
   const tab = index === null ? undefined : tabs[index];
   if (tab && tab !== gBrowser.selectedTab) gBrowser.selectedTab = tab;
+  return !!tab;
+}
+
+/**
+ * When each tab was last selected or left, in selection order: Vimma's own count rather than
+ * Firefox's `lastAccessed`, which a tab opened in the background gets too, and whose
+ * milliseconds tie for selections made in one tick.
+ */
+const used = new WeakMap<MozTabbrowserTab, number>();
+let usedCount = 0;
+
+/** The window's TabSelect: the tab left, then the tab selected, are the latest used. */
+export function noteTabSelect(e: Event) {
+  const tab = e.target as MozTabbrowserTab;
+  const previous = (e as CustomEvent<{ previousTab?: MozTabbrowserTab }>).detail?.previousTab;
+  if (previous) used.set(previous, ++usedCount);
+  used.set(tab, ++usedCount);
+}
+
+/**
+ * tab.alternate (ctrl+b ;, issue #2615): the workspace's tab used before this one. A pane of a
+ * split is a tab here as for gt, so in a split it goes back to the pane used before, as
+ * tmux's prefix ; does, and to a tab in another split it shows that split.
+ * @returns false when there is no other tab to go to
+ */
+export function selectAlternateTab(win: BrowserWindow): boolean {
+  const gBrowser = gBrowserOf(win);
+  const tabs = selectableTabs(win);
+  const index = alternateTabIndex(
+    tabs.map((tab) => ({
+      selected: tab === gBrowser.selectedTab,
+      used: used.get(tab),
+      seen: tab.lastSeenActive,
+    })),
+  );
+  const tab = index === null ? undefined : tabs[index];
+  if (tab) gBrowser.selectedTab = tab;
   return !!tab;
 }
 

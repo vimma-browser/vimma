@@ -9,6 +9,7 @@
 // V8; section 6, C1), and at most RENDER_CAP rows are in the DOM.
 
 import { RENDER_CAP, renderStart } from "../core/bookmarks.mjs";
+import { outlineHint } from "../core/key-hints.mjs";
 import {
   OUTLINE_TRUNCATED_TEXT,
   openOutline,
@@ -24,16 +25,20 @@ import {
   panelElement,
   rememberFocus,
   rowsShown,
+  setPanelHint,
 } from "./side-panel.mjs";
 
 import type { OutlineEffect, OutlineRow, OutlineState, PdfOutline } from "../core/pdfoutline.mjs";
 import type { Opener } from "./side-panel.mjs";
+import type { Keymap } from "../core/keymap.mjs";
 
 export const OUTLINE_ID = "vimma-outline";
 export const OUTLINE_FILTER_ID = "vimma-outline-filter";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 export interface OutlinePanelHost {
+  /** the keymap in force, which the footer names keys from (docs/specs/unbind-all.md 11) */
+  keymap: () => Keymap;
   /** a follow, for the host */
   effect: (browser: MozBrowser, effect: OutlineEffect) => void;
   /** the tab left the document the outline was read from */
@@ -287,6 +292,8 @@ export class OutlinePanel {
     const list = this.list as HTMLElement;
     const state = this.state;
     if (!state) return;
+    const footer = this.box?.querySelector(".vimma-panel-hint");
+    if (footer) setPanelHint(footer, outlineHint(this.host.keymap()));
     const rows = outlineRows(state);
     const filtering = state.query !== null;
     const selected = Math.max(
@@ -361,7 +368,7 @@ export class OutlinePanel {
     const { box, header, list } = buildPanelBox(this.win, {
       id: OUTLINE_ID,
       label: "Outline",
-      hint: "j/k move · gg G jump · h/l fold, zO zC H L all · Enter go · / filter · Tab or Esc close",
+      hint: outlineHint(this.host.keymap()),
     });
     const doc = this.win.document;
     list.setAttribute("role", "tree");

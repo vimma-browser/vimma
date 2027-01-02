@@ -13,6 +13,14 @@ Since changed: vimma-ctl's `src/mcp.rs` is now the `src/mcp/` module
 `args.rs`, the agent commands in `command.rs`, the result texts in `render.rs` and the JSON-RPC side
 in `server.rs`, each file with its tests.
 
+Since changed: a payment step is no longer asked but refused for every agent, and its tab is
+handed to the user ([agent-one-question](agent-one-question.md) behaviours 5 and 7, security.md
+M111 and M112, [#2625](https://github.com/vimma-browser/vimma/issues/2625)). Pay words alone no
+longer make a payment step: the page must also state a total (decision 4 there); card fields
+still do. The form checkpoint of this spec is unchanged.
+
+Since changed: in the default mode `[mcp] ask = "start"` the form checkpoint no longer asks under a grant, but for a form to one of the user's own hosts the task has not used; `ask = "sends"` keeps it as written ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Issue: [#508](https://github.com/vimma-browser/vimma/issues/508)
 
 Builds on [mcp-grants](mcp-grants.md) (one grant covers every agent tool of a connection) and
@@ -78,6 +86,9 @@ button that does not submit a form cannot pay unasked when either signal is ther
    page's text. When the submission is also a payment step, the payment wording wins and the
    fields follow. A fill that submits shows the fields it fills, as today, then `also` and what
    else the form sends, so that no field is shown twice with two values.
+   (Since changed: a sensitive field that holds a value, or a file field that holds a file, makes
+   the send refused and handed to the user rather than asked, so the question shows such a field
+   only while it is empty; [agent-one-question](agent-one-question.md) behaviour 6.)
    (Since changed: what is sent is read from the entry list the submission builds, so an entry
    none of the form's HTML fields accounts for, such as a form-associated custom element's, is
    listed by its name and `(not read)`, its value never read, because the page's script holds

@@ -7,11 +7,12 @@
  * compiled keymap the dispatcher uses, so help cannot drift from behaviour.
  */
 import { ACTIONS, isRunnable } from "../keys/actions.ts";
-import { displayChordText, displayKey } from "../keys/keys.ts";
+import { displayChordText, displayKey, formatKey, parseBinding, parseKey } from "../keys/keys.ts";
 import { MODES, isMode } from "../keys/modes.ts";
 import { ADDONS_GROUP } from "../keys/keymap.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
+import type { Chord } from "../keys/keys.ts";
 export type BindingRow = {
   id: string;
   name: string;
@@ -88,17 +89,42 @@ function beyondNine(keymap: Keymap) {
   return `tab 10 and above: ${key ? `{N}${key} or ` : ""}:tab N`;
 }
 
+/** What follows a default key that stayed as a way out under `[unbind] all` (behaviour 10). */
+export const KEPT_MARK = " (kept)";
+
+/**
+ * The line under the key legend when `[unbind]` switched default keys off
+ * (docs/specs/unbind-all.md behaviour 10), or null: the user reads the list as their own keymap.
+ */
+export function defaultsOffText(keymap: Keymap): string | null {
+  const off = keymap.defaultsOff();
+  if (off === null) return null;
+  if (off === "all") return "default keys are off ([unbind] all)";
+  const modes = off.filter((m) => m !== "pdf").map((m) => m);
+  const names = modes.length ? [`${listText(modes)} mode`] : [];
+  if (off.includes("pdf")) names.push("the PDF viewer");
+  return `default keys are off in ${names.join(" and ")} ([unbind])`;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function listText(items: string[]) {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
 function actionRows(keymap: Keymap, runnable: ReadonlySet<string> | undefined): BindingRow[] {
   const beyond = beyondNine(keymap);
-  return ACTIONS.map((a) => ({
-    id: a.id,
-    name: a.name,
-    group: a.group,
-    description: a.name === LAST_NUMBERED_TAB ? `${a.description}; ${beyond}` : a.description,
-    bindings: keymap.keysFor(a.name),
-    overridden: keymap.isOverridden(a.name),
-    runnable: isRunnable(a.id, runnable),
-  }));
+  return ACTIONS.map((a) => {
+    const kept = new Set(keymap.keptKeys(a.name));
+    return {
+      id: a.id,
+      name: a.name,
+      group: a.group,
+      description: a.name === LAST_NUMBERED_TAB ? `${a.description}; ${beyond}` : a.description,
+      bindings: keymap.keysFor(a.name).map((k) => (kept.has(k) ? `${k}${KEPT_MARK}` : k)),
+      overridden: keymap.isOverridden(a.name),
+      runnable: isRunnable(a.id, runnable),
+    };
+  });
 }
 
 /** One line naming the keys `prefix` and `leader` stand for, to head a listing. */
@@ -166,13 +192,99 @@ export function bindingsJson(keymap: Keymap): BindingsJson {
   };
 }
 
-/** Case-insensitive substring filter over name, description and bindings. */
-export function filterBindings(rows: BindingRow[], query: string): BindingRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return rows;
-  return rows.filter((r) =>
-    [r.name, r.description, ...r.bindings].some((s) => s.toLowerCase().includes(q)),
-  );
+/**
+ * What starts a filter that lists only the rows bound to a key (docs/specs/m0-help-overlay.md,
+ * "Looking a key up"). A word with a colon, as a search field writes one (`site:`), because no
+ * key is written that way, while a one-character mark such as `'` is a key of its own (the PDF
+ * viewer's marks).
+ */
+export const KEY_FILTER_MARK = "key:";
+
+/** A row bound to the key the filter names, with those of its bindings, mode tags kept. */
+export type KeyMatch = { row: BindingRow; keys: string[] };
+
+export type BindingSearch = {
+  /** the filter starts with KEY_FILTER_MARK: rows that only mention the key are left out */
+  keyOnly: boolean;
+  /** the rows bound to exactly the key the filter names, in table order */
+  exact: KeyMatch[];
+  /** the other rows whose name, description or keys hold the text, in table order */
+  others: BindingRow[];
+};
+
+/** The prefix and leader `prefix+` and `<leader>` in a filter stand for: the keymap's. */
+type KeyNames = { prefix: Chord; leader: Chord };
+
+const DEFAULT_KEY_NAMES: KeyNames = { prefix: parseKey("ctrl+b"), leader: parseKey("space") };
+
+/**
+ * A key or key sequence in any notation the overlay or config.toml writes (`p`, `gg`,
+ * `ctrl+b c`, `prefix+c`, `<C-d>`, `space n`, `cmd+t`) as one canonical text, or null when the
+ * text is no key. Case counts: `P` is shift+p.
+ */
+function keySequence(text: string, { prefix, leader }: KeyNames): string | null {
+  try {
+    const chords = parseBinding(text).map((el) =>
+      "special" in el ? (el.special === "prefix" ? prefix : leader) : el,
+    );
+    return chords.map(formatKey).join(" ");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A word that is the name of one key (`tab`, `esc`, `home`, `f1`): looked up as a key only
+ * under `key:`, because as plain text it is far more often the word, and `/tab` should list the
+ * tab actions first, not the rows bound to the Tab key.
+ */
+function namedKeyWord(text: string, keys: KeyNames): boolean {
+  return /^[a-z0-9]{2,}$/i.test(text) && keySequence(text, keys)?.split(" ").length === 1;
+}
+
+/** A row's binding as it is pressed: without its mode tag (`v [visual]`) and `(kept)` mark. */
+function pressedKeys(binding: string): string {
+  const unkept = binding.endsWith(KEPT_MARK) ? binding.slice(0, -KEPT_MARK.length) : binding;
+  return unkept.replace(/ \[[a-z]+\]$/, "");
+}
+
+/**
+ * The overlay's filter. Text matches name, description and keys, case-insensitively; when the
+ * text is also a key, the rows bound to exactly that key come first, so `p` finds
+ * open_clipboard before every description with a p in it. `key:p` lists only those rows.
+ * @param keys  the keymap, whose prefix and leader `prefix+c` and `<leader>n` stand for
+ */
+export function searchBindings(
+  rows: BindingRow[],
+  query: string,
+  keys: KeyNames = DEFAULT_KEY_NAMES,
+): BindingSearch {
+  const trimmed = query.trim();
+  const keyOnly = trimmed.toLowerCase().startsWith(KEY_FILTER_MARK);
+  const text = keyOnly ? trimmed.slice(KEY_FILTER_MARK.length).trim() : trimmed;
+  // `key:` alone is a filter still being typed: it hides nothing until the key comes.
+  if (!text) return { keyOnly: false, exact: [], others: rows };
+  const key = keyOnly || !namedKeyWord(text, keys) ? keySequence(text, keys) : null;
+  const exact: KeyMatch[] = [];
+  const others: BindingRow[] = [];
+  const q = text.toLowerCase();
+  for (const row of rows) {
+    const bound = key ? row.bindings.filter((b) => keySequence(pressedKeys(b), keys) === key) : [];
+    if (bound.length) exact.push({ row, keys: bound });
+    else if (
+      !keyOnly &&
+      [row.name, row.description, ...row.bindings].some((s) => s.toLowerCase().includes(q))
+    ) {
+      others.push(row);
+    }
+  }
+  return { keyOnly, exact, others };
+}
+
+/** searchBindings' rows in the order the overlay shows them: the key's own rows first. */
+export function filterBindings(rows: BindingRow[], query: string, keys?: KeyNames): BindingRow[] {
+  const found = searchBindings(rows, query, keys);
+  return [...found.exact.map((m) => m.row), ...found.others];
 }
 
 /**

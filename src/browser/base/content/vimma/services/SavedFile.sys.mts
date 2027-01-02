@@ -30,6 +30,18 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
 
+/** The downloads saveToDownloads listed, which the caller's own notice reports. */
+const saved = new WeakSet<object>();
+
+/**
+ * Whether Vimma listed `download` for a file it wrote at the user's command: the command's own
+ * notice names the file and its folder, so the notice for a finished download stays out of its
+ * way (docs/specs/download-notifications.md, decision 14).
+ */
+export function isSavedFile(download: object): boolean {
+  return saved.has(download);
+}
+
 /**
  * Writes `text` to a new file in `dir` under `name`, or the first of ` (1)`, ` (2)`… not in
  * use. The name is reserved with nsIFile.create, an O_EXCL open made 0600 before any text is in
@@ -109,6 +121,7 @@ export async function saveToDownloads(
       startTime: new Date(),
     });
     await download.refresh();
+    saved.add(download);
     const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
     await list.add(download);
     await keepInHistory(download);

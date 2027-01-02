@@ -10,6 +10,7 @@ import {
   historyNext,
   resetHistoryCursor,
   parseToolbarCommand,
+  parseStatusbarCommand,
   parseBookmarksToolbarCommand,
   parseSettingsCommand,
   cmdlineArrow,
@@ -61,7 +62,9 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":workspace work", run("workspace", "workspace.switch", { text: "work" })],
     // Sub-specs 4a/4b (m3-workspace-lifecycle, m3-workspace-move).
     [":wsnew shop", run("wsnew", "workspace.new", { text: "shop" })],
-    [":wsnew", run("wsnew", "workspace.new")],
+    // Issue #2674: without a name, `:wsnew` names the workspace itself (ws-1, ws-2, ...).
+    [":wsnew", run("wsnew", "workspace.new_unnamed")],
+    [":wa", run("wsnew", "workspace.new_unnamed")],
     [":wsrename market", run("wsrename", "workspace.rename", { text: "market" })],
     [":wsrename", run("wsrename", "workspace.rename")],
     [":wsdelete", run("wsdelete", "workspace.close")],
@@ -132,6 +135,11 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":toggle_toolbar", run("toggle_toolbar", "toolbar.toggle")],
     [":show_toolbar", run("show_toolbar", "toolbar.show")],
     [":hide_toolbar", run("hide_toolbar", "toolbar.hide")],
+    // docs/specs/statusbar-hide.md behaviour 8: toggles; always / auto set a known state.
+    [":statusbar", run("statusbar", "statusbar.toggle")],
+    [":statusbar always", run("statusbar", "statusbar.toggle", { text: "always" })],
+    [":statusbar auto", run("statusbar", "statusbar.toggle", { text: "auto" })],
+    [":toggle_statusbar", run("toggle_statusbar", "statusbar.toggle")],
     // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
     [":bookmarkstoolbar", run("bookmarkstoolbar", "browser.bookmarks_toolbar")],
     [
@@ -338,17 +346,18 @@ describe("completeCommandLine", () => {
 
   test("tab → tab itself, then the other tab commands, then actions", () => {
     const v = values(":tab");
-    expect(v.slice(0, 7)).toEqual([
+    expect(v.slice(0, 8)).toEqual([
       "tab",
       "tabnew",
       "tabrename",
       "tabnext",
       "tabmove",
+      "tabduplicate",
       "tabsearch",
       "tabline",
     ]);
     expect(completeCommandLine(":tab").word).toBe("tab");
-    expect(completeCommandLine(":tab").candidates[7]?.kind).toBe("action");
+    expect(completeCommandLine(":tab").candidates[8]?.kind).toBe("action");
   });
 
   test("a command and an action of one word that run the same action show once (#1414)", () => {
@@ -382,9 +391,9 @@ describe("completeCommandLine", () => {
   test("an empty word lists commands then actions, cut at limit", () => {
     const all = completeCommandLine(":", { limit: 1000 }).candidates;
     const commandCount = COMMANDS.reduce((n, c) => n + 1 + c.aliases.length, 0);
-    // setup, restart, settings (#1414), messages (#1686), tutor (docs/specs/tutor.md) and version
-    // (#2533): their command runs the action of that name.
-    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 6);
+    // setup, restart, settings (#1414), messages (#1686), tutor (docs/specs/tutor.md), version
+    // (#2533) and guide (docs/specs/agent-help.md): their command runs the action of that name.
+    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 7);
     expect(all.slice(0, commandCount).every((c) => c.kind === "command")).toBe(true);
     expect(values("")).toHaveLength(20);
     expect(values("", { limit: 3 })).toEqual(["open", "tabnew", "tabrename"]);
@@ -441,6 +450,13 @@ describe("completeCommandLine", () => {
     expect(values(":toolbar hi")[0]).toBe("toolbar hide");
     const c = completeCommandLine(":toolbar sh").candidates[0];
     expect(c).toMatchObject({ label: "show", kind: "argument", description: "toolbar" });
+  });
+
+  test(":statusbar completes always and auto", () => {
+    expect(values(":statusbar ")).toEqual(["statusbar always", "statusbar auto"]);
+    expect(values(":statusbar au")[0]).toBe("statusbar auto");
+    const c = completeCommandLine(":statusbar al").candidates[0];
+    expect(c).toMatchObject({ label: "always", kind: "argument", description: "status bar" });
   });
 
   test(":bookmarkstoolbar completes show, hide and newtab", () => {
@@ -518,6 +534,27 @@ describe("parseToolbarCommand: :toolbar [show|hide]", () => {
     expect(parseToolbarCommand("sideways")).toEqual({
       kind: "refuse",
       text: ':toolbar takes "show", "hide" or nothing',
+    });
+  });
+});
+
+// docs/specs/statusbar-hide.md behaviour 8.
+describe("parseStatusbarCommand: :statusbar toggles, and takes always and auto", () => {
+  test("without text it toggles; always and auto set the setting, in any case", () => {
+    expect(parseStatusbarCommand(undefined)).toEqual({ kind: "toggle" });
+    expect(parseStatusbarCommand("  ")).toEqual({ kind: "toggle" });
+    expect(parseStatusbarCommand("always")).toEqual({ kind: "set", setting: "always" });
+    expect(parseStatusbarCommand(" AUTO ")).toEqual({ kind: "set", setting: "auto" });
+  });
+
+  test("an unknown word is refused, with the closest name when one is close", () => {
+    expect(parseStatusbarCommand("alwys")).toEqual({
+      kind: "refuse",
+      text: ':statusbar takes "always", "auto" or nothing: did you mean "always"?',
+    });
+    expect(parseStatusbarCommand("never")).toEqual({
+      kind: "refuse",
+      text: ':statusbar takes "always", "auto" or nothing',
     });
   });
 });
@@ -766,7 +803,10 @@ describe(":agent (docs/specs/builtin-agent.md Behaviour 14)", () => {
       run("downloads", "browser.downloads"),
     );
     const listed = completeCommandLine(":downloads", { hidden }).candidates;
-    expect(listed.map((c) => [c.value, c.kind])).toEqual([["downloads", "action"]]);
+    // The hidden picker command is not listed; `:downloadshow` and the actions it fuzzily
+    // matches follow the Library action.
+    expect(listed[0] && [listed[0].value, listed[0].kind]).toEqual(["downloads", "action"]);
+    expect(listed.filter((c) => c.value === "downloads")).toHaveLength(1);
     expect(
       completeCommandLine(":downloads")
         .candidates.slice(0, 2)
@@ -799,8 +839,9 @@ describe("parseCommandLine: messages and edges", () => {
   test("an ambiguous abbreviation lists its commands", () => {
     expect(errorOf("ta")).toEqual({
       code: "ambiguous-command",
-      message: 'ambiguous command "ta": tabnew, tabrename, tabmove, tabsearch, tabline',
-      suggestions: ["tabnew", "tabrename", "tabmove", "tabsearch", "tabline"],
+      message:
+        'ambiguous command "ta": tabnew, tabrename, tabmove, tabduplicate, tabsearch, tabline',
+      suggestions: ["tabnew", "tabrename", "tabmove", "tabduplicate", "tabsearch", "tabline"],
     });
   });
 
@@ -829,7 +870,33 @@ describe("parseCommandLine: messages and edges", () => {
   });
 
   test("an action named with an argument says it takes none", () => {
-    expect(errorOf("new_tab x").message).toBe(":new_tab takes no argument");
+    expect(errorOf("scroll_down x").message).toBe(":scroll_down takes no argument");
+  });
+
+  // Issue #2777: an action whose command takes the text names that command.
+  test.each([
+    ["new_workspace work", ":new_workspace takes no argument; use :wsnew work", "wsnew"],
+    ["new_tab x", ":new_tab takes no argument; use :tabnew x", "tabnew"],
+    ["rename_tab x", ":rename_tab takes no argument; use :tabrename x", "tabrename"],
+    ["workspace.rename x", ":workspace.rename takes no argument; use :wsrename x", "wsrename"],
+  ])("%j names the command that takes the text", (line, message, command) => {
+    expect(errorOf(line)).toEqual({
+      code: "unexpected-argument",
+      message,
+      suggestions: [command],
+    });
+  });
+
+  test("an action that runs a command only without text names no command", () => {
+    // `:wsnew` alone is new_workspace_unnamed; with text it is new_workspace.
+    expect(errorOf("new_workspace_unnamed x").message).toBe(
+      ":new_workspace_unnamed takes no argument",
+    );
+  });
+
+  test("a hidden command is not named", () => {
+    const options = { hidden: ["workspace.new_unnamed"] };
+    expect(errorOf("new_workspace work", options).message).toBe(":new_workspace takes no argument");
   });
 
   test("an unknown word suggests at most three words it begins", () => {
@@ -909,13 +976,17 @@ describe("completeCommandLine: order and limits", () => {
   });
 
   test("loose matches rank by the span they cover, then where it starts", () => {
-    expect(values("dl", { limit: 6 })).toEqual([
+    expect(values("dl", { limit: 8 })).toEqual([
       "wsdelete",
       "command_line",
       "bookmarks_delete",
       "dual",
+      // Span 4 from index 0, before pdf_last_page's span 4 from 1.
+      "duplicate_tab",
       "pdf_last_page",
-      "downloads",
+      "tabduplicate",
+      // Span 4 from index 7, after tabduplicate's span 4 from 3, before downloads' span 5.
+      "copy_mode_line",
     ]);
   });
 
@@ -1129,9 +1200,11 @@ describe(":tab N and :tabnext N (#1302)", () => {
     expect(noTabText("2", 1)).toBe("no tab 2 (this workspace has 1)");
   });
 
+  /** Tabs no rule or rename names: each shows its page's title. */
+  const asTabs = (pages: readonly string[]) => pages.map((title) => ({ name: title, title }));
   const titles = ["Inbox", "GitHub", "Docs", "Vimma issues"];
   const complete = (line: string) =>
-    completeCommandLine(line, { args: { tab: titles } }).candidates;
+    completeCommandLine(line, { args: { tab: asTabs(titles) } }).candidates;
 
   test("completion offers each tab, by number and title", () => {
     expect(complete(":tab ").map((c) => c.value)).toEqual(["tab 1", "tab 2", "tab 3", "tab 4"]);
@@ -1148,26 +1221,30 @@ describe(":tab N and :tabnext N (#1302)", () => {
     expect(complete(":tabnext vim").map((c) => c.value)).toEqual(["tabnext 4"]);
     const many = Array.from({ length: 12 }, (_, i) => `t${i + 1}`);
     expect(
-      completeCommandLine(":tab 1", { args: { tab: many } }).candidates.map((c) => c.value),
+      completeCommandLine(":tab 1", { args: { tab: asTabs(many) } }).candidates.map((c) => c.value),
     ).toEqual(["tab 1", "tab 10", "tab 11", "tab 12"]);
   });
 
   test("tabs whose titles match rank best first, whatever their order", () => {
     const ranked = ["the docs", "docs list", "docs"];
     expect(
-      completeCommandLine(":tab docs", { args: { tab: ranked } }).candidates.map((c) => c.value),
+      completeCommandLine(":tab docs", { args: { tab: asTabs(ranked) } }).candidates.map(
+        (c) => c.value,
+      ),
     ).toEqual(["tab 3", "tab 2", "tab 1"]);
   });
 
   test("only digits alone are a number; digits with letters match titles", () => {
     const named = ["x2 notes", "2x speed", "Inbox"];
     const of = (line: string) =>
-      completeCommandLine(line, { args: { tab: named } }).candidates.map((c) => c.value);
+      completeCommandLine(line, { args: { tab: asTabs(named) } }).candidates.map((c) => c.value);
     expect(of(":tab x2")).toEqual(["tab 1"]);
     expect(of(":tab 2x")).toEqual(["tab 2"]);
     const pages = Array.from({ length: 12 }, () => "page");
     expect(
-      completeCommandLine(":tab 12", { args: { tab: pages } }).candidates.map((c) => c.value),
+      completeCommandLine(":tab 12", { args: { tab: asTabs(pages) } }).candidates.map(
+        (c) => c.value,
+      ),
     ).toEqual(["tab 12"]);
   });
 
@@ -1176,10 +1253,33 @@ describe(":tab N and :tabnext N (#1302)", () => {
     expect(complete(":tab  3").map((c) => c.value)).toEqual(["tab 3"]);
   });
 
+  // docs/specs/tab-colors.md, behaviour 19 (Since changed): the list shows each tab's name.
+  const ruled = [
+    { name: "[GH] Pull requests", title: "Pull requests" },
+    { name: "calendar", title: "Week 12 - Calendar" },
+    { name: "mine", title: "Inbox" },
+  ];
+  const ofNamed = (line: string) =>
+    completeCommandLine(line, { args: { tab: ruled } }).candidates.map((c) => c.value);
+
+  test("each tab shows the name its tab line shows, not the page's title", () => {
+    expect(
+      completeCommandLine(":tab ", { args: { tab: ruled } }).candidates.map((c) => c.description),
+    ).toEqual(["[GH] Pull requests", "calendar", "mine"]);
+  });
+
+  test("typing finds a tab by its name, and by the page's title that a label or rename hides", () => {
+    expect(ofNamed(":tab gh")).toEqual(["tab 1"]);
+    expect(ofNamed(":tab calendar")).toEqual(["tab 2"]);
+    expect(ofNamed(":tab week")).toEqual(["tab 2"]);
+    expect(ofNamed(":tab inbox")).toEqual(["tab 3"]);
+    expect(ofNamed(":tab mine")).toEqual(["tab 3"]);
+  });
+
   test("without the host's titles there are no tabs to offer; the limit applies", () => {
     expect(completeCommandLine(":tab ").candidates).toEqual([]);
     expect(
-      completeCommandLine(":tab ", { args: { tab: titles }, limit: 2 }).candidates.map(
+      completeCommandLine(":tab ", { args: { tab: asTabs(titles) }, limit: 2 }).candidates.map(
         (c) => c.value,
       ),
     ).toEqual(["tab 1", "tab 2"]);
@@ -1262,7 +1362,8 @@ describe(":wake, :wake all and :wake N", () => {
   });
 
   test("the abbreviations of the workspace commands stay theirs", () => {
-    expect(parseCommandLine(":wa")).toMatchObject({ action: { id: "workspace.new" } });
+    expect(parseCommandLine(":wa")).toMatchObject({ command: "wsnew" });
+    expect(parseCommandLine(":wa shop")).toMatchObject({ action: { id: "workspace.new" } });
   });
 });
 
@@ -1286,6 +1387,23 @@ describe(":tabmove", () => {
   test("move_tab_to, the action's name, runs it too, in the Tabs group", () => {
     expect(parseCommandLine(":move_tab_to")).toEqual(run("move_tab_to", "tab.move_to"));
     expect(getAction("move_tab_to")).toMatchObject({ id: "tab.move_to", group: "Tabs" });
+  });
+
+  // Issue #2842: the current tab again, right after it, with its history; no default key.
+  test(":tabduplicate and duplicate_tab run tab.duplicate, in the Tabs group", () => {
+    expect(parseCommandLine(":tabduplicate")).toEqual(run("tabduplicate", "tab.duplicate"));
+    expect(parseCommandLine(":tabd")).toEqual(run("tabduplicate", "tab.duplicate"));
+    expect(parseCommandLine(":duplicate_tab")).toEqual(run("duplicate_tab", "tab.duplicate"));
+    expect(getAction("duplicate_tab")).toMatchObject({ id: "tab.duplicate", group: "Tabs" });
+    expect(parseCommandLine(":tabduplicate x")).toMatchObject({ kind: "error" });
+  });
+
+  // docs/specs/new-tab-place.md behaviour 9, decision 6: run by their names, no default key.
+  test("new_tab_after and new_tab_before run from the command line, in the Tabs group", () => {
+    expect(parseCommandLine(":new_tab_after")).toEqual(run("new_tab_after", "tab.new_after"));
+    expect(parseCommandLine(":new_tab_before")).toEqual(run("new_tab_before", "tab.new_before"));
+    expect(getAction("new_tab_after")).toMatchObject({ id: "tab.new_after", group: "Tabs" });
+    expect(getAction("new_tab_before")).toMatchObject({ id: "tab.new_before", group: "Tabs" });
   });
 
   test("anything else is an error that names the forms", () => {

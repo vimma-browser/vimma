@@ -21,12 +21,15 @@ import {
   temporaryMarker,
 } from "../workspaces/tempcontainers.ts";
 import { upperLast } from "../page/hints.ts";
+import { popupCueHolds } from "./popups.ts";
+import { NOTICE_BASE_MS } from "./notice.ts";
 
 export { textWidth };
 
 import type { Mode } from "../keys/modes.ts";
 import type { ConfigError } from "../config/config.ts";
 import type { FindStatus } from "../page/find.ts";
+import type { TabName } from "../workspaces/tablabels.ts";
 import type { HintAction } from "../page/hints.ts";
 import type { PdfState } from "../page/pdf.ts";
 import type { UpdateNotice } from "../updates/updates.ts";
@@ -42,12 +45,31 @@ export type Segment = {
   side: "left" | "right";
   /** 0 = most important; higher gives way first */
   priority: number;
+  /**
+   * Keeps the bar up in `[statusbar] show = "auto"` for as long as the segment is present: a
+   * warning, which would read as resolved if it left (docs/specs/statusbar-hide.md decision 8).
+   */
+  hold: boolean;
+  /**
+   * Shows the bar for the reveal time when the segment appears or this value changes (decision
+   * 8); null for a segment that does neither, and for a holding one. It names the segment's
+   * state, not its progress, so that a download or an agent that runs for hours does not keep
+   * the bar up by counting.
+   */
+  brief: string | null;
   /** shortest width it may be shrunk to */
   min: number;
   /** "url": truncateUrl with `origin` */
   cut: "end" | "middle" | "url" | "none";
   /** for `cut: "url"` */
   origin?: UrlOrigin | null;
+  /**
+   * A part of `text` (UTF-16 offsets) cut in the middle, down to `min` columns, before the rest
+   * gives way: a file's name, whose end (its type) tells most.
+   */
+  part?: { start: number; end: number; min: number };
+  /** Shorter texts tried in order once `part` is cut as far as it goes, before it gives way. */
+  shorter?: readonly string[];
   /** the accessible text, when the shown text leans on a glyph (m7-a11y: no meaning by glyph alone) */
   label?: string;
   /** never dropped: cut to its `min` while others give way, and past it only as the last resort */
@@ -72,16 +94,18 @@ type PaneStatus = {
   hidden?: boolean;
   split?: number;
   splits?: number;
+  /** A pane of the split is zoomed (docs/specs/zoom-next-pane.md behaviour 11). */
+  zoomed?: boolean;
 };
 
 /**
  * The pane segment: `S2 pane 1/3` while a split shows in a workspace with several, `3 splits
  * hidden` on a lone tab with several (docs/specs/multiple-splits.md decision 14), else as with
- * one split.
+ * one split; `zoomed` at the end while a pane is zoomed (docs/specs/zoom-next-pane.md).
  */
-function paneText({ index, count, hidden, split, splits = 1 }: PaneStatus) {
+function paneText({ index, count, hidden, split, splits = 1, zoomed }: PaneStatus) {
   if (hidden) return splits > 1 ? `${splits} splits hidden` : `split ${count} hidden`;
-  const place = `pane ${index}/${count}`;
+  const place = `pane ${index}/${count}${zoomed ? " zoomed" : ""}`;
   return splits > 1 && split !== undefined ? `${splitLabel(split)} ${place}` : place;
 }
 
@@ -102,6 +126,8 @@ export type StatusInput = {
     title?: string | null;
     url?: string | null;
     label?: string | null;
+    /** the name a `[[tab_rules]]` rule gives its address (docs/specs/tab-colors.md) */
+    name?: TabName | null;
     origin?: UrlOrigin | null;
   } | null;
   /**
@@ -110,6 +136,11 @@ export type StatusInput = {
    * (docs/specs/multiple-splits.md decision 14)
    */
   pane?: PaneStatus | null;
+  /**
+   * the selected tab's view and how many the workspace has, `view 3/4`; null without a split or
+   * a key bound to a view action (docs/specs/next-view.md behaviour 10, views.ts viewStatus)
+   */
+  view?: { index: number; count: number } | null;
   loading?: boolean;
   /** 0..1 */
   progress?: number | null;
@@ -131,6 +162,8 @@ export type StatusInput = {
     ran: boolean;
     builtin?: string | null;
     allowance?: string | null;
+    /** tabs handed to the user and not yet visited (docs/specs/agent-one-question.md behaviour 7) */
+    handoffs?: string | null;
   } | null;
   /**
    * the agent that acts in the selected tab, or did in the last 3 s (agent-marks.ts actingName,
@@ -185,6 +218,11 @@ export type StatusInput = {
    * behaviour 3)
    */
   unkept?: readonly string[];
+  /**
+   * how the agent request is answered: keymap.howToRun("agent_prompt"), said with a waiting
+   * request (docs/specs/unbind-all.md behaviour 11)
+   */
+  agentKey?: string | null;
 };
 /**
  * A hint session (docs/specs/follow-link-switch.md decision 8): its action, and the first label
@@ -390,14 +428,18 @@ export function truncateUrl(
   const tail = rest ? ELLIPSIS : "";
   // Stryker disable next-line StringLiteral: hostTails yields at least once, so this is always replaced
   let last = "";
-  // Stryker disable next-line StringLiteral: pre is never that text, and an unshown first candidate is all cutBefore changes
   for (const candidate of hostTails(host, origin.base, pre !== "")) {
     if (textWidth(candidate + tail) <= width) return candidate + tail;
     last = candidate;
   }
   // Narrower than the registrable domain itself: its end is cut as the last resort, rather
   // than the address going missing (docs/security/06-chrome-ui-rendering.md C3).
-  return width > 0 ? truncate(last + tail, width, "end") : null;
+  if (width <= 0) return null;
+  const cut = truncate(last + tail, width, "end");
+  if (cut.replaceAll(ELLIPSIS, "") !== "" || !last.startsWith(ELLIPSIS)) return cut;
+  // Too narrow for the front mark and a letter: a letter of the domain says more than the mark.
+  // With no front mark nothing can give way: the first character alone is too wide.
+  return truncate(last.slice(ELLIPSIS.length) + tail, width, "end");
 }
 
 /**
@@ -406,8 +448,10 @@ export function truncateUrl(
  * scheme) was cut.
  */
 function* hostTails(host: string, base: string, cutBefore: boolean) {
-  if (host === base || host === `[${base}]` || !host.endsWith(`.${base}`)) {
-    yield `${ELLIPSIS}${host}`;
+  // The host is its registrable domain (an IPv6 host with its brackets, an IP address), or
+  // does not end with it: there are no labels to cut, so it is marked only after a cut before it.
+  if (!host.endsWith(`.${base}`)) {
+    yield (cutBefore ? ELLIPSIS : "") + host;
     return;
   }
   const labels = host.split(".");
@@ -425,7 +469,6 @@ function urlMinWidth(text: string, origin: UrlOrigin) {
   if (!at) return Math.min(12, textWidth(text));
   const host = text.slice(at.start, at.end);
   const rest = text.slice(at.end) ? 1 : 0;
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: only the last candidate is read, and its lead is the ellipsis whatever cutBefore is
   const tails = [...hostTails(host, origin.base, at.start > 0)];
   return Math.min(textWidth(text), textWidth(tails.at(-1)!) + rest);
 }
@@ -456,11 +499,19 @@ function problemCount(list: readonly ConfigError[]) {
   return w === 0 ? errs : n === 0 ? warns : `${errs}, ${warns}`;
 }
 
+/** Each segment states hold and brief itself, so that a new one cannot leave them out. */
 function seg(
-  s: Partial<Segment> & { id: string; text: string; fg: string; priority: number },
+  s: Partial<Segment> & Pick<Segment, "id" | "text" | "fg" | "priority" | "hold" | "brief">,
 ): Segment {
   return Object.freeze({ bg: null, side: "left", min: 0, cut: "none", ...s });
 }
+
+/** Neither holds the bar nor shows it briefly: the bar's description of where the user is. */
+const QUIET = { hold: false, brief: null } as const;
+/** Holds the bar (docs/specs/statusbar-hide.md behaviour 7). */
+const HOLD = { hold: true, brief: null } as const;
+/** Shows the bar for the reveal time when `state` appears or changes (behaviour 6). */
+const brief = (state: string) => ({ hold: false, brief: state });
 
 /** The recording mark's glyph: a record button's dot, with the word `rec` beside it (m7-a11y). */
 const RECORDING_GLYPH = "●";
@@ -478,6 +529,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     temporary = null,
     tab = null,
     pane = null,
+    view = null,
     loading = false,
     progress = null,
     configErrors = [],
@@ -508,6 +560,7 @@ export function statusSegments(input: StatusInput): Segment[] {
   left.push(
     seg({
       id: "mode",
+      ...QUIET,
       text: mode.toUpperCase(),
       fg: `--vimma-mode-${mode}-fg`,
       bg: `--vimma-mode-${mode}`,
@@ -520,6 +573,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "element",
+        ...QUIET,
         text: `${element.kind} · ${chars(element.length)}`,
         fg: "--vimma-fg-bright",
         priority: 1,
@@ -534,6 +588,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "hint",
+        ...QUIET,
         text: hintText,
         fg: "--vimma-fg-bright",
         priority: 1,
@@ -547,6 +602,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "hover",
+        ...QUIET,
         text: `${hover.agent ? "agent hover" : "hover"} · ${hover.text}`,
         fg: "--vimma-fg-bright",
         priority: 8.5,
@@ -560,6 +616,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "scroll-area",
+        ...QUIET,
         text: "scroll area",
         fg: "--vimma-accent",
         priority: 8.5,
@@ -573,6 +630,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "pending",
+        ...QUIET,
         text: pending.join(" "),
         fg: prefix ? "--vimma-mode-prefix-fg" : "--vimma-fg-bright",
         bg: prefix ? "--vimma-mode-prefix" : null,
@@ -585,6 +643,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "workspace",
+        ...QUIET,
         text: `${PRIVATE_GLYPH} ${PRIVATE_NAME}`,
         fg: PRIVATE_COLOR_TOKEN,
         priority: 3,
@@ -597,6 +656,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "workspace",
+        ...QUIET,
         text: `● ${workspace.index}:${workspace.name}`,
         fg: (workspace.color && tokens[workspace.color]) || "--vimma-text-accent",
         priority: 3,
@@ -612,10 +672,24 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "temporary",
+        ...QUIET,
         text: `${TEMPORARY_GLYPH} ${marker}`,
         label: `temporary container ${marker}`,
         fg: TEMPORARY_COLOR_TOKEN,
         priority: 3.2,
+      }),
+    );
+  }
+  if (view) {
+    // Before the tab's place (next-view behaviour 10), and kept with the tab line drawn, which
+    // numbers tabs, not views; it gives way before the title, which says more about the page.
+    left.push(
+      seg({
+        id: "view",
+        ...QUIET,
+        text: `view ${view.index}/${view.count}`,
+        fg: "--vimma-statusbar-fg",
+        priority: 6,
       }),
     );
   }
@@ -624,6 +698,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     left.push(
       seg({
         id: "tab",
+        ...QUIET,
         text: `tab ${tab.index}/${tab.count}`,
         fg: "--vimma-statusbar-fg",
         priority: 4,
@@ -632,12 +707,21 @@ export function statusSegments(input: StatusInput): Segment[] {
   }
   if (pdf) {
     // Beside the tab's place, in the same words (pdf-mode decision 13); drawn as text.
-    left.push(seg({ id: "page", text: pdfPageText(pdf), fg: "--vimma-statusbar-fg", priority: 4 }));
+    left.push(
+      seg({
+        id: "page",
+        text: pdfPageText(pdf),
+        fg: "--vimma-statusbar-fg",
+        priority: 4,
+        ...QUIET,
+      }),
+    );
   }
   if (pane && pane.count > 1) {
     left.push(
       seg({
         id: "pane",
+        ...QUIET,
         text: paneText(pane),
         fg: pane.hidden ? "--vimma-fg-dim" : "--vimma-statusbar-fg",
         priority: 7,
@@ -646,15 +730,29 @@ export function statusSegments(input: StatusInput): Segment[] {
   }
   if (tab && !tabLineHasTab) {
     const title = displayLabel(tab);
-    // Toolbar hidden: the URL is the origin indicator, so a title cannot stand in for it.
-    urlShownAsTitle = !toolbarHidden && !!tab.url && title === tab.url;
+    // Toolbar hidden: the URL is the origin indicator, so a title cannot stand in for it. With
+    // the toolbar shown, a title that holds the whole URL (a rule's prefix around it) stands in;
+    // a rule's label that hides it does not (docs/specs/tab-colors.md, decision 23).
+    urlShownAsTitle = !toolbarHidden && !!tab.url && title.includes(tab.url);
     left.push(
-      seg({ id: "title", text: title, fg: "--vimma-fg-bright", priority: 5, min: 8, cut: "end" }),
+      seg({
+        id: "title",
+        // A page sets its title as often as it likes: it must not flash or keep the bar (decision 6).
+        ...QUIET,
+        text: title,
+        fg: "--vimma-fg-bright",
+        priority: 5,
+        min: 8,
+        cut: "end",
+      }),
     );
   }
   if (loading) {
     const text = typeof progress === "number" ? `${Math.round(progress * 100)}%` : "loading";
-    right.push(seg({ id: "loading", text, fg: "--vimma-fg-dim", side: "right", priority: 6 }));
+    // The load itself shows the bar (statusbarShows), so its segment need not.
+    right.push(
+      seg({ id: "loading", text, fg: "--vimma-fg-dim", side: "right", priority: 6, ...QUIET }),
+    );
   }
   if (configErrors.length) {
     // An error first when there is one: it is what kept something from applying.
@@ -663,6 +761,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "error",
+        ...HOLD,
         text: configErrors.length > 1 ? `${problemCount(configErrors)}: ${first}` : first,
         fg: "--vimma-text-error",
         side: "right",
@@ -676,6 +775,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "alert",
+        ...HOLD,
         text: alerts.join(" · "),
         fg: "--vimma-text-error",
         side: "right",
@@ -690,6 +790,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "recording",
+        ...HOLD,
         // `seen`, so that the count is not read as a step, a tab or a time.
         text: `${RECORDING_GLYPH} rec ${name} ${count} seen`,
         label: `recording ${name}, ${count} ${count === 1 ? "operation" : "operations"} seen`,
@@ -717,6 +818,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "unkept",
+        ...brief(waiting.join(" ")),
         text: `${UNKEPT_GLYPH} ${first} not kept${more}`,
         label:
           waiting.length > 1
@@ -734,6 +836,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "find",
+        ...brief(findStatusText(find)),
         text: findStatusText(find),
         fg: find.notFound ? "--vimma-text-error" : "--vimma-fg-bright",
         side: "right",
@@ -750,6 +853,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "agent-here",
+        ...brief(agentHere),
         text: agentHereText(agentHere),
         fg: "--vimma-text-cyan",
         side: "right",
@@ -766,12 +870,15 @@ export function statusSegments(input: StatusInput): Segment[] {
     // The built-in agent's running tasks say their own progress (builtin-agent Behaviour 35).
     // agent-apis behaviour 42: writes that run without a question are said while they may, before
     // a task's progress, so that the user who stopped reading questions still sees them.
-    const allowance = !agent.waiting && agent.allowance ? agent.allowance : null;
-    const ran = agent.ran && !agent.waiting && !agent.builtin && !allowance;
+    // agent-one-question behaviour 7: a tab handed to the user waits for them, after a question.
+    const handoffs = !agent.waiting && agent.handoffs ? agent.handoffs : null;
+    const allowance = !agent.waiting && !handoffs && agent.allowance ? agent.allowance : null;
+    const warn = handoffs ?? allowance;
+    const ran = agent.ran && !agent.waiting && !agent.builtin && !warn;
     const text = agent.waiting
       ? `${word} ${agent.waiting}?`
-      : allowance
-        ? allowance
+      : warn
+        ? warn
         : agent.builtin
           ? agent.builtin
           : ran
@@ -782,13 +889,10 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "agent",
+        ...(agent.waiting ? HOLD : brief(agentState(agent))),
         text,
         // The warning colour of a write's question, whose `▲` it repeats (mcp-checkpoints C3).
-        fg: ran
-          ? "--vimma-mode-normal-fg"
-          : allowance
-            ? "--vimma-text-yellow"
-            : "--vimma-text-cyan",
+        fg: ran ? "--vimma-mode-normal-fg" : warn ? "--vimma-text-yellow" : "--vimma-text-cyan",
         ...(allowance ? { label: `agent writes allowed: ${allowance.replace(/^▲ /, "")}` } : {}),
         bg: ran ? "--vimma-mode-normal" : null,
         dot: ran,
@@ -802,6 +906,9 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "update",
+        // A security update and the updater's warnings (a failed check, no news for days, which can
+        // be a frozen update server) last: they hold. Only news brings the bar briefly.
+        ...(update.tone === "info" ? brief(update.text) : HOLD),
         text: update.text,
         fg: UPDATE_TONES[update.tone],
         side: "right",
@@ -816,6 +923,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "popups",
+        ...(popupCueHolds(popups) ? HOLD : brief(popups)),
         text: popups,
         fg: "--vimma-text-yellow",
         side: "right",
@@ -830,8 +938,11 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "downloads",
+        ...(downloads.problem ? HOLD : brief(downloads.kind)),
         text: downloads.text,
         label: downloads.label,
+        ...(downloads.part ? { part: downloads.part } : {}),
+        ...(downloads.shorter?.length ? { shorter: downloads.shorter } : {}),
         // A failed or blocked download waits to be seen and outlasts the title (5); progress
         // and `done` give way before it (docs/specs/downloads.md decision 9).
         fg: downloads.problem ? "--vimma-text-error" : "--vimma-fg-dim",
@@ -845,6 +956,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "security",
+        ...HOLD,
         text: "not secure",
         fg: "--vimma-text-error",
         side: "right",
@@ -858,6 +970,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "sharing",
+        ...HOLD,
         text: `using ${sharing.join(", ")}`,
         fg: "--vimma-text-error",
         side: "right",
@@ -870,6 +983,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "private",
+        ...QUIET,
         text: PRIVATE_NAME,
         fg: PRIVATE_COLOR_TOKEN,
         side: "right",
@@ -884,6 +998,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "url",
+        ...QUIET,
         text,
         fg: "--vimma-fg-dim",
         side: "right",
@@ -899,6 +1014,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "url",
+        ...QUIET,
         // Stryker disable next-line ObjectLiteral: the branch above takes the hidden toolbar, so keepHttp is false here, its default
         text: displayUrl(tab.url, { keepHttp: toolbarHidden }),
         fg: "--vimma-fg-dim",
@@ -912,6 +1028,20 @@ export function statusSegments(input: StatusInput): Segment[] {
     );
   }
   return [...left, ...right];
+}
+
+/**
+ * The agent segment's state for its reveal (docs/specs/statusbar-hide.md decision 8): what it
+ * warns of or does, never its count. A connected agent, the dot of a step that ran, a grant's
+ * minutes and a task's progress change for as long as it works, which would keep the bar up.
+ */
+function agentState(agent: NonNullable<StatusInput["agent"]>) {
+  if (agent.handoffs) return "handoffs";
+  // Each write the allowance runs is shown as it happens (docs/security/12-agents-mcp.md), and
+  // its count changes only then.
+  if (agent.allowance) return `allowance ${agent.allowance}`;
+  if (agent.builtin) return "task";
+  return agent.minutes !== null ? "granted" : "connected";
 }
 
 /**
@@ -1028,7 +1158,9 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
       out[i] = room >= w ? s : { ...s, text: cutUrl(s, room) };
       continue;
     }
-    if (s.cut === "url" && w - Math.min(s.min, w) >= excess) {
+    if (s.part || s.shorter) {
+      out[i] = shorten(s, w - excess);
+    } else if (s.cut === "url" && w - Math.min(s.min, w) >= excess) {
       const text = truncateUrl(s.text, w - excess, s.origin);
       out[i] = text === null ? null : { ...s, text };
     } else if (s.cut !== "none" && w - Math.min(s.min, w) >= excess) {
@@ -1062,6 +1194,25 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
 }
 
 const left0 = (n: number) => Math.max(0, n);
+
+/**
+ * A segment with a `part` or `shorter` texts in `room` columns: its part cut in the middle as far
+ * as its `min`, else the first shorter text that fits, else null (it gives way).
+ */
+function shorten(s: Segment, room: number): Segment | null {
+  if (s.part) {
+    const { start, end, min } = s.part;
+    const part = s.text.slice(start, end);
+    const partRoom = room - (textWidth(s.text) - textWidth(part));
+    if (partRoom >= Math.min(min, textWidth(part))) {
+      // Stryker disable next-line StringLiteral: truncate cuts in the middle for any `how` but "end"
+      const text = s.text.slice(0, start) + truncate(part, partRoom, "middle") + s.text.slice(end);
+      return { ...s, text };
+    }
+  }
+  const text = s.shorter?.find((t) => textWidth(t) <= room);
+  return text === undefined ? null : { ...s, text };
+}
 
 /**
  * Cuts the modes (priority 0) toward one column to free `excess` columns; returns how many.
@@ -1117,6 +1268,7 @@ function yieldKept(
     const room = w - left;
     if (room >= keptFloor(segments[i]!)) {
       out[i] = { ...now, text: cutUrl(segments[i]!, room) };
+      // Stryker disable next-line ArithmeticOperator: cut to w - left, it frees at least left, so left ends at or below 0 either way
       left -= w - textWidth(out[i]!.text);
     } else {
       out[i] = null;
@@ -1160,6 +1312,8 @@ type AnnouncementInput = {
   find?: FindStatus | null;
   url?: string | null;
   agentWaiting?: number;
+  /** how the user answers it (keymap.howToRun of agent_prompt): null leaves the key out */
+  agentKey?: string | null;
   element?: ElementStatus | null;
   hint?: HintStatus | null;
   hover?: HoverStatus | null;
@@ -1185,6 +1339,7 @@ export function statusAnnouncement(
     find = null,
     url = null,
     agentWaiting = 0,
+    agentKey = null,
     element = null,
     hint = null,
     hover = null,
@@ -1229,7 +1384,7 @@ export function statusAnnouncement(
   if (agentWaiting > (last.agentWaiting ?? 0)) {
     parts.push(
       agentWaiting === 1
-        ? "Agent request waiting: ctrl+b shift+a to answer"
+        ? `Agent request waiting${agentKey ? `: ${agentKey} to answer` : ""}`
         : `${agentWaiting} agent requests waiting`,
     );
   }
@@ -1238,3 +1393,96 @@ export function statusAnnouncement(
     last: { mode: lastMode, notFound, agentWaiting, element: focused, hintTold, hover: hovered },
   };
 }
+
+/**
+ * How long the bar shows after an arrival with `[statusbar] show = "auto"`: twice `[ui]
+ * notice_ms`, 3 s at the default, the time a short notice stays (docs/specs/statusbar-hide.md
+ * decision 7).
+ */
+export function revealMs(noticeMs: number) {
+  const { min, max } = NOTICE_BASE_MS;
+  // A value the config would refuse still gives a reveal time, never none.
+  const base = Number.isNaN(noticeMs)
+    ? NOTICE_BASE_MS.default
+    : Math.min(max, Math.max(min, noticeMs));
+  return base * 2;
+}
+
+/** What the auto rule reads of the window's bar (docs/specs/statusbar-hide.md behaviour 4). */
+export type StatusbarRuleInput = {
+  /** the selected tab's mode */
+  mode: Mode;
+  /** dispatcher.pending(): a prefix, a count or a started sequence */
+  pending: readonly string[];
+  /** the selected tab is loading */
+  loading: boolean;
+  now: number;
+  /** when the reveal time ends (startsReveal, revealMs), or null when none runs */
+  revealUntil: number | null;
+  /**
+   * statusSegments' whole list, not fitStatus' copy: a warning the width left out still holds
+   * the bar
+   */
+  segments: readonly Segment[];
+};
+
+/**
+ * Whether the status bar shows with `[statusbar] show = "auto"` (docs/specs/statusbar-hide.md
+ * behaviour 4). Hidden is the exception, named by its conditions, so that a new mode or a new
+ * warning shows the bar until someone decides otherwise (decision 4): normal mode, nothing
+ * pending, no load, no reveal time running and no holding segment. Every other state shows it.
+ */
+export function statusbarShows({
+  mode,
+  pending,
+  loading,
+  now,
+  revealUntil,
+  segments,
+}: StatusbarRuleInput) {
+  const hidden =
+    mode === "normal" &&
+    pending.length === 0 &&
+    !loading &&
+    // Written as "the time is over", so that a time that is not a number keeps the bar up.
+    (revealUntil === null || now >= revealUntil) &&
+    !segments.some((s) => s.hold);
+  return !hidden;
+}
+
+/** One moment of a window's bar, compared by startsReveal. */
+export type StatusbarMoment = {
+  mode: Mode;
+  /**
+   * the selected tab, pane, view and workspace, as one key the host builds: a change is another
+   * selection, also on the same address
+   */
+  place: string;
+  /**
+   * the address the bar shows, as statusSegments receives it (the host's barUrl): an
+   * about:blank names the site that wrote it and Reader View its article, so a new writer or
+   * article is a new address
+   */
+  url: string | null;
+  loading: boolean;
+  segments: readonly Segment[];
+};
+
+/**
+ * Whether going from `before` to `after` starts the reveal time (docs/specs/statusbar-hide.md
+ * behaviour 6): the window opens (`before` null), the load ends, the address changes (also a
+ * fragment or `history.pushState`), another tab, pane, view or workspace is selected, the mode
+ * returns to normal, or a brief segment appears or changes its state. A title alone never does
+ * (decision 6): a page sets it as often as it likes. A load's start and a mode other than normal
+ * show the bar by themselves (statusbarShows), so they start no time.
+ */
+export function startsReveal(before: StatusbarMoment | null, after: StatusbarMoment) {
+  if (!before) return true;
+  if (before.loading && !after.loading) return true;
+  if (before.url !== after.url || before.place !== after.place) return true;
+  if (before.mode !== "normal" && after.mode === "normal") return true;
+  const was = new Set(before.segments.flatMap((s) => (s.brief === null ? [] : [briefKey(s)])));
+  return after.segments.some((s) => s.brief !== null && !was.has(briefKey(s)));
+}
+
+const briefKey = (s: Segment) => `${s.id}\n${s.brief}`;

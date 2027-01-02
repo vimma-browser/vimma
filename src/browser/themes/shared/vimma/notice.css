@@ -7,8 +7,9 @@
 
 #vimma-notice {
   position: fixed;
-  /* above the status bar (statusbar.css sets the height; 0 where the bar is hidden) */
-  inset: auto 1rem calc(var(--vimma-statusbar-height, 0px) + 0.5rem) auto;
+  /* above the status bar while it shows, at the window's foot while it is hidden (statusbar.css
+     sets the height; docs/specs/statusbar-hide.md behaviour 12) */
+  inset: auto 1rem calc(var(--vimma-statusbar-shown, 0px) + 0.5rem) auto;
   margin: 0;
   max-width: min(calc(32rem * var(--vimma-font-scale, 1)), calc(100vw - 2rem));
   padding: 0.4rem 0.75rem;
@@ -21,6 +22,24 @@
   font-size: calc(12px * var(--vimma-font-scale, 1));
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
   pointer-events: none;
+}
+
+/* Above the address bar resting on the status bar, which lends its box's height (toolbar.css,
+   docs/specs/urlbar-position.md behaviour 11), and which itself sits above any line open at the
+   foot (cmdline.css, whose sheet loads only once one of them opens). */
+:root[vimma-urlbar-position="bottom"][vimma-toolbar-minimal] #vimma-notice {
+  bottom: calc(
+    var(--vimma-statusbar-shown, 0px) + var(--vimma-notice-over-urlbar, 0px) +
+      max(
+        var(--vimma-notice-over-cmdline, 0px),
+        var(--vimma-notice-over-rename, 0px),
+        var(--vimma-notice-over-request, 0px),
+        var(--vimma-notice-over-token, 0px),
+        var(--vimma-notice-over-agent, 0px),
+        var(--vimma-notice-over-update, 0px)
+      ) +
+      0.5rem
+  );
 }
 
 /* The notice's live regions (spec m7-a11y): read by screen readers, never drawn. */

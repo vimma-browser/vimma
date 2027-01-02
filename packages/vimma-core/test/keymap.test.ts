@@ -464,8 +464,9 @@ describe("macOS defaults: Firefox's macOS chords for the alt keys", () => {
   });
 
   test("the keys macOS shares with Linux stay: prefix keys, ctrl+l, ctrl+[ and ctrl+]", () => {
-    expect(mac.bindingsFor("select_tab_1")).toEqual(["prefix+1", "meta+1"]);
-    expect(mac.bindingsFor("select_tab_9")).toEqual(["prefix+9"]);
+    expect(mac.bindingsFor("select_view_1")).toEqual(["prefix+1"]);
+    expect(mac.bindingsFor("select_view_9")).toEqual(["prefix+9"]);
+    expect(mac.bindingsFor("select_tab_1")).toEqual(["meta+1"]);
     expect(mac.bindingsFor("focus_urlbar").slice(0, 2)).toEqual(["ctrl+l", "meta+l"]);
     expect(mac.bindingsFor("focus_urlbar")).not.toContain("alt+d");
     expect(at(mac, "ctrl+[")).toBe("history_back");
@@ -1138,5 +1139,56 @@ describe("[addons.keys]", () => {
     });
     expect(km.trie("normal", "page", "example.com").children.has("ctrl+alt+9")).toBe(false);
     expect(km.trie("normal").children.has("ctrl+alt+9")).toBe(true);
+  });
+});
+
+// docs/specs/next-view.md decisions 11 and 13: the prefix keys step between views, so a split is
+// one stop; gt, gT, ctrl+tab, ctrl+pagedown and alt+N (meta+N on macOS) keep counting tabs.
+describe("the prefix keys go to views, the other tab keys stay on tabs", () => {
+  const at = (km: ReturnType<typeof compileKeymap>, keys: string[], mode: Mode = "normal") => {
+    let node: TrieNode | undefined = km.trie(mode);
+    for (const k of keys) node = node?.children.get(k);
+    return node?.action?.name;
+  };
+
+  test.each([false, true])("prefix n, p and 1 to 9 run the view actions (mac: %s)", (mac) => {
+    const km = compileKeymap({}, { mac });
+    expect(at(km, ["ctrl+b", "n"])).toBe("next_view");
+    expect(at(km, ["ctrl+b", "p"])).toBe("previous_view");
+    for (let n = 1; n <= 9; n++) expect(at(km, ["ctrl+b", `${n}`])).toBe(`select_view_${n}`);
+    expect(km.bindingsFor("next_view")).toEqual(["prefix+n"]);
+    expect(km.bindingsFor("previous_view")).toEqual(["prefix+p"]);
+    expect(km.bindingsFor("select_view_9")).toEqual(["prefix+9"]);
+  });
+
+  test.each([false, true])("the tab actions keep every other key (mac: %s)", (mac) => {
+    const km = compileKeymap({}, { mac });
+    expect(km.bindingsFor("next_tab")).toEqual(["ctrl+tab", "ctrl+pagedown", "gt"]);
+    expect(km.bindingsFor("previous_tab")).toEqual(["ctrl+shift+tab", "ctrl+pageup", "gT"]);
+    expect(km.bindingsFor("select_tab_1")).toEqual([mac ? "meta+1" : "alt+1"]);
+    expect(km.bindingsFor("select_tab_8")).toEqual([mac ? "meta+8" : "alt+8"]);
+    expect(km.bindingsFor("select_tab_9")).toEqual([]);
+    expect(at(km, ["g", "t"])).toBe("next_tab");
+    expect(at(km, ["g", "shift+t"])).toBe("previous_tab");
+    expect(at(km, ["ctrl+tab"])).toBe("next_tab");
+  });
+
+  test("no default action is overridden by the move", () => {
+    const km = compileKeymap();
+    for (const name of ["next_tab", "previous_tab", "select_tab_1", "next_view", "select_view_1"]) {
+      expect(km.isOverridden(name), name).toBe(false);
+    }
+    expect(km.warnings ?? []).toEqual([]);
+  });
+});
+
+// docs/specs/new-tab-place.md behaviour 9, decision 6: no default key; a [keys] line binds them.
+describe("new_tab_after and new_tab_before", () => {
+  test("have no default key and can be bound", () => {
+    const km = compileKeymap();
+    expect(km.bindingsFor("new_tab_after")).toEqual([]);
+    expect(km.bindingsFor("new_tab_before")).toEqual([]);
+    const bound = compileKeymap({ keys: { new_tab_after: ["prefix+a"] } });
+    expect(bound.bindingsFor("new_tab_after")).toEqual(["prefix+a"]);
   });
 });

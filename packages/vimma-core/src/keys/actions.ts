@@ -59,22 +59,49 @@ group("Help", [
   ["help_filter", "help.filter", "Filter the bindings overlay"],
   // Issue #1686: no default key; `:messages`, as Vim's.
   ["messages", "notice.messages", "List the window's last notices with their time (:messages)"],
+  // docs/specs/agent-help.md behaviours 4 and 5: no default key; `:guide [words]` and
+  // `:help <words>`, behind vimma.feature.agent_help.
+  [
+    "guide",
+    "help.guide",
+    "The guide: its contents, or the section that matches the words (:guide)",
+  ],
 ]);
 
 group("Tabs", [
   ["new_tab", "tab.new", "New tab"],
+  // docs/specs/new-tab-place.md decision 6: no default key; whatever `[tabs] new_tab` says.
+  ["new_tab_after", "tab.new_after", "New tab right after this one"],
+  ["new_tab_before", "tab.new_before", "New tab right before this one"],
   ["next_tab", "tab.next", "Next tab (with a count: go to tab N)"],
   ["previous_tab", "tab.previous", "Previous tab"],
   ...numbered("select_tab", "tab.goto", (n) => `Jump to tab ${n} in this workspace`),
+  // docs/specs/next-view.md: a split is one stop. No default key yet (decision 11).
+  ["next_view", "tab.next_view", "Next view: a tab alone or a whole split (a count: view N)"],
+  ["previous_view", "tab.previous_view", "Previous view: a tab alone or a whole split"],
+  ...numbered("select_view", "tab.goto_view", (n) => `Show view ${n} in this workspace`),
   ["rename_tab", "tab.rename", "Rename tab"],
   ["close_tab", "tab.close", "Close tab"],
+  // Issue #2842: no default key. Only the closed-tab record goes; the browsing history stays.
+  [
+    "close_tab_forget",
+    "tab.close_forget",
+    "Close the tab, left out of the closed tabs: restore_tab cannot bring it back",
+  ],
   // docs/specs/firefox-keys.md decision 3: Firefox's tab keys, by name.
   ["select_last_tab", "tab.goto_last", "Jump to the last tab in this workspace"],
+  ["alternate_tab", "tab.alternate", "The tab you used before this one; again toggles back"],
   ["move_tab_left", "tab.move_left", "Move the tab left"],
   ["move_tab_right", "tab.move_right", "Move the tab right"],
   // Issue #2356: no default key; with a count, `3<key>` is `:tabmove 3`.
   ["move_tab_to", "tab.move_to", "Move the tab to place N (:tabmove N; $, +N, -N; a count: N)"],
   ["restore_tab", "tab.restore", "Reopen the last closed tab"],
+  // Issue #2842: no default key; `:tabduplicate`.
+  [
+    "duplicate_tab",
+    "tab.duplicate",
+    "Open the tab again right after it, with its history (:tabduplicate)",
+  ],
   // docs/specs/tab-sleep.md decision 15: no default key; `:sleep` and `z` in the side panel.
   ["sleep_tabs", "tab.sleep", "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)"],
   // Issue #2357: no default key, as sleep_tabs; `:wake`.
@@ -105,6 +132,9 @@ group("Panes", [
   ["swap_pane_up", "pane.swap_up", "Swap with pane above"],
   ["swap_pane_right", "pane.swap_right", "Swap with pane to the right"],
   ["zoom", "pane.zoom", "Zoom pane"],
+  // docs/specs/zoom-next-pane.md design decision 1.
+  ["zoom_next", "pane.zoom_next", "Zoom the next pane, keeping the zoom"],
+  ["zoom_previous", "pane.zoom_previous", "Zoom the previous pane, keeping the zoom"],
   // Issue #2460: named after tmux's break-pane, since the tab stays open. The old name, close_pane,
   // still works in a config and on the command line.
   [
@@ -143,14 +173,12 @@ group("Workspaces", [
     "Previous workspace",
     { aliases: ["prev_workspace"] },
   ],
-  [
-    "last_workspace",
-    "workspace.last",
-    "Previous workspace you were in; again toggles back (Vim's ctrl+^)",
-  ],
+  ["last_workspace", "workspace.last", "Previous workspace you were in; again toggles back"],
   ["switch_workspace", "workspace.switch", "Switch to a workspace by name or number"],
   ["workspace_picker", "workspace.picker", "Workspace picker"],
   ["new_workspace", "workspace.new", "New workspace"],
+  // Issue #2674: no default key; `:wsnew` without a name.
+  ["new_workspace_unnamed", "workspace.new_unnamed", "New workspace named ws-1, ws-2, …"],
   ["rename_workspace", "workspace.rename", "Rename workspace"],
   ["close_workspace", "workspace.close", "Close workspace"],
   [
@@ -187,6 +215,8 @@ group("Navigation", [
   ["toggle_toolbar", "toolbar.toggle", "Show / hide the toolbar (URL bar and add-on buttons)"],
   ["show_toolbar", "toolbar.show", "Show the toolbar"],
   ["hide_toolbar", "toolbar.hide", "Hide the toolbar (the address bar shows when focused)"],
+  // docs/specs/statusbar-hide.md behaviour 8, decision 13: no default key, `:statusbar` runs it.
+  ["toggle_statusbar", "statusbar.toggle", "Show / hide the status bar"],
   ["scroll_down", "scroll.down", "Scroll down"],
   ["scroll_up", "scroll.up", "Scroll up"],
   ["scroll_left", "scroll.left", "Scroll left"],
@@ -209,6 +239,9 @@ group("Navigation", [
 
 group("Page", [
   ["yank_url", "page.yank_url", "Copy the page's URL"],
+  // Issue #2842: no default keys, as duplicate_tab.
+  ["yank_title", "page.yank_title", "Copy the page's title"],
+  ["yank_markdown", "page.yank_markdown", "Copy a Markdown link to the page: [title](url)"],
   ["open_clipboard", "page.open_clipboard", "Open the clipboard's URL or search in this tab"],
   [
     "open_clipboard_tab",
@@ -217,6 +250,8 @@ group("Page", [
   ],
   ["focus_input", "page.focus_input", "Focus the first text field (with a count: the Nth)"],
   ["view_source", "page.view_source", "View the page's source in a new tab"],
+  // docs/specs/local-text-files.md behaviour 11: no default key; `:viewsource <path>`.
+  ["view_source_file", "file.view_source", "View a local file's source in a new tab"],
   // docs/specs/page-suggestions.md: ArrowDown and ArrowUp in an open suggestion list.
   ["suggestion_next", "page.suggestion_next", "Next suggestion in an open list"],
   ["suggestion_prev", "page.suggestion_prev", "Previous suggestion in an open list"],
@@ -259,6 +294,13 @@ group("Browser", [
     "downloads_picker",
     "downloads.picker",
     "Downloads picker: open, show in folder, pause, retry, remove",
+  ],
+  // docs/specs/download-notifications.md decision 9: no default keys; :downloadopen, :downloadshow.
+  ["download_open_last", "downloads.open_last", "Open the last finished download (:downloadopen)"],
+  [
+    "download_show_last",
+    "downloads.show_last",
+    "Show the last finished download in its folder (:downloadshow)",
   ],
   ["addons_manager", "browser.addons", "Add-ons manager (about:addons)"],
   // m1-cmdline (Since changed): `:settings [pane]`; an open Settings tab is reused.
@@ -338,7 +380,10 @@ group("Find", [
 group("Modes", [
   ["normal_mode", "mode.normal", "Back to normal mode"],
   ["insert_mode", "mode.insert", "Insert mode: focus the last-used input"],
-  ["copy_mode", "mode.visual", "Copy mode (caret browsing + selection)"],
+  ["copy_mode", "mode.visual", "Copy mode with only a caret (caret browsing)"],
+  // Issue #2748: Vim's v and V start a selection; ctrl+b [ enters with a caret only, as tmux.
+  ["copy_mode_select", "mode.visual_select", "Copy mode with a selection started at the caret"],
+  ["copy_mode_line", "mode.visual_line", "Copy mode with the caret's line selected"],
   ["command_line", "command.open", "Command line"],
   ["command_cancel", "command.cancel", "Close the command line"],
 ]);
@@ -419,7 +464,7 @@ group("Side panel", [
     "End the range, clear or restore the marks, or close the side panel",
   ],
   ["panel_close_tab", "panel.close_tab", "Close the selected tab; the panel stays open"],
-  ["panel_mark", "panel.mark", "Mark or unmark the selected tab"],
+  ["panel_mark", "panel.mark", "Mark or unmark the selected tab or bookmark"],
   ["panel_visual", "panel.visual", "Start a range of rows to mark, or mark it"],
   [
     "panel_move_tab",
@@ -446,9 +491,30 @@ group("Bookmarks", [
   // docs/specs/bookmark-open.md: no default key; :bookmarkopen / :bookmarktab take a title.
   ["open_bookmark", "bookmark.open", "Open a bookmark by title (picker; runs a bookmarklet)"],
   ["open_bookmark_tab", "bookmark.open_tab", "Open a bookmark by title in a new tab (picker)"],
+  // docs/specs/bookmark-folder-open.md decision 14: no default key; a `:` binding names a folder.
+  [
+    "open_bookmark_folder",
+    "bookmark.open_folder",
+    "Pick from one bookmark folder and its subfolders (:bookmarkfolder path)",
+  ],
+  [
+    "open_bookmark_folder_tabs",
+    "bookmark.open_folder_tabs",
+    "Open every bookmark of a folder as tabs (:bookmarkfoldertabs path)",
+  ],
   ["bookmarks_collapse", "bookmarks.collapse", "Bookmarks: close the folder, or go to its parent"],
   ["bookmarks_expand", "bookmarks.expand", "Bookmarks: open the folder or the bookmark"],
-  ["bookmarks_open_tab", "bookmarks.open_tab", "Bookmarks: open in a new background tab"],
+  [
+    "bookmarks_open_tab",
+    "bookmarks.open_tab",
+    "Bookmarks: open in a background tab (a folder or the marked: all)",
+  ],
+  // docs/specs/bookmark-folder-open.md behaviour 9: `w`, free in [modal.panel] (decision 7).
+  [
+    "bookmarks_workspace",
+    "bookmarks.open_in_workspace",
+    "Bookmarks: open the marked, or this row, in a workspace (picker)",
+  ],
   ["bookmarks_vsplit", "bookmarks.open_vsplit", "Bookmarks: open in a split right"],
   ["bookmarks_hsplit", "bookmarks.open_hsplit", "Bookmarks: open in a split below"],
   ["bookmarks_add", "bookmarks.add", "Bookmarks: add this page here (a/b/ makes folders)"],

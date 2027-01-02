@@ -18,6 +18,7 @@ import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.ts";
 
 import type { BodyFormat } from "./recorded-constants.ts";
 import type { NotCovered } from "./recorded-uncovered.ts";
+import type { AskMode } from "../agent/agent.ts";
 
 export const DESCRIPTION_FORMAT = 1;
 /** `apis/<name>.recorded.json`, written with mode 0600 (behaviour 21). */
@@ -329,7 +330,8 @@ const sourceOut = (from: DerivedParam["from"]) =>
       ? ordered([
           ["storage", from.storage],
           ["host", from.host],
-          ...(from.field === undefined ? [] : [["field", from.field] satisfies [string, unknown]]),
+          // descriptionText's JSON.stringify leaves out a key whose value is undefined.
+          ["field", from.field],
         ])
       : ordered([
           ["operation", from.operation],
@@ -351,10 +353,9 @@ function operationOut(op: RecordedOperation) {
       ? [["paging", [...op.paging].sort(byCode)] satisfies [string, unknown]]
       : []),
     ["headers", [...op.headers].sort(byCode)],
-    ...(op.accept === undefined ? [] : [["accept", op.accept] satisfies [string, unknown]]),
-    ...(op.contentType === undefined
-      ? []
-      : [["contentType", op.contentType] satisfies [string, unknown]]),
+    // descriptionText's JSON.stringify leaves out a key whose value is undefined.
+    ["accept", op.accept],
+    ["contentType", op.contentType],
     [
       "body",
       op.body === null
@@ -617,7 +618,8 @@ function hostProblem(host: unknown) {
   if (labels.length < 2) return "is not a host name with a dot";
   if (!labels.every((l) => LABEL.test(l))) return "is not a host name";
   // An IPv4 address, in any of the forms URL parsing accepts, ends in a number.
-  if (/^(?:0x[0-9a-f]*|\d+)$/.test(labels.at(-1) ?? "")) return "is an IP address";
+  // split always gives a last item.
+  if (/^(?:0x[0-9a-f]*|\d+)$/.test(labels.at(-1)!)) return "is an IP address";
   if (isLocalHost(host)) return "is a local name";
   return null;
 }
@@ -686,10 +688,19 @@ export function routeTexts(
 }
 
 /**
- * What a question says of its writes (behaviour 26): `:api confirm`'s and a proposal's alike.
+ * What a question says of its writes (behaviour 26): `:api confirm`'s and a proposal's alike. In
+ * the mode `start` a kept write runs under an agent's grant unless it reads as irreversible
+ * (agent-one-question decision 7), which the words say, so that a keep is not agreed to on a
+ * promise of questions.
  */
-export const changesWord = (n: number) =>
-  `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} change${n === 1 ? "" : "s"}, asked each time`;
+export const changesWord = (n: number, mode?: AskMode) =>
+  `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} change${n === 1 ? "" : "s"}, ${changesAsked(n, mode)}`;
+
+/** When changesWord's writes ask: every time, or in the mode `start` only some. */
+export const changesAsked = (n: number, mode?: AskMode) =>
+  mode === "start"
+    ? `asked only if ${n === 1 ? "it deletes, sends" : "they delete, send"} or the like`
+    : "asked each time";
 
 /**
  * The days since 1970 of a "YYYY-MM-DD" that names a real day, or null.
@@ -701,9 +712,9 @@ function dayNumber(day: unknown) {
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const t = Date.UTC(y, mo - 1, d);
   const back = new Date(t);
-  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
-    return null;
-  }
+  // Whatever rolls over (a day past its month's end, a month of 00 or past 12) changes the year
+  // or the day's number, and Date.UTC reads a year below 100 as 19xx: the month needs no check.
+  if (back.getUTCFullYear() !== y || back.getUTCDate() !== d) return null;
   return Math.round(t / 86400000);
 }
 
@@ -815,7 +826,7 @@ function checkGraphql(value: unknown, where: string) {
   if (typeof g.name !== "string" || !GRAPHQL_NAME.test(g.name)) {
     refuse(`${where} graphql name is not a GraphQL name`);
   }
-  if (typeof g.type !== "string" || !GRAPHQL_TYPES.includes(g.type)) {
+  if (!(GRAPHQL_TYPES as readonly unknown[]).includes(g.type)) {
     refuse(`${where} graphql type is not query, mutation, subscription or unknown`);
   }
   const vars = g.variables;
@@ -892,11 +903,8 @@ function checkSource(src: unknown, where: string, site?: string) {
     if (typeof from.storage !== "string" || !STORAGE_KEY.test(from.storage)) {
       refuse(`${where} from names no storage key`);
     }
-    if (
-      typeof from.host !== "string" ||
-      hostProblem(from.host) !== null ||
-      !isOwnHost(site, from.host)
-    ) {
+    // hostProblem refuses anything but a string.
+    if (hostProblem(from.host) !== null || !isOwnHost(site, from.host as string)) {
       refuse(`${where} from host ${quote(from.host)} is not one of ${site}'s own hosts`);
     }
     if (Object.hasOwn(from, "field") && !isFieldPath(from.field)) {
@@ -946,7 +954,7 @@ function checkDerivedParams(
   const checked = value.map((d) => {
     const entry = record(d, `${where} derivedParams`, ["in", "name", "from"]);
     const place = entry.in;
-    if (typeof place !== "string" || !PARAM_PLACES.includes(place)) {
+    if (!(PARAM_PLACES as readonly unknown[]).includes(place)) {
       refuse(`${where} derivedParams in is not path, query or body`);
     }
     const name = entry.name;

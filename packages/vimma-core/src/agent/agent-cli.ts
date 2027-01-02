@@ -12,13 +12,18 @@
 
 import { hasControl } from "../text/strings.ts";
 import { asLines } from "../text/unsafe-chars.ts";
-import { tomlLiteral } from "../config/toml.ts";
+import { parseToml, tomlLiteral } from "../config/toml.ts";
+import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import type { Exceeded } from "./agent-budget.ts";
 import type { CallToolResult } from "./agent-results.ts";
 
 /** A CLI's stdout read as the transcript's events (C8). */
-export type CliStream = { push(chunk: string): CliEvent[]; end(): CliEvent[] };
+export type CliStream = {
+  push(chunk: string): CliEvent[];
+  end(): CliEvent[];
+  report?(text: string | null): CliEvent[];
+};
 
 /**
  * A supported CLI, with every fact about it that differs from another's, so that the window,
@@ -42,6 +47,13 @@ export type CliStream = { push(chunk: string): CliEvent[]; end(): CliEvent[] };
  * closes after the task, so that such a message waits for a run of its own (Behaviour 10);
  * `stream` reads its output, with its usage, cost and own tools (C7, C8, C13). `note` opens
  * every task's text (Behaviour 12): `TOOLS_NOTE`, unless a CLI needs its own words.
+ * `userServers`, for a CLI with neither such a flag nor a command that lists its servers (Vibe),
+ * is where its own configuration files are and the reader of their server names, each then turned
+ * off by name in `mcpConfig`'s file (builtin-agent-cli-vibe D7); `runFiles` are more files the
+ * run's folder gets, by name (D8); `report`, the file in the run's folder the CLI writes its
+ * result to rather than print it, read when it exits ("" when it prints it, D3);
+ * `questionMs`, how long a question of the conversation may wait for the user while a task
+ * runs, null for as long as the user takes (agent-chat-v2 V1; D6).
  */
 export type CliInfo = {
   id: string;
@@ -52,10 +64,15 @@ export type CliInfo = {
   versionArgs: readonly string[];
   note: string;
   args: (o: RunArgs) => string[];
-  mcpConfig: (o: McpTicket) => object | null;
+  mcpConfig: (o: McpTicket) => object | string | null;
   configFile: string;
   sessions: "none" | "gemini-projects";
-  env: (o: { ticket: string; port: number; dir: string }) => Record<string, string>;
+  env: (o: RunEnv) => Record<string, string>;
+  /**
+   * The variables of Vimma's own environment the CLI's run must not inherit, null for none: for
+   * Vibe each `VIBE_` variable but `VIBE_HOME`, since a variable outranks the run folder's file.
+   */
+  drop: RegExp | null;
   servers: {
     args: readonly string[];
     parse: (stdout: string) => string[] | { problem: string };
@@ -63,6 +80,13 @@ export type CliInfo = {
   input: (text: string) => string;
   live: boolean;
   stream: (o?: { model?: string }) => CliStream;
+  userServers: {
+    home: (env: Record<string, string>, home: string) => string | null;
+    parse: (text: string) => string[];
+  } | null;
+  runFiles: () => Record<string, string>;
+  report: string;
+  questionMs: number | null;
 };
 /**
  * `mcpConfig`: the configuration file's path, when the CLI has one; `dir`: the run's folder;
@@ -75,8 +99,11 @@ export type RunArgs = {
   model: string;
   others: string[];
 };
-/** What a CLI's MCP configuration needs to start `vimma-ctl mcp` with the run's ticket. */
-type McpTicket = { vimmaCtl: string; ticket: string; port: number };
+/**
+ * What a CLI's MCP configuration needs to start `vimma-ctl mcp` with the run's ticket; `others`:
+ * the user's servers `userServers` read, for a file that turns them off.
+ */
+type McpTicket = { vimmaCtl: string; ticket: string; port: number; others?: string[] };
 
 /**
  * The sentence a CLI's task starts with (Behaviour 12). A CLI runs headless with only Vimma's
@@ -88,6 +115,33 @@ export const TOOLS_NOTE =
   "Vimma's note: search the web and read pages with Vimma's tools in the agent workspace " +
   "(for example, open a search engine's results page with vimma_open and read it with " +
   "vimma_read_page); tools of your own that this run was not allowed in advance are refused.";
+
+/**
+ * Vibe's model reaches MCP tools only by searching for them and calling them from a program of
+ * its code tool (builtin-agent-cli-vibe, Research), so the note says how, besides TOOLS_NOTE's.
+ */
+export const VIBE_NOTE =
+  "Vimma's note: Vimma's browser tools are the mcp_vimma_chat group: find them with " +
+  "search_tool_functions and call them from run_typescript as tools.mcp_vimma_chat.<tool>(...). " +
+  "Search the web and read pages with them in the agent workspace (for example, open a search " +
+  "engine's results page with vimma_open and read it with vimma_read_page); tools of your own " +
+  "that this run was not allowed in advance are refused.";
+
+/**
+ * How long a question of a Vibe conversation waits for the user (builtin-agent-cli-vibe D6):
+ * Vibe cancels a call to an MCP server at 60 s, with no setting for it, so a question still open
+ * then would let a step run after Vibe gave up on it.
+ */
+export const VIBE_QUESTION_MS = 50_000;
+
+/** The CLI fields every entry but Vibe's leaves at their defaults. */
+const PLAIN = Object.freeze({
+  drop: null,
+  userServers: null,
+  runFiles: () => ({}),
+  report: "",
+  questionMs: null,
+});
 
 export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
   "claude-code": Object.freeze({
@@ -112,6 +166,7 @@ export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
     live: true,
     // Called only once the module has run, after the class is defined.
     stream: () => new ClaudeStream(),
+    ...PLAIN,
   }),
   codex: Object.freeze({
     id: "codex",
@@ -142,6 +197,7 @@ export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
     input: (text: string) => `${text}\n`,
     live: false,
     stream: (o: { model?: string } = {}) => new CodexStream(o),
+    ...PLAIN,
   }),
   gemini: Object.freeze({
     id: "gemini",
@@ -172,8 +228,50 @@ export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
     input: (text: string) => `${text}\n`,
     live: false,
     stream: (o: { model?: string } = {}) => new GeminiStream(o),
+    ...PLAIN,
+  }),
+  vibe: Object.freeze({
+    id: "vibe",
+    bin: "vibe",
+    title: "Mistral Vibe",
+    // Its active model: the user's own configuration and Mistral's catalog name its models,
+    // neither of which Vimma reads.
+    model: "",
+    models: Object.freeze([""]),
+    versionArgs: Object.freeze(["--version"]),
+    note: VIBE_NOTE,
+    args: (o: RunArgs) => vibeArguments(o),
+    mcpConfig: (o: McpTicket) => vibeSettings(o),
+    // Read from the working directory once --trust trusts it: no argument names it.
+    configFile: ".vibe/config.toml",
+    // `[session_logging] enabled = false` in that file.
+    sessions: "none",
+    // The ticket is in the file, for vimma-ctl only: Vibe gives a server only its entry's env.
+    // Its own settings the run turns off are set here too, as a variable outranks the file (D9).
+    env: ({ others = [] }: RunEnv) => vibeEnvironment(others),
+    drop: /^VIBE_(?!HOME$)/i,
+    servers: null,
+    input: (text: string) => `${text}\n`,
+    live: false,
+    stream: (o: { model?: string } = {}) => new VibeStream(o),
+    userServers: Object.freeze({
+      home: (env: Record<string, string>, home: string) => vibeHome(env, home),
+      parse: (text: string) => vibeServers(text),
+    }),
+    runFiles: () => ({ "AGENTS.md": VIBE_AGENTS }),
+    report: "out/export.json",
+    questionMs: VIBE_QUESTION_MS,
   }),
 });
+/**
+ * How long a question of a conversation with `provider` may wait while its task runs
+ * (builtin-agent-cli-vibe D6): its CLI's `questionMs`, null for any other provider.
+ */
+export function cliQuestionMs(provider: { kind?: string; cli?: string }): number | null {
+  const id = provider.cli ?? "";
+  if (provider.kind !== "cli" || !Object.hasOwn(CLIS, id)) return null;
+  return CLIS[id]!.questionMs;
+}
 /** The CLIs a provider may name, in the order setup lists them (C12). */
 export const CLI_IDS = Object.freeze(Object.keys(CLIS));
 /** The one MCP server a CLI is given: `vimma-ctl mcp` (C7). */
@@ -190,6 +288,14 @@ export const CODEX_SERVER = "vimma_chat";
  * reach the model as `mcp_vimma_chat_<tool>`.
  */
 export const GEMINI_SERVER = "vimma_chat";
+/**
+ * Vimma's server in a Vibe run, named apart from a `vimma` of the user's configuration for the
+ * same reason as Codex's: the run folder's entry replaces a user's entry of the same name whole,
+ * and the model reaches its tools as `mcp_vimma_chat.<tool>`.
+ */
+export const VIBE_SERVER = "vimma_chat";
+/** The most of Vibe's report Vimma reads (D3). */
+export const VIBE_REPORT_LIMIT = 1024 * 1024;
 /** Codex's features that add MCP servers outside its list, off for each run (C7). */
 const CODEX_FEATURES_OFF = Object.freeze(["apps", "plugins", "skill_mcp_dependency_install"]);
 /** A server name Codex's list may hold that goes into a `-c` key unquoted. */
@@ -432,6 +538,145 @@ export function geminiSettings({ vimmaCtl, ticket, port }: McpTicket) {
   };
 }
 
+/**
+ * Vibe's arguments (builtin-agent-cli-vibe D1): headless, JSON lines out, its report written to
+ * the run's folder however the run ends, and that folder trusted for this run only, so that it
+ * reads the folder's `.vibe/config.toml` and `AGENTS.md`, which Vimma wrote into the empty folder
+ * it made a moment before. The task goes to stdin. No approval policy and no tool filter: Vibe's
+ * own tools stay its configuration's (C7). (process-wording: names the file Vibe reads.)
+ */
+export function vibeArguments({ dir, model }: { dir: string; model: string }): string[] {
+  const problem = modelProblem(model);
+  if (problem) throw new Error(problem);
+  return [
+    "-p",
+    "--output",
+    "streaming",
+    "--output-dir",
+    `${dir}/out`,
+    "--trust",
+    ...(model ? ["--model", model] : []),
+  ];
+}
+
+/**
+ * The `.vibe/config.toml` of a Vibe run's folder (D2, D7): `vimma-ctl mcp` with the ticket in
+ * its entry's `env`, which is all of the environment Vibe gives a server; each of Vimma's tools
+ * allowed unasked by the name Vibe's settings give it (`<server>_<tool>`), since a headless run
+ * refuses a tool that would ask and the gate decides Vimma's steps; no session kept, since a
+ * session file holds every page the task read (C5); Mistral's hosted connectors off, being tool
+ * servers outside the gate (C7); and each of the user's own servers turned off by name, in the
+ * entry shape a recorded run turned one off with.
+ */
+export function vibeSettings({ vimmaCtl, ticket, port, others = [] }: McpTicket) {
+  const env = `{ VIMMA_AGENT_TICKET = ${tomlLiteral(ticket)}, VIMMA_AGENT_PORT = ${tomlLiteral(
+    String(port),
+  )} }`;
+  const lines = [
+    "enable_connectors = false",
+    "",
+    "[session_logging]",
+    "enabled = false",
+    "",
+    "[[mcp_servers]]",
+    `name = ${tomlLiteral(VIBE_SERVER)}`,
+    'transport = "stdio"',
+    `command = ${tomlLiteral(vimmaCtl)}`,
+    'args = ["mcp"]',
+    `env = ${env}`,
+    `tool_timeout_sec = ${CLI_CALL_TIMEOUT_MS / 1000}`,
+  ];
+  for (const name of vibeOff(others)) {
+    lines.push(
+      "",
+      "[[mcp_servers]]",
+      `name = ${tomlLiteral(name)}`,
+      'transport = "stdio"',
+      'command = "/bin/false"',
+      "disabled = true",
+    );
+  }
+  for (const tool of AGENT_TOOL_LIST) {
+    lines.push("", `[tools.${VIBE_SERVER}_${tool.name}]`, 'permission = "always"');
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * A server's name as Vibe keys it: letters, digits, `_` and `-`, anything else `_`, without a
+ * leading or trailing `_` or `-`, at most 256 characters (`normalize_mcp_server_name`), so that a
+ * name Vibe would make `vimma_chat` is never turned off.
+ */
+const vibeServerName = (name: string) =>
+  name
+    .replace(/[^A-Za-z0-9_-]/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, 256);
+
+/** The user's servers a run turns off: all but one Vibe would take for Vimma's. */
+const vibeOff = (others: string[]) => others.filter((n) => vibeServerName(n) !== VIBE_SERVER);
+
+/**
+ * The variables of a Vibe run (D9): connectors and session logging off, and the user's servers
+ * turned off by name as in the run's file. A variable outranks the run folder's file and
+ * `~/.vibe/.env` alike, and Vibe merges a variable's servers with the file's by name, so Vimma's
+ * own entry, whose ticket stays out of Vibe's environment, is kept.
+ */
+export function vibeEnvironment(others: string[]): Record<string, string> {
+  const off = vibeOff(others).map((name) => ({
+    name,
+    transport: "stdio",
+    command: "/bin/false",
+    disabled: true,
+  }));
+  return {
+    VIBE_ENABLE_CONNECTORS: "false",
+    VIBE_SESSION_LOGGING__ENABLED: "false",
+    VIBE_MCP_SERVERS: JSON.stringify(off),
+  };
+}
+
+/**
+ * The names of the MCP servers one of Vibe's configuration files lists (D7), Vimma's own left out:
+ * the file is only read, never written. A file that does not parse, or a server out of shape,
+ * adds no name: the run goes on, and the stream's check catches a server that still runs.
+ */
+export function vibeServers(text: string): string[] {
+  const parsed = parseToml(text);
+  const list = parsed.ok ? parsed.value.mcp_servers : null;
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, MAX_SERVERS)
+    .flatMap((s) => (isObject(s) && typeof s.name === "string" ? [s.name] : []))
+    .filter((name) => vibeServerName(name) !== VIBE_SERVER);
+}
+
+/**
+ * Vibe's own folder: `VIBE_HOME` when set, its leading `~` the home folder as Vibe reads it, else
+ * `~/.vibe`; null when neither is absolute.
+ */
+export function vibeHome(env: Record<string, string>, home: string): string | null {
+  const base = home.replace(/\/+$/, "");
+  let dir = env.VIBE_HOME || (base ? `${base}/.vibe` : "");
+  if (dir === "~" || dir.startsWith("~/")) dir = base ? `${base}${dir.slice(1)}` : "";
+  return dir.startsWith("/") ? dir.replace(/(.)\/+$/, "$1") : null;
+}
+
+/**
+ * The `AGENTS.md` of a Vibe run's folder (D8): Vibe's model is not given an MCP server's
+ * instructions, but it is given this file of a trusted working folder, so it carries them, with
+ * the way to Vimma's tools. (process-wording: names the file Vibe reads.)
+ */
+export const VIBE_AGENTS = [
+  "# Vimma",
+  "",
+  "Vimma's browser tools are the `mcp_vimma_chat` group. Find them with `search_tool_functions`, " +
+    "and call them from `run_typescript` as `tools.mcp_vimma_chat.<tool>(...)`.",
+  "",
+  AGENT_INSTRUCTIONS,
+  "",
+].join("\n");
+
 /** A run folder's name (AgentCli.sys.mts, IOUtils.createUniqueDirectory). */
 const RUN_FOLDER = /^vimma-agent-cli(-\d+)?$/;
 /** A Gemini CLI project folder's name, as its registry gives it: one plain folder name. */
@@ -499,6 +744,30 @@ export function mcpConfig({ vimmaCtl, ticket, port }: McpTicket) {
  * the variables Firefox and Vimma set for themselves, so nothing of the browser's reaches the
  * CLI's shell.
  */
+/** What a CLI's run environment is made from: the ticket, the run's folder, the user's servers. */
+export interface RunEnv {
+  ticket: string;
+  port: number;
+  dir: string;
+  others?: string[];
+}
+
+/**
+ * A CLI's run environment: `base` (Vimma's, already without its own variables) less what the
+ * CLI's `drop` names, then the CLI's own variables over it.
+ */
+export function cliRunEnvironment(
+  cli: Pick<CliInfo, "drop" | "env">,
+  base: Record<string, string>,
+  o: RunEnv,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (!cli.drop?.test(k)) out[k] = v;
+  }
+  return { ...out, ...cli.env(o) };
+}
+
 export function cliEnvironment(env: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) {
@@ -761,8 +1030,12 @@ export class KeptReads {
  */
 export function versionText(cli: CliInfo, stdout: string, path: string, shim = "", late = false) {
   const first = oneLine(stdout.split("\n")[0]);
-  // Codex prints `codex-cli 0.163.0`; the line names the program already.
-  const named = first.startsWith(`${cli.bin}-cli `) ? first.slice(cli.bin.length + 5) : first;
+  // Codex prints `codex-cli 0.163.0` and Vibe `vibe 3.2.9`; the line names the program already.
+  const named = first.startsWith(`${cli.bin}-cli `)
+    ? first.slice(cli.bin.length + 5)
+    : first.startsWith(`${cli.bin} `)
+      ? first.slice(cli.bin.length + 1)
+      : first;
   const version = late
     ? `gave no version in ${VERSION_MS / 1000} s`
     : named.replace(/\s*\(.*\)\s*$/, "") || "unknown version";
@@ -892,6 +1165,10 @@ const SUBJECT = Object.freeze({
   grep_search: "pattern",
   google_web_search: "query",
   web_fetch: "prompt",
+  // Vibe's tools, as its stream names them.
+  "file_system.bash": "command",
+  "file_system.read_file": "filePath",
+  "vibe.web_fetch": "url",
 });
 
 /**
@@ -1099,6 +1376,10 @@ const LOGINS: Readonly<Record<string, { said: RegExp; hint: string }>> = Object.
   "claude-code": { said: /please run \/login|not logged in/i, hint: "run claude /login" },
   codex: { said: /not logged in|codex login/i, hint: "run codex login" },
   gemini: { said: /auth method|not logged in/i, hint: "run gemini and pick how to sign in" },
+  vibe: {
+    said: /invalid api key|missing \S+ environment variable|not logged in/i,
+    hint: "run vibe --setup",
+  },
 });
 
 /**
@@ -1176,7 +1457,8 @@ export function besideBinary(
  * refused that step; `allow`, where the CLI says what refused it, the settings line that would
  * allow it, or null when there is none to name (#1728); `file`, the file whose kind decides
  * whether `allow` stands (claudeRuleFile). `usage`: one model call's tokens, as soon as it is
- * made, so `max_tokens` can stop a turn before it ends (M59). `rest`: what the turn's `usage`
+ * made, so `max_tokens` can stop a turn before it ends (M59); `cacheRead` is the part of its
+ * input read from the prompt cache, which the budget counts a tenth of. `rest`: what the turn's `usage`
  * (its total) adds to the calls already reported. `queued`: turns the CLI still has to run for
  * lines written during this one. `fail` ends the run. `tools` is null for a CLI that does not
  * report its own (C7).
@@ -1191,7 +1473,7 @@ export type CliEvent =
       allow?: string | null;
       file?: { path: string; create: boolean };
     }
-  | { type: "usage"; input: number; output: number }
+  | ({ type: "usage" } & Tokens)
   | {
       type: "result";
       ok: boolean;
@@ -1202,7 +1484,7 @@ export type CliEvent =
       queued: number;
     }
   | { type: "fail"; error: string };
-type Tokens = { input: number; output: number };
+type Tokens = { input: number; output: number; cacheRead: number };
 
 const CLAUDE = CLIS["claude-code"]!;
 
@@ -1234,13 +1516,232 @@ const inputTokens = (u: Record<string, unknown> | undefined) => {
   const parts = [u?.input_tokens, u?.cache_creation_input_tokens, u?.cache_read_input_tokens]
     .map(count)
     .filter((n) => n !== null);
-  return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
+  // Valid counts can sum past the largest number, to Infinity, which the budget drops (M41).
+  return parts.length
+    ? Math.min(
+        parts.reduce((a, b) => a + b, 0),
+        Number.MAX_VALUE,
+      )
+    : null;
 };
+/** The part of a usage block's input read from the prompt cache. */
+const cacheReadTokens = (u: Record<string, unknown> | undefined) =>
+  count(u?.cache_read_input_tokens) ?? 0;
+/** Cached input that a CLI counts as part of its input, never more than that input (M41). */
+const cachedPart = (input: number, cached: unknown) => Math.min(input, count(cached) ?? 0);
+
+/** What the reader of a long line keeps of a key or a value, in characters (C8). */
+const HEAD_CHARS = 256;
+/** A value of a long line that was not kept: a string over HEAD_CHARS, an array, or deeper. */
+export const DROPPED: unique symbol = Symbol("dropped");
+/**
+ * The keys a long line's reader keeps, at the top level and in a top-level object: the ones the
+ * streams' `oversize` read. Only these, so that a line of many keys takes no more memory than
+ * one of a few.
+ */
+const HEAD_KEYS = new Set([
+  "type",
+  "subtype",
+  "role",
+  "item",
+  "tool_id",
+  "status",
+  "error",
+  "outcome",
+  "detail",
+  "message",
+]);
+const NESTED_KEYS = new Set(["type", "server", "id", "toolName", "message"]);
+/** A string's characters up to its next quote or backslash. */
+const STRING_RUN = /[^"\\]*/y;
+
+/**
+ * A line over the limit, read as it comes and never held (C8): its top-level keys with their
+ * short values, and each top-level object's own keys with theirs, as `head`; the last of a key
+ * wins, as in JSON.parse, and escapes are read as JSON.parse reads them. A longer string, an
+ * array, and anything nested deeper is DROPPED or not kept, and only the keys in HEAD_KEYS and
+ * NESTED_KEYS are kept at all, so the memory it takes is bounded whatever the line holds. `bad`
+ * once the line cannot be a JSON object; `complete` once it closed its object, with nothing
+ * after it but white space.
+ */
+class LongLine {
+  declare head: Record<string, unknown>;
+  declare bad: boolean;
+  declare started: boolean;
+  declare complete: boolean;
+  declare depth: number;
+  /** "o" or "a" for the containers at depths 1 and 2; deeper ones are only counted. */
+  declare kinds: string[];
+  declare expectKey: boolean;
+  declare key1: string | null;
+  declare key2: string | null;
+  /** The top-level object being kept, when the line is in one. */
+  declare nested: Record<string, unknown> | null;
+  declare inString: boolean;
+  declare escape: boolean;
+  declare capturing: boolean;
+  declare isKey: boolean;
+  /** The string or the number, true, false or null being read, as written. */
+  declare raw: string;
+  declare long: boolean;
+
+  constructor() {
+    // No prototype: a key such as `__proto__` is a key like any other, as in JSON.parse.
+    this.head = Object.create(null);
+    this.bad = false;
+    this.started = false;
+    this.complete = false;
+    this.depth = 0;
+    this.kinds = [];
+    this.expectKey = false;
+    this.key1 = null;
+    this.key2 = null;
+    this.nested = null;
+    this.inString = false;
+    this.escape = false;
+    this.capturing = false;
+    this.isKey = false;
+    this.raw = "";
+    this.long = false;
+  }
+
+  /** Whether the line is in an object at depth 1 or 2, whose keys are kept. */
+  private get kept() {
+    return this.depth <= 2 && this.kinds[this.depth - 1] === "o";
+  }
+
+  private keep(text: string) {
+    if (this.long) return;
+    this.raw += text;
+    if (this.raw.length > HEAD_CHARS) {
+      this.long = true;
+      this.raw = "";
+    }
+  }
+
+  private set(value: unknown) {
+    if (this.depth === 1 && this.key1 !== null && HEAD_KEYS.has(this.key1)) {
+      this.head[this.key1] = value;
+    } else if (
+      this.depth === 2 &&
+      this.nested &&
+      this.key2 !== null &&
+      NESTED_KEYS.has(this.key2)
+    ) {
+      this.nested[this.key2] = value;
+    }
+  }
+
+  /** A number, true, false or null just read. */
+  private scalar() {
+    if (!this.raw && !this.long) return;
+    const value = this.long ? undefined : parseJson(this.raw);
+    this.set(value === undefined ? DROPPED : value);
+    this.raw = "";
+    this.long = false;
+  }
+
+  private endString() {
+    this.inString = false;
+    if (!this.capturing) return;
+    const text = this.long ? null : parseJson(`"${this.raw}"`);
+    this.raw = "";
+    this.long = false;
+    if (this.isKey) {
+      const key = typeof text === "string" ? text : null;
+      if (this.depth === 1) this.key1 = key;
+      else this.key2 = key;
+    } else this.set(typeof text === "string" ? text : DROPPED);
+  }
+
+  private open(kind: string) {
+    if (this.depth === 1) {
+      this.nested = kind === "o" ? Object.create(null) : null;
+      this.set(this.nested ?? DROPPED);
+    } else if (this.depth === 2) this.set(DROPPED);
+    this.depth++;
+    if (this.depth <= 2) this.kinds[this.depth - 1] = kind;
+    this.expectKey = kind === "o";
+  }
+
+  private close() {
+    this.depth--;
+    if (this.depth === 0) this.complete = true;
+    this.expectKey = false;
+    if (this.depth <= 1) {
+      this.nested = null;
+      this.key2 = null;
+    }
+  }
+
+  feed(text: string) {
+    let i = 0;
+    while (i < text.length && !this.bad) {
+      if (this.inString) {
+        if (this.escape) {
+          this.escape = false;
+          if (this.capturing) this.keep(text[i]!);
+          i++;
+          continue;
+        }
+        STRING_RUN.lastIndex = i;
+        STRING_RUN.test(text);
+        if (this.capturing && STRING_RUN.lastIndex > i)
+          this.keep(text.slice(i, STRING_RUN.lastIndex));
+        i = STRING_RUN.lastIndex;
+        if (i >= text.length) break;
+        if (text[i] === "\\") {
+          this.escape = true;
+          if (this.capturing) this.keep("\\");
+        } else this.endString();
+        i++;
+        continue;
+      }
+      const c = text[i++]!;
+      if (c === " " || c === "\t" || c === "\r" || c === "\n") {
+        if (this.kept) this.scalar();
+        continue;
+      }
+      // Anything after the object's end is not JSON, as JSON.parse reads it.
+      if (this.complete || (this.started && this.depth === 0)) {
+        this.bad = true;
+        break;
+      }
+      if (!this.started) {
+        this.started = true;
+        if (c !== "{") {
+          this.bad = true;
+          break;
+        }
+      }
+      if (c === "{" || c === "[") this.open(c === "{" ? "o" : "a");
+      else if (c === "}" || c === "]") {
+        if (this.kept) this.scalar();
+        this.close();
+      } else if (c === ":") this.expectKey = false;
+      else if (c === ",") {
+        if (this.kept) this.scalar();
+        this.expectKey = this.kept;
+      } else if (c === '"') {
+        this.inString = true;
+        this.capturing = this.kept;
+        this.isKey = this.capturing && this.expectKey;
+      } else if (this.kept && !this.expectKey) this.keep(c);
+    }
+  }
+}
+
+/** What a long line was, and what the user can do, for the run's error (C8). */
+const LONG_REPLY = ["a reply", "ask for a shorter answer"] as const;
+const LONG_CALL = ["a tool call", "ask for smaller steps"] as const;
 
 /**
  * A CLI's stdout read as JSON lines (C8): `push` takes it as it comes, `end` once it closed. A
  * `fail` event ends the run, after which nothing more is read. A line that is not a JSON object
- * is ignored and counted; each CLI's class reads the objects (`event`).
+ * is ignored and counted; each CLI's class reads the objects (`event`). A line over the limit is
+ * read as it comes, never held (`LongLine`), and its class decides from its kind (`oversize`):
+ * a tool's result the CLI echoes back, such as a screenshot's image, is skipped, and a line the
+ * chat needs ends the run.
  */
 class JsonLines {
   declare cli: CliInfo;
@@ -1248,6 +1749,8 @@ class JsonLines {
   declare total: number;
   declare ignored: number;
   declare failed: boolean;
+  /** The line over the limit being read, if any. */
+  declare long: LongLine | null;
 
   constructor(cli: CliInfo) {
     this.cli = cli;
@@ -1255,6 +1758,7 @@ class JsonLines {
     this.total = 0;
     this.ignored = 0;
     this.failed = false;
+    this.long = null;
   }
 
   push(chunk: string): CliEvent[] {
@@ -1263,29 +1767,73 @@ class JsonLines {
     if (this.total > CLI_STREAM_LIMITS.total) {
       return this.fail(`${this.cli.id} wrote over 64 MiB`);
     }
-    this.buffer += chunk;
     const out: CliEvent[] = [];
+    let rest = chunk;
+    if (this.long) {
+      const at = rest.indexOf("\n");
+      this.long.feed(at < 0 ? rest : rest.slice(0, at));
+      if (this.long.bad) return this.tooLong();
+      if (at < 0) return [];
+      out.push(...this.longEnded());
+      if (this.failed) return out;
+      rest = rest.slice(at + 1);
+    }
+    this.buffer += rest;
     let at;
     while ((at = this.buffer.indexOf("\n")) >= 0) {
       const line = this.buffer.slice(0, at);
       this.buffer = this.buffer.slice(at + 1);
-      if (line.length > CLI_STREAM_LIMITS.line) return [...out, ...this.fail(this.tooLong())];
-      out.push(...this.line(line));
+      if (line.length > CLI_STREAM_LIMITS.line) {
+        this.long = new LongLine();
+        this.long.feed(line);
+        out.push(...this.longEnded());
+      } else out.push(...this.line(line));
       if (this.failed) return out;
     }
-    if (this.buffer.length > CLI_STREAM_LIMITS.line) return [...out, ...this.fail(this.tooLong())];
+    if (this.buffer.length > CLI_STREAM_LIMITS.line) {
+      // The line so far goes to its reader, which keeps only its head, and the rest follows it.
+      this.long = new LongLine();
+      this.long.feed(this.buffer);
+      this.buffer = "";
+      if (this.long.bad) return [...out, ...this.tooLong()];
+    }
     return out;
   }
 
   end(): CliEvent[] {
-    if (this.failed || !this.buffer.trim()) return [];
+    if (this.failed) return [];
+    if (this.long) return this.longEnded();
+    if (!this.buffer.trim()) return [];
     const last = this.buffer;
     this.buffer = "";
     return this.line(last);
   }
 
-  private tooLong() {
-    return `${this.cli.id} wrote a line over 1 MiB`;
+  private longEnded(): CliEvent[] {
+    const long = this.long!;
+    this.long = null;
+    // A line cut short is not read: JSON.parse would not read it either.
+    return long.bad || !long.complete ? this.tooLong() : this.oversize(long.head);
+  }
+
+  /**
+   * A line over the limit, as its head (`LongLine`): skipped when the chat does not need it,
+   * else the run ends (abstract: each CLI's class knows its own kinds).
+   */
+  // Stryker disable next-line BlockStatement: every class overrides it; JsonLines is not exported
+  protected oversize(head: Record<string, unknown>): CliEvent[] {
+    // Stryker disable next-line all: as above, never called
+    throw new Error(`${this.cli.id}: no reader for a long ${typeof head}`);
+  }
+
+  /** The run's end for a long line, what it was and what to do: by default any line, again. */
+  protected tooLong(
+    [what, next]: readonly [string, string] = [
+      "a line",
+      "try the task again, and report it if it repeats",
+    ],
+  ) {
+    return this.fail(`${this.cli.id} wrote ${what} over 1 MiB, more than Vimma reads: ${next}`);
   }
 
   protected fail(error: string): CliEvent[] {
@@ -1336,8 +1884,22 @@ export class ClaudeStream extends JsonLines {
     super(CLAUDE);
     this.version = null;
     this.calls = new Set();
-    this.turn = { input: 0, output: 0 };
+    this.turn = { input: 0, output: 0, cacheRead: 0 };
     this.uses = new Map();
+  }
+
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    if (h.type === "assistant") {
+      return this.tooLong(["a message", "ask for a shorter answer or smaller steps"]);
+    }
+    const needed =
+      h.type === "result" ||
+      (h.type === "system" && (h.subtype === "init" || h.subtype === "permission_denied"));
+    // A line whose kind it does not give cannot be told from one the chat needs.
+    if (needed || typeof h.type !== "string") return this.tooLong();
+    // A tool's result echoed back (`user`: a screenshot's image, twice, or a page's text),
+    // other system events, unknown events: as `event` ignores them.
+    return this.skip();
   }
 
   protected override event(m: Record<string, unknown>): CliEvent[] {
@@ -1414,9 +1976,11 @@ export class ClaudeStream extends JsonLines {
       this.calls.add(id);
       const input = inputTokens(usage) ?? 0;
       const output = count(usage.output_tokens) ?? 0;
+      const cacheRead = cacheReadTokens(usage);
       this.turn.input += input;
       this.turn.output += output;
-      out.push({ type: "usage", input, output });
+      this.turn.cacheRead += cacheRead;
+      out.push({ type: "usage", input, output, cacheRead });
     }
     for (const block of m.message.content) {
       if (!isObject(block)) continue;
@@ -1446,23 +2010,25 @@ export class ClaudeStream extends JsonLines {
     }
     const input = inputTokens(usage);
     const output = count(usage?.output_tokens);
+    const cacheRead = cacheReadTokens(usage);
     const error = m.is_error
       ? plain(typeof m.result === "string" && m.result ? m.result : (m.subtype ?? "error"))
       : null;
     const seen = this.turn;
-    this.turn = { input: 0, output: 0 };
+    this.turn = { input: 0, output: 0, cacheRead: 0 };
     const none = input === null && output === null;
     return [
       {
         type: "result",
         ok: !m.is_error,
         error,
-        usage: none ? null : { input: input ?? 0, output: output ?? 0 },
+        usage: none ? null : { input: input ?? 0, output: output ?? 0, cacheRead },
         rest: none
           ? null
           : {
               input: Math.max(0, (input ?? 0) - seen.input),
               output: Math.max(0, (output ?? 0) - seen.output),
+              cacheRead: Math.max(0, cacheRead - seen.cacheRead),
             },
         cost: count(m.total_cost_usd),
         queued: count(m.queued_turn_count) ?? 0,
@@ -1474,10 +2040,14 @@ export class ClaudeStream extends JsonLines {
 const CODEX = CLIS.codex!;
 
 /** A Codex usage block's tokens: its input counts the cached part already. */
-const codexUsage = (u: Record<string, unknown>) => ({
-  input: count(u.input_tokens) ?? 0,
-  output: count(u.output_tokens) ?? 0,
-});
+const codexUsage = (u: Record<string, unknown>) => {
+  const input = count(u.input_tokens) ?? 0;
+  return {
+    input,
+    output: count(u.output_tokens) ?? 0,
+    cacheRead: cachedPart(input, u.cached_input_tokens),
+  };
+};
 
 /**
  * Codex's `exec --json` output read as the transcript's entries (C8). Its run is one turn:
@@ -1502,6 +2072,33 @@ export class CodexStream extends JsonLines {
     this.shown = new Set();
     this.resulted = false;
     this.lastError = null;
+  }
+
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    if (h.type === "item.started" || h.type === "item.completed") {
+      const item = isObject(h.item) ? h.item : {};
+      if (item.type === "agent_message") return this.tooLong(LONG_REPLY);
+      if (item.type === "mcp_tool_call") {
+        // Vimma's tool, with its result: the gate shows the step (C8).
+        if (item.server === CODEX_SERVER) return this.skip();
+        const server = typeof item.server === "string" ? item.server : "a long name";
+        return this.fail(
+          `${CODEX.id} called an MCP server that is not Vimma's: ${cut(plain(server), 40)}`,
+        );
+      }
+      if (item.type === "command_execution" || item.type === "file_change") {
+        // A command's output or a change's files once it ended: its start showed it already.
+        const shown = typeof item.id === "string" && this.shown.has(item.id);
+        return shown ? this.skip() : this.tooLong(LONG_CALL);
+      }
+      // Reasoning, todo lists, warnings, unknown kinds.
+      return this.skip();
+    }
+    const needed =
+      h.type === "thread.started" || h.type === "turn.completed" || h.type === "turn.failed";
+    if (needed || typeof h.type !== "string") return this.tooLong();
+    // turn.started, item.updated, unknown events skipped; an error keeps a short message.
+    return this.event(h);
   }
 
   protected override event(m: Record<string, unknown>): CliEvent[] {
@@ -1631,6 +2228,20 @@ export class GeminiStream extends JsonLines {
     this.lastError = null;
   }
 
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    if (h.type === "message" && h.role === "assistant") return this.tooLong(LONG_REPLY);
+    if (h.type === "tool_use") return this.tooLong(LONG_CALL);
+    // A result whose id was too long to keep cannot close its call, which may be another
+    // server's: the run ends here, as it would at that call's result (M56).
+    if (h.type === "tool_result" && typeof h.tool_id !== "string") return this.tooLong();
+    if (h.type === "init" || h.type === "result" || typeof h.type !== "string") {
+      return this.tooLong();
+    }
+    // A tool's result, read for its id, status and error kind alone (a call of another server
+    // still ends the run), the task echoed back, warnings, unknown events: as `event` reads them.
+    return this.event(h);
+  }
+
   protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "message" && m.role === "assistant" && typeof m.content === "string") {
       this.text += m.content;
@@ -1744,8 +2355,15 @@ export class GeminiStream extends JsonLines {
     this.resulted = true;
     const input = count(stats?.input_tokens);
     const output = count(stats?.output_tokens);
+    // Its input counts the cached part already (`input` is the rest).
     const usage =
-      input === null && output === null ? null : { input: input ?? 0, output: output ?? 0 };
+      input === null && output === null
+        ? null
+        : {
+            input: input ?? 0,
+            output: output ?? 0,
+            cacheRead: cachedPart(input ?? 0, stats?.cached),
+          };
     if (m.status === "success") return this.ended(true, null, usage);
     const message = isObject(m.error) ? m.error.message : null;
     const error = plain(typeof message === "string" && message ? message : "the run failed");
@@ -1755,5 +2373,189 @@ export class GeminiStream extends JsonLines {
   private ended(ok: boolean, error: string | null, usage: Tokens | null): CliEvent[] {
     // No call reports its usage before the run's end, so the result's is all of it.
     return [{ type: "result", ok, error, usage, rest: usage, cost: null, queued: 0 }];
+  }
+}
+
+const VIBE = CLIS.vibe!;
+/** Vibe's tool search: how its model finds tools, not a step. */
+const VIBE_SEARCH = "search_tool_functions";
+/** A warning of Vibe's report that says Vimma's server did not start. */
+const VIBE_NOT_CONNECTED = new RegExp(`^MCP server '${VIBE_SERVER}' failed to connect`);
+
+/**
+ * Vibe's `--output streaming` lines read as the transcript's entries (builtin-agent-cli-vibe D3).
+ * Each line is one finished entry of its history; no line starts or ends the run, so the first
+ * line is the run's start, with the provider's model and no tool list (C7), and the report Vibe
+ * writes when it exits is the run's result (`report`). An assistant message that was committed is
+ * a reply; one a stop discarded is not. An effect is one tool call, printed once it ended: Vimma's
+ * own (`mcp_vimma_chat.`) are the gate's to show (C8) and the tool search is how the model finds
+ * tools; any other is a tool of Vibe's own, refused when its error is `tool_denied`. A call of
+ * another MCP server that was not refused ends the run, as for Codex (D7), since the run folder's
+ * configuration turned every server it knew of off. Vimma's own server is told by the exact
+ * prefix `mcp_vimma_chat.`: a server name holds no `.`, so no other server's tools start with it.
+ */
+/**
+ * What a Vibe run had on that its run turns off, from its report's `config`, as an error for the
+ * task; "" when nothing, null when the report does not say.
+ */
+function vibeOverrides(config: unknown): string | null {
+  if (!isObject(config) || !isObject(config.session_logging)) return null;
+  const logging = config.session_logging.enabled !== false;
+  const parts: string[] = [];
+  if (logging) parts.push("session logging");
+  if (config.enable_connectors !== false) parts.push("connectors");
+  const servers = (Array.isArray(config.mcp_servers) ? config.mcp_servers : [])
+    .filter((s) => isObject(s) && s.disabled !== true)
+    .map((s) => (isObject(s) && typeof s.name === "string" ? s.name : ""))
+    .filter((n) => vibeServerName(n) !== VIBE_SERVER)
+    .map((n) => cut(plain(n), 40));
+  if (servers.length) {
+    const shown = servers.length > 3 ? [...servers.slice(0, 3), "more"] : servers;
+    const list =
+      shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
+    parts.push(`the server${servers.length > 1 ? "s" : ""} ${list}`);
+  }
+  if (!parts.length) return "";
+  const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  // The likely loss first, so that it shows when the line is cut.
+  const lead = logging ? `${VIBE.id} may have kept this session in its logs: ` : "";
+  return (
+    `${lead}${VIBE.id}'s own settings (an agent profile, a managed or an admin configuration) ` +
+    `turned on ${what}, which the run turns off`
+  );
+}
+
+export class VibeStream extends JsonLines {
+  declare model: string;
+  declare started: boolean;
+
+  /** `model`: the provider's model, "" for Vibe's active model. */
+  constructor({ model = "" }: { model?: string } = {}) {
+    super(VIBE);
+    this.model = model;
+    this.started = false;
+  }
+
+  protected override oversize(h: Record<string, unknown>): CliEvent[] {
+    const committed = isObject(h.outcome) && h.outcome.type === "committed";
+    if (h.type === "message" && h.role === "assistant" && committed) {
+      return this.tooLong(LONG_REPLY);
+    }
+    if (h.type === "effect") {
+      const name = isObject(h.detail) ? h.detail.toolName : null;
+      const vimma = typeof name === "string" && name.startsWith(`mcp_${VIBE_SERVER}.`);
+      if (!vimma && name !== VIBE_SEARCH) return this.tooLong(LONG_CALL);
+    }
+    // Vimma's tools and the tool search, with their results, a tool's result, a reply a stop
+    // discarded, approvals, unknown entries: as `event` reads them, skipped.
+    return this.event(h);
+  }
+
+  protected override event(m: Record<string, unknown>): CliEvent[] {
+    const out: CliEvent[] = [];
+    if (!this.started) {
+      this.started = true;
+      out.push({ type: "init", model: plain(this.model), version: "", tools: null });
+    }
+    if (m.type === "message") out.push(...this.message(m));
+    else if (m.type === "effect") out.push(...this.effect(m));
+    // An approval the run answered (`callback`), unknown entries.
+    else this.skip();
+    return out;
+  }
+
+  private message(m: Record<string, unknown>): CliEvent[] {
+    const committed = isObject(m.outcome) && m.outcome.type === "committed";
+    if (m.role !== "assistant" || !committed || !Array.isArray(m.content)) return this.skip();
+    const text = m.content
+      .filter((c) => isObject(c) && c.type === "text" && typeof c.text === "string")
+      .map((c) => (c as { text: string }).text)
+      .join("");
+    return text.trim() ? [{ type: "reply", text }] : this.skip();
+  }
+
+  private effect(m: Record<string, unknown>): CliEvent[] {
+    const detail = m.detail;
+    if (!isObject(detail) || typeof detail.toolName !== "string") return this.skip();
+    const name = detail.toolName;
+    // A step in the browser is the gate's to show, not the CLI's account of it (C8).
+    if (name.startsWith(`mcp_${VIBE_SERVER}.`) || name === VIBE_SEARCH) return this.skip();
+    const state = isObject(m.state) ? m.state : {};
+    const refused = isObject(state.error) && state.error.code === "tool_denied";
+    if (name.startsWith("mcp_") && !refused) {
+      return this.fail(
+        `${VIBE.id} called an MCP server that is not Vimma's: ${cut(plain(name), 40)}`,
+      );
+    }
+    // A hosted connector (`connector_<alias>.<tool>`) is a server outside the gate too, and runs
+    // only when a setting above the run's turned connectors back on (D9).
+    if (name.startsWith("connector_") && !refused) {
+      return this.fail(
+        `${VIBE.id} called a connector, which the run turns off: ${cut(plain(name), 40)}`,
+      );
+    }
+    const id = typeof m.toolCallId === "string" ? m.toolCallId : "";
+    const own: CliEvent[] = [
+      {
+        type: "own-tool",
+        id,
+        text: ownToolText(VIBE, name, detail.input),
+        detail: ownToolDetail(detail.input),
+      },
+    ];
+    return refused ? [...own, { type: "own-tool-refused", id }] : own;
+  }
+
+  /**
+   * Vibe's report (`export.json`), read once it exited, as the run's result (D3, D4): its outcome,
+   * its error, its tokens with the cached part counted apart, and its cost when above zero. No
+   * report, or one Vimma does not read, gives no result, and the run ends on its exit code. A
+   * warning that Vimma's server did not connect fails the run, so that a task done without the
+   * browser's tools is not shown as done. `text`: the file, or null when there is none.
+   */
+  report(text: string | null): CliEvent[] {
+    if (this.failed || text === null) return [];
+    if (text.length > VIBE_REPORT_LIMIT) return this.fail(`${VIBE.id} wrote a report over 1 MiB`);
+    const r = parseJson(text);
+    if (!isObject(r) || typeof r.outcome !== "string") return [];
+    const warnings = Array.isArray(r.warnings) ? r.warnings : [];
+    if (warnings.some((w) => isObject(w) && VIBE_NOT_CONNECTED.test(String(w.message)))) {
+      return this.fail(`${VIBE.id} could not start vimma-ctl`);
+    }
+    const ok = r.outcome === "finished";
+    const message = isObject(r.error) ? r.error.message : null;
+    const error = ok
+      ? null
+      : plain(
+          typeof message === "string" && message ? message : `${VIBE.id} stopped: ${r.outcome}`,
+        );
+    let usage: Tokens | null = null;
+    if (isObject(r.usage)) {
+      const input = count(r.usage.input_tokens) ?? 0;
+      usage = {
+        input,
+        output: count(r.usage.output_tokens) ?? 0,
+        cacheRead: cachedPart(input, r.usage.cached_input_tokens),
+      };
+    }
+    const cost = count(r.cost_usd);
+    // A setting above the run's file and environment (an agent profile, a managed or an admin
+    // configuration) can turn back on what the run turns off; the report says what Vibe ran
+    // with, so the task fails and says so, its tokens still counted (D9).
+    const on = vibeOverrides(r.config);
+    const overridden =
+      on === null ? `${VIBE.id}'s report does not say which settings it ran with` : on;
+    // No call reports its usage before the run's end, so the report's is all of it.
+    return [
+      {
+        type: "result",
+        ok: ok && !overridden,
+        error: overridden || error,
+        usage,
+        rest: usage,
+        cost: cost ? cost : null,
+        queued: 0,
+      },
+    ];
   }
 }

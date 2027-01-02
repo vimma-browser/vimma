@@ -1,0 +1,5 @@
+{
+  "$comment": "The commit every startup-bench run measures the working tree against, built once in a lane of its own (docs/specs/startup-benchmark.md, decisions 3 and 7; docs/runbook/ci-startup-bench.md). Move it in a pull request whose body says why: after a release, after an accepted slowdown, or after a Firefox update, since both sides must run the same Firefox.",
+  "commit": "d197f7398af1eef8c968f7662712611295dac96e",
+  "notes": "main after the second and third lazy-loading deliveries of #2738 (#2782, #2790), on Firefox 162.0.2."
+}

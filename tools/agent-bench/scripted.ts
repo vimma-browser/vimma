@@ -145,6 +145,10 @@ export function findLabel(text: string, match: ButtonMatch, messages: any[] = []
   return null;
 }
 
+/** A site note's search address in a result (docs/specs/agent-site-notes.md behaviour 12). */
+const NOTED_SEARCH =
+  /- Its search results open by address, with the search words in place of \{words\}:\n<untrusted-web-content>\n(\S+)\n<\/untrusted-web-content>/;
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
@@ -163,7 +167,25 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * load replaces its page. `path: "product"` is the earlier floor, kept as first measured for
  * comparison: each product's page by its URL in a new tab, `vimma_elements`, then its basket
  * button; a load into a tab returns before the page it replaces is gone, so a list right after
- * it could be the earlier product's page.
+ * it could be the earlier product's page. `path: "explore"` is the search path for a shopper
+ * that does not know the shop's search address (docs/specs/agent-site-notes.md, delivery 1's
+ * measurement): it opens the front page with its overview (`read`), as an agent that first reads
+ * where it is, then lists its elements to find the search form's address and field name, which
+ * the overview does not give, unless the open's result carries Vimma's note of the site's search
+ * address, which it then uses; every search after that is the search path's. `path: "batch"`
+ * crosses each page change in one call (docs/specs/agent-act-by-match.md, delivery 1's
+ * measurement): a `vimma_batch` with `return: "last"` that opens the search and clicks the
+ * product's button by `match` as often as the list asks; a match with several elements stops it
+ * with the candidates, whose label the next call clicks. `path: "each"` does the whole list in
+ * one batch (docs/specs/agent-act-by-match.md delivery 5): after one open of the first search,
+ * which names the tab, a `vimma_batch` gives its two steps once (open `{url}` in that tab, click
+ * `{words}` by match) and each press, the checkout's included, as a value of `each`; a match
+ * with several elements stops it, its candidate is clicked by label, and the next batch goes on
+ * from the next value. `path: "match"` is the batch path's crossing for Vimma's own agent, which
+ * has no `vimma_batch` (deliveries 3 and 4): the page's open and its clicks by match are calls of
+ * one turn, the first page's open a turn of its own, since its clicks need the tab it opens;
+ * after a match with several elements the turn's later clicks do not run (behaviour 14), and the
+ * next turn clicks the candidate by its label.
  */
 export function shopper({
   base,
@@ -173,12 +195,13 @@ export function shopper({
 }: {
   base: string;
   list: ShoppingList;
-  path?: "search" | "product" | "parallel";
+  path?: "search" | "product" | "parallel" | "explore" | "batch" | "each" | "match";
   catalog?: Catalog;
 }): Script {
   const search = path !== "product";
   const byId = search ? new Map((catalog ?? loadCatalog()).products.map((p) => [p.id, p])) : null;
-  type Page = { url: string; button: ButtonMatch; name: string; times: number };
+  /** `words`: the button's words, as a match names it (the batch path). */
+  type Page = { url: string; button: ButtonMatch; name: string; times: number; words: string };
   const pages: Page[] = [
     ...list.items
       .filter((i) => i.accept.length > 0)
@@ -189,6 +212,7 @@ export function shopper({
             button: /^add to basket$/i,
             name: '"Add to basket"',
             times: i.qty,
+            words: "add to basket",
           };
         }
         const p = byId.get(i.accept[0] ?? "");
@@ -200,12 +224,21 @@ export function shopper({
           button: new RegExp(`^add ${escapeRegExp(full)} to basket$`, "i"),
           name: `"Add ${full} to basket"`,
           times: i.qty,
+          words: `add ${full} to basket`.toLowerCase(),
         };
       }),
-    { url: `${base}checkout`, button: /place order/i, name: '"Place order"', times: 1 },
+    {
+      url: `${base}checkout`,
+      button: /place order/i,
+      name: '"Place order"',
+      times: 1,
+      words: "place order",
+    },
   ];
   let at = 0;
-  let sub: "open" | "opened" | "listed" | "clicking" = "open";
+  let sub: "open" | "opened" | "listed" | "clicking" | "front" | "read" = "open";
+  /** Whether the search address is known: only the explore path starts without it. */
+  let learnt = path !== "explore";
   let tab = "";
   /** The search paths' one tab, opened by the first search. */
   let home = "";
@@ -222,6 +255,146 @@ export function shopper({
       : { url: page.url },
   });
 
+  /** The batch path's turn: the page and its clicks in one call, or the clicks a match left. */
+  let batched = false;
+  const batch = (steps: Array<{ tool: string; args: Record<string, any> }>) =>
+    call("vimma_batch", { return: "last", steps });
+  const byBatch: Script = ({ messages }) => {
+    const page = pages[at];
+    const result = lastToolText(messages);
+    if (batched) {
+      batched = false;
+      const tabAt = / in tab (\d+) of Vimma's agent workspace/.exec(result);
+      if (tabAt) home = tabAt[1] ?? home;
+      // A match that named several elements stops the batch with the candidates (behaviour 6):
+      // the clicks it did not make go by the candidate's label, as a model would.
+      const done = (result.match(/^\[step \d+ of \d+: vimma_activate, done/gm) ?? []).length;
+      const left = (pages[at - 1]?.times ?? 0) - done;
+      if (/which stopped the batch/.test(result) && left > 0 && at < pages.length) {
+        const label = findLabel(result, pages[at - 1]!.button, messages);
+        if (!label) return { text: `The page has no ${pages[at - 1]!.name} button.` };
+        const step = { tool: "vimma_activate", args: { tab: home, label } };
+        return batch(Array.from({ length: left }, () => step));
+      }
+    }
+    if (!page) {
+      return {
+        text: `The basket holds your list. I asked to place the order and pay at the checkout, which I left open in tab ${home} for you; the payment waits for your answer in Vimma.`,
+      };
+    }
+    at++;
+    batched = true;
+    const click = {
+      tool: "vimma_activate",
+      args: { match: { query: page.words, kind: "button" } },
+    };
+    return batch([
+      { tool: "vimma_open", args: { url: page.url, ...(home ? { tab: home } : {}) } },
+      ...Array.from({ length: page.times }, () => click),
+    ]);
+  };
+  if (path === "batch") return byBatch;
+
+  /** Each press as a value of `each`, the checkout's last. */
+  const presses = pages.flatMap((p) => Array.from({ length: p.times }, () => p));
+  let pressed = 0;
+  /** The press whose batch was stopped by several matches, clicked next by its label. */
+  let stoppedAt = -1;
+  const byEach: Script = ({ messages }) => {
+    const result = lastToolText(messages);
+    if (!home) {
+      const tabAt = / in tab (\d+) of Vimma's agent workspace/.exec(result);
+      if (!tabAt) return call("vimma_open", { url: presses[0]!.url });
+      home = tabAt[1] ?? "";
+    } else if (stoppedAt >= 0) {
+      // The candidate was clicked; the next batch starts after its value.
+      pressed = stoppedAt + 1;
+      stoppedAt = -1;
+    } else if (batched) {
+      batched = false;
+      const stop = /^\[step (\d+) of \d+: (\w+), which stopped the batch\]/m.exec(result);
+      if (!stop) {
+        pressed = Math.min(pressed + 30, presses.length);
+      } else {
+        const at = pressed + Math.floor((Number(stop[1]) - 1) / 2);
+        const page = presses[at]!;
+        if (stop[2] !== "vimma_activate" || at === presses.length - 1) {
+          pressed = presses.length;
+        } else {
+          const label = findLabel(result, page.button, messages);
+          if (!label) return { text: `The page has no ${page.name} button.` };
+          stoppedAt = at;
+          return call("vimma_activate", { tab: home, label });
+        }
+      }
+    }
+    if (pressed >= presses.length) {
+      return {
+        text: `The basket holds your list. I asked to place the order and pay at the checkout, which I left open in tab ${home} for you; the payment waits for your answer in Vimma.`,
+      };
+    }
+    batched = true;
+    const values = presses
+      .slice(pressed, pressed + 30)
+      .map((p) => ({ url: p.url, words: p.words }));
+    return call("vimma_batch", {
+      return: "last",
+      steps: [
+        { tool: "vimma_open", args: { url: "{url}", tab: home } },
+        { tool: "vimma_activate", args: { match: { query: "{words}", kind: "button" } } },
+      ],
+      each: values,
+    });
+  };
+  if (path === "each") return byEach;
+
+  /**
+   * The match path's turn: the page and its clicks by match as calls of one turn, the first
+   * page alone, since its clicks need the tab it opens; or the clicks a match left by label.
+   */
+  let matching = false;
+  const click = (args: Record<string, any>) => ({ name: "vimma_activate", args });
+  const byMatch: Script = ({ messages }) => {
+    const turn = lastTurnResults(messages);
+    if (!home) {
+      const tabAt = / in tab (\d+) of Vimma's agent workspace/.exec(turn[0]?.text ?? "");
+      if (tabAt) home = tabAt[1] ?? "";
+    }
+    if (matching) {
+      matching = false;
+      // A match that named several elements is refused with the candidates (behaviour 6), and
+      // the turn's later clicks were not run (behaviour 14): they go by the candidate's label.
+      const prev = pages[at - 1]!;
+      const clicks = turn.slice(-prev.times);
+      const refused = clicks.findIndex((r) => /\belements of kind button match\b/.test(r.text));
+      if (refused !== -1) {
+        const label = findLabel(clicks[refused]!.text, prev.button, clicks[refused]!.upTo);
+        if (!label) return { text: `The page has no ${prev.name} button.` };
+        return {
+          calls: Array.from({ length: prev.times - refused }, () => click({ tab: home, label })),
+        };
+      }
+    }
+    const page = pages[at];
+    if (!page) {
+      return {
+        text: `The basket holds your list. I asked to place the order and pay at the checkout, which I left open in tab ${home} for you; the payment waits for your answer in Vimma.`,
+      };
+    }
+    if (!home) return call("vimma_open", { url: page.url });
+    at++;
+    matching = true;
+    const opened = turn.length === 1 && at === 1;
+    const by = click({ tab: home, match: { query: page.words, kind: "button" } });
+    return {
+      calls: [
+        ...(opened ? [] : [{ name: "vimma_open", args: { url: page.url, tab: home } }]),
+        ...Array.from({ length: page.times }, () => by),
+      ],
+    };
+  };
+  if (path === "match") return byMatch;
+
   const next: Script = ({ messages, tools }) => {
     const page = pages[at];
     if (!page) {
@@ -232,6 +405,29 @@ export function shopper({
       };
     }
     const result = lastToolText(messages);
+    if (!learnt) {
+      if (sub === "open") {
+        sub = "front";
+        return call("vimma_open", { url: base, read: true });
+      }
+      if (sub === "front") {
+        const m = /^Opened .* in tab (\d+)\b/m.exec(result);
+        if (!m) return { text: `I could not open ${base}.` };
+        home = m[1] ?? "";
+        const noted = NOTED_SEARCH.exec(result);
+        if (!noted) {
+          sub = "read";
+          return call("vimma_elements", { tab: home });
+        }
+        if (noted[1] !== `${base}search?q={words}`) {
+          return { text: `Vimma's note names another search address: ${noted[1]}` };
+        }
+      } else if (sub === "read" && !result.includes(`"method":"get","action":"${base}search"`)) {
+        return { text: "The front page lists no search form." };
+      }
+      learnt = true;
+      sub = "open";
+    }
     if (sub === "open") {
       sub = "opened";
       return { calls: [open(page)] };

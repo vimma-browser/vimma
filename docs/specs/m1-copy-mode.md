@@ -13,6 +13,8 @@ the selection if one is on screen, and the badge says `VISUAL`. `h j k l w b 0 $
 and the page scrolls to follow. `v` starts a selection at the caret that the motions extend
 (`v` again drops it). `y` copies the selection as plain text, says "yanked N chars" and I am
 back in normal mode. `Esc` drops the selection and leaves. The page sees none of these keys.
+(Since changed, issue #2748: `v` and `V` in normal mode enter copy mode with a selection already
+begun, as below.)
 
 ## Bindings (plan §2, actions.mjs, defaults.mjs)
 
@@ -22,6 +24,16 @@ This spec adds `0` / `$` (line start / end), `gg` / `G` (top / bottom of the pag
 lists no other yank key: `yy` (yank the URL) was not bound, so in normal mode `y` reached the
 page as any unbound key. (m1-actor-insert-scroll's normal-mode extras later bound `yy`, making
 `y` a normal-mode prefix.)
+
+(Since changed, issue #2748: normal mode's `v` is `mode.visual_select`, copy mode with a
+selection started at the caret, and `V` is `mode.visual_line`, copy mode with the caret's line
+selected; `prefix+[` alone stays `mode.visual`, the caret only. Decided because `v` starts a
+selection as in Vim, where `v l l y` copies; the caret-only entry stays on `ctrl+b [` as in tmux,
+whose copy mode starts with a cursor and no selection. In copy mode `v` and `V` still start, drop
+or switch the selection. `v` keeps a selection already on screen (a find's match, which
+`selection.toggle` would drop), through the frame's `select` op. Block selection (Vim's `ctrl+v`)
+is not added: a page's text flows in document order, not in columns of fixed width, so there
+is no rectangle of characters to select.)
 
 ## Scope
 

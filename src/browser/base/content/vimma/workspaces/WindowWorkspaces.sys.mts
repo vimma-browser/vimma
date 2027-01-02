@@ -91,6 +91,8 @@ interface WindowWorkspacesOptions {
   onChange?: () => void;
   /** a status message (`opened in "work"`) */
   notify?: (text: string) => void;
+  /** how a notice names the side panel: its key in force, or `:sidebar` (unbind-all 11) */
+  sidebarKey?: () => string | null;
 }
 
 const TAB_EVENTS = [
@@ -269,6 +271,7 @@ export class WindowWorkspacesImpl {
   #unvisited: Map<string, Splits> = new Map();
   #onChange: () => void;
   #notify: (text: string) => void;
+  #sidebarKey: () => string | null;
   /**
    * Whether a pinned tab is unpinned (decision 11). The guards for pinned tabs in the tab keys,
    * the side panel and the agent's tab list stay, since windows without workspaces (private
@@ -280,11 +283,16 @@ export class WindowWorkspacesImpl {
 
   constructor(
     win: BrowserWindow,
-    { onChange = () => {}, notify = () => {} }: WindowWorkspacesOptions = {},
+    {
+      onChange = () => {},
+      notify = () => {},
+      sidebarKey = () => ":sidebar",
+    }: WindowWorkspacesOptions = {},
   ) {
     this.#win = win;
     this.#onChange = onChange;
     this.#notify = notify;
+    this.#sidebarKey = sidebarKey;
     for (const type of [...TAB_EVENTS, ...SESSION_EVENTS]) win.addEventListener(type, this);
     win.addEventListener("focus", this.#onFocus, true);
     Services.obs.addObserver(this.#observer, CHANGED_TOPIC);
@@ -343,6 +351,7 @@ export class WindowWorkspacesImpl {
         active: () => (this.#model as Workspaces).active,
         busy: () => !this.#model || this.#switching || this.#pending,
         notify: (text) => this.#notify(text),
+        sidebarKey: () => this.#sidebarKey(),
         // Only a uuid already given: a tab event must not hand out new ones (#rereadIds does).
         idOf: (tab) => this.#ids.get(tab) ?? "",
         tabOf: (id) => this.#tab(id) ?? null,
@@ -399,6 +408,19 @@ export class WindowWorkspacesImpl {
     } finally {
       this.#quiet = false;
     }
+  }
+
+  /**
+   * Whether `tab`, being opened, joins the shown workspace as the user's own open: false for a
+   * tab of another workspace's container and for an agent's quiet background open, which
+   * `[tabs] new_tab` never places by the user's current tab (docs/specs/new-tab-place.md,
+   * decision 4).
+   */
+  opensHere(tab: Tab) {
+    if (this.#quiet) return false;
+    const model = this.#model;
+    if (!model) return true;
+    return (this.#home(tab.userContextId) ?? activeWorkspace(model)).id === model.active;
   }
 
   isForeign(tab: Tab) {

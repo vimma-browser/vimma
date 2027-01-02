@@ -241,3 +241,224 @@ export function planConversationCleanup(
     })
     .map((i) => i.userContextId);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The tabs each agent session opened (docs/specs/agent-one-question.md behaviours 15 to 19,
+// decisions 15 to 18; security.md M6 and the rules on a session's tabs). Apart from TabOwners'
+// conversations above, which decide what a conversation sees: these decide which tabs an agent
+// may close, which count toward `[mcp] max_tabs`, and which Vimma closes when the session ends.
+// Recorded by Vimma from its own opens and the tabs' openers, never from what an agent says.
+
+/** `[mcp] max_tabs` (decision 16): enough to compare several pages, few enough to stop a loop. */
+export const MAX_TABS = Object.freeze({ default: 6, min: 1, max: 30 });
+
+/**
+ * The session an agent connection's tabs are kept under: its `vimma-ctl mcp` process when it has
+ * one, so that a reconnect of that process keeps them (mcp-session-grants S3), else the
+ * connection; a conversation of Vimma's own agent is its connection.
+ * @param session  the process's id, as the gate took it
+ */
+export function sessionTabsKey(conn: ConvId, session?: string): string {
+  if (typeof conn === "string" && conn.startsWith("builtin:")) return conn;
+  return session ? `session:${session}` : `conn:${conn}`;
+}
+
+/** A conversation's task `n`: its tabs are the conversation's, and closed when it ends. */
+export const taskTabsKey = (conn: ConvId, n: number) => `${conn}#${n}`;
+
+/** The session a key of sessionTabsKey or taskTabsKey is of. */
+export function sessionOfTabsKey(key: string): string {
+  const at = key.indexOf("#");
+  return at < 0 ? key : key.slice(0, at);
+}
+
+/**
+ * Which session opened which tab: a tab is a session's when that session opened it, started in
+ * it as the idle tab, or a page opened it from one of those (TabOwners' opener walk).
+ */
+export class SessionTabs<T extends object> {
+  declare owners: TabOwners<T, string>;
+
+  constructor({ opener }: { opener: (tab: T) => T | null | undefined }) {
+    this.owners = new TabOwners<T, string>({ opener });
+  }
+
+  /** Session or task `key` opened `tab`, or started in it; a task's tab moves to the next. */
+  opened(tab: T, key: string): void {
+    this.owners.own(tab, key);
+  }
+
+  /** The session that opened `tab`, or null. */
+  sessionOf(tab: T): string | null {
+    const key = this.owners.ownerOf(tab);
+    return key === null ? null : sessionOfTabsKey(String(key));
+  }
+
+  /** Whether session `session` opened `tab`. */
+  isOwn(tab: T, session: string): boolean {
+    return this.sessionOf(tab) === session;
+  }
+
+  /** Session `session`'s tabs among `tabs`, in their order. */
+  of(session: string, tabs: Iterable<T>): T[] {
+    return [...tabs].filter((t) => this.isOwn(t, session));
+  }
+
+  /** The tabs among `tabs` of exactly `key`: one task's. */
+  ofKey(key: string, tabs: Iterable<T>): T[] {
+    return [...tabs].filter((t) => this.owners.ownerOf(t) === key);
+  }
+
+  /** The session ended: no tab is its own any longer, none of its tasks' either. */
+  forget(session: string): void {
+    for (const key of [...this.owners.ownedBy.keys()]) {
+      if (sessionOfTabsKey(String(key)) === session) this.owners.forget(key);
+    }
+  }
+}
+
+/**
+ * Each session's main tab, and each task's of a conversation (docs/specs/agent-main-tab.md
+ * behaviour 1): the tab a `vimma_open` without `tab` loads into. Held weakly, so that a closed
+ * tab is never kept alive by it; the browser checks that the tab is still the session's own and
+ * in the agent workspace before each load.
+ */
+export class MainTabs<T extends object> {
+  declare main: Map<string, WeakRef<T>>;
+
+  constructor() {
+    this.main = new Map();
+  }
+
+  /** `tab` is the main tab of session or task `key`. */
+  set(key: string, tab: T): void {
+    this.main.set(key, new WeakRef(tab));
+  }
+
+  /** The main tab of `key`, or null. */
+  get(key: string): T | null {
+    return this.main.get(key)?.deref() ?? null;
+  }
+
+  /** `key` has no main tab any longer. */
+  clear(key: string): void {
+    this.main.delete(key);
+  }
+
+  /** Session `session` ended: its main tab, and each of its tasks', are forgotten. */
+  forget(session: string): void {
+    for (const key of [...this.main.keys()]) {
+      if (sessionOfTabsKey(key) === session) this.main.delete(key);
+    }
+  }
+}
+
+/** Where an open loads (agent-main-tab behaviours 1 to 3). */
+export type OpenPlace = "tab" | "main" | "idle" | "new";
+
+/**
+ * Where `vimma_open` loads: the tab it names; else, without `new_tab`, the session's main tab;
+ * else the agent workspace's idle tab, which adds no tab; else a new tab.
+ */
+export function openPlace(a: {
+  tab: boolean;
+  newTab: boolean;
+  main: boolean;
+  idle: boolean;
+}): OpenPlace {
+  if (a.tab) return "tab";
+  if (a.main && !a.newTab) return "main";
+  return a.idle ? "idle" : "new";
+}
+
+/** The result's words for an open that loaded into the session's main tab (behaviour 5). */
+export const MAIN_TAB_LOADED = "loaded into your main tab";
+
+/**
+ * The pages an idle tab may have shown (behaviour 15): Firefox's blank and new tab pages and
+ * Vimma's start page, which is what a workspace's new tab shows.
+ */
+const IDLE_URLS: ReadonlySet<string> = new Set([
+  "about:blank",
+  "about:newtab",
+  "about:home",
+  "chrome://browser/content/vimma/start/start.html",
+  "chrome://browser/content/blanktab.html",
+]);
+
+/** Whether a tab whose history holds `urls` has shown no page but a blank or start page. */
+export function idleHistory(urls: readonly string[]): boolean {
+  return urls.every((u) => IDLE_URLS.has(u));
+}
+
+/**
+ * The idle tab an open uses (behaviour 15): of several, the selected one, else the one selected
+ * last; of several selected (one in each window), the one selected last.
+ */
+export function pickIdleTab<T>(
+  idle: readonly { tab: T; selected: boolean; lastAccessed: number }[],
+): T | null {
+  const selected = idle.filter((i) => i.selected);
+  const from = selected.length ? selected : idle;
+  let best: (typeof idle)[number] | null = null;
+  for (const i of from) if (!best || i.lastAccessed > best.lastAccessed) best = i;
+  return best ? best.tab : null;
+}
+
+/** The result's words for an open that used the idle tab (behaviour 15). */
+export const IDLE_TAB_LOADED = "loaded into the agent workspace's open tab";
+
+/** The refusal of `vimma_close_tab` on a tab the session did not open (behaviour 18). */
+export const NOT_YOUR_TAB = "this tab is not one you opened, so the user closes it: leave it open";
+
+/**
+ * The refusal of an open past `[mcp] max_tabs` (behaviour 16): the session's open tabs and both
+ * ways on, so that the agent goes on without the user.
+ * @param ids  the session's open tabs
+ */
+export function tabCapRefusal(ids: readonly string[]): string {
+  const n = ids.length;
+  const list = ids.join(", ");
+  return n === 1
+    ? `you have 1 tab open (${list}): close it with vimma_close_tab, or load the address into it with tab`
+    : `you have ${n} tabs open (${list}): close one with vimma_close_tab, or load the address into one of them with tab`;
+}
+
+/** What an open of a new tab says of the session's tabs (behaviour 16). */
+export function tabsOpenNote(n: number): string {
+  return n === 1
+    ? "you have 1 tab open"
+    : `you have ${n} tabs open: close those you no longer need`;
+}
+
+/**
+ * What Vimma closes when a session or a task ends (behaviour 17), window by window: each
+ * window's tabs of the agent workspace, in strip order. The session's tabs close, but a tab
+ * handed to the user and not yet visited and a tab selected in a window that shows the agent
+ * workspace, which are kept; a window whose agent workspace would be left with no tab has its
+ * last one blanked (reopened with the start page) instead, so the next task finds an idle tab.
+ */
+export function planTabsEnd<T>(
+  windows: readonly (readonly { tab: T; mine: boolean; handed: boolean; selected: boolean }[])[],
+): { close: T[]; keep: T[]; blank: T[] } {
+  const out: { close: T[]; keep: T[]; blank: T[] } = { close: [], keep: [], blank: [] };
+  for (const tabs of windows) {
+    const mine = tabs.filter((t) => t.mine);
+    const keep = mine.filter((t) => t.handed || t.selected).map((t) => t.tab);
+    const close = mine.filter((t) => !t.handed && !t.selected).map((t) => t.tab);
+    const last = close.length && keep.length + tabs.length - mine.length === 0 ? close.pop() : null;
+    out.close.push(...close);
+    out.keep.push(...keep);
+    if (last !== null && last !== undefined) out.blank.push(last);
+  }
+  return out;
+}
+
+/** The notice of a session's end (behaviour 17), or null when it closed and kept nothing. */
+export function tabsEndNotice(who: string, closed: number, kept: number): string | null {
+  const tabs = (n: number) => `${n} tab${n === 1 ? "" : "s"}`;
+  if (closed && kept) return `closed ${tabs(closed)} of ${who} · kept ${kept} it left for you`;
+  if (closed) return `closed ${tabs(closed)} of ${who}`;
+  if (kept) return `kept ${tabs(kept)} of ${who} it left for you`;
+  return null;
+}

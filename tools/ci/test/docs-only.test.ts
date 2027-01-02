@@ -133,6 +133,9 @@ const BROWSER_INPUTS = [
   "tools/e2e/e2e.ts",
   "tools/e2e/test/runner.test.ts",
   "tools/branding/test/brandings.test.ts",
+  // e2e.yml runs the startup benchmark's launch tests (spec startup-benchmark, decision 9)
+  "tools/startup-bench/test/launch.test.ts",
+  "tools/startup-bench/launch.ts",
   "tools/mochitest.ts",
   "tools/mochitest-shards.ts",
   "tools/mochitest-times.json",
@@ -482,7 +485,7 @@ describe("workflow wiring", () => {
     const text = workflow("e2e.yml");
     const mac = job(text, "mochitest-macos");
     expect(mac).toMatch(
-      /^ {4}name: mochitest \(artifact build, macOS, shard \$\{\{ matrix.shard \}\}\/3\)$/m,
+      /^ {4}name: mochitest \(artifact build, macOS, shard \$\{\{ matrix.shard \}\}\/4\)$/m,
     );
     expect(mac).toMatch(/^ {4}runs-on: macos-15$/m);
     expect(mac).toMatch(/^ {4}needs: changes$/m);

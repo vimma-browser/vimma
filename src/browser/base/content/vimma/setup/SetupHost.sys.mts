@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The first-run setup (docs/specs/first-run-setup.md): about:vimma-setup, registered at runtime
-// like about:vimma (no upstream patch), and the privileged half of the page: the AMO requests,
+// The first-run setup (docs/specs/first-run-setup.md): the privileged half of about:vimma-setup,
+// which about/about-pages.sys.mts registers with Vimma's other about pages (no upstream patch): the AMO requests,
 // the add-on installs through Firefox's AMO path, the search engines, the config.toml writes,
 // and for the Moving in chapter (docs/specs/setup-v2.md) Make Default and the import wizard. The
 // page only draws and takes keys; nothing here is reachable from the control socket. Each
@@ -74,8 +74,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 export const SETUP_URL = "about:vimma-setup";
-const PAGE_URL = "chrome://browser/content/vimma/setup/setup.html";
-const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-setup";
 const OFFERED_PREF = "vimma.setup.offered";
 // Tests point AMO at a local server; a user never needs to.
 const AMO_PREF = "vimma.setup.amoApi";
@@ -89,28 +87,6 @@ const DEFAULT_BUTTON_PREF = "pref.general.disable_button.default_browser";
 const WIZARD_URL = "chrome://browser/content/migration/migration-dialog-window.html";
 /** Firefox's own primary password dialog, as Settings opens it (passwords-autofill.mjs). */
 const PRIMARY_PASSWORD_URL = "chrome://mozapps/content/preferences/changemp.xhtml";
-
-/** An nsIAboutModule that is its own nsIFactory, as about:vimma's (AboutVimma.sys.mts). */
-const aboutModule = {
-  QueryInterface: ChromeUtils.generateQI(["nsIAboutModule", "nsIFactory"]),
-  getURIFlags() {
-    return Ci.nsIAboutModule.ALLOW_SCRIPT | Ci.nsIAboutModule.IS_SECURE_CHROME_UI;
-  },
-  getChromeURI() {
-    return Services.io.newURI(PAGE_URL);
-  },
-  newChannel(uri: nsIURI, loadInfo: nsILoadInfo) {
-    const channel = Services.io.newChannelFromURIWithLoadInfo(
-      Services.io.newURI(PAGE_URL),
-      loadInfo,
-    );
-    channel.originalURI = uri;
-    return channel;
-  },
-  createInstance(iid: nsIJSIID<unknown>): unknown {
-    return aboutModule.QueryInterface(iid);
-  },
-};
 
 /**
  * Every add-on the page has been shown, by GUID: an install is only ever for one of these, so a
@@ -328,18 +304,6 @@ async function readConfigText() {
 }
 
 export const SetupHost = {
-  /** Once per process (vimma.js): about:vimma-setup resolves from then on. */
-  register() {
-    const registrar = Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
-    if (registrar.isContractIDRegistered(CONTRACT)) return;
-    registrar.registerFactory(
-      Components.ID(Services.uuid.generateUUID().toString()),
-      SETUP_URL,
-      CONTRACT,
-      aboutModule,
-    );
-  },
-
   /**
    * Why startup does not offer the setup, or null when it may (decision 1): another config file
    * is in force, a test harness runs the browser, or the profile was offered it already.

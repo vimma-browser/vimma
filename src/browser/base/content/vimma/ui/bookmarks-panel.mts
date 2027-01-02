@@ -9,7 +9,9 @@
 
 import {
   RENDER_CAP,
+  bookmarkRowMark,
   bookmarksKey,
+  bookmarksMarkSummary,
   openBookmarks,
   refreshBookmarks,
   renderStart,
@@ -25,8 +27,10 @@ import {
   panelElement,
   rememberFocus,
   rowsShown,
+  setPanelHint,
 } from "./side-panel.mjs";
 import { rowNumber } from "../core/sidepanel.mjs";
+import { bookmarksPanelHint, shownKey } from "../core/key-hints.mjs";
 
 import type {
   BookmarkletsSetting,
@@ -36,6 +40,7 @@ import type {
   Row,
 } from "../core/bookmarks.mjs";
 import type { Opener } from "./side-panel.mjs";
+import type { Keymap } from "../core/keymap.mjs";
 
 export const BOOKMARKS_ID = "vimma-bookmarks";
 export const FILTER_ID = "vimma-bookmarks-filter";
@@ -44,6 +49,8 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 const RELOAD_DELAY_MS = 30;
 
 export interface BookmarksPanelHost {
+  /** the keymap in force, which the footer and the empty text name keys from (unbind-all 11) */
+  keymap: () => Keymap;
   /** the tree from Places */
   load: () => Promise<Folder>;
   /** Places changes; returns the unsubscribe */
@@ -67,7 +74,7 @@ export interface BookmarksPanelHost {
  * 11): what the panel shows, how to add to it, and how to see the bookmarks it leaves out. Not
  * a row: the tree describes itself with it, as with "no bookmarks".
  */
-function emptyState(doc: Document, list: HTMLElement, tree: Folder) {
+function emptyState(doc: Document, list: HTMLElement, tree: Folder, addKey: string | undefined) {
   const li = emptyRow(
     doc,
     list,
@@ -76,8 +83,9 @@ function emptyState(doc: Document, list: HTMLElement, tree: Folder) {
     "vimma-panel-empty vimma-bookmarks-empty",
   );
   const el = (tag: string, text: string) => panelElement(doc, tag, "", text);
+  // The key in force; with none, the line is left out (docs/specs/unbind-all.md behaviour 11).
   const add = el("p", "Press ");
-  add.append(el("kbd", "a"), " to add the current page here.");
+  add.append(el("kbd", addKey ?? ""), " to add the current page here.");
   if (tree.root === "workspace") {
     const others = el("p", "Bookmarks outside workspace folders show with ");
     others.append(
@@ -91,7 +99,7 @@ function emptyState(doc: Document, list: HTMLElement, tree: Folder) {
     li.append(
       panelElement(doc, "p", "vimma-bookmarks-empty-title", `No bookmarks in ${tree.title} yet`),
       el("p", `This panel shows workspace ${tree.title}'s folder in the Bookmarks Toolbar.`),
-      add,
+      ...(addKey ? [add] : []),
       others,
     );
     return li;
@@ -101,7 +109,7 @@ function emptyState(doc: Document, list: HTMLElement, tree: Folder) {
   li.append(
     panelElement(doc, "p", "vimma-bookmarks-empty-title", "The Bookmarks Toolbar is empty"),
     el("p", "This panel shows the Bookmarks Toolbar."),
-    add,
+    ...(addKey ? [add] : []),
     all,
   );
   return li;
@@ -130,6 +138,8 @@ export class BookmarksPanel {
   declare filter: HTMLInputElement | null;
   /** the header's title */
   declare name: HTMLElement | null;
+  /** the head's `3 marked`, a status so a change is announced (bookmark-folder-open, 7) */
+  declare count: HTMLElement | null;
   /** null until the tree has loaded */
   declare state: BookmarksState | null;
   declare opened: boolean;
@@ -139,6 +149,8 @@ export class BookmarksPanel {
   /** The first rendered row and the rows it was rendered from. */
   declare start: number;
   declare rendered: readonly Row[] | null;
+  /** The marks and range the rendered rows show. */
+  declare renderedMarks: string;
   /** Whether the rendered rows carry numbers (`[panel] numbers`). */
   declare numbered: boolean;
   declare unobserve: (() => void) | null;
@@ -165,12 +177,14 @@ export class BookmarksPanel {
     this.list = null;
     this.filter = null;
     this.name = null;
+    this.count = null;
     this.state = null;
     this.opened = false;
     this.expanded = [];
     this.lastGuid = null;
     this.start = 0;
     this.rendered = null;
+    this.renderedMarks = "";
     this.numbered = false;
     this.unobserve = null;
     this.reloadTimer = null;
@@ -263,6 +277,17 @@ export class BookmarksPanel {
   /** Focus back on the list (after a prompt, Enter in the filter). */
   focus() {
     if (this.opened) this.list?.focus();
+  }
+
+  /**
+   * Drops the marks and an open range, the panel kept open: `t` spent them on a set
+   * (docs/specs/bookmark-folder-open.md behaviour 8).
+   */
+  clearMarks() {
+    if (!this.state || (!this.state.marked.length && this.state.anchor === null)) return;
+    this.state = Object.freeze({ ...this.state, marked: Object.freeze([]), anchor: null });
+    this.rendered = null;
+    this.render();
   }
 
   /**
@@ -371,7 +396,7 @@ export class BookmarksPanel {
   destroy() {
     this.close();
     this.box?.remove();
-    this.box = this.list = this.filter = this.name = null;
+    this.box = this.list = this.filter = this.name = this.count = null;
   }
 
   private render() {
@@ -385,6 +410,9 @@ export class BookmarksPanel {
       return;
     }
     list.removeAttribute("aria-busy");
+    // The footer names the keys in force (docs/specs/unbind-all.md behaviour 11).
+    const footer = this.box?.querySelector(".vimma-panel-hint");
+    if (footer) setPanelHint(footer, bookmarksPanelHint(this.host.keymap()));
     const { rows, selected } = state;
     const filtering = !!state.query.trim();
     const toolbar = state.tree.root === "toolbar" || state.tree.root === "workspace";
@@ -395,11 +423,22 @@ export class BookmarksPanel {
           ? "Bookmarks Toolbar"
           : "Bookmarks";
     if (this.name && this.name.textContent !== name) this.name.textContent = name;
+    // docs/specs/bookmark-folder-open.md behaviours 6 and 7: the head counts the marked
+    // bookmarks; a row's mark shows as ● and is its checked state, as in the side panel.
+    const summary = bookmarksMarkSummary(state);
+    if (this.count && this.count.textContent !== summary) this.count.textContent = summary;
     const start = renderStart(rows.length, selected, this.start);
     // The tree has no stable numbers: distances only, with "relative" or "hybrid"
     // (docs/specs/side-panel-counts.md decision 7).
     const numbered = PanelNumbers.mode !== "absolute";
-    if (rows === this.rendered && start === this.start && numbered === this.numbered) {
+    // Marks and an open range draw on the rows, so they are part of what was rendered.
+    const marks = `${state.marked.join("\n")}\t${state.anchor ?? ""}\t${state.anchor === null ? "" : selected}`;
+    if (
+      rows === this.rendered &&
+      start === this.start &&
+      numbered === this.numbered &&
+      marks === this.renderedMarks
+    ) {
       // Only the highlight moved, within the rendered window.
       for (const li of list.querySelectorAll("[role=treeitem][aria-selected=true]")) {
         li.setAttribute("aria-selected", "false");
@@ -408,6 +447,10 @@ export class BookmarksPanel {
       this.start = start;
       this.rendered = rows;
       this.numbered = numbered;
+      this.renderedMarks = marks;
+      // Checked only while something is marked or a range is open, so a plain tree reads as
+      // before (m4-side-panel-multiselect decision 14).
+      const checkable = state.marked.length > 0 || state.anchor !== null;
       const end = Math.min(rows.length, start + RENDER_CAP);
       const items = [];
       /** A "… n more" line: not a row of the tree. */
@@ -431,6 +474,21 @@ export class BookmarksPanel {
           row.classList.add("vimma-bookmarks-folder");
           row.setAttribute("aria-expanded", String(r.open));
         }
+        const mark = bookmarkRowMark(state, i);
+        if (checkable) {
+          row.setAttribute("aria-checked", String(mark === "marked" || mark === "held"));
+        }
+        if (mark === "marked") row.classList.add("vimma-panel-marked");
+        if (mark === "held") row.classList.add("vimma-bookmarks-held");
+        if (mark === "range") row.classList.add("vimma-panel-in-range");
+        const gutter = panelElement(
+          doc,
+          "span",
+          "vimma-panel-mark",
+          mark === "range" ? "│" : mark ? "●" : "",
+        );
+        gutter.setAttribute("aria-hidden", "true"); // aria-checked says it
+        row.append(gutter);
         const twisty = panelElement(
           doc,
           "span",
@@ -450,8 +508,11 @@ export class BookmarksPanel {
         items.push(row);
       }
       if (end < rows.length) items.push(more(`… ${rows.length - end} more`));
-      if (!rows.length && toolbar && !filtering) items.push(emptyState(doc, list, state.tree));
-      else if (!rows.length) {
+      if (!rows.length && toolbar && !filtering) {
+        const add = this.host.keymap().keysIn("bookmarks_add", "panel")[0];
+        const addKey = add === undefined ? undefined : shownKey(add);
+        items.push(emptyState(doc, list, state.tree, addKey));
+      } else if (!rows.length) {
         const text = filtering ? "no match" : "no bookmarks";
         items.push(emptyRow(doc, list, `${BOOKMARKS_ID}-empty`, text));
       }
@@ -478,7 +539,7 @@ export class BookmarksPanel {
     const { box, header, list } = buildPanelBox(this.win, {
       id: BOOKMARKS_ID,
       label: "Bookmarks",
-      hint: "j/k move, 4j · gg G jump · h/l fold · Enter t s S open · a A r m d y edit · / filter · Esc close",
+      hint: bookmarksPanelHint(this.host.keymap()),
     });
     const doc = this.win.document;
     // Folders open and close: a tree of treeitems with levels, not a flat listbox (m7-a11y).
@@ -499,6 +560,10 @@ export class BookmarksPanel {
     filter.addEventListener("keydown", (e) => this.onFilterKey(e));
     const name = panelElement(doc, "span", "vimma-panel-name", "Bookmarks");
     header.append(name, filter);
+    const count = panelElement(doc, "div", "vimma-panel-count");
+    count.setAttribute("role", "status");
+    header.after(count);
+    this.count = count;
     this.name = name;
     this.box = box;
     this.list = list;

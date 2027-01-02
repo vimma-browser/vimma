@@ -17,6 +17,12 @@ maintainer's one click.
   checks run again on the new head. release-please opens only new release PRs as drafts: to
   turn the open one into a draft, run `gh pr ready --undo <n>` (no run starts, and the results
   on its head stay as they are).
+- **Look at startup before merging it.** An open issue labelled `startup-regression` means
+  startup has become slower than the baseline since the last release: read it and decide whether
+  to release anyway (docs/runbook/ci-startup-bench.md, "The nightly run"). Until the nightly's
+  thresholds are set it opens no issue, so read the summary of the last `startup-bench.yml` run
+  instead (`gh run list --workflow startup-bench.yml --limit 1`, then its page). It blocks
+  nothing: a measurement never holds a release back by itself.
 - **Version source:** `surfer.json` `brands.vimma.release.displayVersion`, the version
   `vimma --version` and the About dialog show (spec m0-app-version), and `vimma-ctl --version`
   too, since `tools/vimma-ctl/build.rs` reads it (spec ship-vimma-ctl). The release
@@ -199,6 +205,67 @@ after it was stopped:
    its tag (`gh release delete v0.1.x --cleanup-tag`); the version moves on.
 4. To stop the chain: `gh variable delete AUTO_SECURITY_RELEASE`, or for one release PR
    `gh pr merge --disable-auto <n>`.
+
+#### Optimised release builds (`RELEASE_PGO_ENABLED`)
+
+While the repository variable `RELEASE_PGO_ENABLED` is `true` (in any case: GitHub compares
+without regard to case), `release.yml`'s Linux `build` job
+compiles the release as `release-pgo-trial.yml` does (spec
+[release-pgo-lto](../specs/release-pgo-lto.md)): Mozilla's published profile for the pinned
+Firefox revision, cross-language thin LTO with the Rust version Mozilla builds that Firefox with,
+and a jar log from one offline start of the package, which orders `omni.ja` for startup. Unset or
+anything else, the job builds as before and none of the added steps runs. macOS is not affected.
+
+What the optimised build gains, measured on the trial packages of one commit
+(runs 52561391690 and 52561396731): warm first paint 477 → 431 ms (−9.8 %) and Speedometer 3
+23.2 → 29.3 (+26 %). What it costs: the compile took 140 min where it took 76 without it, and
+the link peaked at 3.3 GB within 5.2 GB for the runner. The release `build` job took 98 to 111 min
+in December 2026 without the variable; its timeout is 300 min with it, 230 min otherwise. Run the
+trial first if `main` has changed the build since its last green run
+(`docs/runbook/ci-full-builds.md`, "Optimised build trial").
+
+The variable has been on since 0.1.37, the first release built this way (`release.yml` run
+53139333120): the `build` job took 122 min, 113 of them in the Build step, and the job's checks
+passed (`about:buildconfig` lists both options; 682 of 2708 members of `omni.ja` and 730 of 5775 of
+`browser/omni.ja` come first in the jar log's order). Measured on the published
+`linux-x86_64.tar.xz` packages of 0.1.36 and 0.1.37, unpacked on one machine and started in turn
+under Xvfb with the startup benchmark's launcher (`tools/startup-bench`): warm first paint, median of
+20 interleaved pairs, 455 → 406 ms (−10.7 %, 95 % interval −13.4 to −9.8 %), session restored
+494 → 450 ms (−8.8 %); Speedometer 3, median of 5 interleaved runs from the Firefox source's copy
+served on loopback, 21.7 → 27.4 (+26 %). The two releases also differ in Vimma's own code, which
+the startup figure includes; `libxul.so` is the size the trial measured for each build
+(192,458,656 and 189,258,600 bytes).
+
+```sh
+gh variable set RELEASE_PGO_ENABLED --body true    # on, from the next release.yml run
+gh variable get RELEASE_PGO_ENABLED                # what the next run reads
+```
+
+The job proves what it built before anything is uploaded, and fails otherwise: rustc in
+configure's `config.log` and `config.status` is the version the source's toolchain list names
+(step "Configure used the pinned Rust"); `about:buildconfig` in the packaged tarball lists
+`--enable-profile-use=cross` and `--enable-lto=cross`, and each `omni.ja` starts with the jar
+log's reads in their order (step "Check the optimised package"). The profile's Taskcluster task
+and SHA-256 are in the log of step "Mozilla's PGO profile for this Firefox revision" and in the
+release's SBOM (component `linux64-profile`); the run keeps that record and the jar log as its
+`pgo` artifact for 90 days. The checks prove the options and the order, not how much of
+Mozilla's profile matched Vimma's patched sources: clang compiles a function whose profile no
+longer matches without one, silently.
+
+**Rollback.** The variable is read when a run starts, so turning it off needs no pull request:
+
+1. Before the draft is published: `gh variable set RELEASE_PGO_ENABLED --body false`, then run
+   `release.yml` again for the same tag (`gh workflow run release.yml -f tag=vX.Y.Z`). It builds
+   afresh and replaces the draft's files; nothing public has changed.
+2. After the release is published: set the variable to `false`; the next release is built as
+   before and the updater moves users to it. A complete MAR replaces every file, so an optimised
+   and an unoptimised release update to each other like any other pair.
+3. For good: revert the pull request that added the steps to `release.yml`. The mozconfig's
+   `VIMMA_PGO` branch does nothing while the variable is off.
+
+A release that fails in an added step (no profile task for the revision, a Rust or LTO failure,
+a check of the package) is rebuilt with the variable off as in step 1, and the failure is
+reproduced with `release-pgo-trial.yml` before the variable is turned on again.
 
 #### Release announcements on Discord
 

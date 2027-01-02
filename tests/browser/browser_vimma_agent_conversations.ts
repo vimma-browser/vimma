@@ -7,7 +7,8 @@
 // a connection of its own (`builtin:<n>`), with MCP off. Sending a task with `Enter` is the
 // conversation's grant, with no question and no timer, until that task ends; `ctrl+Enter`
 // (`ask`) asks every step;
-// checkpoints and vimma_show ask under the grant. A conversation sees and acts only on its own
+// checkpoints ask under the grant, and vimma_show is a hand-off under it (agent-one-question
+// behaviours 8 and 13). A conversation sees and acts only on its own
 // tabs and is refused another's as a tab outside the agent workspace; an MCP agent sees only the
 // tabs no conversation owns; a client that calls itself built-in over MCP is shown with (mcp).
 // At most `[agent] max_running` tasks run at once, and `ctrl+b shift+a` stops them all. Model
@@ -33,6 +34,9 @@ Services.scriptloader.loadSubScript(
 
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
+);
+const { AgentHandoff } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/agent-handoff.mjs",
 );
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
@@ -108,7 +112,7 @@ const toolTexts = (result: Awaited<ReturnType<typeof AgentChat.done>>) =>
     .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"));
 
 async function tidy() {
-  found(VimmaHost._state(window)).agentChat.close();
+  found(VimmaHost._state(window)).openChat().close();
   AgentChat.stopAll();
   for (const c of AgentChat.list()) AgentChat.delete(c.id);
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
@@ -264,7 +268,7 @@ addTidyTask(async function test_grant_ends_when_its_task_fails() {
   }
 });
 
-addTidyTask(async function test_checkpoint_and_show_ask_under_the_conversation_grant() {
+addTidyTask(async function test_a_checkpoint_asks_and_a_show_is_handed_over_under_the_grant() {
   const c = AgentChat.create({ provider: PROVIDER });
   await AgentChat.send(
     c.id,
@@ -279,15 +283,11 @@ addTidyTask(async function test_checkpoint_and_show_ask_under_the_conversation_g
   Assert.equal(q.tool, "vimma_activate", "a submit asks under the conversation's grant (B18)");
   Assert.ok((q.what as AskedWhat).submit, "as a form submission");
   AgentGate.answer(q.id, { kind: "deny" });
-  // waitForCondition resolves with the question it found.
-  q = found(
-    await TestUtils.waitForCondition(
-      () => AgentGate.waiting.find((w) => w.tool === "vimma_show"),
-      "vimma_show asks too",
-    ),
-  );
-  AgentGate.answer(q.id, { kind: "once" });
+  // agent-one-question behaviours 8 and 13: the show asks nothing under the grant; the tab is
+  // marked for the user, and the view stays.
   await waitUntil(() => held.size === 1, "the model's next turn");
+  Assert.ok(!AgentGate.waiting.some((w) => w.tool === "vimma_show"), "vimma_show asks nothing");
+  Assert.equal(AgentHandoff.waiting().length, 1, "and its tab is marked for the user");
   Assert.ok(
     AgentGate.grants().some((g) => g.conn === c.conn && g.until === Infinity),
     "the grant stands after the checkpoint",
@@ -302,7 +302,10 @@ addTidyTask(async function test_checkpoint_and_show_ask_under_the_conversation_g
     "The user denied this request in Vimma.",
     "the model read the no in vimma-ctl's words",
   );
-  Assert.ok(texts[2].startsWith("The user now sees tab "), "and the yes to the show");
+  Assert.ok(
+    texts[2].startsWith("Tab ") && texts[2].includes("the tab is marked for them"),
+    `and that the show's tab is marked: ${texts[2]}`,
+  );
   Assert.ok(!AgentGate.grants().some((g) => g.conn === c.conn), "and ends with the task");
 });
 
@@ -509,7 +512,7 @@ addTidyTask(async function test_requests_only_to_the_endpoint_without_credential
 // steps against the limit, its cost when its provider has prices, and `asks` while its
 // question waits; the rows change as the tasks go on.
 addTidyTask(async function test_the_list_shows_each_running_conversations_progress() {
-  const chat = found(VimmaHost._state(window)).agentChat;
+  const chat = found(VimmaHost._state(window)).openChat();
   // The stored conversations of earlier tasks come back when the window first opens: read
   // them now and let them go, so that the list holds only this test's two.
   await AgentChat.restore();
@@ -532,7 +535,6 @@ addTidyTask(async function test_the_list_shows_each_running_conversations_progre
     ],
     "neither runs yet: each row shows its last use",
   );
-  const max = AGENT_DEFAULTS.maxSteps;
   await AgentChat.send(priced.id, script([openStep(PAGE), { hold: true, reply: "done" }]));
   await AgentChat.send(
     asking.id,
@@ -545,13 +547,12 @@ addTidyTask(async function test_the_list_shows_each_running_conversations_progre
   // Both titles start alike past where the list cuts them: a row is found by its conversation.
   const rowOf = (id: number) => rowText()[chat.rows.findIndex((r) => r.id === id)] ?? "";
   await waitUntil(
-    () => /^● .* · scripted · scripted · 1\/\d+ · ≈ \$\d+\.\d\d$/.test(rowOf(priced.id)),
-    "the priced conversation's row shows its step and its cost",
+    () => /^● .* · scripted · scripted · 1 step · ≈ \$\d+\.\d\d$/.test(rowOf(priced.id)),
+    "the priced conversation's row shows its step, with no step limit set, and its cost",
   );
-  Assert.ok(rowOf(priced.id).includes(` · 1/${max} · `), "against the step limit");
   await question();
   await waitUntil(
-    () => rowOf(asking.id).endsWith(` · 2/${max} · asks`),
+    () => rowOf(asking.id).endsWith(" · 2 steps · asks"),
     "the asking conversation's row shows its steps and asks, with no cost without prices",
   );
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "deny" });

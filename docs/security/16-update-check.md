@@ -2,7 +2,7 @@
 
 Spec: [m6a-updater](../specs/m6a-updater.md) (delivery 1) and [update-notices](../specs/update-notices.md).
 Vimma fetches one signed manifest from `updates.vimma.dev` every 12 hours, at startup when a check
-is due, and on `:update`, and tells the status bar, about:vimma and, once per version, a short
+is due (for an AppImage, also when it has an offer it has not installed yet), and on `:update`, and tells the status bar, about:vimma and, once per version, a short
 message whether a newer release exists; a security release also asks once per session whether
 to show the update command, and once it is installed, whether to restart (UP11). Only the AppImage installs anything: it replaces its own file with
 the offered AppImage (UP10); every other install downloads and installs nothing, except a tarball
@@ -66,10 +66,15 @@ _Pages_ and _extensions_ cannot reach it.
   `check` keeps the setting in effect, never turning checks on: checks held stay held, and
   checks stay on only when both the setting in effect and the config in force have them on, so
   a readable `check = false` from an earlier file with errors in the same session holds (#967).
-  A file that parses applies its `check` as a valid file would. Apart from `:update`, an attempt
+  A file that parses applies its `check` as a valid file would. A `:update` typed before
+  `config.toml` has been read and handed to the update client waits for it, so the file's
+  `check = false` holds for it too. Apart from `:update`, an attempt
   that got no answer is **never** repeated within 10 minutes, so restarts send no burst of
-  requests.
+  requests; the AppImage's retry of an offer it has not installed (UP10) keeps the same limit.
+  [`a_start_soon_after_a_check_retries_once_ten_minutes_have_passed`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a check within 10 minutes: due once they have passed, not before`](../../packages/vimma-core/test/update-notices.test.ts),
   [`off_by_pref_or_config_sends_nothing`](../../tests/browser/browser_vimma_update_check.ts),
+  [`an_update_asked_for_before_the_config_is_known_waits_for_it`](../../tests/browser/browser_vimma_update_check.ts),
   [`updates_step_says_what_the_check_sends`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
   [`nothing_at_all_with_checks_off`](../../tests/browser/browser_vimma_update_notices.ts),
   [`checks off or a source build: never due`](../../packages/vimma-core/test/update-notices.test.ts),
@@ -398,8 +403,21 @@ _Pages_ and _extensions_ cannot reach it.
   anonymous (no cookies, no referrer, an empty `Accept-Language`), follows GitHub's redirect to its
   asset host but must end on https, stops past the signed size or after 60 seconds without data or
   after 6 hours, and is written to a hidden file in the same directory whose name no other file has,
-  created by this process alone, so a second Vimma never writes into it or removes it; part files
-  left by a killed run are removed after a day. A symbolic link at `$APPIMAGE` is refused. The file
+  created by this process alone, with a random number in its name that is never used twice, so a
+  second Vimma never writes into it; part files left by a killed run, untouched for five minutes,
+  are removed at the next attempt (a download under way writes its file at least every 30
+  seconds; one whose machine slept longer than that may lose its file to another Vimma's attempt,
+  and then fails, since its next write finds no file). An offer restored from the saved result is
+  tried again at startup and on the hourly timer only through a new check in this process whose
+  verified manifest offers that build, never from the saved result; a download that failed in
+  this session (it stalled, the host failed, the disk was full) is tried again after the next
+  check on the hourly timer, on this process's earlier verification when that check gets no
+  answer. Neither is tried within 10 minutes of the last attempt, and after three failed
+  downloads of one build, or one attempt that another would not mend (a download refused for
+  its size, its hash or a redirect off https, a directory Vimma cannot write), counted
+  across restarts in the pref `vimma.update.appImageTries`, only the 12-hour check and `:update`
+  try again, so a link that always stalls costs at most three extra downloads; editing that pref
+  can only stop retries (#2881). A symbolic link at `$APPIMAGE` is refused. The file
   is made `0755` and renamed over `$APPIMAGE`; the running Vimma keeps its mounted image, and
   nothing restarts it. Checks off (UP4) download nothing, and turning them off stops a download
   under way. **⚠ limit:** the manifest's hash is the AppImage's only signature: an AppImage carries
@@ -413,6 +431,15 @@ _Pages_ and _extensions_ cannot reach it.
   [`another_install_type_never_touches_appimage`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`checks_off_never_downloads`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`a_saved_offer_is_installed_only_after_a_check`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`an_interrupted_download_is_tried_again_at_the_next_start`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_saved_offer_downloads_nothing_while_the_host_is_unreachable`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_failed_download_is_tried_again_on_the_hourly_tick`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_wrong_hash_is_not_downloaded_again_every_hour`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_refused_download_is_not_retried_at_every_start`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`a_download_that_keeps_failing_stops_after_three`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`an_unwritable_directory_is_not_checked_again_at_every_start`](../../tests/browser/browser_vimma_update_appimage.ts),
+  [`the pref's form only; anything else is none`](../../packages/vimma-core/test/update-notices.test.ts),
+  [`a saved offer this process has not verified: a check is due now`](../../packages/vimma-core/test/update-notices.test.ts),
   [`another_downloads_part_file_neither_blocks_nor_is_removed`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`a_symlinked_appimage_is_not_replaced`](../../tests/browser/browser_vimma_update_appimage.ts),
   [`without the AppDir's own appimage marker, $APPIMAGE is never replaced`](../../packages/vimma-core/test/appimage-update.test.ts),

@@ -521,13 +521,13 @@ add_task(async function every_route_to_an_outside_tab_shows_it_alone() {
   gBrowser.selectedTab = tab("a");
   Assert.ok(!hiddenView(), "a brings the view back");
 
-  // ctrl+b n / p step through the tab order: a view's tab shows the view, any other alone.
+  // ctrl+tab steps through the tab order: a view's tab shows the view, any other alone.
   const order = gBrowser.visibleTabs;
   // The tab after a is another of the test's loaded pages, with its panel.
   const next = order[order.indexOf(gBrowser.selectedTab) + 1] as SplitTab;
   await focusContent(gBrowser.selectedBrowser);
-  prefix("n");
-  await waitUntil(() => gBrowser.selectedTab === next, "ctrl+b n moves on");
+  EventUtils.synthesizeKey("KEY_Tab", { ctrlKey: true });
+  await waitUntil(() => gBrowser.selectedTab === next, "ctrl+tab moves on");
   Assert.equal(hiddenView(), !Panes.paneOfTab(panes(), next.linkedPanel), "per its tab");
 
   // The goto picker.

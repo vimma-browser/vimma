@@ -45,8 +45,8 @@ Markdown file of the repo through `new URL("../…/x.md", import.meta.url)` mean
 `if:` wiring of each required job.
 
 **Pull requests the browser jobs skip.** The mochitest jobs of `e2e.yml` (the artifact build, the mochitests, the e2e scenarios, the
-site snapshot gate and the agent bench, in four Linux jobs of about 10 to 16 minutes, plus the
-three macOS shards) are the slowest checks, and most tooling and workflow changes cannot reach
+site snapshot gate and the agent bench, in five Linux jobs of about 10 to 18 minutes, plus the
+four macOS shards) are the slowest checks, and most tooling and workflow changes cannot reach
 them. The same classifier answers a second question, `browser-tests`, with `needsBrowser`; the
 job `changes` passes it on, and the Linux jobs, their aggregate check and the macOS shards skip
 with `if:` when it is `false`. The required check
@@ -60,7 +60,8 @@ Browser tests are skipped when the event is `pull_request` and every changed pat
   the lint, format, commit and mutation configs at the root, `types/`, and the `tools/` folders
   that no job of `e2e.yml` runs (lint, spec, release, security, licence, CI guards and the like);
 - a Vitest file under `tools/` (`*.test.ts`, `*.test.mjs` and so on), except under
-  `tools/e2e/` and `tools/branding/`, whose tests `e2e.yml` runs.
+  `tools/e2e/` and `tools/branding/`, and `tools/startup-bench/test/launch.test.ts`, whose tests
+  `e2e.yml` runs.
 
 `BROWSER_SKIP` is an allowlist on purpose: a path it does not name, a new folder or a new
 top-level file included, runs the browser jobs. So does everything they read: `src/`,
@@ -68,8 +69,8 @@ top-level file included, runs the browser jobs. So does everything they read: `s
 `.npmrc`, `vitest.config.ts`, `e2e.yml` itself, and the tools that build, launch or drive the
 browser (`tools/import`, `tools/sync-core.ts`, `tools/version-files`, `tools/whats-new`,
 `tools/artifact-build`, `tools/mochitest.ts`, `tools/e2e`, `tools/sites`, `tools/agent-bench`,
-`tools/branding`, `tools/upstream`, `tools/vimma-ctl`, `tools/lanes`, `tools/build.ts`,
-`tools/start.ts`, and the
+`tools/startup-bench`, `tools/branding`, `tools/upstream`, `tools/vimma-ctl`, `tools/lanes`,
+`tools/build.ts`, `tools/start.ts`, and the
 modules these import, such as `tools/update`, `tools/package` and `tools/test`). A test in
 `tools/ci/test/docs-only.test.ts` walks every tracked script that is not skipped and fails when
 one imports a file that is, so a skipped folder cannot quietly become one the browser jobs load.

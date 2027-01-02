@@ -112,6 +112,22 @@ async function quiet() {
   await mirror.settledRuns();
 }
 
+/**
+ * Makes `fn`'s changes as one burst, as changes a burst's time apart or closer are. Each is a
+ * Places write of its own, and on a loaded machine one can take longer than the test's 200 ms
+ * burst, which would split them into two runs: the burst stays open while `fn` runs, and ends the
+ * usual burst's time after it, as it would after its last event.
+ */
+async function oneBurst(fn: () => Promise<void>) {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.burstMs", 600_000]] });
+  try {
+    await fn();
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+  if (mirror.burstTimer !== null) mirror.queueBurst();
+}
+
 /** Writes config.toml with `write_back` (none: the default) and reads it. */
 async function setWriteBack(value: string | null) {
   await IOUtils.writeUTF8(configFile, value ? `[bookmarks]\nwrite_back = "${value}"\n` : "");
@@ -125,12 +141,32 @@ async function reset() {
   await IOUtils.remove(bookmarksFile, { ignoreAbsent: true });
   await setWriteBack(null);
   await mirror.forget();
+  // A keyword outlives its URL's bookmarks: the one a task gives, if that task failed.
+  await PlacesUtils.keywords.remove("m");
   for (const parent of [toolbarGuid, menuGuid, unfiledGuid]) {
     const tree = (await PlacesUtils.promiseBookmarksTree(parent)) as Node;
     for (const c of tree.children ?? []) await PlacesUtils.bookmarks.remove(c.guid);
   }
   await mirror.settledRuns();
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
+}
+
+/**
+ * `task` under its own name, then reset() however it ended: a task that fails part-way leaves
+ * nothing behind for the next task to fail on.
+ */
+function addTidyTask(task: () => Promise<void>) {
+  add_task(
+    {
+      async [task.name]() {
+        try {
+          await task();
+        } finally {
+          await reset();
+        }
+      },
+    }[task.name]!,
+  );
 }
 
 /** Counts the mirror's file writes while `fn` runs and what it starts settles. */
@@ -191,61 +227,68 @@ const LOADED = [
   "Mail https://mail.example.com/",
 ];
 
-add_task(async function write_back_all_is_the_default_and_writes_a_library_change_after_a_burst() {
-  Assert.equal(ConfigHost.config?.bookmarks.writeBack, "all", "the default");
-  await IOUtils.writeUTF8(bookmarksFile, FILE);
-  await untilFolder("work", LOADED, "loaded");
-  const docs = (
-    await PlacesUtils.bookmarks.fetch({ parentGuid: (await topFolder("work"))?.guid, index: 0 })
-  )?.guid as string;
-  // The Library: an add, a new title, a new URL and a removal, as one burst.
-  const writes = await countWrites(async () => {
-    await PlacesUtils.bookmarks.insert({
-      parentGuid: docs,
-      url: "https://lib.example/",
-      title: "Library add",
+addTidyTask(
+  async function write_back_all_is_the_default_and_writes_a_library_change_after_a_burst() {
+    Assert.equal(ConfigHost.config?.bookmarks.writeBack, "all", "the default");
+    await IOUtils.writeUTF8(bookmarksFile, FILE);
+    await untilFolder("work", LOADED, "loaded");
+    const docs = (
+      await PlacesUtils.bookmarks.fetch({ parentGuid: (await topFolder("work"))?.guid, index: 0 })
+    )?.guid as string;
+    // The Library: an add, a new title, a new URL and a removal, as one burst.
+    const writes = await countWrites(async () => {
+      await oneBurst(async () => {
+        await PlacesUtils.bookmarks.insert({
+          parentGuid: docs,
+          url: "https://lib.example/",
+          title: "Library add",
+        });
+        await PlacesUtils.bookmarks.update({
+          guid: await guidOf("https://calendar.example.com/"),
+          title: "Agenda",
+        });
+        await PlacesUtils.bookmarks.update({
+          guid: await guidOf("https://mail.example.com/"),
+          url: "https://mail.example.com/inbox",
+        });
+        await PlacesUtils.bookmarks.remove(await guidOf("https://searchfox.org/"));
+      });
+      await untilText(
+        [
+          "# my links",
+          "[bookmarks.work]",
+          '"docs/Guide" = "https://vimma.dev/docs"  # the guide',
+          '"docs/Library add" = "https://lib.example/"',
+          "",
+          "# daily",
+          '"Agenda" = "https://calendar.example.com/"',
+          '"Mail" = "https://mail.example.com/inbox"',
+          "",
+        ].join("\n"),
+        "written to the file, every comment kept",
+      );
     });
-    await PlacesUtils.bookmarks.update({
-      guid: await guidOf("https://calendar.example.com/"),
-      title: "Agenda",
-    });
-    await PlacesUtils.bookmarks.update({
-      guid: await guidOf("https://mail.example.com/"),
-      url: "https://mail.example.com/inbox",
-    });
-    await PlacesUtils.bookmarks.remove(await guidOf("https://searchfox.org/"));
-    await untilText(
+    Assert.equal(writes, 1, "one edit for the burst");
+    await untilFolder(
+      "work",
       [
-        "# my links",
-        "[bookmarks.work]",
-        '"docs/Guide" = "https://vimma.dev/docs"  # the guide',
-        '"docs/Library add" = "https://lib.example/"',
-        "",
-        "# daily",
-        '"Agenda" = "https://calendar.example.com/"',
-        '"Mail" = "https://mail.example.com/inbox"',
-        "",
-      ].join("\n"),
-      "written to the file, every comment kept",
+        { "docs/": ["Guide https://vimma.dev/docs", "Library add https://lib.example/"] },
+        "Agenda https://calendar.example.com/",
+        "Mail https://mail.example.com/inbox",
+      ],
+      "and nothing put back",
     );
-  });
-  Assert.equal(writes, 1, "one edit for the burst");
-  await untilFolder(
-    "work",
-    [
-      { "docs/": ["Guide https://vimma.dev/docs", "Library add https://lib.example/"] },
-      "Agenda https://calendar.example.com/",
-      "Mail https://mail.example.com/inbox",
-    ],
-    "and nothing put back",
-  );
-  const stat = await IOUtils.stat(bookmarksFile);
-  await quiet();
-  Assert.equal((await IOUtils.stat(bookmarksFile)).lastModified, stat.lastModified, "no 2nd write");
-  await reset();
-});
+    const stat = await IOUtils.stat(bookmarksFile);
+    await quiet();
+    Assert.equal(
+      (await IOUtils.stat(bookmarksFile)).lastModified,
+      stat.lastModified,
+      "no 2nd write",
+    );
+  },
+);
 
-add_task(async function write_back_vimma_and_none_put_a_library_change_back() {
+addTidyTask(async function write_back_vimma_and_none_put_a_library_change_back() {
   for (const value of ["vimma", "none"]) {
     await setWriteBack(value);
     await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -264,7 +307,7 @@ add_task(async function write_back_vimma_and_none_put_a_library_change_back() {
   }
 });
 
-add_task(async function a_sync_source_burst_is_one_file_edit() {
+addTidyTask(async function a_sync_source_burst_is_one_file_edit() {
   await IOUtils.writeUTF8(bookmarksFile, '[bookmarks.work]\n"a" = "https://example.com/a"\n');
   await untilFolder("work", ["a https://example.com/a"], "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -286,13 +329,12 @@ add_task(async function a_sync_source_burst_is_one_file_edit() {
   });
   Assert.equal(writes, 1, "one edit");
   Assert.equal((await folderContents("work"))?.length, 41, "all kept in Places");
-  await reset();
 });
 
 const lines = (n: number) =>
   Array.from({ length: n }, (_, i) => `"b${i}" = "https://example.com/${i}"`).join("\n");
 
-add_task(async function a_sync_removal_of_many_asks_and_n_puts_them_back() {
+addTidyTask(async function a_sync_removal_of_many_asks_and_n_puts_them_back() {
   const text = `[bookmarks.work]\n${lines(25)}\n`;
   await IOUtils.writeUTF8(bookmarksFile, text);
   await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
@@ -322,10 +364,9 @@ add_task(async function a_sync_removal_of_many_asks_and_n_puts_them_back() {
   await answer("y");
   await untilText(`[bookmarks.work]\n${lines(25).split("\n").slice(22).join("\n")}\n`, "removed");
   Assert.equal((await folderContents("work"))?.length, 3, "and Places keeps the rest");
-  await reset();
 });
 
-add_task(async function a_mixed_sync_batch_answered_n_or_not_at_all_keeps_its_additions() {
+addTidyTask(async function a_mixed_sync_batch_answered_n_or_not_at_all_keeps_its_additions() {
   // A Sync batch that removes many and adds some. `n`, or no answer, puts the
   // removals back; the additions (and renames) are still written, never deleted everywhere.
   await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.askMs", 2500]] });
@@ -417,7 +458,7 @@ async function changeGuid(oldGuid: string, newGuid: string) {
   ]);
 }
 
-add_task(async function a_guid_change_keeps_the_bookmark_and_its_folder_mirrored() {
+addTidyTask(async function a_guid_change_keeps_the_bookmark_and_its_folder_mirrored() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const folder = ((await topFolder("work")) as Node).guid;
@@ -432,10 +473,9 @@ add_task(async function a_guid_change_keeps_the_bookmark_and_its_folder_mirrored
   // Still mirrored under the new guids: a Library rename is written.
   await PlacesUtils.bookmarks.update({ guid: "mailNEWguid1", title: "Post" });
   await untilText(FILE.replace('"Mail"', '"Post"'), "a change of the item is written");
-  await reset();
 });
 
-add_task(async function the_loop_guard_holds_across_two_simulated_devices() {
+addTidyTask(async function the_loop_guard_holds_across_two_simulated_devices() {
   // Device B is Sync: its changes are written, however often it makes them.
   await IOUtils.writeUTF8(bookmarksFile, '[bookmarks.work]\n"a" = "https://example.com/a"\n');
   await untilFolder("work", ["a https://example.com/a"], "loaded");
@@ -484,10 +524,9 @@ add_task(async function the_loop_guard_holds_across_two_simulated_devices() {
     '[bookmarks.work]\n"mine 3" = "https://example.com/a"\n',
     "and not written",
   );
-  await reset();
 });
 
-add_task(async function a_library_change_during_an_apply_is_written_not_put_back() {
+addTidyTask(async function a_library_change_during_an_apply_is_written_not_put_back() {
   // D5's closing compare under "all": what lands while the mirror applies a file edit is an
   // outside change like any other, written by the next run, never removed.
   await IOUtils.writeUTF8(bookmarksFile, '[bookmarks.work]\n"a" = "https://example.com/a"\n');
@@ -522,10 +561,9 @@ add_task(async function a_library_change_during_an_apply_is_written_not_put_back
     ["a https://example.com/a", "b https://example.com/b", "during https://example.com/during"],
     "and kept in Places",
   );
-  await reset();
 });
 
-add_task(async function a_sync_change_between_the_write_and_the_plan_is_written_not_put_back() {
+addTidyTask(async function a_sync_change_between_the_write_and_the_plan_is_written_not_put_back() {
   // #1365: a Sync change that lands after the run wrote Places' change to the file, but before
   // it plans, is an outside change for the next run, not a divergence from the file to put back.
   await IOUtils.writeUTF8(bookmarksFile, '[bookmarks.work]\n"a" = "https://example.com/a"\n');
@@ -555,10 +593,9 @@ add_task(async function a_sync_change_between_the_write_and_the_plan_is_written_
     '[bookmarks.work]\n"b3" = "https://example.com/a"\n',
     "and written to the file",
   );
-  await reset();
 });
 
-add_task(async function a_name_the_reader_refuses_fails_the_write_and_is_left_as_written() {
+addTidyTask(async function a_name_the_reader_refuses_fails_the_write_and_is_left_as_written() {
   // #2371: the user saves a line whose name holds a control character (a TOML escape) while a
   // Library change is being written. The merge refuses it with the reader's error at its line
   // and writes nothing, rather than folding "a\u0000b" into the folders a/b.
@@ -603,10 +640,9 @@ add_task(async function a_name_the_reader_refuses_fails_the_write_and_is_left_as
     ["zz https://z.example/", { "a/": [{ "b/": ["y https://y.example/"] }] }],
     "Places keeps its change, and no a/b/x",
   );
-  await reset();
 });
 
-add_task(async function a_sync_change_in_the_run_after_a_failed_apply_is_written_not_put_back() {
+addTidyTask(async function a_sync_change_in_the_run_after_a_failed_apply_is_written_not_put_back() {
   // #1368: the run after a failed apply ends with the same closing compare; a Sync change that
   // lands before it is merged into the file by one more run, never put back and uploaded.
   await IOUtils.writeUTF8(bookmarksFile, '[bookmarks.work]\n"a" = "https://example.com/a"\n');
@@ -645,10 +681,9 @@ add_task(async function a_sync_change_in_the_run_after_a_failed_apply_is_written
     '[bookmarks.work]\n"a2" = "https://example.com/a"\n"b" = "https://example.com/b"\n',
     "and written to the file",
   );
-  await reset();
 });
 
-add_task(async function an_apply_that_fails_twice_in_a_row_pauses_and_says_so() {
+addTidyTask(async function an_apply_that_fails_twice_in_a_row_pauses_and_says_so() {
   // The second failed apply in a row pauses: under "all" it is the only bound on a plan that can
   // never be applied, which would otherwise rerun without end (#1368).
   await IOUtils.writeUTF8(bookmarksFile, '[bookmarks.work]\n"a" = "https://example.com/a"\n');
@@ -677,10 +712,9 @@ add_task(async function an_apply_that_fails_twice_in_a_row_pauses_and_says_so() 
     mirror.apply = apply;
   }
   Assert.deepEqual(await folderContents("work"), ["a https://example.com/a"], "Places as it was");
-  await reset();
 });
 
-add_task(async function a_sync_removal_that_lands_before_an_apply_is_named_sync() {
+addTidyTask(async function a_sync_removal_that_lands_before_an_apply_is_named_sync() {
   // #1368: the apply keeps the names of changes that landed before it, so the run that writes
   // Sync's removal names Sync, not Firefox.
   await IOUtils.writeUTF8(
@@ -716,10 +750,9 @@ add_task(async function a_sync_removal_that_lands_before_an_apply_is_named_sync(
   } finally {
     mirror.apply = apply;
   }
-  await reset();
 });
 
-add_task(async function a_renamed_or_deleted_workspace_folder_follows_write_back_all() {
+addTidyTask(async function a_renamed_or_deleted_workspace_folder_follows_write_back_all() {
   await IOUtils.writeUTF8(
     bookmarksFile,
     '[bookmarks.work]\n"a" = "https://example.com/a"\n\n[bookmarks.home]\n"h" = "https://example.com/h"\n',
@@ -738,10 +771,9 @@ add_task(async function a_renamed_or_deleted_workspace_folder_follows_write_back
     '[bookmarks.job]\n"a" = "https://example.com/a"\n\n',
     "deleted in the Library: its table goes",
   );
-  await reset();
 });
 
-add_task(async function a_url_the_file_cannot_hold_stays_in_places_only() {
+addTidyTask(async function a_url_the_file_cannot_hold_stays_in_places_only() {
   await IOUtils.writeUTF8(bookmarksFile, '[bookmarks.work]\n"a" = "https://example.com/a"\n');
   await untilFolder("work", ["a https://example.com/a"], "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -766,10 +798,9 @@ add_task(async function a_url_the_file_cannot_hold_stays_in_places_only() {
     ["a https://example.com/a2", "d data:text/html,x", "b https://example.com/b"],
     "kept in Places",
   );
-  await reset();
 });
 
-add_task(async function a_private_window_change_is_not_written() {
+addTidyTask(async function a_private_window_change_is_not_written() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -851,10 +882,106 @@ add_task(async function a_private_window_change_is_not_written() {
     `${FILE}"public" = "https://private.example/"\n"News" = "https://news.example/"\n`,
     "a later change from a normal window writes it, the folder still left out",
   );
-  await reset();
 });
 
-add_task(async function a_private_window_change_made_before_a_restart_is_not_written() {
+const PRIVATE_NOTICE = "bookmarks.toml: a change made from a private window is not written";
+
+/** What the mirror says while `fn` runs and what it starts settles. */
+async function heardDuring(fn: () => Promise<void>) {
+  const heard: string[] = [];
+  const say = mirror.say;
+  mirror.say = (t: string) => {
+    heard.push(t);
+    say(t);
+  };
+  try {
+    await fn();
+    await quiet();
+  } finally {
+    mirror.say = say;
+  }
+  return heard;
+}
+
+addTidyTask(async function a_normal_window_change_is_written_without_the_private_notice() {
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const work = ((await topFolder("work")) as Node).guid;
+  const heard = await heardDuring(async () => {
+    await PlacesUtils.bookmarks.insert({
+      parentGuid: work,
+      url: "https://normal.example/",
+      title: "Normal add",
+    });
+    await untilText(`${FILE}"Normal add" = "https://normal.example/"\n`, "the insert is written");
+    await PlacesUtils.bookmarks.update({
+      guid: await guidOf("https://mail.example.com/"),
+      title: "Post",
+    });
+    await untilText(
+      FILE.replace('"Mail"', '"Post"') + '"Normal add" = "https://normal.example/"\n',
+      "the rename is written",
+    );
+  });
+  Assert.ok(
+    !heard.some((t) => t.includes(PRIVATE_NOTICE)),
+    `no private-window notice for a normal window's change: ${JSON.stringify(heard)}`,
+  );
+});
+
+addTidyTask(async function a_normal_change_after_a_private_one_is_written_without_the_notice() {
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const mail = await guidOf("https://mail.example.com/");
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  let heard: string[];
+  try {
+    heard = await heardDuring(async () => {
+      // Both in one burst, so the run reads the item with the normal window's mark only.
+      await oneBurst(async () => {
+        await SimpleTest.promiseFocus(priv);
+        await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
+        await SimpleTest.promiseFocus(window);
+        await PlacesUtils.bookmarks.update({ guid: mail, title: "Post" });
+      });
+      await untilText(FILE.replace('"Mail"', '"Post"'), "the later normal rename is written");
+    });
+  } finally {
+    await BrowserTestUtils.closeWindow(priv);
+    await SimpleTest.promiseFocus(window);
+  }
+  Assert.ok(
+    !heard.some((t) => t.includes(PRIVATE_NOTICE)),
+    `no private-window notice once a normal window changed it: ${JSON.stringify(heard)}`,
+  );
+});
+
+addTidyTask(async function a_private_window_change_says_it_is_not_written() {
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  let heard: string[];
+  try {
+    await SimpleTest.promiseFocus(priv);
+    heard = await heardDuring(async () => {
+      await PlacesUtils.bookmarks.update({
+        guid: await guidOf("https://mail.example.com/"),
+        title: "secret title",
+      });
+    });
+  } finally {
+    await BrowserTestUtils.closeWindow(priv);
+    await SimpleTest.promiseFocus(window);
+  }
+  Assert.equal(await IOUtils.readUTF8(bookmarksFile), FILE, "nothing written");
+  await untilFolder("work", LOADED, "the rename put back");
+  Assert.ok(
+    heard.some((t) => t.includes(PRIVATE_NOTICE)),
+    `the private-window notice is said: ${JSON.stringify(heard)}`,
+  );
+});
+
+addTidyTask(async function a_private_window_change_made_before_a_restart_is_not_written() {
   // Which bookmarks a private window touched is kept in the profile until a run has put the
   // change back, so a quit before that run starts from the same marks.
   await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -896,10 +1023,9 @@ add_task(async function a_private_window_change_made_before_a_restart_is_not_wri
     "the run that put it back drops the marks",
   );
   mirror.newDatabase = newDatabase;
-  await reset();
 });
 
-add_task(async function a_private_window_change_during_an_apply_is_not_written() {
+addTidyTask(async function a_private_window_change_during_an_apply_is_not_written() {
   // #1576: a private window's change that lands while the mirror applies a file edit is still
   // that window's. Events during an apply wait for its closing compare, which wrote this one.
   await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -950,7 +1076,6 @@ add_task(async function a_private_window_change_during_an_apply_is_not_written()
   }
   Assert.ok(!once, "the change landed during the apply");
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), edited, "nothing written");
-  await reset();
 });
 
 /**
@@ -972,7 +1097,7 @@ function raceApply(race: (mail: string) => Promise<void>) {
 
 const RENAMED = `${FILE.replace('"Mail"', '"Post"')}"News" = "https://news.example/"\n`;
 
-add_task(async function a_private_rename_of_the_bookmark_an_apply_renames_is_not_written() {
+addTidyTask(async function a_private_rename_of_the_bookmark_an_apply_renames_is_not_written() {
   // #1576: a change to a bookmark the apply also writes is not the apply's own when it differs
   // from what the apply wrote.
   await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -997,10 +1122,9 @@ add_task(async function a_private_rename_of_the_bookmark_an_apply_renames_is_not
     "put back",
   );
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), RENAMED, "nothing written");
-  await reset();
 });
 
-add_task(async function a_normal_rename_of_the_bookmark_an_apply_renames_is_written() {
+addTidyTask(async function a_normal_rename_of_the_bookmark_an_apply_renames_is_written() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const race = raceApply(async (mail) => {
@@ -1018,10 +1142,9 @@ add_task(async function a_normal_rename_of_the_bookmark_an_apply_renames_is_writ
     [...LOADED.slice(0, 2), "Letters https://mail.example.com/", "News https://news.example/"],
     "kept",
   );
-  await reset();
 });
 
-add_task(async function a_private_change_during_a_keyed_move_out_is_not_written() {
+addTidyTask(async function a_private_change_during_a_keyed_move_out_is_not_written() {
   // #1576: a Vimma key's own Places step is an apply too; what races it is still the window's.
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
@@ -1061,10 +1184,9 @@ add_task(async function a_private_change_during_a_keyed_move_out_is_not_written(
     menuGuid,
     "the moved bookmark stays where the key put it",
   );
-  await reset();
 });
 
-add_task(async function a_library_change_from_a_normal_window_is_written_beside_a_private_one() {
+addTidyTask(async function a_library_change_from_a_normal_window_is_written_beside_a_private_one() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -1116,10 +1238,9 @@ add_task(async function a_library_change_from_a_normal_window_is_written_beside_
     await BrowserTestUtils.closeWindow(priv);
     await SimpleTest.promiseFocus(window);
   }
-  await reset();
 });
 
-add_task(
+addTidyTask(
   async function a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing() {
     // #1347 N11: the Places move fails, and putting the line back is refused because an editor
     // saved the file meanwhile. Under "vimma" a bookmark in neither the file nor the base would
@@ -1149,11 +1270,10 @@ add_task(
       "the line is written back",
     );
     Assert.equal(await guidOf("https://example.com/a"), a, "and the bookmark is still there");
-    await reset();
   },
 );
 
-add_task(async function a_base_that_cannot_be_saved_after_a_move_out_loses_nothing() {
+addTidyTask(async function a_base_that_cannot_be_saved_after_a_move_out_loses_nothing() {
   // #1347 N12: saving the base fails after the file was written (a full disk); the Places move
   // still runs, so the next run finds the bookmark outside the mirrored folders.
   await setWriteBack("vimma");
@@ -1189,7 +1309,6 @@ add_task(async function a_base_that_cannot_be_saved_after_a_move_out_loses_nothi
   await quiet();
   const moved = await PlacesUtils.bookmarks.fetch(a);
   Assert.equal(moved?.parentGuid, menuGuid, "the bookmark is in the Menu, not lost");
-  await reset();
 });
 
 // Which window made a change is known to the run that reads it, however long after: the marks
@@ -1219,7 +1338,7 @@ function notANewDatabase() {
 
 const PRIVATE_ADD = { url: "https://private.example/", title: "secret" };
 
-add_task(async function changes_made_while_a_file_error_pauses_are_attributed_when_it_resumes() {
+addTidyTask(async function changes_made_while_a_file_error_pauses_are_attributed_when_it_resumes() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -1241,10 +1360,9 @@ add_task(async function changes_made_while_a_file_error_pauses_are_attributed_wh
     [...LOADED, "secret https://private.example/"],
     "the rename put back; the new bookmark kept in Places only",
   );
-  await reset();
 });
 
-add_task(async function what_is_put_into_a_folder_made_during_a_pause_is_attributed_too() {
+addTidyTask(async function what_is_put_into_a_folder_made_during_a_pause_is_attributed_too() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -1271,10 +1389,9 @@ add_task(async function what_is_put_into_a_folder_made_during_a_pause_is_attribu
     `${FILE}"later/read" = "https://later.example/"\n`,
     "the folder and the normal window's bookmark are written, the other is not",
   );
-  await reset();
 });
 
-add_task(async function a_change_made_under_vimma_while_paused_is_attributed_under_all() {
+addTidyTask(async function a_change_made_under_vimma_while_paused_is_attributed_under_all() {
   await setWriteBack("vimma");
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
@@ -1292,10 +1409,9 @@ add_task(async function a_change_made_under_vimma_while_paused_is_attributed_und
   await quiet();
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), FILE, "nothing written");
   await untilFolder("work", LOADED, "the rename put back");
-  await reset();
 });
 
-add_task(async function a_later_change_from_a_normal_window_wins_after_a_pause() {
+addTidyTask(async function a_later_change_from_a_normal_window_wins_after_a_pause() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const mail = await guidOf("https://mail.example.com/");
@@ -1321,10 +1437,9 @@ add_task(async function a_later_change_from_a_normal_window_wins_after_a_pause()
     FILE.replace('"Mail"', '"Good name"'),
     "the later rename from a normal window is written",
   );
-  await reset();
 });
 
-add_task(async function a_change_made_in_a_paused_table_is_attributed_when_its_pause_ends() {
+addTidyTask(async function a_change_made_in_a_paused_table_is_attributed_when_its_pause_ends() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -1351,10 +1466,9 @@ add_task(async function a_change_made_in_a_paused_table_is_attributed_when_its_p
     [...LOADED, "secret https://private.example/", "News https://news.example/"],
     "the rename put back; the new bookmark kept in Places only",
   );
-  await reset();
 });
 
-add_task(async function forget_keeps_what_the_file_does_not_take() {
+addTidyTask(async function forget_keeps_what_the_file_does_not_take() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -1377,11 +1491,10 @@ add_task(async function forget_keeps_what_the_file_does_not_take() {
     "and it stays in Places",
   );
   Assert.deepEqual(mirror.base?.local, local, "and listed");
-  await reset();
 });
 
 for (const at of ["loadBase", "readFile"] as const) {
-  add_task(async function a_run_that_a_stop_overtakes_writes_nothing_and_keeps_its_marks() {
+  addTidyTask(async function a_run_that_a_stop_overtakes_writes_nothing_and_keeps_its_marks() {
     info(`the mirror stops while the run is in ${at}`);
     notANewDatabase();
     await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -1425,8 +1538,86 @@ for (const at of ["loadBase", "readFile"] as const) {
       "the rename put back; the new bookmark kept in Places only",
     );
     Assert.ok(!(await IOUtils.exists(mirror.privatePath)), "the run that handled them drops them");
-    await reset();
   });
+}
+
+// Places commits an insert, a rename or a move before it tells its observers (each awaits a
+// fetch of the item or its folder first), so a run can read the change before the mirror has
+// marked it. One change's event starts the burst; the others' are held back until its run has
+// read Places.
+const CHANGES = ["bookmark-added", "bookmark-title-changed", "bookmark-moved"];
+
+for (const mode of [null, "vimma"]) {
+  for (const starts of ["bookmark-added", "bookmark-title-changed"]) {
+    addTidyTask(async function a_change_whose_event_comes_after_a_run_read_it_is_kept_out() {
+      info(`write_back = ${mode ?? "all"}, the burst started by ${starts}`);
+      notANewDatabase();
+      await setWriteBack(mode);
+      await IOUtils.writeUTF8(bookmarksFile, FILE);
+      await untilFolder("work", LOADED, "loaded");
+      const work = ((await topFolder("work")) as Node).guid;
+      const docs = (((await topFolder("work")) as Node).children ?? [])[0]!.guid;
+      await quiet();
+      const { onEvents, onChangeSeen } = mirror;
+      type Events = Parameters<typeof onEvents>[0];
+      const late: Events[] = [];
+      const held = (e: Events[number]) => CHANGES.includes(e.type) && e.type !== starts;
+      let read = false;
+      const readPlaces = mirror.readPlaces;
+      await inPrivate(async () => {
+        // Both of the mirror's listeners of these events: neither has them until they come.
+        mirror.onChangeSeen = function (events: Events) {
+          return onChangeSeen.call(
+            this,
+            events.filter((e) => !held(e)),
+          );
+        };
+        mirror.onEvents = function (events: Events) {
+          if (events.some(held)) late.push(events.filter(held));
+          return onEvents.call(
+            this,
+            events.filter((e) => !held(e)),
+          );
+        };
+        mirror.readPlaces = function (meta: boolean) {
+          read = true;
+          return readPlaces.call(this, meta);
+        };
+        try {
+          await PlacesUtils.bookmarks.update({
+            guid: await guidOf("https://mail.example.com/"),
+            title: "secret title",
+          });
+          await PlacesUtils.bookmarks.insert({ parentGuid: work, ...PRIVATE_ADD });
+          await PlacesUtils.bookmarks.update({
+            guid: await guidOf("https://calendar.example.com/"),
+            parentGuid: docs,
+            index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+          });
+          await quiet();
+        } finally {
+          mirror.onChangeSeen = onChangeSeen;
+          mirror.onEvents = onEvents;
+          mirror.readPlaces = readPlaces;
+        }
+        Assert.ok(read, "the burst's run read Places");
+        Assert.equal(late.flat().length, 2, "two events were held back");
+        for (const events of late) {
+          mirror.onChangeSeen(events);
+          mirror.onEvents(events);
+        }
+        await quiet();
+      });
+      await quiet();
+      Assert.equal(await IOUtils.readUTF8(bookmarksFile), FILE, "nothing written");
+      // Under "vimma" every outside change is put back, a new bookmark too (Behaviour 14).
+      await untilFolder(
+        "work",
+        mode === "vimma" ? LOADED : [...LOADED, "secret https://private.example/"],
+        "the rename and the move put back; the new bookmark kept in Places only under all",
+      );
+    });
+  }
 }
 
 // A bookmark whose removal a keyword holds stays without a line
@@ -1434,7 +1625,7 @@ for (const at of ["loadBase", "readFile"] as const) {
 
 const NO_MAIL = FILE.replace('"Mail" = "https://mail.example.com/"\n', "");
 
-add_task(async function a_held_bookmark_is_named_as_the_file_did_and_gets_no_line_later() {
+addTidyTask(async function a_held_bookmark_is_named_as_the_file_did_and_gets_no_line_later() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const mail = await guidOf("https://mail.example.com/");
@@ -1460,37 +1651,37 @@ add_task(async function a_held_bookmark_is_named_as_the_file_did_and_gets_no_lin
   await untilText(NO_MAIL.replace('"Calendar"', '"Cal 2"'), "only that change is written");
   Assert.ok(!errorSegment().includes("secret title"), "and the status bar is as it was");
   await PlacesUtils.keywords.remove("m");
-  await reset();
 });
 
-add_task(async function a_removed_line_stays_removed_when_its_held_bookmarks_folder_is_renamed() {
-  await IOUtils.writeUTF8(bookmarksFile, FILE);
-  await untilFolder("work", LOADED, "loaded");
-  await PlacesUtils.keywords.insert({ keyword: "m", url: "https://vimma.dev/docs" });
-  await quiet();
-  const noGuide = FILE.replace('"docs/Guide" = "https://vimma.dev/docs"  # the guide\n', "");
-  await IOUtils.writeUTF8(bookmarksFile, noGuide);
-  await quiet();
-  await waitUntil(() => errorSegment().includes('bookmark "Guide" kept'), "the removal is held");
-  const work = (await PlacesUtils.promiseBookmarksTree(
-    ((await topFolder("work")) as Node).guid,
-  )) as Node;
-  const docs = (work.children ?? []).find((c) => c.title === "docs") as Node;
-  await PlacesUtils.bookmarks.update({ guid: docs.guid, title: "manuals" });
-  await quiet();
-  const renamed = noGuide.replace('"docs/Source"', '"manuals/Source"');
-  await untilText(renamed, "the folder's new name is written");
-  await PlacesUtils.bookmarks.update({
-    guid: await guidOf("https://calendar.example.com/"),
-    title: "Cal 2",
-  });
-  await quiet();
-  await untilText(renamed.replace('"Calendar"', '"Cal 2"'), "and the removed line stays removed");
-  await PlacesUtils.keywords.remove("m");
-  await reset();
-});
+addTidyTask(
+  async function a_removed_line_stays_removed_when_its_held_bookmarks_folder_is_renamed() {
+    await IOUtils.writeUTF8(bookmarksFile, FILE);
+    await untilFolder("work", LOADED, "loaded");
+    await PlacesUtils.keywords.insert({ keyword: "m", url: "https://vimma.dev/docs" });
+    await quiet();
+    const noGuide = FILE.replace('"docs/Guide" = "https://vimma.dev/docs"  # the guide\n', "");
+    await IOUtils.writeUTF8(bookmarksFile, noGuide);
+    await quiet();
+    await waitUntil(() => errorSegment().includes('bookmark "Guide" kept'), "the removal is held");
+    const work = (await PlacesUtils.promiseBookmarksTree(
+      ((await topFolder("work")) as Node).guid,
+    )) as Node;
+    const docs = (work.children ?? []).find((c) => c.title === "docs") as Node;
+    await PlacesUtils.bookmarks.update({ guid: docs.guid, title: "manuals" });
+    await quiet();
+    const renamed = noGuide.replace('"docs/Source"', '"manuals/Source"');
+    await untilText(renamed, "the folder's new name is written");
+    await PlacesUtils.bookmarks.update({
+      guid: await guidOf("https://calendar.example.com/"),
+      title: "Cal 2",
+    });
+    await quiet();
+    await untilText(renamed.replace('"Calendar"', '"Cal 2"'), "and the removed line stays removed");
+    await PlacesUtils.keywords.remove("m");
+  },
+);
 
-add_task(async function a_workspace_folder_dragged_into_another_tables_folder_ends_the_run() {
+addTidyTask(async function a_workspace_folder_dragged_into_another_tables_folder_ends_the_run() {
   await setWriteBack("vimma");
   const two = `${FILE}\n[bookmarks.home]\n"Bank" = "https://bank.example/"\n"Other" = "https://other.example/"\n`;
   await IOUtils.writeUTF8(bookmarksFile, two);
@@ -1515,10 +1706,9 @@ add_task(async function a_workspace_folder_dragged_into_another_tables_folder_en
   await untilFolder("home", HOME, "the folder is back at the toolbar's top, the bookmark kept");
   await untilFolder("work", LOADED, "and the folder it was dragged into is gone");
   await PlacesUtils.keywords.remove("m");
-  await reset();
 });
 
-add_task(async function a_later_rename_of_a_folder_from_a_normal_window_wins_after_a_pause() {
+addTidyTask(async function a_later_rename_of_a_folder_from_a_normal_window_wins_after_a_pause() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -1536,7 +1726,6 @@ add_task(async function a_later_rename_of_a_folder_from_a_normal_window_wins_aft
     FILE.replaceAll('"docs/', '"Good folder/'),
     "the later rename from a normal window is written",
   );
-  await reset();
 });
 
 // `:bookmarks forget` and what a private window made or changed (Behaviours 12 and 19): the
@@ -1566,7 +1755,7 @@ async function takenOver(text: string, msg: string) {
 }
 
 for (const mode of [null, "vimma"]) {
-  add_task(async function forget_keeps_what_a_private_window_made_during_a_pause() {
+  addTidyTask(async function forget_keeps_what_a_private_window_made_during_a_pause() {
     info(`write_back = ${mode ?? "all"}`);
     await setWriteBack(mode);
     await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -1591,10 +1780,9 @@ for (const mode of [null, "vimma"]) {
     const more = `${NEWS}"More" = "https://more.example/"\n`;
     Assert.equal(await takenOver(more, "a later edit"), more, "nor after a later edit");
     Assert.equal(await countOf(PRIVATE_ADD.url), 1, "still in Places, once");
-    await reset();
   });
 
-  add_task(async function forget_keeps_what_a_private_window_made_within_its_burst() {
+  addTidyTask(async function forget_keeps_what_a_private_window_made_within_its_burst() {
     info(`write_back = ${mode ?? "all"}`);
     await setWriteBack(mode);
     await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -1607,11 +1795,10 @@ for (const mode of [null, "vimma"]) {
     Assert.equal(mirror.base?.local?.length, 1, "listed by :bookmarks forget");
     Assert.equal(await takenOver(NEWS, "the takeover"), NEWS, "no line for it");
     Assert.equal(await countOf(PRIVATE_ADD.url), 1, "and it stays in Places");
-    await reset();
   });
 }
 
-add_task(async function a_listed_item_stays_out_of_the_file_under_write_back_vimma() {
+addTidyTask(async function a_listed_item_stays_out_of_the_file_under_write_back_vimma() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
@@ -1641,11 +1828,10 @@ add_task(async function a_listed_item_stays_out_of_the_file_under_write_back_vim
   const more = `${NEWS}"More" = "https://more.example/"\n`;
   Assert.equal(await takenOver(more, "a later edit"), more, "nor after a later edit");
   Assert.equal(await countOf(PRIVATE_ADD.url), 1, "still in Places");
-  await reset();
 });
 
 for (const listed of [false, true]) {
-  add_task(async function forget_keeps_a_private_rename_out_of_the_file() {
+  addTidyTask(async function forget_keeps_a_private_rename_out_of_the_file() {
     info(listed ? "with an item already listed" : "with nothing listed before");
     await IOUtils.writeUTF8(bookmarksFile, FILE);
     await untilFolder("work", LOADED, "loaded");
@@ -1675,7 +1861,6 @@ for (const listed of [false, true]) {
     const more = `${NEWS}"More" = "https://more.example/"\n`;
     Assert.equal(await takenOver(more, "a later edit"), more, "nor after a later edit");
     Assert.equal(await countOf("https://mail.example.com/"), 2, "no further copy is made");
-    await reset();
   });
 }
 
@@ -1688,7 +1873,7 @@ for (const [mode, out] of [
   ["vimma", menuGuid],
   ["vimma", toolbarGuid],
 ] as const) {
-  add_task(async function a_private_rename_moved_out_stays_out_after_forget_and_a_move_back() {
+  addTidyTask(async function a_private_rename_moved_out_stays_out_after_forget_and_a_move_back() {
     info(`write_back = ${mode ?? "all"}, moved out to ${out}`);
     await setWriteBack(mode);
     await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -1696,11 +1881,15 @@ for (const [mode, out] of [
     const work = ((await topFolder("work")) as Node).guid;
     const mail = await guidOf("https://mail.example.com/");
     await inPrivate(async () => {
-      await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
-      await PlacesUtils.bookmarks.update({
-        guid: mail,
-        parentGuid: out,
-        index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+      // One burst: a run between the two would put the rename back while the bookmark is still
+      // in the table's folder.
+      await oneBurst(async () => {
+        await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
+        await PlacesUtils.bookmarks.update({
+          guid: mail,
+          parentGuid: out,
+          index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+        });
       });
       await quiet();
     });
@@ -1727,7 +1916,6 @@ for (const [mode, out] of [
       "secret title",
       "Places keeps the bookmark as it is",
     );
-    await reset();
   });
 }
 
@@ -1736,7 +1924,7 @@ for (const [mode, out] of [
 // moving it back while nothing is followed does not bring its name into the file.
 for (const mode of [null, "vimma"]) {
   for (const later of [false, true]) {
-    add_task(async function a_private_folder_moved_to_the_toolbar_top_stays_out_after_forget() {
+    addTidyTask(async function a_private_folder_moved_to_the_toolbar_top_stays_out_after_forget() {
       info(
         `write_back = ${mode ?? "all"}${later ? ", moved back after a takeover and a forget" : ""}`,
       );
@@ -1746,8 +1934,10 @@ for (const mode of [null, "vimma"]) {
       const work = ((await topFolder("work")) as Node).guid;
       const docs = (await PlacesUtils.bookmarks.fetch({ parentGuid: work, index: 0 }))?.guid ?? "";
       await inPrivate(async () => {
-        await PlacesUtils.bookmarks.update({ guid: docs, title: "secret folder" });
-        await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+        await oneBurst(async () => {
+          await PlacesUtils.bookmarks.update({ guid: docs, title: "secret folder" });
+          await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+        });
         await quiet();
       });
       await quiet();
@@ -1776,19 +1966,23 @@ for (const mode of [null, "vimma"]) {
         "secret folder",
         "Places keeps the folder as it is",
       );
-      await reset();
     });
   }
 }
 
-add_task(async function a_folder_at_the_toolbar_top_a_table_names_is_not_listed_by_forget() {
+addTidyTask(async function a_folder_at_the_toolbar_top_a_table_names_is_not_listed_by_forget() {
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const work = ((await topFolder("work")) as Node).guid;
   const docs = (await PlacesUtils.bookmarks.fetch({ parentGuid: work, index: 0 }))?.guid ?? "";
   await inPrivate(async () => {
-    await PlacesUtils.bookmarks.update({ guid: docs, title: "play" });
-    await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+    // One burst: a run between the two would put the rename back while the folder is still in
+    // the table's, and the folder that reaches the toolbar's top would be "docs", which no table
+    // names.
+    await oneBurst(async () => {
+      await PlacesUtils.bookmarks.update({ guid: docs, title: "play" });
+      await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+    });
     await quiet();
   });
   await quiet();
@@ -1806,12 +2000,11 @@ add_task(async function a_folder_at_the_toolbar_top_a_table_names_is_not_listed_
     ["x https://x.example/", "Guide https://vimma.dev/docs", "Source https://searchfox.org/"],
     "the table takes the folder over",
   );
-  await reset();
 });
 
 for (const mode of [null, "vimma"]) {
   for (const what of ["sort", "moveFolder", "moveTable", "renameTable"]) {
-    add_task(async function a_private_reorder_before_forget_makes_no_second_copy() {
+    addTidyTask(async function a_private_reorder_before_forget_makes_no_second_copy() {
       info(`write_back = ${mode ?? "all"}, ${what}`);
       await setWriteBack(mode);
       await IOUtils.writeUTF8(bookmarksFile, FILE);
@@ -1856,12 +2049,11 @@ for (const mode of [null, "vimma"]) {
         Assert.equal(await takenOver(text, `edit ${i + 1}`), text, "the file stays as edited");
         Assert.equal(await countOf("https://calendar.example.com/"), copies, "and no copy more");
       }
-      await reset();
     });
   }
 }
 
-add_task(async function forget_keeps_the_marks_when_its_base_cannot_be_saved() {
+addTidyTask(async function forget_keeps_the_marks_when_its_base_cannot_be_saved() {
   notANewDatabase();
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
@@ -1899,5 +2091,4 @@ add_task(async function forget_keeps_the_marks_when_its_base_cannot_be_saved() {
   await quiet();
   await untilText(NEWS.replace('"Calendar"', '"Cal 2"'), "a normal window's rename is written");
   Assert.equal(await countOf(PRIVATE_ADD.url), 1, "and the bookmark stays in Places");
-  await reset();
 });

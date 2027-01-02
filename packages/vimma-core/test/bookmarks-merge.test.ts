@@ -7,6 +7,7 @@ import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.ts"
 import { parseConfig } from "../src/config/config.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import { budget, flat, growth, LINEAR_GROWTH } from "./budget.ts";
+import { visits } from "./visits.ts";
 import {
   type FileItem,
   type Item,
@@ -546,46 +547,70 @@ describe("bookmarks.toml merge: bounded time", () => {
     budget(60_000),
   );
 
+  // Counted, not timed (visits.ts): by the clock these merges took up to 3 s when the suite shared
+  // the machine, against bounds of 2 and 3 s. A namer that searches for a free number from the
+  // first each time, or a lookup by scan, takes 64 times the steps for eight times the bookmarks.
+  // Names and URLs of one length, so that an item's own work is the same at either size.
+  const pad = (i: number) => String(i).padStart(5, "0");
   test("5,000 Places additions of one title are named in linear time", () => {
     const text = '[bookmarks.work]\n"a" = "https://example.com/a"\n';
     const { base, tree } = agreed(text);
-    const changed = edit(tree, (_t, find) => {
-      for (let i = 0; i < 5000; i++)
-        find("work").children?.push(bm(`same${i}`, "same", `https://s.example/${i}`));
-    });
-    const start = performance.now();
-    const m = merge({ text, base, places: changed });
-    expect(performance.now() - start).toBeLessThan(budget(2000));
-    expect(m.ok && m.text?.includes('"same (5000)" = "https://s.example/4999"')).toBe(true);
-  }, 60_000);
+    const steps = (n: number) => {
+      const changed = edit(tree, (_t, find) => {
+        for (let i = 0; i < n; i++)
+          find("work").children?.push(bm(`same${pad(i)}`, "same", `https://s.example/${pad(i)}`));
+      });
+      let m: ReturnType<typeof merge> | undefined;
+      const count = visits(() => (m = merge({ text, base, places: changed })));
+      expect(m?.ok && m.text?.includes(`"same (${n})" = "https://s.example/${pad(n - 1)}"`)).toBe(
+        true,
+      );
+      return count;
+    };
+    // The names the merge makes grow from "same (625)" to "same (5000)", and a name's own steps
+    // with its digits: 8.01 times the steps for eight times the additions.
+    const small = steps(625);
+    expect(small).toBeGreaterThan(625);
+    expect(steps(5000)).toBeLessThan(8.1 * small);
+  });
 
   test("a 5,000-bookmark folder with a Sync batch and a reorder merges in linear time", () => {
-    const n = 5000;
-    const text = `[bookmarks.work]\n${Array.from(
-      { length: n },
-      (_, i) => `"b${i}" = "https://example.com/${i}"`,
-    ).join("\n")}\n`;
-    // Built directly: the state a run leaves, without planning 5,000 inserts first.
-    const entries = Array.from({ length: n }, (_, i) => ({
-      path: [`b${i}`],
-      kind: "bookmark" as const,
-      url: `https://example.com/${i}`,
-      guid: `bm${String(i).padStart(10, "0")}`,
-    }));
-    const kids = entries.map((e) => bm(e.guid, e.path[0] as string, e.url));
-    for (let i = 0; i < 500; i++) kids.push(bm(`s${i}`, `s${i}`, `https://s.example/${i}`));
-    kids.unshift(...kids.splice(10, 1));
-    kids.splice(21, 1);
-    const start = performance.now();
-    const m = merge({
-      text,
-      base: { tables: [{ name: "work", folder: "workfolder01", entries }] },
-      places: places([folder("workfolder01", "work", kids)]),
-    });
-    expect(performance.now() - start).toBeLessThan(budget(3000));
-    expect(m.ok && m.text?.split("\n")[1]).toBe('"b10" = "https://example.com/10"');
-    expect(m.ok && m.removing).toEqual([{ table: "work", count: 1, had: n }]);
-  }, 20_000);
+    const steps = (n: number) => {
+      const text = `[bookmarks.work]\n${Array.from(
+        { length: n },
+        (_, i) => `"b${pad(i)}" = "https://example.com/${pad(i)}"`,
+      ).join("\n")}\n`;
+      // Built directly: the state a run leaves, without planning the inserts first.
+      const entries = Array.from({ length: n }, (_, i) => ({
+        path: [`b${pad(i)}`],
+        kind: "bookmark" as const,
+        url: `https://example.com/${pad(i)}`,
+        guid: `bm${String(i).padStart(10, "0")}`,
+      }));
+      const kids = entries.map((e) => bm(e.guid, e.path[0] as string, e.url));
+      for (let i = 0; i < n / 10; i++)
+        kids.push(bm(`s${pad(i)}`, `s${pad(i)}`, `https://s.example/${pad(i)}`));
+      kids.unshift(...kids.splice(10, 1));
+      kids.splice(21, 1);
+      let m: ReturnType<typeof merge> | undefined;
+      const count = visits(
+        () =>
+          (m = merge({
+            text,
+            base: { tables: [{ name: "work", folder: "workfolder01", entries }] },
+            places: places([folder("workfolder01", "work", kids)]),
+          })),
+      );
+      expect(m?.ok && m.text?.split("\n")[1]).toBe(
+        `"b${pad(10)}" = "https://example.com/${pad(10)}"`,
+      );
+      expect(m?.ok && m.removing).toEqual([{ table: "work", count: 1, had: n }]);
+      return count;
+    };
+    const small = steps(625);
+    expect(small).toBeGreaterThan(625);
+    expect(steps(5000)).toBeLessThanOrEqual(8 * small);
+  });
 });
 
 describe("config: [bookmarks] write_back", () => {

@@ -5,7 +5,7 @@
 //! The checked forms of what the client sends and of what is done with it: the revision, the
 //! client's label, a tool call and its arguments, and the outcome of a line.
 
-use super::text;
+use super::{object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -81,6 +81,8 @@ pub enum ToolCall {
     Open {
         url: String,
         tab: Option<String>,
+        /// agent-main-tab behaviour 2: a new tab rather than the session's main tab.
+        new_tab: bool,
         elements: bool,
         filters: ListFilters,
         read: bool,
@@ -111,7 +113,7 @@ pub enum ToolCall {
     /// clicks and a dblclick when `double` (agent-browser-parity P17).
     Activate {
         tab: String,
-        label: String,
+        target: Target,
         elements: bool,
         filters: ListFilters,
         read: bool,
@@ -147,12 +149,14 @@ pub enum ToolCall {
         filters: ConsoleFilters,
     },
     /// agent-browser-parity behaviour 10: a wait until `text` is on the tab's page or an
-    /// element there matches `query`, for `timeout` seconds (Vimma's default when none).
+    /// element there matches `query`, for `timeout` seconds (Vimma's default when none); with
+    /// agent-browser-parity-2's conditions and returns in `more`.
     Wait {
         tab: String,
         text: Option<String>,
         query: Option<String>,
         timeout: Option<u8>,
+        more: WaitMore,
     },
     /// agent-browser-parity P22: fixed facts about the element a label of `Elements` names.
     Inspect {
@@ -160,10 +164,10 @@ pub enum ToolCall {
         label: String,
     },
     /// agent-browser-parity P16: one key of a fixed set sent to the element a label of
-    /// `Elements` names, the page after it as after a click.
+    /// `Elements` or a match names, the page after it as after a click.
     Press {
         tab: String,
-        label: String,
+        target: Target,
         key: String,
         elements: bool,
         filters: ListFilters,
@@ -176,10 +180,11 @@ pub enum ToolCall {
         sites: Vec<String>,
     },
     /// docs/specs/hover.md decision 9: one element of the tab hovered by its label from
-    /// `Elements`, held until released; or, with no label, the connection's hover there released.
+    /// `Elements` or by a match, held until released; or, with neither, the connection's hover
+    /// there released.
     Hover {
         tab: String,
-        label: Option<String>,
+        target: Option<Target>,
         elements: bool,
         filters: ListFilters,
     },
@@ -308,6 +313,19 @@ impl ListFilters {
     }
 }
 
+/// A wait's conditions and returns of agent-browser-parity-2 (behaviours 8 to 11, decision 19):
+/// a text that must go, a query that must stop matching, a label whose line must change, and the
+/// element list (with or without its links' hrefs) and the overview once a condition held.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WaitMore {
+    pub text_gone: Option<String>,
+    pub query_gone: Option<String>,
+    pub changes: Option<String>,
+    pub elements: bool,
+    pub hrefs: bool,
+    pub read: bool,
+}
+
 /// A console read's filters (agent-browser-parity behaviour 11, P18): words its entries must
 /// hold, at most how many, which levels, and whether to list every request; vimma-core's
 /// `agent-console` check.
@@ -341,11 +359,44 @@ impl ConsoleFilters {
     }
 }
 
-/// One field of a `vimma_fill`: its label and what to set it to.
+/// One field of a `vimma_fill`: its label or match, and what to set it to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FillField {
-    pub label: String,
+    pub target: Target,
     pub value: FillValue,
+}
+
+/// The element a step acts on: a label from the agent's `vimma_elements` list, or words and a
+/// kind that Vimma resolves to exactly one element of the page (docs/specs/agent-act-by-match.md
+/// behaviours 1 and 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Label(String),
+    Match(Match),
+}
+
+/// A match's words and kind, checked as a list's query and kinds are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Match {
+    pub query: String,
+    pub kind: String,
+}
+
+impl Target {
+    /// The target as the command's argument: `label`, or `match` with its two fields.
+    pub fn insert_into(&self, args: &mut BTreeMap<String, Value>) {
+        match self {
+            Self::Label(label) => {
+                args.insert("label".into(), text(label));
+            }
+            Self::Match(m) => {
+                args.insert(
+                    "match".into(),
+                    object([("query", text(&m.query)), ("kind", text(&m.kind))]),
+                );
+            }
+        }
+    }
 }
 
 /// A text for a text field, a text area or a select; true or false for a checkbox or radio.
@@ -417,10 +468,15 @@ pub enum Failure {
     Busy,
     /// More calls are waiting here than Vimma would take.
     TooMany,
-    /// The connection closed before the answer came.
+    /// The connection closed before the request was sent.
     Dropped,
-    /// No answer at all within this long.
+    /// Held here, never sent, and no room for it within this long.
     NoAnswer(Duration),
+    /// The request was sent and no answer came within this long: it may have run
+    /// (agent-browser-parity-2 behaviour 17).
+    Lost(Duration),
+    /// The request was sent and the connection closed before its answer: it may have run.
+    LostLink,
     /// Vimma broke the protocol.
     Protocol(String),
 }

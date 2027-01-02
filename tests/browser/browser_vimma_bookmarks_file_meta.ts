@@ -114,7 +114,20 @@ async function reset() {
     const tree = (await PlacesUtils.promiseBookmarksTree(parent)) as Node;
     for (const c of tree.children ?? []) await PlacesUtils.bookmarks.remove(c.guid);
   }
-  for (const url of [GUIDE, SEARCH, CAL, OUT, "javascript:void(0)"]) {
+  // The URLs tasks give keywords or tags, so that a task that fails leaves none behind.
+  for (const url of [
+    GUIDE,
+    SEARCH,
+    CAL,
+    OUT,
+    MAIL,
+    OTHER,
+    EVIL,
+    ELSE,
+    ORPHAN,
+    "https://example.com/wiki",
+    "javascript:void(0)",
+  ]) {
     const uri = Services.io.newURI(url);
     if (PlacesUtils.tagging.getTagsForURI(uri).length) PlacesUtils.tagging.untagURI(uri, null);
     const keywords: string[] = [];
@@ -129,6 +142,24 @@ async function reset() {
   await mirror.savePrivate();
   mirror.metaWarnings = [];
   mirror.report([], []);
+}
+
+/**
+ * `task` under its own name, then reset() however it ended: a task that fails part-way leaves
+ * nothing behind for the next task to fail on.
+ */
+function addTidyTask(task: () => Promise<void>) {
+  add_task(
+    {
+      async [task.name]() {
+        try {
+          await task();
+        } finally {
+          await reset();
+        }
+      },
+    }[task.name]!,
+  );
 }
 
 /** Opens a private window and focuses it: Places changes now come from it. */
@@ -170,7 +201,7 @@ const TABLE = [
   `"Calendar" = "${CAL}"`,
 ];
 
-add_task(async function a_table_line_sets_the_keyword_and_tags_in_places() {
+addTidyTask(async function a_table_line_sets_the_keyword_and_tags_in_places() {
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "the guide's keyword and tags");
   await untilMeta(SEARCH, { keyword: "srch", tags: [] }, "the search's keyword");
@@ -184,10 +215,9 @@ add_task(async function a_table_line_sets_the_keyword_and_tags_in_places() {
     "and stores the line's",
   );
   Assert.equal(mirror.burstTimer, null, "the mirror's own writes start no burst");
-  await reset();
 });
 
-add_task(async function a_load_that_sets_keywords_names_them_in_the_status_bar() {
+addTidyTask(async function a_load_that_sets_keywords_names_them_in_the_status_bar() {
   await IOUtils.writeUTF8(bookmarksFile, ["[bookmarks.work]", ...TABLE, ""].join("\n"));
   await waitForNotice("bookmarks.toml: keywords set in work: g → example.com, srch → example.com");
   await quiet();
@@ -200,10 +230,9 @@ add_task(async function a_load_that_sets_keywords_names_them_in_the_status_bar()
     "bookmarks.toml: keywords set in work: a → example.com, b → example.com, c → example.com, d → example.com, e → example.com, and 1 more",
   );
   await quiet();
-  await reset();
 });
 
-add_task(async function removing_keyword_and_tags_from_a_table_line_removes_them() {
+addTidyTask(async function removing_keyword_and_tags_from_a_table_line_removes_them() {
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
   await load([`"docs/Guide" = { url = "${GUIDE}", tags = ["docs"] }`, ...TABLE.slice(1)]);
@@ -215,10 +244,9 @@ add_task(async function removing_keyword_and_tags_from_a_table_line_removes_them
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs"] }, "set again");
   await load([`"Calendar" = "${CAL}"`]);
   await untilMeta(GUIDE, { keyword: null, tags: [] }, "the line's removal takes both");
-  await reset();
 });
 
-add_task(async function a_string_line_leaves_a_library_keyword_and_tags_alone() {
+addTidyTask(async function a_string_line_leaves_a_library_keyword_and_tags_alone() {
   await load(TABLE);
   await untilMeta(CAL, { keyword: null, tags: [] }, "none yet");
   const before = await IOUtils.readUTF8(bookmarksFile);
@@ -234,10 +262,9 @@ add_task(async function a_string_line_leaves_a_library_keyword_and_tags_alone() 
     `${before.trimEnd()}\n"Other" = "https://example.com/other"\n`,
     "and the file is not written (Delivery step 2: the file to Places only)",
   );
-  await reset();
 });
 
-add_task(async function a_keyword_typed_after_open_opens_the_bookmark() {
+addTidyTask(async function a_keyword_typed_after_open_opens_the_bookmark() {
   await load(TABLE);
   await untilMeta(SEARCH, { keyword: "srch", tags: [] }, "set");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
@@ -252,10 +279,9 @@ add_task(async function a_keyword_typed_after_open_opens_the_bookmark() {
   await loaded;
   Assert.equal(browser.currentURI.spec, query, ":open srch fetch fills %s");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function a_keyword_of_a_bookmark_outside_the_file_is_not_taken() {
+addTidyTask(async function a_keyword_of_a_bookmark_outside_the_file_is_not_taken() {
   await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: OUT, title: "outside" });
   await PlacesUtils.keywords.insert({ keyword: "g", url: OUT });
   await load(TABLE);
@@ -270,10 +296,9 @@ add_task(async function a_keyword_of_a_bookmark_outside_the_file_is_not_taken() 
   await load([...TABLE, `"x" = "https://example.com/x"`]);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set once free");
   await waitUntil(() => !errorSegment().includes("belongs to"), "no warning left");
-  await reset();
 });
 
-add_task(async function a_keyword_equal_to_an_engine_alias_is_reported() {
+addTidyTask(async function a_keyword_equal_to_an_engine_alias_is_reported() {
   await SearchTestUtils.installSearchExtension({
     name: "VimmaMetaEngine",
     keyword: "wk",
@@ -290,10 +315,9 @@ add_task(async function a_keyword_equal_to_an_engine_alias_is_reported() {
     "the status bar says the alias wins",
   );
   await PlacesUtils.keywords.remove("wk");
-  await reset();
 });
 
-add_task(async function a_javascript_line_gets_no_keyword_while_bookmarklets_is_none() {
+addTidyTask(async function a_javascript_line_gets_no_keyword_while_bookmarklets_is_none() {
   const JS = "javascript:void(0)";
   const line = `"Mark" = { url = "${JS}", keyword = "js", tags = ["script"] }`;
   await load([line, ...TABLE]);
@@ -310,13 +334,12 @@ add_task(async function a_javascript_line_gets_no_keyword_while_bookmarklets_is_
   await setBookmarksConfig(['bookmarklets = "user"']);
   await quiet();
   await untilMeta(JS, { keyword: "js", tags: ["script"] }, "set under bookmarklets = user");
-  await reset();
 });
 
 // Under "all" these changes are written to the file instead (Behaviour 13): see
 // a_library_keyword_and_tag_change_is_written_under_all_and_put_back_under_vimma.
 for (const writeBack of ["vimma"]) {
-  add_task(async function a_library_tag_change_of_a_table_line_is_put_back_its_keyword_stays() {
+  addTidyTask(async function a_library_tag_change_of_a_table_line_is_put_back_its_keyword_stays() {
     info(`write_back = "${writeBack}"`);
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     await load(TABLE);
@@ -344,10 +367,9 @@ for (const writeBack of ["vimma"]) {
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "the line's keyword is set");
     await quiet();
     Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "the file is not written");
-    await reset();
   });
 
-  add_task(async function a_keyword_of_the_files_removed_in_firefox_is_put_back() {
+  addTidyTask(async function a_keyword_of_the_files_removed_in_firefox_is_put_back() {
     info(`write_back = "${writeBack}"`);
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     await load(TABLE);
@@ -359,11 +381,10 @@ for (const writeBack of ["vimma"]) {
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "put back from the file");
     await quiet();
     Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "the file is not written");
-    await reset();
   });
 }
 
-add_task(async function the_first_run_removes_no_keyword_or_tag() {
+addTidyTask(async function the_first_run_removes_no_keyword_or_tag() {
   // A folder the table takes over (bookmarks-file Behaviour 18), whose bookmark already has a
   // keyword and a tag: both stay, the keyword in place of the line's and the tag beside its.
   const work = await PlacesUtils.bookmarks.insert({
@@ -399,10 +420,9 @@ add_task(async function the_first_run_removes_no_keyword_or_tag() {
   ]);
   await untilMeta(GUIDE, { keyword: "old", tags: ["docs", "kept"] }, "still kept");
   await PlacesUtils.keywords.remove("old");
-  await reset();
 });
 
-add_task(async function a_post_data_keyword_is_left_alone() {
+addTidyTask(async function a_post_data_keyword_is_left_alone() {
   await PlacesUtils.keywords.insert({ keyword: "form", url: GUIDE, postData: "q=%s" });
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "the line's keyword beside it");
@@ -413,11 +433,10 @@ add_task(async function a_post_data_keyword_is_left_alone() {
   form = await PlacesUtils.keywords.fetch("form");
   Assert.equal(form?.url.href, GUIDE, "the POST keyword is never removed");
   await PlacesUtils.keywords.remove("form");
-  await reset();
 });
 
 for (const writeBack of ["all", "vimma"]) {
-  add_task(async function a_private_window_tag_change_is_withheld() {
+  addTidyTask(async function a_private_window_tag_change_is_withheld() {
     info(`write_back = "${writeBack}"`);
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     await load(TABLE);
@@ -451,11 +470,112 @@ for (const writeBack of ["all", "vimma"]) {
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "secret", "vimma"] }, "still there");
     Assert.deepEqual((await savedBase()).withheld, base.withheld, "still withheld");
     Assert.equal(mirror.privateMeta.size, 0, "the marks went with the run that applied its plan");
-    await reset();
+  });
+
+  // Places commits a keyword before it tells its observers (keywords.insert awaits a fetch of
+  // the URL's bookmarks first), so a run can read it before the mirror has marked its bookmark.
+  addTidyTask(async function a_keyword_whose_event_comes_after_a_run_read_it_is_withheld() {
+    info(`write_back = "${writeBack}"`);
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load(TABLE);
+    await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+    const text = await IOUtils.readUTF8(bookmarksFile);
+    const priv = await privateWindow();
+    const onMetaEvents = mirror.onMetaEvents;
+    type Events = Parameters<typeof onMetaEvents>[0];
+    const late: Events[] = [];
+    mirror.onMetaEvents = function (events: Events) {
+      const keyword = events.filter((e) => e.type === "bookmark-keyword-changed");
+      if (keyword.length) late.push(keyword);
+      return onMetaEvents.call(
+        this,
+        events.filter((e) => e.type !== "bookmark-keyword-changed"),
+      );
+    };
+    try {
+      PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["secret"]);
+      PlacesUtils.tagging.untagURI(Services.io.newURI(GUIDE), ["docs"]);
+      await PlacesUtils.keywords.insert({ keyword: "pcal", url: CAL });
+      // The tags' burst runs and reads the keyword while its event is held back.
+      await quiet();
+    } finally {
+      mirror.onMetaEvents = onMetaEvents;
+    }
+    Assert.ok(late.length, "the keyword's event was held back");
+    for (const events of late) mirror.onMetaEvents(events);
+    Assert.ok(mirror.privateMeta.has(await guidOf(CAL)), "the calendar is marked once it comes");
+    await quiet();
+    await closePrivate(priv);
+    await untilMeta(CAL, { keyword: "pcal", tags: [] }, "the keyword stays in Places");
+    await quiet();
+    Assert.deepEqual(
+      (await savedBase()).withheld,
+      { keywords: ["pcal"], tags: [{ url: GUIDE, tags: ["secret"] }] },
+      "the base withholds both",
+    );
+    Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "nothing written");
   });
 }
 
-add_task(async function every_base_the_mirror_saves_keeps_what_is_withheld() {
+addTidyTask(async function a_synced_keyword_read_with_a_private_window_in_front_is_written_later() {
+  await setBookmarksConfig([`write_back = "all"`]);
+  await load(TABLE);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+  const text = await IOUtils.readUTF8(bookmarksFile);
+  const priv = await privateWindow();
+  const source = PlacesUtils.bookmarks.SOURCES.SYNC;
+  await PlacesUtils.keywords.insert({ keyword: "scal", url: CAL, source });
+  await quiet();
+  Assert.ok(!mirror.privateMeta.has(await guidOf(CAL)), "a synced keyword is not marked");
+  Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "not written while it is in front");
+  await closePrivate(priv);
+  // The next change of the folder starts the run that reads it with no private window in front.
+  await PlacesUtils.bookmarks.update({ guid: await guidOf(CAL), title: "Dates" });
+  await waitUntil(
+    async () =>
+      (await IOUtils.readUTF8(bookmarksFile)).includes(`url = "${CAL}", keyword = "scal"`),
+    "then the keyword is written",
+  );
+  await quiet();
+  Assert.deepEqual(
+    (await savedBase()).withheld ?? { keywords: [], tags: [] },
+    { keywords: [], tags: [] },
+    "and nothing is withheld",
+  );
+});
+
+// A normal window's change is read as Places has it, its event come or not.
+addTidyTask(async function a_keyword_whose_event_comes_late_without_a_private_window_is_written() {
+  await setBookmarksConfig([`write_back = "all"`]);
+  await load(TABLE);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+  const onMetaEvents = mirror.onMetaEvents;
+  type Events = Parameters<typeof onMetaEvents>[0];
+  const late: Events[] = [];
+  mirror.onMetaEvents = function (events: Events) {
+    const keyword = events.filter((e) => e.type === "bookmark-keyword-changed");
+    if (keyword.length) late.push(keyword);
+    return onMetaEvents.call(
+      this,
+      events.filter((e) => e.type !== "bookmark-keyword-changed"),
+    );
+  };
+  try {
+    PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["more"]);
+    await PlacesUtils.keywords.insert({ keyword: "ncal", url: CAL });
+    await quiet();
+  } finally {
+    mirror.onMetaEvents = onMetaEvents;
+  }
+  Assert.ok(late.length, "the keyword's event was held back");
+  const file = await IOUtils.readUTF8(bookmarksFile);
+  Assert.ok(file.includes(`url = "${CAL}", keyword = "ncal"`), "the keyword is written");
+  Assert.ok(file.includes(`"docs", "more", "vimma"`), "and the tag");
+  for (const events of late) mirror.onMetaEvents(events);
+  await quiet();
+});
+
+addTidyTask(async function every_base_the_mirror_saves_keeps_what_is_withheld() {
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
   const priv = await privateWindow();
@@ -492,10 +612,9 @@ add_task(async function every_base_the_mirror_saves_keeps_what_is_withheld() {
   await load([...TABLE, `"y" = "https://example.com/y"`]);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "secret", "vimma"] }, "the tag stays");
   Assert.deepEqual((await savedBase()).withheld, withheld, "the first load after it keeps it");
-  await reset();
 });
 
-add_task(
+addTidyTask(
   async function a_private_change_marks_every_bookmark_of_the_url_and_a_keywords_former_one() {
     await load(TABLE);
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
@@ -529,11 +648,10 @@ add_task(
       !errorSegment().includes(OUT),
       "where a private window put the keyword is not shown in other windows",
     );
-    await reset();
   },
 );
 
-add_task(async function private_marks_last_until_a_run_applies_its_plan() {
+addTidyTask(async function private_marks_last_until_a_run_applies_its_plan() {
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
   // A file with an error pauses: its runs apply nothing.
@@ -559,10 +677,9 @@ add_task(async function private_marks_last_until_a_run_applies_its_plan() {
   );
   Assert.ok(!mirror.privateMeta.has(guide), "which drops the mark");
   Assert.ok(!(await IOUtils.exists(mirror.privatePath)), "and the file of marks");
-  await reset();
 });
 
-add_task(async function a_private_tag_of_a_url_without_bookmarks_stays_withheld() {
+addTidyTask(async function a_private_tag_of_a_url_without_bookmarks_stays_withheld() {
   await load(TABLE);
   const outside = await PlacesUtils.bookmarks.insert({
     parentGuid: menuGuid,
@@ -583,10 +700,9 @@ add_task(async function a_private_tag_of_a_url_without_bookmarks_stays_withheld(
   Assert.equal(await PlacesUtils.bookmarks.fetch({ url: OUT }), null, "with no bookmark");
   await load([...TABLE, `"y" = "https://example.com/y"`]);
   Assert.deepEqual((await savedBase()).withheld, withheld, "still withheld");
-  await reset();
 });
 
-add_task(async function private_marks_survive_a_quit_before_their_run() {
+addTidyTask(async function private_marks_survive_a_quit_before_their_run() {
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
   // No burst runs before the quit.
@@ -615,16 +731,14 @@ add_task(async function private_marks_survive_a_quit_before_their_run() {
   );
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "secret", "vimma"] }, "kept in Places");
   Assert.ok(!(await IOUtils.exists(mirror.privatePath)), "the marks are dropped after it");
-  await reset();
 });
 
-add_task(async function keywords_and_tags_are_read_with_no_pref_set() {
+addTidyTask(async function keywords_and_tags_are_read_with_no_pref_set() {
   // On by default: the feature pref that kept them off while they were built is gone.
   Assert.ok(!Services.prefs.prefHasDefaultValue("vimma.feature.bookmarksMeta"), "no such pref");
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "the line's are set");
   Assert.ok(mirror.metaListener, "and keyword and tag events are followed");
-  await reset();
 });
 
 const MAIL = "https://example.net/mail";
@@ -656,7 +770,7 @@ function beforeNextMetaApply(before: () => Promise<void>) {
   };
 }
 
-add_task(async function a_line_naming_the_url_of_a_keyword_set_outside_does_not_take_it() {
+addTidyTask(async function a_line_naming_the_url_of_a_keyword_set_outside_does_not_take_it() {
   await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
   await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
   await load([
@@ -691,10 +805,9 @@ add_task(async function a_line_naming_the_url_of_a_keyword_set_outside_does_not_
     "reported",
   );
   await PlacesUtils.keywords.remove("m");
-  await reset();
 });
 
-add_task(async function a_keyword_taken_while_the_run_applies_is_not_moved() {
+addTidyTask(async function a_keyword_taken_while_the_run_applies_is_not_moved() {
   await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: OUT, title: "outside" });
   // Planned while free; another writer gives it to OUT just before the mirror's insert.
   beforeNextMetaApply(() => PlacesUtils.keywords.insert({ keyword: "g", url: OUT }));
@@ -704,10 +817,9 @@ add_task(async function a_keyword_taken_while_the_run_applies_is_not_moved() {
     () => errorSegment().includes(`bookmarks.toml:2: keyword g belongs to ${OUT}; not set`),
     "reported",
   );
-  await reset();
 });
 
-add_task(async function a_keyword_given_to_the_url_while_the_run_applies_is_not_replaced() {
+addTidyTask(async function a_keyword_given_to_the_url_while_the_run_applies_is_not_replaced() {
   // Planned while the guide had no keyword; the user gives it one just before the mirror's
   // insert, which would replace it (keywords.insert keeps one per URL).
   beforeNextMetaApply(() => PlacesUtils.keywords.insert({ keyword: "mine", url: GUIDE }));
@@ -722,10 +834,9 @@ add_task(async function a_keyword_given_to_the_url_while_the_run_applies_is_not_
     "reported",
   );
   await dropKeywords("mine");
-  await reset();
 });
 
-add_task(async function a_private_change_during_the_mirrors_own_write_is_marked() {
+addTidyTask(async function a_private_change_during_the_mirrors_own_write_is_marked() {
   // A private window tags the guide while the mirror is writing that URL's keyword.
   let guid = "";
   beforeNextMetaApply(async () => {
@@ -748,10 +859,9 @@ add_task(async function a_private_change_during_the_mirrors_own_write_is_marked(
     { keywords: [], tags: [{ url: GUIDE, tags: ["secret"] }] },
     "withheld",
   );
-  await reset();
 });
 
-add_task(async function a_private_change_during_a_run_keeps_its_mark() {
+addTidyTask(async function a_private_change_during_a_run_keeps_its_mark() {
   const outside = await PlacesUtils.bookmarks.insert({
     parentGuid: menuGuid,
     url: OUT,
@@ -767,10 +877,9 @@ add_task(async function a_private_change_during_a_run_keeps_its_mark() {
   });
   await load(TABLE);
   Assert.ok(mirror.privateMeta.has(outside.guid), "the later mark stays for the next run");
-  await reset();
 });
 
-add_task(async function a_keyword_set_by_a_run_that_is_not_a_load_is_named() {
+addTidyTask(async function a_keyword_set_by_a_run_that_is_not_a_load_is_named() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: OUT, title: "outside" });
   await PlacesUtils.keywords.insert({ keyword: "g", url: OUT });
@@ -785,11 +894,10 @@ add_task(async function a_keyword_set_by_a_run_that_is_not_a_load_is_named() {
   await PlacesUtils.keywords.remove("g");
   await waitForNotice('bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")');
   Assert.equal(await keywordUrl("g"), GUIDE, "put back");
-  await reset();
 });
 
 for (const how of ["fail", "ask"]) {
-  add_task(async function a_merge_that_asks_or_fails_keeps_what_is_withheld() {
+  addTidyTask(async function a_merge_that_asks_or_fails_keeps_what_is_withheld() {
     info(how);
     await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.askMs", 500]] });
     const many = Array.from({ length: 30 }, (_, i) => `"m${i}" = "https://example.com/m${i}"`);
@@ -817,11 +925,10 @@ for (const how of ["fail", "ask"]) {
       }
     }
     await SpecialPowers.popPrefEnv();
-    await reset();
   });
 }
 
-add_task(async function a_run_that_asks_keeps_a_private_change_it_read() {
+addTidyTask(async function a_run_that_asks_keeps_a_private_change_it_read() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.askMs", 500]] });
   const many = Array.from({ length: 30 }, (_, i) => `"m${i}" = "https://example.com/m${i}"`);
@@ -840,10 +947,9 @@ add_task(async function a_run_that_asks_keeps_a_private_change_it_read() {
   );
   await waitUntil(() => !mirror.cancelAsk, "no answer");
   await SpecialPowers.popPrefEnv();
-  await reset();
 });
 
-add_task(async function a_base_without_tables_keeps_what_is_withheld_and_is_not_missing() {
+addTidyTask(async function a_base_without_tables_keeps_what_is_withheld_and_is_not_missing() {
   const outside = await PlacesUtils.bookmarks.insert({
     parentGuid: menuGuid,
     url: OUT,
@@ -875,21 +981,19 @@ add_task(async function a_base_without_tables_keeps_what_is_withheld_and_is_not_
   const none = await savedBase();
   Assert.deepEqual([none.tables, none.withheld], [[], withheld], "no table anywhere");
   Assert.deepEqual(await metaOf(OUT), { keyword: null, tags: ["secret"] }, "still in Places");
-  await reset();
 });
 
-add_task(async function marks_are_read_after_a_save_still_writing() {
+addTidyTask(async function marks_are_read_after_a_save_still_writing() {
   mirror.privateMeta.set("aaaaaaaaaaaa", 1);
   // A deactivate and activate soon after a mark: the load waits for the save.
   void mirror.savePrivate();
   mirror.privateMeta.clear();
   await mirror.loadPrivate();
   Assert.deepEqual([...mirror.privateMeta.keys()], ["aaaaaaaaaaaa"], "the saved mark is read");
-  await reset();
 });
 
 for (const writeBack of ["all", "vimma"]) {
-  add_task(async function a_keyword_set_outside_stays_through_later_edits_of_its_line() {
+  addTidyTask(async function a_keyword_set_outside_stays_through_later_edits_of_its_line() {
     info(`write_back = "${writeBack}"`);
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     for (const first of [
@@ -915,7 +1019,6 @@ for (const writeBack of ["all", "vimma"]) {
       await reset();
       await setBookmarksConfig([`write_back = "${writeBack}"`]);
     }
-    await reset();
   });
 }
 
@@ -1013,7 +1116,7 @@ const TAKEOVERS: [string, Edit[]][] = [
 ];
 
 for (const writeBack of ["vimma", "all"]) {
-  add_task(async function a_keyword_set_in_firefox_stays_through_edits_of_the_file() {
+  addTidyTask(async function a_keyword_set_in_firefox_stays_through_edits_of_the_file() {
     // Under "all" the merge runs before the plan; three sequences show it changes nothing here.
     for (const [name, edits] of writeBack === "all" ? TAKEOVERS.slice(2, 5) : TAKEOVERS) {
       info(`write_back = "${writeBack}": ${name}`);
@@ -1048,7 +1151,7 @@ for (const writeBack of ["vimma", "all"]) {
   });
 }
 
-add_task(async function a_line_naming_another_keyword_does_not_replace_one_set_in_firefox() {
+addTidyTask(async function a_line_naming_another_keyword_does_not_replace_one_set_in_firefox() {
   await mailWithKeyword();
   await load([mailLine(', keyword = "new"')]);
   Assert.equal(await keywordUrl("m"), MAIL, "the keyword set in Firefox stays");
@@ -1075,7 +1178,6 @@ add_task(async function a_line_naming_another_keyword_does_not_replace_one_set_i
   await load([mailLine()]);
   Assert.equal(await keywordUrl("new"), null, "removed with the line's key");
   Assert.equal((await savedBase()).fileKeywords, undefined, "and out of the record");
-  await reset();
 });
 
 // A line's new URL, and its removal, would make Firefox move or drop every keyword of the
@@ -1125,7 +1227,7 @@ async function inDatabase(keyword: string) {
 }
 
 for (const writeBack of ["vimma", "all"]) {
-  add_task(async function a_line_whose_new_url_would_move_a_keyword_set_in_firefox_is_held() {
+  addTidyTask(async function a_line_whose_new_url_would_move_a_keyword_set_in_firefox_is_held() {
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     await load([`"mail" = "${MAIL}"`, xLine]);
     const guid = await guidOf(MAIL);
@@ -1177,123 +1279,132 @@ for (const writeBack of ["vimma", "all"]) {
     await quiet();
     Assert.deepEqual(mirror.metaWarnings, [], "and no warning is left");
     Assert.deepEqual(await parentsOf(MAIL), [], "the old URL has no bookmark");
-    await reset();
   });
 
-  add_task(async function a_removed_line_whose_bookmark_holds_a_keyword_set_in_firefox_is_held() {
-    await setBookmarksConfig([`write_back = "${writeBack}"`]);
-    await load([`"mail" = "${MAIL}"`, xLine]);
-    const guid = await guidOf(MAIL);
-    await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
-    await quiet();
-    await load([xLine]);
-    const text = ["[bookmarks.work]", xLine, ""].join("\n");
-    const held = async (when: string) => {
-      Assert.equal(await guidOf(MAIL), guid, `${when}: the bookmark stays`);
-      Assert.deepEqual(await unfiled(), [], `${when}: none is made in Other Bookmarks`);
-      Assert.equal(await keywordUrl("m"), MAIL, `${when}: the keyword stays`);
-      Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, `${when}: no line is written back`);
-      Assert.ok(warned(0, keptFor("m")), `${when}: a warning says what keeps it`);
-    };
-    await held("the load");
-    await mirror.tick(true);
-    await quiet();
-    await held("the next run");
-    // No line takes the keyword meanwhile.
-    await load([xLine, `"evil" = { url = "${EVIL}", keyword = "m" }`]);
-    Assert.equal(await keywordUrl("m"), MAIL, "and no line takes it");
-    Assert.equal(await guidOf(MAIL), guid, "the bookmark is still kept");
-    await load([xLine]);
-    await PlacesUtils.keywords.remove("m");
-    await waitUntil(async () => !(await guidOf(MAIL)), "removed once the keyword is gone");
-    await quiet();
-    Assert.deepEqual(mirror.metaWarnings, [], "and no warning is left");
-    // Behaviour 10: a keyword of the file's goes with its line.
-    await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
-    Assert.equal(await keywordUrl("e"), EVIL, "the file's keyword is set");
-    await load([xLine]);
-    Assert.equal(await keywordUrl("e"), null, "and goes with its line");
-    Assert.deepEqual(await parentsOf(EVIL), [], "as its bookmark does");
-    await reset();
-  });
+  addTidyTask(
+    async function a_removed_line_whose_bookmark_holds_a_keyword_set_in_firefox_is_held() {
+      await setBookmarksConfig([`write_back = "${writeBack}"`]);
+      await load([`"mail" = "${MAIL}"`, xLine]);
+      const guid = await guidOf(MAIL);
+      await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+      await quiet();
+      await load([xLine]);
+      const text = ["[bookmarks.work]", xLine, ""].join("\n");
+      const held = async (when: string) => {
+        Assert.equal(await guidOf(MAIL), guid, `${when}: the bookmark stays`);
+        Assert.deepEqual(await unfiled(), [], `${when}: none is made in Other Bookmarks`);
+        Assert.equal(await keywordUrl("m"), MAIL, `${when}: the keyword stays`);
+        Assert.equal(
+          await IOUtils.readUTF8(bookmarksFile),
+          text,
+          `${when}: no line is written back`,
+        );
+        Assert.ok(warned(0, keptFor("m")), `${when}: a warning says what keeps it`);
+      };
+      await held("the load");
+      await mirror.tick(true);
+      await quiet();
+      await held("the next run");
+      // No line takes the keyword meanwhile.
+      await load([xLine, `"evil" = { url = "${EVIL}", keyword = "m" }`]);
+      Assert.equal(await keywordUrl("m"), MAIL, "and no line takes it");
+      Assert.equal(await guidOf(MAIL), guid, "the bookmark is still kept");
+      await load([xLine]);
+      await PlacesUtils.keywords.remove("m");
+      await waitUntil(async () => !(await guidOf(MAIL)), "removed once the keyword is gone");
+      await quiet();
+      Assert.deepEqual(mirror.metaWarnings, [], "and no warning is left");
+      // Behaviour 10: a keyword of the file's goes with its line.
+      await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
+      Assert.equal(await keywordUrl("e"), EVIL, "the file's keyword is set");
+      await load([xLine]);
+      Assert.equal(await keywordUrl("e"), null, "and goes with its line");
+      Assert.deepEqual(await parentsOf(EVIL), [], "as its bookmark does");
+    },
+  );
 
   // Firefox's removal of a bookmark whose URL has a keyword deletes the keywords of every URL
   // without a bookmark, and then throws (Research). No run makes it do that.
-  add_task(async function a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark() {
-    await setBookmarksConfig([`write_back = "${writeBack}"`]);
-    await load([`"mail" = "${MAIL}"`, xLine]);
-    const guid = await guidOf(MAIL);
-    await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
-    // Places takes a keyword for a URL that has no bookmark (keywords.insert).
-    await PlacesUtils.keywords.insert({ keyword: "orph", url: ORPHAN });
-    await quiet();
-    const edited = [`"mail" = "${EVIL}"`, xLine];
-    await load(edited);
-    Assert.equal(
-      (await PlacesUtils.bookmarks.fetch(guid))?.url?.href,
-      MAIL,
-      "the line's bookmark is still there, at its URL",
-    );
-    Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere is left alone");
-    Assert.equal(await keywordUrl("m"), MAIL, "m stays");
-    Assert.equal(
-      await IOUtils.readUTF8(bookmarksFile),
-      ["[bookmarks.work]", ...edited, ""].join("\n"),
-      "the file keeps its line",
-    );
-    Assert.equal(mirror.paused, null, "nothing is paused");
-    await PlacesUtils.keywords.remove("m");
-    await quiet();
-    Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.url?.href, EVIL, "then it is applied");
+  addTidyTask(
+    async function a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark() {
+      await setBookmarksConfig([`write_back = "${writeBack}"`]);
+      await load([`"mail" = "${MAIL}"`, xLine]);
+      const guid = await guidOf(MAIL);
+      await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+      // Places takes a keyword for a URL that has no bookmark (keywords.insert).
+      await PlacesUtils.keywords.insert({ keyword: "orph", url: ORPHAN });
+      await quiet();
+      const edited = [`"mail" = "${EVIL}"`, xLine];
+      await load(edited);
+      Assert.equal(
+        (await PlacesUtils.bookmarks.fetch(guid))?.url?.href,
+        MAIL,
+        "the line's bookmark is still there, at its URL",
+      );
+      Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere is left alone");
+      Assert.equal(await keywordUrl("m"), MAIL, "m stays");
+      Assert.equal(
+        await IOUtils.readUTF8(bookmarksFile),
+        ["[bookmarks.work]", ...edited, ""].join("\n"),
+        "the file keeps its line",
+      );
+      Assert.equal(mirror.paused, null, "nothing is paused");
+      await PlacesUtils.keywords.remove("m");
+      await quiet();
+      Assert.equal(
+        (await PlacesUtils.bookmarks.fetch(guid))?.url?.href,
+        EVIL,
+        "then it is applied",
+      );
 
-    // The file's own keyword is removed by the mirror before its bookmark, so Firefox has no
-    // keyword to look at and deletes none.
-    await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
-    Assert.equal(await keywordUrl("e"), EVIL, "the file's keyword is set");
-    await load([xLine]);
-    Assert.deepEqual(await parentsOf(EVIL), [], "the line's bookmark is removed");
-    Assert.equal(await keywordUrl("e"), null, "with the file's keyword");
-    Assert.equal(await inDatabase("orph"), 1, "and the keyword elsewhere is still there");
+      // The file's own keyword is removed by the mirror before its bookmark, so Firefox has no
+      // keyword to look at and deletes none.
+      await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
+      Assert.equal(await keywordUrl("e"), EVIL, "the file's keyword is set");
+      await load([xLine]);
+      Assert.deepEqual(await parentsOf(EVIL), [], "the line's bookmark is removed");
+      Assert.equal(await keywordUrl("e"), null, "with the file's keyword");
+      Assert.equal(await inDatabase("orph"), 1, "and the keyword elsewhere is still there");
 
-    // A keyword of the user's on a URL that keeps another bookmark would not go, but Firefox
-    // would still delete the one elsewhere: the removal is held.
-    await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
-    await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
-    await load([`"mail" = "${MAIL}"`, xLine]);
-    await load([xLine]);
-    Assert.equal((await parentsOf(MAIL)).length, 2, "both bookmarks of the URL are there");
-    Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere is left alone");
-    Assert.ok(
-      warned(
-        0,
-        `bookmark "mail" kept: Firefox would delete keyword orph of ${ORPHAN} with it; bookmark that page first`,
-      ),
-      "and a warning says what to do",
-    );
-    // A keyword without a bookmark has no place in Firefox's own windows, so bookmarking its
-    // page is the way out, and doing that lets the removal through.
-    const page = await PlacesUtils.bookmarks.insert({
-      parentGuid: menuGuid,
-      url: ORPHAN,
-      title: "orphan",
-    });
-    await quiet();
-    Assert.deepEqual(await parentsOf(MAIL), [menuGuid], "the line's bookmark is removed then");
-    Assert.equal(await keywordUrl("m"), MAIL, "m stays with the URL's other bookmark");
-    Assert.equal(await inDatabase("orph"), 1, "and the keyword elsewhere is still there");
-    Assert.deepEqual(mirror.metaWarnings, [], "no warning is left");
-    Assert.equal(
-      await IOUtils.readUTF8(bookmarksFile),
-      ["[bookmarks.work]", xLine, ""].join("\n"),
-      "the file is as the user left it",
-    );
-    await PlacesUtils.bookmarks.remove(page.guid);
-    await PlacesUtils.keywords.remove("m");
-    await reset();
-  });
+      // A keyword of the user's on a URL that keeps another bookmark would not go, but Firefox
+      // would still delete the one elsewhere: the removal is held.
+      await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
+      await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+      await load([`"mail" = "${MAIL}"`, xLine]);
+      await load([xLine]);
+      Assert.equal((await parentsOf(MAIL)).length, 2, "both bookmarks of the URL are there");
+      Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere is left alone");
+      Assert.ok(
+        warned(
+          0,
+          `bookmark "mail" kept: Firefox would delete keyword orph of ${ORPHAN} with it; bookmark that page first`,
+        ),
+        "and a warning says what to do",
+      );
+      // A keyword without a bookmark has no place in Firefox's own windows, so bookmarking its
+      // page is the way out, and doing that lets the removal through.
+      const page = await PlacesUtils.bookmarks.insert({
+        parentGuid: menuGuid,
+        url: ORPHAN,
+        title: "orphan",
+      });
+      await quiet();
+      Assert.deepEqual(await parentsOf(MAIL), [menuGuid], "the line's bookmark is removed then");
+      Assert.equal(await keywordUrl("m"), MAIL, "m stays with the URL's other bookmark");
+      Assert.equal(await inDatabase("orph"), 1, "and the keyword elsewhere is still there");
+      Assert.deepEqual(mirror.metaWarnings, [], "no warning is left");
+      Assert.equal(
+        await IOUtils.readUTF8(bookmarksFile),
+        ["[bookmarks.work]", xLine, ""].join("\n"),
+        "the file is as the user left it",
+      );
+      await PlacesUtils.bookmarks.remove(page.guid);
+      await PlacesUtils.keywords.remove("m");
+    },
+  );
 }
 
-add_task(async function a_url_changed_back_leaves_one_bookmark() {
+addTidyTask(async function a_url_changed_back_leaves_one_bookmark() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
   const guid = await guidOf(MAIL);
@@ -1307,10 +1418,9 @@ add_task(async function a_url_changed_back_leaves_one_bookmark() {
   Assert.deepEqual(await unfiled(), [], "and Other Bookmarks has none");
   Assert.deepEqual(mirror.metaWarnings, [], "no warning is left");
   await PlacesUtils.keywords.remove("m");
-  await reset();
 });
 
-add_task(async function forget_makes_the_files_keywords_the_users() {
+addTidyTask(async function forget_makes_the_files_keywords_the_users() {
   await load(TABLE);
   Assert.deepEqual(
     (await savedBase()).fileKeywords,
@@ -1328,10 +1438,9 @@ add_task(async function forget_makes_the_files_keywords_the_users() {
   await load([`"docs/Guide" = { url = "${GUIDE}", keyword = "h" }`]);
   Assert.equal(await keywordUrl("g"), GUIDE, "and no line replaces it");
   Assert.equal(await keywordUrl("h"), null, "the line's is not set");
-  await reset();
 });
 
-add_task(async function a_keyword_removed_in_firefox_from_a_url_outside_the_file_frees_it() {
+addTidyTask(async function a_keyword_removed_in_firefox_from_a_url_outside_the_file_frees_it() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await mailWithKeyword();
   await load([evilLine]);
@@ -1348,7 +1457,6 @@ add_task(async function a_keyword_removed_in_firefox_from_a_url_outside_the_file
   await PlacesUtils.keywords.insert({ keyword: "z", url: MAIL });
   Assert.equal(mirror.burstTimer, null, "no burst for a keyword no line waits for");
   await dropKeywords("z");
-  await reset();
 });
 
 /** Runs `during` right after the next bookmark writes of a run, before its keyword writes. */
@@ -1371,7 +1479,7 @@ function beforeNextApply(before: () => Promise<unknown>) {
   };
 }
 
-add_task(async function a_keyword_the_user_moves_during_the_apply_is_not_moved_back() {
+addTidyTask(async function a_keyword_the_user_moves_during_the_apply_is_not_moved_back() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: ELSE, title: "else" });
   await load([`"mail" = "${MAIL}"`, xLine]);
@@ -1390,10 +1498,9 @@ add_task(async function a_keyword_the_user_moves_during_the_apply_is_not_moved_b
   );
   Assert.deepEqual(await unfiled(), [], "and no bookmark is made in Other Bookmarks");
   await dropKeywords("m");
-  await reset();
 });
 
-add_task(async function a_keyword_the_user_removes_during_the_apply_stays_removed() {
+addTidyTask(async function a_keyword_the_user_removes_during_the_apply_stays_removed() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
   const guid = await guidOf(MAIL);
@@ -1406,11 +1513,10 @@ add_task(async function a_keyword_the_user_removes_during_the_apply_stays_remove
   Assert.equal(await keywordUrl("m"), null, "the keyword the user removed is not set again");
   Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.url?.href, EVIL, "the line is applied");
   Assert.deepEqual(await parentsOf(MAIL), [], "and the old URL has no bookmark");
-  await reset();
 });
 
 for (const writeBack of ["vimma", "all"]) {
-  add_task(async function a_keyword_given_after_the_plan_read_places_holds_the_line() {
+  addTidyTask(async function a_keyword_given_after_the_plan_read_places_holds_the_line() {
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     await load([`"mail" = "${MAIL}"`, xLine]);
     const guid = await guidOf(MAIL);
@@ -1434,10 +1540,9 @@ for (const writeBack of ["vimma", "all"]) {
       "the file keeps its line",
     );
     await dropKeywords("m");
-    await reset();
   });
 
-  add_task(
+  addTidyTask(
     async function a_keyword_given_after_the_plan_read_places_keeps_a_removed_lines_bookmark() {
       await setBookmarksConfig([`write_back = "${writeBack}"`]);
       await load([`"mail" = "${MAIL}"`, xLine]);
@@ -1454,12 +1559,11 @@ for (const writeBack of ["vimma", "all"]) {
         "no line is written back",
       );
       await dropKeywords("m");
-      await reset();
     },
   );
 }
 
-add_task(async function a_keyword_the_user_gives_the_lines_new_url_meanwhile_is_not_removed() {
+addTidyTask(async function a_keyword_the_user_gives_the_lines_new_url_meanwhile_is_not_removed() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: ELSE, title: "else" });
   await load([`"mail" = { url = "${MAIL}", keyword = "k" }`, xLine]);
@@ -1471,8 +1575,31 @@ add_task(async function a_keyword_the_user_gives_the_lines_new_url_meanwhile_is_
   Assert.equal(await keywordUrl("k"), ELSE, "the keyword the user gave the URL stays");
   Assert.equal((await savedBase()).fileKeywords, undefined, "and is not recorded as the file's");
   await dropKeywords("k");
-  await reset();
 });
+
+// The run removes the file's keyword before its bookmark writes; the same keyword given to the
+// same URL after that is the user's, and the removal of that URL's bookmark would delete it.
+for (const writeBack of ["vimma", "all"]) {
+  addTidyTask(
+    async function a_keyword_the_run_removed_and_the_user_gives_back_holds_its_bookmark() {
+      await setBookmarksConfig([`write_back = "${writeBack}"`]);
+      await load([`"mail" = { url = "${MAIL}", keyword = "k" }`, xLine]);
+      const guid = await guidOf(MAIL);
+      Assert.equal(await keywordUrl("k"), MAIL, "the file's keyword is set");
+      beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "k", url: MAIL }));
+      await load([xLine]);
+      Assert.equal(await keywordUrl("k"), MAIL, "the keyword the user gave back stays");
+      Assert.equal(await guidOf(MAIL), guid, "with its bookmark, where it was");
+      Assert.equal(
+        (await savedBase()).fileKeywords,
+        undefined,
+        "and is not recorded as the file's",
+      );
+      Assert.ok(warned(0, keptFor("k")), "a warning says what keeps it");
+      await dropKeywords("k");
+    },
+  );
+}
 
 /** Fails the next bookmark writes of a run once, as a Places write that throws. */
 function failNextApply() {
@@ -1485,7 +1612,7 @@ function failNextApply() {
 
 // A run whose writes fail stores a base that says what Places holds, so the run after it reads
 // the file's change as the file's still (bookmarks-merge.ts, the next base).
-add_task(async function a_rename_whose_write_fails_is_not_renamed_back_in_the_file() {
+addTidyTask(async function a_rename_whose_write_fails_is_not_renamed_back_in_the_file() {
   await setBookmarksConfig(['write_back = "all"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
   const guid = await guidOf(MAIL);
@@ -1499,10 +1626,9 @@ add_task(async function a_rename_whose_write_fails_is_not_renamed_back_in_the_fi
   );
   Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.title, "post", "and the retry wrote it");
   Assert.equal(mirror.paused, null, "nothing is paused");
-  await reset();
 });
 
-add_task(async function a_change_being_put_back_stays_out_of_the_file_when_the_write_fails() {
+addTidyTask(async function a_change_being_put_back_stays_out_of_the_file_when_the_write_fails() {
   await setBookmarksConfig(['write_back = "all"']);
   const lines = [`"mail" = "${MAIL}"`, xLine];
   await load(lines);
@@ -1519,12 +1645,11 @@ add_task(async function a_change_being_put_back_stays_out_of_the_file_when_the_w
     "the file is as it was",
   );
   Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.title, "mail", "and the name is back");
-  await reset();
 });
 
 // The base keeps a bookmark whose removal a keyword stopped at the write itself, so that
 // write_back = "all" later reads no bookmark made in Firefox from it.
-add_task(async function a_removal_held_at_the_write_is_still_the_files_under_all() {
+addTidyTask(async function a_removal_held_at_the_write_is_still_the_files_under_all() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
   beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "m", url: MAIL }));
@@ -1541,13 +1666,12 @@ add_task(async function a_removal_held_at_the_write_is_still_the_files_under_all
   await PlacesUtils.keywords.remove("m");
   await quiet();
   Assert.deepEqual(await parentsOf(MAIL), [], "until the keyword is gone");
-  await reset();
 });
 
 // Firefox decides from its keyword cache whether a removal deletes keywords elsewhere, and a
 // removal it failed earlier leaves that cache behind the database (Research): the mirror has
 // Places read the cache again before it checks a removal.
-add_task(async function a_removal_is_checked_against_the_keywords_firefox_will_find() {
+addTidyTask(async function a_removal_is_checked_against_the_keywords_firefox_will_find() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
   await PlacesUtils.keywords.insert({ keyword: "s", url: MAIL });
@@ -1564,7 +1688,6 @@ add_task(async function a_removal_is_checked_against_the_keywords_firefox_will_f
   Assert.deepEqual(await parentsOf(MAIL), [], "the line's bookmark is removed");
   Assert.equal(await inDatabase("orph"), 1, "and Firefox deleted no keyword elsewhere");
   await PlacesUtils.keywords.remove("orph");
-  await reset();
 });
 
 // Delivery step 3: write-back of keywords and tags, the first run's adoption and the export.
@@ -1595,7 +1718,7 @@ async function dropMetaOf(...urls: string[]) {
   }
 }
 
-add_task(
+addTidyTask(
   async function a_library_keyword_and_tag_change_is_written_under_all_and_put_back_under_vimma() {
     // Under "vimma" the put-back is a_library_tag_change_of_a_table_line_is_put_back_its_keyword_stays.
     await setBookmarksConfig(['write_back = "all"']);
@@ -1630,12 +1753,11 @@ add_task(
     await untilLine(`"Calendar" = "${CAL}"`, "and the calendar's is a URL string again");
     await quiet();
     await untilMeta(GUIDE, { keyword: null, tags: ["new", "vimma"] }, "nothing is put back");
-    await reset();
   },
 );
 
 for (const writeBack of ["all", "vimma"]) {
-  add_task(async function the_first_run_adopts_existing_keywords_and_tags_and_removes_none() {
+  addTidyTask(async function the_first_run_adopts_existing_keywords_and_tags_and_removes_none() {
     info(`write_back = "${writeBack}"`);
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     const work = await PlacesUtils.bookmarks.insert({
@@ -1726,11 +1848,10 @@ for (const writeBack of ["all", "vimma"]) {
     await quiet();
     Assert.ok(!(await fileText()).includes("pm"), "still not written");
     await dropMetaOf(MAIL);
-    await reset();
   });
 }
 
-add_task(async function a_private_keyword_stays_out_when_a_normal_tag_of_its_url_is_written() {
+addTidyTask(async function a_private_keyword_stays_out_when_a_normal_tag_of_its_url_is_written() {
   await setBookmarksConfig(['write_back = "all"']);
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
@@ -1756,10 +1877,9 @@ add_task(async function a_private_keyword_stays_out_when_a_normal_tag_of_its_url
   const text = await fileText();
   Assert.ok(!text.includes("pcal") && !text.includes("secret"), "nothing private is in the file");
   await untilMeta(CAL, { keyword: "pcal", tags: ["pub"] }, "the private keyword stays in Places");
-  await reset();
 });
 
-add_task(async function export_writes_tables_for_bookmarks_with_keywords_or_tags() {
+addTidyTask(async function export_writes_tables_for_bookmarks_with_keywords_or_tags() {
   // Under "vimma" Places' own keywords and tags of URL-string lines are not in the file: the
   // export is what brings them in.
   await setBookmarksConfig(['write_back = "vimma"']);
@@ -1795,10 +1915,9 @@ add_task(async function export_writes_tables_for_bookmarks_with_keywords_or_tags
   while (gBrowser.tabs.length > tabs) gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   await quiet();
   await dropMetaOf(MAIL, OUT);
-  await reset();
 });
 
-add_task(async function a_held_bookmark_keeps_its_private_mark_until_a_run_puts_it_back() {
+addTidyTask(async function a_held_bookmark_keeps_its_private_mark_until_a_run_puts_it_back() {
   await setBookmarksConfig(['write_back = "all"']);
   await load([`"Guide" = "${GUIDE}"`]);
   const guide = await guidOf(GUIDE);
@@ -1843,10 +1962,9 @@ add_task(async function a_held_bookmark_keeps_its_private_mark_until_a_run_puts_
   );
   await quiet();
   Assert.ok(!mirror.privateChanged.has(guide), "the mark went with the put-back");
-  await reset();
 });
 
-add_task(async function forget_lists_a_bookmark_held_at_a_url_a_private_window_gave() {
+addTidyTask(async function forget_lists_a_bookmark_held_at_a_url_a_private_window_gave() {
   await setBookmarksConfig(['write_back = "all"']);
   await load([`"Guide" = "${GUIDE}"`]);
   const guide = await guidOf(GUIDE);
@@ -1869,5 +1987,4 @@ add_task(async function forget_lists_a_bookmark_held_at_a_url_a_private_window_g
   Assert.ok(!(await IOUtils.readUTF8(bookmarksFile)).includes(OUT), "still not in the file");
   Assert.equal((await PlacesUtils.bookmarks.fetch(guide))?.url.href, OUT, "still in Places");
   await PlacesUtils.keywords.remove("mine");
-  await reset();
 });

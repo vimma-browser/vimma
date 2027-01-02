@@ -148,7 +148,8 @@ own configuration allows; Vimma does not confine them, and the window states whi
    tools that act on pages are the agent tools of `vimma-ctl mcp`, and they act as the
    conversation, on its tabs, under its grant (C1, C3). The step lines in the transcript come
    from the gate, in the words of the step's notice, as for any provider (builtin-agent
-   Behaviour 12).
+   Behaviour 12). (Since changed: as for any provider, only a step that asked has a line; the
+   others are counted on the task's live line and listed in `:mcp log`.)
 9. **The CLI's own tool steps are shown and marked.** A step the CLI takes with a tool of its
    own (a shell command, a file read or write, a web fetch) is a transcript line of its own,
    `◆ claude-code ran its own tool: Bash "ls ~/Downloads"`, cut at 200 characters, in the
@@ -201,7 +202,10 @@ select:…`), cut at 60 characters. `Enter` on the line shows the whole input as
 14. **Steps are counted by the gate.** `[agent] max_steps` counts the conversation's calls that
     reach the gate, whatever the CLI reports; at the limit the gate refuses the connection's
     next call and the task stops as in Behaviour 11 (C10). The CLI's own tool steps
-    (Behaviour 9) do not count, since they never reach the gate.
+    (Behaviour 9) do not count, since they never reach the gate. (Since changed: only when the
+    user sets `max_steps`; by default a task has no step limit, and `max_minutes` and
+    `max_tokens` bound it, because the gate, not a step count, guards what it does. Issue
+    #2672.)
 15. **Tokens are the CLI's report; cost is shown, not enforced.** When the CLI reports tokens
     (Claude Code's `result.usage`, Codex's `turn.completed.usage`), they count toward
     `max_tokens` and show in the status bar as for any provider. When it reports a cost (Claude
@@ -753,7 +757,27 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
    surface than it removes.
 8. **The transcript maps the CLI's stream; the gate's record wins** (C8, Behaviour 8-9, 13).
    `agent-cli.mjs` reads stdout as JSON lines (at most 1 MiB a line, as S5; a run over 64 MiB of
-   output is stopped) and maps each CLI's events to the transcript's entries:
+   output is stopped) and maps each CLI's events to the transcript's entries.
+   (Since changed: a line over 1 MiB no longer ends the run by itself. Claude Code echoes each
+   tool's result back in a `user` event, its content and then the same again as
+   `tool_use_result`, so one `vimma_screenshot` of up to 700 KiB of base64 made a line of about
+   1.4 MiB, and the task stopped with `claude-code wrote a line over 1 MiB`. Vimma cannot shorten
+   that echo at its source: the model needs the image, and the CLI repeats it. A line over the
+   limit is now read as it comes and never held: the reader keeps only the few keys the readers
+   use, at the top level and in each top-level object, with values of at most 256 characters,
+   so a line of any length or number of keys takes a bounded amount of memory; a line cut short
+   or with more after its object ends the run, as JSON.parse would not read it either; the 64 MiB bound on a run is unchanged. From
+   that head, each CLI's reader skips the kinds the chat does not show (a tool's result echoed
+   back; for Codex, Vimma's own `mcp_tool_call` and the end of a command whose start was shown;
+   for Gemini CLI, a `tool_result`, still read for its id, status and error kind, so a call of
+   another server ends the run as before; for Vibe, Vimma's tools and a tool's message). A line
+   the chat needs, or one whose kind it cannot tell, still ends the run, with what to do next:
+   `claude-code wrote a message over 1 MiB, more than Vimma reads: ask for a shorter answer or
+smaller steps`, `… a reply over 1 MiB …: ask for a shorter answer`, `… a tool call over 1 MiB
+…: ask for smaller steps`, and for any other line `…: try the task again, and report it if it
+repeats`. Skipping only what the chat already ignores, because a line read in full would be
+   ignored all the same, keeps every check the stream's events feed; raising the limit instead
+   would only move the failure to a larger screenshot or page.)
 
    | Transcript entry      | Claude Code (`stream-json`)                                  | Codex (`exec --json`)                                    |
    | --------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
@@ -800,7 +824,10 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     (C10, Behaviour 14-16). Steps are counted by the gate, so a CLI cannot under-report them.
     Tokens come only from the CLI's report, because the CLI talks to its provider and Vimma
     sees neither the requests nor the prices; where they are reported, `max_tokens` applies,
-    and cost is handled by C13. The `max_minutes` limit exists for CLIs only, because a CLI can spend minutes and money on its
+    and cost is handled by C13. (Since changed: the cache reads a CLI reports count a tenth
+    toward `max_tokens`, as a hosted provider's do (builtin-agent B10): Claude Code reads its
+    cached prompt of tens of thousands of tokens again on every model call.) The `max_minutes`
+    limit exists for CLIs only, because a CLI can spend minutes and money on its
     own tools or its own reasoning without a single step reaching the gate, and wall-clock time
     is the one measure Vimma has of that; 30 minutes is the bench's time limit
     ([agent-speed](agent-speed.md), Summary). (Since changed: the time a checkpoint waits for
@@ -862,6 +889,13 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     allow-list would start and merge into Vimma's entry, its command getting the ticket. Only
     Gemini CLI's system settings come after that file. Research, "Gemini CLI 0.66.0";
     issue #1240.)
+
+    (Since changed: Mistral Vibe 3.2.9 was run against a scripted server and is not offered
+    yet, because three of its traits need a decision first: it ends a call to an MCP server
+    after 60 seconds, it has no option that leaves the user's other MCP servers out and no
+    command that lists them, and its model reaches MCP tools only through its search and code
+    tools. Its headless run, its stream and its token report otherwise fit an entry;
+    [builtin-agent-cli-vibe](builtin-agent-cli-vibe.md); issue #2647.)
 
 13. **A CLI's cost is shown, and `max_cost` does not apply to it** (C13, Behaviour 15). The
     status bar shows a reported cost as `≈ $0.41 (claude-code)` while the task runs, and the
@@ -965,7 +999,10 @@ configuration`; `codex's arguments are the fixture`; `the task is never an argum
   `a recorded codex stream maps to replies, own-tool lines and usage`; `mcp__vimma tool calls
 in the stream are not transcript steps`; `an init whose vimma server is not connected ends
 the run`; `an unknown event is ignored and counted`; `a stream that no longer parses ends the
-run naming the version`; `a line over 1 MiB ends the run`; `an own-tool line is cut at 200
+run naming the version`; `a line over 1 MiB ends the run` (Since changed:
+  `agent-cli-long-line.test.ts`: `a screenshot's result echoed back is skipped and the task goes
+on`, `a message over 1 MiB ends the run with what to do next`, `a 60 MiB line is skipped
+holding at most the limit, and 64 MiB still stops the run`); `an own-tool line is cut at 200
 characters`. The recorded streams are fixtures made by runs against a scripted server, as in
   Research.
 - `agent-cli.test.mjs`: `a typed model is checked with the rule the arguments use`;

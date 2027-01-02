@@ -13,6 +13,8 @@ import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
 import { API_LIST_KEYS } from "../api/api-list.ts";
 import { deleteWordBackward } from "../text/strings.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
+
+import type { TabName } from "../workspaces/tablabels.ts";
 import { PINNED_TEXT } from "./sidepanel.ts";
 import { graphemes } from "../text/textwidth.ts";
 
@@ -40,7 +42,7 @@ export type PickerItem = {
   url: string;
   /** the rename, when there is one */
   label: string | null;
-  /** displayLabel(label, title, url) */
+  /** displayLabel(label, title, url, name) */
   display: string;
   /** the active workspace's active tab */
   active: boolean;
@@ -462,7 +464,11 @@ export function matchItem(item: AnyItem, query: string): Match | null {
               : [["display", item.display]]
       : [
           ["display", item.display],
-          ...(item.label ? [["title", item.title] satisfies [Field, string]] : []),
+          // A rename or a rule's label hides the page's title, which still finds the tab. A
+          // prefix or suffix keeps it in the display, where its matches are highlighted.
+          ...(item.title && !item.display.includes(item.title)
+            ? [["title", item.title] satisfies [Field, string]]
+            : []),
           ["url", item.url],
           ["workspace", item.workspaceName],
           ...(item.markers ? [["markers", item.markers] satisfies [Field, string]] : []),
@@ -483,6 +489,7 @@ export function matchItem(item: AnyItem, query: string): Match | null {
 }
 
 const agentRank = (m: Match) => ("agent" in m.item && m.item.agent ? 1 : 0);
+// Stryker disable next-line LogicalOperator: `closed`, when present, is always true (`closed?: true`)
 const closedRank = (m: Match) => ("closed" in m.item && m.item.closed ? 1 : 0);
 
 /**
@@ -497,6 +504,7 @@ export function filterItems(
   { closedLast = false }: { closedLast?: boolean } = {},
 ): Match[] {
   if (!query.trim()) return items.map((item) => ({ item, score: 0, highlights: {} }));
+  // Stryker disable next-line ArrowFunction: an undefined group makes the difference NaN, which || passes over as it does 0
   const group = closedLast ? closedRank : () => 0;
   return items
     .map((item) => matchItem(item, query))
@@ -547,6 +555,8 @@ export function sectionOf(item: AnyItem) {
 
 export type PickerTabInfo = {
   title?: string | null;
+  /** the name a `[[tab_rules]]` rule gives its address (docs/specs/tab-colors.md) */
+  name?: TabName | null;
   url?: string | null;
   playing?: boolean;
   muted?: boolean;
@@ -571,7 +581,7 @@ export function pickerItems(
     .sort((a, b) => rank(a.w) - rank(b.w) || a.wi - b.wi);
   return order.flatMap(({ w, wi }) =>
     w.tabs.map((tabId, ti) => {
-      const { title, url, playing, muted, pinned } = info(tabId) ?? {};
+      const { title, url, name, playing, muted, pinned } = info(tabId) ?? {};
       const label = Object.hasOwn(labels, tabId) ? labels[tabId]! : null;
       const agent = w.id === agentId;
       const markers = markerWords({ playing, muted, pinned, agent });
@@ -584,7 +594,7 @@ export function pickerItems(
         title: title ?? "",
         url: url ?? "",
         label,
-        display: displayLabel({ label, title, url }),
+        display: displayLabel({ label, title, url, name }),
         active: w.id === state.active && w.activeTab === tabId,
         ...(markers ? { markers } : {}),
         ...(window !== undefined ? { window } : {}),
@@ -693,6 +703,7 @@ function setQuery(s: PickerState, query: string) {
 function jumpSection(s: PickerState, dir: 1 | -1) {
   if (s.query.trim()) return s;
   const ws = (i: number) => {
+    // Stryker disable next-line OptionalChaining: the loops below read only rows 0 to length - 1, and an empty list never reaches them
     const item = s.matches[i]?.item;
     return item ? sectionOf(item) : undefined;
   };
@@ -740,6 +751,7 @@ function closeSelected(s: PickerState) {
   if (m.item.pinned) return { state: s, effect: { type: "refuse" as const, text: PINNED_TEXT } };
   // The next open tab's row, else the one before: a closed row would end a run of ctrl+x.
   const open = (i: number) => {
+    // Stryker disable next-line OptionalChaining: the loops below test the index against the list's ends before they call it
     const item = s.matches[i]?.item;
     return !!item && !("kind" in item) && !item.closed;
   };

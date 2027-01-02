@@ -487,6 +487,16 @@ export function removeWorkspaceDefinition(
   return { definitions: { ...defs, lastActive, workspaces }, removed };
 }
 
+/** Whether the user may give a new workspace `name` (checkNewName), its uniqueness aside. */
+export function isNewWorkspaceName(name: string): boolean {
+  try {
+    checkNewName(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A name a user gives a workspace (new or rename). Besides the file's rules (validName), not
  * digits only: `:wsmove 2` / `:workspace 2` read those as a place, so a workspace named "2"
@@ -614,6 +624,18 @@ export function lostContainersAlert(names: readonly string[]): string | null {
 export function unpinnedNotice(label: string) {
   const what = label ? `"${label}"` : "a tab";
   return `unpinned ${what}: a pinned tab would show in every workspace`;
+}
+
+/**
+ * The name `:wsnew` gives when none is typed (issue #2674): `ws-1`, `ws-2` and so on, the first
+ * number free. Not digits alone, which `:ws 2` and `:wsmove 2` read as a place. A name taken in
+ * another case (`WS-1`) counts as taken, so that no two workspaces differ only in case.
+ */
+export function unnamedWorkspaceName(names: readonly string[]): string {
+  const taken = new Set(names.map((n) => n.toLowerCase()));
+  let n = 1;
+  while (taken.has(`ws-${n}`)) n++;
+  return `ws-${n}`;
 }
 
 /** The order new workspaces take colours in: distinct ones first, gray never. */

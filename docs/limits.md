@@ -173,18 +173,34 @@ the [user guide](guide.md); planned work is on the
   program that can read Vimma's control token reaches every workspace, and while MCP is on Vimma
   asks you before each such connection
   ([security model](security/01-control-socket.md#1-control-socket-ctlvimmacontrolsysmjs)).
+- One agent holds at most `[mcp] max_tabs` tabs it opened (6 by default, at most 30), counting
+  the tabs their pages opened: a comparison of more pages at once needs a higher number in
+  `config.toml`. Vimma closes an agent's tabs two minutes after its tool quits, so a tool that
+  reconnects later than that, as after a long sleep, finds them gone. Which tabs an agent opened
+  is kept in memory: after a restart, no agent may close a tab it opened before, and none is
+  closed for it. A tab you open from an agent's page (a link opened in a new tab) counts as the
+  agent's, since it was opened from one of its tabs.
 - Pages in the agent workspace open no pop-up, so a page loaded over HTTP there loses its
   `Cross-Origin-Opener-Policy`, which Firefox refuses in such a tab. A page that also sends
   `Cross-Origin-Embedder-Policy` is not cross-origin isolated there: it has no `SharedArrayBuffer`.
 - `vimma_read_page` leaves out the text of SVG graphics, an SVG link's own text included, as
   Firefox's page extractor does. A page with blocks of HTML inside an SVG link is read as plain
   text, without its links, in every format, because the extractor fails on such a link's markdown.
+- `vimma_elements` names an element that shows only images by at most its first 16 images, and
+  gives an image's file name (`image`) only for an `img` or an image button whose address is
+  `http` or `https`, cut at 64 characters; a CSS background image or an SVG `image` gives none.
+  An SVG shape is named by its own title or its nearest group's, never by `text` drawn beside it.
 - `vimma_elements`' count of the elements above and below the screen counts buttons, fields,
   links and the elements a page marks as clickable (a role, a `tabindex`, an `onclick`), but not
   those that only a script's listener or a pointer cursor makes clickable, nor elements in shadow
   trees, nor those of a frame that is itself off screen. It reads at most 5,000 elements a frame,
-  counted or skipped, for at most 50 ms, and then says "at least". An element inside a box the
-  page scrolls is counted by where it is on the screen, and a frame counts against its own
+  counted or skipped, for at most 50 ms, and then says "at least". It leaves out what scrolling
+  the page cannot bring into view (placed before the page's start or past its end, or in a
+  `position: fixed` layer), but tells a fixed layer only by `position: fixed` on the element or
+  an ancestor, so a fixed element inside an ancestor that a `transform`, `filter`,
+  `perspective`, `will-change` or `contain` makes its containing block, which scrolls with the
+  page, is left out too. An element inside a box the page scrolls is counted by where it is on the
+  screen, and a frame counts against its own
   viewport, so elements below a frame's own scroll are counted as below while scrolling the page
   may not bring them into view, and those of a tall frame partly on screen may be missed.
 - `vimma_elements` with a `query` finds off screen what the count above counts, by the same
@@ -213,7 +229,23 @@ the [user guide](guide.md); planned work is on the
   once its results pass 4 MB: each step's result is as long as that tool's alone, so a batch of
   several whole-page reads can be longer than an agent tool takes in one result, and that tool
   may cut it. A step that names no tab works in the last tab an earlier step
-  named or opened, never in a tab that a click opened.
+  named or opened, never in a tab that a click opened. With `return: "last"` the steps before the last one
+  that ran come back as one line each, so a step whose page text the agent needs goes last or in
+  a call of its own. With `each`, the steps run once for each of at most 30 values, 60 steps in
+  all, within 180 s and at most 4 MB of argument text once the values are put in; a value fills
+  in only the `{name}` places of the steps' text, never a tool
+  or an argument's name, and a step that waits out a per-minute limit spends the batch's time,
+  so a batch that meets a limit twice may stop before its last value. A step waits for a limit
+  at most 3 times, and only a page tool's step: a `vimma_api_call` step that a service's pause or
+  the loop breaker refuses stops the batch, so the agent reads why.
+- A match (`match` on `vimma_activate`, `vimma_fill`, `vimma_press` and `vimma_hover`)
+  takes words of at most 200 characters and searches what `vimma_elements` with those words would
+  list, so it shares that list's 50 matches off screen and its per-frame limits: a page with more
+  matches, or whose search stopped early, is refused as several matches. Several matches give at
+  most 10 candidate lines, and none to a connection that may not list the page. A match waits at
+  most 10 s for its page to finish loading, and is refused on a page still loading after that. An
+  agent tool's short tool list (`tools = "core"`) names `match` in the click and fill
+  descriptions but leaves its schema out, to stay within that list's size.
 - `vimma_wait` looks at the page about every 250 ms for at most 30 s, so a text that shows for a
   shorter moment can be missed. Its text is the top document's rendered text (`innerText`), as a
   read of the page gives it: text drawn on a canvas or in an image, an SVG document's own text and
@@ -227,6 +259,12 @@ the [user guide](guide.md); planned work is on the
   characters and a link's address at 2,048. It knows a sensitive field as `vimma_fill` does
   (below), so it gives every `aria-` attribute of a custom widget that is no form field, such as
   a `div` with `role="textbox"`, even one that holds a value the page typed there.
+- `vimma_elements` with `region` in `kinds` lists a region only when its box is at least 48 by
+  48 CSS pixels and it shows on screen, at most 200 regions a frame, and gives its caption or
+  first heading cut at 200 characters, never its body. A region's image is the part on screen;
+  a taller one is taken a screen at a time, scrolling with `vimma_keys` in between. A nameless
+  element's `at` is its box on screen, cut to the viewport, in whole CSS pixels of the top
+  frame.
 - `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
   at most 6 times a minute for each agent. Each site is a public host name: a plan that names
   `localhost`, a single-label name, a common local suffix, a name under no public domain, a
@@ -272,7 +310,8 @@ the [user guide](guide.md); planned work is on the
   the Luhn check): a secret
   under another name or of another shape (a key inside percent-encoded JSON, the second word of
   an unquoted value) is returned as the page wrote it, and a value that only
-  looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn check)
+  looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn
+  check, or whose first or last digits do)
   is hidden too. With `requests: "all"` it lists at most the newest 100 of a tab's last 100
   requests that did not fail and last 100 failed ones (a redirect's hop is not among them), logged only while MCP is on, so a request
   made before MCP was turned on, or one a service worker makes for the page, is not listed; a
@@ -282,8 +321,7 @@ the [user guide](guide.md); planned work is on the
 - A grant covers every agent tool until it ends (by default, when the agent quits), but for
   showing you a page, running a bookmarklet, a dangerous download, one ClamAV could not fully scan
   or scanned with outdated definitions (without ClamAV nothing is scanned, and that alone does not
-  ask) or one a page started by itself, and the checkpoints: paying, and sending a
-  form with text or personal details (free text, a name, an email address, a phone number, an
+  ask) or one a page started by itself, and the checkpoint of sending a form with text or personal details (free text, a name, an email address, a phone number, an
   address, a birth date, a username or organisation, a password, a payment card or one-time-code
   field, or a file), or one whose fields Vimma cannot read whole. A click that sends a form of only
   the page's own values (hidden fields, numbers, dates, checkboxes, choices from its lists, none of
@@ -294,18 +332,29 @@ the [user guide](guide.md); planned work is on the
   decimals, such as a quantity, but also a three-digit code). Text a page's script copies into
   hidden fields before the click is not seen either. `a always here` on a form's question lets the
   same button on the same site send up to 50 more times without asking until the grant ends,
-  whatever text or personal details its later forms send (a payment, a password, card, one-time-code
-  or file field, a form with more than 64 fields besides hidden ones, a value too long for Vimma to
+  whatever text or personal details its later forms send (a password, card, one-time-code or file
+  field, a form with more than 64 fields besides hidden ones, a value too long for Vimma to
   read whole (over 1024
   characters), or a form whose fields Vimma could not read still asks).
-  Paying is recognised by a payment card field the page shows, in any frame, or by the pressed
-  button's or followed link's words (a fixed list in six languages). A checkout that shows neither,
-  such as a one-button checkout whose button is an icon with no name or says `Continue`, runs
-  unasked under a grant, and so does a load of a payment provider's or bank's site from such a
-  button, up to that site's own card fields or pay button
+  A payment step is refused for every agent and its tab handed to you; no answer or grant lets
+  an agent pay. Paying is recognised by a payment card field the page shows, in any frame, or by
+  the pressed button's or followed link's words (a fixed list in six languages) on a page that
+  states a total with an amount in a currency. A checkout that shows neither, such as a one-button
+  checkout whose button is an icon with no name or says `Continue`, or whose page states no total
+  in a currency, runs unasked under a grant, and so does a load of a payment provider's or bank's
+  site from such a button, up to that site's own card fields or pay button
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
-  without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
-  question quotes is what the page states.
+  without a form, and whose words do not say it pays, is an ordinary click. The total the hand-off
+  notice quotes is what the page states, and a total drawn as an image, or split across elements,
+  is not seen. The hand-off holds the agents' acting calls in that tab only until you have been
+  there, a page has loaded and you have left it; after that, an agent may act in it again. A
+  page that opens a link in a named window from an agent's click elsewhere loads into a tab the
+  hand-off does not know of.
+  A form whose password, card or one-time-code field holds a value, or whose file field holds a
+  file, is handed to you in the same way when an agent tries to send it. A form whose fields
+  Vimma could not read (a page's own form component, or a page that adds to what its form sends)
+  is not judged to hold one and asks as a form, and a sign-in that a page's script sends without
+  a form is not recognised.
 - [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 and Swagger 2.0
   descriptions in JSON only, never YAML. File uploads, binary replies and streams are not
   supported, and GraphQL only for a [recorded site](guide.md#recording-a-sites-api).
@@ -370,7 +419,8 @@ the [user guide](guide.md); planned work is on the
   - A `GET` that changes something, on a site that misuses the method, runs as a read under the
     grant. The words that keep ordering and paying out of a recording, and those that withhold
     `m`, are lists, mostly English, and never complete: an order request worded otherwise is
-    recorded as a write, which asks before it is sent.
+    recorded as a write, which runs under the agent's grant as other writes do, and asks before
+    it is sent only with `[mcp] ask = "sends"`.
   - A part of a path made of letters only that the recording saw with fewer than three values,
     such as a search word or a user name in an address, is kept in the description, and in
     the operation's id, as it is.
@@ -385,6 +435,12 @@ the [user guide](guide.md); planned work is on the
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).
+- Site notes (behind `vimma.feature.agent_site_notes` while they are measured) keep at most 6
+  lines and 400 characters a site, for at most 200 sites; a line not confirmed for 90 days and a
+  site not used for 180 days go. A site's search address is noted only when it is https (plain
+  http on your own machine), has one parameter, a path of at most 64 characters of letters,
+  digits and `._~/-`, and a parameter name of at most 24, so a site whose search takes two
+  parameters, or a path outside that set, gets no search note.
 
 ## Vimma's own agent
 
@@ -428,9 +484,28 @@ the [user guide](guide.md); planned work is on the
   starts with `=` as a formula; Microsoft Excel may read such a file differently after it saves
   and reopens it. The `.xml` check is a scan of the text, so it refuses some harmless files, such
   as one that only mentions the XHTML namespace in a comment.
-- The window runs Claude Code, Codex and Gemini CLI (checked with Claude Code 2.1.303, Codex
-  0.163.0 and Gemini CLI 0.66.0); opencode is not offered: opencode 2.0.32 cannot be limited to
-  Vimma's tools alone.
+- The window runs Claude Code, Codex, Gemini CLI and Mistral Vibe (checked with Claude Code
+  2.1.303, Codex 0.163.0, Gemini CLI 0.66.0 and Mistral Vibe 3.2.9); opencode is not offered:
+  opencode 2.0.32 cannot be limited to Vimma's tools alone.
+- Mistral Vibe ends a call to an MCP server when the program that made it has run 60 seconds,
+  with no setting for it, so a question of a Vibe conversation, a checkpoint included, ends
+  unanswered after 50 seconds; the model may ask again. A step that itself takes close to a
+  minute (a long `vimma_keys`), or a question in a program whose earlier calls took part of the
+  minute, can still be cut off by Vibe.
+- Mistral Vibe has no option that leaves the user's MCP servers out of a run: Vimma reads their
+  names from `config.toml` and `config.d/*.toml` in Vibe's folder and turns each off by name. A
+  server that a plugin, an agent profile or an administrator's file adds is not in those files:
+  its first call that ran ends the task. A `VIBE_*` variable in Vimma's environment does not
+  reach the run (but `VIBE_HOME`); Vimma sets its own to keep connectors, session logging and
+  those servers off. An agent profile, a managed file or an administrator's configuration of
+  Vibe's ranks above them: a task whose report says one of them was on all the same fails, and
+  when it was session logging, the session may be in Vibe's own logs.
+- Vibe's model can write in the task's folder, where Vibe writes its report: a model that spoils
+  the report leaves the task without its tokens and cost, and the task fails.
+- Mistral Vibe's model reaches Vimma's tools only through its tool search and its code tool, so
+  each task spends a step or two finding them, and Vimma's instructions reach it from the task
+  folder's `AGENTS.md` rather than from the MCP server. Its tokens and cost are known only when
+  the task ends, and a stopped task counts none.
 - Gemini CLI saves each task's conversation, page text included, in its own folder
   (`~/.gemini/tmp`), with no setting to stop it. Vimma deletes it when the task ends, but until
   then it is on disk, unencrypted, and a crash or a power cut leaves it there until the next
@@ -476,6 +551,7 @@ the [user guide](guide.md); planned work is on the
   CLI no longer takes fails when a task starts, with the CLI's own error.
 - An agent CLI needs the `vimma-ctl` beside Vimma's binary, which every release has; a build
   from source names its own in `vimma.agent.cli.vimmaCtl`.
+  <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
 
 ## Compatibility and versions
 

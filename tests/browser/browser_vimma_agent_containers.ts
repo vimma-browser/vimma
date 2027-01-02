@@ -92,7 +92,7 @@ function found<T>(value: T | null | undefined): T {
 
 const agent = () => found(WorkspaceStore.agent) as ContainedWorkspace;
 const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
-const chat = () => found(VimmaHost._state(window)).agentChat;
+const chat = () => found(VimmaHost._state(window)).openChat();
 const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 const live = () => gBrowser.tabs.filter((t) => !t.closing);
 const transcriptText = (id: number) =>
@@ -216,6 +216,9 @@ add_setup(async () => {
 addTidyTask(async function test_two_conversations_have_their_own_containers_and_cookies() {
   const one = await ranTask([`${SHOP}?set=one`]);
   const first = await tabAt(`${SHOP}?set=one`);
+  // Kept now, as the tab its agent used last; the conversation's next task closes it at its end
+  // (agent-one-question behaviour 17), so its id is taken here.
+  const firstId = idOf(first);
   const two = await ranTask([`${SHOP}?show`]);
   const second = await tabAt(`${SHOP}?show`);
   const shared = agent().userContextId;
@@ -249,7 +252,8 @@ addTidyTask(async function test_two_conversations_have_their_own_containers_and_
   const result = await AgentChat.done(two.id);
   const text = JSON.stringify(result.messages.filter((m) => m.role === "tool"));
   Assert.ok(text.includes(idOf(second)), "its own tab");
-  Assert.ok(!text.includes(idOf(first)), "not the first conversation's");
+  Assert.ok(!text.includes(firstId), "not the first conversation's");
+  Assert.ok(!text.includes(idOf(again)), "nor its later tab");
 });
 
 addTidyTask(async function test_mcp_agents_see_no_conversations_tab_even_after_a_restart() {

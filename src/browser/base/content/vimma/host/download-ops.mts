@@ -7,21 +7,30 @@
 // Firefox download list, read into core DownloadRecords. A picker key runs through Firefox's own
 // download code only: `DownloadsCommon.openDownload` and `Download.showContainingDirectory` are
 // the only calls here that hand a file to the OS (docs/security/06-chrome-ui-rendering.md C2).
+// `t` shows a finished file in a tab of its own, never handing it to the OS: only as the page it
+// is when it cannot run scripts, else as source (docs/specs/download-tab.md,
+// docs/security/21-downloads-picker.md D9).
 // Cancel and delete ask `y/N` first, with the picker closed (decision 6,
 // docs/security/21-downloads-picker.md D5).
 
 import {
   DONE_MS,
   DOWNLOAD_ROW_CAP,
+  downloadAlert,
   downloadAsks,
   downloadChanged,
+  downloadEndNotice,
   downloadEnds,
   downloadKey,
+  downloadLast,
+  downloadNoticeBatch,
   downloadQuestion,
   downloadSections,
   downloadSegment,
   downloadState,
   downloadSummary,
+  downloadTabView,
+  downloadsRunning,
   nameFromUrl,
 } from "../core/downloads.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -30,10 +39,16 @@ import { runCommand } from "./browser-ops.mjs";
 import { refusedScheme } from "../core/pageurl.mjs";
 import { openUrl } from "./tab-ops.mjs";
 import { HostServices } from "./host-services.mjs";
+import { isSavedFile } from "../services/SavedFile.sys.mjs";
+import { inAgentWorkspace } from "./whats-new-ops.mjs";
 
 import type {
+  DownloadEnd,
   DownloadEndState,
+  DownloadNoticeKeys,
   DownloadItem,
+  DownloadNotify,
+  DownloadFile,
   DownloadOp,
   DownloadRecord,
   DownloadSegment,
@@ -41,6 +56,7 @@ import type {
 
 type LazyName =
   | "AppConstants"
+  | "BrowserWindowTracker"
   | "DownloadHistory"
   | "DownloadIntegration"
   | "Downloads"
@@ -50,6 +66,7 @@ type LazyName =
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   DownloadsCommon: "moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs",
@@ -63,6 +80,105 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * DownloadsViewableInternally registers the types it shows itself there, not on the module.
  */
 const integration = () => lazy.Integration.downloads.getCombined(lazy.DownloadIntegration);
+
+/** `[downloads]` from config.toml, for every window; ConfigHost sets it. */
+export const DownloadConfig: { notice: boolean; notify: DownloadNotify } = {
+  notice: true,
+  notify: "plain",
+};
+
+/**
+ * Whether a Vimma window is in use (docs/specs/download-notifications.md decision 10): one has
+ * the focus and is not minimised. Another application in front, or Vimma minimised or on another
+ * workspace, leaves no active window. A test replaces it, since under the test harness one of
+ * its windows is always active.
+ */
+export const DownloadAlertWatch = {
+  inUse(): boolean {
+    const win = Services.focus.activeWindow as BrowserWindow | null;
+    return !!win && !win.closed && win.windowState !== STATE_MINIMIZED;
+  },
+};
+
+/** ChromeWindow.STATE_MINIMIZED (dom/webidl/Window.webidl). */
+const STATE_MINIMIZED = 2;
+
+/** Each window's watch, so that a click on the desktop notification finds its picker. */
+const watches = new Map<BrowserWindow, DownloadWatch>();
+
+/**
+ * The ends the next desktop notification reports again, per download list (decision 13): a
+ * notification replaces the earlier one, so it repeats what it replaces.
+ */
+const alertPending: Record<"normal" | "private", DownloadEnd[]> = { normal: [], private: [] };
+
+// A private session's ends go with it, as Firefox drops its private downloads then: the next
+// session's notification must not count them.
+Services.obs.addObserver(() => {
+  alertPending.private = [];
+}, "last-pb-context-exited");
+
+/** One name per list: a later notification of the same name replaces the earlier (Linux, macOS). */
+const ALERT_NAME = { normal: "vimma-downloads", private: "vimma-downloads-private" };
+
+/**
+ * The desktop notification (decisions 5, 11, 12 and 15): titled Vimma, silent, plain text,
+ * flagged private for a private download so that macOS removes it with the session. A click
+ * focuses the most recent window of its kind and opens the downloads picker there; never a file.
+ */
+function showDownloadAlert(text: string, priv: boolean) {
+  const kind = priv ? "private" : "normal";
+  const make = (clickable: boolean) => {
+    const alert = Cc["@mozilla.org/alert-notification;1"].createInstance(Ci.nsIAlertNotification);
+    alert.init(
+      ALERT_NAME[kind],
+      "",
+      "Vimma",
+      text,
+      clickable,
+      "",
+      "",
+      "",
+      "",
+      null,
+      priv,
+      false,
+      true,
+    );
+    return alert;
+  };
+  // nsIObserver is a function interface: the alerts service calls it with its topic.
+  const listener = (_subject: unknown, topic: string) => {
+    if (topic === "alertclickcallback") openPickerFromAlert(priv);
+  };
+  const service = Cc["@mozilla.org/alerts-service;1"].getService(Ci.nsIAlertsService);
+  try {
+    service.showAlert(make(true), listener);
+  } catch {
+    // On Linux, libnotify refuses a clickable alert when the notification server lacks the
+    // `actions` capability (toolkit/system/gnome/nsAlertsIconListener.cpp, InitAlertAsync), and
+    // Firefox does not fall back: show it again without the click.
+    try {
+      service.showAlert(make(false));
+    } catch (e) {
+      console.error("vimma downloads: notification", e);
+    }
+  }
+}
+
+function openPickerFromAlert(priv: boolean) {
+  const win = lazy.BrowserWindowTracker.getTopWindow({ private: priv }) as BrowserWindow | null;
+  if (!win) return;
+  win.focus();
+  watches.get(win)?.notices?.openPicker();
+}
+
+/**
+ * When Vimma started, near enough: the module loads with the first window. `:downloadopen` acts
+ * only on a download that finished since, not on one restored from the last session
+ * (docs/specs/download-notifications.md behaviour 2).
+ */
+const STARTED = Date.now();
 
 /** A picker re-renders a download's progress at most this often (decision 12). */
 const PROGRESS_MS = 1000;
@@ -205,16 +321,36 @@ function listFor(win: BrowserWindow): Promise<DownloadList> {
   });
 }
 
+/** How a window shows the notice when a download ends (docs/specs/download-notifications.md). */
+export type DownloadNotices = {
+  show: (text: string, error: boolean) => void;
+  /** whether the window's notice still shows this text */
+  showing: (text: string) => boolean;
+  /** the commands the notice names, as the window's keymap runs them */
+  keys: () => DownloadNoticeKeys;
+  /** open the downloads picker, as a click on the desktop notification does */
+  openPicker: () => void;
+};
+
 /**
  * One window's view on its download list: the private session's in a private window, the
  * profile's otherwise (decision 3), so a private download is never counted in a normal window.
- * It keeps the last end (`done`, `failed`, `blocked`) for the segment and announces each end
- * once (Behaviour 12 and 13).
+ * It keeps the last end (`done`, `failed`, `blocked`) for the segment and reports each end once
+ * (Behaviour 12 and 13): in a notice (docs/specs/download-notifications.md decision 8), or with
+ * `[downloads] notice = false` in the status bar's live region.
  */
 export class DownloadWatch {
   declare win: BrowserWindow;
   declare emit: () => void;
   declare say: (text: string) => void;
+  declare notices: DownloadNotices | null;
+  /**
+   * When each download was seen to end, by id: `endTime` is not Firefox's Download's own, but
+   * DownloadsCommon's data view's, set only once that view starts at idle (DownloadsData).
+   */
+  declare endedAt: Map<number, number>;
+  /** the ends the window's last download notice shows, and its text */
+  declare batch: { ends: DownloadEnd[]; at: number; text: string } | null;
   declare downloads: Set<DownloadListEntry>;
   declare list: DownloadList | null;
   declare view: DownloadListView<DownloadListEntry> | null;
@@ -228,15 +364,27 @@ export class DownloadWatch {
   declare end: { state: DownloadEndState; at: number } | null;
   /** the timer that takes `↓ done` away */
   declare doneTimer: number | null;
+  /** when the segment last changed, and the timer that shows a later progress change */
+  declare emitted: number;
+  declare progressTimer: number | null;
 
   /**
    * @param emit  the segment changed
    * @param say  an announcement for the status bar's live region
+   * @param notices  the window's notice, for the end of a download
    */
-  constructor(win: BrowserWindow, emit: () => void, say: (text: string) => void = () => {}) {
+  constructor(
+    win: BrowserWindow,
+    emit: () => void,
+    say: (text: string) => void = () => {},
+    notices: DownloadNotices | null = null,
+  ) {
     this.win = win;
     this.emit = emit;
     this.say = say;
+    this.notices = notices;
+    this.endedAt = new Map();
+    this.batch = null;
     this.downloads = new Set();
     this.list = null;
     this.view = null;
@@ -247,6 +395,9 @@ export class DownloadWatch {
     this.since = Infinity;
     this.end = null;
     this.doneTimer = null;
+    this.emitted = 0;
+    this.progressTimer = null;
+    watches.set(win, this);
     this.attach().catch(console.error);
   }
 
@@ -279,26 +430,59 @@ export class DownloadWatch {
     this.end = null;
   }
 
-  private records() {
-    return [...this.downloads].map((d) => recordOf(d));
+  /** @param full  with the picker's fields, the agent test among them */
+  private records(full = false) {
+    return [...this.downloads].map((d) => recordOf(d, full ? this.win : null));
   }
 
-  /** Progress fires on every chunk; the bar hears only of a change it shows. */
+  /**
+   * Progress fires on every chunk; the bar hears only of a change it shows, and of progress at
+   * most once a second, so that the time left does not flicker
+   * (docs/specs/download-notifications.md design 6).
+   */
   private changed() {
     if (this.view && this.since !== Infinity) this.ended();
-    this.current = this.compute();
-    const text = JSON.stringify(this.current);
+    const next = this.compute();
+    const text = JSON.stringify(next);
     if (text === this.text) return;
+    const wait = this.emitted + PROGRESS_MS - Date.now();
+    if (next?.kind === "progress" && this.current?.kind === "progress" && wait > 0) {
+      this.progressTimer ??= this.win.setTimeout(() => {
+        this.progressTimer = null;
+        this.changed();
+      }, wait);
+      return;
+    }
+    if (this.progressTimer !== null) this.win.clearTimeout(this.progressTimer);
+    this.progressTimer = null;
+    this.current = next;
     this.text = text;
+    this.emitted = Date.now();
     this.emit();
   }
 
-  /** Announce the downloads that ended, and keep the worst end for the segment. */
+  /**
+   * Report the downloads that ended, and keep the worst end for the segment. A file Vimma wrote
+   * at the user's command (`:api export`, `:agent export`) is left out: listed already finished,
+   * it would raise `downloaded` beside, or over, the command's own notice.
+   */
   private ended() {
-    const { texts, end, seen } = downloadEnds(this.seen, this.records(), { since: this.since });
+    const records = [...this.downloads]
+      .filter((d) => !isSavedFile(d))
+      .map((d) => recordOf(d, this.win));
+    const { texts, ends, end, seen } = downloadEnds(this.seen, records, {
+      since: this.since,
+    });
     this.seen = seen;
-    // One announcement for every end at once: a second write to the region would cut the first.
-    if (texts.length) this.say(texts.join(". "));
+    const now = Date.now();
+    for (const e of ends) this.endedAt.set(e.id, now);
+    // The notice has live regions of its own: the bar's would say the same again (design 2).
+    const noticed = DownloadConfig.notice && this.notices && this.notice(this.notices, ends);
+    if (!noticed && texts.length) {
+      // One announcement for every end at once: a second write to the region would cut the first.
+      this.say(texts.join(". "));
+    }
+    this.alert(ends, records);
     if (!end) return;
     // `failed` and `blocked` wait for the picker; a later `done` does not hide them.
     if (end === "done" && this.end && this.end.state !== "done") return;
@@ -310,6 +494,52 @@ export class DownloadWatch {
         this.changed();
       }, DONE_MS);
     }
+  }
+
+  /**
+   * The notice for downloads that ended, in the most recent window of this window's kind only
+   * (design 4): each window keeps its own `:messages`, and a private download's name stays in
+   * the private session's windows, whose list is the only one that holds it.
+   * @returns false when no window of this kind can show it (none is tracked), so that this one
+   *   announces the end in its status bar instead
+   */
+  private notice(notices: DownloadNotices, ends: DownloadEnd[]) {
+    if (!ends.length) return true;
+    const priv = lazy.PrivateBrowsingUtils.isWindowPrivate(this.win);
+    const top = lazy.BrowserWindowTracker.getTopWindow({ private: priv, allowPopups: true });
+    if (!top) return false;
+    if (top !== this.win) return true;
+    const prev = this.batch;
+    const batch = downloadNoticeBatch(prev, ends, Date.now(), !!prev && notices.showing(prev.text));
+    if (!batch) return true;
+    const shown = downloadEndNotice(batch.ends, notices.keys());
+    if (!shown) return true;
+    this.batch = { ...batch, text: shown.text };
+    notices.show(shown.text, shown.error);
+    return true;
+  }
+
+  /**
+   * The desktop notification for downloads that ended while no Vimma window is in use
+   * (decisions 10 and 13), raised by the most recent window of this window's kind only, since
+   * every window of the kind sees the same ends.
+   */
+  private alert(ends: DownloadEnd[], records: DownloadRecord[]) {
+    const priv = lazy.PrivateBrowsingUtils.isWindowPrivate(this.win);
+    const top = lazy.BrowserWindowTracker.getTopWindow({ private: priv, allowPopups: true });
+    if (top && top !== this.win) return;
+    const kind = priv ? "private" : "normal";
+    // A download removed from the list since is no longer reported.
+    const present = new Set(records.map((r) => r.id));
+    const waiting = alertPending[kind].filter((e) => present.has(e.id));
+    const { pending, text } = downloadAlert(waiting, ends, {
+      notify: DownloadConfig.notify,
+      inUse: DownloadAlertWatch.inUse(),
+      private: priv,
+      running: downloadsRunning(records),
+    });
+    alertPending[kind] = pending;
+    if (text) showDownloadAlert(text, priv);
   }
 
   /** The picker opened in this window: `failed`, `blocked` and `done` have been seen. */
@@ -326,12 +556,15 @@ export class DownloadWatch {
 
   private compute() {
     if (!this.view) return null;
-    return downloadSegment(downloadSummary(this.records()), this.end, Date.now());
+    // With the agent test, cached per state: an agent download is counted, never named.
+    return downloadSegment(downloadSummary(this.records(true)), this.end, Date.now());
   }
 
   destroy() {
     this.destroyed = true;
+    if (watches.get(this.win) === this) watches.delete(this.win);
     if (this.doneTimer !== null) this.win.clearTimeout(this.doneTimer);
+    if (this.progressTimer !== null) this.win.clearTimeout(this.progressTimer);
     this.detach();
   }
 }
@@ -640,6 +873,145 @@ function copy(text: string) {
   Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
 }
 
+/** `o` and `shift+o`: through Firefox's own open, with its executable prompt (D2). */
+function openFile(d: DownloadListEntry, op: "open" | "openSystem") {
+  const options = op === "openSystem" ? { useSystemDefault: true } : {};
+  lazy.DownloadsCommon.openDownload(d, options).catch(console.error);
+}
+
+/** How many bytes `t` reads to tell text from a binary file, as a sniffer reads a file's start. */
+const SNIFF_BYTES = 4096;
+
+/**
+ * What `t` needs of the file at `path` (core DownloadFile), or why it cannot be shown: a regular
+ * file only, since a device or a pipe would be read without end. The type is the one the MIME
+ * service gives the file's name, which is the type its `file:` load gets
+ * (nsFileChannel), never the one the server sent with the download.
+ */
+async function fileFacts(path: string): Promise<DownloadFile | string> {
+  try {
+    if ((await IOUtils.stat(path)).type !== "regular") return "not a regular file";
+    const head = await IOUtils.read(path, { maxBytes: SNIFF_BYTES });
+    const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+    file.initWithPath(path);
+    let mime = "";
+    try {
+      mime = Cc["@mozilla.org/mime;1"].getService(Ci.nsIMIMEService).getTypeFromFile(file);
+    } catch {
+      // No type for the name: core goes by the name alone.
+    }
+    const shows =
+      !!mime &&
+      Cc["@mozilla.org/webnavigation-info;1"]
+        .getService(Ci.nsIWebNavigationInfo)
+        .isTypeSupported(mime) !== Ci.nsIWebNavigationInfo.UNSUPPORTED;
+    return { name: PathUtils.filename(path), mime, shows, binary: head.includes(0) };
+  } catch (e) {
+    if ((e as DOMException)?.name === "NotFoundError") return "the file is missing";
+    return "cannot read the file";
+  }
+}
+
+/**
+ * Whether a file opened from `from` would land where agents read: the agent workspace on screen,
+ * or a tab of the agent's container (a conversation's included) in any workspace.
+ */
+function agentHere(win: BrowserWindow, from: MozBrowser) {
+  const ucid = from.browsingContext?.originAttributes.userContextId ?? 0;
+  return inAgentWorkspace(win) || (!!ucid && WorkspaceStore.isAgentContainer(ucid));
+}
+
+/**
+ * `t` (docs/specs/download-tab.md): the finished file in a new tab next to the current one, in
+ * this window and workspace, so a private download stays in its private window. The file and the
+ * tab are checked again after each wait: the file may have gone, and a workspace switch meanwhile
+ * (into the agent workspace, whose tabs agents read) must not receive it
+ * (docs/security/21-downloads-picker.md D9).
+ */
+async function openInTab(
+  win: BrowserWindow,
+  d: DownloadListEntry,
+  say: (text: string, error?: boolean) => void,
+  close: () => void,
+) {
+  const refuse = (text: string) => say(text, true);
+  // A popup window's new tab goes to another window (URILoadingHelper's getTargetWindow skips
+  // popups), whose workspace these checks do not see: only a full window opens the file.
+  if (!win.toolbar.visible) return refuse("t opens files only in a full browser window");
+  const from = win.gBrowser.selectedBrowser;
+  if (agentHere(win, from)) return refuse("t opens no local file in the agent workspace");
+  await d.refresh().catch(() => {});
+  const r = recordOf(d, win);
+  const again = downloadKey(r, "t", { allowOverride: allowOverride() });
+  if (again.type === "refuse") return refuse(again.text);
+  if (again.type !== "run") return;
+  const facts = await fileFacts(r.path);
+  if (typeof facts === "string") return refuse(facts);
+  const view = downloadTabView(facts);
+  if (view.kind === "refuse") return refuse(view.text);
+  if (win.gBrowser.selectedBrowser !== from || agentHere(win, from)) {
+    return refuse("t opened nothing: the tab changed while the file was checked");
+  }
+  const url = PathUtils.toFileURI(r.path);
+  close();
+  // Firefox's own loadFileIn opens a download's file the same way (DownloadUIHelper.sys.mjs),
+  // with the system principal; next to its page, as a tab opened from a link goes.
+  win.openTrustedLinkIn(view.kind === "source" ? `view-source:${url}` : url, "tab", {
+    userContextId: from.browsingContext?.originAttributes.userContextId ?? 0,
+    relatedToCurrent: true,
+    inBackground: false,
+  });
+}
+
+/** `s`: the file in its folder, and what the notice says of it. */
+function showFile(d: DownloadListEntry, say: (text: string, error?: boolean) => void) {
+  showInFolder(d)
+    .then(() =>
+      // Only macOS confirms that something showed (decision 15).
+      say(
+        lazy.AppConstants.platform === "macosx"
+          ? "shown in Finder"
+          : "asked the file manager to show it",
+      ),
+    )
+    .catch((e: unknown) => {
+      console.error(e);
+      say("could not show the folder", true);
+    });
+}
+
+/**
+ * `:downloadopen` and `:downloadshow` (docs/specs/download-notifications.md behaviour 2,
+ * decision 9): the picker's `o` and `s` on the last download of this window's kind that finished
+ * since Vimma started, through the same core downloadKey, so its refusals hold (an agent's
+ * download is never opened, D2 and M12).
+ */
+export async function downloadLastKey(
+  win: BrowserWindow,
+  watch: DownloadWatch,
+  key: "o" | "s",
+  say: (text: string, error?: boolean) => void,
+) {
+  const entries = [...watch.downloads];
+  const records = entries.map((d) => {
+    const r = recordOf(d, win);
+    return { ...r, endTime: watch.endedAt.get(r.id) ?? r.endTime };
+  });
+  const last = downloadLast(records, STARTED);
+  const d = last && entries.find((e) => idOf(e) === last.id);
+  if (!d) {
+    say("no finished download", true);
+    return;
+  }
+  // The file may have gone outside Firefox: `refresh` reads the disk, as Firefox's views do.
+  await d.refresh().catch(() => {});
+  const result = downloadKey(recordOf(d, win), key, { allowOverride: allowOverride() });
+  if (result.type === "refuse") say(result.text, true);
+  if (result.type !== "run") return;
+  if (result.op === "open") openFile(d, "open");
+  else if (result.op === "show") showFile(d, say);
+}
+
 /**
  * A key on a download row (the table under Behaviour), through core downloadKey and Firefox's
  * own download code.
@@ -696,25 +1068,17 @@ export function downloadPickerKey(
     case "openSystem":
       // The file shows over the picker's page, in a tab or the system's app.
       close();
-      lazy.DownloadsCommon.openDownload(
-        d,
-        result.op === "openSystem" ? { useSystemDefault: true } : {},
-      ).catch(console.error);
+      openFile(d, result.op);
+      return;
+    case "openTab":
+      // The picker closes once the file is checked and opens; a refusal shows over it.
+      openInTab(win, d, say, close).catch((e: unknown) => {
+        console.error(e);
+        say(`t: ${failureText(e)}`, true);
+      });
       return;
     case "show":
-      showInFolder(d)
-        .then(() =>
-          // Only macOS confirms that something showed (decision 15).
-          say(
-            lazy.AppConstants.platform === "macosx"
-              ? "shown in Finder"
-              : "asked the file manager to show it",
-          ),
-        )
-        .catch((e: unknown) => {
-          console.error(e);
-          say("could not show the folder", true);
-        });
+      showFile(d, say);
       return;
     case "copyLink":
       lazy.DownloadsCommon.copyDownloadLink(d);

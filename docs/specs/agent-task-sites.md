@@ -10,6 +10,8 @@ pref or feature flag.
 
 Issue: [#2039](https://github.com/vimma-browser/vimma/issues/2039)
 
+Since changed: in the default mode `[mcp] ask = "start"` the site question and the redirect guard apply only to the user's own hosts (local names, addresses of numbers, names under no public suffix); `ask = "sends"` keeps them for every site ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Changes [vimma-mcp](vimma-mcp.md) decision 12 and [mcp-grants](mcp-grants.md) G1 (what a grant
 covers), [mcp-drive](mcp-drive.md) D2 (the show question) and
 [mcp-checkpoints](mcp-checkpoints.md) C3 (the pay question), which are implemented and keep their

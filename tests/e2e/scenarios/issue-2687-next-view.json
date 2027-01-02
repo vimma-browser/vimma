@@ -1,0 +1,224 @@
+{
+  "name": "issue-2687-next-view",
+  "issue": 2687,
+  "description": "docs/specs/next-view.md, keyboard only, with the default keys (delivery 3: the prefix's n, p and digits are the view keys, the tab actions keep ctrl+tab and alt+N). The start tab and a shown alone, then ctrl+b v on b makes the split b | new tab: three views. ctrl+b n four times walks the start tab, a, the split (at its focused pane, the new tab) and wraps to the start tab, never stopping at b; ctrl+b 3 shows the split (next-view-split.png, the status bar on the split); ctrl+b p goes back to a, and ctrl+tab, still the tab key, steps from a to b, a pane of the split. The status bar shows the fixture server's fixed port (28471).",
+  "timeoutSeconds": 90,
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:pane.html#a"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "a 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "open": "fixture:pane.html#b"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "b 1280",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b v"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {},
+          {
+            "selected": true
+          }
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "escape"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "ctrl+b n"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {
+            "selected": true
+          },
+          {},
+          {},
+          {}
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": false
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b n"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "a 1280"
+          },
+          {},
+          {}
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": false
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b n"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {},
+          {
+            "selected": true
+          }
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b n"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {
+            "selected": true
+          },
+          {},
+          {},
+          {}
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": false
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b 3"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {},
+          {
+            "selected": true
+          }
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": true
+          }
+        ]
+      }
+    },
+    {
+      "screenshot": "next-view-split"
+    },
+    {
+      "keys": "ctrl+b p"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true
+          },
+          {},
+          {}
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": false
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+tab"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "b 639"
+          },
+          {}
+        ],
+        "splits": [
+          {
+            "number": 1,
+            "shown": true
+          }
+        ]
+      }
+    }
+  ]
+}

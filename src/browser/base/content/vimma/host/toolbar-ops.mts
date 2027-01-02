@@ -2,16 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Firefox's navigation toolbar and Bookmarks Toolbar from Vimma's keys and the command line
-// (docs/specs/toolbar-toggle.md, docs/specs/bookmarks-toolbar-hidden.md): each sets the state
-// for every window and says which in the notice.
+// Firefox's navigation toolbar and Bookmarks Toolbar, and Vimma's status bar, from Vimma's keys
+// and the command line (docs/specs/toolbar-toggle.md, docs/specs/bookmarks-toolbar-hidden.md,
+// docs/specs/statusbar-hide.md): each sets the state for every window and says which in the
+// notice.
 
 import { bookmarksToolbarNotice } from "../core/bookmarks-toolbar.mjs";
 import { BookmarksToolbar } from "../ui/bookmarks-toolbar.mjs";
+import { StatusBar } from "../ui/statusbar.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { BROWSER_KEYS, runKey } from "./browser-ops.mjs";
 
-import type { parseBookmarksToolbarCommand, parseToolbarCommand } from "../core/cmdline.mjs";
+import type {
+  parseBookmarksToolbarCommand,
+  parseStatusbarCommand,
+  parseToolbarCommand,
+} from "../core/cmdline.mjs";
 import type { WindowState } from "./VimmaHost.sys.mjs";
 
 /**
@@ -51,4 +57,21 @@ export function setBookmarksToolbar(
       toolbarHidden: Toolbar.hidden,
     }),
   );
+}
+
+/**
+ * `toggle_statusbar`, `:statusbar [always|auto]` (docs/specs/statusbar-hide.md behaviour 8,
+ * decisions 11 and 13): the pref every window observes, never config.toml, so the state lasts
+ * until a restart or a changed `[statusbar] show` line.
+ */
+export function setStatusbar(s: WindowState, command: ReturnType<typeof parseStatusbarCommand>) {
+  s.notice.hide();
+  if (command.kind === "refuse") {
+    s.notice.show(command.text, { error: true });
+    return;
+  }
+  const setting =
+    command.kind === "set" ? command.setting : StatusBar.setting === "auto" ? "always" : "auto";
+  StatusBar.setting = setting;
+  s.notice.show(`status bar: ${setting}`);
 }

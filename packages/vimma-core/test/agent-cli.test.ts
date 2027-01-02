@@ -541,8 +541,8 @@ describe("claude-code's stream (C7, C8)", () => {
       type: "result",
       ok: true,
       error: null,
-      usage: { input: 2400, output: 80 },
-      rest: { input: 0, output: 78 },
+      usage: { input: 2400, output: 80, cacheRead: 0 },
+      rest: { input: 0, output: 78, cacheRead: 0 },
       cost: 0.0056,
       queued: 0,
     });
@@ -581,8 +581,8 @@ describe("claude-code's stream (C7, C8)", () => {
       type: "result",
       ok: false,
       error: "Invalid API key · Fix external API key",
-      usage: { input: 0, output: 0 },
-      rest: { input: 0, output: 0 },
+      usage: { input: 0, output: 0, cacheRead: 0 },
+      rest: { input: 0, output: 0, cacheRead: 0 },
       cost: 0,
       queued: 0,
     });
@@ -616,13 +616,13 @@ describe("claude-code's stream (C7, C8)", () => {
     // call's usage on each of its content blocks.
     const { out } = events(fixture("claude-code-2.1.303-task"));
     expect(out.filter((e) => e.type === "usage")).toEqual([
-      { type: "usage", input: 1200, output: 1 },
-      { type: "usage", input: 1200, output: 1 },
+      { type: "usage", input: 1200, output: 1, cacheRead: 0 },
+      { type: "usage", input: 1200, output: 1, cacheRead: 0 },
     ]);
     expect(out.at(-1)).toMatchObject({
       type: "result",
-      usage: { input: 2400, output: 80 },
-      rest: { input: 0, output: 78 },
+      usage: { input: 2400, output: 80, cacheRead: 0 },
+      rest: { input: 0, output: 78, cacheRead: 0 },
     });
     const call = (id: string, input: number) =>
       JSON.stringify({
@@ -640,14 +640,15 @@ describe("claude-code's stream (C7, C8)", () => {
     expect(turns.filter((e) => e.type === "usage").map((e) => e.input)).toEqual([300, 700]);
     // A turn whose calls reported more than its result counts nothing more at its end.
     expect(turns.filter((e) => e.type === "result").map((e) => e.rest)).toEqual([
-      { input: 200, output: 9 },
-      { input: 0, output: 9 },
+      { input: 200, output: 9, cacheRead: 0 },
+      { input: 0, output: 9, cacheRead: 0 },
     ]);
   });
 
-  test("cached input counts as input, as a hosted provider's does", () => {
+  test("cached input counts as input, as a hosted provider's does, its reads apart", () => {
     // Claude Code caches its prompt: most of a call's input is cache creation or reads, and
-    // max_tokens must mean the same for a CLI as for the Messages API provider.
+    // max_tokens must mean the same for a CLI as for the Messages API provider. The reads are
+    // told apart, because they count a tenth toward the limit (they cost a tenth).
     const call = JSON.stringify({
       type: "assistant",
       message: {
@@ -672,10 +673,28 @@ describe("claude-code's stream (C7, C8)", () => {
       },
     });
     const { out } = events(`${call}\n${result}\n`);
-    expect(out[0]).toEqual({ type: "usage", input: 5903, output: 1 });
+    expect(out[0]).toEqual({ type: "usage", input: 5903, output: 1, cacheRead: 5000 });
     expect(out[2]).toMatchObject({
-      usage: { input: 5903, output: 40 },
-      rest: { input: 0, output: 39 },
+      usage: { input: 5903, output: 40, cacheRead: 5000 },
+      rest: { input: 0, output: 39, cacheRead: 0 },
+    });
+  });
+
+  test("input counts whose sum is past the largest number still reach max_tokens", () => {
+    // Summed to Infinity, the call's input would be dropped by the budget (M41).
+    const call = JSON.stringify({
+      type: "assistant",
+      message: {
+        id: "c1",
+        content: [],
+        usage: { input_tokens: 1e308, cache_creation_input_tokens: 1e308, output_tokens: 1 },
+      },
+    });
+    expect(events(`${call}\n`).out[0]).toEqual({
+      type: "usage",
+      input: Number.MAX_VALUE,
+      output: 1,
+      cacheRead: 0,
     });
   });
 
@@ -736,7 +755,11 @@ describe("claude-code's stream (C7, C8)", () => {
     const big = "x".repeat(CLI_STREAM_LIMITS.line + 1);
     expect(s.push(big.slice(0, 600_000))).toEqual([]);
     expect(s.push(big.slice(600_000))).toEqual([
-      { type: "fail", error: "claude-code wrote a line over 1 MiB" },
+      {
+        type: "fail",
+        error:
+          "claude-code wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
     ]);
     // Nothing after the failure is read.
     expect(s.push('{"type":"assistant"}\n')).toEqual([]);
@@ -767,8 +790,8 @@ describe("claude-code's stream (C7, C8)", () => {
       type: "result",
       ok: false,
       error: "Invalid API key · Please run /login",
-      usage: { input: 0, output: 0 },
-      rest: { input: 0, output: 0 },
+      usage: { input: 0, output: 0, cacheRead: 0 },
+      rest: { input: 0, output: 0, cacheRead: 0 },
       cost: 0,
       queued: 0,
     });
@@ -1063,9 +1086,16 @@ describe("every CLIS entry supplies the whole interface", () => {
       expect(typeof cli.configFile).toBe("string");
       expect(Boolean(config)).toBe(Boolean(cli.configFile));
       if (config) expect(cli.configFile).toMatch(/^[\w.-]+(\/[\w.-]+)*$/);
-      if (config && args.some((a) => a.startsWith("/run/x/"))) {
-        expect(args).toContain(`/run/x/${cli.configFile}`);
+      // An argument in the run's folder names the configuration file or the report's folder.
+      const report = cli.report ? `/run/x/${cli.report.split("/")[0]}` : null;
+      for (const a of args.filter((a) => a.startsWith("/run/x/"))) {
+        expect([config ? `/run/x/${cli.configFile}` : null, report]).toContain(a);
       }
+      expect(typeof cli.report).toBe("string");
+      if (cli.report) expect(cli.report).toMatch(/^[\w.-]+(\/[\w.-]+)*$/);
+      expect(cli.questionMs === null || cli.questionMs > 0).toBe(true);
+      for (const name of Object.keys(cli.runFiles())) expect(name).toMatch(/^[\w.-]+$/);
+      if (cli.userServers) expect(typeof cli.userServers.parse).toBe("function");
       expect(["none", "gemini-projects"]).toContain(cli.sessions);
       expect(`${JSON.stringify(config)} ${args.join(" ")}`).toContain("/opt/vimma/vimma-ctl");
       // The ticket reaches it through the file or the CLI's environment, never an argument.
@@ -1310,8 +1340,8 @@ describe("codex's stream (C7, C8)", () => {
         type: "result",
         ok: true,
         error: null,
-        usage: { input: 3900, output: 123 },
-        rest: { input: 3900, output: 123 },
+        usage: { input: 3900, output: 123, cacheRead: 1950 },
+        rest: { input: 3900, output: 123, cacheRead: 1950 },
         cost: null,
         queued: 0,
       },
@@ -1380,6 +1410,17 @@ describe("codex's stream (C7, C8)", () => {
     });
   });
 
+  test("a turn's cached input is part of its input, never more of it", () => {
+    const turn = (usage: Record<string, unknown>) =>
+      codexEvents(`${JSON.stringify({ type: "turn.completed", usage })}\n`).out.at(-1);
+    expect(turn({ input_tokens: 50, cached_input_tokens: 90, output_tokens: 1 })).toMatchObject({
+      usage: { input: 50, output: 1, cacheRead: 50 },
+    });
+    expect(turn({ input_tokens: 50, cached_input_tokens: -4 })).toMatchObject({
+      usage: { input: 50, output: 0, cacheRead: 0 },
+    });
+  });
+
   test("a turn's end that no longer parses ends the run", () => {
     const { out } = codexEvents(`${JSON.stringify({ type: "turn.completed", usage: 5 })}\n`);
     expect(out).toEqual([{ type: "fail", error: "codex speaks a stream Vimma does not read" }]);
@@ -1391,7 +1432,11 @@ describe("codex's stream (C7, C8)", () => {
     expect(stream.ignored).toBe(1);
     const s = new CodexStream({ model: "" });
     expect(s.push(`{"x":"${"a".repeat(CLI_STREAM_LIMITS.line)}"}\n`)).toEqual([
-      { type: "fail", error: "codex wrote a line over 1 MiB" },
+      {
+        type: "fail",
+        error:
+          "codex wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
     ]);
   });
 });
@@ -1504,8 +1549,8 @@ describe("gemini's stream (C7, C8)", () => {
         type: "result",
         ok: true,
         error: null,
-        usage: { input: 403, output: 28 },
-        rest: { input: 403, output: 28 },
+        usage: { input: 403, output: 28, cacheRead: 0 },
+        rest: { input: 403, output: 28, cacheRead: 0 },
         cost: null,
         queued: 0,
       },
@@ -2121,8 +2166,8 @@ describe("claude-code's stream, event by event", () => {
       { type: "assistant", error: "rate_limit", message: { content: [] } },
     );
     expect(out.slice(1)).toEqual([
-      { type: "usage", input: 0, output: 0 },
-      { type: "usage", input: 7, output: 2 },
+      { type: "usage", input: 0, output: 0, cacheRead: 0 },
+      { type: "usage", input: 7, output: 2, cacheRead: 7 },
     ]);
     expect(stream.ignored).toBe(1);
   });
@@ -2358,7 +2403,17 @@ describe("gemini's stream, event by event", () => {
       { usage: { input: 0, output: 3 } },
     ]);
     expect(end({ status: "success", stats: { input_tokens: 4 } })).toMatchObject([
-      { usage: { input: 4, output: 0 } },
+      { usage: { input: 4, output: 0, cacheRead: 0 } },
+    ]);
+    // Its cached input is part of its input, told apart for the budget, and never more of it.
+    expect(end({ status: "success", stats: { input_tokens: 40, cached: 30 } })).toMatchObject([
+      { usage: { input: 40, output: 0, cacheRead: 30 } },
+    ]);
+    expect(end({ status: "success", stats: { input_tokens: 40, cached: 90 } })).toMatchObject([
+      { usage: { input: 40, output: 0, cacheRead: 40 } },
+    ]);
+    expect(end({ status: "success", stats: { input_tokens: 40, cached: "9" } })).toMatchObject([
+      { usage: { input: 40, output: 0, cacheRead: 0 } },
     ]);
     expect(end({ status: "error", error: { message: "" } })).toMatchObject([
       { ok: false, error: "the run failed" },
@@ -2384,7 +2439,11 @@ describe("gemini's stream, event by event", () => {
     const s = new GeminiStream({ model: "" });
     s.push(`${lines({ type: "message", role: "assistant", content: "Half a reply" })}\n`);
     expect(s.push("x".repeat(CLI_STREAM_LIMITS.line + 1))).toEqual([
-      { type: "fail", error: "gemini wrote a line over 1 MiB" },
+      {
+        type: "fail",
+        error:
+          "gemini wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
     ]);
     expect(s.end()).toEqual([]);
   });

@@ -29,6 +29,7 @@ type Row = {
   playing: boolean;
   asleep?: boolean;
   temporary?: number;
+  color?: string;
 };
 
 const row = (n: number, display: string, extra: Partial<Row> = {}): Row => ({
@@ -170,6 +171,63 @@ describe("tabLineEntries", () => {
     expect(lineWidth(fit)).toBeLessThanOrEqual(22);
   });
 
+  // docs/specs/agent-one-question.md behaviour 7: a tab handed to the user carries ▲ until the
+  // user selects it, in place of the agent's mark, in the same fixed columns.
+  test("a tab handed to the user carries ▲ in place of ◇", () => {
+    const entries = tabLineEntries(
+      [row(1, "mail"), row(2, "checkout at the shop", { active: true }), row(3, "docs")],
+      [],
+      new Set(["t2", "t3"]),
+      new Set(["t2"]),
+    );
+    expect(entries.map((e) => e.handed)).toEqual([undefined, true, undefined]);
+    expect(entries.map((e) => e.agent)).toEqual([undefined, undefined, true]);
+    const plain = { number: 2, name: "", pane: false, playing: false };
+    expect(itemWidth({ ...plain, handed: true })).toBe(itemWidth(plain) + 2);
+    const fit = fitTabLine(entries, { width: 22, nameWidth: 14 });
+    expect(fit.items.find((i) => i.tabId === "t2")?.handed).toBe(true);
+    expect(lineWidth(fit)).toBeLessThanOrEqual(22);
+  });
+
+  // docs/specs/tab-colors.md, behaviours 5, 7 and 8.
+  test("an entry carries its row's colour, current, asleep and labelled too", () => {
+    const entries = tabLineEntries(
+      [
+        row(1, "mail", { color: "red" }),
+        row(2, "tracker", { color: "green", active: true }),
+        row(3, "docs", { color: "blue", asleep: true }),
+        row(4, "news"),
+      ],
+      [],
+    );
+    expect(entries.map((e) => e.color)).toEqual(["red", "green", "blue", undefined]);
+    expect(entries.some((e) => e.tabId === "t4" && "color" in e)).toBe(false);
+    const labels = {
+      chars: "asdf",
+      typed: "",
+      labels: entries.map((e, i) => ({ tabId: e.tabId, label: "asdf"[i] as string })),
+    };
+    const fit = fitTabLine(entries, { width: 80, nameWidth: 14, labels });
+    expect(fit.items.map((i) => [i.color, i.current, i.asleep, i.label])).toEqual([
+      ["red", false, false, "a"],
+      ["green", true, false, "s"],
+      ["blue", false, true, "d"],
+      [undefined, false, false, "f"],
+    ]);
+  });
+
+  test("a coloured entry takes the same columns as an uncoloured one", () => {
+    const plain = [row(1, "mail"), row(2, "tracker", { active: true }), row(3, "docs")];
+    const coloured = plain.map((r, i) => ({ ...r, color: ["red", "green", "cyan"][i] }));
+    for (const width of [80, 20, 12]) {
+      const before = fitTabLine(tabLineEntries(plain, []), { width, nameWidth: 14 });
+      const after = fitTabLine(tabLineEntries(coloured, []), { width, nameWidth: 14 });
+      expect(after.items.map(itemWidth)).toEqual(before.items.map(itemWidth));
+      expect(lineWidth(after)).toBe(lineWidth(before));
+      expect(text(after)).toBe(text(before));
+    }
+  });
+
   test("tabs shown in a pane of the shown split are marked (decision 11)", () => {
     const entries = tabLineEntries([row(1, "a"), row(2, "b"), row(3, "c")], ["t1", "t3"]);
     expect(entries.map((e) => e.pane)).toEqual([true, false, true]);
@@ -259,6 +317,91 @@ describe("fitTabLine", () => {
           expect(fit.before + fit.items.length + fit.after).toBe(count);
           expect(lineWidth(fit)).toBeLessThanOrEqual(width);
           expectMaximal(entries, fit, width, nameWidth, null);
+        },
+      ),
+    );
+  });
+});
+
+// Issue #2844: `[ui] tabline_width = "auto"`, tab names share the line's free width.
+describe('fitTabLine with nameWidth "auto"', () => {
+  const long = (n: number) => `a rather long page title for tab number ${n}`;
+
+  test("two tabs: names take the line's whole width, not the default's 14 columns", () => {
+    const fit = fitTabLine(tabLineEntries(rows(2, 1, long), []), { width: 80, nameWidth: "auto" });
+    // Each entry: 2 of padding, a 1-column number, a space and the name: 2 × (4 + w) ≤ 80.
+    expect(fit.items.map((i) => textWidth(i.name))).toEqual([36, 36]);
+    expect(lineWidth(fit)).toBe(80);
+    expect(fit.before + fit.after).toBe(0);
+  });
+
+  test("short names stay whole; the longest one gets the room the others leave", () => {
+    const entries = tabLineEntries(
+      [row(1, "a", { active: true }), row(2, "b"), row(3, long(3))],
+      [],
+    );
+    // " 1 a " and " 2 b " leave 30 columns: " 3 " and a space, and 26 for the name.
+    const fit = fitTabLine(entries, { width: 40, nameWidth: "auto" });
+    expect(fit.items.map((i) => i.name)).toEqual(["a", "b", `${long(3).slice(0, 25)}…`]);
+    expect(lineWidth(fit)).toBe(40);
+  });
+
+  test("names are never cut shorter than the default: too many tabs scroll as with 14", () => {
+    const entries = tabLineEntries(rows(30, 15, long), []);
+    const auto = fitTabLine(entries, { width: 120, nameWidth: "auto" });
+    expect(auto).toEqual(fitTabLine(entries, { width: 120, nameWidth: TABLINE_WIDTH.default }));
+    expect(auto.before + auto.after).toBeGreaterThan(0);
+  });
+
+  test("gb's labels: a few tabs keep wide names, many tabs fit as under the default", () => {
+    const few = tabLineEntries(rows(3, 1, long), []);
+    const fewLabels = startTabLabels(["t1", "t2", "t3"], "asdf");
+    const wide = fitTabLine(few, { width: 150, nameWidth: "auto", labels: fewLabels });
+    expect(wide.items).toHaveLength(3);
+    for (const item of wide.items) expect(textWidth(item.name)).toBeGreaterThan(14);
+    expect(lineWidth(wide)).toBeLessThanOrEqual(150);
+
+    const many = tabLineEntries(rows(30, 1, long), []);
+    const ids = many.map((e) => e.tabId);
+    const labels = startTabLabels(ids, "asdf");
+    expect(fitTabLine(many, { width: 120, nameWidth: "auto", labels })).toEqual(
+      fitTabLine(many, { width: 120, nameWidth: TABLINE_WIDTH.default, labels }),
+    );
+    // Typing narrows the list to a few tabs, whose names widen into the room the others left.
+    const narrowed = fitTabLine(many, {
+      width: 120,
+      nameWidth: "auto",
+      labels: { ...labels, typed: "a" },
+    });
+    expect(narrowed.items.length).toBeLessThan(30);
+    expect(narrowed.before + narrowed.after).toBe(0);
+    for (const item of narrowed.items) expect(textWidth(item.name)).toBeGreaterThan(14);
+    expect(lineWidth(narrowed)).toBeLessThanOrEqual(120);
+  });
+
+  test("never wider than the line, never a name shorter than under the default", async () => {
+    await fc.assert(
+      fc.property(
+        fc.array(fc.string({ maxLength: 80 }), { minLength: 1, maxLength: 12 }),
+        fc.integer({ min: 20, max: 300 }),
+        (titles, width) => {
+          const entries = tabLineEntries(
+            titles.map((t, i) => row(i + 1, t, { active: i === 0 })),
+            [],
+          );
+          const auto = fitTabLine(entries, { width, nameWidth: "auto" });
+          const fixed = fitTabLine(entries, { width, nameWidth: TABLINE_WIDTH.default });
+          // A line that scrolls under the default is the default's, else every tab fits.
+          if (fixed.before + fixed.after > 0) expect(auto).toEqual(fixed);
+          else {
+            expect(auto.before + auto.after).toBe(0);
+            expect(lineWidth(auto)).toBeLessThanOrEqual(width);
+          }
+          expect(auto.items.length).toBeGreaterThanOrEqual(fixed.items.length);
+          for (const item of auto.items) {
+            const other = fixed.items.find((i) => i.tabId === item.tabId);
+            if (other) expect(textWidth(item.name)).toBeGreaterThanOrEqual(textWidth(other.name));
+          }
         },
       ),
     );

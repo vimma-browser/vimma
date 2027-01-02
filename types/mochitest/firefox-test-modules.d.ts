@@ -5,6 +5,11 @@
 // imports a URL that no map has, and the tests' type check fails where it reads one
 // (importESModule gives `unknown` for it).
 interface VimmaModules {
+  // engine/devtools/shared/loader/Loader.sys.mjs: browser_vimma_statusbar_auto.ts docks a
+  // toolbox under a page through it, as Firefox's own devtools tests do.
+  "resource://devtools/shared/loader/Loader.sys.mjs": {
+    loader: { require(id: string): unknown };
+  };
   // engine/toolkit/components/pageextractor/PageExtractorParent.sys.mjs: the tests stub its
   // prototype's getText.
   "resource://gre/actors/PageExtractorParent.sys.mjs": {
@@ -216,6 +221,13 @@ interface VimmaModules {
         enable(stayLoggedIn?: boolean): Promise<void>;
         disable(): Promise<void>;
       };
+    };
+  };
+  // engine/toolkit/components/asyncshutdown/AsyncShutdown.sys.mjs: a barrier stands in for a
+  // shutdown phase, which a test cannot run without ending the browser.
+  "resource://gre/modules/AsyncShutdown.sys.mjs": {
+    AsyncShutdown: {
+      Barrier: new (name: string) => { client: AsyncShutdownClient; wait(): Promise<void> };
     };
   };
   // engine/toolkit/modules/OSKeyStore.sys.mjs: the tests replace encrypt.

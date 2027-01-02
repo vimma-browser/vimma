@@ -3,8 +3,15 @@
 // renamed or removed with its folder, items the file cannot hold, conflicts on folders, order, and
 // the refusals that write nothing. The everyday cases are in bookmarks-merge.test.ts.
 import { describe, expect, test } from "vitest";
-import { mergeOutside, UNTITLED_FOLDER } from "../src/config/bookmarks-merge.ts";
-import { MAX_BOOKMARK_DEPTH, readBookmarks } from "../src/config/bookmarks-file.ts";
+import { forgottenLocal, mergeOutside, UNTITLED_FOLDER } from "../src/config/bookmarks-merge.ts";
+import {
+  type BaseEntry,
+  type RunBase,
+  MAX_BOOKMARK_DEPTH,
+  MAX_BOOKMARK_TITLE,
+  readBookmarks,
+} from "../src/config/bookmarks-file.ts";
+import type { PlacesMeta } from "../src/config/bookmarks-meta.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import {
   type Item,
@@ -17,6 +24,7 @@ import {
   folder,
   merge,
   move,
+  places,
   remove,
   settle,
   tables,
@@ -242,6 +250,30 @@ describe("bookmarks.toml merge: what the file cannot hold stays in Places", () =
     expect(r.local).toEqual([]);
     expect(lines).toContain(`"d1 (2)/${deep.slice(3)}/f/" = ""`);
     expect(r.text).not.toContain("y.example");
+  });
+});
+
+describe("bookmarks.toml merge: names at Places' limit", () => {
+  test("a second Places item of a title at the limit is written with its (2) cut to fit", () => {
+    const long = "n".repeat(MAX_BOOKMARK_TITLE);
+    const cut = `${"n".repeat(MAX_BOOKMARK_TITLE - 4)} (2)`;
+    const { base, tree } = agreed(FILE);
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.push(
+        bm("long1", long, "https://l.example/a"),
+        bm("long2", long, "https://l.example/b"),
+      );
+    });
+    const { text, places: after } = settle({ text: FILE, base, places: changed });
+    expect((tables(text).work ?? []).slice(-2)).toEqual([
+      `${long} https://l.example/a`,
+      `${cut} https://l.example/b`,
+    ]);
+    // Places takes the cut name, so the next run reads both sides alike.
+    expect(contents(topFolder(after, "work")).slice(-2)).toEqual([
+      `${long} https://l.example/a`,
+      `${cut} https://l.example/b`,
+    ]);
   });
 });
 
@@ -1733,5 +1765,265 @@ describe("bookmarks.toml merge: what the mutation run of #1693 found no test not
       ok: false,
       error: "bookmarks.toml: line 2: not a one-line value",
     });
+  });
+});
+
+describe("forgottenLocal: the edges of what it lists", () => {
+  const none = { added: [], changed: [], normal: new Set<string>() };
+  const URL = "https://e.test/mail";
+
+  test("a base without tables lists what a private window made", () => {
+    const tree = places([bm("priv1", "secret", "https://private.example/")]);
+    expect(forgottenLocal({ ...none, base: null, places: tree, added: ["priv1"] })).toEqual([
+      "priv1",
+    ]);
+  });
+
+  test("a bookmark three folders down, sorted only, is not listed", () => {
+    const file = '[bookmarks.work]\n"a/b/Deep" = "https://deep.example/"\n';
+    const { base, tree } = agreed(file);
+    const deep = at(tree, "work", "a", "b", "Deep").guid;
+    expect(forgottenLocal({ ...none, base, places: tree, changed: [deep] })).toEqual([]);
+  });
+
+  test("a bookmark named as a folder beside it does not stand for that folder", () => {
+    const file =
+      '[bookmarks.work]\n"a/Deep" = "https://deep.example/"\n"a" = "https://a.example/"\n';
+    const { base, tree } = agreed(file);
+    const deep = at(tree, "work", "a", "Deep").guid;
+    expect(forgottenLocal({ ...none, base, places: tree, changed: [deep] })).toEqual([]);
+  });
+
+  test("a bookmark whose title Places keeps untrimmed is still the base's", () => {
+    const { base, tree } = agreed(FILE);
+    const mail = at(tree, "work", "Mail").guid;
+    const spaced = edit(tree, (_t, find) => {
+      find("work", "Mail").title = "Mail ";
+    });
+    expect(forgottenLocal({ ...none, base, places: spaced, changed: [mail] })).toEqual([]);
+  });
+
+  /** A base whose bookmark `M` (in folder `docs` when `deep`) Places had as `inPlaces` says. */
+  const heldBase = (
+    inPlaces: NonNullable<BaseEntry["inPlaces"]>,
+    name = "Mail",
+    deep = false,
+  ): RunBase => ({
+    tables: [
+      {
+        name: "work",
+        folder: "work0000",
+        entries: [
+          ...(deep ? [{ path: ["docs"], kind: "folder" as const, guid: "docs0000" }] : []),
+          {
+            path: deep ? ["docs", name] : [name],
+            kind: "bookmark",
+            url: URL,
+            guid: "M",
+            inPlaces,
+          },
+        ],
+      },
+    ],
+  });
+  const list = (base: RunBase, work: ReturnType<typeof bm>[]) =>
+    forgottenLocal({
+      ...none,
+      base,
+      places: places([folder("work0000", "work", work)]),
+      changed: ["M"],
+    });
+
+  test("a held bookmark Places has no more is passed over", () => {
+    expect(list(heldBase({ url: URL, name: "Mail", parent: "" }), [])).toEqual([]);
+  });
+
+  test.each([
+    ["URL", { url: "https://other.example/", name: "Mail", parent: "" }],
+    ["name", { url: URL, name: "Other", parent: "" }],
+  ])("a held bookmark is not listed when Places is no longer where its %s was", (_w, inPlaces) => {
+    expect(list(heldBase(inPlaces), [bm("M", "Mail", URL)])).toEqual([]);
+  });
+
+  test("a held bookmark is not listed when Places has it in another folder than it did", () => {
+    const work = [folder("docs0000", "docs", [bm("M", "Mail", URL)])];
+    expect(list(heldBase({ url: URL, name: "Mail", parent: "" }, "Mail", true), work)).toEqual([]);
+  });
+
+  test("a held bookmark is listed by its raw title, control characters and all", () => {
+    const base = heldBase({ url: URL, name: "a\u0007b", parent: "" }, "a b");
+    expect(list(base, [bm("M", "a\u0007b", URL)])).toEqual(["M"]);
+  });
+
+  test("a held bookmark without a title is listed", () => {
+    const base = heldBase({ url: URL, name: "", parent: "" }, URL);
+    expect(list(base, [{ guid: "M", typeCode: 1, uri: URL }])).toEqual(["M"]);
+  });
+});
+
+describe("bookmarks.toml merge: Places reverses a table", () => {
+  test("the line that stays keeps the comment above it", () => {
+    const file =
+      '[bookmarks.work]\n# about a\n"a" = "https://a.example/"\n"b" = "https://b.example/"\n';
+    const { base, tree } = agreed(file);
+    const reversed = edit(tree, (_t, find) => {
+      const w = find("work");
+      w.children = [...(w.children ?? [])].reverse();
+    });
+    const r = ok(merge({ text: file, base, places: reversed }));
+    expect(r.text).toBe(
+      '[bookmarks.work]\n"b" = "https://b.example/"\n# about a\n"a" = "https://a.example/"\n',
+    );
+  });
+});
+
+describe("bookmarks.toml merge: keywords, held bookmarks and private windows", () => {
+  const U = "https://e.test/mail";
+  const pbm = (guid: string, title: string, uri: string) => ({ guid, title, uri, typeCode: 1 });
+  const dir = (guid: string, title: string, children: object[]) => ({
+    guid,
+    title,
+    typeCode: 2,
+    children,
+  });
+  const tree = (...top: object[]) =>
+    dir("root________", "", [dir(PLACES_ROOTS.toolbar, "", top)]) as Parameters<
+      typeof merge
+    >[0]["places"];
+  const metaOf = (keyword: string, url: string): PlacesMeta => ({
+    keywords: [{ keyword, url, postData: null }],
+    tags: new Map(),
+  });
+
+  test("a keyword the base withholds is the file's again once a table line names it", () => {
+    const text = `[bookmarks.work]\n"mail" = { url = "${U}", keyword = "m" }\n`;
+    const base: RunBase = {
+      tables: [
+        {
+          name: "work",
+          folder: "W",
+          meta: true,
+          entries: [
+            {
+              path: ["mail"],
+              kind: "bookmark",
+              url: U,
+              guid: "M",
+              meta: { owned: true, keyword: "m", tags: [] },
+            },
+          ],
+        },
+      ],
+      withheld: { keywords: ["m"], tags: [] },
+    };
+    const r = ok(
+      merge({
+        text,
+        base,
+        places: tree(dir("W", "work", [pbm("M", "mail", U)])),
+        meta: metaOf("m", U),
+      }),
+    );
+    expect(r.base.withheld).toBeUndefined();
+  });
+
+  test("an item a private window made or changed that Places has no more is passed over", () => {
+    const text = `[bookmarks.work]\n"mail" = "${U}"\n`;
+    const base: RunBase = {
+      tables: [
+        {
+          name: "work",
+          folder: "W",
+          meta: true,
+          entries: [{ path: ["mail"], kind: "bookmark", url: U, guid: "M" }],
+        },
+      ],
+    };
+    const places = tree(dir("W", "work", [pbm("M", "mail", U)]));
+    for (const marks of [{ putBackGuids: new Set(["gone"]) }, { local: new Set(["gone"]) }]) {
+      const meta: PlacesMeta = { keywords: [], tags: new Map() };
+      const r = ok(merge({ text, base, places, meta, ...marks }));
+      expect([r.text, r.conflicts, r.keep]).toEqual([null, [], []]);
+    }
+  });
+
+  /**
+   * A bookmark of [bookmarks.home] that a keyword held where a run left it, in the folder of
+   * [bookmarks.work] (`inPlaces`), and Places as `work` gives it.
+   */
+  const leftIn = (work: object[], parent = "W", name = "mail") => {
+    const text = '[bookmarks.work]\n"b" = "https://e.test/b"\n\n[bookmarks.home]\n';
+    const base: RunBase = {
+      tables: [
+        {
+          name: "work",
+          folder: "W",
+          meta: true,
+          entries: [{ path: ["b"], kind: "bookmark", url: "https://e.test/b", guid: "B" }],
+        },
+        {
+          name: "home",
+          folder: "H",
+          meta: true,
+          entries: [
+            {
+              path: ["mail"],
+              kind: "bookmark",
+              url: U,
+              guid: "M",
+              meta: { owned: false, keyword: "m", tags: [] },
+              inPlaces: { url: U, name, parent },
+            },
+          ],
+        },
+      ],
+    };
+    const places = tree(
+      dir("W", "work", [pbm("B", "b", "https://e.test/b"), ...work]),
+      dir("H", "home", []),
+    );
+    return ok(merge({ text, base, places, meta: metaOf("m", U) })).text;
+  };
+  const WORK = '[bookmarks.work]\n"b" = "https://e.test/b"\n';
+
+  test("one held in another table's folder, as its entry says, gets no line there", () => {
+    expect(leftIn([pbm("M", "mail", U)])).toBeNull();
+  });
+
+  test("one held there without a title, as its entry says, gets no line there", () => {
+    expect(leftIn([{ guid: "M", uri: U, typeCode: 1 }], "W", "")).toBeNull();
+  });
+
+  test("one held there that Places has no more is passed over", () => {
+    expect(leftIn([])).toBeNull();
+  });
+
+  test.each([
+    [
+      "renamed",
+      [pbm("M", "renamed", U)],
+      "W",
+      '"renamed" = { url = "https://e.test/mail", keyword = "m" }',
+    ],
+    [
+      "given another URL",
+      [pbm("M", "mail", "https://e.test/other")],
+      "W",
+      '"mail" = "https://e.test/other"',
+    ],
+    [
+      "in another folder than its entry says",
+      [pbm("M", "mail", U)],
+      "X",
+      '"mail" = { url = "https://e.test/mail", keyword = "m" }',
+    ],
+    [
+      "in a folder no table has",
+      [dir("N", "new", [pbm("M", "mail", U)])],
+      "N",
+      '"new/mail" = { url = "https://e.test/mail", keyword = "m" }',
+    ],
+  ])("one held there but %s since is written as made in Firefox", (_w, work, parent, line) => {
+    expect(leftIn(work, parent)).toBe(`${WORK}${line}\n\n[bookmarks.home]\n`);
   });
 });

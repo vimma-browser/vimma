@@ -7,7 +7,12 @@
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
  *
- * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`).
+ * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`), and any
+ * page only once its parser has made its body: SpecialPowers.ensureFocus reads the page's
+ * `document.activeElement`, which an HTML page without a body gives as null
+ * (Document::GetActiveElement), and throws "ChromeUtils.getClassName: Argument 1 is not an
+ * object" on it. A pane that `ctrl+b enter` just opened can still be parsing its start page when
+ * the focus keys reach it, 200 ms later on the macOS runner.
  */
 declare function focusContent(browser: XULBrowserElement): Promise<void>;
 /**
@@ -979,6 +984,13 @@ declare function clearQuery(): void;
 declare function resultsSettle(n: number, win?: BrowserWindow): Promise<void>;
 /** A second workspace, for the scopes past `workspace`; the cleanup deletes it. */
 declare function setupSecondWorkspace(): Promise<void>;
+/**
+ * Resolves once Enter's jump to a result is done. The picker closes as the jump begins
+ * (chooseRow), which waits for its tab switch and its frame's answer and then ends the other
+ * frames: a step started before that saw those ends during its own jump on the macOS runner,
+ * where a tab switch takes 300 to 400 ms.
+ */
+declare function enterJumped(): Promise<void>;
 
 // tests/browser/head_vimma_setup_chapters.ts
 

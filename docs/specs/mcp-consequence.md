@@ -8,6 +8,8 @@ instructions and `vimma_activate`'s description); `tools/agent-bench/` (the two-
 Upstream patches: none · ADR: [ADR-019](../adr/019-agents-over-mcp.md) (unchanged). No new
 dependency.
 
+Since changed: in the default mode `[mcp] ask = "start"` a consequential form runs under a grant, but for a form to one of the user's own hosts the task has not used; `ask = "sends"` keeps K1 to K5 as written ([agent-one-question](agent-one-question.md) behaviours 3, 12 and 20, decisions 9 and 20, security.md M117, [#2625](https://github.com/vimma-browser/vimma/issues/2625)).
+
 Since changed: vimma-ctl's `src/mcp.rs` is now the `src/mcp/` module
 ([#934](https://github.com/vimma-browser/vimma/issues/934)), split with no change of behaviour:
 `INSTRUCTIONS` in `instructions.rs`, the tool list in `tool_list.rs`, the argument checks in
@@ -125,6 +127,9 @@ two-shop scenario.
    page's choice in any language, the same weakness as the pay words.
    (Since changed: the same rule judges what an agent typed into a page before a click on a
    button that sends no form; [agent-typed-sends](agent-typed-sends.md) Y1.)
+   (Since changed: a form whose password, card or one-time-code field holds a value, or whose
+   file field holds a file, no longer asks: it is refused for every agent and its tab handed to
+   the user; [agent-one-question](agent-one-question.md) behaviour 6.)
 3. **A doubt asks (K3).** When the child does not say in time what the form sends, says
    something malformed, the form sends more fields than the question can list, or a value is
    longer than the child reads of it, the submission asks, because a missed question can send a message or an order while a wrong one

@@ -16,9 +16,18 @@
 // 12), and after the yes the tab and URL must still be the ones asked about, or nothing happens
 // (decision 19, agent-tabs.mts's stillAsAsked, called by each page command).
 
-import { AGENT_TOOLS, CallRate, PLAN_RATE, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
+import {
+  AGENT_TOOLS,
+  CallRate,
+  PLAN_RATE,
+  RECONNECT_MS,
+  isBuiltinConn,
+  mcpClientName,
+} from "../core/agent.mjs";
+import { planTabsEnd, tabsEndNotice } from "../core/agent-owners.mjs";
 import { PLAN_TOOL, planSiteHost, planTaskProblem } from "../core/agent-plan.mjs";
-import { siteServices } from "../core/api-agent.mjs";
+import { siteServices, startCover } from "../core/api-agent.mjs";
+import { writeCover } from "../core/api-allowance.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
@@ -28,7 +37,11 @@ import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentDownloads } from "./AgentDownloads.sys.mjs";
+import { AgentSiteNotes } from "../services/AgentSiteNotes.sys.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
+import { AgentHandoff } from "../host/agent-handoff.mjs";
+import { McpHost } from "../host/mcp-ops.mjs";
+import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { actingName } from "../core/agent-prompt.mjs";
 import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
 import { LoginGuard } from "../host/login-guard.mjs";
@@ -38,9 +51,17 @@ import {
   describeTab,
   findAgentTab,
   forgetOwners,
+  forgetSession,
   isAgentTab,
+  isKeyTab,
   lastTabOf,
   markedTabs,
+  ownTabs,
+  sessionOfTab,
+  setSession,
+  startTask,
+  taskKey,
+  workspaceTabs,
   // Renamed: AgentTabOwners' give and release call them, beside its own `release`.
   own as ownTab,
   ownerOf,
@@ -54,6 +75,7 @@ import { raisePriority } from "./agent-waits.mjs";
 import {
   forgetUserSites,
   isAnsweredSite,
+  isOwnSite,
   isPlannedSite,
   noteAnsweredSite,
   notePlannedSites,
@@ -92,6 +114,7 @@ import {
   pageCommands,
   shotCalls,
   showCalls,
+  takeWidgetsListed,
 } from "./agent-page-commands.mjs";
 
 export { AgentError };
@@ -103,6 +126,13 @@ export function endRecordingOf(conn: ConnId, reason: "task-ended" | "agent-gone"
 /** The recording tools `conn` may use (agent-api-commands.mts): AgentChat's way to them. */
 export function recordToolsOf(conn: ConnId) {
   return apiRecordTools(conn);
+}
+/**
+ * Whether `conn`'s calls listed a widget that takes keys since the last ask, which clears it
+ * (agent-page-commands.mts; docs/specs/agent-tools-core.md behaviour 6): AgentChat's way to it.
+ */
+export function widgetsListedOf(conn: ConnId) {
+  return takeWidgetsListed(conn);
 }
 
 type LazyName = "AppConstants" | "clearTimeout" | "setTimeout";
@@ -198,10 +228,17 @@ async function ask(
     if (until !== undefined) timer = lazy.setTimeout(cancel, Math.max(0, until - Date.now()));
   };
   try {
+    // agent-one-question behaviour 2: the start question names the token services its `a`
+    // covers, in the mode `start` only; `sends` keeps each service's first read asking (M70).
+    const tokens =
+      McpHost.askMode === "start" && AgentGate.wouldStart(conn)
+        ? await startTokens(conn)
+        : undefined;
     const outcome = await AgentGate.request(conn, tool as string, what, {
       always,
       ...(covered === undefined ? {} : { covered }),
       ...(grants ? { grants } : {}),
+      ...(tokens?.length ? { tokens } : {}),
       onCancel,
     });
     if (!outcome.allow) {
@@ -228,14 +265,41 @@ async function ask(
   }
 }
 
+/**
+ * The token services in force for `conn` whose reads the start question names, with the cover
+ * of each (docs/specs/agent-one-question.md behaviour 2): one with a stored token, checked without
+ * decrypting it, so that no agent makes Vimma ask for the primary password (agent-apis behaviour
+ * 9). A failure names none, so their first reads ask.
+ */
+async function startTokens(conn: ConnId): Promise<{ name: string; key: string; write?: string }[]> {
+  try {
+    const named: { name: string; key: string; write?: string }[] = [];
+    for (const { service, tried } of ApiHost.servicesFor(conn)) {
+      const key = tried ? null : startCover(service);
+      if (key && (await ApiHost.mayHaveToken(service.name, conn))) {
+        // agent-one-question decision 7: named as writing when its file says `write = true`.
+        const write = writeCover(service);
+        named.push({ name: service.name, key, ...(write ? { write } : {}) });
+      }
+    }
+    return named;
+  } catch (e) {
+    console.error("vimma agent: the start question's services", e);
+    return [];
+  }
+}
+
 /** Whether `conn` has a grant in force. */
 const granted = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn);
 
 /**
  * Whether `site` is one of the sites of `conn`'s task (docs/specs/agent-task-sites.md T2-T4): one
- * every task of it starts with, or one its grant in force holds.
+ * every task of it starts with, or one its grant in force holds. In the mode `start` every public
+ * site is (docs/specs/agent-one-question.md behaviour 12, decision 8), so the site question and
+ * the redirect guard are left for the user's own hosts.
  */
 const isTaskSite = (conn: ConnId, site: string) =>
+  (McpHost.askMode === "start" && !!site && !isOwnSite(site)) ||
   startsWith(conn, site) ||
   isAnsweredSite(conn, site) ||
   isPlannedSite(conn, site) ||
@@ -319,6 +383,7 @@ const COMMANDS = {
       ...(via ? { via } : {}),
     };
     AgentGate.connect(conn, state.agent, session);
+    sessionBegins(conn, actingName(state.agent, conn));
     // An older vimma-ctl keeps its own tools, since every command is checked here all the same;
     // the user learns why an agent lacks newer ones (spec ship-vimma-ctl, decision 6).
     // Once per client name and version a session, so a client that reconnects, or opens
@@ -417,8 +482,132 @@ export function forgetListedSites(conn: ConnId) {
   listedSites.forget(conn);
 }
 
+/**
+ * Each MCP connection's session of tabs (docs/specs/agent-one-question.md behaviour 17): its key,
+ * the name its notice gives it, and whether a reconnect of its `vimma-ctl mcp` process may claim
+ * it within the window of M5.
+ */
+const live: Map<ConnId, { key: string; who: string; parked: boolean }> = new Map();
+/** The sessions whose connection closed, each with the timer that ends it. */
+const ending: Map<string, number> = new Map();
+
+/** For tests only (Cu.isInAutomation): the reconnect window a session's end waits, in ms. */
+export const AgentTabEnds = { _windowMsForTests: null as number | null };
+
+const endWindow = () =>
+  Cu.isInAutomation && AgentTabEnds._windowMsForTests !== null
+    ? AgentTabEnds._windowMsForTests
+    : RECONNECT_MS;
+
+/** MCP connection `conn` said hello: its session's tabs are its own, a pending end withdrawn. */
+function sessionBegins(conn: ConnId, who: string) {
+  const session = AgentGate.sessionOf(conn);
+  const key = setSession(conn, session);
+  live.set(conn, { key, who, parked: session !== undefined });
+  const timer = ending.get(key);
+  if (timer !== undefined) {
+    lazy.clearTimeout(timer);
+    ending.delete(key);
+  }
+}
+
+/**
+ * Closes the tabs of the agent workspace that `mine` names, as a session's or a task's end does
+ * (behaviour 17, core planTabsEnd): but for a tab handed to the user and not yet visited and a
+ * tab the user is looking at, and with a window's last one blanked instead of closed.
+ */
+function closeTabsOf(mine: (tab: Tab) => boolean): { closed: number; kept: number } {
+  const plan = planTabsEnd(
+    workspaceTabs().map(({ tabs }) =>
+      tabs.map((tab) => ({
+        tab,
+        mine: mine(tab),
+        // Handed over until its lock ends (M112), not only until the first visit, so that a
+        // checkout the user is paying in, and left for a moment, stays.
+        handed: AgentHandoff.what(tab) !== null,
+        selected: !!tab.selected,
+      })),
+    ),
+  );
+  const shared = WorkspaceStore.agent?.userContextId;
+  let closed = 0;
+  for (const tab of [...plan.close, ...plan.blank]) {
+    const win = tab.ownerDocument?.defaultView as unknown as Win | null;
+    if (!win || win.closed || tab.closing) continue;
+    if (plan.blank.includes(tab)) {
+      // The workspace's last tab: a start page takes its place, in the workspace's own
+      // container, so that the next task finds an idle tab (decision 17).
+      const ww = WindowWorkspaces.get(win);
+      if (!ww || shared === null || shared === undefined) continue;
+      ww.quietly(() =>
+        win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
+          userContextId: shared,
+          tabIndex: tab.index + 1,
+          inBackground: true,
+          skipAnimation: true,
+        }),
+      );
+    }
+    win.gBrowser.removeTab(tab, {
+      closeWindowWithLastTab: false,
+      skipPermitUnload: true,
+      animate: false,
+    });
+    closed++;
+  }
+  return { closed, kept: plan.keep.length };
+}
+
+/** Session `key` ended, unless a reconnect claimed it: Vimma closes the tabs it opened. */
+function endSession(key: string, who: string) {
+  ending.delete(key);
+  if ([...live.values()].some((l) => l.key === key)) return;
+  // A tab the user gave a conversation since is that conversation's now.
+  const { closed, kept } = closeTabsOf((tab) => sessionOfTab(tab) === key && ownerOf(tab) === null);
+  forgetSession(key);
+  const notice = tabsEndNotice(who, closed, kept);
+  if (notice) AgentGate.notify(notice);
+}
+
+/**
+ * MCP connection `conn` closed: its session ends now, or, when a reconnect of its `vimma-ctl mcp`
+ * process may claim it, once the window of M5 has passed without one (decision 17).
+ */
+function sessionCloses(conn: ConnId) {
+  const s = live.get(conn);
+  if (!s) return;
+  live.delete(conn);
+  if ([...live.values()].some((l) => l.key === s.key)) return;
+  if (!s.parked) endSession(s.key, s.who);
+  else if (!ending.has(s.key)) {
+    ending.set(
+      s.key,
+      lazy.setTimeout(() => endSession(s.key, s.who), endWindow()),
+    );
+  }
+}
+
+// docs/specs/agent-one-question.md behaviour 19: `:mcp` names each connected agent's open tabs.
+McpHost.useAgentTabs(() => {
+  const seen = new Set<string>();
+  const out: { who: string; ids: string[] }[] = [];
+  for (const [conn, l] of live) {
+    if (seen.has(l.key)) continue;
+    seen.add(l.key);
+    let ids: string[] = [];
+    try {
+      ids = ownTabs(agentWorkspace(conn), conn).map((t) => tabId(t));
+    } catch {
+      // no agent workspace: no tabs
+    }
+    out.push({ who: l.who, ids });
+  }
+  return out;
+});
+
 /** The connection closed: forget its opens and loads. */
 export function forgetAgentConnection(conn: ConnId) {
+  sessionCloses(conn);
   signInTasks.delete(conn);
   forgetUserSites(conn);
   opens.forget(conn);
@@ -430,6 +619,7 @@ export function forgetAgentConnection(conn: ConnId) {
   listedSites.forget(conn);
   actCalls.forget(conn);
   shotCalls.forget(conn);
+  takeWidgetsListed(conn);
   consoleCalls.forget(conn);
   apiRates.forget(conn);
   idempotency.forget(conn);
@@ -444,6 +634,7 @@ export function forgetAgentConnection(conn: ConnId) {
   // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
   ApiHost.endTriesOf(conn);
   apiHinted.delete(conn);
+  AgentSiteNotes.forget(conn);
   AgentDownloads.forgetSaves(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
@@ -549,6 +740,26 @@ export const AgentTabOwners = {
     await WorkspaceStore.init();
     return WorkspaceStore.cleanConversationContainers(ids);
   },
+  /**
+   * A task of conversation `conn` begins (docs/specs/agent-one-question.md behaviour 17): the tabs
+   * its agent opens from now on are this task's, and so is the tab the last task used last.
+   * The tab selected where the user started it is its main tab when it is the conversation's
+   * own (docs/specs/agent-main-tab.md behaviour 4).
+   */
+  taskStarted(conn: ConnId) {
+    startTask(conn, this.lastTab(conn));
+  },
+  /**
+   * The task of conversation `conn` ended: Vimma closes the tabs it opened, but the one its agent
+   * used last, a tab handed to the user and the tab the user is looking at (behaviour 17).
+   * @returns the transcript's notice, or null when nothing was closed or kept
+   */
+  taskEnded(conn: ConnId): string | null {
+    const key = taskKey(conn);
+    const last = this.lastTab(conn);
+    const { closed, kept } = closeTabsOf((tab) => tab !== last && isKeyTab(tab, key));
+    return tabsEndNotice("this task", closed, kept);
+  },
   /** The conversation's agent tab it used last, or null. */
   lastTab(conn: ConnId): Tab | null {
     let agent;
@@ -573,7 +784,11 @@ export const AgentTabOwners = {
 };
 
 /** Each command's result, as its handler gives it. */
-export type AgentResults = { [C in AgentCommand]: Awaited<ReturnType<(typeof COMMANDS)[C]>> };
+/** What became of the connection's downloads, which any result may name (withDownloads). */
+type Downloads = { downloads?: { name: string; outcome: string }[] };
+export type AgentResults = {
+  [C in AgentCommand]: Awaited<ReturnType<(typeof COMMANDS)[C]>> & Downloads;
+};
 
 /** The handlers by command, each with its own arguments (core AgentArgs) and result. */
 type Handlers = {
@@ -712,6 +927,7 @@ export async function runAgentCommand(
   const hold = request.command === "agent-hello" ? null : loginHold(conn, request.command, tab);
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
   if (rid !== undefined) (state.running ??= new Set()).add(rid);
+  const began = Date.now();
   try {
     let result;
     try {
@@ -732,7 +948,11 @@ export async function runAgentCommand(
       }
       throw e;
     }
-    return withApiHint(conn, request, result);
+    return await withSiteNotes(
+      conn,
+      request,
+      await withDownloads(conn, request.command, began, withApiHint(conn, request, result)),
+    );
   } finally {
     release?.();
     AgentTabMarks.ended(state, rid);
@@ -741,6 +961,38 @@ export async function runAgentCommand(
       state.withdrawn?.delete(rid);
     }
   }
+}
+
+/** The steps whose result waits a moment for the outcome of a download they started. */
+const STEP_COMMANDS: readonly string[] = [
+  "agent-open",
+  "agent-activate",
+  "agent-press",
+  "agent-keys",
+  "agent-fill",
+];
+/** How long a step's result waits for its download's outcome (security.md M120). */
+const STEP_DOWNLOAD_WAIT_MS = 5_000;
+
+/**
+ * docs/specs/agent-one-question.md behaviour 10 (security.md M120): a result names what became
+ * of the connection's downloads since its last result: a step's waits a moment for a download
+ * that started since the step began; a download not done by then is named in a later result too.
+ */
+async function withDownloads<T>(
+  conn: ConnId,
+  command: string,
+  began: number,
+  result: T,
+): Promise<T> {
+  // A ping's or a hello's reply reaches no model (vimma-ctl drops it): it tells nothing.
+  if (command === "agent-ping" || command === "agent-hello") return result;
+  const wait = STEP_COMMANDS.includes(command) ? STEP_DOWNLOAD_WAIT_MS : 0;
+  const downloads = await AgentDownloads.told(conn, wait, began);
+  if (!downloads.length || !result || typeof result !== "object" || Array.isArray(result)) {
+    return result;
+  }
+  return { ...result, downloads };
 }
 
 /**
@@ -761,6 +1013,31 @@ function withApiHint<T>(conn: ConnId, request: { command: string; args: object }
   if (!told) apiHinted.set(conn, (told = new Set()));
   const api = siteServices(on, url, told);
   return api.length ? { ...result, api } : result;
+}
+
+/**
+ * docs/specs/agent-site-notes.md behaviours 12 and 13: a page tool's result about a site that
+ * has notes carries them, the first time this connection reaches the site. The page is the one
+ * the result shows, as for the API hint; an open that waits for no page names its own address.
+ */
+async function withSiteNotes<T>(
+  conn: ConnId,
+  request: { command: string; args: object },
+  result: T,
+): Promise<T> {
+  if (!API_HINT_COMMANDS.includes(request.command) || !AgentSiteNotes.on) return result;
+  const shown = (result as { url?: unknown } | null)?.url;
+  const opened = (request.args as { url?: unknown }).url;
+  const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
+  if (typeof url !== "string") return result;
+  let notes;
+  try {
+    notes = await AgentSiteNotes.forResult(conn, url);
+  } catch (e) {
+    console.error("vimma site notes:", e);
+    return result;
+  }
+  return notes ? { ...result, notes } : result;
 }
 
 /** What this module lends the API commands (agent-api-commands.mts lendApiCommands). */

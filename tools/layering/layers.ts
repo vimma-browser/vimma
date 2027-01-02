@@ -14,6 +14,8 @@ import type { Exception, Restricted } from "./layering.ts";
 export const LAYERS: Record<string, number> = {
   // Pure logic, no Firefox (ADR-005).
   core: 0,
+  // The documents the build carries (tools/sync-docs.ts): text, no module.
+  docs: 0,
   // Leaves: one job each, built on core alone.
   services: 1,
   search: 1,
@@ -66,6 +68,7 @@ export const RESTRICTED: Record<string, Restricted> = {
       "ctl/agent-commands.mjs",
       "ctl/agent-page-commands.mjs",
       "host/VimmaHost.sys.mjs",
+      "host/agent-handoff.mjs",
       "host/agent-ui.mjs",
       "host/mcp-ops.mjs",
     ],

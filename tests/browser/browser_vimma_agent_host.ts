@@ -58,7 +58,7 @@ const PAGE = `${getRootDirectory(gTestPath).replace(
 
 /** The window the host built for this browser window. */
 const hostChat = () =>
-  (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>).agentChat;
+  (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>).openChat();
 const openChat = (opts: { view?: "chat" | "models" | "list" } = {}) =>
   new Promise((resolve) => hostChat().open({ ...opts, then: () => resolve(undefined) }));
 // `[agent]` without localOnly, keepDays and keepResults, which every reader of them (AgentChat,

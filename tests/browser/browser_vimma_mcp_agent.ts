@@ -800,8 +800,13 @@ add_task(async function test_confinement_edges() {
   gBrowser.pinTab(pinned);
   Assert.ok(!(await listed()).includes(idOf(pinned)), "a pinned tab is not the agent's");
 
-  // A tab moved out of the agent workspace after the yes.
-  const moving = await openAgentTab();
+  // A tab moved out of the agent workspace after the yes: one the agent opened, since it may
+  // close no other (docs/specs/agent-one-question.md behaviour 18).
+  const opening = c.request("agent-open", { url: `${PAGE}?moving` });
+  await answer({ kind: "once" });
+  const openedTab = (await c.response(opening)).result.tab;
+  const moving = gBrowser.tabs.find((t) => idOf(t) === openedTab) as MozTabbrowserTab;
+  await waitUntil(() => !moving.hasAttribute("busy"), "the agent's tab has loaded");
   const id = c.request("agent-close", { tab: idOf(moving) });
   const q = await question();
   const url = moving.linkedBrowser.currentURI.spec;
@@ -809,8 +814,9 @@ add_task(async function test_confinement_edges() {
   AgentGate.answer(q.id, { kind: "once" });
   const r = await c.response(id);
   Assert.equal(r.error?.reason, "changed", "then the yes no longer stands");
-  Assert.ok(
-    gBrowser.tabs.some((t) => !t.closing && t.linkedBrowser.currentURI.spec === url),
+  // The move reopens it in main's container, where it loads again.
+  await waitUntil(
+    () => gBrowser.tabs.some((t) => !t.closing && t.linkedBrowser.currentURI.spec === url),
     "and the moved tab stays open",
   );
 

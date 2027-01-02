@@ -18,12 +18,13 @@ import { SAVE_TOOL, saveMeasure } from "./agent-save.ts";
 import { displayUrl, truncate } from "../ui/statusbar.ts";
 import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
+import { changesAsked } from "../api/recorded-description.ts";
 import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
 import { PLAN_TOOL } from "./agent-plan.ts";
-import type { ConnId, LogEntry } from "./agent.ts";
+import type { AskMode, ConnId, LogEntry } from "./agent.ts";
 
 /** No key for this long before the question may open by itself (decision 14). */
 export const QUIET_MS = 1500;
@@ -150,6 +151,8 @@ export type What = {
   keepWrites?: unknown;
   keeps?: unknown;
   writesOff?: unknown;
+  /** `[mcp] ask` when a recorded proposal was asked in the mode `start` (changesAsked) */
+  mode?: unknown;
   shareSignIn?: unknown;
   record?: unknown;
   stop?: unknown;
@@ -173,7 +176,24 @@ export type What = {
  * `conn`: the gate connection that asks, which tells a conversation of Vimma's own agent from an
  * MCP client.
  */
-export type Asked = { tool: string; label: Label; what: What; conn?: unknown };
+export type Asked = {
+  tool: string;
+  label: Label;
+  what: What;
+  conn?: unknown;
+  /**
+   * The start question (docs/specs/agent-one-question.md behaviours 1 and 2): set by the gate,
+   * never from an agent's data, on a session's first question; the mode in force as it was asked
+   * and the token services whose reads its `a` covers.
+   */
+  start?: StartWhat;
+};
+/** What the start question's second line says (startNote). */
+/**
+ * `tokens`: the token services whose reads the start question covers; `writes`: those of them,
+ * among the first START_TOKENS, whose writes it lets run under the grant (decision 7)
+ */
+export type StartWhat = { mode: AskMode; tokens: readonly string[]; writes?: readonly string[] };
 /**
  * `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  * for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
@@ -352,7 +372,7 @@ export const isPage = (q: Asked) => q.tool === DOWNLOAD_TOOL && q.label?.client 
  * a form that sends text or personal details (docs/specs/mcp-consequence.md Behaviour 5). The
  * question's hint leaves it out, so that a usual question fits one line.
  */
-export const STILL_ASKS = "paying and sending text or personal details still ask";
+export const STILL_ASKS = "sending text or personal details still asks, and an agent never pays";
 
 /**
  * A checkpoint's glyph in place of the agent glyph (docs/specs/mcp-checkpoints.md C3): used
@@ -377,7 +397,8 @@ export const PRESS_TOOL = "vimma_press";
 
 /**
  * Whether the question is one yes or no, with no count or grant and `x` a plain no: a page's
- * download, an unscanned file (decision 31), `vimma_show` (mcp-drive D4),
+ * download, an unscanned file (decision 31; asked by no caller since agent-one-question
+ * delivery 5, kept so that such a question could never offer a grant), `vimma_show` (mcp-drive D4),
  * `vimma_bookmarklet` (bookmarklets B14) and an address on a site the task has not used, asked
  * under a grant (docs/specs/agent-task-sites.md T5).
  */
@@ -743,10 +764,10 @@ function recordedParts(w: What): { parts: Part[]; cut: boolean } {
       writes,
       w.writesOff === true
         ? `${count(writes.length)} change${writes.length === 1 ? "" : "s"}, off until :api set ${clean(w.name)} write on`
-        : changesText(writes.length),
+        : changesText(writes.length, w.mode === "start" ? "start" : "sends"),
     ),
     // Behaviour 68: `r` keeps these as reads, so the user sees what it labels.
-    group(searchIds, searchesText(searchIds.length)),
+    group(searchIds, searchesText(searchIds.length, w.mode === "start" ? "start" : "sends")),
   ].filter((parts) => parts.length);
   const purpose = shownPurpose(w.purpose);
   cut ||= purpose.cut;
@@ -801,16 +822,23 @@ function recordedParts(w: What): { parts: Part[]; cut: boolean } {
   };
 }
 
-/** What a recorded proposal's question says of its writes (behaviour 26). */
-const changesText = (n: number) => `${count(n)} change${n === 1 ? "" : "s"}, asked each time`;
+/**
+ * What a recorded proposal's question says of its writes (behaviour 26), in the words of
+ * changesWord for the mode the question was asked in (agent-one-question decision 7).
+ */
+const changesText = (n: number, mode: AskMode) =>
+  `${count(n)} change${n === 1 ? "" : "s"}, ${changesAsked(n, mode)}`;
 
 /**
- * What a question says of its searches sent by `POST` (recorded-apis behaviour 68).
+ * What a question says of its searches sent by `POST` (recorded-apis behaviour 68), in the words
+ * of searchesWord for the mode the question was asked in.
  */
-const searchesText = (n: number) =>
-  n === 1
-    ? "1 search sent by POST, asked each time unless r keeps it as a read"
-    : `${count(n)} searches sent by POST, asked each time unless r keeps them as reads`;
+const searchesText = (n: number, mode: AskMode) =>
+  mode === "start"
+    ? `${count(n)} search${n === 1 ? "" : "es"} sent by POST, ${changesAsked(n, mode)}`
+    : n === 1
+      ? "1 search sent by POST, asked each time unless r keeps it as a read"
+      : `${count(n)} searches sent by POST, asked each time unless r keeps them as reads`;
 
 /**
  * The site whose sign-in a recorded service's call carries (docs/specs/recorded-apis.md
@@ -1445,11 +1473,20 @@ const recordedMore = (m: Record<string, unknown>) =>
     : "to this address, any values";
 
 /**
+ * How a notice says a grant ends (docs/specs/unbind-all.md behaviour 11): the key of
+ * `agent_prompt`, which revokes the grants when no request waits, or `:mcp revoke`.
+ * @param key  keymap.howToRun("agent_prompt")
+ */
+export function agentEndsIt(key: string | null): string {
+  return `${key ?? ":mcp revoke"} ends it`;
+}
+
+/**
  * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
  * it allows without a question, and how to end it. A recorded service's names whose sign-in the
  * writes use, in the words of its question (recorded-apis behaviours 25 and 40).
  */
-export function moreNotice(q: Pick<Asked, "what">): string {
+export function moreNotice(q: Pick<Asked, "what">, endKey: string | null): string {
   const w = q.what ?? {};
   const session = sessionOf(w);
   const signIn = session ? `, with ${whoseSignIn(w)} sign-in on ${session},` : "";
@@ -1457,7 +1494,7 @@ export function moreNotice(q: Pick<Asked, "what">): string {
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
     // Stryker disable next-line Regex: moreHint's text holds ` · m this and` at its start or not at all
     `${moreHint(w).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
-    "grant ends (ctrl+b shift+a ends it)"
+    `grant ends (${agentEndsIt(endKey)})`
   );
 }
 
@@ -1516,11 +1553,6 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
       ...who,
       ...saveParts(w),
     ];
-    // M13: ClamAV could not scan the written file; keeping it is asked, default no.
-    if (w.unscanned) {
-      parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
-      return { parts, hint: "y keep it unscanned · n delete" };
-    }
     // A saved screenshot (agent-browser-parity P19) has no text for `:mcp request` to show.
     if (typeof w.whole !== "string") return { parts, hint: "y save it · n stop" };
     // The slot takes every key while its window has focus, so `:` there opens the text itself
@@ -1550,7 +1582,7 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
         `${offersKeep(q) ? "k keep · " : ""}${readsHint(w)}` +
         `t try, reads only, ${w.lifetime === "conversation" ? "in this conversation" : "until this agent quits"}` +
         ` · n no${cut ? ` · ${show}` : ""}` +
-        `${!offersKeep(q) && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, changes asked each time` : ""}`,
+        `${!offersKeep(q) && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, changes ${changesAsked(2, w.mode === "start" ? "start" : "sends")}` : ""}`,
     };
   }
   if (q.tool === API_PROPOSE) {
@@ -1796,7 +1828,7 @@ export function questionLine(
     agentWorkspace = AGENT_WORKSPACE,
     slot = false,
   }: { grantMinutes: number; agentWorkspace?: string; slot?: boolean },
-): { parts: Part[]; hint: string; label: string } {
+): { parts: Part[]; hint: string; label: string; note?: string } {
   const who = askerParts(q, slot);
   let parts: Part[];
   // mcp-grants G3: a grant covers every tool of the connection; its notice says what still asks.
@@ -1862,11 +1894,7 @@ export function questionLine(
       }
     } else if (q.tool === DOWNLOAD_TOOL) {
       parts = [...head, ...downloadParts(w)];
-      if (w.unscanned) {
-        // ClamAV could not scan it: keeping it unscanned is asked, default no (security.md M13).
-        parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
-        hint = "y keep it unscanned · n delete";
-      } else if (w.danger) {
+      if (w.danger) {
         parts.push({ text: ` — ⚠ ${clean(w.danger)}` });
         hint = "! allow this one file · n deny";
       } else if (isPage(q)) {
@@ -1988,7 +2016,60 @@ export function questionLine(
       hint = NEW_SITE_HINT;
     }
   }
-  return { parts, hint, label: parts.map((p) => p.text).join("") };
+  const label = parts.map((p) => p.text).join("");
+  // agent-one-question behaviour 1: the start question's second line, Vimma's own text, which
+  // the line gives a screen reader as the question's description.
+  if (!q.start) return { parts, hint, label };
+  return { parts, hint, label, note: startNote(q.start, grantMinutes) };
+}
+
+/** At most this many token services are named in the start question (behaviour 2). */
+export const START_TOKENS = 3;
+
+/**
+ * The start question's second line (docs/specs/agent-one-question.md behaviours 1 and 2,
+ * decision 1): what a grant then lets the agent do without asking, what it never does, and the
+ * token services whose reads the grant covers, three at most. In the mode `sends` it says what
+ * still asks. A download the agent's step started runs under the grant in both modes (delivery 6,
+ * security.md M120).
+ * @param grantMinutes  `[mcp] grant_minutes`: 0, a bare `a` lasts until the agent quits
+ */
+export function startNote(start: StartWhat, grantMinutes: number): string {
+  const until = grantMinutes ? `for ${grantMinutes} min` : "until it quits";
+  const never =
+    "It never pays and never types a password or card number: it stops and leaves those to you.";
+  const may =
+    start.mode === "start"
+      ? "It may then browse, click, fill and send forms, open new sites, download and save files " +
+        `without asking, ${until}.`
+      : `It may then browse, click, fill, download and save files without asking, ${until}; a ` +
+        "form with text or personal details and each new site still ask.";
+  const names = start.tokens.map((t) => clean(t)).filter(Boolean);
+  const more = names.length > START_TOKENS ? ` + ${names.length - START_TOKENS} more` : "";
+  const writes = (start.writes ?? []).map((t) => clean(t)).filter(Boolean);
+  const change = writes.length ? `, and change things through ${writes.join(", ")}` : "";
+  const tokens = names.length
+    ? ` It may read with your tokens: ${names.slice(0, START_TOKENS).join(", ")}${more}${change}`
+    : "";
+  return `${may} ${never}${tokens}`;
+}
+
+/**
+ * Whether a notice is left out in `mode` (docs/specs/agent-one-question.md decision 20): in the
+ * mode `start` a call that ran under a grant (`ran`) and a routine notice, such as a file saved,
+ * show nothing, since a user who hands over a task wants to hear only when the agent needs them or ends;
+ * `:mcp log`, the tab marks and the status bar keep every step visible on request. A question,
+ * its answer, a hand-off, a refusal and a task's end are never routine.
+ */
+export function quietInMode(
+  event: { kind: string; routine?: boolean; tool?: string; what?: What },
+  mode: AskMode,
+): boolean {
+  if (mode !== "start") return false;
+  // An API call Vimma refused ran nothing: its notice says what stopped it (recorded-apis
+  // behaviour 24), so it is a refusal, not a step.
+  if (event.kind === "ran") return !refusedCall({ tool: event.tool ?? "", what: event.what });
+  return event.kind === "notice" && event.routine === true;
 }
 
 /**
@@ -2117,7 +2198,8 @@ function planSites(w: What): string[] {
 export function planNotice(
   q: Asked,
   length: { minutes: number; capped: boolean } | null,
-  released: number = 0,
+  released: number,
+  endKey: string | null,
 ): string {
   const sites = planSites(q.what ?? {}).join(", ");
   if (!length) {
@@ -2128,10 +2210,17 @@ export function planNotice(
     : "";
   const { minutes, capped } = length;
   const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+  const how = `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}`;
+  // agent-one-question behaviour 1: after `a` on the start question, its second line again.
+  if (q.start) {
+    return (
+      `${askerText(q)} may use the agent workspace ${how}, with ${sites} as its task's sites ` +
+      `(${agentEndsIt(endKey)})${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+    );
+  }
   return (
-    `${askerText(q)} may use the agent workspace ` +
-    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}, ` +
-    `with ${sites} as its task's sites; ${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+    `${askerText(q)} may use the agent workspace ${how}, ` +
+    `with ${sites} as its task's sites; ${STILL_ASKS} (${agentEndsIt(endKey)})${also}`
   );
 }
 
@@ -2145,7 +2234,8 @@ export function planNotice(
 export function grantNotice(
   q: Asked,
   length: { minutes: number; capped: boolean } | null,
-  released: number = 0,
+  released: number,
+  endKey: string | null,
 ): string {
   const also = released
     ? ` · it also ran ${released} waiting call${released === 1 ? "" : "s"} (:mcp log)`
@@ -2162,15 +2252,22 @@ export function grantNotice(
           ? `read ${clean(w.service)}, which an agent proposed,`
           : "";
   if (!length) {
-    return `${askerText(q)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
+    return `${askerText(q)} may ${token || "go on"} until its grant ends (${agentEndsIt(endKey)})${also}`;
   }
   const { minutes, capped } = length;
   const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+  const how = `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}`;
+  // agent-one-question behaviour 1: after `a` on the start question, its second line again.
+  if (q.start) {
+    return (
+      `${askerText(q)} may use the agent workspace ${how}${token ? ` and ${token}` : ""} ` +
+      `(${agentEndsIt(endKey)})${also}. ${startNote(q.start, minutes === Infinity ? 0 : minutes)}`
+    );
+  }
   return (
-    `${askerText(q)} may use the agent workspace ` +
-    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}` +
+    `${askerText(q)} may use the agent workspace ${how}` +
     `${token ? ` and ${token}` : ""}; ` +
-    `${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+    `${STILL_ASKS} (${agentEndsIt(endKey)})${also}`
   );
 }
 
@@ -2575,6 +2672,15 @@ const OUTCOMES = Object.freeze({
   added: "added to apis/",
   tried: "tried, not kept",
   failed: "failed",
+  // docs/specs/agent-one-question.md behaviours 5 and 7.
+  payment: "refused (a payment, handed to you)",
+  secret: "refused (a form only you can send, handed to you)",
+  handed: "refused (the tab is handed to you)",
+  // docs/specs/agent-one-question.md decision 7: a service's write has no tab to hand over.
+  "paid-write": "refused (a payment, left to you)",
+  // docs/specs/agent-one-question.md behaviours 16 and 18.
+  "not-yours": "refused (not a tab the agent opened)",
+  "tab-cap": "refused (too many tabs open)",
 });
 
 const OUTCOME_TEXT: Readonly<Record<string, string>> = OUTCOMES;

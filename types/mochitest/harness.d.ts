@@ -17,6 +17,11 @@ declare function add_setup(task: () => unknown): void;
 declare function registerCleanupFunction(fn: () => unknown): void;
 /** Multiplies the harness's per-test time limit (45 s by default). */
 declare function requestLongerTimeout(factor: number): void;
+/**
+ * The next uncaught exception in this test is expected: a JS-implemented XPCOM mock that fails
+ * as a component does (by throwing a result code) is reported as one by XPConnect.
+ */
+declare function expectUncaughtException(expecting?: boolean): void;
 /** Logs a line to the test log. */
 declare function info(message: string): void;
 /** A known failure: passes while `condition` is false, and fails once it turns true. */

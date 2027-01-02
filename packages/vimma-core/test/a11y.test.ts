@@ -108,11 +108,11 @@ describe("statusAnnouncement: the mode, said once, and only where nothing else s
   test("an agent question waiting is spoken when the count rises, not again while it waits", () => {
     expect(
       speak([
-        { mode: "normal", agentWaiting: 1 },
-        { mode: "normal", agentWaiting: 1 },
-        { mode: "normal", agentWaiting: 2 },
-        { mode: "normal", agentWaiting: 0 },
-        { mode: "normal", agentWaiting: 1 },
+        { mode: "normal", agentWaiting: 1, agentKey: "ctrl+b shift+a" },
+        { mode: "normal", agentWaiting: 1, agentKey: "ctrl+b shift+a" },
+        { mode: "normal", agentWaiting: 2, agentKey: "ctrl+b shift+a" },
+        { mode: "normal", agentWaiting: 0, agentKey: "ctrl+b shift+a" },
+        { mode: "normal", agentWaiting: 1, agentKey: "ctrl+b shift+a" },
       ]),
     ).toEqual([
       "Agent request waiting: ctrl+b shift+a to answer",
@@ -177,6 +177,7 @@ describe("contrast (WCAG 2.x AA, 4.5:1)", () => {
     test(`${name}: link hints and every mode badge`, () => {
       const pairs: Array<[string, string]> = [
         ["--vimma-hint-fg", "--vimma-hint-bg"],
+        ["--vimma-hint-typed-fg", "--vimma-hint-bg"],
         ...BADGES.map((b): [string, string] => [`--vimma-mode-${b}-fg`, `--vimma-mode-${b}`]),
       ];
       for (const [fg, bg] of pairs) {

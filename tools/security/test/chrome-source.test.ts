@@ -209,7 +209,7 @@ describe("chrome code", () => {
     // The run, runFixed, and on macOS the login shell that gives setup its PATH (C4).
     expect(text.match(/Subprocess\.call\(/g)).toHaveLength(3);
     expect(text).toMatch(
-      /const run = \{ mcpConfig: file, vimmaCtl: ctl\.path, dir, model: o\.provider\.model, others \};\s*proc = await lazy\.Subprocess\.call\(\{\s*command: checked\.path,\s*arguments: cli\.args\(run\),\s*(\/\/[^\n]*\n\s*)*environment: \{\s*\.\.\.\(await runEnvironment\(\)\),\s*...cli\.env\(\{ ticket: issued\.ticket, port: issued\.port, dir \}\),\s*\},\s*workdir: dir,\s*stderr: "pipe",\s*\}\)/,
+      /const run = \{ mcpConfig: file, vimmaCtl: ctl\.path, dir, model: o\.provider\.model, others \};\s*proc = await lazy\.Subprocess\.call\(\{\s*command: checked\.path,\s*arguments: cli\.args\(run\),\s*(\/\/[^\n]*\n\s*)*environment: cliRunEnvironment\(cli, await runEnvironment\(\), \{\s*ticket: issued\.ticket,\s*port: issued\.port,\s*dir,\s*others,\s*\}\),\s*workdir: dir,\s*stderr: "pipe",\s*\}\)/,
     );
     expect(text).toMatch(
       /lazy\.Subprocess\.call\(\{\s*command: path,\s*arguments: \[\.\.\.args\],\s*environment: await runEnvironment\(\),\s*workdir,\s*stderr: "pipe",\s*\}\)/,
@@ -384,14 +384,51 @@ describe("chrome code", () => {
     const text = readFileSync(join(ROOT, OPS), "utf8");
     expect(
       all.filter((h) => h.startsWith(`${OPS}:`)).map((h) => at(h).slice(OPS.length + 2)),
-    ).toEqual(["await download.showContainingDirectory();", "lazy.DownloadsCommon.openDownload("]);
-    // Each runs in the key handler only: one call each.
+    ).toEqual([
+      "await download.showContainingDirectory();",
+      "lazy.DownloadsCommon.openDownload(d, options).catch(console.error);",
+    ]);
+    // Each runs from one place, which the picker's keys and `:downloadopen` / `:downloadshow`
+    // share behind core downloadKey: one call each.
     expect(text.match(/openDownload\(/g)).toHaveLength(1);
     expect(text.match(/showContainingDirectory\(/g)).toHaveLength(1);
     const reach = sources().filter(
       ({ path, text: t }) => /\/vimma\/(ctl|agent)\//.test(path) && /download-ops/.test(t),
     );
     expect(reach.map((s) => s.path)).toEqual([]);
+  });
+
+  // docs/security/21-downloads-picker.md D9 (docs/specs/download-tab.md): `t` loads a download's
+  // file into a tab from one place, openInTab, never hands it to the OS, shows it as a page only
+  // when core's downloadTabView says so (a document that can run scripts shows as source), and
+  // checks the agent workspace before the file is read and again before the tab opens.
+  test("t loads a download's file into a tab only as core's view allows, outside the agent workspace", () => {
+    const OPS = src("src/browser/base/content/vimma/host/download-ops.mts");
+    const text = readFileSync(join(ROOT, OPS), "utf8");
+    expect(text.match(/toFileURI\(|newFileURI\(|file:\/\//g)).toEqual(["toFileURI("]);
+    expect(text.match(/openTrustedLinkIn\(/g)).toHaveLength(2);
+    const body = /async function openInTab\([^]*?\n\}\n/.exec(text)?.[0] ?? "";
+    expect(body).toContain("const url = PathUtils.toFileURI(r.path);");
+    expect(body).toMatch(
+      /const view = downloadTabView\(facts\);\s*if \(view\.kind === "refuse"\) return refuse\(view\.text\);/,
+    );
+    expect(body).toMatch(
+      /win\.openTrustedLinkIn\(view\.kind === "source" \? `view-source:\$\{url\}` : url, "tab", \{/,
+    );
+    // Before the file is read, and again after the waits, right before the tab opens; a popup
+    // window, whose tab would go to another window, is refused first.
+    expect(body).toContain("if (!win.toolbar.visible) return refuse(");
+    expect(body.match(/agentHere\(win, from\)/g)).toHaveLength(2);
+    expect(text).toMatch(
+      /return inAgentWorkspace\(win\) \|\| \(!!ucid && WorkspaceStore\.isAgentContainer\(ucid\)\);/,
+    );
+    expect(body.indexOf("selectedBrowser !== from || agentHere(win, from)")).toBeLessThan(
+      body.indexOf("openTrustedLinkIn("),
+    );
+    // The key itself is refused for an agent download, as `o` is, by the core table.
+    expect(body).toContain(
+      'const again = downloadKey(r, "t", { allowOverride: allowOverride() });',
+    );
   });
 
   // Only the setup page's summary installs, through Firefox's AMO path (security.md A1).

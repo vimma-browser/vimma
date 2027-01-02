@@ -65,3 +65,35 @@ test("login_fill is gl in normal mode and prefix+s in every mode", () => {
   // addon_commands keeps no default key (behaviour 11).
   expect(keymap.bindingsFor("addon_commands")).toEqual([]);
 });
+
+// docs/specs/zoom-next-pane.md behaviour 13, design decision 11.
+test("zoom_next is prefix+shift+z and zoom_previous has no default key", () => {
+  expect(DEFAULT_CONFIG.keys?.zoom_next).toEqual(["prefix+shift+z"]);
+  const keymap = compileKeymap();
+  expect([...keymap.bindingsFor("zoom_previous")]).toEqual([]);
+  const d = createDispatcher(keymap);
+  d.dispatch("normal", parseKey("ctrl+b"));
+  expect(d.dispatch("normal", parseKey("shift+z"))).toEqual({
+    kind: "action",
+    action: { id: "pane.zoom_next" },
+  });
+});
+
+// The arrow keys move in the side and bookmarks panels as j and k do, as in the PDF outline.
+test("the down and up arrows move the panel's selection, beside j and k", () => {
+  expect(DEFAULT_CONFIG.modal?.panel).toMatchObject({
+    j: "panel.down",
+    "<Down>": "panel.down",
+    k: "panel.up",
+    "<Up>": "panel.up",
+  });
+  const d = createDispatcher(compileKeymap());
+  expect(d.dispatch("panel", parseKey("down"))).toEqual({
+    kind: "action",
+    action: { id: "panel.down" },
+  });
+  expect(d.dispatch("panel", parseKey("up"))).toEqual({
+    kind: "action",
+    action: { id: "panel.up" },
+  });
+});

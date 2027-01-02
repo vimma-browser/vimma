@@ -7,24 +7,36 @@
 # import = ["keys.toml", "?local.toml"]
 
 [keys]
-prefix = "ctrl+b"    # the tmux-style prefix: prefix+c means ctrl+b, then c
+prefix = "ctrl+b"    # the prefix: prefix+c means ctrl+b, then c
 # Each action's keys, in place of its defaults; ctrl+b ? lists every action by name.
 show_keybinds = ["prefix+?"]
 new_tab = ["prefix+c", "ctrl+t"]
-next_tab = ["prefix+n", "ctrl+tab", "ctrl+pagedown"]
-previous_tab = ["prefix+p", "ctrl+shift+tab", "ctrl+pageup"]
-select_tab_1 = ["prefix+1", "alt+1"]
-select_tab_2 = ["prefix+2", "alt+2"]
-select_tab_3 = ["prefix+3", "alt+3"]
-select_tab_4 = ["prefix+4", "alt+4"]
-select_tab_5 = ["prefix+5", "alt+5"]
-select_tab_6 = ["prefix+6", "alt+6"]
-select_tab_7 = ["prefix+7", "alt+7"]
-select_tab_8 = ["prefix+8", "alt+8"]
-select_tab_9 = ["prefix+9"]
+next_view = ["prefix+n"]
+previous_view = ["prefix+p"]
+select_view_1 = ["prefix+1"]
+select_view_2 = ["prefix+2"]
+select_view_3 = ["prefix+3"]
+select_view_4 = ["prefix+4"]
+select_view_5 = ["prefix+5"]
+select_view_6 = ["prefix+6"]
+select_view_7 = ["prefix+7"]
+select_view_8 = ["prefix+8"]
+select_view_9 = ["prefix+9"]
+next_tab = ["ctrl+tab", "ctrl+pagedown"]
+previous_tab = ["ctrl+shift+tab", "ctrl+pageup"]
+select_tab_1 = ["alt+1"]
+select_tab_2 = ["alt+2"]
+select_tab_3 = ["alt+3"]
+select_tab_4 = ["alt+4"]
+select_tab_5 = ["alt+5"]
+select_tab_6 = ["alt+6"]
+select_tab_7 = ["alt+7"]
+select_tab_8 = ["alt+8"]
+select_tab_9 = []
 rename_tab = ["prefix+shift+t"]
 close_tab = ["prefix+shift+x", "ctrl+f4"]
 select_last_tab = ["alt+9"]
+alternate_tab = ["prefix+;"]
 move_tab_left = ["ctrl+shift+pageup"]
 move_tab_right = ["ctrl+shift+pagedown"]
 restore_tab = ["ctrl+shift+t"]
@@ -39,6 +51,7 @@ swap_pane_down = ["prefix+shift+j"]
 swap_pane_up = ["prefix+shift+k"]
 swap_pane_right = ["prefix+shift+l"]
 zoom = ["prefix+z"]
+zoom_next = ["prefix+shift+z"]
 break_pane = ["prefix+!", "prefix+x"]
 resize_mode = ["prefix+r"]
 new_pane = ["prefix+enter"]
@@ -114,14 +127,14 @@ addon_picker = ["prefix+e"]
 login_fill = ["prefix+s"]
 downloads_picker = ["prefix+d"]
 # On macOS these default to Firefox's macOS keys instead, since Option types characters:
-# select_tab_1 = ["prefix+1", "meta+1"]
-# select_tab_2 = ["prefix+2", "meta+2"]
-# select_tab_3 = ["prefix+3", "meta+3"]
-# select_tab_4 = ["prefix+4", "meta+4"]
-# select_tab_5 = ["prefix+5", "meta+5"]
-# select_tab_6 = ["prefix+6", "meta+6"]
-# select_tab_7 = ["prefix+7", "meta+7"]
-# select_tab_8 = ["prefix+8", "meta+8"]
+# select_tab_1 = ["meta+1"]
+# select_tab_2 = ["meta+2"]
+# select_tab_3 = ["meta+3"]
+# select_tab_4 = ["meta+4"]
+# select_tab_5 = ["meta+5"]
+# select_tab_6 = ["meta+6"]
+# select_tab_7 = ["meta+7"]
+# select_tab_8 = ["meta+8"]
 # select_last_tab = ["meta+9"]
 # history_back = ["meta+left", "meta+["]
 # history_forward = ["meta+right", "meta+]"]
@@ -134,8 +147,8 @@ hint_chars = "asdfghjkl"    # link-hint letters, the first ones most used (2 or 
 hint_filter = "label"       # "text": letters filter hints by their text, numbers pick
 insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl+j, ctrl+m: Enter
 
-# Bindings by mode, in Vim notation (<C-d> is ctrl+d): normal, insert, visual, command, hint,
-# element, help, panel, index, resize and pdf (the PDF viewer).
+# Bindings by mode, in angle-bracket notation (<C-d> is ctrl+d): normal, insert, visual,
+# command, hint, element, help, panel, index, resize and pdf (the PDF viewer).
 [modal.normal]
 "j" = "scroll.down"
 "k" = "scroll.up"
@@ -169,7 +182,8 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "N" = "find.previous"
 "i" = "mode.insert"
 "I" = "urlbar.focus"
-"v" = "mode.visual"
+"v" = "mode.visual_select"
+"V" = "mode.visual_line"
 ":" = "command.open"
 "t" = "tab.new"
 "x" = "tab.close"
@@ -315,7 +329,9 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 
 [modal.panel]
 "j" = "panel.down"
+"<Down>" = "panel.down"
 "k" = "panel.up"
+"<Up>" = "panel.up"
 "gg" = "panel.first"
 "G" = "panel.last"
 "<C-d>" = "panel.half_down"
@@ -331,6 +347,7 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "h" = "bookmarks.collapse"
 "l" = "bookmarks.expand"
 "t" = "bookmarks.open_tab"
+"w" = "bookmarks.open_in_workspace"
 "s" = "bookmarks.open_vsplit"
 "S" = "bookmarks.open_hsplit"
 "a" = "bookmarks.add"
@@ -384,8 +401,11 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "<CR>" = "pane.resize_exit"
 "q" = "pane.resize_exit"
 
+# Each mode keeps a key that leaves it, and normal mode one for the : line and one for
+# the key list: removing the last is an error until another key has that action.
 [unbind]
-normal = []    # default bindings removed in normal mode; one such line per mode
+all = false    # true removes every default binding: the keys are the file's
+normal = []    # default bindings removed in normal mode, or "all"; one such line per mode
 
 # Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain.
 # A name is lower-case letters, digits and _, not one of Vimma's commands or actions.
@@ -397,24 +417,64 @@ disable = "all"    # Firefox's own shortcuts that are off: "all", or a list of k
 enable = []        # Firefox's shortcuts given back as Firefox runs them, such as ["ctrl+j"]
 
 # Workspaces in ctrl+b ) order, each a Firefox container. None by default.
-# Colours: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.
+# Colors: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.
 # Icons: circle, fingerprint, briefcase, dollar, cart, vacation, gift, food, fruit, pet,
 # tree, chill, fence.
 [workspaces]
 # [workspaces.work]             # a workspace named work (1 to 32 characters)
-# color = "gray"                # the container's colour, from the list above
+# color = "gray"                # the container's color, from the list above
 # icon = "circle"               # the container's icon, from the list above
 # home = "https://intra.example"  # opens when you go to the workspace and it has no tab
 
 [theme]
 source = "omarchy"       # "omarchy" follows Omarchy where installed; "file" always uses name
-name = "vimma"           # the built-in palette: "vimma", vimma.dev's colours, dark and light
+name = "vimma"           # the built-in palette: "vimma", vimma.dev's colors, dark and light
 # appearance = "system"  # "system", "dark" or "light" variant; unset, :theme sets it
 font = "monospace"       # the font of Vimma's interface: font names, separated by commas
 font_size = 13           # px, 9 to 32: the command line and pickers; the other text in proportion
+# hint_font_size = 16    # px, 9 to 32: link-hint labels; unset, 11/13 of font_size
 
 [theme.colors]
-# accent = "#7aa2f7"  # one colour over the theme: a colors.toml key, or split_1 to split_9
+# Each key sets one color over the theme; unset, the theme's own color applies.
+# mode = "dark"                 # "dark" or "light": keeps the palette so, over [theme] appearance
+# accent = "#2cf5d2"            # focus rings, the NORMAL badge, matched letters, the logo's V
+# selection = "#1a3a36"         # a selected row in pickers, the command line and the panel
+# muted = "#2a4444"             # borders, and the gap between split panes
+# background = "#0a1213"        # the side panel, the start page and Firefox's pages
+# dark_background = "#0a0e0f"   # the status bar, command line, pickers and notices
+# darker_background = "#0a0b0c"  # the darkest surface; no Vimma surface uses it
+# lighter_background = "#0e1b1c"  # a raised surface; no Vimma surface uses it
+# foreground = "#c2d6d3"        # text
+# dark_foreground = "#7f9a96"   # secondary text, such as a sleeping tab
+# light_foreground = "#dbeae8"  # light text; no Vimma surface uses it
+# bright_foreground = "#f5fffd"  # emphasised text: the page title, a selected row
+# red = "#ff6b6b"               # terminal red; errors, the prefix badge
+# yellow = "#f2c94c"            # terminal yellow; warnings, COMMAND badge, Omarchy's link hints
+# orange = "#f59e5b"            # terminal orange; the HINT badge
+# green = "#9be37a"             # terminal green; success, the INSERT badge
+# cyan = "#5cc8f0"              # terminal cyan; the HELP badge
+# blue = "#7b9cf5"              # terminal blue; the PANEL badge
+# magenta = "#ff4fb8"           # terminal magenta; link hints (built-in palette), VISUAL badge
+# brown = "#a67c52"             # terminal brown; the RESIZE badge
+# bright_red = "#ff8f8f"        # terminal bright red; no Vimma surface uses it
+# bright_yellow = "#ffdd7a"     # terminal bright yellow; no Vimma surface uses it
+# bright_green = "#c0f29e"      # terminal bright green; a temporary tab's marker
+# bright_cyan = "#9af2e2"       # terminal bright cyan; no Vimma surface uses it
+# bright_blue = "#a9c0ff"       # terminal bright blue; the INDEX badge
+# bright_magenta = "#c79bf0"    # terminal bright magenta; the ELEMENT badge
+# split_1 = "#ff8800"           # split 1's color in the panel and picker
+# split_2 = "#ff8800"           # split 2's color in the panel and picker
+# split_3 = "#ff8800"           # split 3's color in the panel and picker
+# split_4 = "#ff8800"           # split 4's color in the panel and picker
+# split_5 = "#ff8800"           # split 5's color in the panel and picker
+# split_6 = "#ff8800"           # split 6's color in the panel and picker
+# split_7 = "#ff8800"           # split 7's color in the panel and picker
+# split_8 = "#ff8800"           # split 8's color in the panel and picker
+# split_9 = "#ff8800"           # split 9's color in the panel and picker
+# logo_text = "#8a8a8a"         # the logo's "imma"; unset: white on dark, text color on light
+# hint_background = "#1e3a8a"   # link-hint labels; unset: magenta (built-in) or yellow (Omarchy)
+# hint_text = "#ffffff"         # link-hint letters, as given; unset: picked to read on the label
+# hint_typed = "#f2c94c"        # the hint letters typed so far (underlined); unset: as hint_text
 
 [panes]
 max = 8               # most panes a workspace shows (1–16); past it a new split is refused
@@ -437,27 +497,43 @@ step = 60    # how far j, k, h and l scroll, in CSS pixels (1–2000)
 [private]
 placement = "swap"    # "swap" takes this window's place (Hyprland, macOS); "window": beside it
 
-# toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
-# changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and
+# when their line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
 # At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
 # bookmarks_toolbar = "shown"  # "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
-tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+tabline_width = 14             # each tab name's width in the tab line: 4–60 columns, or "auto"
 tabline_mouse = false          # true: a click on a tab line entry selects, a double click closes
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
+urlbar_position = "top"        # where the address bar opens: "top", "center" or "bottom"
 
 [statusbar]
 tab = true          # false drops the bar's tab number and title while the tab line shows them
 progress = "off"    # page load progress: "off", "line", "percent" or "both" (Firefox's estimate)
+show = "always"     # "auto" hides the bar while a loaded page is read; "always" keeps it
+
+[downloads]
+notice = true       # false: no notice when a download ends; the status bar still shows it
+notify = "plain"    # desktop notification when away: "plain", "names" (with the file) or "off"
+
+# Local files whose extension is listed open in the tab as text instead of as a download,
+# for file:// addresses only; a file whose first bytes hold a NUL byte still downloads.
+[files]
+text_extensions = [  # extensions without the dot; a list here replaces this one, [] turns it off
+  "toml", "yaml", "yml", "ini", "conf", "cfg", "env", "lock", "json5", "jsonc", "sql", "rb",
+  "pl", "pm", "php", "fish", "nu", "ps1", "bat", "cmd", "m4", "desktop", "ts", "mts", "cts",
+  "tsx", "jsx", "dart", "srt",
+]
 
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low
 close_last = "picker"         # closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"
 search_closed = "last"        # closed tabs in tab search: "last" (after open), "ranked" or "off"
+new_tab = "end"               # where a new tab opens: "end", "after" or "before"
 
 # save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in
 # Settings wins over them. manager and fill_command are for the login key (gl, ctrl+b s).
@@ -478,7 +554,7 @@ fill_command = ""      # the add-on's command the key runs; empty: the known one
 check = true            # false stops every update check, even when this file has a mistake
 release_notes = true    # false: no release notes page after an update; :whatsnew still opens it
 
-# AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
+# AI agents over MCP (any MCP client), only in the agent workspace.
 [mcp]
 # enabled = false               # unset: :mcp on and :mcp off set it; set here, it always wins
 workspace = "agent"             # the agent workspace's name; not "private"
@@ -492,6 +568,8 @@ download_max_mb = 200           # agent downloads larger than this are refused, 
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
+max_tabs = 6                    # tabs one agent may hold open; an open past it is refused (1–30)
+ask = "start"                   # "start" asks once a task; "sends" also at each form and site
 api_per_minute = 120            # API reads (apis/) of one agent or service a minute (1–600)
 api_propose = "ask"             # "off" refuses an agent's proposal of an API for apis/
 save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
@@ -506,11 +584,12 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # default = "local"             # the provider new conversations use (unset: the first one picked)
 # local_only = false            # true refuses every model that is not on this machine
 # max_running = 3               # how many tasks run at once (1–10)
-# max_steps = 100               # a task stops after this many tool calls (1–1000)
-# max_tokens = 2000000          # a task stops after this many tokens (1000–100000000)
+# max_steps = 500               # tool calls before a task stops (unset: no limit; 1–100000)
+# max_tokens = 2000000          # tokens before a task stops; cache reads 1/10 (1000–100000000)
 # max_cost = 2                  # a task stops at this cost, with prices set (above 0, up to 1000)
 # keep_days = 30                # delete conversations unused this long (1–3650 days); unset, kept
 # keep_results = 6              # tool results kept whole (0: all); unset, 20 local, 6 hosted
+# tools = "core"                # "core": the tools most tasks use, in short texts; unset, "full"
 # [[agent.providers]]           # a model behind an API, one table each; never its key
 # name = "local"                # what default and the model picker call it (1–32 characters)
 # kind = "openai"               # "openai" (OpenAI-compatible API) or "anthropic" (Messages API)
@@ -519,10 +598,11 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # vision = false                # true: the model reads images, so the agent gets screenshots
 # price_in = 3                  # the price per million input tokens, for max_cost; with price_out
 # price_out = 15                # the price per million output tokens
-# [[agent.providers]]           # an agent CLI (Claude Code, Codex, Gemini CLI) on its own login
+# tools = "full"                # this model's tool texts, which win over [agent] tools
+# [[agent.providers]]           # an agent CLI (named by cli below) on its own login
 # name = "claude"               # the provider's name
 # kind = "cli"                  # an agent CLI: no endpoint, the CLI decides where requests go
-# cli = "claude-code"           # which CLI: "claude-code", "codex" or "gemini"
+# cli = "claude-code"           # which CLI: "claude-code", "codex", "gemini" or "vibe"
 # model = "sonnet"              # the CLI's own model option; unset, its default
 # max_minutes = 30              # the longest one task may run, in minutes (1–1440)
 
@@ -531,6 +611,24 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # insert = "always"  # text fields take insert mode: "auto" (when detected), "never" or "always"
 # unbind = ["t"]     # keys the page gets instead of Vimma; esc and the prefix stay Vimma's
 # sleep = false      # its tabs never go to sleep on their own
+# tab_color = "red"  # its tabs in the tab line and side panel: a workspace color
+
+# Tab colors and names by domain or URL prefix: the first rule that matches and
+# sets a color wins, over a tab_color in [sites], and so does the first that sets
+# a name; a rename wins over a rule's name. None by default.
+# [[tab_rules]]
+# url = "https://github.com/vimma-browser/"  # a URL prefix; file: and about: pages too
+# color = "green"               # its tabs in the tab line and side panel: a workspace color
+# [[tab_rules]]
+# domain = "*.corp.example"     # in place of url, as in [[routes]]; *. for subdomains only
+# color = "orange"              # the color of those tabs
+# [[tab_rules]]
+# domain = "github.com"         # github.com and its subdomains
+# prefix = "[GH] "              # text before the page's title; suffix: after it
+# suffix = " · gh"              # a rule may have both, and a color
+# [[tab_rules]]
+# url = "https://calendar.example.com/"  # every page under this address
+# label = "calendar"            # in place of the page's title; not with prefix or suffix
 
 # Which workspace a link opens in: the first rule that matches wins. None by default.
 # A routes.toml beside this file, when it exists, holds them (and [routing]) instead.

@@ -1,0 +1,26 @@
+{
+  "description": "A later step that pays is refused and the tab handed to the user (agent-one-question behaviour 5): the steps stop there",
+  "kind": "response",
+  "command": "agent-keys",
+  "message": {
+    "type": "response",
+    "id": 3,
+    "ok": true,
+    "result": {
+      "url": "https://shop.example/basket",
+      "title": "Basket · Shop",
+      "loading": false,
+      "scroll": { "y": 0 },
+      "steps": [
+        { "keys": "fa", "action": "hint.follow", "ok": true },
+        {
+          "keys": "fb",
+          "action": "hint.follow",
+          "ok": false,
+          "note": "a payment step: Vimma never lets an agent pay; nothing was loaded"
+        }
+      ],
+      "stopped": "payment"
+    }
+  }
+}

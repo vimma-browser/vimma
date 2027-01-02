@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_offscreen.ts: a page that fits the screen, with links
+   - and buttons off screen that no scrolling of the page brings into view (a skip link placed
+   - above the page's start, one in a fixed layer above the viewport, a fixed bottom sheet moved
+   - below it), a rotated corner ribbon partly over the top edge, and a box that scrolls on its
+   - own, whose last button is below the screen. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Parity edges</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      #ribbon {
+        position: absolute;
+        top: -12px;
+        right: -40px;
+        width: 160px;
+        padding: 20px 0 4px;
+        text-align: center;
+        background: #070;
+        color: #fff;
+        transform: rotate(45deg);
+      }
+      #inner {
+        position: absolute;
+        top: 50vh;
+        left: 4px;
+        width: 200px;
+        height: 40vh;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <a id="skip" href="#main" style="position: absolute; top: -10em; left: 1em">Skip to content</a>
+    <a id="fixed-skip" href="#main" style="position: fixed; top: -100px; left: 1em">Skip fixed</a>
+    <a id="ribbon" href="https://example.com/source">Ribbon link</a>
+    <main id="main"><button type="button" id="start">Start here</button></main>
+    <div id="inner">
+      <div style="height: 200vh"></div>
+      <button type="button" id="inner-end">Inner end</button>
+    </div>
+    <div style="position: fixed; left: 0; right: 0; bottom: 0; transform: translateY(100%)">
+      <button type="button" id="sheet">Sheet button</button>
+    </div>
+  </body>
+</html>

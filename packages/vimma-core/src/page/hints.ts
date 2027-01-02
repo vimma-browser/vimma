@@ -291,6 +291,7 @@ export function newTabRefusal(
   action: HintAction,
   keysOf: (name: string) => readonly string[],
 ): string {
+  // Stryker disable next-line OptionalChaining: each HintAction is an ACTIONS id (hints-edges test)
   const name = ACTIONS.find((a) => a.id === action)?.name;
   const key = name ? keysOf(name)[0] : undefined;
   return key
@@ -506,6 +507,14 @@ export const HINT_REPLY_MAX_FRAMES = 64;
  */
 export const OFFSCREEN_MAX_READS = 5000;
 /**
+ * How many elements the off-screen walk reads between looks at its clock, the first look
+ * included. Its time limit is wall time, which a pause of the page's process on a busy machine
+ * spends too: a page of fewer elements than this, whose reading cannot make the list slow, is
+ * counted whole however late the walk runs, and a slow page overruns its time by at most this
+ * many reads.
+ */
+export const OFFSCREEN_CLOCK_READS = 64;
+/**
  * Most elements off screen one frame gives for an agent's list asked with a `query`
  * (docs/specs/agent-browser-parity.md P14), and most the list holds of all frames together: a
  * query reaches the whole page, and its matches past these are counted, not listed.
@@ -650,6 +659,16 @@ export type HintReply = {
   ms: number;
   forms?: AgentForm[];
   offscreen?: OffscreenCount;
+  /**
+   * An agent's list: how many nameless elements the frame left out past the cap of their run
+   * (agent-runs NAMELESS_RUN_MAX; m1-hints, "Follow-up: parts of a listening container").
+   */
+  alike?: number;
+  /**
+   * An agent's list: the frame still holds the collection the agent's labels name, beside this
+   * one (agent-browser-parity P14, since changed).
+   */
+  kept?: true;
 };
 
 /**
@@ -771,6 +790,19 @@ export function parseHintReply(
     const offscreen = rawOffscreen === undefined ? undefined : parseOffscreen(rawOffscreen);
     // Only an agent's element collection counts what is off screen.
     if (offscreen === null || (offscreen && !elements)) return null;
+    const kept = (value as Record<string, unknown>).kept;
+    if (kept !== undefined && (kept !== true || !elements)) return null;
+    // Only an agent's element collection cuts runs, and never more than a frame may send.
+    const alike = (value as Record<string, unknown>).alike;
+    if (
+      alike !== undefined &&
+      (!elements ||
+        !isIndex(alike) ||
+        (alike as number) < 1 ||
+        (alike as number) > HINT_REPLY_MAX_TARGETS)
+    ) {
+      return null;
+    }
     if (!Array.isArray(targets) || targets.length > HINT_REPLY_MAX_TARGETS) return null;
     if (!Array.isArray(frames) || frames.length > HINT_REPLY_MAX_FRAMES) return null;
     const outTargets: ReplyTarget[] = [];
@@ -882,6 +914,8 @@ export function parseHintReply(
     const reply: HintReply = { targets: outTargets, frames: outFrames, ms };
     if (forms) reply.forms = forms;
     if (offscreen) reply.offscreen = offscreen;
+    if (kept) reply.kept = true;
+    if (alike !== undefined) reply.alike = alike as number;
     return reply;
   } catch {
     return null;

@@ -96,7 +96,8 @@ Firefox's downloads UI is built for the mouse, and Vimma's hidden toolbar makes 
     Firefox's panel shows them (Behaviour 14).
 11. As a Vimma user, a download from the agent workspace is never opened from the picker: `o` and
     `Enter` say `agent downloads are never opened by Vimma`, as Firefox's own panel already does
-    in Vimma. `shift+o`, `u`, `!` and `r` do nothing on it and say why. `s`, `y`, `shift+y`, `d` and
+    in Vimma. `shift+o`, `u`, `!` and `r` do nothing on it and say why. (Since changed: `t` is
+    refused the same way; [download-tab](download-tab.md) behaviour 7.) `s`, `y`, `shift+y`, `d` and
     `shift+d` work.
 12. As a Vimma user, while a download runs the status bar shows `↓ 42%` (`↓ 3 · 42%` for three,
     `↓ 3` while no size is known, `↓ paused` when all are paused). After the last one ends it
@@ -142,7 +143,8 @@ Firefox's downloads UI is built for the mouse, and Vimma's hidden toolbar makes 
 Upper-case keys are written `shift+o`, `shift+y`, `shift+d` and `shift+l`, as the add-on picker's
 `shift+p` is (core `picker.mjs`, `ADDON_KEYS`). These keys work in the picker's browse mode; after
 `/` every key types into the filter. `Enter` gains each state's action in the sub-PR that adds that
-action (Delivery). No config key is added.
+action (Delivery). No config key is added. (Since changed: `t` shows a finished file in a tab of its own,
+#2813; [download-tab](download-tab.md).)
 
 ## Research
 
@@ -559,7 +561,8 @@ Written first and seen to fail.
   `unblock needs blocked data and allowOverride`; `a Malware verdict refuses !`;
   `a content-analysis Malware verdict refuses !, d and shift+d`;
   `d on blocked data is offered with the data deleted, as Firefox's remove`;
-  `an agent download refuses o, shift+o, u, r and !`;
+  `an agent download refuses o, shift+o, u, r and !` (Since changed: now
+  `an agent download refuses o, shift+o, t, u, r and !`, #2813);
   `shift+d and c need a y/N; d does not`;
   `an answer in Firefox's unblock dialog stands only while it still applies`; `the filter matches name, host, state and workspace`;
   `the segment shows one, several, unknown size and paused`;

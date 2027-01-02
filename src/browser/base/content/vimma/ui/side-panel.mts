@@ -22,6 +22,7 @@ import {
 import { splitLabel } from "../core/splits.mjs";
 import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH } from "../core/privatews.mjs";
 import { temporaryMarker } from "../core/tempcontainers.mjs";
+import { sidePanelHint, workspaceNeighbours } from "../core/key-hints.mjs";
 
 import type {
   PanelNumbers as Numbers,
@@ -30,6 +31,7 @@ import type {
   PanelTabInfo,
 } from "../core/sidepanel.mjs";
 import type { Workspaces } from "../core/workspaces.mjs";
+import type { Keymap } from "../core/keymap.mjs";
 
 export const PANEL_ID = "vimma-panel";
 const STYLESHEET = "chrome://browser/skin/vimma/side-panel.css";
@@ -81,6 +83,8 @@ interface SidePanelHost {
   clicked?: () => void;
   /** the window's workspaces, tabs in window order */
   model: () => Workspaces | null;
+  /** the keymap in force, which the header and the footer name keys from (unbind-all 11) */
+  keymap: () => Keymap;
   info: (tabId: string) => PanelTabInfo | undefined;
   /** the active workspace's colour name */
   color: () => string | undefined;
@@ -324,10 +328,14 @@ export class SidePanel {
       ? PRIVATE_COLOR_TOKEN
       : (w.color && tokens[w.color]) || "--vimma-accent";
     dot.style.color = `var(${colour})`;
+    const keymap = this.host.keymap();
     const neighbours =
       state.previous === null
         ? ""
-        : `ctrl+b ( ${state.previous} · ctrl+b ) ${state.next as string}`;
+        : workspaceNeighbours(keymap, state.previous, state.next as string);
+    // The footer names the keys in force (docs/specs/unbind-all.md behaviour 11).
+    const footer = box.querySelector(".vimma-panel-hint") as HTMLElement;
+    setPanelHint(footer, sidePanelHint(keymap));
     header.replaceChildren(
       dot,
       el("span", "vimma-panel-name", w.private ? w.name : `${w.index}:${w.name}`),
@@ -357,6 +365,8 @@ export class SidePanel {
         row.setAttribute("aria-selected", String(i === state.selected));
         row.dataset.tabId = r.tabId;
         if (r.active) row.classList.add("vimma-panel-active");
+        // Its number and title in the colour, by CSS (docs/specs/tab-colors.md, behaviour 6).
+        if (r.color) row.dataset.color = r.color;
         // Muted by CSS with nothing else changed, and described, so the state is not shown by
         // colour alone (tab-sleep, decision 17).
         if (r.asleep) {
@@ -420,7 +430,7 @@ export class SidePanel {
     const { box, header, list } = buildPanelBox(this.win, {
       id: PANEL_ID,
       label: "Side panel",
-      hint: "j/k move, 4j · gg G 12G jump · Enter or 4 Enter go · space V mark, Enter splits or unsplits · x close tab · m move tab · Esc close",
+      hint: sidePanelHint(this.host.keymap()),
     });
     const count = panelElement(this.win.document, "div", "vimma-panel-count");
     count.setAttribute("role", "status");
@@ -546,6 +556,23 @@ export function panelElement(doc: Document, tag: string, className: string, text
 }
 
 /**
+ * Writes a panel's key hint (core/key-hints.ts) as a box per part, with the separator kept in
+ * the part before it, so that a narrow panel wraps the footer between parts and never between
+ * a key and its word (side-panel.css). textContent stays the hint itself.
+ */
+export function setPanelHint(footer: Element, hint: string) {
+  if (footer.textContent === hint) return;
+  const doc = footer.ownerDocument;
+  const parts = hint.split(" · ");
+  footer.replaceChildren(
+    ...parts.flatMap((p, i) => {
+      const box = panelElement(doc, "span", "", i < parts.length - 1 ? `${p} ·` : p);
+      return i < parts.length - 1 ? [box, doc.createTextNode(" ")] : [box];
+    }),
+  );
+}
+
+/**
  * A hidden panel box in the left slot (the first child of #browser), styled by side-panel.css:
  * a header, a listbox and a key hint. The side panel and the bookmarks panel
  * (docs/specs/bookmarks.md) are each one.
@@ -574,7 +601,8 @@ export function buildPanelBox(
   list.setAttribute("role", "listbox");
   // Focusable by script only: it carries aria-activedescendant; keys come through VimmaHost.
   list.tabIndex = -1;
-  const footer = panelElement(doc, "footer", "vimma-panel-hint", hint);
+  const footer = panelElement(doc, "footer", "vimma-panel-hint");
+  setPanelHint(footer, hint);
   box.append(header, list, footer);
   (doc.getElementById("browser") as Element).prepend(box);
   return { box, header, list };

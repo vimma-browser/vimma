@@ -15,6 +15,10 @@ import { HoverOps } from "./hover-ops.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
+import { guideTyped, viewSourceTyped } from "../core/cmdline.mjs";
+import { AGENT_HELP_PREF } from "../core/tutor.mjs";
+import { displayLabel } from "../core/tablabels.mjs";
+import { candidateKeys } from "../core/key-hints.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
@@ -27,6 +31,7 @@ import {
   CommandPicker,
   DownloadPicker,
   GotoPicker,
+  MCP_NOTES,
   MCP_SITES,
   MESSAGES,
   PermissionPicker,
@@ -53,9 +58,9 @@ import { SEEN_ID, TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
+import { TabColors } from "../ui/tab-colors.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import { OutlinePanel } from "../ui/pdf-outline.mjs";
-import { AgentChatWindow } from "../ui/agent-chat.mjs";
 import { AgentPrompt } from "../ui/agent-prompt.mjs";
 import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -76,8 +81,10 @@ import {
 } from "./agent-chat-ops.mjs";
 import {
   bookmarkContext,
+  bookmarkFolderCompletions,
   openUserBookmark,
   pageSeen,
+  refreshBookmarkFolderCompletions,
   runBookmarkEffect,
 } from "./bookmark-actions.mjs";
 import { bookmarkletsSetting, loadTree, observeBookmarks } from "./bookmark-ops.mjs";
@@ -91,7 +98,7 @@ import {
   watchClosed,
 } from "./tab-search.mjs";
 import { GrepSession } from "./grep.mjs";
-import { closeTabById, selectableTabs } from "./tab-ops.mjs";
+import { closeTabById, noteTabSelect, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { sleepRows } from "./sleep-ops.mjs";
 import { firefoxIds } from "./browser-ops.mjs";
@@ -114,7 +121,6 @@ import {
   privatePanel,
 } from "./private-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
-import { UpdateUi } from "./update-ui.mjs";
 import {
   addonNames,
   addonOp,
@@ -139,6 +145,75 @@ import type { Keymap } from "../core/keymap.mjs";
 import type { OutlineHost } from "./outline-ops.mjs";
 import type { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs";
 import type { McpLogPicker } from "../ui/picker.mjs";
+import type { AgentChatWindow } from "../ui/agent-chat.mjs";
+
+// The chat window loads when `:agent` first opens it (docs/specs/startup-lazy-modules.md,
+// decision 4), not with every window.
+const lazy = {} as Lazy<"AgentChatWindow">;
+ChromeUtils.defineESModuleGetters(lazy, {
+  AgentChatWindow: "chrome://browser/content/vimma/ui/agent-chat.mjs",
+});
+
+/**
+ * The guide's commands wait behind this pref while the feature is built (docs/specs/agent-help.md,
+ * decision 19). Read at each use, so that a pref flipped in about:config applies without a
+ * restart.
+ */
+const guideOn = () => Services.prefs.getBoolPref(AGENT_HELP_PREF, false);
+/** While it is off: the action the command line hides, and its row in the key list. */
+const GUIDE_IDS: readonly string[] = Object.freeze(["help.guide"]);
+const GUIDE_NAMES: readonly string[] = Object.freeze(["guide"]);
+
+let updateUi: VimmaModules["chrome://browser/content/vimma/host/update-ui.mjs"] | null = null;
+
+/**
+ * The update line's module, loaded on first call: when a window has started up (VimmaHost.init)
+ * or on `:update`, not before the first paint (decision 4).
+ */
+export const loadUpdateUi = () =>
+  (updateUi ??= ChromeUtils.importESModule("chrome://browser/content/vimma/host/update-ui.mjs"));
+
+/** The update line once loaded; before that it has no window and no question, so null. */
+export const loadedUpdateUi = () => updateUi?.UpdateUi ?? null;
+
+/**
+ * The chat window as the host reads it on every key and redraw. Until `:agent` builds it, these
+ * read as a closed window's, so a window that never opens it never loads its module.
+ */
+export type ChatSurface = Pick<
+  AgentChatWindow,
+  | "isOpen"
+  | "focused"
+  | "inNormal"
+  | "conn"
+  | "input"
+  | "log"
+  | "view"
+  | "onKey"
+  | "close"
+  | "destroy"
+  | "render"
+  | "normal"
+  | "slotChanged"
+> & { readonly slot: AgentChatWindow["slot"] | undefined };
+
+/** A chat window not built yet: closed, with no slot, taking no key. */
+const CLOSED_CHAT: ChatSurface = Object.freeze({
+  isOpen: false,
+  focused: false,
+  inNormal: false,
+  conn: null,
+  input: null,
+  log: null,
+  view: "chat" as const,
+  slot: undefined,
+  onKey: () => false,
+  close: () => {},
+  destroy: () => {},
+  render: () => {},
+  normal: () => {},
+  slotChanged: () => {},
+});
 
 /** What the widgets' callbacks call on the host. */
 type WindowHost = Pick<
@@ -183,11 +258,15 @@ export function newWindowState(
 ): WindowState {
   /** the window of each tab tab search listed (tab-search.mts) */
   let tabWindows = new Map<string, BrowserWindow>();
+  /** whether the command line was open at its last change, so its folders are read as it opens */
+  let cmdlineWasOpen = false;
   /**
    * this window's tab while `ctrl+x` in tab search closes it: the tab Firefox selects in its place
    * leaves tab search open
    */
   let searchClosing: MozTabbrowserTab | null = null;
+  /** the chat window, once `:agent` has built it */
+  let chat: AgentChatWindow | null = null;
   const hintOverlay = new HintOverlay(win);
   const state: WindowState = {
     win,
@@ -202,7 +281,8 @@ export function newWindowState(
     private: isPrivateBrowsing(win),
     // The overlay is modal, but tabs can still change underneath it (a script closes the
     // selected tab): close it and focus the newly selected browser.
-    onTabSelect: () => {
+    onTabSelect: (e) => {
+      noteTabSelect(e);
       host._cancelPending(win, state);
       host._cancelHints(state);
       state.find.onTabSelect();
@@ -222,6 +302,7 @@ export function newWindowState(
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
       state.mcpSites.close({ tabChanged: true });
+      state.mcpNotes.close({ tabChanged: true });
       state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
@@ -318,25 +399,56 @@ export function newWindowState(
       keymap,
       env.runnable,
       () => state.firefoxKeys?.status().on ?? [],
-      // No row is hidden: no unfinished feature waits behind a pref now.
-      () => [],
+      // docs/specs/agent-help.md decision 19: no guide row while its feature is off.
+      () => (guideOn() ? [] : GUIDE_NAMES),
       () => host._emit(state),
     ),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => void host._runChain(state, result.steps),
-      changed: () => host._emit(state),
+      changed: () => {
+        // `:bookmarkfolder`'s Tab reads the folders synchronously: read them as the line opens.
+        const open = state.cmdline.isOpen;
+        if (open && !cmdlineWasOpen) refreshBookmarkFolderCompletions(win);
+        cmdlineWasOpen = open;
+        host._emit(state);
+      },
       commands: () => state.keymap.userCommands(),
-      args: () => ({
+      // docs/specs/agent-help.md decision 19: no `:guide` or `:help <words>` while it is off.
+      hidden: () => (guideOn() ? [] : GUIDE_IDS),
+      keys: (c) => candidateKeys(state.keymap, c),
+      args: (line) => ({
         addon: addonNames(),
         firefox: firefoxIds(win),
         workspace: workspaceNames(win),
-        // `:tab ` completes the workspace's tabs by number, each with what its tab shows.
-        tab: selectableTabs(win).map((t) => getTabLabel(t) ?? t.label),
+        // `:tab ` completes the workspace's tabs by number, each with the name its tab line shows
+        // (docs/specs/tab-colors.md, behaviour 19), and the page's title that still finds it.
+        tab: selectableTabs(win).map((t) => {
+          const title = t.linkedBrowser?.contentTitle || t.label;
+          const url = t.linkedBrowser?.currentURI?.spec ?? "";
+          const name = TabColors.nameOf(t.linkedBrowser);
+          return { name: displayLabel({ label: getTabLabel(t), title, url, name }), title };
+        }),
         search: SearchHost.completions,
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
+        bookmarkfolder: bookmarkFolderCompletions(win),
+        // `:help <words>` lists the guide's sections that match (docs/specs/agent-help.md,
+        // behaviour 4); the search loads with the first words typed, not before the first paint.
+        guide: ((words) =>
+          words === null || !guideOn()
+            ? []
+            : ChromeUtils.importESModule(
+                "chrome://browser/content/vimma/host/guide-ops.mjs",
+              ).guideCompletions(words, () => state.cmdline.refresh()))(guideTyped(line)),
+        viewsource:
+          viewSourceTyped(line) === null
+            ? []
+            : // Loaded once a `:viewsource` path is typed, not before the first paint.
+              ChromeUtils.importESModule(
+                "chrome://browser/content/vimma/host/view-source-ops.mjs",
+              ).viewSourceCompletions(win, line, () => state.cmdline.refresh()),
       }),
     }),
     tabStrip: null,
@@ -451,6 +563,24 @@ export function newWindowState(
       },
       MCP_SITES,
     ),
+    // `:mcp notes` (docs/specs/agent-site-notes.md behaviour 11): read when it opens and again
+    // whenever the notes change; `d` removes the selected row's site and stays open.
+    mcpNotes: new GotoPicker(
+      win,
+      {
+        items: () => McpHost.notesItems(),
+        activeId: () => null,
+        select: () => {},
+        watch: (changed) => McpHost.watchNotes(changed),
+        allowance: (id) => {
+          void McpHost.endNotesRow(id).then((said) => {
+            state.notice.show(said);
+            state.mcpNotes.relist();
+          });
+        },
+      },
+      MCP_NOTES,
+    ),
     // `:messages` (issue #1686): read only, as `:mcp log`.
     messages: new GotoPicker(
       win,
@@ -482,6 +612,21 @@ export function newWindowState(
       win,
       () => host._emit(state),
       (text) => state.statusBar?.announce(text),
+      {
+        show: (text, error) => state.notice.show(text, { error }),
+        showing: (text) => state.notice.showing(text),
+        keys: () => ({
+          open: state.keymap.howToRun("download_open_last"),
+          show: state.keymap.howToRun("download_show_last"),
+          picker: state.keymap.howToRun("downloads_picker"),
+        }),
+        // As `downloads.picker` in runners.mts: the click on the desktop notification.
+        openPicker: () => {
+          state.notice.hide();
+          state.downloads.clearEnd();
+          state.downloadPicker.open();
+        },
+      },
     ),
     downloadRows: new DownloadRows(win, (rows) => state.downloadPicker.update(rows)),
     downloadPicker: new DownloadPicker(win, {
@@ -695,8 +840,20 @@ export function newWindowState(
     // Resize mode ends once the window is down to one pane or its split hides (a tab closed,
     // another tab picked): cleared where the panes change, so reading the mode stays a read
     // (docs/security/01-control-socket.md S9).
+    // The panes reconcile a task after Firefox's own split UI changes them, often with no tab
+    // event after it, so the status bar's `view` and `pane` segments and the tab line are told
+    // here (#2798). No listener reconciles the panes, so this cannot loop, and the bar draws at
+    // most once a frame.
     stopPanes: PaneViews.watch(win, () => {
       if (state.resize && !hasPanes(win)) state.resize = false;
+      host._emit(state);
+    }),
+    // docs/specs/tab-colors.md behaviours 9, 11 and 20: a tab that takes another colour or name,
+    // background tabs too, and a change of the rules, list the tabs again; the tab line and the
+    // status bar follow the emit.
+    stopTabColors: TabColors.watch(win, () => {
+      state.panel.refresh();
+      host._emit(state);
     }),
     agentPrompt: new AgentPrompt(win),
     updatePrompt: new AgentPrompt(win, {
@@ -705,10 +862,11 @@ export function newWindowState(
     }),
     onFocus: () => {
       AgentUi.onFocusChange(win);
-      UpdateUi.onFocusChange(win);
+      loadedUpdateUi()?.onFocusChange(win);
       showOutlineBeside(state, env.outline);
     },
     panel: new SidePanel(win, {
+      keymap: () => state.keymap,
       // A private window lists its tabs as the private workspace (private-workspace 6).
       model: () => {
         if (isPrivateWorkspace(win)) return privatePanel(pickerWorkspaces(win)).model;
@@ -733,6 +891,9 @@ export function newWindowState(
           playing: !!tab.soundPlaying,
           pinned: !!tab.pinned,
           asleep: tabAsleep(tab),
+          // docs/specs/tab-colors.md: kept per address, so a redraw looks nothing up.
+          color: TabColors.of(browser),
+          name: TabColors.nameOf(browser),
         };
       },
       closeTab: (tabId) => {
@@ -769,6 +930,7 @@ export function newWindowState(
       clicked: () => host._emit(state),
     }),
     outline: new OutlinePanel(win, {
+      keymap: () => state.keymap,
       effect: (browser, effect) => {
         if (effect.type === "follow") followOutline(state, browser, effect.index);
       },
@@ -776,43 +938,48 @@ export function newWindowState(
       hidden: (browser) => outlineClosed(browser),
     }),
     bookmarks: new BookmarksPanel(win, {
+      keymap: () => state.keymap,
       load: () => loadTree(win),
       observe: observeBookmarks,
       effect: (effect) => runBookmarkEffect(bookmarkContext(state), effect),
       bookmarklets: bookmarkletsSetting,
       clicked: () => host._emit(state),
     }),
-    agentChat: new AgentChatWindow(
-      win,
-      {
-        ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
-        say: (text, error) => state.notice.show(text, { error: !!error }),
-        give: (id) =>
-          giveSelectedTab(
-            win,
-            id,
-            (question, yes) => state.rename.ask(question, yes),
-            (text) => state.notice.show(text),
-          ),
-        tab: (id) => showConversationTab(win, id, (text) => state.notice.show(text)),
-        release: (id) => releaseSelectedTab(win, id, (text) => state.notice.show(text)),
-        copy: (text) =>
-          Cc["@mozilla.org/widget/clipboardhelper;1"]
-            .getService(Ci.nsIClipboardHelper)
-            .copyString(text),
-        openLink: (id, href) =>
-          openReplyLink(win, id, href, (text, error) =>
-            state.notice.show(text, { error: !!error }),
-          ),
-        rearm: () => AgentUi.rearmSlot(win),
-        prompt: (o) => state.rename.prompt(o),
-        changed: () => {
-          AgentUi.refresh();
-          host._emit(state);
+    get agentChat() {
+      return chat ?? CLOSED_CHAT;
+    },
+    openChat: () =>
+      (chat ??= new lazy.AgentChatWindow(
+        win,
+        {
+          ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
+          say: (text, error) => state.notice.show(text, { error: !!error }),
+          give: (id) =>
+            giveSelectedTab(
+              win,
+              id,
+              (question, yes) => state.rename.ask(question, yes),
+              (text) => state.notice.show(text),
+            ),
+          tab: (id) => showConversationTab(win, id, (text) => state.notice.show(text)),
+          release: (id) => releaseSelectedTab(win, id, (text) => state.notice.show(text)),
+          copy: (text) =>
+            Cc["@mozilla.org/widget/clipboardhelper;1"]
+              .getService(Ci.nsIClipboardHelper)
+              .copyString(text),
+          openLink: (id, href) =>
+            openReplyLink(win, id, href, (text, error) =>
+              state.notice.show(text, { error: !!error }),
+            ),
+          rearm: () => AgentUi.rearmSlot(win),
+          prompt: (o) => state.rename.prompt(o),
+          changed: () => {
+            AgentUi.refresh();
+            host._emit(state);
+          },
         },
-      },
-      CHAT_SERVICES,
-    ),
+        CHAT_SERVICES,
+      )),
     onAgentChat: () => host._emit(state),
   };
   return state;

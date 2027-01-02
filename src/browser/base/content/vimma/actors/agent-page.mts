@@ -24,7 +24,12 @@ import {
   scriptErrorSource,
 } from "../core/agent-act.mjs";
 import { redactCut, redactUrl } from "../core/agent-redact.mjs";
-import { isConsequential, mayAllowHere, parseSentFields } from "../core/agent-checkpoint.mjs";
+import {
+  isConsequential,
+  mayAllowHere,
+  parseSentFields,
+  secretSend,
+} from "../core/agent-checkpoint.mjs";
 import { quietVerdict, textOnPage } from "../core/agent-wait.mjs";
 import {
   MAX_STORAGE_ENTRIES,
@@ -34,11 +39,13 @@ import {
 } from "../core/recorded-derive.mjs";
 import {
   actTargetOf,
+  changeLineOf,
   inspectFactsOf,
   cardFieldShown,
   passwordFieldShown,
   typedEditorsOf,
   typedEntriesOf,
+  typedWithSecrets,
   typedValueOf,
   defaultSubmitOf,
   enterSubmitOf,
@@ -161,6 +168,12 @@ export class AgentPage {
    */
   #agentEls = { gen: -1, els: [] as WeakRef<Element>[] };
   /**
+   * The agent's list before the last one, while the parent still names it: a list whose query or
+   * kinds matched nothing leaves the agent's labels as they were (agent-browser-parity P14,
+   * since changed), and the collection behind it has already replaced `#agentEls` here.
+   */
+  #agentKept: { gen: number; els: WeakRef<Element>[] } | null = null;
+  /**
    * The agent's last click here (docs/specs/mcp-forms.md F8), or its fill's submission (F15): its
    * element and whether it ran or was skipped because the page changed the element before it,
    * or went away.
@@ -207,6 +220,12 @@ export class AgentPage {
    */
   #stepWatch: StepWatch | null = null;
   /**
+   * The last settle's watch here: when it began and the page's last change it saw, so that a
+   * step's list settles on from the step's own changes (docs/specs/agent-browser-parity-2.md
+   * behaviour 22) instead of from nothing.
+   */
+  #lastSettle: { doc: Document; start: number; last: number | null; end: number } | null = null;
+  /**
    * The listener that names the agent's own submission to the parent (`#claimSubmission`), kept
    * here while it listens: a docshell holds its progress listeners only weakly.
    */
@@ -221,13 +240,33 @@ export class AgentPage {
     this.#hooks = hooks;
   }
 
-  /** The agent's last collection here: the child's hint collection reads and replaces it. */
+  /** The agent's last collection here: the child's hint collection reads it. */
   get listed() {
     return this.#agentEls;
   }
 
+  /** Makes `value` the agent's only collection here. */
   set listed(value) {
-    this.#agentEls = value;
+    this.store(value, undefined);
+  }
+
+  /**
+   * Makes `listed` the agent's last collection here, keeping the one of generation `keep`, the
+   * list the parent's labels name now, should the new list leave those labels as they were;
+   * whether this frame had it to keep.
+   */
+  store(listed: { gen: number; els: WeakRef<Element>[] }, keep: unknown): boolean {
+    const was = [this.#agentEls, this.#agentKept].find((c) => isIndex(keep) && c?.gen === keep);
+    this.#agentKept = was ?? null;
+    this.#agentEls = listed;
+    return !!was;
+  }
+
+  /** The agent's collection of generation `gen` here, the last or the kept one; else null. */
+  #collection(gen: unknown) {
+    if (!isIndex(gen)) return null;
+    if (gen === this.#agentEls.gen) return this.#agentEls;
+    return gen === this.#agentKept?.gen ? this.#agentKept : null;
   }
 
   /** The page's trusted `pagehide` (#afterReply): every step still to run is skipped. */
@@ -431,8 +470,8 @@ export class AgentPage {
   /**
    * The agent's listed element `id`, while it is in this frame's document (#onPage).
    */
-  #agentListed(id: number) {
-    const el = this.#agentEls.els[id]?.deref();
+  #agentListed(id: number, listed: { els: WeakRef<Element>[] }) {
+    const el = listed.els[id]?.deref();
     return el && this.#hooks.onPage(el) ? el : undefined;
   }
 
@@ -442,8 +481,9 @@ export class AgentPage {
    * replaced since.
    */
   element(data: ElementAsk) {
-    const known = isIndex(data?.gen) && isIndex(data?.id) && data.gen === this.#agentEls.gen;
-    const el = known ? this.#agentListed(data.id) : undefined;
+    const listed = this.#collection(data?.gen);
+    const known = !!listed && isIndex(data?.id);
+    const el = known ? this.#agentListed(data.id, listed) : undefined;
     switch (data?.op) {
       case "alive":
         return this.#hooks.onPage(el);
@@ -452,6 +492,11 @@ export class AgentPage {
       case "facts":
         // agent-browser-parity P22: the fixed facts of an agent's vimma_inspect, nothing more.
         return inspectFactsOf(el);
+      case "line":
+        // agent-browser-parity-2 behaviour 10: a watched element's line, or that the page
+        // removed it; nothing when the list is no longer this frame's, which tells nothing.
+        if (!known) return null;
+        return el ? changeLineOf(el) : { removed: true };
       case "activate":
         return this.#agentActivate(el, data);
       case "hover":
@@ -480,7 +525,7 @@ export class AgentPage {
         // Against the same list as before the click: a newer `vimma_elements` here ends it.
         if (!known || !watch || watch.gen !== data.gen || watch.id !== data.id) return null;
         try {
-          return pageChanges(watch.before, this.#pageMarks(data.id));
+          return pageChanges(watch.before, this.#pageMarks(data.id, listed));
         } catch {
           return null;
         }
@@ -505,12 +550,17 @@ export class AgentPage {
       case "typed":
         // docs/specs/agent-typed-sends.md Y1: what the agent's fills left in this document, and
         // their generation, which the click the question allows names (Y4).
-        return { ...typedEntriesOf([...this.#typed], this.#typedSent), gen: this.#typedGen };
+        // agent-one-question behaviour 6: and the secrets its own form holds, which the page's
+        // script may send with it.
+        return {
+          ...typedWithSecrets(el, typedEntriesOf([...this.#typed], this.#typedSent)),
+          gen: this.#typedGen,
+        };
       case "sent": {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
         const skip: Set<Element> = new Set();
         for (const id of Array.isArray(data.skip) ? data.skip : []) {
-          const field = isIndex(id) ? this.#agentListed(id) : undefined;
+          const field = isIndex(id) && listed ? this.#agentListed(id, listed) : undefined;
           if (field) skip.add(field);
         }
         return sentFieldsOf(el, data.by === "form" ? "form" : "click", skip, this.#typedEditors());
@@ -648,7 +698,9 @@ export class AgentPage {
         !form ||
         !again ||
         again.method !== named.method ||
-        again.action !== named.action
+        again.action !== named.action ||
+        // agent-one-question behaviour 6 (M116): nor a secret entered since the parent's check.
+        secretSend(parseSentFields(sentFieldsOf(el, "form", new Set(), this.#typedEditors())))
       ) {
         return "skipped";
       }
@@ -725,8 +777,13 @@ export class AgentPage {
     const until = asked.until;
     this.#afterReply(click, true, (): "clicked" | "once" | "skipped" | "pending" => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = {
+            gen: asked.gen,
+            id: asked.id,
+            before: this.#pageMarks(asked.id, listed),
+          };
         }
       } catch {
         // The page's DOM broke the snapshot: the click and its outcome (M28) go on without it.
@@ -803,8 +860,13 @@ export class AgentPage {
     const until = asked.until;
     this.#afterReply(step, true, () => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = {
+            gen: asked.gen,
+            id: asked.id,
+            before: this.#pageMarks(asked.id, listed),
+          };
         }
       } catch {
         // The page's DOM broke the snapshot: the hover goes on without it.
@@ -881,8 +943,13 @@ export class AgentPage {
     const fields = { key: events.key, code: events.code, keyCode: events.keyCode, charCode: 0 };
     this.#afterReply(step, true, () => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = {
+            gen: asked.gen,
+            id: asked.id,
+            before: this.#pageMarks(asked.id, listed),
+          };
         }
       } catch {
         // The page's DOM broke the snapshot: the key and its outcome go on without it.
@@ -951,11 +1018,14 @@ export class AgentPage {
     ) {
       return false;
     }
-    if (now.submit && named?.check) {
-      const sent = sentFieldsOf(el, "form", new Set(), this.#typedEditors());
-      const step = { pay: false, sent: parseSentFields(sent) };
-      if (named.check === "harmless" && isConsequential(step)) return false;
-      if (named.check === "allowed" && !mayAllowHere(step)) return false;
+    if (now.submit) {
+      const sent = parseSentFields(sentFieldsOf(el, "form", new Set(), this.#typedEditors()));
+      // agent-one-question behaviour 6 (M116): a secret the user or the page entered since the
+      // parent's check is never sent by an agent's key either.
+      if (secretSend(sent)) return false;
+      const step = { pay: false, sent };
+      if (named?.check === "harmless" && isConsequential(step)) return false;
+      if (named?.check === "allowed" && !mayAllowHere(step)) return false;
     }
     return true;
   }
@@ -1069,6 +1139,7 @@ export class AgentPage {
    */
   async quiet(data: {
     ready?: unknown;
+    after?: unknown;
     net?: unknown;
     quiet?: unknown;
     still?: unknown;
@@ -1105,8 +1176,14 @@ export class AgentPage {
     // After a step, its own watch saw what the page did as it was pressed, before this call.
     const step = !data?.ready && this.#stepWatch?.doc === doc ? this.#stepWatch : null;
     this.#endStepWatch();
-    const start = step?.at ?? Date.now();
-    let last: number | null = data?.ready ? start : (step?.last ?? null);
+    // `after`: a step's list goes on from the step's own settle of this document, its start and
+    // its last change, with `max` counted from now (behaviour 22).
+    // Only a settle that just ended: what the page did since an older one was not watched.
+    const kept = this.#lastSettle;
+    const prior = data?.after && kept?.doc === doc && Date.now() - kept.end < 1000 ? kept : null;
+    const start = prior?.start ?? step?.at ?? Date.now();
+    let last: number | null = data?.ready ? start : prior ? prior.last : (step?.last ?? null);
+    if (prior) limits.max += Date.now() - start;
     const observer = new win.MutationObserver(() => {
       last = Date.now();
     });
@@ -1129,15 +1206,16 @@ export class AgentPage {
       }
     } finally {
       observer.disconnect();
+      this.#lastSettle = { doc, start, last, end: Date.now() };
     }
   }
 
   /**
    * This frame's page as a click on the listed element `id` could change it in place (#510).
    */
-  #pageMarks(id: number) {
-    const listed = this.#agentEls.els.map((_, i) => this.#agentListed(i));
-    return pageMarks(this.#actor.document as Document, listed, id);
+  #pageMarks(id: number, listed: { els: WeakRef<Element>[] }) {
+    const els = listed.els.map((_, i) => this.#agentListed(i, listed));
+    return pageMarks(this.#actor.document as Document, els, id);
   }
 
   /**
@@ -1281,11 +1359,14 @@ export class AgentPage {
     // mcp-consequence K1, K5: a form a grant runs unasked was judged by what it sent before the
     // click; another call (a fill) may have changed it since, so it is judged again here, just
     // before it is pressed, and skipped when it no longer passes.
-    if (now.submit && named?.check) {
-      const sent = sentFieldsOf(el, "click", new Set(), this.#typedEditors());
-      const step = { pay: false, sent: parseSentFields(sent) };
-      if (named.check === "harmless" && isConsequential(step)) return false;
-      if (named.check === "allowed" && !mayAllowHere(step)) return false;
+    if (now.submit) {
+      const sent = parseSentFields(sentFieldsOf(el, "click", new Set(), this.#typedEditors()));
+      // agent-one-question behaviour 6 (M116): a password, card number, one-time code or file
+      // the user or the page entered since the parent's check is never sent by an agent's click.
+      if (secretSend(sent)) return false;
+      const step = { pay: false, sent };
+      if (named?.check === "harmless" && isConsequential(step)) return false;
+      if (named?.check === "allowed" && !mayAllowHere(step)) return false;
     }
     return (now.href ?? null) === (asked.href ?? null);
   }

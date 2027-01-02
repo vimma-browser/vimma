@@ -484,6 +484,7 @@ export function recordLine(e: RecordEvent): string | null {
   if (e.tool === SAVE_TOOL) {
     // The type, never the name, which the model wrote and a page can steer (V13).
     const type = SAVE_EXTENSIONS.includes(`.${w.ext}`) ? `.${w.ext} ` : "";
+    // A transcript stored before agent-one-question delivery 5 may hold an unscanned file's answer.
     return w.unscanned ? `keep an unscanned ${type}file: ${yes}` : `save a ${type}file: ${yes}`;
   }
   if (e.tool === DOWNLOAD_TOOL) {

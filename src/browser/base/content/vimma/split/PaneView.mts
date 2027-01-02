@@ -20,6 +20,7 @@ import {
   createPanes,
   createRow,
   cyclePane,
+  cycleZoom,
   focus as focusToward,
   focusPane,
   hideView,
@@ -112,6 +113,8 @@ export interface Adoption {
   busy: () => boolean;
   /** The status-bar notice. */
   notify: (text: string) => void;
+  /** How a notice names the side panel: its key, else `:sidebar`. */
+  sidebarKey?: () => string | null;
   /** The tab's uuid, a split's id for a tab with no panel. */
   idOf?: (tab: MozTabbrowserTab) => string;
   /** The tab of a uuid. */
@@ -139,7 +142,9 @@ export const SPANS_WORKSPACES = "split undone: its tabs are in different workspa
  * splits from its own keys and the side panel's marks only (docs/specs/multiple-splits.md
  * decision 5, docs/specs/split-from-lone-tab.md), so the notice names a way.
  */
-export const SECOND_SPLIT = "split undone: mark tabs in ctrl+b b for another split";
+export function secondSplitText(how: string | null): string {
+  return `split undone: mark tabs in ${how ?? "the side panel"} for another split`;
+}
 
 /** Firefox's split-view events that may mean a split made or changed outside Vimma. */
 const SPLIT_EVENTS = ["SplitViewCreated", "SplitViewTabChange", "SplitViewRemoved"];
@@ -355,6 +360,21 @@ export class PaneView {
    */
   get splits(): Splits {
     return this.#modelOf(this.#panes, this.#number, this.#others);
+  }
+
+  /**
+   * The number of the shown workspace's split each tab is in, or null (docs/specs/next-view.md).
+   * A split that has not been on screen since a restore names an unloaded tab by its uuid
+   * (docs/specs/multiple-splits.md behaviour 10), and such a tab may have loaded since; a tab is
+   * matched by its panel or its uuid.
+   */
+  splitNumbersOf(tabs: readonly MozTabbrowserTab[]): (number | null)[] {
+    const splits = this.#panes ? this.splits.splits : [];
+    return tabs.map((tab) => {
+      const ids = [tab.linkedPanel, this.adoption?.idOf?.(tab)].filter((id): id is string => !!id);
+      const split = splits.find((s) => ids.some((id) => paneOfTab(s, id) !== undefined));
+      return split?.number ?? null;
+    });
   }
 
   /** The splits parked under workspace `id` by `swap`; none for a workspace without a split. */
@@ -690,7 +710,8 @@ export class PaneView {
       const hasTree = shownHere ? !!this.#panes : this.#parked.has(ws);
       if (hasTree) {
         wrapper.unsplitTabs();
-        notify(SECOND_SPLIT);
+        // The side panel's key in force (docs/specs/unbind-all.md behaviour 11).
+        notify(secondSplitText(this.adoption?.sidebarKey?.() ?? null));
         continue;
       }
       const selected = gBrowser.selectedTab;
@@ -916,6 +937,18 @@ export class PaneView {
     return { ok: true };
   }
 
+  /**
+   * Moves the zoom `step` panes on in reading order, wrapping, and keeps the split zoomed; an
+   * unzoomed split zooms its focused pane (core `cycleZoom`, docs/specs/zoom-next-pane.md). One
+   * state change, so `reconcile()` hides the old pane and shows the new one in one pass.
+   */
+  cycleZoom(step: number): PaneResult {
+    if (!this.#panes) return { ok: false, reason: "only one pane" };
+    const next = cycleZoom(this.#panes, step);
+    if (next !== this.#panes) this.#set(next);
+    return { ok: true };
+  }
+
   /** Zooms the focused pane to the whole content area, or unzooms. */
   zoom(): PaneResult {
     if (!this.#panes) return { ok: false, reason: "only one pane" };
@@ -1063,7 +1096,8 @@ export class PaneView {
    * Moves a new tab shown alone right after the split's tabs (docs/specs/new-tab-in-split.md
    * decision 3), so it sits next to the work it came from. Only a tab Firefox put at the end of
    * the strip, its place for a tab with no index and no opener (ctrl+t, :tabnew, P, a link from
-   * another app, with `browser.tabs.insertAfterCurrent` off): a tab given its own index keeps it,
+   * another app, with `browser.tabs.insertAfterCurrent` off and `[tabs] new_tab = "end"`; with "after" or "before"
+   * Tabbrowser-sys-mjs.patch has placed it already): a tab given its own index keeps it,
    * such as one reopened with ctrl+shift+t (SessionStore's undoCloseTab passes its old index), or
    * any tab with insertAfterCurrent on. A tab opened from a link keeps Firefox's place too: with
    * `browser.tabs.insertRelatedAfterCurrent` that is after the split's wrapper already, chained
@@ -1356,6 +1390,11 @@ export class PaneView {
     if (hidden) this.#sleep(panes as Panes);
     else {
       this.#apply(plan);
+      // The plan saw the docshells before the selection above. Selecting another member of a
+      // zoomed split wakes every member (tabbrowser's showSplitViewPanels, in the same task), so
+      // a pane the plan found asleep is awake now: a zoom moved to another pane
+      // (docs/specs/zoom-next-pane.md behaviour 7) would leave a third pane running.
+      if (panes?.zoom) this.#sleepAway(panes);
       this.#geometry();
     }
     this.#label();
@@ -1417,6 +1456,11 @@ export class PaneView {
   #keepInactive() {
     const panes = this.#panes;
     if (!panes || this.#reconciling) return;
+    this.#sleepAway(panes);
+  }
+
+  /** Deactivates `panes`' zoomed-away panes, or a hidden view's, that are active. */
+  #sleepAway(panes: Panes) {
     const hidden = isHiddenView(panes);
     for (const leaf of leaves(panes)) {
       if (!hidden && (!panes.zoom || leaf.pane === panes.zoom)) continue;

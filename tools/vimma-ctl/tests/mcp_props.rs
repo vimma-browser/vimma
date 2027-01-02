@@ -15,7 +15,7 @@ use std::time::Duration;
 use vimma_ctl::json::{self, Value};
 use vimma_ctl::mcp::{
     Action, Call, ConsoleFilters, Era, Failure, FillField, FillValue, ListFilters, Protocol,
-    ReadPart, ToolCall, tool_result,
+    ReadPart, Target, ToolCall, tool_result,
 };
 
 const FIXED_SEED: u64 = 20_261_014;
@@ -199,6 +199,7 @@ fn tool() -> impl Strategy<Value = ToolCall> {
         any::<String>().prop_map(|url| ToolCall::Open {
             url,
             tab: None,
+            new_tab: false,
             elements: false,
             filters: ListFilters::default(),
             read: false,
@@ -244,7 +245,7 @@ fn tool() -> impl Strategy<Value = ToolCall> {
             ToolCall::Fill {
                 tab,
                 fields: vec![FillField {
-                    label,
+                    target: Target::Label(label),
                     value: FillValue::Text(value),
                 }],
                 submit: None,
@@ -271,6 +272,8 @@ fn failure() -> impl Strategy<Value = Failure> {
         Just(Failure::TooMany),
         Just(Failure::Dropped),
         any::<u32>().prop_map(|s| Failure::NoAnswer(Duration::from_secs(u64::from(s)))),
+        any::<u32>().prop_map(|s| Failure::Lost(Duration::from_secs(u64::from(s)))),
+        Just(Failure::LostLink),
         any::<String>().prop_map(Failure::Protocol),
     ]
 }

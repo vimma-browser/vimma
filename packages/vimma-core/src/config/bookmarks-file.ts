@@ -162,6 +162,8 @@ export type RunBase = Pick<Base, "tables" | "withheld" | "fileKeywords">;
 /** A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads. */
 export type PlacesNode = {
   guid?: string;
+  /** Places' item id (`includeItemIds`), which a guid change keeps (treeAsShown). */
+  id?: number;
   typeCode?: number;
   title?: string;
   uri?: string;
@@ -178,6 +180,275 @@ export type MirrorOp =
   | { op: "update"; guid: string; title?: string; url?: string; parentGuid?: string }
   | { op: "remove"; guid: string }
   | { op: "reorder"; parentGuid: string; guids: string[] };
+
+/**
+ * What the last Places events of an item said (treeAsShown): its title and URL, and its folder
+ * and place, as an insert, a rename, a new URL or a move set them; `known` with its item id
+ * and folder after a new guid (Sync's dedupe, whose event names no URL), `removed` after its
+ * removal.
+ */
+export type PlacesSeen = {
+  title?: string;
+  url?: string;
+  parent?: string;
+  index?: number;
+  known?: true;
+  id?: number;
+  removed?: true;
+};
+
+/** The fields of a Places tree event that noteTreeEvent reads (PlacesEvent.webidl). */
+export type PlacesTreeEvent = {
+  type: string;
+  guid: string;
+  id?: number;
+  title?: string;
+  url?: string;
+  parentGuid?: string;
+  index?: number;
+};
+
+/**
+ * Keeps in `log` what `e` says of its item (PlacesSeen), dated `seq`; `byId` follows each item
+ * id's guid. A guid change (Sync's dedupe) moves what the old guid's events said to the new
+ * guid, because Places keeps the item and its id; it names no folder itself, since Sync reads
+ * the folder after its whole apply, where a private window may already have moved the item.
+ */
+export function noteTreeEvent(
+  log: Map<string, { seq: number; seen: PlacesSeen }>,
+  byId: Map<number, string>,
+  e: PlacesTreeEvent,
+  seq: number,
+) {
+  let said: PlacesSeen | null = null;
+  let carried: PlacesSeen | undefined;
+  if (e.type === "bookmark-added") {
+    said = {
+      title: e.title ?? "",
+      ...(e.url ? { url: e.url } : {}),
+      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+      ...(e.index !== undefined ? { index: e.index } : {}),
+    };
+  } else if (e.type === "bookmark-guid-changed") {
+    said = { known: true, ...(e.id !== undefined ? { id: e.id } : {}) };
+    const old = e.id === undefined ? undefined : byId.get(e.id);
+    if (old !== undefined && old !== e.guid) {
+      carried = log.get(old)?.seen;
+      log.delete(old);
+    }
+  } else if (e.type === "bookmark-title-changed") {
+    said = { title: e.title ?? "" };
+  } else if (e.type === "bookmark-url-changed") {
+    said = { url: e.url ?? "" };
+  } else if (e.type === "bookmark-moved") {
+    said = {
+      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+      ...(e.index !== undefined ? { index: e.index } : {}),
+    };
+  } else if (e.type === "bookmark-removed") {
+    said = { removed: true };
+  }
+  if (!said) return;
+  // Places may give a removed item's id to a new one, which must not take the removed one's.
+  if (e.id !== undefined && said.removed) byId.delete(e.id);
+  else if (e.id !== undefined) byId.set(e.id, e.guid);
+  log.set(e.guid, { seq, seen: { ...carried, ...log.get(e.guid)?.seen, ...said } });
+}
+
+type Was = { node: PlacesNode; parent: string | null; index: number; depth: number };
+
+/**
+ * Places' tree as a run may take it (docs/specs/bookmarks-file.md, Behaviour 12). Places
+ * commits an insert, a rename, a new URL, a move or a removal before it tells its observers
+ * (each awaits a fetch of the item or its folder first, Sync's merge its whole apply), so a run
+ * can read a private window's change before the mirror has marked it, and would take it as a
+ * normal window's. Each change in `read` since `shown`, the last read, that no event in `seen`
+ * (by guid, what its events said since that read) confirms is read as `shown` had it: an
+ * event confirms a value only when it says that value, so an earlier event of the same field
+ * confirms nothing. An item `shown` had is read with its earlier title, URL, folder and place
+ * where no event names the new ones, and one gone without its removal event is back in its
+ * place. An item `shown` did not have is left out unless its events name it, and then read with
+ * the title and URL they said, and left out in another folder than theirs; an item with a new
+ * guid stands for the one of its item id that `shown` had. The earlier items a left-out
+ * item holds go back to their folders, or stay in its folder when theirs is gone. A folder's
+ * earlier children whose place no event names are back in their earlier order, in the places
+ * they fill. A later read has the change with its event, and so with its mark.
+ */
+export function treeAsShown(
+  read: PlacesNode,
+  shown: PlacesNode,
+  seen: ReadonlyMap<string, PlacesSeen>,
+): PlacesNode {
+  /** Each earlier item's node, folder and place in it, parents before their children. */
+  const was = new Map<string, Was>();
+  const walk = (node: PlacesNode, parent: string | null, index: number, depth: number) => {
+    if (node.guid !== undefined) was.set(node.guid, { node, parent, index, depth });
+    (node.children ?? []).forEach((c, i) => walk(c, node.guid ?? null, i, depth + 1));
+  };
+  walk(shown, null, 0, 0);
+  const inRead = new Set<string>();
+  const collect = (n: PlacesNode) => {
+    if (n.guid !== undefined) inRead.add(n.guid);
+    for (const c of n.children ?? []) collect(c);
+  };
+  collect(read);
+  /** A new guid's earlier item: the one of its item id, which a guid change keeps. */
+  const alias = new Map<string, Was>();
+  const aliased = new Set<string>();
+  const byId = new Map<number, string>();
+  for (const [g, w] of was) if (w.node.id !== undefined) byId.set(w.node.id, g);
+  for (const [g, s] of seen) {
+    if (!s.known || s.id === undefined || was.has(g) || !inRead.has(g)) continue;
+    const old = byId.get(s.id);
+    if (old === undefined || inRead.has(old) || aliased.has(old) || seen.get(old)?.removed) {
+      continue;
+    }
+    alias.set(g, was.get(old) as Was);
+    aliased.add(old);
+  }
+  const wasOf = (g: string | undefined) =>
+    g === undefined ? undefined : (was.get(g) ?? alias.get(g));
+  let changed = false;
+  /** Each read item's place in its folder as Places has it. */
+  const readIndex = new Map<string, number>();
+  /** Earlier items inside a new item left out, with the folder that new item was in. */
+  const homeless: { node: PlacesNode; fallback: PlacesNode }[] = [];
+  const copy = (n: PlacesNode): PlacesNode => {
+    const out = { ...n };
+    const g = n.guid;
+    const w = wasOf(g);
+    const s = g === undefined ? undefined : seen.get(g);
+    const title = n.title ?? "";
+    if (w) {
+      if (title !== (w.node.title ?? "") && s?.title !== title) {
+        out.title = w.node.title;
+        changed = true;
+      }
+      if (n.uri !== w.node.uri && s?.url !== n.uri) {
+        out.uri = w.node.uri;
+        changed = true;
+      }
+    } else if (s) {
+      if (s.title !== undefined && title !== s.title) {
+        out.title = s.title;
+        changed = true;
+      }
+      if (s.url !== undefined && n.uri !== undefined && n.uri !== s.url) {
+        out.uri = s.url;
+        changed = true;
+      }
+    }
+    if (n.children) {
+      const kept: PlacesNode[] = [];
+      n.children.forEach((c, i) => {
+        const cg = c.guid;
+        if (cg !== undefined) readIndex.set(cg, i);
+        const cs = cg === undefined ? undefined : seen.get(cg);
+        const unnamed = !wasOf(cg) && (cs?.parent === undefined || cs.parent !== n.guid);
+        if (cg !== undefined && unnamed) {
+          changed = true;
+          const inside = [...(c.children ?? [])];
+          while (inside.length) {
+            const d = inside.pop() as PlacesNode;
+            if (wasOf(d.guid)) homeless.push({ node: d, fallback: out });
+            else inside.push(...(d.children ?? []));
+          }
+          return;
+        }
+        kept.push(copy(c));
+      });
+      out.children = kept;
+    }
+    return out;
+  };
+  const out = copy(read);
+  const folders = new Map<string, PlacesNode>();
+  const parentOf = new Map<string, PlacesNode>();
+  const index = (n: PlacesNode) => {
+    if (n.guid !== undefined && n.children) folders.set(n.guid, n);
+    for (const c of n.children ?? []) {
+      if (c.guid !== undefined) parentOf.set(c.guid, n);
+      index(c);
+    }
+  };
+  index(out);
+  const put = (n: PlacesNode, folder: PlacesNode, at: number) => {
+    folder.children = folder.children ?? [];
+    folder.children.splice(at, 0, n);
+    if (n.guid !== undefined) parentOf.set(n.guid, folder);
+    index(n);
+  };
+  /** Puts `n` into its earlier folder, after the nearest earlier sibling that is there. */
+  const home = (n: PlacesNode, w: Was) => {
+    const folder = w.parent === null ? undefined : folders.get(w.parent);
+    if (!folder) return false;
+    const before = new Set(
+      (was.get(w.parent as string)?.node.children ?? []).slice(0, w.index).map((s) => s.guid),
+    );
+    let at = 0;
+    (folder.children ?? []).forEach((s, i) => {
+      if (before.has(s.guid)) at = i + 1;
+    });
+    put(n, folder, at);
+    return true;
+  };
+  // An earlier item that is gone with no removal event, parents first, so that what the moves
+  // below take back has its folder; one whose folder a left-out item held, once that is placed.
+  const gone: [PlacesNode, Was][] = [];
+  for (const [g, w] of was) {
+    if (w.parent === null || inRead.has(g) || aliased.has(g) || seen.get(g)?.removed) continue;
+    const { children, ...rest } = w.node;
+    gone.push([children ? { ...rest, children: [] } : { ...rest }, w]);
+  }
+  const placeGone = () => {
+    for (let i = 0; i < gone.length;) {
+      const [n, w] = gone[i] as [PlacesNode, Was];
+      if (home(n, w)) {
+        changed = true;
+        gone.splice(i, 1);
+      } else i++;
+    }
+  };
+  placeGone();
+  const depth = (n: PlacesNode) => wasOf(n.guid)?.depth ?? 0;
+  // Placing one can leave out a new item inside it, whose earlier items join the list.
+  while (homeless.length) {
+    homeless.sort((a, b) => depth(a.node) - depth(b.node));
+    const { node, fallback } = homeless.shift() as { node: PlacesNode; fallback: PlacesNode };
+    const n = copy(node);
+    if (!home(n, wasOf(node.guid) as Was)) put(n, fallback, fallback.children?.length ?? 0);
+  }
+  placeGone();
+  for (const [g, parent] of [...parentOf]) {
+    const w = wasOf(g);
+    if (!w || w.parent === null || parent.guid === w.parent) continue;
+    if (seen.get(g)?.parent === parent.guid || !folders.has(w.parent)) continue;
+    const n = (parent.children ?? []).find((c) => c.guid === g) as PlacesNode;
+    parent.children = (parent.children ?? []).filter((c) => c !== n);
+    home(n, w);
+    changed = true;
+  }
+  for (const folder of folders.values()) {
+    const kids = folder.children ?? [];
+    const slots: number[] = [];
+    kids.forEach((c, i) => {
+      const g = c.guid;
+      if (g === undefined || wasOf(g)?.parent !== folder.guid) return;
+      const s = seen.get(g);
+      if (s?.parent === folder.guid && s?.index === readIndex.get(g)) return;
+      slots.push(i);
+    });
+    const stay = slots.map((i) => kids[i] as PlacesNode);
+    const rank = (c: PlacesNode) => wasOf(c.guid)?.index ?? 0;
+    const earlier = [...stay].sort((a, b) => rank(a) - rank(b));
+    if (earlier.every((c, i) => c === stay[i])) continue;
+    slots.forEach((slot, i) => {
+      kids[slot] = earlier[i] as PlacesNode;
+    });
+    changed = true;
+  }
+  return changed ? out : read;
+}
 
 export const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
@@ -334,6 +605,7 @@ export function readLineTable(
 
 /** Every bookmark of a table, in file order, without recursion. */
 function bookmarksOf(table: FileTable): FileBookmark[] {
+  // Stryker disable next-line ArrayDeclaration: callers skip it (no meta) or look up only URLs
   const out: FileBookmark[] = [];
   const stack: FileItem[] = [...table.children].reverse();
   while (stack.length) {
@@ -462,6 +734,7 @@ function readTable(
       let text = value as string;
       if (asTable) {
         const at = ["bookmarks", name, key];
+        // Stryker disable next-line OptionalChaining: asTable is set only with `inline`
         const t = inline?.(at) ? readLineTable(asTable) : { error: NOT_INLINE };
         if ("error" in t) {
           const where = t.key === undefined ? line : (lineOf([...at, t.key]) ?? line);
@@ -823,23 +1096,44 @@ function named(
   return out;
 }
 
+/** `name` cut to `room` code units, without splitting a UTF-16 pair. */
+function cutTo(name: string, room: number) {
+  if (name.length <= room) return name;
+  const cut = name.slice(0, room);
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** The shortest suffix, ` (2)` to ` (9)`. */
+const SUFFIX = 4;
+
+/**
+ * `name (n)` within Places' title limit, which the reader holds names to: the name is cut so
+ * that the number fits, never between the halves of a UTF-16 pair.
+ */
+const numbered = (name: string, n: number) => {
+  const suffix = ` (${n})`;
+  return `${cutTo(name, MAX_BOOKMARK_TITLE - suffix.length)}${suffix}`;
+};
+
 /**
  * Names in one folder made unique (open question 1, answer a): `name`, else the first free of
- * `name (2)`, `(3)`, …, per kind. Each name's search resumes where its last one ended, so a
- * folder of 20,000 items of one title is named in linear time, not quadratic: a number passed
- * over was taken and stays taken.
+ * `name (2)`, `(3)`, …, per kind, the name cut so that the number fits Places' limit. Each
+ * search resumes where the last one of its stem ended, so a folder of 20,000 items of one title
+ * is named in linear time, not quadratic: a number passed over was taken and stays taken. The
+ * stem is the name cut for the shortest suffix: names that share it share every numbered name
+ * (a longer suffix cuts a prefix of it), so they share one search too.
  */
 export function uniqueNamer(): (name: string, kind: string) => string {
   const taken = new Set<string>();
   const next = new Map<string, number>();
   return (name, kind) => {
-    const key = `${kind}\0${name}`;
     let out = name;
-    if (taken.has(`${key}`)) {
+    if (taken.has(`${kind}\0${name}`)) {
+      const key = `${kind}\0${cutTo(name, MAX_BOOKMARK_TITLE - SUFFIX)}`;
       let n = next.get(key) ?? 2;
-      while (taken.has(`${kind}\0${name} (${n})`)) n++;
+      while (taken.has(`${kind}\0${numbered(name, n)}`)) n++;
       next.set(key, n + 1);
-      out = `${name} (${n})`;
+      out = numbered(name, n);
     }
     taken.add(`${kind}\0${out}`);
     return out;
@@ -1074,6 +1368,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const folderInserts: MirrorOp[] = [];
   const updates: MirrorOp[] = [];
   const bookmarkInserts: MirrorOp[] = [];
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const removes: MirrorOp[] = [];
   /** tables whose folder an operation changes */
   const touched = new Set<string>();
@@ -1081,12 +1376,16 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const orderTable = new Map<string, string>();
   /** folder guid → its children's guids once the run is done */
   const finalOrder = new Map<string, string[]>();
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const removed: { table: string; count: number; cause: "file" | "outside" | "adopt" }[] = [];
   const skipped: { table: string; line: number }[] = [];
   const links: { name: string; folder: string }[] = [];
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const counts: { removed: number; had: number }[] = [];
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const removingTables: string[] = [];
   let adoptCount = 0;
+  // Stryker disable next-line ArrayDeclaration: sweepAll empties it before each round
   const adoptTables: string[] = [];
 
   // D6, for every table before any is filled (folderOf), else a new one.
@@ -1230,6 +1529,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         const n = all.get(g)?.node;
         return n?.typeCode === TYPE_BOOKMARK ? normUrl(n.uri) : undefined;
       },
+      // Stryker disable next-line ArrayDeclaration: a guid no tree holds has no URL to mark
       input.putBackGuids ?? [],
       ownedLines,
     );
@@ -1262,10 +1562,12 @@ export function planMirror(input: MirrorInput): MirrorPlan {
    * to set them again, since it does not set a paused table's.
    */
   const pausedKeywords = new Map<string, { keyword: string; table: string }[]>();
+  // Stryker disable next-line ArrayDeclaration: hold names no such table, so it is passed over
   for (const t of base?.tables ?? []) {
     if (!input.hold?.has(t.name)) continue;
     for (const e of t.entries) {
       if (e.url === undefined || !e.meta?.owned || e.meta.keyword === null) continue;
+      // Stryker disable next-line ArrayDeclaration: its reader's filter drops one with no keyword
       const list = pausedKeywords.get(e.url) ?? [];
       list.push({ keyword: e.meta.keyword, table: t.name });
       pausedKeywords.set(e.url, list);
@@ -1372,7 +1674,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           const leaves = item.kind === "bookmark" && from !== item.url;
           const inWay = state && leaves ? state.othersAt(from) : [];
           // A paused table's keyword at the URL holds the line the same way, until the pause ends.
+          // Stryker disable next-line ArrayDeclaration: read only with `state`, and no keyword has a space
           const here = state && leaves ? state.foundAt(from) : [];
+          // Stryker disable next-line ArrayDeclaration: the filter drops an item without a keyword
           const paused = (pausedKeywords.get(from) ?? []).filter((k) => here.includes(k.keyword));
           if (state && item.kind === "bookmark" && (inWay.length || paused.length)) {
             heldAt = from;
@@ -1441,6 +1745,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
             held: true as const,
           };
           const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid, inPlaces };
+          // Stryker disable next-line OptionalChaining: a held bookmark's guid is a base entry's
           if (was?.url === heldAt && was.meta) entry.meta = was.meta;
           entries.push(entry);
           heldEntries.push(entry);
@@ -1480,6 +1785,14 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   if (held.length) {
     const order = new Map(tables.map((t, i) => [t.name, i]));
     nextTables.sort((a, b) => (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0));
+  }
+  // A paused table the file no longer has is left as it is too (its removal waits, below), so
+  // the base keeps it: without it, the closing compare and the run after the pause would no
+  // longer know its bookmarks or the keywords it owns, and would remove those keywords.
+  for (const known of base?.tables ?? []) {
+    if (hold.has(known.name) && !tableNames.has(known.name)) {
+      nextTables.push(structuredClone(known));
+    }
   }
 
   /**
@@ -1667,12 +1980,16 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         if (!tableOf.has(e.url)) tableOf.set(e.url, t.name);
       }
     }
+    // Stryker disable next-line OptionalChaining: an update's guid is indexed
     const movedFrom = new Set([...newUrl.keys()].map((g) => normUrl(all.get(g)?.node.uri)));
     const anyTable = tables[0]?.name ?? base?.tables[0]?.name;
+    // Stryker disable next-line ArrayDeclaration: a stand-in has no URL, so no keyword is found
     const vacated: { table: string; url: string }[] = [];
+    // Stryker disable next-line ArrayDeclaration: a stand-in has no URL, so no keyword is found
     for (const { url } of of.fileKeywords() ?? []) {
       const table = tableOf.get(url) ?? anyTable;
       if (table === undefined || (named.has(url) && !movedFrom.has(url))) continue;
+      // Stryker disable next-line ArrowFunction: the first entry of a URL removes its keywords
       if (!vacated.some((v) => v.url === url)) vacated.push({ table, url });
     }
     return vacated;
@@ -1729,6 +2046,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     // The file's keywords that the run removes before it writes a bookmark: Firefox finds
     // those no more. Which they are does not depend on what is held back.
     const gone = new Set(
+      // Stryker disable next-line ArrayDeclaration: Places' keywords are lower case: no stand-in word is one
       planTablesMeta(state.clone()).ops.flatMap((o) => (o.op === "removeKeyword" ? o.keyword : [])),
     );
     // Each round holds back at least one more bookmark, so there are no more rounds than
@@ -1737,6 +2055,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     // bookmarks already held back would be a fault here, and ends the loop: the host decides
     // each removal again from Places before it makes it.
     for (;;) {
+      // Stryker disable next-line MethodExpression: a kept bookmark is in no later sweep
       const more = heldRemovals(state, gone).filter((g) => !heldBack.has(g));
       if (!more.length) break;
       for (const g of more) {
@@ -1768,8 +2087,10 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   // the merge of `write_back = "all"` would read it as made in Firefox and write its line again.
   if (heldBack.size) {
     for (const g of [...heldBack]) {
+      // Stryker disable next-line OptionalChaining: held items and their folders are indexed
       for (let p = all.get(g)?.parent; p && !usedFolders.has(p) && !roots.has(p);) {
         heldBack.add(p);
+        // Stryker disable next-line OptionalChaining: held items and their folders are indexed
         p = all.get(p)?.parent ?? null;
       }
     }
@@ -1800,12 +2121,14 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const entered = new Set(nextTables.flatMap((t) => t.entries.map((e) => e.guid)));
     const depth = (g: string) => {
       let n = 0;
+      // Stryker disable next-line OptionalChaining: held items and their folders are indexed
       for (let p = all.get(g)?.parent; p; p = all.get(p)?.parent ?? null) n++;
       return n;
     };
     // Folders before what is in them, so that an item's path goes through its folder's entry.
     for (const g of [...heldBack].sort((a, b) => depth(a) - depth(b))) {
       const table = nextTables.find((t) => t.name === mirroredIn.get(g));
+      // Stryker disable next-line OptionalChaining: held guids are indexed
       const node = all.get(g)?.node;
       if (entered.has(g) || !table || !node) continue;
       const path: string[] = [];
@@ -1918,6 +2241,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const meta = state && planTablesMeta(state);
   // A paused table's entries know what the run's own writes, and the private changes it took
   // in, left at their URLs.
+  // Stryker disable next-line ArrayDeclaration: a stand-in table has no name, so it is never paused
   for (const t of before ? nextTables : []) {
     if (!hold.has(t.name) || !t.meta) continue;
     for (const e of t.entries) {
@@ -1937,6 +2261,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     if (m) e.meta = m;
     else delete e.meta;
   }
+  // Stryker disable next-line ArrayDeclaration: a stand-in operation names no table
   for (const o of meta?.ops ?? []) if (tableNames.has(o.table)) touched.add(o.table);
 
   /** The keywords and tags, against what Places holds once `ops` ran. */
@@ -1945,7 +2270,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const { left, went, removing } = urlsAfter();
 
     const gone: { table: string; url: string; tags: string[] }[] = [];
+    // Stryker disable next-line ArrayDeclaration: no entry of a stand-in table is read
     for (const t of base?.tables ?? []) {
+      // Stryker disable next-line ArrayDeclaration: a stand-in entry owns nothing, so it is skipped
       for (const e of t.meta ? t.entries : []) {
         if (!e.meta?.owned || e.url === undefined) continue;
         if (went.get(e.guid) === e.url && !left.has(e.url)) {
@@ -1961,6 +2288,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       vacated,
       {
         urls: new Set(ownedLines.map((b) => b.url)),
+        // Stryker disable next-line ArrayDeclaration: Places' keywords are lower case: no stand-in word is one
         keywords: new Set(ownedLines.flatMap((b) => b.meta.keyword ?? [])),
       },
     );

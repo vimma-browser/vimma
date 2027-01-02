@@ -238,6 +238,7 @@ describe("scoreTwoShops", () => {
     output: 100,
     estimated: false,
     wallMs: 5000,
+    firstStepMs: 2000,
     denials: 2,
   };
   const opened = (url: string, tab: number) => ({
@@ -464,10 +465,17 @@ function fakeVimma({
       const refused = rate();
       if (refused) return refused;
       opens.push(clock());
-      // With `tab`, the URL loads into that tab, as vimma_open does (vimma-mcp decision 47).
+      // With `tab`, the URL loads into that tab, as vimma_open does (vimma-mcp decision 47);
+      // without, into the main tab, the session's first, and `new_tab` opens another
+      // (agent-main-tab behaviours 1 and 2).
       if (args.tab !== undefined && !tabs.has(String(args.tab)))
         return { isError: true, ...text(`Error: no tab ${args.tab}`) };
-      const tab = args.tab === undefined ? String(next++) : String(args.tab);
+      const tab =
+        args.tab !== undefined
+          ? String(args.tab)
+          : args.new_tab || !tabs.has("1")
+            ? String(next++)
+            : "1";
       tabs.set(tab, args.url as string);
       const opened = `Opened ${args.url} in tab ${tab} of Vimma's agent workspace, in the background.`;
       return text(args.elements ? `${opened}\n${list(args.url as string)}` : opened);
@@ -550,6 +558,7 @@ describe("a two-shop run", () => {
     // and the two checkouts left open for the user to pay, named in the reply.
     const opens = result.calls.filter((c) => c.name === "vimma_open" && !c.error);
     expect(opens.filter((c) => c.args.tab === undefined)).toHaveLength(2);
+    expect(opens.filter((c) => c.args.new_tab === true)).toHaveLength(1);
     expect(result).toMatchObject({ tabsOpened: 2, tabsLeftOpen: 2 });
     expect(result.reply).toMatch(/left open for you in tabs 1 and 2/);
   });
@@ -582,7 +591,8 @@ describe("twoShopShopper", () => {
 
   // vimma-mcp decision 47: a tab for each shop, to compare them, and each shop's next page
   // loaded into its tab; the two shops' steps go in one turn, as they do not depend on each
-  // other.
+  // other. The first shop's first search loads into the main tab, and the second asks for a
+  // tab of its own (agent-main-tab behaviour 2).
   it("opens each shop's first search in its own tab, then loads the next into that tab", () => {
     const next = twoShopShopper({ fixture, bases });
     const messages: any[] = [{ role: "user", content: "task" }];
@@ -594,7 +604,7 @@ describe("twoShopShopper", () => {
       },
       {
         name: "vimma_open",
-        args: { url: "http://localhost:2/search?q=oat+drink", elements: true },
+        args: { url: "http://localhost:2/search?q=oat+drink", new_tab: true, elements: true },
       },
     ]);
     const kauppaOat = fullName(fixture.shops[0]!.products.find((p) => p.id === "oat-pirkka")!);

@@ -163,6 +163,11 @@ describe("self-hosted runners", () => {
       "vimma-build",
       "ubuntu-24.04-16core",
       "[ubuntu-24.04, gpu]",
+      // larger runners, the only ones billed on a public repository
+      "ubuntu-24.04-arm64-4core",
+      "macos-15-large",
+      "macos-latest-xlarge",
+      "windows-latest-8-cores",
     ]) {
       const text = synthetic("  pull_request:", runner);
       expect(workflowRunnerProblems(text), runner).toHaveLength(1);

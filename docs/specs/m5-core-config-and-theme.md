@@ -219,6 +219,15 @@ Magenta hints stand apart from the accent that marks the normal badge and focus.
 `--green` is a shade of the aqua, so the palette's `green`, the insert badge, stays a true green
 that does not read as the normal badge's aqua.)
 
+(Since changed: `[theme.colors]` takes `hint_background`, `hint_text` and `hint_typed`, which
+set `--vimma-hint-bg`, `--vimma-hint-fg` and a new `--vimma-hint-typed-fg` (the letters of a
+label typed so far) alone, over the palette, because the labels shared their colour with the
+`VISUAL` badge and a reader could not recolour one without the other. Left out, the tokens are
+as the table says and `--vimma-hint-typed-fg` is `--vimma-hint-fg`, so nothing changes. A colour
+set is used as given, as `logo_text` is, because the reader chose it; a pair below 4.5:1 is
+listed in the warnings (`hint-typed-fg`/`hint-bg` is checked too), not adjusted. Issue
+[#2846](https://github.com/vimma-browser/vimma/issues/2846).)
+
 - `VIMMA_DARK` / `VIMMA_LIGHT`: vimma.dev's colours, the built-in palette. `BUILTIN_THEMES` maps
   `[theme] name` to `{ dark, light }`; `"vimma"` is its only name. (The palette this section
   first described was removed in #1383; a config.toml that still names it applies, with

@@ -283,7 +283,7 @@ describe("sync-tests", () => {
     );
     const e = thrown(() => syncTests(f.tests, f.engine));
     expect(e.message).toMatch(/^sync-tests: browser_vimma_bad\.ts:2:1: /);
-    expect(e.message).toContain("TypeScript enum is not supported in strip-only mode");
+    expect(e.message).toContain("TypeScript enum declarations are not supported in type stripping");
     expect(entries(f.engine)).toEqual(["browser_vimma_good.js file"]);
   });
 

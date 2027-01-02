@@ -130,6 +130,8 @@ function headingOf(line: string) {
   if (!m) return null;
   let title = (m[2] ?? "").trimEnd();
   let j = title.length;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: title[-1] is undefined, no
+  // hash, so the bound only skips that read
   while (j > 0 && title[j - 1] === "#") j--;
   if (j === 0 || title[j - 1] === " " || title[j - 1] === "\t") title = title.slice(0, j).trimEnd();
   // Stryker disable next-line StringLiteral: HEADING's first group always takes part in a match
@@ -141,7 +143,14 @@ function headingOf(line: string) {
  * as many cells (GitHub's tables).
  */
 function tableStart(line: string, next: string | undefined) {
-  if (next === undefined || !line.includes("|") || !next.includes("-")) return false;
+  if (
+    next === undefined ||
+    !line.includes("|") ||
+    // Stryker disable next-line StringLiteral: only a shortcut: every DELIMITER_CELL holds a
+    // dash, so a row without one fails the test below
+    !next.includes("-")
+  )
+    return false;
   const delims = cells(next);
   return delims.length === cells(line).length && delims.every((c) => DELIMITER_CELL.test(c));
 }
@@ -196,6 +205,8 @@ function blocks(lines: string[], depth: number, budget: { cells: number }): Bloc
     }
     if (depth < MAX_DEPTH && QUOTE.test(line)) {
       const inner: string[] = [];
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: past the end the line
+      // reads as "undefined", which QUOTE does not match
       for (let m; i < lines.length && (m = QUOTE.exec(lines[i]!)); i++) {
         // Stryker disable next-line StringLiteral: QUOTE's group always takes part in a match
         inner.push(m[1] ?? "");
@@ -293,8 +304,17 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
     const l = lines[i]!;
     const m = ITEM.exec(l);
     if (m && !RULE.test(l)) {
-      const [, spaces = "", mark = "", rest = ""] = m;
+      const [
+        ,
+        // Stryker disable next-line StringLiteral: ITEM's first group always takes part in a match
+        spaces = "",
+        // Stryker disable next-line StringLiteral: as does its second
+        mark = "",
+        rest = "",
+      ] = m;
       const indent = spaces.length;
+      // Stryker disable next-line EqualityOperator: popping the level of the same indent pushes it
+      // again just below, so the levels end the same
       while (levels.length && indent < levels[levels.length - 1]!) {
         levels.pop();
       }
@@ -304,7 +324,7 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
       close();
       item = {
         depth: Math.min(levels.length - 1, MAX_LIST_DEPTH),
-        marker: /^\d/.test(mark) ? mark : "•",
+        marker: /\d/.test(mark) ? mark : "•",
         text: [rest.trim()],
       };
       i++;
@@ -316,6 +336,8 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
       let j = i;
       while (j < lines.length && blank(lines[j]!)) j++;
       const next = lines[j];
+      // Stryker disable next-line ConditionalExpression: without a next line, "undefined" matches
+      // neither pattern, so the list ends all the same
       if (next === undefined || !(ITEM.test(next) || /^ {2,}\S/.test(next))) break;
       if (!ITEM.test(next) && item && !fenceOf(next)) item.text.push("");
       i = j;
@@ -339,6 +361,8 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
 // Stryker disable next-line ArithmeticOperator: with these marks (` [ * _ ~) and lengths, no two kinds share a key under these operators either
 const kind = (ch: string, n: number) => ch.charCodeAt(0) * (MAX_TICKS + 1) + n;
 const LINK_KIND = kind("[", 1);
+// Stryker disable next-line ConditionalExpression: only the character after a run at the text's end
+// is undefined, and an opener there finds no closer, so it stays text either way
 const space = (ch: string | undefined) => ch === undefined || SPACE.test(ch);
 const word = (ch: string | undefined) => ch !== undefined && WORD.test(ch);
 
@@ -369,6 +393,8 @@ function inlines(s: string, depth: number): Inline[] {
   let closeAt = -2;
   /** Ends the text at `to` and adds `part` after it. */
   const add = (to: number, part: Inline) => {
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: `to` is never before
+    // `from`, and an empty piece joins to nothing
     if (to > from) pieces.push(s.slice(from, to));
     const t = pieces.join("");
     if (t) out.push({ type: "text", text: t });
@@ -385,6 +411,8 @@ function inlines(s: string, depth: number): Inline[] {
   while (i < s.length) {
     const ch = s[i]!;
     if (ch === "\\" && PUNCT.test(s[i + 1] ?? "")) {
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: as in add(), an empty
+      // piece joins to nothing
       if (i > from) pieces.push(s.slice(from, i));
       pieces.push(s[i + 1]!);
       i += 2;
@@ -416,6 +444,8 @@ function inlines(s: string, depth: number): Inline[] {
         continue;
       }
       let code = s.slice(i + n, j).replace(/\n/g, " ");
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a span of two or fewer
+      // characters with a space at each end is all spaces, which trim() refuses
       if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) {
         code = code.slice(1, -1);
       }
@@ -423,6 +453,9 @@ function inlines(s: string, depth: number): Inline[] {
       from = i = j + n;
       continue;
     }
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: LINK is sticky and starts
+    // with `[`, so read at any other character it matches nothing, and a `](` search past it only
+    // marks links as gone when none is left
     if ((ch === "[" || (ch === "!" && s[i + 1] === "[")) && !none.has(LINK_KIND)) {
       const at = ch === "!" ? i + 1 : i;
       LINK.lastIndex = at;
@@ -445,6 +478,7 @@ function inlines(s: string, depth: number): Inline[] {
       if (closeAt < i) closeAt = s.indexOf("](", i);
       if (closeAt === -1) none.add(LINK_KIND);
     }
+    // Stryker disable next-line ConditionalExpression: AUTOLINK is sticky and starts with `<`
     if (ch === "<") {
       AUTOLINK.lastIndex = i;
       const m = AUTOLINK.exec(s);
@@ -458,10 +492,10 @@ function inlines(s: string, depth: number): Inline[] {
     }
     if ((ch === "*" || ch === "_" || ch === "~") && depth < MAX_DEPTH) {
       const n = runAt(i);
-      // Stryker disable next-line StringLiteral: a tilde run opens only at length 2, where Math.min gives 2 too
+      // Stryker disable next-line StringLiteral,ConditionalExpression: a tilde run opens only at length 2, where Math.min gives 2 too
       const len = ch === "~" ? 2 : Math.min(n, 3);
       const opens =
-        // Stryker disable next-line StringLiteral: n === len below holds a tilde run to length 2 as well
+        // Stryker disable next-line StringLiteral,ConditionalExpression: n === len below holds a tilde run to length 2 as well
         (ch !== "~" || n === 2) &&
         !space(s[i + n]) &&
         // An underscore inside a word (snake_case) is a letter, as GitHub reads it.
@@ -470,6 +504,7 @@ function inlines(s: string, depth: number): Inline[] {
       if (opens && n === len && !none.has(key)) {
         let j = i + n;
         let found = -1;
+        // Stryker disable next-line EqualityOperator: indexOf from the text's end finds nothing
         while (j < s.length) {
           j = s.indexOf(ch, j);
           if (j === -1) break;
@@ -482,7 +517,14 @@ function inlines(s: string, depth: number): Inline[] {
         }
         if (found === -1) {
           none.add(key);
-        } else if (found > i + n) {
+        } else if (
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: the search starts at
+          // i + n, and a closer right there would have joined the opener's run
+          found >
+          // Stryker disable next-line ArithmeticOperator: as above, `found` is past i + n, and so
+          // past i - n
+          i + n
+        ) {
           const inner = inlines(s.slice(i + n, found), depth + 1);
           add(
             i,
@@ -504,6 +546,7 @@ function inlines(s: string, depth: number): Inline[] {
     // test(), not exec(): exec() makes a match object for every mark it finds.
     i = SPECIAL.test(s) ? SPECIAL.lastIndex - 1 : s.length;
   }
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty piece joins to nothing
   if (s.length > from) pieces.push(s.slice(from));
   const t = pieces.join("");
   if (t) out.push({ type: "text", text: t });
