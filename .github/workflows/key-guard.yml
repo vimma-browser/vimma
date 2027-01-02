@@ -6,17 +6,18 @@
 #
 # pull_request_target, never pull_request: under pull_request GitHub runs the pull request's own
 # copy of this file, so a pull request could rewrite the step to pass. Under pull_request_target
-# this file and the script come from the base branch, which a pull request cannot change before
-# it merges. This is the one workflow on pull_request_target (upstream-workflow.test.ts), and it
+# this file and the script come from the default branch, which a pull request cannot change before
+# it merges. A pull request that edits this file can still add a same-named pull_request check of
+# its own (docs/security B1), which is why the guard's own files need the label. This is the one workflow on pull_request_target (upstream-workflow.test.ts), and it
 # is fenced so that nothing from the head runs: a read-only token (contents and pull requests)
 # that is not kept in the checkout and is unset before the guard runs, no secret, the base checked
 # out (no `ref:`), and the head fetched by its hash and read by the script as git objects; nothing
 # checks it out, installs from it or runs it.
 #
-# labeled and unlabeled re-run the check when the label is added or removed. edited re-runs it
-# when the pull request's base branch changes: a pull request first opened against another branch
-# runs that branch's workflows, and its later move to main would otherwise leave their verdict on
-# the head. Which of two same-named checks the ruleset reads is not documented (docs/security B1).
+# labeled and unlabeled re-run the check when the label is added or removed. Whatever the pull
+# request's base, the run judges against main (github.sha); edited re-runs it when the base
+# branch changes, so that the newest check on the head is main's guard, beside any check the
+# other branch's workflows left there. Which of two same-named checks the ruleset reads is not documented (docs/security B1).
 # Under pull_request_target a fork's run needs no approval, so anyone can start runs by editing a
 # pull request; each takes seconds and one API call. Never skip the job on some of these events:
 # a skipped job reports success under the required name.

@@ -79,11 +79,13 @@ of the same commit read it too, so a tree without it could not be released anywa
   or agent adds that label; a maintainer adds it only after the checks in `docs/runbook/ci-mozillas-release-key.md`,
   "Mozilla's release key", and removes it if a later push changes the key again, since the label
   stays on the pull request across pushes. The check runs on `pull_request_target`, so its workflow
-  and `tools/ci/key-guard.mjs` are the base branch's copies: a pull request cannot change how this
-  workflow judges it. It runs again on every push, label change and edit, a change of base branch
-  included, so a pull request opened against another branch, whose own workflows judged it there, is
-  judged again by `main`'s guard once it targets `main`; the earlier check stays on the head beside
-  it (see same-named checks below). The job is fenced so that nothing from the head runs: a
+  and `tools/ci/key-guard.mjs` are the default branch's copies: a pull request cannot change how
+  this run judges it. A pull request that edits `key-guard.yml` can still add a same-named check
+  from a `pull_request` workflow of its own (see same-named checks below), which is why the
+  guard's own files need the label. It runs on every push, label change and edit. Whatever the
+  pull request's base, the run judges against `main`; `edited` is kept so that after a change of
+  base branch the newest check on the head is `main`'s guard, beside any check the other branch's
+  workflows left there. The job is fenced so that nothing from the head runs: a
   read-only token (contents and pull requests) that is not kept in the checkout and is unset before
   the head is fetched and the guard runs, no secret, the base checked out, and the head commit
   fetched by its hash and read as git objects, never checked out, installed from or run. Every run
@@ -94,8 +96,11 @@ of the same commit read it too, so a tree without it could not be released anywa
   sets to the default branch's tip, the commit checked out), not the event's `base.sha`, which can be older: against an older base, a head that merges
   `main` and then reverts a rotation made since would show no change, while its merge would revert
   the key. A fork's run needs no approval on `pull_request_target`, so anyone can start runs by
-  editing a pull request; each takes seconds and one API call, and the job is never skipped on
-  such events, since a skipped job reports success.
+  editing a pull request or pushing to it; an honest run takes seconds and one API call, and the
+  job is never skipped on such events, since a skipped job reports success. The accepted cost is
+  that a flood of edits can use the token's rate limit and runner slots, and make other pull
+  requests' runs fail closed (exit 2); the response is to lock the pull request or block the
+  account, then re-run.
   It is the only workflow on `pull_request_target`. It is skipped only on a merged pull request:
   release-please relabels a merged release pull request after its branch is deleted. A skipped job
   reports success, which is safe only once merged, because the head's content is already in `main`. A label

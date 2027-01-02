@@ -16,8 +16,9 @@
 //       exit 0: no key change, or one with the label; 1: a key change without the label;
 //       2: the check could not run (bad arguments, labels or git)
 //
-// key-guard.yml runs on pull_request_target, so this file and the workflow come from the base
-// branch and a pull request cannot weaken the check by editing them; the head is read as git
+// key-guard.yml runs on pull_request_target, so this file and the workflow come from the default
+// branch and a pull request's edits to them do not change the run that judges it (a same-named
+// check it adds of its own is covered by the label, docs/security B1); the head is read as git
 // objects only. Node built-ins only: nothing is installed in that job.
 
 import { execFileSync } from "node:child_process";
