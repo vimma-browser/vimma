@@ -1,0 +1,99 @@
+[
+  { "question": "how do I rename a workspace?", "section": "guide.md#managing-workspaces" },
+  { "question": "make the text of Vimma's own interface larger", "section": "guide.md#text-size" },
+  { "question": "change the prefix key", "section": "guide.md#every-key-is-yours" },
+  { "question": "click a link with the keyboard", "section": "guide.md#link-hints" },
+  { "question": "select and copy text without the mouse", "section": "guide.md#copy-mode" },
+  { "question": "find text on the page", "section": "guide.md#find" },
+  { "question": "search the text of all my open tabs", "section": "guide.md#live-grep" },
+  { "question": "hide the toolbar", "section": "guide.md#hiding-the-toolbar" },
+  { "question": "give a site's tabs their own colour", "section": "guide.md#tab-colours" },
+  { "question": "use my Omarchy theme colours", "section": "guide.md#colours-and-themes" },
+  { "question": "install on Arch Linux", "section": "guide.md#arch-linux" },
+  { "question": "install with Nix", "section": "guide.md#nixos-and-nix" },
+  {
+    "question": "make Vimma my default browser",
+    "section": "guide.md#making-vimma-your-default-browser"
+  },
+  {
+    "question": "bring my bookmarks and history over from Chrome",
+    "section": "guide.md#moving-over-from-firefox-or-chrome"
+  },
+  { "question": "start the tutorial", "section": "guide.md#the-tutorial" },
+  { "question": "what does the status bar show", "section": "guide.md#status-bar" },
+  {
+    "question": "allow or block a permission prompt with keys",
+    "section": "guide.md#answering-a-permission-prompt"
+  },
+  { "question": "sign in with a passkey", "section": "guide.md#passkeys-and-security-keys" },
+  {
+    "question": "connect my coding agent to Vimma over MCP",
+    "section": "guide.md#connecting-an-agents-tool"
+  },
+  {
+    "question": "which model should I pick for the agent chat",
+    "section": "guide.md#choosing-a-model-for-the-agent-chat"
+  },
+  {
+    "question": "what does Vimma protect me from when an agent browses",
+    "section": "guide.md#what-vimma-protects-and-what-it-does-not"
+  },
+  { "question": "take away an agent's access", "section": "guide.md#ending-an-agents-access" },
+  { "question": "can an agent pay for me", "section": "guide.md#a-payment-is-yours" },
+  { "question": "add an API service for agents", "section": "guide.md#adding-a-service" },
+  { "question": "record a site's API", "section": "guide.md#recording-a-sites-api" },
+  { "question": "scan downloads for viruses", "section": "guide.md#virus-scanning-with-clamav" },
+  {
+    "question": "open links to a site in a certain workspace",
+    "section": "guide.md#routing-which-workspace-a-link-opens-in"
+  },
+  { "question": "throwaway container for one tab", "section": "guide.md#temporary-containers" },
+  { "question": "private browsing", "section": "guide.md#private-workspace" },
+  { "question": "keep my bookmarks in a text file", "section": "guide.md#bookmarks-in-a-file" },
+  { "question": "show the bookmarks toolbar", "section": "guide.md#firefoxs-bookmarks-toolbar" },
+  { "question": "rename a tab", "section": "guide.md#tab-search-and-tab-rename" },
+  { "question": "unload tabs to save memory", "section": "guide.md#sleeping-tabs" },
+  { "question": "install an add-on", "section": "guide.md#add-ons" },
+  { "question": "allow a blocked pop-up", "section": "guide.md#blocked-pop-ups" },
+  { "question": "report a bug", "section": "guide.md#reporting-a-bug" },
+  { "question": "where is config.toml", "section": "guide.md#configtoml" },
+  { "question": "add a search engine", "section": "guide.md#search-engines" },
+  {
+    "question": "control the browser from a shell script",
+    "section": "guide.md#scripting-with-vimma-ctl"
+  },
+  { "question": "how does Vimma update itself", "section": "guide.md#updates" },
+  { "question": "saved passwords", "section": "guide.md#saved-passwords" },
+  { "question": "is Safe Browsing on", "section": "guide.md#safe-browsing" },
+  { "question": "screen reader support", "section": "guide.md#accessibility" },
+  { "question": "Vimma crashed, what do I send", "section": "guide.md#reporting-a-crash" },
+  { "question": "known limits of the PDF viewer", "section": "limits.md#pdf-viewer" },
+  { "question": "does Vimma run on Windows", "section": "limits.md#platforms-and-packaging" },
+  { "question": "keys on a Dvorak keyboard layout", "section": "guide.md#keyboard-layouts" },
+  { "question": "alt keys on macOS", "section": "guide.md#on-macos-the-alt-keys-are-cmd-keys" },
+  {
+    "question": "let a site keep its own keyboard shortcuts",
+    "section": "guide.md#keys-a-site-keeps"
+  },
+  { "question": "resize a split", "section": "guide.md#resize-mode" },
+  { "question": "open the side panel", "section": "guide.md#side-panel" },
+  {
+    "question": "what happens when I close the last tab",
+    "section": "guide.md#closing-the-last-tab"
+  },
+  {
+    "question": "agent asks before sending a form",
+    "section": "guide.md#checkpoints-sending-a-form-and-paying"
+  },
+  { "question": "where does a new tab open", "section": "guide.md#where-a-new-tab-opens" },
+  { "question": "dismiss cookie banners", "section": "guide.md#cookie-banners" },
+  {
+    "question": "run an agent CLI in the chat window",
+    "section": "guide.md#using-an-agent-cli-in-the-chat-window"
+  },
+  { "question": "turn the tab line off", "section": "guide.md#tab-line" },
+  {
+    "question": "type link text instead of hint labels",
+    "section": "guide.md#typing-link-text-instead-of-labels"
+  }
+]

@@ -6849,7 +6849,7 @@ recorded operation no longer fits:
 ##### The caps in `[mcp]`
 
 A recording ends by itself, and a recorded service stays within what a person does on a site in
-a day. The four caps are keys of `[mcp]` in [config.toml](#ai-agents):
+a day. The four caps are keys of `[mcp]` in [config.toml](#configtoml):
 
 | Key                       | Default | Bounds      | What it caps                         |
 | ------------------------- | ------- | ----------- | ------------------------------------ |
