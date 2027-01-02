@@ -189,6 +189,44 @@ add_task(async function a_tab_of_a_named_site_shows_its_rules_name_in_every_list
   closeOthers();
 });
 
+add_task(async function the_tab_commands_list_shows_each_tabs_name_and_finds_it_by_that_name() {
+  const plain = await openTab(page(PLAIN), { select: true });
+  const ex = await openTab(page(EX));
+  const org = await openTab(page(ORG));
+  const renamed = await openTab(page(EX), { select: true });
+  await focusContent(renamed.linkedBrowser);
+  await runCommandLine("tabrename mine");
+  await waitUntil(() => lineName(renamed) === "mine", "the rename shows");
+  gBrowser.selectedTab = plain;
+  await focusContent(plain.linkedBrowser);
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString("tab ");
+  const rows = () =>
+    [...document.querySelectorAll("#vimma-cmdline [role=option]")].map((r) => [
+      (r as HTMLElement).dataset.value,
+      r.querySelector(".vimma-cmdline-description")?.textContent,
+    ]);
+  const want = [
+    [plain, "same page"],
+    [ex, "[EX] same page"],
+    [org, "org page"],
+    [renamed, "mine"],
+  ] as const;
+  await waitUntil(
+    () =>
+      want.every(([t, name]) => rows().some(([v, d]) => v === `tab ${numberOf(t)}` && d === name)),
+    "`:tab ` lists each tab with its rule's name, and a rename bare",
+  );
+  EventUtils.sendString("org");
+  await waitUntil(
+    () => rows().length === 1 && rows()[0]![0] === `tab ${numberOf(org)}`,
+    "typing the label leaves that tab alone",
+  );
+  EventUtils.synthesizeKey("KEY_Escape");
+  closeOthers();
+});
+
 add_task(
   async function a_pushstate_to_another_path_changes_the_name_and_a_title_keeps_the_prefix() {
     const ex = `${page(EX)}?ex`;

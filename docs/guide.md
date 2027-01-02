@@ -2163,7 +2163,8 @@ label = "calendar"            # in place of the page's title
   has no title; a rule may have both. `label` replaces the title, and cannot sit beside `prefix`
   or `suffix`. Each is fixed text: `{` and `}` are drawn as written.
 - The name shows wherever the tab's name does: the tab line, the side panel, the status bar's
-  title and tab search, which also finds the tab by the rule's text. A recently closed tab's row
+  title, tab search and the list `Tab` shows after `:tab `, both of which also find the tab by
+  the rule's text. A recently closed tab's row
   shows the page's title.
 - A [rename](#tab-search-and-tab-rename) wins and shows as you typed it, without the rule's text;
   clearing the rename brings the rule's name back.
@@ -9176,8 +9177,9 @@ type reaches the page, and `ctrl+b` sequences still work.
   `:bookmark`. `:wsn` is `:wsnext`, as Vim's `:wsn[ext]`.
 - `:tab N` (or Vim's `:tabnext N`) goes to tab N of this workspace, as `{N}gt` does, and
   `:tab $` to the last. A tab that does not exist says so with the count:
-  `no tab 20 (this workspace has 15)`. `Tab` after `:tab ` lists the tabs by number with their
-  titles; type a title's letters to narrow it. `:tab` and `:tabnext` run only typed in full, so
+  `no tab 20 (this workspace has 15)`. `Tab` after `:tab ` lists the tabs by number with the
+  names they show in the tab line (a rename, or a tab rule's name); type a name's or a title's
+  letters to narrow it. `:tab` and `:tabnext` run only typed in full, so
   `:tabn` stays `:tabnew`.
 - `:tabmove N` (`:tabm N`) moves this tab so that it becomes tab N of this workspace, the number
   `{N}gt`, `:tab N` and `alt+N` use, so a tab you keep at a fixed place keeps its key.

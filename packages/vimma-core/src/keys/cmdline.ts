@@ -75,12 +75,17 @@ export interface AliasCompletion {
   name: string;
   description: string;
 }
+/** A tab `:tab ` lists: the name its tab line shows, and the page's own title. */
+export interface TabCompletion {
+  name: string;
+  title: string;
+}
 /**
- * What arguments complete to: names by `ARGUMENT_KINDS` key, and `search`, the `@aliases`
- * `:open` completes, as AliasCompletion.
+ * What arguments complete to: names by `ARGUMENT_KINDS` key, `search`, the `@aliases` `:open`
+ * completes, as AliasCompletion, and `tab`, the workspace's tabs, as TabCompletion.
  */
 export type CompletionArgs = Readonly<
-  Record<string, readonly string[] | readonly AliasCompletion[]>
+  Record<string, readonly string[] | readonly AliasCompletion[] | readonly TabCompletion[]>
 >;
 export interface History {
   /** oldest first */
@@ -1098,29 +1103,32 @@ function argumentCandidates(
 }
 
 /**
- * `:tab ` lists the workspace's tabs by number, each with its title (`args.tab`, in tab order):
- * digits keep the numbers they begin, other text the titles it matches fuzzily, best first.
+ * `:tab ` lists the workspace's tabs by number, each with the name its tab line shows
+ * (`args.tab`, in tab order): digits keep the numbers they begin, other text the tabs it matches
+ * fuzzily, best first. As in tab search, a page's title that a rename or a rule's `label` hides
+ * still finds its tab (docs/specs/tab-colors.md, behaviour 19).
  * @param command  as typed (`tab`, `tabnext`)
  */
-function tabCandidates(command: string, text: string, titles: readonly string[]): Candidate[] {
+function tabCandidates(command: string, text: string, tabs: readonly TabCompletion[]): Candidate[] {
   const t = text.trim();
-  const numbered = titles.map((title, i) => ({ n: String(i + 1), title }));
+  const numbered = tabs.map((tab, i) => ({ n: String(i + 1), ...tab }));
   const shown = /^\d+$/.test(t)
     ? numbered.filter((r) => r.n.startsWith(t))
     : t
       ? numbered
           .flatMap((r) => {
-            const m = scoreField(r.title, t);
-            return m ? [{ r, score: m.score }] : [];
+            const texts = r.title && !r.name.includes(r.title) ? [r.name, r.title] : [r.name];
+            const scores = texts.flatMap((text) => scoreField(text, t)?.score ?? []);
+            return scores.length ? [{ r, score: Math.max(...scores) }] : [];
           })
           .sort((a, b) => b.score - a.score)
           .map((x) => x.r)
       : numbered;
-  return shown.map(({ n, title }) =>
+  return shown.map(({ n, name }) =>
     Object.freeze<Candidate>({
       value: `${command} ${n}`,
       kind: "argument",
-      description: title,
+      description: name,
       label: n,
     }),
   );
@@ -1244,8 +1252,8 @@ function completeStep(
     }
     if (command === "tab") {
       const text = rest.slice(m[1]!.length + 1);
-      const titles = (args.tab as readonly string[] | undefined) ?? [];
-      return { word, candidates: tabCandidates(word, text, titles).slice(0, limit) };
+      const tabs = (args.tab as readonly TabCompletion[] | undefined) ?? [];
+      return { word, candidates: tabCandidates(word, text, tabs).slice(0, limit) };
     }
     // Stryker disable next-line LogicalOperator: no command name is an Object.prototype key: spec is undefined, as null
     const spec = command && Object.hasOwn(ARGUMENT_KINDS, command) ? ARGUMENT_KINDS[command] : null;

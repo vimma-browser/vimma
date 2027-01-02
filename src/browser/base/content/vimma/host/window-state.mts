@@ -16,6 +16,7 @@ import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
 import { viewSourceTyped } from "../core/cmdline.mjs";
+import { displayLabel } from "../core/tablabels.mjs";
 import { candidateKeys } from "../core/key-hints.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
@@ -407,8 +408,14 @@ export function newWindowState(
         addon: addonNames(),
         firefox: firefoxIds(win),
         workspace: workspaceNames(win),
-        // `:tab ` completes the workspace's tabs by number, each with what its tab shows.
-        tab: selectableTabs(win).map((t) => getTabLabel(t) ?? t.label),
+        // `:tab ` completes the workspace's tabs by number, each with the name its tab line shows
+        // (docs/specs/tab-colors.md, behaviour 19), and the page's title that still finds it.
+        tab: selectableTabs(win).map((t) => {
+          const title = t.linkedBrowser?.contentTitle || t.label;
+          const url = t.linkedBrowser?.currentURI?.spec ?? "";
+          const name = TabColors.nameOf(t.linkedBrowser);
+          return { name: displayLabel({ label: getTabLabel(t), title, url, name }), title };
+        }),
         search: SearchHost.completions,
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
