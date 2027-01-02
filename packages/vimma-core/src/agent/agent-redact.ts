@@ -45,7 +45,7 @@ export const SECRET_NAMES = Object.freeze([
 const HEADER_NAMES = new Set(["authorization", "proxyauthorization", "cookie", "setcookie"]);
 
 /** A code point by its number, or nothing for one that is none. */
-const codePoint = (n: number) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "");
+const codePoint = (n: number) => (n <= 0x10ffff ? String.fromCodePoint(n) : "");
 
 /**
  * One layer of the encodings a name may be written in: percent-escapes (byte by byte: the secret
@@ -142,8 +142,9 @@ function luhn(digits: string): boolean {
     let d = digits.charCodeAt(digits.length - 1 - i) - 48;
     if (i % 2 === 1) {
       d *= 2;
-      if (d > 9) d -= 9;
+      if (d >= 10) d -= 9;
     }
+    // Stryker disable next-line AssignmentOperator: ten divides the sum or its negative alike
     sum += d;
   }
   return sum % 10 === 0;
@@ -179,9 +180,7 @@ const CARD_JOINED = 4;
  * not searched for a card in its middle.
  */
 function luhnCard(match: string): boolean {
-  const groups = match
-    .split(CARD_SEPARATORS)
-    .map((g) => Array.from(g, (c) => (c >= "0" && c <= "9" ? c : asciiDigit(c))).join(""));
+  const groups = match.split(CARD_SEPARATORS).map((g) => Array.from(g, asciiDigit).join(""));
   const digits = groups.join("");
   const starts = new Set<number>();
   const ends = new Set<number>();
@@ -199,8 +198,8 @@ function luhnCard(match: string): boolean {
     at += g.length;
   }
   for (let from = 0; from < digits.length; from++) {
-    if (!/[2-6]/.test(digits[from] ?? "")) continue;
-    for (let n = 13; n <= 19 && from + n <= digits.length; n++) {
+    if (!/[2-6]/.test(digits.charAt(from))) continue;
+    for (let n = 13; n <= 19; n++) {
       const to = from + n;
       const bounded =
         (starts.has(from) && (ends.has(to) || joinedEnds.has(to))) ||
@@ -210,6 +209,9 @@ function luhnCard(match: string): boolean {
   }
   return false;
 }
+
+/** A quote that opens a value. */
+type Quote = '"' | "'";
 
 /**
  * Where a quoted value ends: at the same quote as opened it with no more backslashes before it
@@ -224,21 +226,21 @@ function luhnCard(match: string): boolean {
  * than `e` backslashes escape takes more than `e + 1` characters, so the values of a text step
  * over n log n quotes at most, however they nest.
  */
-function quotedEnds(s: string): (from: number, quote: string, escapes: number) => number {
-  const at: Record<string, number[]> = { '"': [], "'": [] };
-  const runs: Record<string, number[]> = { '"': [], "'": [] };
+function quotedEnds(s: string): (from: number, quote: Quote, escapes: number) => number {
+  const at: Record<Quote, number[]> = { '"': [], "'": [] };
+  const runs: Record<Quote, number[]> = { '"': [], "'": [] };
   let run = 0;
   for (let j = 0; j < s.length; j++) {
-    const c = s[j] ?? "";
+    const c = s.charAt(j);
     if (c === '"' || c === "'") {
-      at[c]?.push(j);
-      runs[c]?.push(run);
+      at[c].push(j);
+      runs[c].push(run);
     }
     run = c === "\\" ? run + 1 : 0;
   }
   return (from, quote, escapes) => {
-    const quotes = at[quote] ?? [];
-    const before = runs[quote] ?? [];
+    const quotes = at[quote];
+    const before = runs[quote];
     let lo = 0;
     let hi = quotes.length;
     while (lo < hi) {
@@ -259,16 +261,15 @@ function quotedEnds(s: string): (from: number, quote: string, escapes: number) =
  * text. `take` tells, at a position, how many characters the value takes there (0 at a stop) by
  * that position alone, never by where the value began; so a value that begins inside the last one
  * read ends where it did, and a chain of keys or parameters inside each other's values, read in
- * order, reads each character once.
+ * order, reads each character once. Every caller asks in the order of the text, so a value never
+ * begins before the last one did.
  */
 function valueEnds(s: string, take: (i: number) => number): (from: number) => number {
-  let start = -1;
   let end = -1;
   return (from) => {
-    if (start >= 0 && from >= start && from <= end) return end;
+    if (from <= end) return end;
     let j = from;
     for (let n = j < s.length ? take(j) : 0; n > 0; n = j < s.length ? take(j) : 0) j += n;
-    start = from;
     end = j;
     return j;
   };
@@ -285,12 +286,12 @@ const KEYED_STOP = /[\s,;}\]"'<>]/;
  */
 function keyedTake(s: string): (i: number) => number {
   return (i) => {
-    const c = s[i] ?? "";
+    const c = s.charAt(i);
     if (c !== "]") return KEYED_STOP.test(c) ? 0 : 1;
     if (i >= REDACTED.length - 1 && s.startsWith(REDACTED, i - REDACTED.length + 1)) return 1;
     let k = i;
     while (s[k] === "]") k++;
-    return k < s.length && !KEYED_STOP.test(s[k] ?? "") ? k - i : 0;
+    return k < s.length && !KEYED_STOP.test(s.charAt(k)) ? k - i : 0;
   };
 }
 
@@ -338,7 +339,7 @@ function secretKeys(s: string): SecretKey[] {
   const keys: SecretKey[] = [];
   KEY.lastIndex = 0;
   for (let m = KEY.exec(s); m; m = KEY.exec(s)) {
-    const name = m[2] ?? m[3] ?? "";
+    const name = m[2] ?? m[3]!;
     const plain = plainName(name);
     if (!SECRET_NAMES.some((w) => plain.includes(w))) continue;
     const end = m.index + m[0].length;
@@ -373,7 +374,7 @@ function markKeyed(
     const quoted = stickyAt(OPENING_QUOTE, s, end);
     if (quoted) {
       const from = end + quoted[0].length;
-      mark(from, quotedEnd(from, quoted[2] ?? "", (quoted[1] ?? "").length));
+      mark(from, quotedEnd(from, quoted[2] as Quote, quoted[1]!.length));
       continue;
     }
     const spaces = stickyAt(SPACES, s, end)?.[0].length ?? 0;
@@ -407,7 +408,7 @@ function markHosts(s: string, keys: SecretKey[], mark: Mark, hiddenEnd: Int32Arr
   const take = keyedTake(s);
   const valueEnd = valueEnds(s, (i) => {
     const hidden = hiddenEnd[i] ?? 0;
-    return hidden > i ? hidden - i : take(i);
+    return hidden ? hidden - i : take(i);
   });
   for (const { end, host, strong } of keys) {
     if (!host) continue;
@@ -420,14 +421,12 @@ function markHosts(s: string, keys: SecretKey[], mark: Mark, hiddenEnd: Int32Arr
       if (shownPort) continue;
     }
     const to = valueEnd(end);
-    if (s.slice(end, to) === REDACTED) continue;
     // Under a name only a weak part makes secret, a value needs six characters, as the text
-    // shows it (a hidden run as its placeholder); counted only that far, so a chain of keys in
-    // one value stays linear.
+    // shows it (a hidden run as its placeholder, which has more); counted only that far, so a
+    // chain of keys in one value stays linear.
     let shown = 0;
-    for (let i = end; i < to && shown < 6 && !strong; i = Math.max(i + 1, hiddenEnd[i] ?? 0)) {
-      shown += (hiddenEnd[i] ?? 0) > i ? REDACTED.length : 1;
-    }
+    for (let i = end; i < to && shown < 6 && !strong; i++)
+      shown += hiddenEnd[i] ? REDACTED.length : 1;
     if (strong || shown >= 6) mark(end, to);
   }
 }
@@ -453,28 +452,28 @@ function markParams(
 ): void {
   const over = (stop: (i: number) => boolean) => (i: number) => {
     const hidden = hiddenEnd[i] ?? 0;
-    return hidden > i ? hidden - i : stop(i) ? 0 : 1;
+    return hidden ? hidden - i : stop(i) ? 0 : 1;
   };
   const rawEnd = valueEnds(
     s,
-    over((i) => RAW_STOP.test(s[i] ?? "")),
+    over((i) => RAW_STOP.test(s.charAt(i))),
   );
   const nestedEnd = valueEnds(
     s,
-    over((i) => NESTED_STOP.test(s[i] ?? "") || stickyAt(ENCODED_STOP_AT, s, i) !== null),
+    over((i) => NESTED_STOP.test(s.charAt(i)) || stickyAt(ENCODED_STOP_AT, s, i) !== null),
   );
   PARAM.lastIndex = 0;
   for (let m = PARAM.exec(s); m; m = PARAM.exec(s)) {
     const end = m.index + m[0].length;
-    if (!isSecretName(m[1] ?? "")) continue;
+    if (!isSecretName(m[1]!)) continue;
     const quoted = /(\\*)(["'])/y;
     quoted.lastIndex = end;
     const q = quoted.exec(s);
     if (q) {
       const from = end + q[0].length;
-      mark(from, quotedEnd(from, q[2] ?? "", (q[1] ?? "").length));
+      mark(from, quotedEnd(from, q[2] as Quote, q[1]!.length));
     } else {
-      mark(end, ((m[2] ?? "").trim() === "=" ? rawEnd : nestedEnd)(end));
+      mark(end, (m[2]!.trim() === "=" ? rawEnd : nestedEnd)(end));
     }
   }
 }
@@ -515,17 +514,17 @@ function markUserinfo(s: string, mark: Mark, hiddenEnd: Int32Array): void {
   /** Where a run of characters that `stop` does not end, hidden ones included, ends. */
   const runEnd = (from: number, stop: RegExp) => {
     let j = from;
-    while (j < s.length && (hidden(j) || !stop.test(s[j] ?? "")))
+    while (j < s.length && (hidden(j) || !stop.test(s.charAt(j))))
       j = hidden(j) ? (hiddenEnd[j] ?? 0) : j + 1;
     return j;
   };
   for (let p = 0; p < s.length; p++) {
-    if (hidden(p) || (p > 0 && !hidden(p - 1) && SCHEME_CHAR.test(s[p - 1] ?? ""))) continue;
-    if (!/[a-z]/i.test(s[p] ?? "")) continue;
+    if (hidden(p) || (p > 0 && !hidden(p - 1) && SCHEME_CHAR.test(s.charAt(p - 1)))) continue;
+    if (!/[a-z]/i.test(s.charAt(p))) continue;
     // The scheme as the text shows it: its run of scheme characters stops at a hidden one, and
     // the next start is looked for after it, so each character is read once.
     let j = p + 1;
-    while (j < s.length && !hidden(j) && SCHEME_CHAR.test(s[j] ?? "")) j++;
+    while (j < s.length && !hidden(j) && SCHEME_CHAR.test(s.charAt(j))) j++;
     p = j - 1;
     if (!s.startsWith("://", j) || hidden(j) || hidden(j + 1) || hidden(j + 2)) continue;
     const from = j + 3;
@@ -552,12 +551,12 @@ function redactOnce(s: string): string {
     depth[to] = (depth[to] ?? 0) - 1;
   };
   for (const m of s.matchAll(USERINFO)) {
-    const from = m.index + (m[1] ?? "").length;
-    mark(from, from + (m[2] ?? "").length);
+    const from = m.index + m[1]!.length;
+    mark(from, from + m[2]!.length);
   }
   // A credential of a letter or more of each case, a digit or a sign; or a long one of any.
   for (const m of [...s.matchAll(SCHEME), ...s.matchAll(SCHEME_AFTER_DIGIT)]) {
-    const cred = m[3] ?? "";
+    const cred = m[3]!;
     if (cred.length >= 8 && (/[0-9A-Z._~+/=%-]/.test(cred) || cred.length >= 20)) {
       mark(m.index + m[0].length - cred.length, m.index + m[0].length);
     }
@@ -592,7 +591,7 @@ function hiddenEnds(depth: Int32Array): Int32Array {
   for (let i = 0; i < depth.length; i++) {
     const was = hidden;
     hidden += depth[i] ?? 0;
-    if (was === 0 && hidden > 0) start = i;
+    if (was === 0) start = i;
     if (was > 0 && hidden === 0) ends.fill(i, start, i);
   }
   return ends;
@@ -634,8 +633,8 @@ export function dropCutTail(cut: string): string {
     [CARD_CHAR, CUT_TAIL_CARD],
   ] as const) {
     let seen = 0;
-    while (i > 0 && chars.test(cut[i - 1] ?? "")) {
-      if (!INVISIBLE.test(cut[i - 1] ?? "") && ++seen > most) break;
+    while (chars.test(cut.charAt(i - 1))) {
+      if (!INVISIBLE.test(cut.charAt(i - 1)) && ++seen > most) break;
       i--;
     }
   }
@@ -650,9 +649,9 @@ export function dropCutTail(cut: string): string {
 export function redactCut(raw: unknown, max: number): string {
   const s = String(raw ?? "");
   const read = s.length > 4 * max ? dropCutTail(s.slice(0, 4 * max)) : s;
-  const once = cutTo(redactSecrets(read), max);
-  const twice = redactAgain(once);
-  return twice === once ? once : cutTo(twice, max);
+  // Redacted again after the cut, which can end the text in a new shape; cut again, as a
+  // placeholder can be longer than what it hides (cutTo leaves a text that fits as it is).
+  return cutTo(redactAgain(cutTo(redactSecrets(read), max)), max);
 }
 
 /**
@@ -674,6 +673,5 @@ export function redactUrl(raw: unknown, max: number): string {
     );
     url = mark ? `${body}…` : body;
   }
-  const again = redactAgain(url);
-  return again === url ? url : cutTo(again, max);
+  return cutTo(redactAgain(url), max);
 }
