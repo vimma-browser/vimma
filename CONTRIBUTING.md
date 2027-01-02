@@ -127,11 +127,16 @@ npm run build           # full build (npx surfer build under a supported Python)
 `npm run build` runs `npx surfer build` with a Python inside the range `engine/mach` declares,
 chosen as `npm run mochitest` chooses one (see [Testing](#testing)), so a newer `python3` first
 on `PATH`, for example 3.15 from mise, does not break the build. It stops with the range and the
-interpreters it found when none fits. `npm run build -- --ui` rebuilds only the front end,
-`npm run build -- --mach` runs `./mach build` (after a `moz.build` change), and
-`npm run build -- --dry-run` prints the command and the Python it would use. It also adds
-`~/.mozbuild/sccache`, where `npx surfer bootstrap` puts sccache, to the end of `PATH`, so
-configure finds the compiler cache the mozconfig names.
+interpreters it found when none fits.
+
+| Command                      | What it does                                     |
+| ---------------------------- | ------------------------------------------------ |
+| `npm run build -- --ui`      | Rebuilds only the front end                      |
+| `npm run build -- --mach`    | Runs `./mach build` (after a `moz.build` change) |
+| `npm run build -- --dry-run` | Prints the command and the Python it would use   |
+
+It also adds `~/.mozbuild/sccache`, where `npx surfer bootstrap` puts sccache, to the end of
+`PATH`, so configure finds the compiler cache the mozconfig names.
 
 Google Safe Browsing (phishing and malware protection) needs an API key, which is not in this
 repository. A build without one works but shows the protection as off. To turn it on, get a free
@@ -149,16 +154,19 @@ npm start -- --profile DIR -- --jsconsole   # another profile; after the second 
 ```
 
 `npm start` (`tools/start.ts`) passes its own profile, so it never touches your Firefox profile
-(remoting is keyed by app name and profile: a `vimma` command line never reaches Firefox), and refuses to start a second instance on the same profile. It adds
-these lines to the profile's `user.js` (other lines are kept):
-`security.sandbox.content.read_path_whitelist` set to this checkout's `src/`, and
-`vimma.config.path` set to `<profile>/vimma/config.toml`, so a dev build reads and writes a
-`config.toml` of its own and never the installed Vimma's `~/.config/vimma/config.toml` (a setting
-only the dev build knows would break that release). Copy your own file there to try it with your
-settings; a `vimma.config.path` the `user.js` already sets is kept. A local build's
-front-end files are symlinks into `src/`, outside the Firefox tree, and without that pref the
-content sandbox refuses them, so Vimma's page actor never loads (packaged builds copy the files
-and do not need it). `npx surfer run` uses a scratch profile without it.
+(remoting is keyed by app name and profile: a `vimma` command line never reaches Firefox), and
+refuses to start a second instance on the same profile.
+
+It adds these lines to the profile's `user.js` (other lines are kept):
+
+- `security.sandbox.content.read_path_whitelist` set to this checkout's `src/`. A local build's
+  front-end files are symlinks into `src/`, outside the Firefox tree, and without that pref the
+  content sandbox refuses them, so Vimma's page actor never loads (packaged builds copy the
+  files and do not need it). `npx surfer run` uses a scratch profile without it.
+- `vimma.config.path` set to `<profile>/vimma/config.toml`, so a dev build reads and writes a
+  `config.toml` of its own and never the installed Vimma's `~/.config/vimma/config.toml` (a
+  setting only the dev build knows would break that release). Copy your own file there to try it
+  with your settings; a `vimma.config.path` the `user.js` already sets is kept.
 
 `npm start` also builds `tools/vimma-ctl` when it is missing or older than its sources
 (`cargo build --release --locked`) and sets `vimma.agent.cli.vimmaCtl` to it, so the agent CLI in
@@ -189,12 +197,17 @@ cargo build --release --locked   # → target/release/vimma-ctl
 
 Its version is Vimma's, read from `surfer.json`'s `displayVersion` by `build.rs`, so a client
 and a browser built from one checkout match and the agent notice for an older `vimma-ctl` stays
-quiet. Release builds are static Linux binaries (`--target x86_64-unknown-linux-musl`) and
-native arm64 ones on macOS; `release.yml`'s `ctl` and `macos-ctl` jobs build them, and
-`tools/package/ctl-notices.ts` gathers the notices of what the toolchain links into them (Rust's
-standard library, and musl and LLVM's libunwind on Linux) from that toolchain, for the packages,
-and the SBOM entry. A Rust update that brings a new musl stops that step until the new musl's
-`COPYRIGHT` is in `tools/package/notices/` (`tools/package/vendor/README.md`).
+quiet.
+
+Release builds:
+
+- They are static Linux binaries (`--target x86_64-unknown-linux-musl`) and native arm64 ones on
+  macOS; `release.yml`'s `ctl` and `macos-ctl` jobs build them.
+- `tools/package/ctl-notices.ts` gathers the notices of what the toolchain links into them
+  (Rust's standard library, and musl and LLVM's libunwind on Linux) from that toolchain, for the
+  packages, and the SBOM entry.
+- A Rust update that brings a new musl stops that step until the new musl's `COPYRIGHT` is in
+  `tools/package/notices/` (`tools/package/vendor/README.md`).
 
 ## Testing
 
@@ -212,14 +225,17 @@ dispatched): run
 from a developer machine, it gets that machine's IP address blocked by the sites' bot protection.
 
 `npm run e2e -- --artifact --xvfb` runs the socket-driven e2e scenarios and compares their
-screenshots with baselines made on CI. On Linux it needs Xvfb (`xvfb` on Ubuntu,
-`xorg-server-xvfb` on Arch, `xorg-x11-server-Xvfb` on Fedora) and nothing else: the fonts the
-scenarios render with are in `tests/e2e/fonts/`, so the machine's own fonts do not matter, and
-the fixture pages are served on the fixed port 28471, so their URLs read as in the baselines. A
-second e2e run on the same machine finds that port taken and stops with a message
-(`--port N` or `VIMMA_E2E_PORT=N` runs it elsewhere, with a few digits of difference). Baselines
-come from CI, never from a local run; the runbook's "Baselines" section says how to re-record one
-and what a local run still differs by ([runbook](docs/runbook/README.md)).
+screenshots with baselines made on CI.
+
+- **Xvfb.** On Linux it needs Xvfb (`xvfb` on Ubuntu, `xorg-server-xvfb` on Arch,
+  `xorg-x11-server-Xvfb` on Fedora) and nothing else.
+- **Fonts.** The fonts the scenarios render with are in `tests/e2e/fonts/`, so the machine's own
+  fonts do not matter.
+- **Port.** The fixture pages are served on the fixed port 28471, so their URLs read as in the
+  baselines. A second e2e run on the same machine finds that port taken and stops with a message
+  (`--port N` or `VIMMA_E2E_PORT=N` runs it elsewhere, with a few digits of difference).
+- **Baselines** come from CI, never from a local run; the runbook's "Baselines" section says how
+  to re-record one and what a local run still differs by ([runbook](docs/runbook/README.md)).
 
 `npm run mochitest` and the artifact build (`npm run lane:setup`) run mach with the first
 `python3`, then `python3.N`, on `PATH` whose
@@ -229,12 +245,15 @@ interpreter's path to choose one yourself.
 
 The mochitests are moving to TypeScript ([ADR-029](docs/adr/029-mochitests-typescript-erased.md),
 #2443): every head file (`head.ts`, `head_vimma_*.ts`) and the first tests are converted, and the
-rest follow in batches by area. `npm run mochitest` and `npm run import` run `tools/sync-tests.ts`,
-which erases each `tests/browser/<name>.ts` into a real `<name>.js` in
-`engine/browser/base/zen-components/tests/browser/`, in place of Surfer's link. So `browser.toml`,
-`loadSubScript` URLs and support-file lists keep the `.js` names, and a failure reported at
-`browser_vimma_x.js:120` is line 120, same column, of `browser_vimma_x.ts`.
-`npm run mochitest` accepts a test's `.ts` path as well as its `.js` name.
+rest follow in batches by area.
+
+- `npm run mochitest` and `npm run import` run `tools/sync-tests.ts`, which erases each
+  `tests/browser/<name>.ts` into a real `<name>.js` in
+  `engine/browser/base/zen-components/tests/browser/`, in place of Surfer's link.
+- So `browser.toml`, `loadSubScript` URLs and support-file lists keep the `.js` names, and a
+  failure reported at `browser_vimma_x.js:120` is line 120, same column, of
+  `browser_vimma_x.ts`.
+- `npm run mochitest` accepts a test's `.ts` path as well as its `.js` name.
 
 A test that needs a temp dir makes it with `tempDir(prefix)` from `tools/test/temp-dir.ts`,
 which removes it when the test ends, also when it fails. `npm test` runs with a `TMPDIR` of its
@@ -242,25 +261,32 @@ own and fails if a test leaves anything in it. A mochitest removes its temp file
 `registerCleanupFunction`, and a Rust test drops its temp dir guard.
 
 `npm run typecheck` type-checks the mochitests as it does the rest (`tests/tsconfig.json`), so a new
-test file passes it from its first commit: annotate a helper's parameters with their types, and
-where Firefox's type is wider than the test knows (an element `getElementById` returns, an about:
-page's document), cast it with `expr as T` (`/** @type {T} */ (expr)` in a `.js` test not yet
-converted) rather than adding a guard that changes what the test does. A name or parameter a test
-leaves unused fails the check; a parameter a signature needs but the body does not read takes a
-leading underscore (`_state`). The head files are checked in `tests/tsconfig.head.json`, with every
-option except `noUnusedLocals`, which is off: a head file's helpers are the tests' globals, which
-tsc, checking each file as a module, cannot see used. eslint checks them instead, against the head
-file's `/* exported */` list, so a new helper goes on that list. A Vimma module a test imports by
-its `chrome://` URL has the module's own types there, so a test that knows more than they say (a
-window whose workspaces are built, a workspace that has its container) casts to one of the named
-types in `types/mochitest/vimma.d.ts`. The `.sjs` handlers that serve test pages are checked too
-(`tools/sjs-typecheck.ts`): give `handleRequest`
-`@param {nsIHttpRequest} request @param {nsIHttpResponse} response` (`_request` when the handler
-does not read it); the state functions httpd.js gives a handler (`getState`, `setSharedState` and
-the rest) are declared in `types/sjs/sjs.d.ts`. DOM globals the handler's sandbox lacks
-(`setTimeout`, `document`) are not caught, so a handler that waits uses `nsITimer`. After changing a
-`tests/browser/head*` file, run `npm run gen-mochitest-head`; after adding, moving or removing a
-module, `npm run gen-vimma-modules`.
+test file passes it from its first commit:
+
+- **Types.** Annotate a helper's parameters with their types. Where Firefox's type is wider than
+  the test knows (an element `getElementById` returns, an about: page's document), cast it with
+  `expr as T` (`/** @type {T} */ (expr)` in a `.js` test not yet converted) rather than adding a
+  guard that changes what the test does.
+- **Unused names.** A name or parameter a test leaves unused fails the check; a parameter a
+  signature needs but the body does not read takes a leading underscore (`_state`).
+- **Head files.** They are checked in `tests/tsconfig.head.json`, with every option except
+  `noUnusedLocals`, which is off: a head file's helpers are the tests' globals, which tsc,
+  checking each file as a module, cannot see used. eslint checks them instead, against the head
+  file's `/* exported */` list, so a new helper goes on that list.
+- **Vimma's modules.** A Vimma module a test imports by its `chrome://` URL has the module's own
+  types there, so a test that knows more than they say (a window whose workspaces are built, a
+  workspace that has its container) casts to one of the named types in
+  `types/mochitest/vimma.d.ts`.
+- **`.sjs` handlers.** The `.sjs` handlers that serve test pages are checked too
+  (`tools/sjs-typecheck.ts`): give `handleRequest`
+  `@param {nsIHttpRequest} request @param {nsIHttpResponse} response` (`_request` when the
+  handler does not read it). The state functions httpd.js gives a handler (`getState`,
+  `setSharedState` and the rest) are declared in `types/sjs/sjs.d.ts`.
+- **A handler that waits.** DOM globals the handler's sandbox lacks (`setTimeout`, `document`)
+  are not caught, so a handler that waits uses `nsITimer`.
+- **Generated declarations.** After changing a `tests/browser/head*` file, run
+  `npm run gen-mochitest-head`; after adding, moving or removing a module,
+  `npm run gen-vimma-modules`.
 
 You can also test the front end without a full build. An artifact build puts our front end on
 top of Mozilla's compiled binaries for the same release, and is what PR CI uses
@@ -330,43 +356,61 @@ boundaries. [docs/README.md](docs/README.md) says which document covers what. Th
 
 ## TypeScript in tools/
 
-The code Firefox loads from `src/browser/base/content/vimma/` is TypeScript erased by
-sync-browser ([ADR-028](docs/adr/028-browser-typescript-erased.md), "TypeScript in the browser
-code" below), and `packages/vimma-core/src` is TypeScript erased by sync-core
-([ADR-027](docs/adr/027-core-typescript-erased.md), "TypeScript in vimma-core" below). The
-Node-side tools under `tools/` are TypeScript that Node runs as it is
-([ADR-025](docs/adr/025-typescript-for-tools.md), #946), and so are vimma-core's tests
-(`packages/vimma-core/test/`, #1114). `npm run typecheck`, `npm run lint` and `npm test` treat a
-`.ts` file as they treat a `.mjs` one, and also type-check `.ts` tests. Write only syntax Node can
-erase (`tsc` rejects the rest), `import type` for a type-only import, and the real file name in a
-relative import: `./x.ts`. New Node code under `tools/` is written as `.ts`; Rust, shell and
-Python stay as they are. `tools/test/mjs-ratchet.test.ts` fails on a `.mjs`, `.js` or `.cjs` file
-there; a script a browser page loads is a `.js` file in a `fixtures/` folder, which it does not
-count. `ERR_UNKNOWN_FILE_EXTENSION` for a `.ts` file, from any tool, means the Node running it is
-older than `package.json`'s `engines`: use `.nvmrc`'s.
+Vimma's code is TypeScript in four places:
 
-Two kinds of file stay `.mjs` for good (ADR-025, decision 7). The hooks of `tools/claude-plugin`
-(`hooks/`) run on each contributor's own Node; their tests are `.ts`. The base-branch guards
-(`tools/ci/docs-only.mjs`, `tools/ci/key-guard.mjs` and its test) run on the runner's own Node,
-because nothing runs in a pull request's checkout before a guard from the base branch
-(`git show "$BASE:tools/…" > "$RUNNER_TEMP/…"`): no setup-node or other action but the checkout,
-no `node`, `npm`, `npx` or `yarn` step (#2173;
-docs/security/14-build-and-release-supply-chain.md, B18). `tools/test/runner-node.test.ts` checks
-the rule. A job that runs any other `.ts` tool sets up Node from `.nvmrc` first. A setup-node in
-a job that runs on trusted refs (a push to `main`, a schedule, a dispatch) has no cache and says
-`package-manager-cache: false` and `env: YARN_IGNORE_PATH: "1"` when a guard or a tool with a
-write token runs after it.
+| Code                                                   | How it runs            | More                                                                                         |
+| ------------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------------------- |
+| `src/browser/base/content/vimma/`, which Firefox loads | Erased by sync-browser | [ADR-028](docs/adr/028-browser-typescript-erased.md), "TypeScript in the browser code" below |
+| `packages/vimma-core/src`                              | Erased by sync-core    | [ADR-027](docs/adr/027-core-typescript-erased.md), "TypeScript in vimma-core" below          |
+| The Node-side tools under `tools/`                     | Node runs it as it is  | [ADR-025](docs/adr/025-typescript-for-tools.md), #946                                        |
+| vimma-core's tests (`packages/vimma-core/test/`)       | Node runs it as it is  | #1114                                                                                        |
+
+For the tools and those tests:
+
+- `npm run typecheck`, `npm run lint` and `npm test` treat a `.ts` file as they treat a `.mjs`
+  one, and also type-check `.ts` tests.
+- Write only syntax Node can erase (`tsc` rejects the rest), `import type` for a type-only
+  import, and the real file name in a relative import: `./x.ts`.
+- New Node code under `tools/` is written as `.ts`; Rust, shell and Python stay as they are.
+- `tools/test/mjs-ratchet.test.ts` fails on a `.mjs`, `.js` or `.cjs` file there; a script a
+  browser page loads is a `.js` file in a `fixtures/` folder, which it does not count.
+- `ERR_UNKNOWN_FILE_EXTENSION` for a `.ts` file, from any tool, means the Node running it is
+  older than `package.json`'s `engines`: use `.nvmrc`'s.
+
+Two kinds of file stay `.mjs` for good (ADR-025, decision 7):
+
+- **The hooks of `tools/claude-plugin`** (`hooks/`) run on each contributor's own Node; their
+  tests are `.ts`.
+- **The base-branch guards** (`tools/ci/docs-only.mjs`, `tools/ci/key-guard.mjs` and its test)
+  run on the runner's own Node, because nothing runs in a pull request's checkout before a guard
+  from the base branch (`git show "$BASE:tools/…" > "$RUNNER_TEMP/…"`): no setup-node or other
+  action but the checkout, no `node`, `npm`, `npx` or `yarn` step (#2173;
+  docs/security/14-build-and-release-supply-chain.md, B18). `tools/test/runner-node.test.ts`
+  checks the rule.
+
+Setting up Node in a workflow:
+
+- A job that runs any other `.ts` tool sets up Node from `.nvmrc` first.
+- A setup-node in a job that runs on trusted refs (a push to `main`, a schedule, a dispatch) has
+  no cache and says `package-manager-cache: false` and `env: YARN_IGNORE_PATH: "1"` when a guard
+  or a tool with a write token runs after it.
 
 ### TypeScript in vimma-core
 
 vimma-core's modules are `.ts`; they moved from `.mjs` with JSDoc one folder per pull request
 (#1246, [ADR-027](docs/adr/027-core-typescript-erased.md)), and only the vendored TOML parser
-stays `.mjs`. Firefox still loads JavaScript: `npm run
-sync-core` replaces each `.ts` module's types with spaces and writes `core/<name>.mjs`, so a stack
-trace's line and column point at the same place in the `.ts` file. It fails when the erased text
-differs from the source by anything but blanks and the `;` amaro writes over a declaration it
-erases (below), or when the stripper (amaro) meets syntax it cannot erase. The code under `src/browser/base/content/vimma/` is `.mts`, erased in the same way
-("TypeScript in the browser code" below).
+stays `.mjs`.
+
+Firefox still loads JavaScript:
+
+- `npm run sync-core` replaces each `.ts` module's types with spaces and writes
+  `core/<name>.mjs`, so a stack trace's line and column point at the same place in the `.ts`
+  file.
+- It fails when the erased text differs from the source by anything but blanks and the `;` amaro
+  writes over a declaration it erases (below), or when the stripper (amaro) meets syntax it
+  cannot erase.
+- The code under `src/browser/base/content/vimma/` is `.mts`, erased in the same way
+  ("TypeScript in the browser code" below).
 
 Writing a core module in TypeScript:
 
@@ -374,14 +418,13 @@ Writing a core module in TypeScript:
   `vendor/`.
 - Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
   no `<T>x` cast (amaro rejects it). `packages/vimma-core/tsconfig.json` sets
-  `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first. sync-core also refuses
-  layouts in which amaro moves or adds text instead of blanking it: a return type on its own line
-  before `=>`, and a type declaration after a line without a semicolon, at the top of a function
-  body, or with a comment after its first line. amaro writes a `;` over the first letter of a
-  type declaration (`type`, `interface`, `import type`, `export type`, an overload, a namespace of
-  types) that follows a
-  `}` or opens the module; sync-core accepts that `;` only on a line of its own (ADR-027,
-  decision 4).
+  `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first.
+- sync-core also refuses layouts in which amaro moves or adds text instead of blanking it: a
+  return type on its own line before `=>`, and a type declaration after a line without a
+  semicolon, at the top of a function body, or with a comment after its first line.
+- amaro writes a `;` over the first letter of a type declaration (`type`, `interface`,
+  `import type`, `export type`, an overload, a namespace of types) that follows a `}` or opens
+  the module; sync-core accepts that `;` only on a line of its own (ADR-027, decision 4).
 - A relative import names the real file, `./x.ts` or `../keys/x.ts`, because Node runs core
   unbuilt from the tools that import it; sync-core rewrites it to the flat `./x.mjs`. A type-only
   import is `import type`.
@@ -389,17 +432,22 @@ Writing a core module in TypeScript:
   survives erasure as a property definition and changes the program.
 - No default export: the `core/<name>.d.mts` that sync-core writes for the browser code's type
   check re-exports with `export *`, which does not carry one, and sync-core refuses it.
-- Use `as` only around a bare identifier (`node as Split`), a plain property read of one
-  (`doc.schema as number`, with no computed key and no call) or a literal index read of one
-  (`m[1] as string`, `found[0] as Pane`), which hold no mutant and which readers of `unknown`
-  data need. Stryker 10.1.1 treats an `as` expression as a type node and skips everything inside
-  it, so `expr as T` and `"x" as const` around anything larger silently drop every mutant in
-  `expr`, and the module's score looks no worse. Write `x!` to drop `undefined`, a type
-  argument on a helper (`nodeAt<Split>(tree, id)`) to narrow, `satisfies` to check a value's
-  shape, a type predicate (`(n): n is Split`) to narrow through a test, and a return type
-  annotation instead of `as const`. For a frozen literal, a type argument
-  (`Object.freeze<{ kind: "x" }>({ kind: "x" })`) keeps the string's mutants, where
-  `"x" as const` would hide them.
+- Use `as` only around one of these, which hold no mutant and which readers of `unknown` data
+  need:
+  - a bare identifier (`node as Split`);
+  - a plain property read of one (`doc.schema as number`, with no computed key and no call);
+  - a literal index read of one (`m[1] as string`, `found[0] as Pane`).
+- Stryker 10.1.1 treats an `as` expression as a type node and skips everything inside it, so
+  `expr as T` and `"x" as const` around anything larger silently drop every mutant in `expr`,
+  and the module's score looks no worse.
+- Instead of `as`, write:
+  - `x!` to drop `undefined`;
+  - a type argument on a helper (`nodeAt<Split>(tree, id)`) to narrow;
+  - `satisfies` to check a value's shape;
+  - a type predicate (`(n): n is Split`) to narrow through a test;
+  - a return type annotation instead of `as const`.
+- For a frozen literal, a type argument (`Object.freeze<{ kind: "x" }>({ kind: "x" })`) keeps
+  the string's mutants, where `"x" as const` would hide them.
 - A `// Stryker disable next-line` comment covers one line only. When it sits above an exported
   function whose signature the added types make longer than the line limit, name the parameter
   or return type above the function (`type Opts = …`), so the signature fits on one line and a
@@ -423,15 +471,19 @@ The modules Firefox loads from `src/browser/base/content/vimma/` are `.mts`; the
 default-pref files stay JavaScript; the mochitests and their head files convert as "TypeScript in
 the mochitests" below describes (ADR-029).
 
-Firefox still loads JavaScript. `npm run sync-browser` replaces the types of each
-`<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder
-that mirrors the others; `Foo.sys.mts` becomes `Foo.sys.mjs`. `jar.mn` packages the erased file
-under the URL the module always had, `chrome://browser/content/vimma/<path>/<name>.mjs`, which
-imports, actor registrations, worker URLs, page `<script>`s and mochitests name. A stack trace's
-line and column point at the same place in the `.mts` file. The
-step uses sync-core's stripper and check: it fails when the erased text differs from the source
-by anything but blanks, or when amaro meets syntax it cannot erase, and it removes an erased file
-whose source is gone. Never edit a file under `erased/`: the next run overwrites it.
+Firefox still loads JavaScript:
+
+- `npm run sync-browser` replaces the types of each `<path>/<name>.mts` with spaces and writes
+  `erased/<path>/<name>.mjs`, in a git-ignored folder that mirrors the others; `Foo.sys.mts`
+  becomes `Foo.sys.mjs`.
+- `jar.mn` packages the erased file under the URL the module always had,
+  `chrome://browser/content/vimma/<path>/<name>.mjs`, which imports, actor registrations, worker
+  URLs, page `<script>`s and mochitests name.
+- A stack trace's line and column point at the same place in the `.mts` file.
+- The step uses sync-core's stripper and check: it fails when the erased text differs from the
+  source by anything but blanks, or when amaro meets syntax it cannot erase, and it removes an
+  erased file whose source is gone.
+- Never edit a file under `erased/`: the next run overwrites it.
 
 `npm run import`, `npm start`, `npm run mochitest`, `npm run e2e` and `npm run typecheck` run
 sync-core and sync-browser first, so an edit to a module that exists applies at the next launch
@@ -562,12 +614,13 @@ Vimma follows a spec-first, test-first loop:
   [Vimma roadmap](https://github.com/orgs/vimma-browser/projects/1) board tracks them, and
   [docs/roadmap.md](docs/roadmap.md) keeps only the milestones and their order.
 - **Specs.** Every feature starts as `docs/specs/<feature>.md`, written to
-  [docs/specs/README.md](docs/specs/README.md). A spec merges to `main` at once as a draft with
-  its open questions; the maintainer answers them in the feature's issue, each answer is a small
-  edit merged at once, and the spec is accepted when nothing is open (the "Lifecycle" section of
-  that page). Boundary changes and new upstream patches need an ADR in `docs/adr/`. Every
-  Markdown file states decisions with their reasons, never who asked for them or when;
-  `npm run lint` (`tools/md-wording`) fails on that kind of wording.
+  [docs/specs/README.md](docs/specs/README.md).
+  - A spec merges to `main` at once as a draft with its open questions.
+  - The maintainer answers them in the feature's issue, each answer is a small edit merged at
+    once, and the spec is accepted when nothing is open (the "Lifecycle" section of that page).
+  - Boundary changes and new upstream patches need an ADR in `docs/adr/`.
+  - Every Markdown file states decisions with their reasons, never who asked for them or when;
+    `npm run lint` (`tools/md-wording`) fails on that kind of wording.
 - **Comments.** A comment says why: a constraint, a Firefox quirk with its source path, a
   decision with its spec or `docs/security/` rule. It does not restate the code or record who
   asked or which review found it; `npm run lint` (`npm run comment-wording`) checks the wording.
@@ -811,11 +864,12 @@ Vimma.
   Safe Browsing key, so Safe Browsing is off in them.
 - The nightly full build is live: `nightly.yml` builds `main` on a GitHub-hosted runner in the
   night (it starts at about 00:00 to 02:00 UTC and takes about 2 hours) and runs the whole
-  mochitest suite on it, `skip-if = ["artifact"]` tests included ([runbook](docs/runbook/ci-full-builds.md#full-builds-nightlyyml-releaseyml)). It sees a
-  change only after the change has merged. `RELEASE_ENABLED` is set, but each
-  release is a draft that runs no build until the maintainer publishes it
-  ([runbook](docs/runbook/ci-releases.md#releases-release-pleaseyml)). PRs that touch patches,
-  `configs/`, `moz.configure` or branding must report a full-build run
+  mochitest suite on it, `skip-if = ["artifact"]` tests included
+  ([runbook](docs/runbook/ci-full-builds.md#full-builds-nightlyyml-releaseyml)). It sees a
+  change only after the change has merged.
+- `RELEASE_ENABLED` is set, but each release is a draft that runs no build until the maintainer
+  publishes it ([runbook](docs/runbook/ci-releases.md#releases-release-pleaseyml)).
+- PRs that touch patches, `configs/`, `moz.configure` or branding must report a full-build run
   ([ADR-010](docs/adr/010-pr-artifact-builds.md), [runbook](docs/runbook/README.md)).
 - Nightly builds are not published as a release until the repository variable
   `NIGHTLY_RELEASE_ENABLED` is set: each one is a workflow artifact of its run, kept 7 days,
