@@ -129,6 +129,18 @@ export async function killAll(waitMs = 5000): Promise<void> {
   const pids = [...running];
   running.clear();
   for (const pid of pids) killGroup(pid);
+  await groupsGone(pids, waitMs);
+}
+
+/** How long a launch waits for its killed process group to be gone. */
+const GROUP_GONE_TIMEOUT_MS = 5000;
+
+/**
+ * Waits up to `waitMs` until no process of the groups `pids` lead is left. A SIGKILLed process
+ * stays in its group until the kernel has torn it down and its parent (or init, for the content
+ * processes whose parent died first) has reaped it, so a group just killed can still answer.
+ */
+async function groupsGone(pids: number[], waitMs: number): Promise<void> {
   const deadline = Date.now() + waitMs;
   while (pids.some(aliveGroup) && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 50));
@@ -297,6 +309,7 @@ export async function launch({
     clearTimeout(killer);
     // content processes that outlived their parent
     killGroup(pid);
+    await groupsGone([pid], GROUP_GONE_TIMEOUT_MS);
     running.delete(pid);
   }
   if (error && stderr) error += `\n${stderr.trim().split("\n").slice(-5).join("\n")}`;
