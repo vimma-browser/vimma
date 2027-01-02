@@ -310,7 +310,8 @@ the [user guide](guide.md); planned work is on the
   the Luhn check): a secret
   under another name or of another shape (a key inside percent-encoded JSON, the second word of
   an unquoted value) is returned as the page wrote it, and a value that only
-  looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn check)
+  looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn
+  check, or whose first or last digits do)
   is hidden too. With `requests: "all"` it lists at most the newest 100 of a tab's last 100
   requests that did not fail and last 100 failed ones (a redirect's hop is not among them), logged only while MCP is on, so a request
   made before MCP was turned on, or one a service worker makes for the page, is not listed; a
