@@ -573,12 +573,42 @@ Vimma follows a spec-first, test-first loop:
   was meant. `npm run e2e -- --update-baselines` writes new baselines and reminds you of this.
 - **Docs.** A user-visible change updates [docs/guide.md](docs/guide.md) (its "Features at a
   glance" too when it changes what works), and the README's status line if it changes that. See
+  [Writing user docs](#writing-user-docs) and
   [docs/review-checklist.md](docs/review-checklist.md).
 - **Agents.** [AGENTS.md](AGENTS.md) sets the rules for AI coding agents (Claude Code loads it
   through [CLAUDE.md](CLAUDE.md)). They apply to human contributors too. <!-- process-wording: points at the coding agents' rules file -->
 
 Before pushing, run `npm test`, `npm run typecheck`, `npm run lint`, `npm run test:py`,
 `npm run license-check` and `npx surfer license-check`.
+
+### Writing user docs
+
+The guide is read a section at a time: on GitHub, and inside Vimma through `:help <words>` and
+`about:vimma-guide`, which draw one section with its subsections. Write each section so that it
+answers its question on one screen.
+
+- **Lead with what the reader gains**, in one or two sentences, before any key or detail.
+- **Short paragraphs:** two or three sentences, one idea each. A list item that needs more is a
+  subsection.
+- **One idea per section.** A section that answers two questions becomes two, each under a
+  heading in the words a reader would type after `:help`.
+- **Keys, commands and options go in a table**, or in a list when each needs a sentence.
+- **A task is a numbered list** of what to press and what then shows.
+- **Details come last:** edge cases and exact messages in a list under the main answer, or in a
+  subsection of their own. What Vimma cannot do goes to [docs/limits.md](docs/limits.md), and the
+  reason for a design to its spec.
+- **No superlatives and no exclamation marks.**
+- **Name no other product in the guide or `limits.md`**, because Vimma shows them in the browser:
+  describe the key or the behaviour itself. Firefox, which Vimma is built on, and a product the
+  section is about (a package format, an app a rule names) are named. The README may say Vim- and
+  tmux-style.
+- **Say that keys can be changed**, with the names to use in `config.toml`.
+- **Headings are addresses.** Every heading of `guide.md` and `limits.md` has its own anchor,
+  which `:help`, the search fixture (`packages/vimma-core/test/fixtures/guide/`), the README and
+  other sections link to. Keep a heading's text, or change every link to it in the same pull
+  request; two headings of one file cannot share an anchor.
+- **Move, do not drop.** A rewrite keeps every fact; its pull request lists anything cut as
+  repetition.
 
 ### Claude Code plugin
 
