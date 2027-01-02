@@ -884,6 +884,103 @@ addTidyTask(async function a_private_window_change_is_not_written() {
   );
 });
 
+const PRIVATE_NOTICE = "bookmarks.toml: a change made from a private window is not written";
+
+/** What the mirror says while `fn` runs and what it starts settles. */
+async function heardDuring(fn: () => Promise<void>) {
+  const heard: string[] = [];
+  const say = mirror.say;
+  mirror.say = (t: string) => {
+    heard.push(t);
+    say(t);
+  };
+  try {
+    await fn();
+    await quiet();
+  } finally {
+    mirror.say = say;
+  }
+  return heard;
+}
+
+addTidyTask(async function a_normal_window_change_is_written_without_the_private_notice() {
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const work = ((await topFolder("work")) as Node).guid;
+  const heard = await heardDuring(async () => {
+    await PlacesUtils.bookmarks.insert({
+      parentGuid: work,
+      url: "https://normal.example/",
+      title: "Normal add",
+    });
+    await untilText(`${FILE}"Normal add" = "https://normal.example/"\n`, "the insert is written");
+    await PlacesUtils.bookmarks.update({
+      guid: await guidOf("https://mail.example.com/"),
+      title: "Post",
+    });
+    await untilText(
+      FILE.replace('"Mail"', '"Post"') + '"Normal add" = "https://normal.example/"\n',
+      "the rename is written",
+    );
+  });
+  Assert.ok(
+    !heard.some((t) => t.includes(PRIVATE_NOTICE)),
+    `no private-window notice for a normal window's change: ${JSON.stringify(heard)}`,
+  );
+});
+
+addTidyTask(async function a_normal_change_after_a_private_one_is_written_without_the_notice() {
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const mail = await guidOf("https://mail.example.com/");
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  let heard: string[];
+  try {
+    heard = await heardDuring(async () => {
+      // Both in one burst, so the run reads the item with the normal window's mark only.
+      await oneBurst(async () => {
+        await SimpleTest.promiseFocus(priv);
+        await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
+        await SimpleTest.promiseFocus(window);
+        await PlacesUtils.bookmarks.update({ guid: mail, title: "Post" });
+      });
+      await untilText(FILE.replace('"Mail"', '"Post"'), "the later normal rename is written");
+    });
+  } finally {
+    await BrowserTestUtils.closeWindow(priv);
+    await SimpleTest.promiseFocus(window);
+  }
+  Assert.ok(
+    !heard.some((t) => t.includes(PRIVATE_NOTICE)),
+    `no private-window notice once a normal window changed it: ${JSON.stringify(heard)}`,
+  );
+});
+
+addTidyTask(async function a_private_window_change_says_it_is_not_written() {
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  let heard: string[];
+  try {
+    await SimpleTest.promiseFocus(priv);
+    heard = await heardDuring(async () => {
+      await PlacesUtils.bookmarks.update({
+        guid: await guidOf("https://mail.example.com/"),
+        title: "secret title",
+      });
+    });
+  } finally {
+    await BrowserTestUtils.closeWindow(priv);
+    await SimpleTest.promiseFocus(window);
+  }
+  Assert.equal(await IOUtils.readUTF8(bookmarksFile), FILE, "nothing written");
+  await untilFolder("work", LOADED, "the rename put back");
+  Assert.ok(
+    heard.some((t) => t.includes(PRIVATE_NOTICE)),
+    `the private-window notice is said: ${JSON.stringify(heard)}`,
+  );
+});
+
 addTidyTask(async function a_private_window_change_made_before_a_restart_is_not_written() {
   // Which bookmarks a private window touched is kept in the profile until a run has put the
   // change back, so a quit before that run starts from the same marks.

@@ -116,7 +116,7 @@ describe("upstream autopilot workflow", () => {
   });
 
   it("nothing is built from a tarball whose SHA-512 Mozilla did not publish", () => {
-    // e2e.yml gets its source through firefox-source.sh, which verifies before Surfer unpacks.
+    // e2e.yml gets its source through firefox-source.sh, which verifies before it unpacks.
     const fetch = e2e.indexOf("tools/upstream/firefox-source.sh");
     const imp = e2e.indexOf("run: npm run import");
     expect(fetch).toBeGreaterThan(0);
@@ -124,7 +124,10 @@ describe("upstream autopilot workflow", () => {
     const script = readFileSync(new URL("../upstream/firefox-source.sh", import.meta.url), "utf8");
     const verify = script.indexOf('python3 "$here/verify-sha512.py"');
     expect(verify).toBeGreaterThan(0);
-    expect(script.indexOf("npx --no -- surfer download")).toBeGreaterThan(verify);
+    expect(script.indexOf("rm -rf engine")).toBeGreaterThan(verify);
+    expect(
+      script.indexOf('"$tar_cmd" --strip-components=1 -xf "$tarball" -C engine'),
+    ).toBeGreaterThan(verify);
     expect(source).toContain('python3 "$here/verify-sha512.py"');
     expect(job(upstream, "patch-check")).toContain("tools/upstream/source-check.sh");
   });

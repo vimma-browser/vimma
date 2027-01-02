@@ -90,13 +90,16 @@ const PARAM = new RegExp(
   String.raw`(?<![^\s=&?#;"'<>\x60\\/,(){}:|!])([^\s=&?#;"'<>\x60\\/,(){}:|!]{1,256}?)([ \t]*(?:${EQUALS})[ \t]*)`,
   "gi",
 );
-/** A value after a raw `=`: to the next raw separator, encoded ones included in it. */
-const RAW_VALUE = /^[^\s&#;"'<>\x60]+/;
-/** A value after an encoded `=`, inside another value: to the next separator, raw or encoded. */
-const NESTED_VALUE = new RegExp(String.raw`^(?:(?!${ENCODED_STOP})[^\s&#?;"'<>\x60])+`, "i");
 
 /** An authorization scheme and its credential (RFC 9110 token68), as headers and logs write it. */
 const SCHEME = /\b(Bearer|Basic|Digest|Token|Negotiate)(\s+)([A-Za-z0-9\-._~+/%]+=*)/gi;
+/**
+ * SCHEME with digits right before the scheme's name (a card number or an id written against it),
+ * which a word boundary does not allow. A pattern of its own, as a match of one pattern passes over
+ * the text it takes: `1Basic Basic abc` is the second `Basic` and its credential for SCHEME.
+ */
+const SCHEME_AFTER_DIGIT =
+  /(?<=[0-9])(Bearer|Basic|Digest|Token|Negotiate)(\s+)([A-Za-z0-9\-._~+/%]+=*)/gi;
 
 /**
  * A JSON Web Token, signed or encrypted, whole or cut short: its header is base64url JSON, which
@@ -209,19 +212,86 @@ function luhnCard(match: string): boolean {
 }
 
 /**
- * Where a quoted value that opened with `quote` after `escapes` backslashes ends in `s` from
- * `from`: at the same quote with no more backslashes before it than the opening had, or at the
- * end of the text. An escaped quote inside the value is passed over, so the value is never cut
- * short; a value whose end is unclear runs on, which hides more, never less.
+ * Where a quoted value ends: at the same quote as opened it with no more backslashes before it
+ * than the opening had, or at the end of the text. An escaped quote inside the value is passed
+ * over, so the value is never cut short; a value whose end is unclear runs on, which hides more,
+ * never less.
+ *
+ * The text's quotes are listed once, each with the backslashes before it, so a value steps over
+ * quotes, not characters. The character before a value is its opening quote, so no run of
+ * backslashes reaches back past the value's start. Two values with the same quote and the same
+ * backslashes never overlap (the second's opening quote closes the first), and a quote that more
+ * than `e` backslashes escape takes more than `e + 1` characters, so the values of a text step
+ * over n log n quotes at most, however they nest.
  */
-function quotedEnd(s: string, from: number, quote: string, escapes: number): number {
-  for (let j = from; j < s.length; j++) {
-    if (s[j] !== quote) continue;
-    let r = 0;
-    while (j - r - 1 >= from && s[j - r - 1] === "\\") r++;
-    if (r <= escapes) return j - r;
+function quotedEnds(s: string): (from: number, quote: string, escapes: number) => number {
+  const at: Record<string, number[]> = { '"': [], "'": [] };
+  const runs: Record<string, number[]> = { '"': [], "'": [] };
+  let run = 0;
+  for (let j = 0; j < s.length; j++) {
+    const c = s[j] ?? "";
+    if (c === '"' || c === "'") {
+      at[c]?.push(j);
+      runs[c]?.push(run);
+    }
+    run = c === "\\" ? run + 1 : 0;
   }
-  return s.length;
+  return (from, quote, escapes) => {
+    const quotes = at[quote] ?? [];
+    const before = runs[quote] ?? [];
+    let lo = 0;
+    let hi = quotes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((quotes[mid] ?? 0) < from) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let k = lo; k < quotes.length; k++) {
+      const r = before[k] ?? 0;
+      if (r <= escapes) return (quotes[k] ?? 0) - r;
+    }
+    return s.length;
+  };
+}
+
+/**
+ * Where a value that begins at a position ends: at the first stop after it, or at the end of the
+ * text. `take` tells, at a position, how many characters the value takes there (0 at a stop) by
+ * that position alone, never by where the value began; so a value that begins inside the last one
+ * read ends where it did, and a chain of keys or parameters inside each other's values, read in
+ * order, reads each character once.
+ */
+function valueEnds(s: string, take: (i: number) => number): (from: number) => number {
+  let start = -1;
+  let end = -1;
+  return (from) => {
+    if (start >= 0 && from >= start && from <= end) return end;
+    let j = from;
+    for (let n = j < s.length ? take(j) : 0; n > 0; n = j < s.length ? take(j) : 0) j += n;
+    start = from;
+    end = j;
+    return j;
+  };
+}
+
+/** What ends an unquoted value after a key's colon. */
+const KEYED_STOP = /[\s,;}\]"'<>]/;
+
+/**
+ * An unquoted key's value at a position: no white space, comma, semicolon, closing brace, quote
+ * or angle bracket. A closing bracket ends the value only when what follows its run of brackets
+ * would (`[password: abc]` ends a list, `abc]def` is one value), and never when it closes an
+ * earlier placeholder, so that no part of a value is left beside one.
+ */
+function keyedTake(s: string): (i: number) => number {
+  return (i) => {
+    const c = s[i] ?? "";
+    if (c !== "]") return KEYED_STOP.test(c) ? 0 : 1;
+    if (i >= REDACTED.length - 1 && s.startsWith(REDACTED, i - REDACTED.length + 1)) return 1;
+    let k = i;
+    while (s[k] === "]") k++;
+    return k < s.length && !KEYED_STOP.test(s[k] ?? "") ? k - i : 0;
+  };
 }
 
 /** White space or a quote, escaped or not, at a position: no host's port begins with either. */
@@ -231,118 +301,182 @@ const SPACE_OR_QUOTE = /[ \t]|\\*["']/y;
  * with a full stop or a closing bracket before it (a sentence's or a bracket's end).
  */
 const PORT = /([1-9][0-9]{0,4})(?:[/?#]|[.)]?(?=[\s,;}\]"'<>]|$))/y;
-/** An unquoted value, placeholders in it included, as the `ports` pass of redactKeyed reads it. */
-const PORTS_VALUE = /^([ \t]*)((?:\[redacted\]|[^\s,;}\]"'<>])+)/;
+/** A quote, escaped or not, after white space, where a value begins. */
+const OPENING_QUOTE = /[ \t]*(\\*)(["'])/y;
+/** White space after a colon. */
+const SPACES = /[ \t]*/y;
+
+/** Where `re`, a sticky pattern, matches at `at` in `s`. */
+function stickyAt(re: RegExp, s: string, at: number): RegExpExecArray | null {
+  re.lastIndex = at;
+  return re.exec(s);
+}
+
+/** A part of a text to hide: from its start to its end. */
+type Mark = (from: number, to: number) => void;
 
 /**
- * The values of secret keys hidden: a quoted value whole; an unquoted one, after a colon and
- * white space, when it has at least six characters (so `code: 500` stays); an authorization or
- * cookie header to the end of its line or its quote.
- *
- * `ports`: only the values the first pass keeps as a host and its port (an unquoted key with a
- * dot in its name or a `/` before it, no space after its colon) are redacted, when they are not a
- * port. That pass runs over the text the other passes already redacted, so it can only hide more.
+ * A secret key found by KEY: where its colon ends; whether its name is quoted, a header's, has a
+ * part that is a secret without a weak one beside it (WEAK_PARTS), and whether it may be a host.
  */
-function redactKeyed(s: string, ports = false): string {
-  let out = "";
-  let at = 0;
+type SecretKey = {
+  end: number;
+  quotedKey: boolean;
+  header: boolean;
+  strong: boolean;
+  host: boolean;
+};
+
+/**
+ * Every secret key of `s`, those inside another key's value too: a key whose name lies inside
+ * another's value has its own value marked.
+ *
+ * An unquoted key with a dot in its name or a `/` before it, and no space or quote after its
+ * colon, may be a host (`keys.example:8443/path`) or a scheme's authority (`ws://keyserver:9000`).
+ */
+function secretKeys(s: string): SecretKey[] {
+  const keys: SecretKey[] = [];
   KEY.lastIndex = 0;
   for (let m = KEY.exec(s); m; m = KEY.exec(s)) {
-    const end = m.index + m[0].length;
     const name = m[2] ?? m[3] ?? "";
-    if (!isSecretName(name)) continue;
-    // A value the rule below keeps, or leaves to the other pass, is passed over before it is
-    // read, so a chain of host-like keys costs no scan of the rest of the text each.
-    SPACE_OR_QUOTE.lastIndex = end;
-    const hostLike =
-      m[3] !== undefined &&
-      !SPACE_OR_QUOTE.test(s) &&
-      (name.includes(".") || s[m.index - 1] === "/") &&
-      !HEADER_NAMES.has(plainName(name));
-    if (hostLike !== ports) continue;
-    if (ports) {
-      PORT.lastIndex = end;
-      const port = PORT.exec(s);
-      if (port && Number(port[1]) <= 65535) continue;
-    }
-    const rest = s.slice(end);
-    const quoted = /^[ \t]*(\\*)(["'])/.exec(rest);
-    let from: number;
-    let to: number;
-    if (quoted) {
-      if (ports) continue;
-      from = end + quoted[0].length;
-      to = quotedEnd(s, from, quoted[2] ?? "", (quoted[1] ?? "").length);
-    } else if (HEADER_NAMES.has(plainName(name))) {
-      if (ports) continue;
-      // Quotes included: a cookie's value may be quoted (RFC 6265).
-      const value = /^[ \t]*([^\r\n]+)/.exec(rest);
-      if (!value?.[1]) continue;
-      from = end + value[0].length - value[1].length;
-      to = from + value[1].length;
-    } else {
-      // The `ports` pass reads a value over what the other passes already redacted in it, so
-      // that no part of it is left beside the placeholder.
-      const value = (ports ? PORTS_VALUE : /^([ \t]*)([^\s,;}\]"'<>]+)/).exec(rest);
-      // A value already redacted stays as it is, so redacting twice gives what once gave; the
-      // `ports` pass still hides what a placeholder left of a value (`[redacted]abc`).
-      if (!value?.[2]) continue;
-      if (ports ? value[2] === REDACTED : rest.startsWith(REDACTED, value[1]?.length)) continue;
-      // A quoted key's value is a secret whatever its length (a number in logged JSON); so is
-      // that of a name with a strong part (`key`, `cvv`, `otp`…); under a name only a weak part
-      // makes secret, an unquoted value needs at least six characters, so `code: 500` stays.
-      const quotedKey = m[3] === undefined;
-      const plain = plainName(name);
-      const strong = SECRET_NAMES.some((w) => !WEAK_PARTS.has(w) && plain.includes(w));
-      if (!quotedKey && !strong && value[2].length < 6) continue;
-      // Without a space after the colon, an unquoted key with a dot in its name or a `/` before
-      // it may be a host (`keys.example:8443/path`) or a scheme's authority
-      // (`ws://keyserver:9000`): the first pass keeps its value, and the `ports` pass, run
-      // after every other, redacts it unless it is a port (PORT).
-      const host = !value[1] && !quotedKey && (name.includes(".") || s[m.index - 1] === "/");
-      if (host !== ports) continue;
-      from = end + value[0].length - value[2].length;
-      to = from + value[2].length;
-    }
-    if (to <= from) continue;
-    out += s.slice(at, from) + REDACTED;
-    at = to;
-    KEY.lastIndex = Math.max(to, end);
+    const plain = plainName(name);
+    if (!SECRET_NAMES.some((w) => plain.includes(w))) continue;
+    const end = m.index + m[0].length;
+    const quotedKey = m[3] === undefined;
+    const header = HEADER_NAMES.has(plain);
+    const strong = SECRET_NAMES.some((w) => !WEAK_PARTS.has(w) && plain.includes(w));
+    const host =
+      !quotedKey &&
+      !header &&
+      !stickyAt(SPACE_OR_QUOTE, s, end) &&
+      (name.includes(".") || s[m.index - 1] === "/");
+    keys.push({ end, quotedKey, header, strong, host });
   }
-  return out + s.slice(at);
+  return keys;
 }
 
 /**
- * The values of secret parameters hidden: a quoted value whole; after a raw `=`, to the next raw
+ * The values of secret keys that are no host marked: a quoted value whole; an unquoted one, after
+ * a colon and white space, when it has at least six characters (so `code: 500` stays); an
+ * authorization or cookie header to the end of its line or its quote.
+ */
+function markKeyed(
+  s: string,
+  keys: SecretKey[],
+  mark: Mark,
+  quotedEnd: ReturnType<typeof quotedEnds>,
+): void {
+  const unquotedEnd = valueEnds(s, keyedTake(s));
+  const lineEnd = valueEnds(s, (i) => (s[i] === "\r" || s[i] === "\n" ? 0 : 1));
+  for (const { end, quotedKey, header, strong, host } of keys) {
+    if (host) continue;
+    const quoted = stickyAt(OPENING_QUOTE, s, end);
+    if (quoted) {
+      const from = end + quoted[0].length;
+      mark(from, quotedEnd(from, quoted[2] ?? "", (quoted[1] ?? "").length));
+      continue;
+    }
+    const spaces = stickyAt(SPACES, s, end)?.[0].length ?? 0;
+    const from = end + spaces;
+    if (header) {
+      // Quotes included: a cookie's value may be quoted (RFC 6265). White space alone after the
+      // colon is the value, as the header's value is whatever follows the colon.
+      const to = lineEnd(from);
+      mark(to > from ? from : from - Math.min(spaces, 1), to);
+      continue;
+    }
+    const to = unquotedEnd(from);
+    // A value already redacted stays as it is, so redacting twice gives what once gave.
+    if (s.slice(from, to) === REDACTED) continue;
+    // A quoted key's value is a secret whatever its length (a number in logged JSON); so is that
+    // of a name with a strong part (`key`, `cvv`, `otp`…); under a name only a weak part makes
+    // secret, an unquoted value needs at least six characters, so `code: 500` stays.
+    if (!quotedKey && !strong && to - from < 6) continue;
+    mark(from, to);
+  }
+}
+
+/**
+ * The values of secret keys that may be hosts marked, unless they are a port (PORT), whatever
+ * their length. Run after every other rule has marked the text: `hiddenEnd` gives, at a hidden
+ * character, where its run of hidden characters ends. A value reads on over what is hidden, so
+ * that no part of it is left beside a placeholder; and what is hidden where a port would be is no
+ * port.
+ */
+function markHosts(s: string, keys: SecretKey[], mark: Mark, hiddenEnd: Int32Array): void {
+  const take = keyedTake(s);
+  const valueEnd = valueEnds(s, (i) => {
+    const hidden = hiddenEnd[i] ?? 0;
+    return hidden > i ? hidden - i : take(i);
+  });
+  for (const { end, host, strong } of keys) {
+    if (!host) continue;
+    const port = stickyAt(PORT, s, end);
+    if (port && Number(port[1]) <= 65535) {
+      // The port and the character after it, which PORT looked at, as the text shows them.
+      const last = Math.min(PORT.lastIndex + 1, s.length);
+      let shownPort = true;
+      for (let i = end; i < last; i++) if ((hiddenEnd[i] ?? 0) > i) shownPort = false;
+      if (shownPort) continue;
+    }
+    const to = valueEnd(end);
+    if (s.slice(end, to) === REDACTED) continue;
+    // Under a name only a weak part makes secret, a value needs six characters, as the text
+    // shows it (a hidden run as its placeholder); counted only that far, so a chain of keys in
+    // one value stays linear.
+    let shown = 0;
+    for (let i = end; i < to && shown < 6 && !strong; i = Math.max(i + 1, hiddenEnd[i] ?? 0)) {
+      shown += (hiddenEnd[i] ?? 0) > i ? REDACTED.length : 1;
+    }
+    if (strong || shown >= 6) mark(end, to);
+  }
+}
+
+/** What ends a value after a raw `=`: a raw separator. */
+const RAW_STOP = /[\s&#;"'<>\x60]/;
+/** What ends a value after an encoded `=`, inside another value: a separator, raw or encoded. */
+const NESTED_STOP = /[\s&#?;"'<>\x60]/;
+const ENCODED_STOP_AT = new RegExp(ENCODED_STOP, "iy");
+
+/**
+ * The values of secret parameters marked: a quoted value whole; after a raw `=`, to the next raw
  * separator, so a value with encoded spaces or quotes is hidden whole; after an encoded `=`,
  * inside another value, to the next separator raw or encoded, so the outer value's other
- * parameters stay.
+ * parameters stay. Every parameter is read, those inside another's value too. An unquoted value
+ * reads on over what the rules before it hid (`hiddenEnd`, as markHosts has it).
  */
-function redactParams(s: string): string {
-  let out = "";
-  let at = 0;
+function markParams(
+  s: string,
+  mark: Mark,
+  quotedEnd: ReturnType<typeof quotedEnds>,
+  hiddenEnd: Int32Array,
+): void {
+  const over = (stop: (i: number) => boolean) => (i: number) => {
+    const hidden = hiddenEnd[i] ?? 0;
+    return hidden > i ? hidden - i : stop(i) ? 0 : 1;
+  };
+  const rawEnd = valueEnds(
+    s,
+    over((i) => RAW_STOP.test(s[i] ?? "")),
+  );
+  const nestedEnd = valueEnds(
+    s,
+    over((i) => NESTED_STOP.test(s[i] ?? "") || stickyAt(ENCODED_STOP_AT, s, i) !== null),
+  );
   PARAM.lastIndex = 0;
   for (let m = PARAM.exec(s); m; m = PARAM.exec(s)) {
     const end = m.index + m[0].length;
     if (!isSecretName(m[1] ?? "")) continue;
-    const rest = s.slice(end);
-    const quoted = /^(\\*)(["'])/.exec(rest);
-    let from = end;
-    let to: number;
-    if (quoted) {
-      from = end + quoted[0].length;
-      to = quotedEnd(s, from, quoted[2] ?? "", (quoted[1] ?? "").length);
+    const quoted = /(\\*)(["'])/y;
+    quoted.lastIndex = end;
+    const q = quoted.exec(s);
+    if (q) {
+      const from = end + q[0].length;
+      mark(from, quotedEnd(from, q[2] ?? "", (q[1] ?? "").length));
     } else {
-      const raw = (m[2] ?? "").trim() === "=";
-      const value = (raw ? RAW_VALUE : NESTED_VALUE).exec(rest);
-      to = end + (value?.[0].length ?? 0);
+      mark(end, ((m[2] ?? "").trim() === "=" ? rawEnd : nestedEnd)(end));
     }
-    if (to <= from) continue;
-    out += s.slice(at, from) + REDACTED;
-    at = to;
-    PARAM.lastIndex = to;
   }
-  return out + s.slice(at);
 }
 
 /**
@@ -355,8 +489,8 @@ function redactParams(s: string): string {
 export function redactSecrets(text: string): string {
   let s = shown(String(text ?? ""));
   // A placeholder can join what is around it into a new shape (a name before it, a word boundary
-  // after it), so the passes run again until nothing changes; twice is enough in practice, and
-  // the bound keeps the work linear.
+  // after it), so the rules run again until nothing changes; twice is enough in practice, and the
+  // bound keeps the work linear.
   for (let i = 0; i < 3; i++) {
     const next = redactOnce(s);
     if (next === s) break;
@@ -365,21 +499,103 @@ export function redactSecrets(text: string): string {
   return s;
 }
 
-/** One run of redactSecrets' passes over text already made as an agent sees it. */
-function redactOnce(text: string): string {
-  let s = text;
-  s = s.replace(USERINFO, (_, scheme: string) => `${scheme}${REDACTED}@`);
+/** A character a scheme may hold, which a scheme cannot follow (USERINFO). */
+const SCHEME_CHAR = /[a-z0-9+.-]/i;
+/** What ends a user name (USERINFO); a password ends at the same but a colon. */
+const USER_STOP = /[\s/@"'<>?#:]/;
+
+/**
+ * USERINFO again, over what the other rules hid: a hidden character before a scheme ends the
+ * word before it, and the user name and the password read on over hidden characters (a card
+ * number in a password, a placeholder between a scheme and its `@`). Each scheme's user name and
+ * password stop at its own `/` or the next scheme's, so each character is read once or twice.
+ */
+function markUserinfo(s: string, mark: Mark, hiddenEnd: Int32Array): void {
+  const hidden = (i: number) => (hiddenEnd[i] ?? 0) > i;
+  /** Where a run of characters that `stop` does not end, hidden ones included, ends. */
+  const runEnd = (from: number, stop: RegExp) => {
+    let j = from;
+    while (j < s.length && (hidden(j) || !stop.test(s[j] ?? "")))
+      j = hidden(j) ? (hiddenEnd[j] ?? 0) : j + 1;
+    return j;
+  };
+  for (let p = 0; p < s.length; p++) {
+    if (hidden(p) || (p > 0 && !hidden(p - 1) && SCHEME_CHAR.test(s[p - 1] ?? ""))) continue;
+    if (!/[a-z]/i.test(s[p] ?? "")) continue;
+    // The scheme as the text shows it: its run of scheme characters stops at a hidden one, and
+    // the next start is looked for after it, so each character is read once.
+    let j = p + 1;
+    while (j < s.length && !hidden(j) && SCHEME_CHAR.test(s[j] ?? "")) j++;
+    p = j - 1;
+    if (!s.startsWith("://", j) || hidden(j) || hidden(j + 1) || hidden(j + 2)) continue;
+    const from = j + 3;
+    const user = runEnd(from, USER_STOP);
+    if (s[user] !== ":" || hidden(user)) continue;
+    const to = runEnd(user + 1, /[\s/@"'<>?#]/);
+    if (s[to] === "@") mark(from, to);
+  }
+}
+
+/**
+ * One run of redactSecrets' rules over text already made as an agent sees it. Each rule marks
+ * what it hides in the text as it came, not in what an earlier rule left, so no rule's
+ * placeholder hides from another what it would have found; each run of marked characters is then
+ * replaced by one REDACTED.
+ */
+function redactOnce(s: string): string {
+  // How many marks begin at each position, less those that end there: a running sum above zero
+  // is a hidden character.
+  const depth = new Int32Array(s.length + 1);
+  const mark: Mark = (from, to) => {
+    if (to <= from) return;
+    depth[from] = (depth[from] ?? 0) + 1;
+    depth[to] = (depth[to] ?? 0) - 1;
+  };
+  for (const m of s.matchAll(USERINFO)) {
+    const from = m.index + (m[1] ?? "").length;
+    mark(from, from + (m[2] ?? "").length);
+  }
   // A credential of a letter or more of each case, a digit or a sign; or a long one of any.
-  s = s.replace(SCHEME, (all, scheme: string, space: string, cred: string) =>
-    cred.length >= 8 && (/[0-9A-Z._~+/=%-]/.test(cred) || cred.length >= 20)
-      ? `${scheme}${space}${REDACTED}`
-      : all,
-  );
-  s = s.replace(JWT, REDACTED).replace(KNOWN_KEYS, REDACTED);
-  s = redactKeyed(s);
-  s = redactParams(s);
-  s = s.replace(CARD, (all) => (luhnCard(all) ? REDACTED : all));
-  return redactKeyed(s, true);
+  for (const m of [...s.matchAll(SCHEME), ...s.matchAll(SCHEME_AFTER_DIGIT)]) {
+    const cred = m[3] ?? "";
+    if (cred.length >= 8 && (/[0-9A-Z._~+/=%-]/.test(cred) || cred.length >= 20)) {
+      mark(m.index + m[0].length - cred.length, m.index + m[0].length);
+    }
+  }
+  for (const re of [JWT, KNOWN_KEYS]) {
+    for (const m of s.matchAll(re)) mark(m.index, m.index + m[0].length);
+  }
+  const quotedEnd = quotedEnds(s);
+  const keys = secretKeys(s);
+  markKeyed(s, keys, mark, quotedEnd);
+  markParams(s, mark, quotedEnd, hiddenEnds(depth));
+  for (const m of s.matchAll(CARD)) if (luhnCard(m[0])) mark(m.index, m.index + m[0].length);
+  markUserinfo(s, mark, hiddenEnds(depth));
+  markHosts(s, keys, mark, hiddenEnds(depth));
+  let out = "";
+  let at = 0;
+  let hidden = 0;
+  for (let i = 0; i <= s.length; i++) {
+    const was = hidden;
+    hidden += depth[i] ?? 0;
+    if (was === 0 && hidden > 0) out += s.slice(at, i) + REDACTED;
+    if (was > 0 && hidden === 0) at = i;
+  }
+  return out + s.slice(at);
+}
+
+/** At each hidden character (a running sum of `depth` above zero), where its hidden run ends. */
+function hiddenEnds(depth: Int32Array): Int32Array {
+  const ends = new Int32Array(depth.length);
+  let hidden = 0;
+  let start = -1;
+  for (let i = 0; i < depth.length; i++) {
+    const was = hidden;
+    hidden += depth[i] ?? 0;
+    if (was === 0 && hidden > 0) start = i;
+    if (was > 0 && hidden === 0) ends.fill(i, start, i);
+  }
+  return ends;
 }
 
 /**

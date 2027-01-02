@@ -1641,8 +1641,11 @@ export class BookmarksFileImpl {
     // base, and it clears no mark. The profile keeps the marks for the next start.
     const epoch = this.epoch;
     const live = () => this.epoch === epoch;
-    // What a private window touched until now: cleared once this run has handled it.
-    const privateSeen = [...marks.added, ...marks.changed, ...marks.normal];
+    // What a private window touched until now: cleared once this run has handled it, with the
+    // normal window's marks that made an item ordinary again. Only the private marks are a
+    // change to say is not written; a normal window's own change is written.
+    const privateMarked = [...marks.added, ...marks.changed];
+    const privateSeen = [...privateMarked, ...marks.normal];
     const privateMetaSeen = [...marks.meta.keys()];
     const seenBefore = this.windowSeq;
     let base = await this.loadBase();
@@ -2039,7 +2042,7 @@ export class BookmarksFileImpl {
       for (const g of outsideMarks) held.add(g);
     }
     // A mark the last run kept for a held item, with no event since, is no new change to say.
-    const touchedPrivately = privateSeen.some((g) => !this.heldMarks.has(g) || marks.seen.has(g));
+    const touchedPrivately = privateMarked.some((g) => !this.heldMarks.has(g) || marks.seen.has(g));
     const listed = new Set(saved?.local);
     const waits = (g: string) => {
       if (!this.held.size) return false;

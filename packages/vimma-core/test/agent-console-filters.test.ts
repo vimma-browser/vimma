@@ -475,6 +475,107 @@ describe("card numbers joined to other digits, and keys with a dot in their name
   });
 });
 
+describe("every rule marks what it hides in the text as it came", () => {
+  test("a card number that begins inside a key's value is hidden whole", () => {
+    expect(redactSecrets("pwd:x4111 1111 1111 1111")).toBe(`pwd:${R}`);
+    expect(redactSecrets("token: a-4111 1111 1111 1111 exp")).toBe(`token: ${R} exp`);
+  });
+
+  test("a secret key whose name lies inside another key's value keeps its value hidden", () => {
+    expect(redactSecrets("pwd:abc?token: hunter2secret")).toBe(`pwd:${R} ${R}`);
+    expect(redactSecrets("password:x|key: hunter2secret next")).toBe(`password:${R} ${R} next`);
+  });
+
+  test("a parameter whose name lies inside another parameter's value keeps its value hidden", () => {
+    for (const [s, secret] of [
+      ['url:https://a.example/?sig=1,token="abcdef123"', "abcdef123"],
+      ["?code=a,password='hunter 2' x", "hunter 2"],
+    ] as const) {
+      expect(redactSecrets(s), s).not.toContain(secret);
+    }
+  });
+
+  test("a closing bracket inside a key's value is part of the value", () => {
+    expect(redactSecrets("password: abc]def")).toBe(`password: ${R}`);
+    expect(redactSecrets("a.key:abc]]def next")).toBe(`a.key:${R} next`);
+    // A bracket that closes a list or the text after the value still ends it.
+    expect(redactSecrets("[password: abcdefgh] next")).toBe(`[password: ${R}] next`);
+    expect(redactSecrets("{list:[token: abcdefgh],n:1}")).toBe(`{list:[token: ${R}],n:1}`);
+    expect(redactSecrets("[password: abcdefgh]")).toBe(`[password: ${R}]`);
+  });
+
+  test("a value that runs into what another rule hid reads on over it", () => {
+    // A parameter's value over a key's value, a host-like key's value over a card number.
+    expect(redactSecrets("token=abc,password:x&y=1}tail next")).toBe(`token=${R} next`);
+    expect(redactSecrets("a.key:4111 1111 1111 1111=more' x")).toBe(`a.key:${R}' x`);
+    // Digits that a card number hides are no port.
+    expect(redactSecrets("a.key:4111 1111 1111 1111xyz")).toBe(`a.key:${R}`);
+    // A user name and password after a hidden card number, or around one.
+    expect(redactSecrets("id 4111111111111111https://u:s3cr3t}more@host.example/")).toBe(
+      `id ${R}https://${R}@host.example/`,
+    );
+    expect(redactSecrets("https://admin:4111 1111 1111 1111@host.example/")).toBe(
+      `https://${R}@host.example/`,
+    );
+  });
+
+  test("an authorization scheme right after digits still hides its credential", () => {
+    for (const s of [
+      "password: abc]4111111111111111Bearer QWERTYab12",
+      "Bearer abcdefgh1pwd:4111111111111111Basic QWERTYab12",
+      "id 12Token QWERTYab12",
+    ]) {
+      expect(redactSecrets(s), s).not.toContain("QWERTYab12");
+    }
+  });
+
+  test("a host-like key under a weak name keeps a value of fewer than six characters", () => {
+    for (const s of ["status.code:ok", "app.session:idle", "x.auth:no", "foo.sig:abc next"]) {
+      expect(redactSecrets(s), s).toBe(s);
+    }
+    expect(redactSecrets("status.code:abcdef")).toBe(`status.code:${R}`);
+  });
+
+  test("a header with nothing but white space after its colon", () => {
+    expect(redactSecrets("Authorization: ")).toBe(`Authorization:${R}`);
+    expect(redactSecrets("Cookie:  ")).toBe(`Cookie: ${R}`);
+  });
+
+  test(
+    "keys and parameters inside each other's values are redacted in linear time",
+    () => {
+      for (const make of [
+        (n: number) => "pwd:".repeat(n / 4),
+        (n: number) => "token=".repeat(n / 6),
+        (n: number) => "token%3D".repeat(n / 8),
+        (n: number) => "cookie:".repeat(n / 7),
+        (n: number) => "a.key:x".repeat(n / 7),
+        (n: number) => `pwd: ${"]".repeat(n)}x`,
+        (n: number) => `"x":"${"token:'a ".repeat(n / 9)}`,
+        (n: number) => "token=Cookie:a b\n".repeat(n / 17),
+        (n: number) => `x://u:${"eyJabcdefg!".repeat(n / 11)}`,
+        (n: number) => `${"4111111111111111a://u:".repeat(n / 22)}`,
+        (n: number) => `a.key:${"4111 1111 1111 1111|".repeat(n / 20)}`,
+        (n: number) => "4111111111111111x".repeat(n / 17),
+        (n: number) => "4111111111111111eyJabcdef".repeat(n / 25),
+        (n: number) => {
+          // Quoted values whose quotes need more and more backslashes to close them.
+          let s = "";
+          for (let e = 0; s.length < n / 2; e++) s += `pwd:${"\\".repeat(e)}"a `;
+          return s + '\\\\\\"'.repeat(n / 8);
+        },
+      ]) {
+        const g = growth((size) => {
+          const text = flat(make(size));
+          return () => redactSecrets(text);
+        }, 64_000);
+        expect(g.smallest, `${make(16).slice(0, 40)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(120_000),
+  );
+});
+
 describe("the parent's choice of a frame's entries", () => {
   test("only the newest are checked and redacted, so a noisy page costs little", () => {
     const raw = (i: number) => ({

@@ -2886,7 +2886,7 @@ for AltGr counts as AltGr when it types another character.
 
 A dead key (`^`, `¨`, `´` on a Finnish layout) types nothing by itself, so it matches no
 binding: GTK reports it as `Dead`. Bindings that use one have a second key for those layouts,
-such as `ctrl+6` for `ctrl+^` ([Workspaces as Vim buffers](#workspaces-as-vim-buffers)).
+such as `ctrl+6` for `ctrl+^` ([Workspaces as buffers](#workspaces-as-buffers)).
 
 ## Firefox's own shortcuts
 
@@ -3124,105 +3124,187 @@ while one of its pages is in the selected tab:
 
 Workspaces keep the different parts of your day apart. Every tab lives in a workspace, and every
 workspace is a Firefox container of its own: a site you are signed in to in one workspace sees
-none of its cookies or storage in another. A new
-profile has one workspace, `main`, and the empty [agent workspace](#agent-workspace); you make
-more as you need them (see [Managing workspaces](#managing-workspaces)).
+none of its cookies or storage in another.
 
-- `ctrl+b )` / `ctrl+b (` (or `]w` / `[w`, `:wsnext` / `:wsprev`) go to the next / previous workspace in
-  workspace order (`[workspaces]` in `config.toml`, then the ones you made), skipping the
-  [agent workspace](#agent-workspace), wrapping around, as
-  tmux's session keys do, from every mode; `:workspace work` or `:workspace 2` goes to one by
-  name or number. The status bar shows where you are (`● 2:work`). `(` and `)` are matched by
-  the character they type, not the key: `shift+9` / `shift+0` on a US keyboard, `shift+8` /
-  `shift+9` on a Finnish one.
-- `ctrl+^` (or `ctrl+6`, `ctrl+b ^`) goes back to the workspace you were in before, and again
-  toggles back ([Workspaces as Vim buffers](#workspaces-as-vim-buffers)).
-- `ctrl+b w` (or `:workspace` with no name) opens the [workspace picker](#workspace-picker).
-- `ctrl+b b` or `:sidebar` opens the [side panel](#side-panel):
-  the current workspace's tabs down the left of the window.
-- A window shows **one workspace at a time**: the other workspaces' tabs are hidden, not closed.
-  Coming back selects the tab you left, and a split comes back with its panes laid out as
-  before, the same pane focused and its page ready for keys. Each workspace keeps its own split:
-  splitting in one leaves the others' layouts alone. A workspace with no tabs gets a start-page tab when you switch to it.
-- `ctrl+b 1..9`, `ctrl+b n` / `p`, `gt`, `ctrl+tab` and closing a tab stay within the
-  workspace. Tab search (`ctrl+b g`) is the exception: it lists every workspace's tabs, and other
-  windows', and picking one from another workspace switches there.
+A new profile has one workspace, `main`, and the empty [agent workspace](#agent-workspace). You
+make more as you need them ([Managing workspaces](#managing-workspaces)).
+
+| Keys                                 | Command                           | What it does                                                        |
+| ------------------------------------ | --------------------------------- | ------------------------------------------------------------------- |
+| `ctrl+b )` / `ctrl+b (`, `]w` / `[w` | `:wsnext` / `:wsprev`             | Next / previous workspace.                                          |
+| `ctrl+^`, `ctrl+6`, `ctrl+b ^`       | `:ws #`                           | Back to the workspace you were in before; again toggles back.       |
+|                                      | `:workspace work`, `:workspace 2` | Go to a workspace by name or number.                                |
+| `ctrl+b w`                           | `:workspace` with no name         | The [workspace picker](#workspace-picker).                          |
+| `ctrl+b b`                           | `:sidebar`                        | The [side panel](#side-panel): this workspace's tabs down the left. |
+| `ctrl+b shift+n`                     | `:wsnew shop`                     | A new workspace ([Managing workspaces](#managing-workspaces)).      |
+
+The status bar shows where you are (`● 2:work`). Every one of these keys can be changed in
+`config.toml` ([Changing the workspace keys](#changing-the-workspace-keys)).
+
+A set of pages that does not need logins of its own (a reading list, the morning's dashboards)
+fits a bookmark folder better than a workspace: one key opens it as tabs here or in a workspace
+of its own ([Sets of pages without tab groups](#sets-of-pages-without-tab-groups)).
+
+### Switching workspaces
+
+`ctrl+b )` and `ctrl+b (` (or `]w` / `[w`, `:wsnext` / `:wsprev`) go to the next and the previous
+workspace, from every mode, and wrap around at the ends.
+
+- **Order.** The workspaces of `[workspaces]` in `config.toml` come first, then the ones you
+  made. The [agent workspace](#agent-workspace) is skipped.
+- **By name or number.** `:workspace work` goes to a workspace by name, `:workspace 2` by its
+  place in that order.
+- **What you come back to.** The tab you left is selected. A split comes back with its panes laid
+  out as before, the same pane focused and its page ready for keys.
+- **An empty workspace** gets a start-page tab when you switch to it.
+- **Several windows.** Each window has its own current workspace; the workspaces themselves are shared by
+  all windows.
+- **`(` and `)` on your keyboard.** They are matched by the character they type, not the key:
+  `shift+9` / `shift+0` on a US keyboard, `shift+8` / `shift+9` on a Finnish one.
+
+### One workspace at a time
+
+A window shows one workspace at a time. The other workspaces' tabs are hidden, not closed.
+
+- **Splits.** Each workspace keeps its own split: splitting in one leaves the others' layouts
+  alone.
+- **Tab keys stay in the workspace.** `ctrl+b 1..9`, `ctrl+b n` / `p`, `gt`, `ctrl+tab` and
+  closing a tab act on this workspace's tabs only.
+- **Tab search is the exception.** `ctrl+b g` lists every workspace's tabs, and other windows',
+  and picking one from another workspace switches there.
 - **New tabs** (`ctrl+b c`, `t`, `ctrl+t`, a bookmark, a link from another app) open in the
-  current workspace and its container. A link opened from a page keeps that page's container
-  and so its workspace: opened in the background into another workspace, it waits there, hidden,
-  and the status bar says where it went (`opened in "work"`).
-- A tab in a container that belongs to no workspace (Firefox's own containers, "no container",
-  an extension's) joins the workspace you are in as a `foreign` tab: it does not share that
-  workspace's cookies and logins. The workspace picker counts it (`3 tabs, 1 foreign`).
-- **A tab or window an extension opens** at a web page or one of its own pages opens with "no
-  container", as in Firefox, unless the extension names a container or opens it from one of
-  your tabs (then it takes that tab's). It joins the workspace you are in as `foreign`. This is
-  what lets an extension's sign-in work: a password manager such as Proton Pass opens its
-  sign-in page and then reads the session from its own background, which only ever sees "no
-  container". Shown in the agent workspace, such a tab stays out of the agent's container and
-  agents cannot list or read it. A link you click in an extension's popup or page opens with
-  "no container" too, the container of the page it is on. "No container" is shared by every
-  workspace, so a site an extension opens for you there is not kept apart by workspace; a new,
-  empty tab an extension opens takes the workspace's container, as `ctrl+t` does.
-- **Site permissions are per workspace**, like logins: a camera, microphone, location or
-  notification permission you give a site in `work` does not apply to the same site in `main`
-  or any other workspace (Vimma sets `permissions.isolateBy.userContext`). A permission stored
-  without a container applies only to tabs with "no container", so give it again in each
-  workspace that needs it. Firefox's Settings → Privacy & Security → Permissions lists a site once for each
-  workspace that has a permission for it; the site information panel in the address bar shows
-  the tab's own workspace. Firefox's built-in permission for addons.mozilla.org to install
-  add-ons applies only outside workspaces, so installing from it asks once more.
-- **A restart restores them.** Each window comes back with its workspaces, their tabs, the
-  workspace you were in, the tab you had selected in each, every workspace's split panes laid
-  out as you left them with the same pane focused, your tab names and each page's scroll position. Tabs of other workspaces are not loaded
-  until you first go to them; their scroll position comes back then. The same happens with
-  "Restore previous session" and reopening a closed window.
-- **No pinned tabs:** Vimma has no key to pin, and a tab pinned by an extension or an old session
-  is unpinned at once and stays in its workspace ([Managing workspaces](#managing-workspaces)).
-- Each window has its own current workspace; the workspaces themselves are shared by all
-  windows.
-- **A set of pages that does not need logins of its own** (a reading list, the morning's
-  dashboards) fits a bookmark folder better than a workspace: one key opens it as tabs here or in
-  a workspace of its own ([Sets of pages without tab groups](#sets-of-pages-without-tab-groups)).
+  current workspace and its container.
+- **A link opened from a page** keeps that page's container, and so its workspace. Opened in the
+  background into another workspace, it waits there, hidden, and the status bar says where it
+  went (`opened in "work"`).
 
-### Workspaces as Vim buffers
+### What a restart brings back
 
-If you think of a workspace as a Vim buffer, the keys are the ones your fingers already know:
+A restart restores your workspaces. Each window comes back with:
 
-| Vim                      | Vimma                          | What it does                                            |
+- its workspaces and their tabs;
+- the workspace you were in, and the tab you had selected in each;
+- every workspace's split panes, laid out as you left them with the same pane focused;
+- your tab names and each page's scroll position.
+
+Tabs of other workspaces are not loaded until you first go to them; their scroll position comes
+back then. The same happens with "Restore previous session" and reopening a closed window.
+
+### Pinned tabs
+
+Workspaces have no pinned tabs. Vimma has no key to pin a tab, and a pinned tab would show in
+every workspace.
+
+A tab pinned by an extension, an old session or an imported one is unpinned at once and stays in
+its workspace; the status bar says `unpinned "<title>"`.
+
+### Foreign tabs
+
+A tab whose container belongs to no workspace joins the workspace you are in as a `foreign` tab.
+That covers Firefox's own containers, "no container" and an extension's containers.
+
+- A foreign tab does not share the workspace's cookies and logins.
+- The workspace picker counts it (`3 tabs, 1 foreign`).
+
+#### Tabs an extension opens
+
+A tab or window an extension opens at a web page, or at one of its own pages, opens with "no
+container", as in Firefox. It joins the workspace you are in as `foreign`.
+
+This is what lets an extension's sign-in work. A password manager such as Proton Pass opens its
+sign-in page and then reads the session from its own background, which only ever sees "no
+container".
+
+| What the extension opens                                 | Container it gets                     |
+| -------------------------------------------------------- | ------------------------------------- |
+| A web page or one of its own pages                       | "No container"; the tab is `foreign`. |
+| The same, naming a container                             | The container it names.               |
+| The same, opened from one of your tabs                   | That tab's container.                 |
+| A new, empty tab                                         | The workspace's, as `ctrl+t` does.    |
+| A link you click in the extension's popup or on its page | "No container", as the page it is on. |
+
+- **Not kept apart.** "No container" is shared by every workspace, so a site an extension opens
+  for you there is not kept apart by workspace.
+- **In the agent workspace**, such a tab stays out of the agent's container, and agents cannot
+  list or read it.
+
+### Site permissions in a workspace
+
+Site permissions are per workspace, like logins. A camera, microphone, location or notification
+permission you give a site in `work` does not apply to the same site in `main` or any other
+workspace.
+
+- **Tabs with "no container".** A permission stored without a container applies only to them, so
+  give it again in each workspace that needs it.
+- **In Firefox's Settings** (Privacy & Security → Permissions), a site is listed once for each
+  workspace that has a permission for it. The site information panel in the address bar shows
+  the tab's own workspace.
+- **Installing add-ons.** Firefox's built-in permission for addons.mozilla.org to install add-ons
+  applies only outside workspaces, so installing from it asks once more.
+- **The setting behind it.** Vimma sets `permissions.isolateBy.userContext`.
+
+To see or change a site's permissions with keys, use `:site` ([Site permissions](#site-permissions)).
+
+### Workspaces as buffers
+
+If you think of a workspace as a buffer in a modal editor, the keys and commands are the ones
+your fingers already know:
+
+| Buffer key or command    | Vimma                          | What it does                                            |
 | ------------------------ | ------------------------------ | ------------------------------------------------------- |
 | `ctrl+^`                 | `ctrl+^`, `ctrl+6`, `ctrl+b ^` | Back to the workspace you were in before; toggles.      |
-| `]b` / `[b` (unimpaired) | `]w` / `[w`                    | Next / previous workspace, as `ctrl+b )` / `(`.         |
+| `]b` / `[b`              | `]w` / `[w`                    | Next / previous workspace, as `ctrl+b )` / `(`.         |
 | `:b name`, `:b 2`, `:b#` | `:ws name`, `:ws 2`, `:ws #`   | Go to a workspace by name, number, or the previous one. |
 | `:bn` / `:bp`            | `:wn` / `:wp`                  | Next / previous workspace.                              |
 | `:bd [name]`             | `:wd [name]`                   | Close this (or the named) workspace; asks `y/N`.        |
 | `:badd name`             | `:wa name`                     | New workspace; you switch to it.                        |
 | `:ls`                    | `:workspaces`, `ctrl+b w`      | The workspace picker.                                   |
 
-In Vimma, `:b` and `:ls` themselves open [tab search](#tab-search-and-tab-rename), not a
-workspace: `:b work` searches your tabs for `work`.
-
-- **The previous workspace** is the one this window showed before the current one, however you
-  left it (a key, a command, the picker, or selecting one of its tabs). Pressing `ctrl+^` again
-  goes back, so two presses toggle between two workspaces, as Vim's alternate buffer does; tmux
-  users can think of it as `prefix+L`, the last session. Each window has its own, it is saved
-  with the window's session (a restart or "Restore previous session" brings it back), and a
-  window that has shown only one workspace says `no previous workspace in this window`. Closing
-  the previous workspace forgets it.
-- `ctrl+^` and `ctrl+6` work in normal mode; in a text field they are the page's. `ctrl+b ^`
-  and `ctrl+b ctrl+6` work in every mode, insert mode too.
-- **`^` as a dead key.** On Finnish, German, French and other layouts `^` is a dead key: it
-  waits for the next key to put an accent on. GTK then reports the key as `Dead`, not `^`
-  (with or without `ctrl`), so `ctrl+^` and `ctrl+b ^` never arrive. Use `ctrl+6` and
-  `ctrl+b ctrl+6` there, as Vim users on those layouts already do. `]` and `[` are `AltGr+9` /
-  `AltGr+8` on a Finnish keyboard; `]w` and `[w` match them ([Keyboard layouts](#keyboard-layouts)).
-- `]w` and `[w` are normal-mode keys; `]` then waits for the next key, as `g` does.
+- In Vimma, `:b` and `:ls` themselves open [tab search](#tab-search-and-tab-rename), not a
+  workspace: `:b work` searches your tabs for `work`.
 - `Tab` after `:ws `, `:wd ` or `:wsmove ` completes workspace names.
-- Every one of these keys can be changed in `config.toml`: `last_workspace`, `next_workspace`
-  and `previous_workspace` under `[keys]`, and `"<C-^>"`, `"<C-6>"`, `"]w"`, `"[w"` under
-  `[modal.normal]`. The `ctrl+b ?` overlay shows the keys you have.
+- `]w` and `[w` are normal-mode keys; `]` then waits for the next key, as `g` does.
+
+#### The previous workspace
+
+`ctrl+^` goes to the workspace this window showed before the current one, however you left it: a
+key, a command, the picker, or selecting one of its tabs. Pressing it again goes back, so two
+presses toggle between two workspaces, as an alternate buffer does.
+
+- Each window has its own previous workspace.
+- It is saved with the window's session: a restart or "Restore previous session" brings it back.
+- A window that has shown only one workspace says `no previous workspace in this window`.
+- Closing the previous workspace forgets it.
+
+| Keys                        | Where they work                                   |
+| --------------------------- | ------------------------------------------------- |
+| `ctrl+^`, `ctrl+6`          | Normal mode; in a text field they are the page's. |
+| `ctrl+b ^`, `ctrl+b ctrl+6` | Every mode, insert mode too.                      |
+
+#### The caret on dead-key layouts
+
+On Finnish, German, French and other layouts `^` is a dead key: it waits for the next key to put
+an accent on. GTK then reports the key as `Dead`, not `^` (with or without `ctrl`), so `ctrl+^`
+and `ctrl+b ^` never arrive.
+
+Use `ctrl+6` and `ctrl+b ctrl+6` there, as users of modal editors on those layouts already do.
+
+`]` and `[` are `AltGr+9` / `AltGr+8` on a Finnish keyboard; `]w` and `[w` match them
+([Keyboard layouts](#keyboard-layouts)).
+
+#### Changing the workspace keys
+
+Every one of these keys can be changed in `config.toml`. The `ctrl+b ?` overlay shows the keys
+you have.
+
+| Table            | Names                                                    |
+| ---------------- | -------------------------------------------------------- |
+| `[keys]`         | `last_workspace`, `next_workspace`, `previous_workspace` |
+| `[modal.normal]` | `"<C-^>"`, `"<C-6>"`, `"]w"`, `"[w"`                     |
 
 ### Managing workspaces
+
+Make, rename and close workspaces, and move tabs between them, with a key or a command.
 
 | Keys             | Command                          | What it does                                                        |
 | ---------------- | -------------------------------- | ------------------------------------------------------------------- |
@@ -3234,50 +3316,89 @@ workspace: `:b work` searches your tabs for `work`.
 |                  | `:private close`                 | Close the private workspace and discard its data, after `y/N`.      |
 | `ctrl+b t`       | `:tmp pane`; `:tmp` for a tab    | A pane in a new [temporary container](#temporary-containers).       |
 
-- The keys open the command line with the command typed for you (`ctrl+b shift+w` with the
-  current name to edit).
-- **A workspace without a name:** press `Enter` on the empty `:wsnew ` that `ctrl+b shift+n`
-  opens, or run `:wsnew` alone, and the new workspace is named `ws-1`, `ws-2` and so on (the
-  first number free). It is a workspace like any other: rename it later with `ctrl+b shift+w`.
-  To get one with a single key, bind `new_workspace_unnamed` under `[keys]` in `config.toml`.
-- **Closing asks first**, at the foot of the window: `y` closes, any other key (`n`, `Esc`,
-  `Enter`) keeps it. Closing a workspace you made **deletes its container, and with it its
-  cookies, logins and site data**; the question says so. A workspace from `[workspaces]` in
-  `config.toml` cannot be deleted while it is listed there: closing it closes its tabs only, and
-  it keeps its logins. Renaming one is done in `config.toml` too. The last workspace cannot be closed.
-  If the workspace changes between the question and your `y` (say `config.toml` was reloaded),
-  nothing is closed. If you renamed its container in Firefox's Settings, its tabs and site data
-  are kept, and the status bar says so.
-- A workspace name cannot be only digits: in `:wsmove 2` and `:workspace 2` a number means the
-  workspace's place in workspace order. `config.toml` can still name one `2` in `[workspaces]`;
-  then `2` means that workspace, by name, and the workspace at place 2 is reached by its name.
-- **Moving a tab reopens it** in the other workspace's container, as Firefox's "Reopen in
-  Container" does: its address, name and mute come along, but not its back/forward history,
-  what you typed into forms, its scroll position, or a form submission (the page is loaded
-  again, signed in as that workspace). A tab in a split leaves the split first. You stay in the
-  workspace you were in.
-- **A workspace's container deleted outside Vimma** (Firefox's Settings → Containers, or an
-  extension) is replaced at once by a new, empty one: the workspace stays, its new tabs open in
-  the new container, and the status bar says so. Its cookies and logins went with the old
-  container, so its sites need a new sign-in. Tabs an extension left open in the deleted
-  container stay in the workspace, marked `foreign`.
-- **Containers turned off** (`privacy.userContext.enabled` = `false` in `about:config`) at
-  startup: the status bar shows a lasting error, and Vimma runs without workspaces (tabs open as
-  in Firefox, without containers) until you set it back to `true` and restart. Vimma does not
-  turn it back on for you.
-- **A workspace's container gone at startup** (deleted while Vimma was closed, or its id taken
-  by another container) is replaced by a new, empty one, and the status bar shows a lasting
-  error naming the workspace until the next start: its sites need a new sign-in.
-- **Pinned tabs:** Vimma has no key to pin a tab, and a pinned tab would show in every
-  workspace, so a tab pinned by an extension or an imported session is unpinned at once and
-  stays in its workspace; the status bar says `unpinned "<title>"`.
+The keys open the command line with the command typed for you, so you only add the name and
+press `Enter`.
+
+**To rename a workspace:**
+
+1. Press `ctrl+b shift+w`. The command line opens with `:wsrename` and the current name.
+2. Edit the name and press `Enter`. The workspace's container is renamed with it.
+
+A workspace from `[workspaces]` in `config.toml` is renamed in `config.toml` instead.
+
+**To move a tab to another workspace:**
+
+Run `:wsmove work` or `:wsmove 2`, with the workspace's name or number. `m` in the
+[workspace picker](#workspace-picker) or the [side panel](#side-panel) does the same. You stay in
+the workspace you were in.
+
+Moving reopens the tab in the other workspace's container, as Firefox's "Reopen in Container"
+does: the page is loaded again, signed in as that workspace.
+
+| Comes along                     | Does not                                                                            |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| Its address, its name, its mute | Back/forward history, what you typed into forms, scroll position, a form submission |
+
+A tab in a split leaves the split first.
+
+#### Making a workspace
+
+1. Press `ctrl+b shift+n`. The command line opens with `:wsnew ` typed.
+2. Type a name and press `Enter`.
+
+You switch to the new workspace, which has a container of its own.
+
+- **Without a name.** Press `Enter` on the empty `:wsnew `, or run `:wsnew` alone, and the new
+  workspace is named `ws-1`, `ws-2` and so on (the first number free). It is a workspace like any
+  other: give it a name later with `ctrl+b shift+w`.
+- **With a single key.** Bind `new_workspace_unnamed` under `[keys]` in `config.toml`.
+- **Not only digits.** A workspace name cannot be only digits: in `:wsmove 2` and `:workspace 2` a
+  number means the workspace's place in workspace order.
+- **A `config.toml` exception.** `[workspaces]` can still name one `2`. Then `2` means that
+  workspace, by name, and the workspace at place 2 is reached by its name.
+
+#### Closing a workspace
+
+1. Press `ctrl+b shift+d`, or run `:wsdelete shop` to close a workspace you are not in.
+2. Answer the question at the foot of the window: `y` closes, any other key (`n`, `Esc`, `Enter`)
+   keeps it.
+
+Closing a workspace you made **deletes its container, and with it its cookies, logins and site
+data**; the question says so.
+
+- **A workspace from `[workspaces]`** in `config.toml` cannot be deleted while it is listed
+  there: closing it closes its tabs only, and it keeps its logins.
+- **The last workspace** cannot be closed.
+- **A change before your `y`.** If the workspace changes between the question and your `y` (say
+  `config.toml` was reloaded), nothing is closed.
+- **A container you renamed in Firefox's Settings.** Its tabs and site data are kept, and the
+  status bar says so.
+- **Bookmarks.** When the workspace has bookmarks, a second question asks what becomes of them
+  ([Bookmarks](#bookmarks)).
+
+#### When a container is missing or turned off
+
+A workspace needs its container. When the container is gone, Vimma replaces it and tells you in
+the status bar.
+
+- **Deleted outside Vimma** (Firefox's Settings → Containers, or an extension): the container is
+  replaced at once by a new, empty one. The workspace stays, its new tabs open in the new
+  container, and the status bar says so.
+- **What is lost.** Its cookies and logins went with the old container, so its sites need a new
+  sign-in. Tabs an extension left open in the deleted container stay in the workspace, marked
+  `foreign`.
+- **Gone at startup** (deleted while Vimma was closed, or its id taken by another container): it
+  is replaced by a new, empty one, and the status bar shows a lasting error naming the workspace
+  until the next start. Its sites need a new sign-in.
+- **Containers turned off** at startup (`privacy.userContext.enabled` = `false` in
+  `about:config`): the status bar shows a lasting error, and Vimma runs without workspaces. Tabs
+  open as in Firefox, without containers, until you set it back to `true` and restart. Vimma does
+  not turn it back on for you.
 
 ### Workspace picker
 
-`ctrl+b w` lists the window's workspaces over the page, in workspace order: each with its number,
-its name and how many tabs it has here; the one you are in says `current` and is selected. The
-last row is the [private workspace](#private-workspace): `◆ private` with its tab count, or
-`new` while it is not open. It shows a count only, never a title or an address.
+`ctrl+b w` lists the window's workspaces over the page, in workspace order, so you switch by
+sight or by name.
 
 | Key               | What it does                                                 |
 | ----------------- | ------------------------------------------------------------ |
@@ -3287,43 +3408,67 @@ last row is the [private workspace](#private-workspace): `◆ private` with its 
 | `m`               | Move the current tab to the selected workspace (asks first). |
 | `Esc` / `q`       | Close the picker.                                            |
 
-`m` asks `Move this tab to "work"? … y/N` at the foot of the window, because a moved tab is
-reopened and loses its back/forward history and form data (see
-[Managing workspaces](#managing-workspaces)): `y` moves it, any other key keeps it. If the tab or
-the workspace changes before your `y` (another tab selected, the workspace renamed or closed),
-nothing is moved. `m` on the workspace the tab is already in says so and asks nothing. To create,
-rename or close a workspace, use `ctrl+b shift+n`, `shift+w` and `shift+d`.
+To create, rename or close a workspace, use `ctrl+b shift+n`, `shift+w` and `shift+d`.
 
-`m` on the private row reopens the tab in the private workspace, after
-`Reopen this tab in the private workspace? … y/N`. The page is already in your normal history, so
-nothing new is recorded; it is Firefox's "Open Link in New Private Window" as a move. A private
-tab never moves out: `m` on a normal row from the private workspace, and `:wsmove` there, say
-`a private tab cannot leave the private workspace`.
+| Row         | What it shows                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A workspace | Its number, its name and how many tabs it has here. The one you are in says `current` and is selected.                                                       |
+| `◇ agent`   | The [agent workspace](#agent-workspace), the last normal row, with its number and tab count.                                                                 |
+| `◆ private` | The [private workspace](#private-workspace), the last row: its tab count, or `new` while it is not open. It shows a count only, never a title or an address. |
 
-The [agent workspace](#agent-workspace) is the last normal row, `◇ agent`, with its number and
-tab count. `m` on it asks
-`Move this tab to "agent"? Agents you allow can read it there. It is reopened with the agent's cookies; … y/N`.
+**To move the current tab:**
+
+1. On the tab you want to move, press `ctrl+b w`.
+2. Select the workspace and press `m`.
+3. Answer `Move this tab to "work"? … y/N` at the foot of the window: `y` moves it, any other key
+   keeps it.
+
+The question is there because a moved tab is reopened and loses its back/forward history and
+form data ([Managing workspaces](#managing-workspaces)).
+
+- **A change before your `y`.** If the tab or the workspace changes (another tab selected, the
+  workspace renamed or closed), nothing is moved.
+- **The workspace the tab is already in.** `m` says so and asks nothing.
+- **To the private workspace.** `m` on the private row reopens the tab there, after
+  `Reopen this tab in the private workspace? … y/N`. The page is already in your normal history,
+  so nothing new is recorded; it is Firefox's "Open Link in New Private Window" as a move.
+- **Out of the private workspace.** A private tab never moves out: `m` on a normal row from the
+  private workspace, and `:wsmove` there, say `a private tab cannot leave the private workspace`.
+- **To the agent workspace.** `m` on its row asks
+  `Move this tab to "agent"? Agents you allow can read it there. It is reopened with the agent's cookies; … y/N`.
 
 ### Closing the last tab
 
 When you close the last tab of a window while other workspaces still hold tabs, the workspace
-picker opens over a new tab, headed `last tab closed`, so you go on where your other work is in
-one key. It lists only the window's workspaces that have tabs (the first one selected), then
-`◆ private` when private tabs are open and this is your only window, then `quit Vimma` (`close this window` when another
-window is open). `Enter` on a workspace switches there and closes the new tab, leaving the closed
-tab's workspace empty; `Enter` on `quit Vimma` quits. `Esc` or `q` keeps the new tab, and never
-quits. When nothing else is open anywhere, closing the last tab quits Vimma, as `:q` on Vim's last
-window does; in a window that is not the last one it closes only that window, which
-`ctrl+shift+n` reopens with its workspaces.
+picker opens over a new tab, headed `last tab closed`. You go on where your other work is in one
+key.
 
-This applies to the close keys: `x`, `ctrl+b shift+x`, `ctrl+F4`, `ctrl+b !`, `ctrl+b x` and `:q`
-on a tab with one pane, and `x` in the side panel. A quit is Firefox's own quit, so the next start
-brings back every other workspace with its tabs and pane layouts, and the closed tab is in
-`ctrl+shift+t`. Private tabs cannot come back, so a quit that would discard them asks first:
-`quit Vimma? 2 private tabs are discarded y/N`. In the private workspace, closing its last tab
-closes the private workspace and returns you to your normal window.
+The picker lists, in this order:
 
-`[tabs] close_last` in `config.toml` chooses another behaviour:
+1. the window's workspaces that have tabs, with the first one selected;
+2. `◆ private`, when private tabs are open and this is your only window;
+3. `quit Vimma`, or `close this window` when another window is open.
+
+| Key                     | What it does                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `Enter` on a workspace  | Switches there and closes the new tab, leaving the closed tab's workspace empty. |
+| `Enter` on `quit Vimma` | Quits.                                                                           |
+| `Esc` / `q`             | Keeps the new tab, and never quits.                                              |
+
+- **Nothing else open anywhere.** Closing the last tab quits Vimma.
+- **A window that is not the last one.** Closing its last tab closes only that window, which
+  `ctrl+shift+n` reopens with its workspaces.
+- **Which keys.** This applies to the close keys: `x`, `ctrl+b shift+x`, `ctrl+F4`, `ctrl+b !`,
+  `ctrl+b x` and `:q` on a tab with one pane, and `x` in the side panel.
+- **A quit is Firefox's own quit.** The next start brings back every other workspace with its tabs
+  and pane layouts, and the closed tab is in `ctrl+shift+t`.
+- **Private tabs cannot come back**, so a quit that would discard them asks first:
+  `quit Vimma? 2 private tabs are discarded y/N`.
+- **In the private workspace**, closing its last tab closes the private workspace and returns you
+  to your normal window.
+
+**Another behaviour.** `[tabs] close_last` in `config.toml` chooses what closing a window's last
+tab does:
 
 | Value       | Closing a window's last tab                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -3333,8 +3478,8 @@ closes the private workspace and returns you to your normal window.
 | `"quit"`    | Quits without a question (private tabs are still asked about).                                                     |
 | `"keep"`    | Refuses: the page stays, and the command line says `last tab: not closed`.                                         |
 
-In a window that is not the last one, a value that would quit closes only that window (`"ask"`
-asks `close this window? … y/N` first when the window holds other workspaces' tabs).
+In a window that is not the last one, a value that would quit closes only that window. `"ask"`
+first asks `close this window? … y/N` when the window holds other workspaces' tabs.
 
 ### Agent workspace
 
@@ -7526,7 +7671,7 @@ address bar, as does a click into the address bar; the bookmarks panel does the 
 A click into the page closes either panel too, so what you type goes to the field you clicked.
 
 A window with workspaces has no pinned tabs: they are unpinned at once
-([Managing workspaces](#managing-workspaces)). A private window keeps them: the panel lists them,
+([Pinned tabs](#pinned-tabs)). A private window keeps them: the panel lists them,
 but `x` does not close one (`pinned tab: unpin it to close it`), `m` does not move one
 (`pinned tab: unpin it to move it`) and `space` does not mark one (`pinned tab: unpin it to show
 it in a split`).
@@ -9054,7 +9199,7 @@ the default, and `r` takes the site's choice back. This also undoes a mistaken a
 pop-up blocked bar.
 
 A change applies to this site in this workspace only, since
-[site permissions are per workspace](#workspaces); in the
+[site permissions are per workspace](#site-permissions-in-a-workspace); in the
 [private workspace](#private-workspace) it lasts until the private workspace closes. If the tab
 goes to another page while the picker is open, the next key closes it: run `:site` again for
 the new page. `:site` does nothing in the [agent workspace](#agent-workspace), so a permission
@@ -9246,7 +9391,7 @@ give the rest.
 | `:wsnext`/`:wn`, `:wsprev`/`:wp`                                       | Next / previous workspace, as `ctrl+b )` / `ctrl+b (`.                                                                                                                                                            |
 | `:workspace name`, `:ws 2`, `:ws #`                                    | Switches to the workspace with that name, that number in workspace order, or the previous one (`ctrl+^`). `Tab` completes names.                                                                                  |
 | `:workspace`, `:ws`, `:workspaces`                                     | Opens the workspace picker.                                                                                                                                                                                       |
-| `:wa name`, `:wd [name]`                                               | `:wsnew`, `:wsdelete` ([Workspaces as Vim buffers](#workspaces-as-vim-buffers)).                                                                                                                                  |
+| `:wa name`, `:wd [name]`                                               | `:wsnew`, `:wsdelete` ([Workspaces as buffers](#workspaces-as-buffers)).                                                                                                                                          |
 | `:private`, `:priv`, `:private close`                                  | Goes to the [private workspace](#private-workspace) and back, as `ctrl+b shift+p`; `close` closes it (asks `y/N`).                                                                                                |
 | `:sidebar`                                                             | Opens or closes the side panel, as `ctrl+b b`.                                                                                                                                                                    |
 | `:route`, `:route add`, `:route move`                                  | Workspace routing rules: list them, add one for this site, move this tab ([Routing](#routing-which-workspace-a-link-opens-in)).                                                                                   |
