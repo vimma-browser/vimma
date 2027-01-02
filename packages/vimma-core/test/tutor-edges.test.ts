@@ -271,6 +271,13 @@ describe("the keys in force", () => {
     expect(modeKeys(own, "next_tab", "normal")).toContain("g [insert]x");
   });
 
+  test("a normal-mode key that ends in a mode's name in brackets is no mode's tag", () => {
+    const own = compileKeymap({ keys: { "tab.next": ["g [insert]"] } });
+    expect(own.keysFor("next_tab")).toContain("g [insert]");
+    expect(modeKeys(own, "next_tab", "normal")).toContain("g [insert]");
+    expect(modeKeys(own, "next_tab", "insert")).not.toContain("g");
+  });
+
   test("a key said to be free may be a chord, free or bound", () => {
     expect(fillTutorText(lesson(4), "{free:alt+q} is free", linux)).toBe(
       "<kbd>alt+q</kbd> is free",
