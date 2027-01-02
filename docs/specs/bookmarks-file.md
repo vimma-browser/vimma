@@ -957,10 +957,12 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   window's. While a private window is in front as a run reads Places, the way the event's mark
   is judged, each change to the tree since the last read that no event has confirmed yet is read
   as the last read had it: a new item is left out with what it holds, a title or URL is the
-  earlier one, and an item goes back to its earlier folder and place, because its mark may still
-  be on its way. Every tree event confirms its change, whatever its folder or source, Vimma's
-  own writes and Sync's included, so only a change whose event has not come is held; the
-  event starts the burst whose run reads it with its mark.)
+  earlier one, an item goes back to its earlier folder and place, and one gone is back, because
+  its mark may still be on its way. Every tree event confirms the value it names, whatever its
+  folder or source, Vimma's own writes and Sync's included, and only that value, so an earlier
+  event of the same field confirms nothing; only a change whose event has not come is held, and
+  the event starts the burst whose run reads it with its mark. A change that sends no event
+  (Places' own maintenance) is read once a run reads Places with no private window in front.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

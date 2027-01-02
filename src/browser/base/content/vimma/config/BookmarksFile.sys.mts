@@ -77,8 +77,8 @@ import type {
   MirrorPlan,
   PlacesKeyword,
   PlacesMeta,
-  PlacesChange,
   PlacesNode,
+  PlacesSeen,
   RunBase,
   WriteBack,
 } from "../core/bookmarks-file.mjs";
@@ -425,7 +425,7 @@ export class BookmarksFileImpl {
   declare treeShown: PlacesNode | null;
   declare treeShownAt: number;
   declare changeSeq: number;
-  declare changesSeen: Map<string, Map<PlacesChange, number>>;
+  declare changesSeen: Map<string, { seq: number; seen: PlacesSeen }>;
   declare seenListener: ((events: unknown[]) => void) | null;
 
   /**
@@ -560,7 +560,7 @@ export class BookmarksFileImpl {
     /** Places' tree as the last read showed it to a run, and `changeSeq` as that read began. */
     this.treeShown = null;
     this.treeShownAt = 0;
-    /** Counts the tree's events (onChangeSeen), which `changesSeen` dates by guid and change. */
+    /** Counts the tree's events (onChangeSeen); `changesSeen`: what each guid's said, and when. */
     this.changeSeq = 0;
     this.changesSeen = new Map();
     this.seenListener = null;
@@ -1450,43 +1450,49 @@ export class BookmarksFileImpl {
     if (at < this.treeShownAt) return;
     this.treeShown = tree;
     this.treeShownAt = at;
-    for (const [g, changes] of this.changesSeen) {
-      for (const [c, seq] of changes) if (seq <= at) changes.delete(c);
-      if (!changes.size) this.changesSeen.delete(g);
-    }
+    for (const [g, { seq }] of this.changesSeen) if (seq <= at) this.changesSeen.delete(g);
   }
 
-  /** The changes each guid's events named since the last read began (treeAsShown). */
+  /** What each guid's events said, for those with one since the last read began (treeAsShown). */
   seenSince() {
-    const seen = new Map<string, Set<PlacesChange>>();
-    for (const [g, changes] of this.changesSeen) {
-      const since = [...changes].filter(([, seq]) => seq > this.treeShownAt).map(([c]) => c);
-      if (since.length) seen.set(g, new Set(since));
-    }
+    const seen = new Map<string, PlacesSeen>();
+    for (const [g, c] of this.changesSeen) if (c.seq > this.treeShownAt) seen.set(g, c.seen);
     return seen;
   }
 
   /**
-   * Dates each tree event by guid and change, whatever its folder or source, the mirror's own
-   * writes included: an event confirms its change to treeAsShown. Followed from activate on,
-   * with or without a table, so that no change is read unconfirmed for want of a listener.
+   * Keeps what each tree event said of its item, whatever its folder or source, the mirror's
+   * own writes included: an event confirms the value it names to treeAsShown. Followed from
+   * activate on, with or without a table, so that no change is read unconfirmed for want of a
+   * listener.
    */
   onChangeSeen(events: BookmarkEvent[]) {
     for (const e of events) {
-      const change: PlacesChange | null =
-        e.type === "bookmark-added" || e.type === "bookmark-guid-changed"
-          ? "added"
-          : e.type === "bookmark-title-changed"
-            ? "title"
-            : e.type === "bookmark-url-changed"
-              ? "url"
-              : e.type === "bookmark-moved"
-                ? "moved"
-                : null;
-      if (!change) continue;
-      const changes = this.changesSeen.get(e.guid) ?? new Map<PlacesChange, number>();
-      changes.set(change, ++this.changeSeq);
-      this.changesSeen.set(e.guid, changes);
+      const said: PlacesSeen | null =
+        e.type === "bookmark-added"
+          ? {
+              title: e.title ?? "",
+              ...(e.url ? { url: e.url } : {}),
+              ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+              ...(e.index !== undefined ? { index: e.index } : {}),
+            }
+          : e.type === "bookmark-guid-changed"
+            ? { known: true }
+            : e.type === "bookmark-title-changed"
+              ? { title: e.title ?? "" }
+              : e.type === "bookmark-url-changed"
+                ? { url: e.url ?? "" }
+                : e.type === "bookmark-moved"
+                  ? {
+                      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+                      ...(e.index !== undefined ? { index: e.index } : {}),
+                    }
+                  : e.type === "bookmark-removed"
+                    ? { removed: true }
+                    : null;
+      if (!said) continue;
+      const seen = { ...this.changesSeen.get(e.guid)?.seen, ...said };
+      this.changesSeen.set(e.guid, { seq: ++this.changeSeq, seen });
     }
   }
 

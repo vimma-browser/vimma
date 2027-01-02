@@ -275,9 +275,10 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   Vimma's own writes). Places also holds an insert, a rename, a new URL and a move before it
   sends their event, so while a private window is in front as a run reads Places, each change to
   the tree since the last read that no event has confirmed is read as the last read had it (a
-  new item left out, the earlier title, URL, folder and place), and the event's run reads it
-  with its mark (core's `treeAsShown`; every tree event confirms its change, Vimma's own writes
-  included). A change that lands while Vimma writes to Places (a run's
+  new item left out, the earlier title, URL, folder and place, an item gone back in its place),
+  and the event's run reads it with its mark (core's `treeAsShown`; a tree event confirms only
+  the value it names, so an earlier event of the same field confirms nothing, and every tree
+  event counts, Vimma's own writes included). A change that lands while Vimma writes to Places (a run's
   apply, a key's Places step, an export's renames) is told apart from Vimma's own writes by what
   each write sets, not only by the item it names, so a private window's change to the bookmark
   Vimma is writing at that moment is still put back. An add-on's write carries no window either and counts as
@@ -388,6 +389,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a new title without its event is the earlier title`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
   [`a new item without its event is left out, with what it holds`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
   [`an item moved to another folder without its event goes back, in its earlier place`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`an event for an earlier value of the same field confirms nothing`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
   [`a_private_reorder_before_forget_makes_no_second_copy`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`never lists a table's folder or a workspace's folder`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`lists a folder a private window renamed and moved loose to the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),

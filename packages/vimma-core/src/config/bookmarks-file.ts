@@ -179,72 +179,87 @@ export type MirrorOp =
   | { op: "remove"; guid: string }
   | { op: "reorder"; parentGuid: string; guids: string[] };
 
-/** What a Places event says of an item: which of its fields it confirms (treeAsShown). */
-export type PlacesChange = "added" | "title" | "url" | "moved";
+/**
+ * What the last Places events of an item said (treeAsShown): its title and URL, and its folder
+ * and place, as an insert, a rename, a new URL or a move set them; `known` after a new guid
+ * (Sync's dedupe), `removed` after its removal.
+ */
+export type PlacesSeen = {
+  title?: string;
+  url?: string;
+  parent?: string;
+  index?: number;
+  known?: true;
+  removed?: true;
+};
+
+type Was = { node: PlacesNode; parent: string | null; index: number };
 
 /**
  * Places' tree as a run may take it (docs/specs/bookmarks-file.md, Behaviour 12). Places
- * commits an insert, a rename, a new URL or a move before it tells its observers (each awaits a
- * fetch of the item or its folder first), so a run can read a private window's change before the
- * mirror has marked it, and would take it as a normal window's. Each change in `read` since
- * `shown`, the last read, that no event in `seen` (guid to the changes its events named since
- * that read) has confirmed, is read as `shown` had it: a new item is left out, with what it
- * holds; a title or URL is the earlier one; an item in another folder goes back to its earlier
- * folder, after the earlier sibling before it; a folder whose earlier children came in another
- * order, none of them moved by an event, has them back in their earlier order, in the places
- * they fill. A later read has the change with its event, and so with its mark.
+ * commits an insert, a rename, a new URL, a move or a removal before it tells its observers
+ * (each awaits a fetch of the item or its folder first, Sync's merge its whole apply), so a run
+ * can read a private window's change before the mirror has marked it, and would take it as a
+ * normal window's. Each change in `read` since `shown`, the last read, that no event in `seen`
+ * (by guid, what its events said since that read) confirms is read as `shown` had it: an
+ * event confirms a value only when it says that value, so an earlier event of the same field
+ * confirms nothing. A new item is left out, and the earlier items it holds go back to their
+ * folders (or stay in its folder when theirs is gone); a title or URL is the earlier one; an
+ * item in another folder goes back to its earlier folder, after the earlier sibling before it;
+ * an item gone is back in its place; a folder's earlier children whose place no event
+ * confirms are back in their earlier order, in the places they fill. A later read has the
+ * change with its event, and so with its mark.
  */
 export function treeAsShown(
   read: PlacesNode,
   shown: PlacesNode,
-  seen: ReadonlyMap<string, ReadonlySet<PlacesChange>>,
+  seen: ReadonlyMap<string, PlacesSeen>,
 ): PlacesNode {
-  const has = (g: string, c: PlacesChange) => seen.get(g)?.has(c) ?? false;
-  /** Each earlier item's node, folder and place in it. */
-  const was = new Map<string, { node: PlacesNode; parent: string | null; index: number }>();
-  const stack: { node: PlacesNode; parent: string | null; index: number }[] = [
-    { node: shown, parent: null, index: 0 },
-  ];
-  while (stack.length) {
-    const at = stack.pop() as { node: PlacesNode; parent: string | null; index: number };
-    if (at.node.guid !== undefined) was.set(at.node.guid, at);
-    (at.node.children ?? []).forEach((c, index) =>
-      stack.push({ node: c, parent: at.node.guid ?? null, index }),
-    );
-  }
+  /** Each earlier item's node, folder and place in it, parents before their children. */
+  const was = new Map<string, Was>();
+  const walk = (node: PlacesNode, parent: string | null, index: number) => {
+    if (node.guid !== undefined) was.set(node.guid, { node, parent, index });
+    (node.children ?? []).forEach((c, i) => walk(c, node.guid ?? null, i));
+  };
+  walk(shown, null, 0);
   let changed = false;
-  /** Earlier items found inside a new item that is left out: they go back to their folders. */
-  const homeless: PlacesNode[] = [];
+  /** Each read item's place in its folder as Places has it. */
+  const readIndex = new Map<string, number>();
+  /** Earlier items inside a new item left out, with the folder that new item was in. */
+  const homeless: { node: PlacesNode; fallback: PlacesNode }[] = [];
   const copy = (n: PlacesNode): PlacesNode => {
     const out = { ...n };
     const g = n.guid;
     const w = g === undefined ? undefined : was.get(g);
-    if (g !== undefined && w) {
-      if (n.title !== w.node.title && !has(g, "title")) {
+    const s = g === undefined ? undefined : seen.get(g);
+    if (w) {
+      if (n.title !== w.node.title && s?.title !== n.title) {
         out.title = w.node.title;
         changed = true;
       }
-      if (n.uri !== w.node.uri && !has(g, "url")) {
+      if (n.uri !== w.node.uri && s?.url !== n.uri) {
         out.uri = w.node.uri;
         changed = true;
       }
     }
     if (n.children) {
       const kept: PlacesNode[] = [];
-      for (const c of n.children) {
+      n.children.forEach((c, i) => {
         const cg = c.guid;
-        if (cg !== undefined && !was.has(cg) && !has(cg, "added")) {
+        if (cg !== undefined) readIndex.set(cg, i);
+        const cs = cg === undefined ? undefined : seen.get(cg);
+        if (cg !== undefined && !was.has(cg) && cs?.parent === undefined && !cs?.known) {
           changed = true;
           const inside = [...(c.children ?? [])];
           while (inside.length) {
             const d = inside.pop() as PlacesNode;
-            if (d.guid !== undefined && was.has(d.guid)) homeless.push(copy(d));
+            if (d.guid !== undefined && was.has(d.guid)) homeless.push({ node: d, fallback: out });
             else inside.push(...(d.children ?? []));
           }
-          continue;
+          return;
         }
         kept.push(copy(c));
-      }
+      });
       out.children = kept;
     }
     return out;
@@ -260,47 +275,60 @@ export function treeAsShown(
     }
   };
   index(out);
-  /** Puts `n` into its earlier folder, after the nearest earlier sibling that is there. */
-  const home = (n: PlacesNode, w: { parent: string | null; index: number }) => {
-    const folder = w.parent === null ? undefined : folders.get(w.parent);
-    if (!folder?.children) return false;
-    const before = (was.get(w.parent as string)?.node.children ?? [])
-      .slice(0, w.index)
-      .map((s) => s.guid);
-    let at = 0;
-    folder.children.forEach((s, i) => {
-      if (before.includes(s.guid)) at = i + 1;
-    });
+  const put = (n: PlacesNode, folder: PlacesNode, at: number) => {
+    folder.children = folder.children ?? [];
     folder.children.splice(at, 0, n);
     if (n.guid !== undefined) parentOf.set(n.guid, folder);
+    index({ children: [n] });
+  };
+  /** Puts `n` into its earlier folder, after the nearest earlier sibling that is there. */
+  const home = (n: PlacesNode, w: Was) => {
+    const folder = w.parent === null ? undefined : folders.get(w.parent);
+    if (!folder?.children) return false;
+    const before = new Set(
+      (was.get(w.parent as string)?.node.children ?? []).slice(0, w.index).map((s) => s.guid),
+    );
+    let at = 0;
+    folder.children.forEach((s, i) => {
+      if (before.has(s.guid)) at = i + 1;
+    });
+    put(n, folder, at);
     return true;
   };
-  for (const n of homeless) {
-    const w = was.get(n.guid as string);
-    if (w && home(n, w)) index(n);
+  for (const { node, fallback } of homeless) {
+    const n = copy(node);
+    if (!home(n, was.get(node.guid as string) as Was))
+      put(n, fallback, fallback.children?.length ?? 0);
   }
   for (const [g, parent] of [...parentOf]) {
     const w = was.get(g);
-    if (!w || w.parent === null || parent.guid === w.parent || has(g, "moved")) continue;
-    if (!folders.has(w.parent)) continue;
+    if (!w || w.parent === null || parent.guid === w.parent) continue;
+    if (seen.get(g)?.parent === parent.guid || !folders.has(w.parent)) continue;
     const n = (parent.children ?? []).find((c) => c.guid === g) as PlacesNode;
     parent.children = (parent.children ?? []).filter((c) => c !== n);
     home(n, w);
     changed = true;
   }
+  // An earlier item that is gone with no removal event, parents first.
+  for (const [g, w] of was) {
+    if (w.parent === null || parentOf.has(g) || seen.get(g)?.removed) continue;
+    const { children, ...rest } = w.node;
+    if (home(children ? { ...rest, children: [] } : { ...rest }, w)) changed = true;
+  }
   for (const folder of folders.values()) {
     const kids = folder.children ?? [];
     const slots: number[] = [];
     kids.forEach((c, i) => {
-      if (c.guid !== undefined && was.get(c.guid)?.parent === folder.guid) slots.push(i);
+      const g = c.guid;
+      if (g === undefined || was.get(g)?.parent !== folder.guid) return;
+      const s = seen.get(g);
+      if (s?.parent === folder.guid && s?.index === readIndex.get(g)) return;
+      slots.push(i);
     });
     const stay = slots.map((i) => kids[i] as PlacesNode);
     const rank = (c: PlacesNode) => was.get(c.guid as string)?.index ?? 0;
     const earlier = [...stay].sort((a, b) => rank(a) - rank(b));
     if (earlier.every((c, i) => c === stay[i])) continue;
-    if (stay.some((c) => has(c.guid as string, "moved") || has(c.guid as string, "added"))) {
-      continue;
-    }
     slots.forEach((slot, i) => {
       kids[slot] = earlier[i] as PlacesNode;
     });
