@@ -2188,7 +2188,7 @@ notices, pane borders and the start page share one theme, and so do Firefox's to
 address bar and suggestions, and the prompts and panels that hang from it. Out of the box it is Vimma's own,
 the "Aqua Split" palette of [vimma.dev](https://vimma.dev): near-black surfaces, grey-aqua text,
 aqua for the accent and the normal-mode badge, and magenta for link hints, so the labels stand
-apart from the accent you see everywhere else. It has a dark and a light variant (the light one
+apart from the accent you see everywhere else. It has a dark mode and a light mode (the light one
 takes a deep teal and a deep berry in their place, which read on its off-white), and by
 default it follows your system's or Firefox's light or dark setting (`prefers-color-scheme`),
 switching the moment that changes, without a reload. Firefox's own focus rings follow the theme
@@ -4373,119 +4373,243 @@ Your normal window also comes back in its place:
 
 ## Agent workspace
 
-Every profile has a workspace named `agent`, for AI agents to work in: Claude Code, Codex CLI,
-opencode and GitHub Copilot through `vimma-ctl mcp`, and [Vimma's own agent](#vimmas-own-agent).
-It is a workspace like the others, with a container of its own, so its cookies and logins are
-apart from `main`, `work` and the rest.
+The agent workspace is where AI agents work, apart from everything else you have open. An agent
+only ever reaches this workspace, and nothing it does runs until you allow it.
 
-An agent only ever reaches this workspace, and nothing it does runs until you allow it. Its
-first request asks you, and `a` lets it work without asking until it quits, except where
-[a grant still asks](#what-a-grant-covers). To let one in, see
-[Connecting an agent's tool](#connecting-an-agents-tool).
+Every profile has it, named `agent`. It is a workspace like the others, with a container of its
+own, so its cookies and logins are apart from `main`, `work` and the rest.
 
-- **Made for you.** A new profile gets it after `main`; an existing one at its next start. It
-  is cyan, with the fingerprint icon. It has no tabs until you move one in (or an agent opens
-  one), so it loads nothing. If you already have a workspace named `agent` (your own, or one in
-  `[workspaces]`), that one is used and no second one is made.
-- **Not in the cycle.** `ctrl+b )` / `ctrl+b (`, `]w` / `[w`, `:wn` / `:wp` skip it, and the
-  `ctrl+^` of another workspace never lands on it. You go there on purpose: the
-  [workspace picker](#workspace-picker), where it is the last normal row (`◇ agent`), or
-  `:ws agent`. In it, `ctrl+^` goes back to where you came from. It always sorts last, so
-  `:ws 1`…`:ws N` keep their places.
-- **Emptied, never deleted.** `ctrl+b shift+d` in it asks
-  `Close the 2 tabs of "agent"? It stays, with its cookies and logins (:mcp forget clears them). y/N`:
-  its tabs close, the conversations' included, and its containers stay. It never counts as the
-  last workspace, so `main` (or your last other one) stays too. Renaming it is refused
-  (`its name is [mcp] workspace in config.toml`); to use another name, set `[mcp] workspace`.
-  The old one then becomes an ordinary workspace.
-- **Sharing a tab with an agent is moving it** there (`m` in the picker, or `:wsmove agent`),
-  after a `y/N`. The tab is reopened with the agent workspace's cookies, never yours.
-- **Links from other apps never open in it.** A link you click in your mail app, chat or terminal
-  (through `vimma-open` or `vimma <url>`), a `vimma-ctl open`, a tab sent from your phone, a new
-  window and the tab Vimma opens at startup go to the last workspace you used that is not the
-  agent's (or your first one), and the window switches there (a sent tab opens in the background,
-  and the status bar says `opened in "<workspace>"`). "Open links in the current tab" never replaces
-  an agent tab: the link gets a new tab in that workspace. A password-reset or login link is then
-  never in reach of an agent. What you open while in the agent workspace (`ctrl+t`, `:open`, the
-  address bar, a bookmark) stays there.
-- **An agent keeps its tabs in order.** Its first page loads into the tab you find on switching
-  to the agent workspace (a new tab or start page that has shown nothing else), so watching a
-  task shows the task, not a blank tab beside it; the agent's result says
-  `loaded into the agent workspace's open tab`. Neither the window nor the workspace you are in
-  changes. That tab is the agent's main tab: every page it opens after that loads there too, so
-  a task stays in the tab you watch (with no tab to take, its first page opens one new tab, which
-  is then its main tab). A task of Vimma's own agent goes on in its conversation's tab, or in the
-  conversation's tab you have selected when you send it; a tab of your other workspaces is never
-  used. An agent opens a second tab only when it needs two pages at once, such as to compare
-  them, or when a page opens one, in the background, and its result says how
-  many it holds (`you have 3 tabs open: close those you no longer need`). One agent holds at most
-  `[mcp] max_tabs` tabs it opened (6 by default, 1 to 30): the next open is refused with the
-  list of its tabs, so it closes one or loads into one. An agent closes only the tabs it opened
-  (and those their pages opened); a tab you opened in the agent workspace, or another agent's,
-  stays open, and `vimma_tabs` marks each tab as `yours` or `the user's`. `:mcp` names the tabs
-  each connected agent holds.
-- **Tabs close when the agent quits.** When an agent's session ends (its tool quit, and it did
-  not reconnect within two minutes, as after a laptop's sleep), Vimma closes the tabs it opened
-  and says `closed 3 tabs of claude-code · kept 1 it left for you`. It keeps a tab it handed you
-  until you have finished there (a checkout to pay), the tab you are looking at in the agent
-  workspace, and the workspace's last tab, which shows the start page again so that the next
-  agent starts there. Ending a grant (`ctrl+b shift+a`, `:mcp revoke`) closes nothing, since the
-  agent may ask again.
-- **A lost answer is not a no.** When Vimma quits, `:mcp off` closes the connection, or Vimma
-  does not answer in time, while an agent's click, fill, key or hover is under way, the agent is
-  told that the step may have run and to look at the page before doing it again, so that a click
-  that did run is not sent twice (an item added to a basket twice, a switch turned back).
-- **Its pages open no tabs or windows of their own.** Pop-ups are blocked there, and a link you
-  ctrl-click (cmd-click on macOS), shift-click or middle-click in an agent tab opens nothing,
-  because a page can script those clicks while you are using it; the status bar says so, at most
-  once every few seconds per tab. To open a link in a new tab there, use `gF` (follow a link in a
-  new tab) or the link's context menu, which only you reach. A link dragged out of an agent tab
-  onto the tab strip, the new-tab button, the address bar or a page of another workspace opens
-  nothing either, because the page decides which link a drag carries.
+| Who works there                                     | How it gets in                                                                     |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Claude Code, Codex CLI, opencode and GitHub Copilot | Through `vimma-ctl mcp` ([Connecting an agent's tool](#connecting-an-agents-tool)) |
+| [Vimma's own agent](#vimmas-own-agent)              | From its chat window, with no other program                                        |
+
+An agent's first request asks you. `a` lets it work without asking until it quits, except where
+[a grant still asks](#what-a-grant-covers).
+
+### Going to the agent workspace
+
+You go to the agent workspace on purpose, with `:ws agent` or from the
+[workspace picker](#workspace-picker), where it is the last normal row (`◇ agent`).
+
+- **Not in the cycle.** `ctrl+b )` / `ctrl+b (`, `]w` / `[w` and `:wn` / `:wp` skip it, and the
+  `ctrl+^` of another workspace never lands on it.
+- **Back out.** In it, `ctrl+^` goes back to where you came from.
+- **Always last.** It sorts last, so `:ws 1`…`:ws N` keep their places.
+
+#### How the agent workspace is made
+
+- **When.** A new profile gets it after `main`; an existing one at its next start.
+- **How it looks.** It is cyan, with the fingerprint icon.
+- **Empty at first.** It has no tabs until you move one in (or an agent opens one), so it loads
+  nothing.
+- **A workspace of yours named `agent`** (your own, or one in `[workspaces]`) is used instead,
+  and no second one is made.
+
+### Emptying the agent workspace
+
+The agent workspace is emptied, never deleted. `ctrl+b shift+d` in it asks:
+
+`Close the 2 tabs of "agent"? It stays, with its cookies and logins (:mcp forget clears them). y/N`
+
+- **What closes.** Its tabs, the conversations' included. Its containers stay.
+- **Not the last workspace.** It never counts as the last workspace, so `main` (or your last
+  other one) stays too.
+- **Renaming it is refused** (`its name is [mcp] workspace in config.toml`). To use another name,
+  set `[mcp] workspace`. The old one then becomes an ordinary workspace.
+
+### Sharing a tab with an agent
+
+Sharing a tab with an agent is moving it to the agent workspace: `m` in the picker, or
+`:wsmove agent`, after a `y/N`.
+
+The tab is reopened with the agent workspace's cookies, never yours.
+
+### Pages from outside never open in the agent workspace
+
+A link from outside goes to the last workspace you used that is not the agent's, or to your first
+one, and the window switches there. A password-reset or login link is then never in reach of an
+agent.
+
+That covers:
+
+- a link you click in your mail app, chat or terminal (through `vimma-open` or `vimma <url>`);
+- a `vimma-ctl open`;
+- a tab sent from your phone, which opens in the background while the status bar says
+  `opened in "<workspace>"`;
+- a new window, and the tab Vimma opens at startup.
+
+Two details:
+
+- **"Open links in the current tab"** never replaces an agent tab: the link gets a new tab in
+  that workspace.
+- **What you open while in the agent workspace** (`ctrl+t`, `:open`, the address bar, a bookmark)
+  stays there.
+
+### The tabs an agent works in
+
+An agent keeps its tabs in order, so watching a task shows the task, not a blank tab beside it.
+
+- **Its first page** loads into the tab you find on switching to the agent workspace: a new tab
+  or start page that has shown nothing else. The agent's result says
+  `loaded into the agent workspace's open tab`.
+- **That tab is its main tab.** Every page it opens after that loads there too, so a task stays
+  in the tab you watch.
+- **With no tab to take**, its first page opens one new tab, which is then its main tab.
+- **Nothing of yours changes.** Neither the window nor the workspace you are in changes, and a
+  tab of your other workspaces is never used.
+- **Vimma's own agent** goes on in its conversation's tab, or in the conversation's tab you have
+  selected when you send the task.
+
+#### When an agent opens more tabs
+
+An agent opens a second tab only when it needs two pages at once, such as to compare them, or
+when a page opens one.
+
+- **In the background.** The tab opens in the background, and the result says how many the agent
+  holds (`you have 3 tabs open: close those you no longer need`).
+- **At most `[mcp] max_tabs`.** One agent holds at most that many tabs it opened: 6 by default, 1
+  to 30. The next open is refused with the list of its tabs, so it closes one or loads into one.
+- **It closes only its own.** An agent closes only the tabs it opened, and those their pages
+  opened. A tab you opened in the agent workspace, or another agent's, stays open.
+- **Whose tab is whose.** `vimma_tabs` marks each tab as `yours` or `the user's`, and `:mcp` names
+  the tabs each connected agent holds.
+
+#### When an agent quits
+
+When an agent's session ends, Vimma closes the tabs it opened and says
+`closed 3 tabs of claude-code · kept 1 it left for you`.
+
+A session has ended when the agent's tool quit and did not reconnect within two minutes, as
+after a laptop's sleep.
+
+Three tabs are kept:
+
+- a tab the agent handed you, until you have finished there (a checkout to pay);
+- the tab you are looking at in the agent workspace;
+- the workspace's last tab, which shows the start page again so that the next agent starts
+  there.
+
+Ending a grant (`ctrl+b shift+a`, `:mcp revoke`) closes nothing, since the agent may ask again.
+
+#### A lost answer is not a no
+
+An agent's click, fill, key or hover can be under way when the connection goes: Vimma quits,
+`:mcp off` closes the connection, or Vimma does not answer in time.
+
+The agent is then told that the step may have run, and to look at the page before doing it
+again. A click that did run is not sent twice: an item added to a basket twice, a switch turned
+back.
+
+### Pop-ups and new tabs from an agent's page
+
+Pages in the agent workspace open no tabs or windows of their own.
+
+- **Pop-ups are blocked** there.
+- **A modified click opens nothing.** A link you ctrl-click (cmd-click on macOS), shift-click or
+  middle-click in an agent tab opens nothing, because a page can script those clicks while you
+  are using it. The status bar says so, at most once every few seconds per tab.
+- **A dragged link opens nothing either.** That holds for a link dragged out of an agent tab onto
+  the tab strip, the new-tab button, the address bar or a page of another workspace, because the
+  page decides which link a drag carries.
+
+To open a link in a new tab there, use `gF` (follow a link in a new tab) or the link's context
+menu, which only you reach.
 
 ### The `:mcp` commands
 
 These turn MCP agents on and off, end what you allowed them, and show what they did. The last
 two rows are the key that answers a request and the switch for full control.
 
-| Command          | What it does                                                                                                                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `:mcp`           | Says whether agents are on or off, which workspace is theirs, how many agents, questions and grants, and the tabs each agent holds.                                                                                             |
-| `:mcp on`        | Asks `Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N`, then turns them on.                                                                                                                |
-| `:mcp off`       | Turns MCP agents off and ends their grants, without a question, until `:mcp on` or a restart, whatever `config.toml` says; not [Vimma's own agent](#vimmas-own-agent).                                                          |
-| `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                                                                                      |
-| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins), each conversation's included. The workspace stays.                                                                                                 |
-| `:mcp log`       | Lists the last 100 agent requests, and the last 500 of the API tools beside them, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                   |
-| `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save or the address and body of a [write through an API](#apis-for-agents); `q` closes it and the question comes back. |
-| `:mcp sites`     | Lists each connected agent's grant and how long it lasts, the sites its task may use and the buttons you allowed with `a always here`; `d` on a row ends that one, and what it allowed asks again.                              |
-| `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
-| `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                                                                                  |
+| Command          | What it does                                                                 |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `:mcp`           | Says whether agents are on, and what they hold.                              |
+| `:mcp on`        | Turns agents on, after a `y/N` question.                                     |
+| `:mcp off`       | Turns MCP agents off and ends their grants, without a question.              |
+| `:mcp revoke`    | Ends every grant you gave agents, at once.                                   |
+| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins). |
+| `:mcp log`       | Lists the last agent requests, newest first.                                 |
+| `:mcp request`   | Shows the waiting question's whole text.                                     |
+| `:mcp sites`     | Lists each connected agent's grant, sites and buttons; `d` on a row ends it. |
+| `ctrl+b shift+a` | Answers the waiting agent request.                                           |
+| `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`.           |
+
+- **`:mcp`** names the workspace that is the agents', how many agents, questions and grants
+  there are, and the tabs each agent holds.
+- **`:mcp forget`** deletes each conversation's cookies and site data too. The workspace stays.
+- **`:mcp request`** is for a long question, such as the file
+  [Vimma's own agent](#vimmas-own-agent) asks to save, or the address and body of a
+  [write through an API](#apis-for-agents). `q` closes it and the question comes back.
+- **`ctrl+b shift+a` with no request waiting** ends every grant and stops Vimma's own agent's
+  tasks at once.
+- **`:control off`** ends full control now.
+- **`about:vimma`'s Agents (MCP) section** shows the switch, full control's state and the agent
+  workspace's tab count.
+
+#### Turning agents on and off
+
+`:mcp on` asks
+`Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N`, then
+turns them on.
+
+`:mcp off` turns MCP agents off until `:mcp on` or a restart, whatever `config.toml` says. It
+does not turn off [Vimma's own agent](#vimmas-own-agent).
+
+- **A workspace of your own.** When the agent workspace is one of yours rather than one Vimma
+  made, `:mcp on` warns:
+  `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
+- **Where the switch is kept.** `:mcp on|off` is remembered in the pref `vimma.mcp.enabled`.
+  `[mcp] enabled` in `config.toml` wins over the pref when Vimma starts and whenever it reads the
+  file.
+- **`[mcp] enabled = false` in the file.** `:mcp on` changes nothing and says to edit the file.
+
+##### `:mcp off` wins for the rest of the session
+
+With `[mcp] enabled = true` in the file, agents stay off after `:mcp off`, however often the file
+is read or edited.
+
+- `:mcp on` turns them on again, and asks again.
+- A restart turns them on again too, when the file is read.
+- Meanwhile `:mcp` says `mcp off (until :mcp on or a restart)`.
+
+##### Turning agents on from the setup
+
+The setup's **Agents** step (`:setup`, chapter 5) turns agents on as `:mcp on` and `y` do.
+
+- `enter` on **On** writes `[mcp] enabled = true` and ends an `:mcp off` of this session.
+- It asks nothing more, since that `enter` is your answer.
+- It is refused when `:mcp off` ran after you arrived at the step. The step then puts the cursor
+  back on **Off**.
+
+#### The log of agent requests
+
+`:mcp log` lists the last 100 agent requests, and the last 500 of the API tools beside them,
+newest first. Each row has the time, the agent, the tool, the tab, the keys or address, and what
+came of it.
 
 - `:mcp log github` lists only the rows whose service, agent or host contains `github`, in any
-  case; `:api log github` lists the calls of that one service.
-- `:mcp sites` shows each agent under its name. `d` on its `grant` row ends the grant and
-  everything it allowed; on a `site` row, that site leaves the task, so the agent's next address
-  or text there asks you again; on a `button` row, that button asks again before its next send.
-  The rest stays, and a site you ended stays ended until you name it in a new message or say
-  yes to it again. The [sites you list in `config.toml`](#sites-every-task-starts-with) are
-  `config` rows, which `d` does not end: remove them from the file. The default search engine's
-  site and the sites of your [APIs](#apis-for-agents) belong to every task and are not listed. An agent that has quit is
-  not listed either; `:mcp revoke` also ends the grant it would get back if it reconnected.
-- When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
-  `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
-- `:mcp on|off` is remembered in the pref `vimma.mcp.enabled`. `[mcp] enabled` in `config.toml`
-  wins over the pref when Vimma starts and whenever it reads the file.
-- `:mcp off` always wins for the rest of the session: with `[mcp] enabled = true` in the file,
-  agents stay off however often the file is read or edited, until `:mcp on` (which asks again)
-  or a restart, when the file turns them on again. `:mcp` then says
-  `mcp off (until :mcp on or a restart)`. With `[mcp] enabled = false`, `:mcp on` changes
-  nothing and says to edit the file.
-- The setup's **Agents** step (`:setup`, chapter 5) turns agents on as `:mcp on` and `y` do:
-  `enter` on **On** writes `[mcp] enabled = true` and ends an `:mcp off` of this session. It asks
-  nothing more, since that `enter` is your answer. It is refused when `:mcp off` ran after you
-  arrived at the step, and the step then puts the cursor back on **Off**.
-- `about:vimma`'s **Agents (MCP)** section shows the switch, full control's state and the agent
-  workspace's tab count.
+  case.
+- `:api log github` lists the calls of that one service.
+
+#### What `:mcp sites` lists
+
+`:mcp sites` shows each connected agent under its name: its grant and how long it lasts, the
+sites its task may use, and the buttons you allowed with `a always here`.
+
+| Row      | What `d` on it does                                                               |
+| -------- | --------------------------------------------------------------------------------- |
+| `grant`  | Ends the grant and everything it allowed.                                         |
+| `site`   | That site leaves the task: the agent's next address or text there asks you again. |
+| `button` | That button asks again before its next send.                                      |
+| `config` | Nothing: remove the site from the file.                                           |
+
+- **The rest stays.** A site you ended stays ended until you name it in a new message or say yes
+  to it again.
+- **`config` rows** are the [sites you list in `config.toml`](#sites-every-task-starts-with).
+- **Not listed:** the default search engine's site and the sites of your
+  [APIs](#apis-for-agents), which belong to every task.
+- **An agent that has quit** is not listed either. `:mcp revoke` also ends the grant it would get
+  back if it reconnected.
 
 ### The agent chat
 
