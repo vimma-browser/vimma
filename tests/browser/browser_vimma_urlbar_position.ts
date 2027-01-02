@@ -36,6 +36,7 @@ const { UrlbarTestUtils } = ChromeUtils.importESModule(
 );
 UrlbarTestUtils.init(this);
 
+const MAC = Services.appinfo.OS === "Darwin";
 const TOOLBAR_PREF = "vimma.ui.toolbar.hidden";
 const POSITION_PREF = "vimma.ui.urlbar.position";
 const POSITION_ATTR = "vimma-urlbar-position";
@@ -432,7 +433,11 @@ add_task(async function center_places_the_field_and_the_suggestions_below_it() {
   const ways: Array<[string, () => void]> = [
     ["I", () => EventUtils.synthesizeKey("I", { shiftKey: true })],
     ["ctrl+l", () => EventUtils.synthesizeKey("l", { ctrlKey: true })],
-    ["alt+d", () => EventUtils.synthesizeKey("d", { altKey: true })],
+    // Firefox's second address bar key: alt+d on Linux, cmd+l on macOS, which has no alt+d
+    // (browser-sets.inc.xhtml defines focusURLBar2 only outside XP_MACOSX).
+    MAC
+      ? ["cmd+l", () => EventUtils.synthesizeKey("l", { metaKey: true })]
+      : ["alt+d", () => EventUtils.synthesizeKey("d", { altKey: true })],
     ["F6", () => EventUtils.synthesizeKey("KEY_F6")],
   ];
   for (const [what, press] of ways) {
