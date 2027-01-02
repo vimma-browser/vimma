@@ -94,7 +94,7 @@ export function viewSourcePath(arg: string, env: ViewSourceEnv): ViewSourcePath 
   }
   const path = resolveSourcePath(p, {
     home: env.home,
-    xdgConfigHome: env.xdgConfigHome ?? "",
+    xdgConfigHome: env.xdgConfigHome,
     configDir: env.base,
   });
   return path ? { kind: "path", path } : refuse;

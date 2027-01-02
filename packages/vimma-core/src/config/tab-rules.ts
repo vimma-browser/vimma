@@ -253,6 +253,7 @@ export type TabRules = {
  */
 export function resolveTabRules(
   sites: readonly SiteColorRule[],
+  // Stryker disable next-line ArrayDeclaration: an entry with no colour or name passes no filter
   list: readonly TabRule[] = [],
 ): TabRules {
   return Object.freeze({

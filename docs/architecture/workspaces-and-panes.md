@@ -220,9 +220,9 @@ workspace. It only chooses the container of a tab or window being created, and n
 so routing cannot loop. Two patches route through it: `BrowserDOMWindow-sys-mjs.patch`
 (`externalUserContextId`, `externalWhere`: links from other apps), and `Tabbrowser-sys-mjs.patch`
 through `WorkspaceStore.firstTabUserContextId` (the first tab of a cold start from a link, or of
-a window opened for another program's link). `URILoadingHelper-sys-mjs.patch` still calls
-`routeLinkIn`, which routes nothing. Links from other apps and new windows never take the agent
-workspace's container. `vimma-open` names the programs that opened
+a window opened for another program's link). `URILoadingHelper-sys-mjs.patch` only fills in a
+new window's container and routes nothing. Links from other apps and new windows never take the
+agent workspace's container. `vimma-open` names the programs that opened
 a link with `-vimma-from`, for rules with `app`
 ([app-routes](../specs/app-routes.md)). Tests:
 [browser_vimma_workspace_routes.ts](../../tests/browser/browser_vimma_workspace_routes.ts),

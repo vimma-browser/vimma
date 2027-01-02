@@ -2695,15 +2695,6 @@ interface Document {
   /** The about:blank a frame starts with, which a load replaces. */
   readonly isInitialDocument: boolean;
 }
-// engine/browser/modules/URILoadingHelper.sys.mjs openLinkIn: the options workspace routing
-// reads and sets on its copy of `params`.
-interface OpenLinkInParams {
-  private?: boolean;
-  triggeringPrincipal?: nsIPrincipal | null;
-  userContextId?: number | null;
-  /** The browser a "current" load goes to; the target window's selected one when unset. */
-  targetBrowser?: MozBrowser | null;
-}
 // engine/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
 // (getIdentityObserverOutput): the subject of the contextual-identity-* notifications.
 interface ContextualIdentityNotification {

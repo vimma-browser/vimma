@@ -240,6 +240,41 @@ describe(":bookmarkfolder", () => {
     expect(bookmarkFolderPaths({ current: tree, workspaces: [] })).toEqual(["\\@at"]);
   });
 
+  describe("a top folder named with @ opens from its completed path", () => {
+    const tree = workspaceTree(
+      fromPlaces(
+        folder("root________", "", [
+          folder(PLACES_ROOTS.toolbar, "toolbar", [
+            folder("fx", "x", [
+              folder("fa", "@at", [
+                bm("a1", "At page", "https://at.example/"),
+                folder("fs", "sub", [bm("a2", "Sub page", "https://sub.example/")]),
+              ]),
+            ]),
+          ]),
+        ]),
+        "toolbar",
+      ),
+      { id: "9", name: "x" },
+    );
+    const atTrees = { current: tree, workspaces: [{ name: "x", tree }] };
+
+    test(":bookmarkfolder opens each path tab completion offers", () => {
+      const paths = bookmarkFolderPaths(atTrees);
+      expect(paths).toEqual(["\\@at", "\\@at/sub"]);
+      const views = paths.map((p) => bookmarkFolderView(atTrees, p));
+      expect(views.map((v) => (v.kind === "view" ? v.name : v.text))).toEqual(["@at", "sub"]);
+    });
+
+    test(":bookmarkfoldertabs reads the completed path before a target", () => {
+      expect(splitFolderTarget(atTrees, "\\@at +")).toEqual({ path: "\\@at", target: "+" });
+      expect(splitFolderTarget(atTrees, "\\@at/sub +")).toEqual({
+        path: "\\@at/sub",
+        target: "+",
+      });
+    });
+  });
+
   test("the action exists in the Bookmarks group, with no default key", () => {
     const def = ACTIONS.find((a) => a.id === "bookmark.open_folder");
     expect(def?.name).toBe("open_bookmark_folder");

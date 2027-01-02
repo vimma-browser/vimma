@@ -59,7 +59,9 @@ export function viewTarget(action: Action, current: number, length: number): num
   if (!id) return null;
   // A view number does not depend on where you are, as a tab number does not (selectTab).
   const absolute = id === "tab.goto" || (id === "tab.next" && action.count !== undefined);
-  const from = current < 0 && absolute ? 0 : current;
+  // Counted from the first view, so also from a tab outside the views (current -1); current is
+  // never past the last view (viewOfTab).
+  const from = absolute ? 0 : current;
   const target = tabTarget({ ...action, id }, from, length);
   return target === current ? null : target;
 }
