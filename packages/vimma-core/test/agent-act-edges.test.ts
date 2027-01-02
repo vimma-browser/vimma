@@ -14,6 +14,7 @@ import {
   consoleLists,
   fillRefusal,
   fillSecret,
+  labelAgentElements,
   logRequestStop,
   newRequestLog,
   newRequestLogs,
@@ -26,6 +27,7 @@ import {
   succeededStatus,
   tabRequests,
 } from "../src/agent/agent-act.ts";
+import { labelAgentLinks } from "../src/agent/agent-keys.ts";
 import type {
   AgentElementTarget,
   ConsoleEntry,
@@ -276,4 +278,13 @@ describe("console reads", () => {
     expect(lists("error script").errors).not.toBe("");
     expect(lists("get").requests).not.toBe("");
   });
+});
+
+test("a list with nothing off screen is labelled, ordered and cut exactly as f's links", () => {
+  const box = (y: number, x: number) => ({ x, y, width: 10, height: 10 });
+  for (const count of [0, 1, 3, 199, 200, 201, 260]) {
+    const targets = Array.from({ length: count }, (_, i) => ({ rect: box((i * 37) % 97, i % 5) }));
+    const { links, dropped } = labelAgentLinks(targets);
+    expect(labelAgentElements(targets)).toEqual({ elements: links, dropped });
+  }
 });

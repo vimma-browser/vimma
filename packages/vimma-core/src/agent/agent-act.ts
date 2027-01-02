@@ -10,7 +10,7 @@
  * it is the page's.
  */
 
-import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
+import { AGENT_LINKS, agentUrl, cutTo, shown } from "./agent-keys.ts";
 import { dropCutTail, redactCut, redactUrl } from "./agent-redact.ts";
 import {
   DEFAULT_HINT_CHARS,
@@ -90,11 +90,6 @@ export function labelAgentElements<
   T extends { rect: { x: number; y: number; width: number; height: number }; offscreen?: true },
 >(targets: readonly T[]): { elements: { label: string; target: T }[]; dropped: number } {
   const off = targets.filter((t) => t.offscreen);
-  // Stryker disable next-line BlockStatement: a shortcut only: with nothing off screen the general path below keeps, orders and labels the same targets
-  if (!off.length) {
-    const { links, dropped } = labelAgentLinks(targets);
-    return { elements: links, dropped };
-  }
   const kept = [
     ...orderTargets(targets.filter((t) => !t.offscreen)).slice(0, AGENT_ELEMENTS.max),
     ...orderTargets(off).slice(0, AGENT_ELEMENTS.offscreen),
@@ -176,7 +171,8 @@ function elementObject(
   const max = AGENT_ELEMENTS;
   const o: Record<string, unknown> = { label, kind: i.kind };
   // agent-browser-parity-2 decision 17: an entry's or a widget's role, from the fixed list.
-  if (i.role !== undefined) o.role = i.role;
+  // JSON.stringify leaves out an undefined role.
+  o.role = i.role;
   o.text = line(i.text, textMax(i));
   if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
   else if (t.href && t.site) o.site = line(t.site, 253);
@@ -833,7 +829,13 @@ export function parseFillTarget(value: unknown): FillTarget | null {
       if (!Array.isArray(v.options) || v.options.length > AGENT_SELECT_OPTIONS) return null;
       const options: ElementOption[] = [];
       for (const o of [...v.options]) {
-        if (typeof o !== "object" || o === null) return null;
+        if (
+          typeof o !== "object" ||
+          // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: destructuring null throws
+          o === null
+        ) {
+          return null;
+        }
         const { value: ov, text: ot } = o as Record<string, unknown>;
         if (!isText(ov, ELEMENT_REPLY_CAPS.text) || !isText(ot, ELEMENT_REPLY_CAPS.text)) {
           return null;
@@ -1339,7 +1341,8 @@ export function scriptErrorSource(category: unknown): (typeof CONSOLE_SOURCES)[n
 export function isExtensionScript(file: unknown): boolean {
   if (typeof file !== "string" || file === "") return false;
   const blob = /^blob:/i.test(file);
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(blob ? file.slice(5) : file)?.[1]?.toLowerCase();
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(blob ? file.slice(5) : file);
+  const scheme = m ? m[1]!.toLowerCase() : undefined;
   if (blob) return scheme === "moz-extension";
   return !scheme || scheme === "moz-extension";
 }
@@ -1501,7 +1504,7 @@ export function logFailedRequest(
   }
   log.entries.push(entry);
   log.channels.set(channel, entry);
-  if (log.entries.length <= max) return;
+  // A log within its cap splices a count of zero or less, which removes nothing.
   for (const gone of log.entries.splice(0, log.entries.length - max)) {
     for (const [id, e] of log.channels) if (e === gone) log.channels.delete(id);
   }
@@ -1740,7 +1743,7 @@ export function consoleLists(
   requests: readonly RequestEntry[],
   since: number,
   maxBytes: number,
-  { pattern, limit, levels = DEFAULT_CONSOLE_LEVELS }: ConsoleFilters = {},
+  { pattern, limit = Infinity, levels = DEFAULT_CONSOLE_LEVELS }: ConsoleFilters = {},
 ): { errors: string; requests: string; dropped: number } {
   const newest = (a: { time: number }, b: { time: number }) => b.time - a.time;
   const wanted = pattern === undefined ? [] : words(pattern);
@@ -1762,14 +1765,13 @@ export function consoleLists(
   const shownR = r
     .slice(0, AGENT_CONSOLE.requests)
     .map((x) => ({ time: x.time, text: jsonLine(x.fields), e: false }));
-  const most = limit === undefined ? Infinity : limit;
   const encoder = new TextEncoder();
   // Each line counts with its \n (2 bytes in JSON); newest first across both lists.
   let bytes = 4;
   const outE: string[] = [];
   const outR: string[] = [];
   for (const x of [...shownE, ...shownR].sort(newest)) {
-    if (outE.length + outR.length >= most) break;
+    if (outE.length + outR.length >= limit) break;
     const cost = encoder.encode(JSON.stringify(x.text)).length - 2 + 2;
     if (bytes + cost > maxBytes) break;
     bytes += cost;

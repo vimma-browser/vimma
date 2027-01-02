@@ -12,6 +12,7 @@ import {
   type Block,
   type Inline,
 } from "../src/agent/agent-markdown.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 
 const text = (t: string): Inline => ({ type: "text", text: t });
 const p = (...children: Inline[]): Block => ({ type: "p", children });
@@ -199,3 +200,25 @@ test("a backtick run past the longest a code span takes leaves later marks alone
     { type: "del", children: [text("gone")] },
   ]);
 });
+
+// An escaped backtick leaves a shorter run after it than the run a closing search saw there, so
+// only the remembered failed search of that length keeps each such run from searching to the end.
+test(
+  "backtick runs after an escaped backtick parse in linear time, sixteen long too",
+  () => {
+    const sixteen = "`".repeat(16);
+    const inputs = [
+      (size: number) => "`` " + "\\``` ".repeat(size / 5),
+      (size: number) => `${sixteen} ` + `\\\`${sixteen} `.repeat(size / 19),
+    ];
+    expect(inline(inputs[0]!(10))).toEqual([text("`` ``` ```")]);
+    for (const make of inputs) {
+      const g = growth((size) => {
+        const md = flat(make(size));
+        return () => parseMarkdown(md);
+      }, 40_000);
+      expect(g.smallest, `${make(19).slice(0, 19)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
+    }
+  },
+  budget(60_000),
+);

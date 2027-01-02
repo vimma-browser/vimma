@@ -97,8 +97,7 @@ function namesMatch(args: Record<string, unknown> | null | undefined): boolean {
   if (!args) return false;
   if (Object.hasOwn(args, "match")) return true;
   return (
-    Array.isArray(args.fields) &&
-    args.fields.some((f) => typeof f === "object" && f !== null && Object.hasOwn(f, "match"))
+    Array.isArray(args.fields) && args.fields.some((f) => f != null && Object.hasOwn(f, "match"))
   );
 }
 const OVER_BUDGET = "Not run: the task reached its budget.";
@@ -140,7 +139,6 @@ export const MAX_RETRY_AFTER = 120;
 export function retryAfterSeconds(header: string | null | undefined, now: number): number | null {
   // Stryker disable next-line StringLiteral: a missing header as other text with letters is no date (NaN): null either way
   const value = (header ?? "").trim();
-  if (!value) return null;
   if (/^\d+$/.test(value)) return Number(value);
   // Only a date has letters: "-5" or "1.5" is neither form.
   if (!/[a-z]/i.test(value)) return null;
@@ -385,7 +383,7 @@ async function run(
     }
     if (e.status !== 429) return null;
     const asked = retryAfterSeconds(e.retryAfter, now());
-    if (asked !== null && asked > MAX_RETRY_AFTER)
+    if ((asked ?? 0) > MAX_RETRY_AFTER)
       return { end: `the provider asks to wait ${asked} s (rate limit)` };
     const scheduled = RATE_LIMIT_WAITS[rateLimits++];
     if (scheduled === undefined) return { end: null };
