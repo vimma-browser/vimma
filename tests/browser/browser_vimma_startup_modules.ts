@@ -68,6 +68,25 @@ add_task(async function no_about_page_or_tutor_module_loads_before_first_paint()
   );
 });
 
+// docs/specs/agent-help.md behaviour 1: the guide's documents, its search and its commands load on
+// the first `:help <words>`, `:guide` or about:vimma-guide, never before the first paint.
+add_task(async function nothing_of_the_guide_loads_before_first_paint() {
+  const loaded = vimmaModules(StartupSnapshot.modules ?? []);
+  Assert.deepEqual(
+    loaded.filter((m) =>
+      [
+        "services/GuideDocs.sys.mjs",
+        "host/guide-ops.mjs",
+        "core/guide-index.mjs",
+        "core/guide-search.mjs",
+        "core/guide-page.mjs",
+      ].includes(m),
+    ),
+    [],
+    "no module of the guide loads before the first paint",
+  );
+});
+
 // Behaviour 3, for the built-in agent (decision 5): the window hands the host loaders, so the
 // conversations, the CLI and the API keys wait for their first use or the after-startup step.
 add_task(async function no_agent_chat_or_keys_module_loads_before_first_paint() {

@@ -9,12 +9,13 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Help
 
-| Action                                                     | Config name     | Bindings                 |
-| ---------------------------------------------------------- | --------------- | ------------------------ |
-| Show all bindings (filter with /)                          | `show_keybinds` | `ctrl+b ?`               |
-| Close the bindings overlay                                 | `help_close`    | `esc [help]`, `q [help]` |
-| Filter the bindings overlay                                | `help_filter`   | `/ [help]`               |
-| List the window's last notices with their time (:messages) | `messages`      | —                        |
+| Action                                                         | Config name     | Bindings                 |
+| -------------------------------------------------------------- | --------------- | ------------------------ |
+| Show all bindings (filter with /)                              | `show_keybinds` | `ctrl+b ?`               |
+| Close the bindings overlay                                     | `help_close`    | `esc [help]`, `q [help]` |
+| Filter the bindings overlay                                    | `help_filter`   | `/ [help]`               |
+| List the window's last notices with their time (:messages)     | `messages`      | —                        |
+| The guide: its contents, or the section that matches the words | `guide`         | —                        |
 
 ## Tabs
 

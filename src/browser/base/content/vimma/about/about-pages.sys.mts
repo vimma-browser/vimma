@@ -4,7 +4,8 @@
 
 // Vimma's about pages, registered at runtime once per process before the window's first paint
 // (docs/specs/startup-lazy-modules.md, decision 3): about:vimma (m5-about-vimma), about:vimma-whatsnew
-// (whats-new), about:vimma-tutor (tutor) and about:vimma-setup (first-run-setup). Firefox's own
+// (whats-new), about:vimma-tutor (tutor), about:vimma-setup (first-run-setup), and
+// about:vimma-guide (agent-help) while its feature's pref is on. Firefox's own
 // about pages are a C++ table (AboutRedirector.cpp); these are nsIAboutModule factories, the way
 // BrowserTestUtils.registerAboutPage does it, so they need no upstream patch. Each page is a
 // chrome:// document loaded under its about: address in the parent process (no URI_*_IN_CHILD
@@ -49,10 +50,40 @@ function aboutModule(page: string) {
   return module;
 }
 
+/**
+ * about:vimma-guide (docs/specs/agent-help.md, behaviour 7): registered only while
+ * vimma.feature.agent_help is on (decision 19; core's AGENT_HELP_PREF, named here so that this
+ * module imports nothing), and taken away when it is turned off, so a pref flipped in
+ * about:config applies without a restart.
+ */
+const GUIDE = {
+  what: "vimma-guide",
+  pref: "vimma.feature.agent_help",
+  module: aboutModule("chrome://browser/content/vimma/about/guide.html"),
+};
+let guideId: nsID | null = null;
+
+function syncGuide(): void {
+  const registrar = Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
+  const on = Services.prefs.getBoolPref(GUIDE.pref, false);
+  if (on && !guideId) {
+    guideId = Components.ID(Services.uuid.generateUUID().toString());
+    registrar.registerFactory(
+      guideId,
+      `about:${GUIDE.what}`,
+      `@mozilla.org/network/protocol/about;1?what=${GUIDE.what}`,
+      GUIDE.module,
+    );
+  } else if (!on && guideId) {
+    registrar.unregisterFactory(guideId, GUIDE.module);
+    guideId = null;
+  }
+}
+
 let registered = false;
 
 export const AboutPages = {
-  /** Once per process (vimma.js): the four pages resolve from then on. */
+  /** Once per process (vimma.js): the pages resolve from then on. */
   register(): void {
     if (registered) return;
     registered = true;
@@ -67,6 +98,8 @@ export const AboutPages = {
         aboutModule(page),
       );
     }
+    syncGuide();
+    Services.prefs.addObserver(GUIDE.pref, syncGuide);
   },
 
   /**

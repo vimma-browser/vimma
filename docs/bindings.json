@@ -61,6 +61,11 @@
           "name": "messages",
           "description": "List the window's last notices with their time (:messages)",
           "keys": []
+        },
+        {
+          "name": "guide",
+          "description": "The guide: its contents, or the section that matches the words",
+          "keys": []
         }
       ]
     },

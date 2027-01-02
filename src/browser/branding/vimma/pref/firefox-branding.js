@@ -294,3 +294,7 @@ pref("vimma.feature.agent_tools_core", false);
 // Agent site notes (docs/specs/agent-site-notes.md decision 12): off until the bench's
 // measurement is in and the last delivery removes the pref.
 pref("vimma.feature.agent_site_notes", false);
+
+// In-app help from the build's guide (docs/specs/agent-help.md decision 19): about:vimma-guide,
+// `:guide` and `:help <words>` while the feature lands; the last delivery removes the pref.
+pref("vimma.feature.agent_help", false);

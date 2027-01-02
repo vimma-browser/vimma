@@ -43,6 +43,18 @@ const {
 const { textParts } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/setup-steps.mjs",
 );
+const { AGENT_HELP_PREF, GUIDE_PAGE_URL } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/guide-page.mjs",
+);
+
+/**
+ * The guide the two links open: the build's own, about:vimma-guide, while its feature is on
+ * (docs/specs/agent-help.md, behaviour 9 and decision 27), so that the tutorial makes no request
+ * at all; until then the guide on GitHub.
+ */
+const guideUrl: string = Services.prefs.getBoolPref(AGENT_HELP_PREF, false)
+  ? GUIDE_PAGE_URL
+  : GUIDE_URL;
 const { ThemeHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ui/theme-host.mjs",
 );
@@ -213,7 +225,7 @@ function practiceOf(lesson: TutorLesson): Node[] {
           "p",
           { class: "tutor-guide" },
           "The rest is in ",
-          el("a", { href: GUIDE_URL }, "the guide"),
+          el("a", { href: guideUrl }, "the guide"),
           ".",
         ),
       ];
@@ -348,7 +360,7 @@ const theRest = () =>
     { class: "tutor-bridge" },
     "The first steps are done. The rest is there when you want it: the lessons below on " +
       "finding, copying, the side panel and bookmarks, your own keys and colours, and ",
-    el("a", { href: GUIDE_URL }, "the guide"),
+    el("a", { href: guideUrl }, "the guide"),
     ".",
   );
 

@@ -391,9 +391,9 @@ describe("completeCommandLine", () => {
   test("an empty word lists commands then actions, cut at limit", () => {
     const all = completeCommandLine(":", { limit: 1000 }).candidates;
     const commandCount = COMMANDS.reduce((n, c) => n + 1 + c.aliases.length, 0);
-    // setup, restart, settings (#1414), messages (#1686), tutor (docs/specs/tutor.md) and version
-    // (#2533): their command runs the action of that name.
-    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 6);
+    // setup, restart, settings (#1414), messages (#1686), tutor (docs/specs/tutor.md), version
+    // (#2533) and guide (docs/specs/agent-help.md): their command runs the action of that name.
+    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 7);
     expect(all.slice(0, commandCount).every((c) => c.kind === "command")).toBe(true);
     expect(values("")).toHaveLength(20);
     expect(values("", { limit: 3 })).toEqual(["open", "tabnew", "tabrename"]);

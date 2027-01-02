@@ -13,6 +13,8 @@ prefs = [
   "browser.startup.record=true",
 ]
 
+["browser_vimma_guide_page.js"]
+
 ["browser_vimma_help_overlay.js"]
 support-files = ["file_vimma_test.pdf"]
 
