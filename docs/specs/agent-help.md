@@ -1,7 +1,8 @@
 # Spec: agent-help
 
-Status: accepted (delivery 1 of 6 built: the index, the search and `tools/sync-docs.ts`) · Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`,
-`system/guide-search.ts` and `system/guide-help.ts`; `agent/agent.ts`, `agent/agent-tools.ts`,
+Status: accepted (delivery 1 of 6 built: the index, the search and `tools/sync-docs.ts`) ·
+Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`, `system/guide-search.ts` and
+`system/guide-help.ts`; `agent/agent.ts`, `agent/agent-tools.ts`,
 `agent/agent-tools-offer.ts`, `agent/agent-chat.ts`, `agent/agent-chat-links.ts`,
 `agent/agent-cli.ts`; `control/control.ts`; `config/defaults.ts`; `config/apis-file.ts`;
 `keys/cmdline.ts`; `system/tutor.ts`); `src/browser/base/content/vimma/` (a new
@@ -311,10 +312,11 @@ documents with 25 trial questions. Each search took less than a millisecond once
 words were split. The expected section was among the first three for 18 questions by a strict
 check of the title, and several of the other seven found the right section under a title the
 check did not expect ("Text size" for "zoom", "Every key is yours" for "change the prefix key").
-Delivery 1's fixture replaces this trial and is the measure: 58 questions, each with its
-section among the first three, with decision 3's refinements. A further 12 questions, written
-after the scoring was settled and never used to tune it, found their section among the first
-three for 8.
+Delivery 1's fixture replaces this trial and is the measure: 62 questions, each with its
+section among the first three, with decision 3's refinements. A second fixture of 14
+questions, written after the scoring was settled, several in words that no heading of their
+section holds, is never used to tune it: 7 find their section among the first three, and a
+test keeps that floor.
 
 ### A general documentation system
 
@@ -385,9 +387,12 @@ from a section, the keymap and the settings.
    count once more, so that the section that says the question's phrase outranks one that
    holds its words apart; a word matches a longer word it begins ("pay" and "payment") at half
    weight, because the command line searches while the last word is still being typed; and a
-   word the question capitalises after its first ("Windows") matches only that name, because
-   the guide's lower-case "windows" are Vimma's. A section's score is also multiplied by the
-   share of the question's words it holds. Rejected: an embedding index,
+   word the question capitalises inside a sentence ("Windows") matches that name fully and the
+   plain word at a quarter, because the guide's lower-case "windows" are Vimma's, when the
+   documents also capitalise it inside a sentence (otherwise, as "Theme" typed in title case,
+   it is searched as a word). A section's score is also multiplied by the share of the
+   question's words it holds, each counted at the weight it matched with. Rejected: an
+   embedding index,
    because it needs a second model in the build or on the machine, a new dependency, and cannot be
    checked without it. Rejected: the whole guide in the model's context, because it is about
    194,000 tokens. Rejected: the heading list in every request's system text, because its 1,200

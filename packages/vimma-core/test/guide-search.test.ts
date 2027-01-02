@@ -44,6 +44,24 @@ describe("guide search", () => {
     expect(misses).toEqual([]);
   });
 
+  test("held-out questions, never used to tune the weights, keep their measured hit rate", () => {
+    // Written after the weights were settled, several in words no heading of their section
+    // holds. They measure the search rather than hold it: the floor is what it found when they
+    // were added, and it may rise but never fall.
+    const HELD_OUT: Question[] = JSON.parse(
+      readFileSync(new URL("fixtures/guide/held-out.json", import.meta.url), "utf8"),
+    );
+    const { index, guide } = bundled();
+    const found = HELD_OUT.filter(({ question, section }) =>
+      searchGuide(guide, question, 3).some((hit) => {
+        const s = index.sections[hit.index]!;
+        return `${s.file}#${s.anchor}` === section;
+      }),
+    );
+    expect(HELD_OUT.length).toBe(14);
+    expect(found.length).toBeGreaterThanOrEqual(7);
+  });
+
   test("guide_search_prefers_a_heading_match_to_a_text_match", () => {
     const guide = prepareGuide([
       { title: "Tabs", parents: [], text: "a workspace holds tabs and its container" },

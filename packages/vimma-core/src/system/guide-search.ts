@@ -74,10 +74,24 @@ function tokens(text: string): Token[] {
   for (const m of text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}]+)*/gu)) {
     const w = m[0].toLowerCase();
     if (w.length < 2 || STOP.has(w)) continue;
-    const name = /^\p{Lu}/u.test(m[0]) ? `=${m[0].replace(/['’]s?$/, "")}` : null;
+    const name =
+      /^\p{Lu}/u.test(m[0]) && !opensSentence(text, m.index)
+        ? `=${m[0].replace(/['’]s?$/, "")}`
+        : null;
     out.push({ word: stem(w), name });
   }
   return out;
+}
+
+/**
+ * Whether the word at `at` begins a sentence, a line, a list item or a table cell, where a
+ * capital says nothing about the word: quotes, brackets and emphasis marks before it are passed
+ * over. Only a capital elsewhere marks a name, in the documents and in a question alike.
+ */
+function opensSentence(text: string, at: number): boolean {
+  let i = at - 1;
+  while (i >= 0 && /[ \t*_`"'“‘([>#-]/.test(text[i]!)) i--;
+  return i < 0 || /[\n.!?:;|]/.test(text[i]!);
 }
 
 /** The words of `text` and the names among them, each once. */
@@ -175,7 +189,10 @@ function nearCount(s: Prepared, a: Map<string, number>, b: Map<string, number>):
   let j = 0;
   for (const i of left) {
     while (j < right.length && right[j]! < i - NEAR_SPAN) j++;
-    if (j < right.length && right[j]! <= i + NEAR_SPAN && right[j] !== i) count++;
+    // One word that both forms match is no pair: look past it.
+    let k = j;
+    while (k < right.length && right[k] === i) k++;
+    if (k < right.length && right[k]! <= i + NEAR_SPAN) count++;
   }
   return count;
 }
@@ -186,12 +203,20 @@ const PREFIX = 0.5;
 /** The shortest word that matches longer words by their start. */
 const PREFIX_MIN = 3;
 
+/** See forms(): a name's plain word, for a section that does not hold the name. */
+const NAME_AS_WORD = 0.25;
+
 /** The guide's words that a question's word matches, each with its share of the weight. */
 function forms(guide: PreparedGuide, { word, name }: Token): Map<string, number> {
-  // A name of the question (a word it capitalises after its first) matches only the same name:
-  // "Windows" is the system, "windows" are Vimma's. A name the documents never write that way
-  // ("Tab Line", typed in title case) is searched as a word.
-  if (name && guide.df.has(name)) return new Map([[name, 1]]);
+  // A name of the question (a word it capitalises inside a sentence) matches the same name, and
+  // the plain word only at NAME_AS_WORD: "Windows" is the system, "windows" are Vimma's. A name
+  // the documents never capitalise inside a sentence ("Theme", "Workspace") is searched as a
+  // word.
+  if (name && guide.df.has(name))
+    return new Map([
+      [name, 1],
+      [word, NAME_AS_WORD],
+    ]);
   const out = new Map<string, number>([[word, 1]]);
   if (word.length < PREFIX_MIN) return out;
   for (const w of guide.df.keys()) {
@@ -200,16 +225,15 @@ function forms(guide: PreparedGuide, { word, name }: Token): Map<string, number>
   return out;
 }
 
-/** The question's words, each once, as forms(); the first word's capital says nothing. */
+/** The question's words, each once, as forms(). */
 function queryForms(guide: PreparedGuide, question: string): Map<string, number>[] {
   const seen = new Set<string>();
   const out: Map<string, number>[] = [];
-  tokens(question).forEach((t, i) => {
-    if (seen.has(t.word)) return;
+  for (const t of tokens(question)) {
+    if (seen.has(t.word)) continue;
     seen.add(t.word);
-    const first = i === 0 && question.trimStart().toLowerCase().startsWith(t.word.slice(0, 2));
-    out.push(forms(guide, first ? { word: t.word, name: null } : t));
-  });
+    out.push(forms(guide, t));
+  }
   return out;
 }
 
@@ -237,23 +261,27 @@ export function searchGuide(guide: PreparedGuide, question: string, limit = 10):
     const discount = K1 * (1 - B + (B * s.length) / guide.average);
     let score = 0;
     let found = 0;
+    let held = 0;
     const inText: boolean[] = [];
-    for (const form of weights) {
+    weights.forEach((form, k) => {
       // The word's best form in this section: its place and its count in the text, by BM25.
       let best = 0;
       let text = false;
+      let share = 0;
       for (const [w, weight] of form) {
         const place = s.title.has(w) ? IN_TITLE : s.parents.has(w) ? IN_PARENT : 0;
         // The text's count already holds each word of a code span once.
         const tf = (s.text.get(w) ?? 0) + (IN_CODE - 1) * (s.code.get(w) ?? 0);
         if (!place && !tf) continue;
         text ||= tf > 0;
+        share = Math.max(share, query[k]!.get(w)!);
         best = Math.max(best, weight * (place + (tf * (K1 + 1)) / (tf + discount)));
       }
       inText.push(text);
       if (best) found++;
+      held += share;
       score += best;
-    }
+    });
     if (!found) return;
     for (let k = 0; k + 1 < query.length; k++) {
       if (!(inText[k] && inText[k + 1])) continue;
@@ -265,7 +293,7 @@ export function searchGuide(guide: PreparedGuide, question: string, limit = 10):
     }
     // A section that holds more of the question's words outranks one that holds a few of them
     // often, and one that holds them all gets decision 3's bonus.
-    score *= found / query.length;
+    score *= held / query.length;
     if (found === query.length && query.length > 1) score *= ALL_WORDS;
     hits.push({ index, score });
   });

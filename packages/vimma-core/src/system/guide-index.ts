@@ -38,40 +38,58 @@ export type GuideSection = {
 
 export type GuideIndex = { files: string[]; sections: GuideSection[] };
 
-/** A fence opens and closes a code block: three or more backticks or tildes, at most three
- * spaces in (CommonMark); a line inside one is never a heading. */
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+/** A fence opens a code block: three or more backticks or tildes, at most three spaces in, and
+ * for backticks an info string without a backtick (CommonMark); a line inside one is never a
+ * heading. */
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+/** A closing fence has nothing but spaces after its run. */
+const CLOSING = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 /** An ATX heading: 1 to 6 `#`, then a space or the line's end, at most three spaces in. */
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 
-/** The heading's text as GitHub renders it: code spans without their backticks, links as their
- * text, and `*` and `_` emphasis marks outside code dropped. */
+/** The heading's text as GitHub renders it: code spans (between backtick runs of one length)
+ * without their backticks, links as their text, and outside code, backslash escapes, inline HTML
+ * tags and `*` and `_` emphasis marks dropped. Reference links and entities are not read: the
+ * documents' headings use neither, and the link test in guide-index.test.ts would catch one. */
 export function headingTitle(raw: string): string {
   let out = "";
-  const parts = raw.split(/(`+[^`]*`+)/);
-  for (const part of parts) {
-    if (part.startsWith("`")) {
-      out += part.replace(/^`+ ?|\s?`+$/g, "");
+  const parts = raw.split(/((`+)[^`]*?(?:`(?!\2)[^`]*?)*\2(?!`))/);
+  for (let k = 0; k < parts.length; k++) {
+    const part = parts[k]!;
+    // split() also returns the inner capture (the backtick run): skip it.
+    if (k % 3 === 2) continue;
+    if (k % 3 === 1) {
+      const run = parts[k + 1]!.length;
+      const code = part.slice(run, -run);
+      // CommonMark strips one space from each side when both are there.
+      out += /^ .* $/.test(code) && code.trim() ? code.slice(1, -1) : code;
       continue;
     }
+    // An escaped character is text: held aside, behind a private-use mark no heading holds,
+    // while the marks around it are dropped.
+    const escaped: string[] = [];
     out += part
+      .replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => `\uE000${escaped.push(c) - 1}\uE000`)
+      .replace(/<\/?[A-Za-z][^>]*>/g, "")
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/\*+/g, "")
       // `_` marks emphasis only at a word's edge; `select_tab` keeps its `_`.
-      .replace(/(^|[^\p{L}\p{N}_])_+([^_]+?)_+(?![\p{L}\p{N}_])/gu, "$1$2");
+      .replace(/(^|[^\p{L}\p{N}_])_+([^_]+?)_+(?![\p{L}\p{N}_])/gu, "$1$2")
+      .replace(/\uE000(\d+)\uE000/g, (_, n: string) => escaped[Number(n)]!);
   }
   return out.trim();
 }
 
 /**
  * The anchor GitHub gives a heading: its text in lower case, every character that is not a
- * letter, a mark, a digit, a connector (`_`), a space or `-` dropped, then each space made `-`.
+ * letter, a mark, a decimal digit, a connector (`_`), a space or `-` dropped, then each space
+ * made `-`.
  * Runs of spaces stay as runs of `-`, as GitHub's do.
  */
 export function headingAnchor(title: string): string {
   return title
     .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+    .replace(/[^\p{L}\p{M}\p{Nd}\p{Pc} -]/gu, "")
     .replace(/ /g, "-");
 }
 
@@ -88,12 +106,13 @@ export function guideIndex(docs: readonly GuideDoc[]): GuideIndex {
     const seen = new Map<string, number>();
     let fence: string | null = null;
     lines.forEach((line, i) => {
-      const f = FENCE.exec(line);
       if (fence !== null) {
         // Only a fence of the same character, at least as long, closes a block.
-        if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length) fence = null;
+        const c = CLOSING.exec(line);
+        if (c && c[1]![0] === fence[0] && c[1]!.length >= fence.length) fence = null;
         return;
       }
+      const f = FENCE.exec(line);
       if (f) {
         fence = f[1]!;
         return;

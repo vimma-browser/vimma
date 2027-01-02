@@ -6,6 +6,7 @@ import {
   GUIDE_FILES,
   guideIndex,
   headingAnchor,
+  headingTitle,
   sectionBody,
   sectionText,
 } from "../src/system/guide-index.ts";
@@ -80,6 +81,11 @@ describe("guide index", () => {
       "  ```",
       "  ## still code: a shorter fence of the other kind closes nothing",
       "  ~~~~",
+      "```",
+      "```toml",
+      "## still code: a fence with an info string closes nothing",
+      "```",
+      "```x``` is no fence, its info string holds a backtick",
       "## Real",
       "    # indented four spaces: code, not a heading",
       "#not a heading without a space",
@@ -103,6 +109,15 @@ describe("guide index", () => {
     expect(headingAnchor("select_tab and ctrl+b")).toBe("select_tab-and-ctrlb");
     expect(headingAnchor("Privacy, security and services")).toBe("privacy-security-and-services");
     expect(headingAnchor("Ääkköset  twice")).toBe("ääkköset--twice");
+    expect(headingAnchor("Part ½ and Ⅳ, 2")).toBe("part--and--2");
+  });
+
+  test("a heading's title drops markup as GitHub's rendering does", () => {
+    expect(headingTitle("``code `x` here``")).toBe("code `x` here");
+    expect(headingAnchor(headingTitle("``code `x` here``"))).toBe("code-x-here");
+    expect(headingTitle("a <kbd>x</kbd> key")).toBe("a x key");
+    expect(headingTitle("a \\_b\\_ c")).toBe("a _b_ c");
+    expect(headingTitle("`select_tab` and _emphasis_")).toBe("select_tab and emphasis");
   });
 
   test("every link of the guide to its own anchors, or to limits.md's, finds a section", () => {
