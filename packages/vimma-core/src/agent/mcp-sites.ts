@@ -142,7 +142,7 @@ export function sitesItems(agents: readonly SitesAgent[], now: number): Allowanc
     const granted = a.grant > now;
     const allows = granted ? "requests run without asking" : "no grant: each request asks";
     row("grant", ["grant", a.conn], allows, grantDetail(a, now));
-    // Stryker disable next-line ArrayDeclaration: an entry that is not an object names no key, so no row
+    // Stryker disable next-line ArrayDeclaration: a string entry names no key, so it makes no row
     const keys = granted ? a.allowed : [];
     const sites: Map<string, string> = new Map();
     for (const { key } of keys) {

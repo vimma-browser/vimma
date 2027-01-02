@@ -136,9 +136,15 @@ describe("isPrivateAddress: IPv6", () => {
     expect(isPrivateAddress("2001:db8::ffff:192.168.1.1")).toBe(false);
   });
 
-  test("a mapped address in hexadecimal reads both groups, whole", () => {
+  test("a mapped address in hexadecimal is read by its first group's two bytes", () => {
     // 192.168.1.1, 169.254.1.1, 172.16.0.1, 100.64.0.1
-    for (const addr of ["::ffff:c0a8:101", "::ffff:a9fe:101", "::ffff:ac10:1", "::ffff:6440:ff"]) {
+    for (const addr of [
+      "::ffff:c0a8:101",
+      "::ffff:a9fe:101",
+      "::ffff:ac10:1",
+      "::ffff:6440:ff",
+      "::ffff:c0a8:ffff",
+    ]) {
       expect(isPrivateAddress(addr), addr).toBe(true);
     }
     // 8.8.8.8, 169.1.1.1 (a first group whose low byte is not 254), 172.32.0.1
