@@ -162,6 +162,8 @@ export type RunBase = Pick<Base, "tables" | "withheld" | "fileKeywords">;
 /** A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads. */
 export type PlacesNode = {
   guid?: string;
+  /** Places' item id (`includeItemIds`), which a guid change keeps (treeAsShown). */
+  id?: number;
   typeCode?: number;
   title?: string;
   uri?: string;
@@ -178,6 +180,275 @@ export type MirrorOp =
   | { op: "update"; guid: string; title?: string; url?: string; parentGuid?: string }
   | { op: "remove"; guid: string }
   | { op: "reorder"; parentGuid: string; guids: string[] };
+
+/**
+ * What the last Places events of an item said (treeAsShown): its title and URL, and its folder
+ * and place, as an insert, a rename, a new URL or a move set them; `known` with its item id
+ * and folder after a new guid (Sync's dedupe, whose event names no URL), `removed` after its
+ * removal.
+ */
+export type PlacesSeen = {
+  title?: string;
+  url?: string;
+  parent?: string;
+  index?: number;
+  known?: true;
+  id?: number;
+  removed?: true;
+};
+
+/** The fields of a Places tree event that noteTreeEvent reads (PlacesEvent.webidl). */
+export type PlacesTreeEvent = {
+  type: string;
+  guid: string;
+  id?: number;
+  title?: string;
+  url?: string;
+  parentGuid?: string;
+  index?: number;
+};
+
+/**
+ * Keeps in `log` what `e` says of its item (PlacesSeen), dated `seq`; `byId` follows each item
+ * id's guid. A guid change (Sync's dedupe) moves what the old guid's events said to the new
+ * guid, because Places keeps the item and its id; it names no folder itself, since Sync reads
+ * the folder after its whole apply, where a private window may already have moved the item.
+ */
+export function noteTreeEvent(
+  log: Map<string, { seq: number; seen: PlacesSeen }>,
+  byId: Map<number, string>,
+  e: PlacesTreeEvent,
+  seq: number,
+) {
+  let said: PlacesSeen | null = null;
+  let carried: PlacesSeen | undefined;
+  if (e.type === "bookmark-added") {
+    said = {
+      title: e.title ?? "",
+      ...(e.url ? { url: e.url } : {}),
+      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+      ...(e.index !== undefined ? { index: e.index } : {}),
+    };
+  } else if (e.type === "bookmark-guid-changed") {
+    said = { known: true, ...(e.id !== undefined ? { id: e.id } : {}) };
+    const old = e.id === undefined ? undefined : byId.get(e.id);
+    if (old !== undefined && old !== e.guid) {
+      carried = log.get(old)?.seen;
+      log.delete(old);
+    }
+  } else if (e.type === "bookmark-title-changed") {
+    said = { title: e.title ?? "" };
+  } else if (e.type === "bookmark-url-changed") {
+    said = { url: e.url ?? "" };
+  } else if (e.type === "bookmark-moved") {
+    said = {
+      ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+      ...(e.index !== undefined ? { index: e.index } : {}),
+    };
+  } else if (e.type === "bookmark-removed") {
+    said = { removed: true };
+  }
+  if (!said) return;
+  // Places may give a removed item's id to a new one, which must not take the removed one's.
+  if (e.id !== undefined && said.removed) byId.delete(e.id);
+  else if (e.id !== undefined) byId.set(e.id, e.guid);
+  log.set(e.guid, { seq, seen: { ...carried, ...log.get(e.guid)?.seen, ...said } });
+}
+
+type Was = { node: PlacesNode; parent: string | null; index: number; depth: number };
+
+/**
+ * Places' tree as a run may take it (docs/specs/bookmarks-file.md, Behaviour 12). Places
+ * commits an insert, a rename, a new URL, a move or a removal before it tells its observers
+ * (each awaits a fetch of the item or its folder first, Sync's merge its whole apply), so a run
+ * can read a private window's change before the mirror has marked it, and would take it as a
+ * normal window's. Each change in `read` since `shown`, the last read, that no event in `seen`
+ * (by guid, what its events said since that read) confirms is read as `shown` had it: an
+ * event confirms a value only when it says that value, so an earlier event of the same field
+ * confirms nothing. An item `shown` had is read with its earlier title, URL, folder and place
+ * where no event names the new ones, and one gone without its removal event is back in its
+ * place. An item `shown` did not have is left out unless its events name it, and then read with
+ * the title and URL they said, and left out in another folder than theirs; an item with a new
+ * guid stands for the one of its item id that `shown` had. The earlier items a left-out
+ * item holds go back to their folders, or stay in its folder when theirs is gone. A folder's
+ * earlier children whose place no event names are back in their earlier order, in the places
+ * they fill. A later read has the change with its event, and so with its mark.
+ */
+export function treeAsShown(
+  read: PlacesNode,
+  shown: PlacesNode,
+  seen: ReadonlyMap<string, PlacesSeen>,
+): PlacesNode {
+  /** Each earlier item's node, folder and place in it, parents before their children. */
+  const was = new Map<string, Was>();
+  const walk = (node: PlacesNode, parent: string | null, index: number, depth: number) => {
+    if (node.guid !== undefined) was.set(node.guid, { node, parent, index, depth });
+    (node.children ?? []).forEach((c, i) => walk(c, node.guid ?? null, i, depth + 1));
+  };
+  walk(shown, null, 0, 0);
+  const inRead = new Set<string>();
+  const collect = (n: PlacesNode) => {
+    if (n.guid !== undefined) inRead.add(n.guid);
+    for (const c of n.children ?? []) collect(c);
+  };
+  collect(read);
+  /** A new guid's earlier item: the one of its item id, which a guid change keeps. */
+  const alias = new Map<string, Was>();
+  const aliased = new Set<string>();
+  const byId = new Map<number, string>();
+  for (const [g, w] of was) if (w.node.id !== undefined) byId.set(w.node.id, g);
+  for (const [g, s] of seen) {
+    if (!s.known || s.id === undefined || was.has(g) || !inRead.has(g)) continue;
+    const old = byId.get(s.id);
+    if (old === undefined || inRead.has(old) || aliased.has(old) || seen.get(old)?.removed) {
+      continue;
+    }
+    alias.set(g, was.get(old) as Was);
+    aliased.add(old);
+  }
+  const wasOf = (g: string | undefined) =>
+    g === undefined ? undefined : (was.get(g) ?? alias.get(g));
+  let changed = false;
+  /** Each read item's place in its folder as Places has it. */
+  const readIndex = new Map<string, number>();
+  /** Earlier items inside a new item left out, with the folder that new item was in. */
+  const homeless: { node: PlacesNode; fallback: PlacesNode }[] = [];
+  const copy = (n: PlacesNode): PlacesNode => {
+    const out = { ...n };
+    const g = n.guid;
+    const w = wasOf(g);
+    const s = g === undefined ? undefined : seen.get(g);
+    const title = n.title ?? "";
+    if (w) {
+      if (title !== (w.node.title ?? "") && s?.title !== title) {
+        out.title = w.node.title;
+        changed = true;
+      }
+      if (n.uri !== w.node.uri && s?.url !== n.uri) {
+        out.uri = w.node.uri;
+        changed = true;
+      }
+    } else if (s) {
+      if (s.title !== undefined && title !== s.title) {
+        out.title = s.title;
+        changed = true;
+      }
+      if (s.url !== undefined && n.uri !== undefined && n.uri !== s.url) {
+        out.uri = s.url;
+        changed = true;
+      }
+    }
+    if (n.children) {
+      const kept: PlacesNode[] = [];
+      n.children.forEach((c, i) => {
+        const cg = c.guid;
+        if (cg !== undefined) readIndex.set(cg, i);
+        const cs = cg === undefined ? undefined : seen.get(cg);
+        const unnamed = !wasOf(cg) && (cs?.parent === undefined || cs.parent !== n.guid);
+        if (cg !== undefined && unnamed) {
+          changed = true;
+          const inside = [...(c.children ?? [])];
+          while (inside.length) {
+            const d = inside.pop() as PlacesNode;
+            if (wasOf(d.guid)) homeless.push({ node: d, fallback: out });
+            else inside.push(...(d.children ?? []));
+          }
+          return;
+        }
+        kept.push(copy(c));
+      });
+      out.children = kept;
+    }
+    return out;
+  };
+  const out = copy(read);
+  const folders = new Map<string, PlacesNode>();
+  const parentOf = new Map<string, PlacesNode>();
+  const index = (n: PlacesNode) => {
+    if (n.guid !== undefined && n.children) folders.set(n.guid, n);
+    for (const c of n.children ?? []) {
+      if (c.guid !== undefined) parentOf.set(c.guid, n);
+      index(c);
+    }
+  };
+  index(out);
+  const put = (n: PlacesNode, folder: PlacesNode, at: number) => {
+    folder.children = folder.children ?? [];
+    folder.children.splice(at, 0, n);
+    if (n.guid !== undefined) parentOf.set(n.guid, folder);
+    index(n);
+  };
+  /** Puts `n` into its earlier folder, after the nearest earlier sibling that is there. */
+  const home = (n: PlacesNode, w: Was) => {
+    const folder = w.parent === null ? undefined : folders.get(w.parent);
+    if (!folder) return false;
+    const before = new Set(
+      (was.get(w.parent as string)?.node.children ?? []).slice(0, w.index).map((s) => s.guid),
+    );
+    let at = 0;
+    (folder.children ?? []).forEach((s, i) => {
+      if (before.has(s.guid)) at = i + 1;
+    });
+    put(n, folder, at);
+    return true;
+  };
+  // An earlier item that is gone with no removal event, parents first, so that what the moves
+  // below take back has its folder; one whose folder a left-out item held, once that is placed.
+  const gone: [PlacesNode, Was][] = [];
+  for (const [g, w] of was) {
+    if (w.parent === null || inRead.has(g) || aliased.has(g) || seen.get(g)?.removed) continue;
+    const { children, ...rest } = w.node;
+    gone.push([children ? { ...rest, children: [] } : { ...rest }, w]);
+  }
+  const placeGone = () => {
+    for (let i = 0; i < gone.length;) {
+      const [n, w] = gone[i] as [PlacesNode, Was];
+      if (home(n, w)) {
+        changed = true;
+        gone.splice(i, 1);
+      } else i++;
+    }
+  };
+  placeGone();
+  const depth = (n: PlacesNode) => wasOf(n.guid)?.depth ?? 0;
+  // Placing one can leave out a new item inside it, whose earlier items join the list.
+  while (homeless.length) {
+    homeless.sort((a, b) => depth(a.node) - depth(b.node));
+    const { node, fallback } = homeless.shift() as { node: PlacesNode; fallback: PlacesNode };
+    const n = copy(node);
+    if (!home(n, wasOf(node.guid) as Was)) put(n, fallback, fallback.children?.length ?? 0);
+  }
+  placeGone();
+  for (const [g, parent] of [...parentOf]) {
+    const w = wasOf(g);
+    if (!w || w.parent === null || parent.guid === w.parent) continue;
+    if (seen.get(g)?.parent === parent.guid || !folders.has(w.parent)) continue;
+    const n = (parent.children ?? []).find((c) => c.guid === g) as PlacesNode;
+    parent.children = (parent.children ?? []).filter((c) => c !== n);
+    home(n, w);
+    changed = true;
+  }
+  for (const folder of folders.values()) {
+    const kids = folder.children ?? [];
+    const slots: number[] = [];
+    kids.forEach((c, i) => {
+      const g = c.guid;
+      if (g === undefined || wasOf(g)?.parent !== folder.guid) return;
+      const s = seen.get(g);
+      if (s?.parent === folder.guid && s?.index === readIndex.get(g)) return;
+      slots.push(i);
+    });
+    const stay = slots.map((i) => kids[i] as PlacesNode);
+    const rank = (c: PlacesNode) => wasOf(c.guid)?.index ?? 0;
+    const earlier = [...stay].sort((a, b) => rank(a) - rank(b));
+    if (earlier.every((c, i) => c === stay[i])) continue;
+    slots.forEach((slot, i) => {
+      kids[slot] = earlier[i] as PlacesNode;
+    });
+    changed = true;
+  }
+  return changed ? out : read;
+}
 
 export const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);

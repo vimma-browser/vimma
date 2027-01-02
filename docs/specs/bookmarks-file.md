@@ -952,7 +952,22 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   and the plan one a table takes. A folder a private window renamed to the name of a table the
   file has at the forget stays unlisted, because that table may take it; the name is then one
   the user already wrote in the file. Since changed for keywords and tags: their pref is
-  removed, so the cost named above with `vimma.feature.bookmarksMeta` on always applies.)
+  removed, so the cost named above with `vimma.feature.bookmarksMeta` on always applies. Since
+  changed for a change read before its event: Places commits an insert, a rename, a new URL or
+  a move before it sends the event that marks it (each awaits a fetch of the item or its folder
+  first), so a run could read a private window's change in between and take it for a normal
+  window's. While a private window is in front as a run reads Places, the way the event's mark
+  is judged, each change to the tree since the last read that no event has confirmed yet is read
+  as the last read had it: a new item is left out with what it holds unless its events name it,
+  and is then read as they said it, a title or URL is the earlier one, an item goes back to its
+  earlier folder and place, and one gone is back, because its mark may still be on its way; an
+  item Sync gave a new guid stands for the one the last read had. Every tree event confirms the value it names, whatever its
+  folder or source, Vimma's own writes and Sync's included, and only that value, so an earlier
+  event of the same field confirms nothing; only a change whose event has not come is held, and
+  the event starts the burst whose run reads it with its mark. A change that sends no event
+  (Places' own maintenance) is read once a run reads Places with no private window in front.
+  Sync's events name the values Places holds after its whole apply, so a change that lands
+  while Sync applies counts as confirmed by Sync's event; that interval is a known limit.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

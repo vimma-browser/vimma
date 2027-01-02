@@ -1444,6 +1444,85 @@ for (const at of ["loadBase", "readFile"] as const) {
   });
 }
 
+// Places commits an insert, a rename or a move before it tells its observers (each awaits a
+// fetch of the item or its folder first), so a run can read the change before the mirror has
+// marked it. One change's event starts the burst; the others' are held back until its run has
+// read Places.
+const CHANGES = ["bookmark-added", "bookmark-title-changed", "bookmark-moved"];
+
+for (const mode of [null, "vimma"]) {
+  for (const starts of ["bookmark-added", "bookmark-title-changed"]) {
+    addTidyTask(async function a_change_whose_event_comes_after_a_run_read_it_is_kept_out() {
+      info(`write_back = ${mode ?? "all"}, the burst started by ${starts}`);
+      notANewDatabase();
+      await setWriteBack(mode);
+      await IOUtils.writeUTF8(bookmarksFile, FILE);
+      await untilFolder("work", LOADED, "loaded");
+      const work = ((await topFolder("work")) as Node).guid;
+      const docs = (((await topFolder("work")) as Node).children ?? [])[0]!.guid;
+      await quiet();
+      const { onEvents, onChangeSeen } = mirror;
+      type Events = Parameters<typeof onEvents>[0];
+      const late: Events[] = [];
+      const held = (e: Events[number]) => CHANGES.includes(e.type) && e.type !== starts;
+      let read = false;
+      const readPlaces = mirror.readPlaces;
+      await inPrivate(async () => {
+        // Both of the mirror's listeners of these events: neither has them until they come.
+        mirror.onChangeSeen = function (events: Events) {
+          return onChangeSeen.call(
+            this,
+            events.filter((e) => !held(e)),
+          );
+        };
+        mirror.onEvents = function (events: Events) {
+          if (events.some(held)) late.push(events.filter(held));
+          return onEvents.call(
+            this,
+            events.filter((e) => !held(e)),
+          );
+        };
+        mirror.readPlaces = function (meta: boolean) {
+          read = true;
+          return readPlaces.call(this, meta);
+        };
+        try {
+          await PlacesUtils.bookmarks.update({
+            guid: await guidOf("https://mail.example.com/"),
+            title: "secret title",
+          });
+          await PlacesUtils.bookmarks.insert({ parentGuid: work, ...PRIVATE_ADD });
+          await PlacesUtils.bookmarks.update({
+            guid: await guidOf("https://calendar.example.com/"),
+            parentGuid: docs,
+            index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+          });
+          await quiet();
+        } finally {
+          mirror.onChangeSeen = onChangeSeen;
+          mirror.onEvents = onEvents;
+          mirror.readPlaces = readPlaces;
+        }
+        Assert.ok(read, "the burst's run read Places");
+        Assert.equal(late.flat().length, 2, "two events were held back");
+        for (const events of late) {
+          mirror.onChangeSeen(events);
+          mirror.onEvents(events);
+        }
+        await quiet();
+      });
+      await quiet();
+      Assert.equal(await IOUtils.readUTF8(bookmarksFile), FILE, "nothing written");
+      // Under "vimma" every outside change is put back, a new bookmark too (Behaviour 14).
+      await untilFolder(
+        "work",
+        mode === "vimma" ? LOADED : [...LOADED, "secret https://private.example/"],
+        "the rename and the move put back; the new bookmark kept in Places only under all",
+      );
+    });
+  }
+}
+
 // A bookmark whose removal a keyword holds stays without a line
 // (docs/specs/bookmarks-tags-keywords.md, Behaviour 6).
 

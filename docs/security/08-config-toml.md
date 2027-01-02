@@ -272,7 +272,15 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   a URL's keywords and tags that changed since the last read and that no mark covers are read as
   the last read had them, so neither the base nor the file takes them; a later run reads them
   with their mark, or with no private window in front (core's `metaAsShown`, and `metaAfter` for
-  Vimma's own writes). A change that lands while Vimma writes to Places (a run's
+  Vimma's own writes). Places also holds an insert, a rename, a new URL and a move before it
+  sends their event, so while a private window is in front as a run reads Places, each change to
+  the tree since the last read that no event has confirmed is read as the last read had it (a
+  new item left out unless its events name it and then read as they said, the earlier title,
+  URL, folder and place, an item gone back in its place),
+  and the event's run reads it with its mark (core's `treeAsShown`; a tree event confirms only
+  the value it names, so an earlier event of the same field confirms nothing, and every tree
+  event counts, Vimma's own writes included). A known limit: Sync's events name the values Places
+  holds after its whole apply, so a change that lands while Sync applies is confirmed by them. A change that lands while Vimma writes to Places (a run's
   apply, a key's Places step, an export's renames) is told apart from Vimma's own writes by what
   each write sets, not only by the item it names, so a private window's change to the bookmark
   Vimma is writing at that moment is still put back. An add-on's write carries no window either and counts as
@@ -379,6 +387,12 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_keyword_whose_event_comes_late_without_a_private_window_is_written`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
   [`a URL whose keyword differs from the last read keeps the last read's`](../../packages/vimma-core/test/bookmarks-meta-unconfirmed.test.ts),
   [`a URL a mark covers is read as Places has it`](../../packages/vimma-core/test/bookmarks-meta-unconfirmed.test.ts),
+  [`a_change_whose_event_comes_after_a_run_read_it_is_kept_out`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a new title without its event is the earlier title`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`a new item without its event is left out, with what it holds`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`an item moved to another folder without its event goes back, in its earlier place`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`an event for an earlier value of the same field confirms nothing`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`an item added since the last read keeps what its events said`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
   [`a_private_reorder_before_forget_makes_no_second_copy`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`never lists a table's folder or a workspace's folder`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`lists a folder a private window renamed and moved loose to the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
