@@ -1,23 +1,25 @@
 # Spec: agent-help
 
-Status: draft · Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`,
+Status: accepted · Area: `packages/vimma-core/src/` (a new `system/guide-index.ts`,
 `system/guide-search.ts` and `system/guide-help.ts`; `agent/agent.ts`, `agent/agent-tools.ts`,
-`agent/agent-chat.ts`, `agent/agent-chat-links.ts`, `agent/agent-cli.ts`; `control/control.ts`;
-`config/defaults.ts`; `keys/cmdline.ts`; `system/tutor.ts`); `src/browser/base/content/vimma/`
-(a new `services/GuideDocs.sys.mts`, `about/AboutGuide.sys.mts` and `about/guide.mts`;
-`ctl/agent-commands.mts`; `host/AgentGate.sys.mts`; `agent/AgentChat.sys.mts`;
-`tutor/tutor.mts`; `jar.mn`); `tools/vimma-ctl/src/mcp/` (the flag, the tool and its result); a
-new `tools/sync-docs.ts`; `tools/agent-bench/`; a new `docs/apis/vimma-issues.json`;
-`docs/guide.md`, `docs/security/12-agents-mcp.md`,
-`docs/security/12-agents-mcp-built-in-agent.md`, `docs/limits.md` · Upstream patches: none ·
-ADR: none. No new dependency.
+`agent/agent-tools-offer.ts`, `agent/agent-chat.ts`, `agent/agent-chat-links.ts`,
+`agent/agent-cli.ts`; `control/control.ts`; `config/defaults.ts`; `config/apis-file.ts`;
+`keys/cmdline.ts`; `system/tutor.ts`); `src/browser/base/content/vimma/` (a new
+`services/GuideDocs.sys.mts`, `about/AboutGuide.sys.mts` and `about/guide.mts`;
+`ctl/agent-commands.mts` and the API commands beside it; `host/AgentGate.sys.mts`;
+`agent/AgentChat.sys.mts`; `tutor/tutor.mts`; `jar.mn`); `tools/vimma-ctl/src/mcp/` (the flag, the
+tool and its result); a new `tools/sync-docs.ts`; `tools/agent-bench/`; a new
+`docs/apis/vimma-issues.json`; `docs/guide.md`, `docs/security/12-agents-mcp.md`,
+`docs/security/12-agents-mcp-built-in-agent.md`, `docs/limits.md` · Upstream patches: none · ADR:
+none. No new dependency.
 
 Issue: [#2780](https://github.com/vimma-browser/vimma/issues/2780)
 
 Builds on [builtin-agent](builtin-agent.md) (the chat window, the model loop and the conversation
 grant, "B18"), [agent-chat-v2](agent-chat-v2.md) (the lines Vimma writes in a transcript, and `gx`
 on a reply's links, "V19"), [agent-tools-core](agent-tools-core.md) (the `core` tool profile, its
-size limits and `vimma-ctl mcp --tools`), [builtin-agent-cli](builtin-agent-cli.md) (an agent CLI
+size limits, the tools Vimma adds on its own conditions and `vimma-ctl mcp --tools`),
+[builtin-agent-cli](builtin-agent-cli.md) (an agent CLI
 in the chat window), [agent-apis](agent-apis.md) (a service file, `vimma_api_find` and
 `vimma_api_call`) and [tutor](tutor.md) (the tutorial's link to the guide). The security rules
 "M7", "M42" and so on are those of [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md)
@@ -30,11 +32,14 @@ as agent-tools-core counts them, unless a model's own count is given.
 Vimma answers questions about itself from its own documentation. Each build carries the guide it
 was built with, and `:help <words>` opens the matching section in a page of the browser, with no
 model and no network. An agent can be given the same search as one tool, `vimma_help`, which
-returns the matching section together with the keys and settings in force in this profile; the
-tool is off until the user turns it on, for Vimma's own agent with one setting and for an MCP
-agent with one flag. Problems that became known after a build was made are not in the build: an
-optional service file lets an agent read them from Vimma's issue tracker through the API tools
-it already has. The guide is 10,123 lines; finding one answer in it should not take reading it.
+returns the matching section together with the keys and settings in force in this profile. The
+tool is off until the user sets `[agent] help = true`, and its definition then joins a
+conversation only when the user's own message names Vimma, so a task about anything else carries
+nothing of it. The call needs no grant, because it only answers from the build's documentation.
+Problems that became known after a build was made are not in the build: while `[agent] help` is
+on, a built-in service lets an agent read them from Vimma's issue tracker through the API tools
+it already has, with read operations only. The guide is 10,123 lines; finding one answer in it
+should not take reading it.
 
 ## Problem
 
@@ -95,16 +100,24 @@ it already has. The guide is 10,123 lines; finding one answer in it should not t
 ### Turning the tool on
 
 11. `[agent] help` in `config.toml` is `false` unless the user sets it. While it is `false`, no
-    conversation of the chat window is offered `vimma_help`, and no request to a provider holds
-    anything of this feature.
-12. With `[agent] help = true`, a model of Vimma's own agent is offered `vimma_help` in every
-    conversation, in both tool profiles, and an agent CLI that Vimma starts for the chat window
-    gets it too (behaviour 13's flag on the server Vimma starts for it).
+    conversation of the chat window is offered `vimma_help`, no request to a provider holds
+    anything of this feature, and an `agent-help` command from any agent is refused in the one
+    refusal form, which names the setting.
+12. With `[agent] help = true`, Vimma adds `vimma_help` to a conversation of the chat window when
+    a message that the user types there holds a word that begins with `vimma`, in any letter
+    case ("Vimma", "vimma's", "Vimmassa"). The tool is in the conversation's tool list from that
+    message's first request until the conversation ends, in both tool profiles. Before such a
+    message, no request of the conversation holds anything of this feature. Only the text that
+    the user typed is tested: a page the user gave, a tool's result and a model's reply **must
+    not** add the tool. An agent CLI that Vimma starts for the chat window gets behaviour 13's
+    flag on the server Vimma starts for each run from that message on, and on no earlier run.
 13. `vimma-ctl mcp --help-tool` lists `vimma_help` after the other tools, in the profile that
     `--tools` names. Without the flag, the tool list and the instructions **must** be the same
-    bytes as before this feature.
-14. The chat window's setup says in one line that `:help <words>` searches the guide without a
-    model, and that `[agent] help` lets the agent search it.
+    bytes as before this feature. The flag decides only what that agent's list holds: the
+    browser answers the tool's calls only while `[agent] help = true` (behaviour 11).
+14. The chat window's setup says that `:help <words>` searches the guide without a model, that
+    with `[agent] help` a question that names Vimma is answered from the guide, and that known
+    problems are then read from Vimma's issue tracker on GitHub.
 
 ### What the tool returns
 
@@ -129,14 +142,18 @@ it already has. The guide is 10,123 lines; finding one answer in it should not t
 21. `vimma_help`'s definition **must** fit a fixed size, checked by a test: its description at
     most 300 characters and each argument's description at most 80, in both profiles.
 
-### The gate
+### Beside the gate
 
-22. A `vimma_help` call is the agent command `agent-help` and goes through the agent gate as
-    every tool does. Under the agent's grant it runs without a question; a task sent with `Enter`
-    in the chat window has that grant. Without a grant it asks as a first call of any tool asks.
-    With agents off it is refused like any call.
+22. A `vimma_help` call is the agent command `agent-help`. It **must not** ask a question, it needs
+    no grant and it makes none, for Vimma's own agent and for an MCP agent alike: a call before an
+    agent's first grant, and a call in a task sent with `ctrl+Enter`, which asks every other step,
+    run at once. It is the only tool whose every call runs without a grant; every other call of the
+    same agent is asked and granted as before. Vimma's own agent can call it with MCP off, as it can
+    every tool; an MCP agent has a connection only while MCP is on, so `:mcp off` ends its calls
+    with its connection.
 23. The command takes no tab and needs no agent tab to exist. It is limited to 30 calls a minute
-    for each agent, and `:mcp log` lists each call with its words or its section's title.
+    for each agent, and a call over the limit is refused in the one refusal form. `:mcp log`
+    lists each call with its words or its section's title, marked as run without a grant.
 
 ### In the chat window
 
@@ -145,22 +162,37 @@ it already has. The guide is 10,123 lines; finding one answer in it should not t
     the reply labels these sections with the reply's links, and choosing one opens
     `about:vimma-guide#<anchor>` in the workspace the chat window was opened from, without the
     full-address confirmation a reply's own link gets.
-25. With a model on this machine, a question is answered with no request leaving the machine.
-    With a hosted provider or an agent CLI, the question and the tool results go to that
-    provider like any tool result.
+25. With a model on this machine, a question is answered from the guide with no request leaving
+    the machine; a read of known problems (behaviour 27) is a request to GitHub with any
+    provider. With a hosted provider or an agent CLI, the question and the tool results go to
+    that provider like any tool result.
 
 ### Known problems
 
-26. The repository holds `docs/apis/vimma-issues.json`, an OpenAPI 3.1 description of five read
-    operations of GitHub's REST API: the issues of `vimma-browser/vimma` as a list and one by
-    number, GitHub's issue search, and Vimma's latest release and a release by tag. The guide
-    says how to add it as a service with `:api add`, which asks before anything is kept.
-27. Vimma **must not** add, try or propose this service itself, and `vimma_help` **must not**
-    call it or name it: only the user's `:api add` brings it.
+26. A build carries `docs/apis/vimma-issues.json`, an OpenAPI 3.1 description of five read
+    operations of GitHub's REST API, each a `GET` that needs no token: the issues of
+    `vimma-browser/vimma` as a list and one by number, GitHub's issue search, and Vimma's latest
+    release and a release by tag.
+27. While `[agent] help` and `[agent] help_issues` are both `true`, that description is the
+    service `vimma-issues`, in force without `:api add` and without a question. The second
+    setting is `true` unless the user sets it, and has no effect while `[agent] help` is
+    `false`. `:api` lists the service as `built in`. In a conversation of Vimma's own agent the
+    service is in force from the message that adds `vimma_help` (behaviour 12), and the API
+    tools join the tool list with it when no other service had brought them; for an MCP agent
+    it is in force while the two settings are. A service file of the user's named
+    `vimma-issues` takes its place, under the rules of every service file.
+28. The built-in service **must** send only `GET` requests, only to `https://api.github.com`,
+    with no token, cookie or header of the user's. Its description is read from the build and
+    is never downloaded. The `:api` commands that change a service, and an agent's proposal,
+    **must not** change it: each refuses and names `[agent] help_issues`. A call to it is a
+    `vimma_api_call` like any other: it goes through the gate, under the agent's grant or asked,
+    is limited as a read of a kept service, is listed in the transcript and in `:mcp log`, and
+    its reply comes inside the untrusted-content delimiters. `vimma_help` **must not** call the
+    service, and its results **must not** hold a reply of it.
 
 ### Text
 
-28. Every string this feature adds to Vimma's own interface (the page's headings and links, the
+29. Every string this feature adds to Vimma's own interface (the page's headings and links, the
     command descriptions, the messages, the step and source lines, the tool's description)
     **must not** name another program, by the rule and the check for Vimma's own text
     (`tools/test/in-app-names.test.ts`). The guide's own text is shown as written.
@@ -216,6 +248,16 @@ it already has. The guide is 10,123 lines; finding one answer in it should not t
 - Every tool of Vimma's own agent goes through the gate: `runTool`
   (`src/browser/base/content/vimma/agent/AgentChat.sys.mts`) maps each call to an agent command
   and runs it with `runAgentCommand` on the conversation's connection.
+- Three agent commands ask nothing and need no grant today: `agent-hello`, `agent-ping` and
+  `agent-cancel`, and an agent's stop of the recording it asked for (M1). None of them returns
+  text of the build or of the profile.
+- A task that the user sends with `Enter` in the chat window has the conversation's grant; one
+  sent with `ctrl+Enter` asks every step (builtin-agent, decision 18).
+- A task of an agent CLI in the chat window is one run of the CLI, and Vimma writes the server's
+  arguments for each run (builtin-agent-cli, behaviour 7).
+- agent-tools-core adds a tool to a running task only on a fact that Vimma computes, and keeps
+  it once added, because a changed tool list costs one full read of the conversation so far
+  (its behaviour 6, its decision 8 and its Research, "Tool lists and prompt caches").
 - The guide sets an Ollama model to 32,768 tokens of context ("Vimma's own agent"). The whole
   guide is about six times that.
 
@@ -289,7 +331,7 @@ turned off.
 - **What does not, in this version.** Source code as a source, because the guide and the tables
   generated from the code are the reviewed description of it, and an index of the code would be
   several times their size. Issue history carried in the build, because it is written by
-  anyone, grows stale with the build and is read fresher where it lives (behaviour 26). An
+  anyone, grows stale with the build and is read fresher where it lives (behaviour 27). An
   embedding model, a vector store and a reranker, because each is a new dependency and a second
   model (decision 3). A central repository of questions, because it sends what users ask off
   their machine and needs a server, consent and moderation that Vimma does not have. A
@@ -301,8 +343,10 @@ turned off.
 
 How much the guide adds to the installed size after the package's compression (delivery 1
 measures it). Whether a local model of the bench's set picks `vimma_help` and answers from it in
-a real task (delivery 5). Whether `:api add` keeps every operation of
-`docs/apis/vimma-issues.json` as written (delivery 6 tries it in a build).
+a real task, and what the API tools beside it cost a model on the `core` profile (delivery 6).
+Whether the API index keeps every operation of `docs/apis/vimma-issues.json` as written
+(delivery 5 tries it in a build). How often a question about Vimma is typed without its name
+(decision 21): no record of users' questions exists to count it from.
 
 ## Design
 
@@ -310,8 +354,10 @@ Data flow: `tools/sync-docs.ts` copies the two documents and writes the heading 
 git-ignored `src/browser/base/content/vimma/docs/`, which `jar.mn` packages.
 `services/GuideDocs.sys.mts` loads them on first use and answers two questions with core's pure
 functions: the sections that match some words, and a section's text. The about page, the command
-line's completion and the agent command `agent-help` all ask it. `system/guide-help.ts` builds
-the tool's result from a section, the keymap and the settings.
+line's completion and the agent command `agent-help` all ask it. `agent-help` is answered before the
+gate's question and grant (decision 9). `agent-tools-offer.ts` holds the test of the user's message
+that adds the tool to a conversation (decision 21). `system/guide-help.ts` builds the tool's result
+from a section, the keymap and the settings.
 
 1. **The build carries its own guide.** `npm run import` and the launch scripts run
    `tools/sync-docs.ts` as they run sync-core, so that what Vimma answers describes the version
@@ -340,18 +386,27 @@ the tool's result from a section, the keymap and the settings.
    documentation"). Rejected: letting a service's `base` name the build's own files, because
    `base` is the one rule that keeps every API request on the public network and away from
    local addresses, and an exception to it would be reviewed for ever after.
-5. **Off until the user turns it on.** `[agent] help` defaults to `false` and `vimma-ctl mcp`
-   lists the tool only with `--help-tool`, because a tool's definition is paid in every request
-   of every task whether or not the task is about Vimma, because the rows of behaviours 16 to 18
-   tell a hosted provider how this profile is set up, and so that an MCP agent's tool list does
-   not change under a user who did not ask. `:help <words>` costs none of these and is always on.
-6. **One setting for the chat window, one flag for an MCP agent.** `vimma-ctl mcp` cannot read
-   `config.toml`, so an agent that the user starts takes the flag in its own configuration, as
-   it takes `--tools`. Vimma adds the flag itself when it starts an agent CLI for the chat
-   window, so that `[agent] help` covers every provider of the chat window. Rejected: a second
-   MCP server that serves only the guide from a copy inside `vimma-ctl`, because the search
-   would be written twice, in TypeScript and in Rust, and a server with no connection to the
-   running browser cannot report the keys in force.
+5. **Off until the user turns it on, and then only where Vimma is asked about.** `[agent] help`
+   defaults to `false`, because the rows of behaviours 16 to 18 tell a hosted provider how this
+   profile is set up, and so that nothing an agent is told changes under a user who did not ask.
+   With the setting on, the definition still joins a conversation only by behaviour 12, because
+   a tool's definition is paid in every request of every task whether or not the task is about
+   Vimma, and a setting that put it in every conversation would charge each task on the web for
+   an occasional question about the browser. `:help <words>` costs none of these and is always
+   on. Rejected: on in every conversation unless turned off, because of both costs.
+6. **One setting in the browser, and one flag for an MCP agent's list.** `vimma-ctl mcp` cannot
+   read `config.toml`, its tool list does not change while it runs (agent-tools-core,
+   behaviour 8), and Vimma never sees what the user writes to an MCP agent, so behaviour 12's
+   condition cannot apply there: the flag in that agent's own configuration is the user's
+   statement that this agent's list holds the tool, as `--tools` is for the profile. For an
+   agent CLI of the chat window Vimma adds the flag itself, run by run, since a task is one run
+   and Vimma sees the user's message, so that behaviour 12 holds for every provider of the chat
+   window. The browser answers the command only while `[agent] help = true`, on every path,
+   because the call needs no grant (decision 9), which leaves the setting as the user's one
+   consent in the browser, and a flag in another program's configuration cannot stand for it.
+   Rejected: a second MCP server that serves only the guide from a copy inside `vimma-ctl`,
+   because the search would be written twice, in TypeScript and in Rust, and a server with no
+   connection to the running browser cannot report the keys in force.
 7. **One tool, one main argument.** `vimma_help` takes words and returns the section, the keys and
    the settings in one result, so that a small model needs one call and no plan; `section` and
    `offset` follow `vimma_read_page`'s arguments of the same names, so that the model uses a
@@ -362,13 +417,33 @@ the tool's result from a section, the keymap and the settings.
    the generated documents are written from the same functions and only the running ones know the
    user's keymap. `docs/bindings.md`, `docs/bindings.json` and `docs/config.md` are therefore not
    bundled.
-9. **The call goes through the gate, under the grant.** `agent-help` is an agent command like
-   every other, so that no tool of any agent runs outside the gate, each call is in `:mcp log`,
-   and `:mcp off` ends it with everything else. It asks no question of its own, because it reads
-   text that ships in the build and reaches no page, file, tab or network, and a test fails if
-   its arguments gain one that names an address, a path or a tab. Rejected: running it beside
-   the gate so that it works with agents off, because that would be the one tool with its own
-   rule, and a user with agents off has `:help <words>`.
+9. **The call runs beside the gate, without a grant.** `agent-help` asks nothing and needs no
+   grant (behaviour 22), because a grant is the user's approval of work in the agent workspace
+   (loading pages, acting on them, sending requests) and this call does none of it: it only
+   answers from the documentation the build carries. Under the grant, a task sent with
+   `ctrl+Enter` would ask before each lookup, and an MCP agent's user would have to grant the
+   agent workspace to learn how a key works; both are questions about reading text that shipped
+   with the browser. The rule is the same for Vimma's own agent and for an MCP agent, because an
+   agent CLI of the chat window reaches the tool through `vimma-ctl mcp`, and a rule that
+   differed by path would ask with one provider and not with another. The command joins the
+   commands that M1 already lets run unasked, and is the only one of them that returns text, so
+   these constraints hold it, each with a test:
+   - it reads the build's two documents and their index, the keymap and the settings, and
+     nothing else: no page, tab, file of the user's, history or network (behaviour 19);
+   - it writes nothing and changes no state but its own log row and rate count;
+   - of the profile it returns only key bindings and closed-valued settings (behaviour 18,
+     decision 11);
+   - its arguments are words, a section number and an offset, and a test fails if they gain one
+     that names an address, a path or a tab;
+   - it is refused while `[agent] help` is `false` (behaviour 11), limited to 30 calls a minute
+     and listed in `:mcp log` (behaviour 23);
+   - it makes no grant and counts as no step of one, so it widens nothing for the calls that
+     follow it.
+
+   Rejected: under the grant like every other tool, for one rule without an exception, because
+   of the questions above; the exception is instead one named command in M1's list, held by a
+   test that fails when a second tool joins it.
+
 10. **Results are Vimma's text, and say so.** A result starts with `Vimma's guide, this build:`
     and is not wrapped in the untrusted-content delimiters, because wrapping the build's own text
     would teach a model to treat delimited text as reliable. Behaviour 19 keeps it that way:
@@ -398,57 +473,140 @@ the tool's result from a section, the keymap and the settings.
 16. **The tool is described by its definition alone.** No sentence is added to the agents'
     instructions, since `core`'s have no room and a sentence there would be sent whether or not
     the tool is listed. `vimma_save` is offered the same way.
-17. **Known problems come through a service file the user adds.** Issues and releases change
-    after a build is made, are public, and have a published API, which is what a service file is
-    for; the agent then reads them with the two API tools it has, and Vimma gains no code.
+17. **Known problems come through a service of the API tools.** Issues and releases change
+    after a build is made, are public, and have a published API, which is what a service is
+    for; the agent then reads them with the two API tools it has, and Vimma gains no tool.
     `docs/apis/vimma-issues.json` describes five operations instead of GitHub's 1,288, so that
-    Vimma downloads and indexes a few kilobytes instead of 14.55 MB and the agent finds the
-    operation in one search. Rejected: issue text inside the build or inside a `vimma_help`
-    result, because anyone can write an issue, and it would arrive in the one result a model is
-    told to trust (decision 10).
-18. **Vimma never adds that service itself.** Behaviour 27 leaves it to `:api add`, because a
-    service file decides where an agent's requests go, and a request to GitHub tells GitHub the
-    user's address and the words searched for.
+    Vimma indexes a few kilobytes instead of 14.55 MB and the agent finds the operation in one
+    search. Rejected: issue text inside the build or inside a `vimma_help` result, because
+    anyone can write an issue, and it would arrive in the one result a model is told to trust
+    (decision 10).
+18. **Vimma brings that service itself.** `vimma-issues` is in force with `[agent] help`, with
+    no `:api add` (behaviour 27), because an agent that answers about Vimma should know of a
+    problem found after the build without a step of setup that few users would find, and the
+    setting is already the user's statement that agents may answer about Vimma. The consequence
+    is that for this one service Vimma, and not the user, decides where an agent's requests go:
+    a request to GitHub tells GitHub the machine's address and the words searched for, and no
+    `:api add` question showed the user that address first. Behaviour 28 is the guard that
+    follows from it: the host, the method and the absence of a token are fixed in the build, so
+    that what Vimma decided cannot grow into a write, another host or a request that names the
+    user's account; no command and no agent's proposal can change the service; and each call
+    still passes the gate as any API read does. The setup and the guide say what GitHub learns
+    (behaviour 14). Rejected: a recipe that the user runs with `:api add`, because the answer
+    to "is this a known problem" would then depend on a step most users never take. Rejected:
+    the service in force without `[agent] help`, because a browser whose user turned on nothing
+    would then hold a route for agents to GitHub.
 19. **Behind a flag until the last delivery.** `vimma.feature.agent_help` defaults to `false`
-    while deliveries 1 to 4 land, so that `main` stays releasable; delivery 5 removes it.
-    `[agent] help` and `--help-tool` stay the user's own switches after that (decision 5).
+    while deliveries 1 to 5 land, so that `main` stays releasable; delivery 6 removes it.
+    `[agent] help`, `[agent] help_issues` and `--help-tool` stay the user's own switches after
+    that (decisions 5, 6 and 23).
 20. **The guide keeps its voice.** The bundled guide is shown as written, with its Vim- and
     tmux-style framing, because it is one document for the repository, the site and the build, and
     a second wording for the build would drift from it. The rule for Vimma's own text applies to
-    the strings this feature adds (behaviour 28).
+    the strings this feature adds (behaviour 29).
+21. **The user's own message that names Vimma adds the tool.** Behaviour 12 tests the text the user
+    typed for a word that begins with `vimma`, because it is a fact Vimma computes from what the
+    user wrote, as agent-tools-core requires of every tool added to a task (its decision 8), so that
+    a page's words cannot add a tool. It is a name and not a list of topic words, so that it works
+    in any language and in an inflected form, and does not match a task on the web that says "open a
+    tab". It is decided before the message's first request, so a new conversation pays no second
+    read of its prompt and a running one pays one. The tool stays for the conversation, because a
+    follow-up question seldom repeats the name, and so that the cached start of the requests changes
+    at most once. A question that does not name Vimma is answered without the guide; the setup says
+    to name it (behaviour 14), and `:help <words>` needs no name. Rejected: a command or a key of
+    the chat window that turns help on for a conversation, because it is a second thing to learn
+    where the question's own words already say it. Rejected: a word search of the message against
+    the guide's index, because common words match some section and the tool would join nearly every
+    task. Rejected: asking a model whether the message is about Vimma, because that is a request
+    before the request and costs more than the definition it saves. Rejected: a sentence in the
+    instructions that says help can be asked for, because it is text in every request and `core` has
+    nine characters free.
+22. **The service joins a conversation with `vimma_help`.** In Vimma's own agent the built-in
+    service is in force from the same message (behaviour 27), because the API tools are offered
+    while a service is in force, and a service in force in every conversation would put their
+    3,971 characters, and 997 more of instructions on `core`, into every task, which is what
+    behaviour 12 prevents for a definition of 300. One condition also means one change of the
+    tool list. Delivery 6's bench runs its `help` set on `core` with `[agent] help_issues` on
+    and off and puts both results in the guide, so that a user of a small model can choose.
+    Rejected: adding the API tools after the first `vimma_help` call, because a tool list that
+    changes during a task costs a full read of the conversation so far.
+23. **`[agent] help_issues` turns the service off alone.** It defaults to `true`, because known
+    problems are part of an answer about Vimma and one setting should give the whole answer,
+    and it exists because a user may want the guide searched with no request to GitHub. It is a
+    setting and not a service file, since the built-in service has no file for `:api set` to
+    write to.
+24. **Both command names.** `:help <words>` and `:guide <words>` do the same, and `:guide` alone
+    opens the contents, because `:help <topic>` is where a keyboard user looks first, and the
+    contents need a name that `:help` alone, the key list, does not take.
+25. **The guide is not split first.** The index is keyed by file and anchor, so a later split
+    changes only the generator's list of files, and retrieval depends on a section's size, not
+    on its file, so a split would not improve an answer. Rejected: moving "Agent workspace" to
+    its own document before delivery 1, because its anchors would move to another file, links
+    from released notes and issues would land on the guide's top, and vimma.dev's build would
+    fail at its next sync until `docs-pages.ts` read the new file; after delivery 1 the index's
+    anchor test can prove that such a change breaks no link of the build.
+26. **The build carries the guide and `docs/limits.md`.** `limits.md` is carried because it answers
+    "why does this not work", a question the guide does not. Rejected: `docs/security/` and the
+    specs as well, because they are written for contributors and are several times the guide's size.
+27. **The tutorial's links open the bundled page.** Behaviour 9 replaces `GUIDE_URL`, so that
+    the tutorial makes no request at all and shows the guide of the build it teaches.
 
 ## Security and privacy
 
-- **New surface.** One agent command, `agent-help`, behind the gate and off by default. It reads
-  two documents and an index from the build's own package, the keymap, and the closed-valued
-  settings. It writes nothing, opens nothing and requests nothing. Decision 9's test keeps it
-  from growing an argument that could, and behaviour 19 keeps fetched text out of its results.
-- **Prompt injection.** A page read in the same task can tell the model to call `vimma_help`.
-  The call returns public documentation, key bindings and closed-valued settings (decision 11);
-  none of it is a secret, and the model's only ways to send anything remain the agent workspace,
-  behind the gate, and its provider. The guide's text contains sentences that read as
-  instructions ("run `:mcp on`"); no agent tool runs a command of Vimma's command line or writes
-  `config.toml`, so a model cannot act on them.
+- **New surface.** One agent command, `agent-help`, which runs without a grant and is refused
+  unless the user set `[agent] help = true`. It reads two documents and an index from the
+  build's own package, the keymap, and the closed-valued settings. It writes nothing, opens
+  nothing and requests nothing. Decision 9 lists the constraints that make running it unasked
+  safe, and each has a test.
+- **A call without a grant.** Every other call that returns text waits for the user's yes or a
+  grant (M1). What a connection can do before any grant grows by this one read: an agent that
+  the user has not yet granted, and any local process that can open the agent role of the control socket while
+  MCP is on, learns the guide's text, which is public, the keys the user remapped and the
+  values of closed-valued settings. It learns them only when the user turned the setting on,
+  and it cannot load, read or change a page with the call, nor get a grant from it. A process
+  that can open the socket runs as the user and can read `config.toml` itself.
+- **Prompt injection.** A page read in the same task can tell the model to call `vimma_help`;
+  it cannot add the tool to a conversation, which only the user's typed message does (behaviour
+  12). The call returns public documentation, key bindings and closed-valued settings (decision
+  11); none of it is a secret, and the model's only ways to send anything remain the agent
+  workspace, behind the gate, and its provider. The guide's text contains sentences that read
+  as instructions ("run `:mcp on`"); no agent tool runs a command of Vimma's command line or
+  writes `config.toml`, so a model cannot act on them.
 - **What a provider receives.** The user's question, the section texts read, and the key and
   setting rows of behaviours 16 to 18. The guide is public; the rows say which keys the user
   remapped and how closed-valued settings are set. This is why the tool is off until the user
-  turns it on (decision 5). With a model on this machine nothing leaves it.
-- **No new network reach.** `:help <words>` and `vimma_help` make no request. The only request
-  the page can cause is a link to GitHub that the user follows (behaviour 7).
+  turns it on (decision 5). With a model on this machine nothing of them leaves it.
+- **No request from the guide.** `:help <words>` and `vimma_help` make no request. The only
+  request the page can cause is a link to GitHub that the user follows (behaviour 7).
+- **A service the user did not add.** With `[agent] help` on, agents can send requests to
+  `api.github.com` through a service that no `:api add` question showed the user (decision 18).
+  Each request tells GitHub the machine's address and, for a search, the words searched for;
+  the setup and the guide say so, and `[agent] help_issues = false` ends it. The build fixes
+  the host, the `GET` method and the absence of a token, and nothing at run time can change
+  them (behaviour 28), so the service cannot write, reach another host or carry the user's
+  GitHub identity. The search operation takes the model's own words, so a model that a page
+  has steered can send words of its choosing to GitHub's search, as it can through a read of
+  any service or by opening an address; it reaches no other host that way, and each call
+  passes the gate.
 - **Known problems are untrusted content.** An issue's title and text are written by anyone with
   a GitHub account. They reach an agent only as an API reply, inside the untrusted-content
-  delimiters and under the rules for every service (M7), and only after the user added the
-  service. The description lists read operations only and the service takes no token, so a
-  reply steers nothing that a web page the agent reads could not. Each request tells GitHub the
-  machine's address and the words searched for; the guide's recipe says so.
+  delimiters and under the rules for every service (M7), never in a `vimma_help` result. The
+  description lists read operations only and the service takes no token, so a reply steers
+  nothing that a web page the agent reads could not.
 - **The page.** `about:vimma-guide` is registered as `about:vimma-whatsnew` is: a `chrome://`
   document in the parent process, not linkable from the web and not loadable by an agent, its
   text set with `textContent`.
-- **`docs/security/`.** Delivery 3 adds a rule to `12-agents-mcp.md` for the command (what it
-  may read, that it is off by default, the tests that hold it) and one to
-  `12-agents-mcp-built-in-agent.md` for the transcript's source lines, each numbered with the
-  next free identifier at that time. Deliveries 3 and 4 change the agent gate and `vimma-ctl
-mcp`, so each gets the separate review.
+- **`docs/security/`.** Delivery 3 changes `12-agents-mcp.md`: M1's list of commands that run
+  unasked gains `agent-help`, with the statement that no other command on it returns text; a new
+  rule states decision 9's constraints (what the command may read, that it returns no fetched text,
+  that it needs the setting, its limit and its log row, that it makes no grant) and links the tests
+  that hold each; and the rules that describe what a connection can do before a grant say what this
+  read adds. It adds a rule to `12-agents-mcp-built-in-agent.md` for the condition that adds the
+  tool (the user's typed text only) and for the transcript's source lines. Delivery 5 adds a rule
+  beside the rules for API services: the one built-in service, what the build fixes of it, that no
+  command or proposal changes it, and that its calls are asked and limited as any read. Each rule is
+  numbered with the next free identifier at that time. Deliveries 3, 4 and 5 change the agent gate,
+  `vimma-ctl mcp` and the API services, so each gets the separate review.
 
 ## Tests
 
@@ -472,14 +630,22 @@ Vitest (`packages/vimma-core/test/`, `tools/test/`):
 - `vimma_help_definition_fits_its_size_in_both_profiles`,
   `vimma_help_arguments_name_no_address_path_or_tab` (behaviour 21, decision 9).
 - `agent_help_defaults_to_false_and_offers_no_tool`,
-  `agent_help_true_offers_the_tool_in_both_profiles`,
-  `an_agent_cli_run_gets_the_flag_only_with_agent_help` (behaviours 11, 12).
+  `agent_help_true_offers_no_tool_before_a_message_names_vimma`,
+  `a_typed_message_that_names_vimma_adds_the_tool_in_both_profiles`,
+  `an_inflected_or_capitalised_name_adds_the_tool`,
+  `a_given_page_a_result_or_a_reply_that_names_vimma_adds_nothing`,
+  `the_tool_stays_for_the_conversation_once_added`,
+  `an_agent_cli_run_gets_the_flag_only_after_such_a_message` (behaviours 11, 12).
+- `the_built_in_service_is_in_force_only_with_both_settings`,
+  `the_built_in_service_joins_a_conversation_with_the_help_tool`,
+  `a_user_file_of_the_same_name_takes_the_built_in_service_s_place` (behaviour 27).
 - `help_command_completes_sections_best_first`, `help_without_words_shows_the_key_list`,
   `guide_without_words_opens_the_contents` (behaviours 3 to 5).
 - `source_lines_are_built_from_the_calls_not_the_reply` (behaviour 24).
-- `vimma_issues_description_converts_to_five_read_operations_under_api_github_com` (behaviour
-  26).
-- The check for Vimma's own text covers the new modules' strings (behaviour 28).
+- `vimma_issues_description_converts_to_five_read_operations_under_api_github_com`,
+  `vimma_issues_description_holds_no_method_but_get_and_no_security_scheme` (behaviours 26,
+  28).
+- The check for Vimma's own text covers the new modules' strings (behaviour 29).
 
 Rust (`tools/vimma-ctl`):
 
@@ -494,14 +660,25 @@ Mochitests (`tests/browser/`):
   `the_page_makes_no_request`, `the_tutor_links_open_the_page`,
   `help_words_work_with_agents_off_and_no_provider` (behaviours 4, 7 to 10).
 - `browser_vimma_agent_help.ts`, with the scripted provider and a socket agent:
-  `a_help_call_under_a_grant_asks_nothing`, `a_help_call_without_a_grant_asks_once`,
-  `a_help_call_with_agents_off_is_refused`, `a_help_call_needs_no_agent_tab`,
-  `the_thirty_first_call_in_a_minute_is_refused`, `the_log_names_the_words`,
-  `a_help_call_makes_no_request`, `the_setup_names_help_and_the_setting`,
+  `a_help_call_without_a_grant_asks_nothing_and_makes_no_grant`,
+  `a_help_call_in_a_task_that_asks_every_step_asks_nothing`,
+  `the_call_after_a_help_call_is_still_asked`,
+  `a_help_call_with_the_setting_off_is_refused_and_names_it`,
+  `no_other_tool_returns_text_without_a_grant`, `a_help_call_needs_no_agent_tab`,
+  `the_thirty_first_call_in_a_minute_is_refused`,
+  `the_log_names_the_words_and_that_no_grant_was_used`, `a_help_call_makes_no_request`,
+  `no_request_holds_the_tool_before_the_user_names_vimma`,
+  `the_setup_names_help_the_setting_and_the_issue_tracker`,
   `the_transcript_names_the_section_and_gx_opens_it`,
-  `a_local_model_task_sends_nothing_off_the_machine`,
-  `nothing_of_the_guide_loads_before_the_first_use`,
-  `no_service_is_added_or_proposed_by_vimma` (behaviours 1, 14, 19, 22 to 25, 27).
+  `a_local_model_task_that_reads_the_guide_sends_nothing_off_the_machine`,
+  `nothing_of_the_guide_loads_before_the_first_use` (behaviours 1, 11, 12, 14, 19, 22 to 25).
+- `browser_vimma_agent_help_issues.ts`, with a local server in GitHub's place:
+  `the_service_is_listed_as_built_in_without_api_add`,
+  `help_issues_false_takes_the_service_away`, `a_call_to_it_is_asked_without_a_grant`,
+  `a_call_sends_get_to_the_fixed_host_with_no_token_or_cookie`,
+  `the_api_commands_and_a_proposal_cannot_change_it`,
+  `its_reply_comes_inside_the_untrusted_delimiters`,
+  `a_help_result_never_holds_its_reply` (behaviours 27, 28).
 
 e2e (`tests/e2e/`): `guide-section`, which runs `:help` with words and screenshots the page in the
 built-in palette and with Omarchy.
@@ -512,133 +689,40 @@ reply names the right key or setting, for each model the guide lists (behaviour 
 ## Docs and changelog
 
 - `docs/guide.md`: "The command line" gains `:help <words>` and `:guide`; "Vimma's own agent"
-  gains a part on asking about Vimma, `[agent] help`, what is sent to a provider, and which
-  models the bench showed can answer; "Connecting an agent's tool" gains `--help-tool`; "APIs
-  for agents" gains the known-problems service with its `:api add` line and what GitHub learns
-  from a request; "Features at a glance" gains a line.
-- `docs/config.md` and `defaults.toml`, regenerated for `[agent] help`.
-- `docs/limits.md`, "Vimma's own agent": answers come from one section at a time, and known
-  problems only through the service the user adds.
+  gains a part on asking about Vimma: `[agent] help`, that a question names Vimma, that the
+  call needs no grant, what is sent to a provider, and which models the bench showed can
+  answer; "Connecting an agent's tool" gains `--help-tool` and that it needs `[agent] help`;
+  "APIs for agents" gains the built-in service for known problems, what GitHub learns from a
+  request and `[agent] help_issues`; "Features at a glance" gains a line.
+- `docs/config.md` and `defaults.toml`, regenerated for `[agent] help` and
+  `[agent] help_issues`.
+- `docs/limits.md`, "Vimma's own agent": answers come from one section at a time, a question
+  must name Vimma for the agent to search the guide, and known problems come only through the
+  built-in service.
 - `docs/security/`: the rules of "Security and privacy".
 - [tutor](tutor.md) gets a `(Since changed: …)` note at its behaviour 17.
 - Changelog, from the squash subjects: "`:help <words>` opens the guide's matching section, from
-  the build", "an agent can search the guide of the running build" and "a service file for
-  Vimma's known problems".
+  the build", "an agent can search the guide of the running build" and "an agent can read
+  Vimma's known problems from its issue tracker".
 
 ## Delivery
 
 1. The index, the search and `tools/sync-docs.ts`, with the question fixture; the measured
    change in the package's size goes in the pull request. No user-visible change.
 2. `about:vimma-guide`, `:help <words>`, `:guide` and the tutorial's links, behind the flag.
-3. The agent command `agent-help`, `[agent] help` and `vimma_help` in Vimma's own agent with its
-   step and source lines, behind the flag; the security rules and their review.
-4. `vimma-ctl mcp --help-tool`, and the flag on an agent CLI that the chat window starts; its
+3. The agent command `agent-help` beside the gate, `[agent] help`, the condition that adds
+   `vimma_help` to a conversation of Vimma's own agent, and its step and source lines, behind
+   the flag; the security rules and their review.
+4. `vimma-ctl mcp --help-tool`, and the flag on an agent CLI's runs in the chat window; its
    review.
-5. The bench's `help` set and its results in the guide; the flag is removed.
-6. `docs/apis/vimma-issues.json`, its test and the guide's recipe. It depends on no other
-   delivery and changes no code of the browser.
+5. The built-in service: `docs/apis/vimma-issues.json` in the build, `[agent] help_issues`, its
+   guards and its security rule, behind the flag; its review. It depends on delivery 3.
+6. The bench's `help` set, with the service on and off, and its results in the guide; the flag
+   is removed.
 
-Each delivery is tested and mergeable alone. Deliveries 3 to 5 change what agents can do, so
+Each delivery is tested and mergeable alone. Deliveries 3 to 6 change what agents can do, so
 they stop at ready for a try in a real build before they merge.
 
 ## Open questions
 
-1. **Where do an agent's answers about Vimma come from?**
-   - (a) A service file only: vimma.dev publishes the guide as JSON with a description, and the
-     agent reads it with the API tools. No new tool and no browser code, but three calls an
-     answer, the network, the latest release's guide in place of the build's, the default keys,
-     and no search (Research).
-   - (b) A tool over the build's guide only (decision 4): one call, offline, the build's own
-     version, the keys in force; it knows nothing newer than the build.
-   - (c) The tool for the build's documents, and a service file for known problems (decision
-     17).
-   - Recommendation: (c). The two cover different text: what the build holds, and what was
-     learned after it. (a) alone cannot answer offline or for the running version.
-2. **How does the tool find the answer?**
-   - (a) A word search over sections (decision 3): deterministic, testable, no dependency, about
-     1,500 tokens a result; it misses a question that shares no word with the section.
-   - (b) The whole guide in the context: no retrieval to get wrong, but about 194,000 tokens, more
-     than a local model holds.
-   - (c) The heading list in the system text and a tool that reads by number: the model picks the
-     section itself, at 1,200 tokens in every request of every task.
-   - (d) An embedding index: finds reworded questions, but needs a second model and a new
-     dependency.
-   - Recommendation: (a), with the question fixture as the measure; add synonyms to the index
-     where the fixture shows a miss.
-3. **Is the tool on or off by default, and where?**
-   - (a) Off; `[agent] help = true` offers it in every conversation of the chat window (decision
-     5).
-   - (b) On in every conversation, with `[agent] help = false` to turn it off: a question works
-     with no setup, at one definition in each request and the rows of behaviour 16 sent to a
-     hosted provider unasked.
-   - (c) Neither: a help conversation, opened by a command, which offers `vimma_help` and no
-     page tool. A fixed prompt of about 500 tokens in place of 2,600 (`core`) or 14,400
-     (`full`), and no page that could steer the model, but a second kind of conversation to
-     build and explain.
-   - Recommendation: (a). Add (c) only if delivery 5's bench shows that a local model on the
-     `core` profile answers too slowly or picks the wrong tool.
-4. **Do agent CLIs and MCP agents get the tool?**
-   - (a) No: the built-in agent's model providers only.
-   - (b) Yes, with `vimma-ctl mcp --help-tool`, which Vimma adds for the chat window's agent
-     CLIs under `[agent] help` (decision 6). An agent that is not given the flag sees no change.
-   - (c) A second MCP server with the guide inside `vimma-ctl`: it works with Vimma closed, but
-     the search exists twice and it cannot report the keys in force.
-   - Recommendation: (b).
-5. **Does the call go through the gate?**
-   - (a) Yes, as the agent command `agent-help` under the grant (decision 9): one rule for every
-     tool, each call logged, ended by `:mcp off`.
-   - (b) No: it runs beside the gate for Vimma's own agent, so that the chat window answers
-     about Vimma with agents off. It would be the only tool outside the gate.
-   - Recommendation: (a).
-6. **Is there a service file for known problems?**
-   - (a) No: an agent that needs them opens the issue tracker's pages, as today.
-   - (b) A description of five read operations in the repository, and a recipe in the guide
-     that the user runs with `:api add` (behaviours 26 and 27).
-   - (c) The same, added by Vimma when `[agent] help` is turned on: no step for the user, but
-     Vimma would decide where an agent's requests go.
-   - Recommendation: (b). It is a JSON file and a guide section, and it can land before or
-     after every other delivery.
-7. **What does `:help <words>` do?**
-   - (a) Opens the bundled section in `about:vimma-guide`, with no model (decision 14).
-   - (b) Opens the guide's page on the web at the anchor: no new page to build, but it needs the
-     network and shows another version's guide.
-   - (c) Opens the chat window and sends the words as a question: an answer in words, but it needs
-     a provider, costs tokens and waits for a model.
-   - Recommendation: (a).
-8. **Which command names?**
-   - (a) `:help <words>` only. (b) `:guide` only, leaving `:help` as the key list. (c) Both, with
-     `:guide` alone opening the contents.
-   - Recommendation: (c), because `:help <topic>` is where a keyboard user looks first, and the
-     contents need a name of their own.
-9. **Which of the user's settings may a result hold?**
-   - (a) None: descriptions and defaults only. (b) Closed values only: booleans, numbers and
-     fixed words (behaviour 18). (c) Every value.
-   - Recommendation: (b). (c) would put workspace names, routes and endpoints in front of a model
-     that a page can steer; (a) cannot answer "why does this not happen for me".
-10. **Is splitting the guide a prerequisite?**
-    - (a) No split first. The index is keyed by file and anchor, so a later split changes only the
-      generator's file list.
-    - (b) Move "Agent workspace" (4,157 lines, 41 % of the guide) to its own document first. Its
-      anchors move to another file: links inside the guide and from other documents are
-      rewritten in the same change, links from released notes and issues land on the guide's
-      top, and vimma.dev's build fails at its next release sync until `docs-pages.ts` reads the
-      new file. `GUIDE_URL` has no anchor and is unaffected.
-    - (c) Split the guide by topic into a page for each top-level section: the same costs for
-      every anchor.
-    - Recommendation: (a). Retrieval depends on a section's size, not on its file, so the split
-      does not improve answers. Do (b) as a documentation change of its own, after delivery 1,
-      when the index's anchor test can prove that no link of the build broke.
-11. **Does the bundled guide follow the rule against naming other programs?**
-    - (a) No: the guide is documentation shown as written, and only the strings Vimma adds around
-      it are checked (decision 20). (b) Rewrite the guide without the names, against its voice
-      rule. (c) Remove the names while bundling, which leaves sentences that no longer read.
-    - Recommendation: (a).
-12. **Which documents does the build carry?**
-    - (a) The guide only. (b) The guide and `docs/limits.md`, which answers "why does this not
-      work". (c) Also `docs/security/` and the specs, which are written for contributors and are
-      several times the guide's size.
-    - Recommendation: (b).
-13. **Do the tutorial's guide links open the bundled page?**
-    - (a) Yes (behaviour 9): the tutorial then makes no request at all. (b) No, they keep opening
-      the guide on GitHub.
-    - Recommendation: (a).
+None. The answers are decisions in Design: 3 to 6, 9, 11, 14, 17, 18 and 20 to 27.
