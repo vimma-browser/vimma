@@ -92,7 +92,9 @@ export function bookmarkFolderView(
     if (!ws) return none;
     tree = ws.tree;
   }
-  const { folders, leaf } = parseBookmarkPath(workspace === null ? typed : rest);
+  // `rest`, not `typed`: it drops the `\` of the `\@…` tab completion writes for a top folder
+  // named with `@`, and is the typed text otherwise.
+  const { folders, leaf } = parseBookmarkPath(rest);
   const names = leaf === null ? folders : [...folders, leaf];
   const { guid, missing } = resolveFolders(tree, tree.guid, names);
   if (missing.length) return none;
@@ -224,7 +226,8 @@ export function planBookmarkSet(rows: readonly SetRow[], openUrls: readonly stri
   let alreadyOpen = 0;
   let skipped = 0;
   for (const row of rows) {
-    if (row.url === null || row.url !== row.listed || bookmarkKind(row.url) !== "openable") {
+    // A gone bookmark's null never equals the address it was listed with.
+    if (row.url !== row.listed || bookmarkKind(row.url) !== "openable") {
       skipped++;
       continue;
     }
@@ -307,7 +310,8 @@ export function bookmarkSetTargets(
 ): WorkspaceItem[] {
   const rows = items.filter((w) => !w.agent);
   const name = setWorkspaceName(folderName);
-  if (name !== null && items.some((w) => w.workspaceName === name)) return rows;
+  // workspaceName is always a string, so a null name (a ws-N) matches no row.
+  if (items.some((w) => w.workspaceName === name)) return rows;
   const row: NewWorkspaceRow = Object.freeze({
     kind: "workspace",
     workspaceId: NEW_WORKSPACE_ROW,
@@ -382,7 +386,8 @@ export function resolveSetTarget(
   if (target.startsWith("+")) {
     const typed = target.slice(1);
     const name = typed ? typed : setWorkspaceName(folderName);
-    const w = name === null ? undefined : model.workspaces.find((x) => x.name === name);
+    // A workspace's name is always a string, so a null name (a ws-N) matches none.
+    const w = model.workspaces.find((x) => x.name === name);
     if (w) return found(w.id, w.name);
     // Refused before any question, so a y is never answered for a name that cannot be made.
     if (typed && !isNewWorkspaceName(typed)) {
@@ -419,6 +424,8 @@ function foldersTo(tree: Folder, guid: string): Folder[] | null {
     }
     return null;
   };
+  // Stryker disable next-line ArrayDeclaration: panelSetName compares chains from index 1, below
+  // the top every chain starts with, so anything before the top moves every chain alike
   return walk(tree, []);
 }
 

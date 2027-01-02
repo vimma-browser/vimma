@@ -88,8 +88,9 @@ export function dropBookmark(url: string, open: string | null): DropBookmark {
   if (kind === "bookmarklet") return { kind: "error", message: DROP_BOOKMARKLET };
   if (refusedScheme(url)) return { kind: "refused" };
   if (kind === "refused") {
-    // With bookmarklets off and a new tab as the place, the decision can only refuse: it never
-    // says run.
+    // A URL neither openable nor a bookmarklet is refused whatever the setting, the caller and
+    // the place: the decision never says run.
+    // Stryker disable next-line StringLiteral: a URL neither openable nor a bookmarklet is refused whatever the setting, the caller and the place
     const d = bookmarkletDecision({ url, setting: "none", by: "user", where: "tab" });
     return { kind: "error", message: `drop: ${d.kind === "refuse" ? d.text : url}` };
   }

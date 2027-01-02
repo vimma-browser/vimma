@@ -825,23 +825,44 @@ function named(
   return out;
 }
 
+/** `name` cut to `room` code units, without splitting a UTF-16 pair. */
+function cutTo(name: string, room: number) {
+  if (name.length <= room) return name;
+  const cut = name.slice(0, room);
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** The shortest suffix, ` (2)` to ` (9)`. */
+const SUFFIX = 4;
+
+/**
+ * `name (n)` within Places' title limit, which the reader holds names to: the name is cut so
+ * that the number fits, never between the halves of a UTF-16 pair.
+ */
+const numbered = (name: string, n: number) => {
+  const suffix = ` (${n})`;
+  return `${cutTo(name, MAX_BOOKMARK_TITLE - suffix.length)}${suffix}`;
+};
+
 /**
  * Names in one folder made unique (open question 1, answer a): `name`, else the first free of
- * `name (2)`, `(3)`, …, per kind. Each name's search resumes where its last one ended, so a
- * folder of 20,000 items of one title is named in linear time, not quadratic: a number passed
- * over was taken and stays taken.
+ * `name (2)`, `(3)`, …, per kind, the name cut so that the number fits Places' limit. Each
+ * search resumes where the last one of its stem ended, so a folder of 20,000 items of one title
+ * is named in linear time, not quadratic: a number passed over was taken and stays taken. The
+ * stem is the name cut for the shortest suffix: names that share it share every numbered name
+ * (a longer suffix cuts a prefix of it), so they share one search too.
  */
 export function uniqueNamer(): (name: string, kind: string) => string {
   const taken = new Set<string>();
   const next = new Map<string, number>();
   return (name, kind) => {
-    const key = `${kind}\0${name}`;
     let out = name;
-    if (taken.has(`${key}`)) {
+    if (taken.has(`${kind}\0${name}`)) {
+      const key = `${kind}\0${cutTo(name, MAX_BOOKMARK_TITLE - SUFFIX)}`;
       let n = next.get(key) ?? 2;
-      while (taken.has(`${kind}\0${name} (${n})`)) n++;
+      while (taken.has(`${kind}\0${numbered(name, n)}`)) n++;
       next.set(key, n + 1);
-      out = `${name} (${n})`;
+      out = numbered(name, n);
     }
     taken.add(`${kind}\0${out}`);
     return out;
@@ -1493,6 +1514,14 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   if (held.length) {
     const order = new Map(tables.map((t, i) => [t.name, i]));
     nextTables.sort((a, b) => (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0));
+  }
+  // A paused table the file no longer has is left as it is too (its removal waits, below), so
+  // the base keeps it: without it, the closing compare and the run after the pause would no
+  // longer know its bookmarks or the keywords it owns, and would remove those keywords.
+  for (const known of base?.tables ?? []) {
+    if (hold.has(known.name) && !tableNames.has(known.name)) {
+      nextTables.push(structuredClone(known));
+    }
   }
 
   /**

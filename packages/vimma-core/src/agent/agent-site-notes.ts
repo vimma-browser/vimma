@@ -83,6 +83,7 @@ const isLoopback = (hostname: string) => hostname === "localhost" || hostname ==
 function isPatternHost(scheme: SearchPattern["scheme"], host: string): boolean {
   const m = /^([^:]+)(?::(\d{1,5}))?$/.exec(host);
   if (!m) return false;
+  // Stryker disable next-line StringLiteral: the first group always takes part in a match
   const [, name = "", port] = m;
   if (scheme === "http") {
     return isLoopback(name) && (port === undefined || (Number(port) > 0 && Number(port) < 65536));
@@ -130,8 +131,8 @@ export function searchPatternOf(url: unknown): SearchPattern | null {
   // The raw query: an encoded name (`%71`) is not the name the form's field has.
   const query = u.search.slice(1);
   if (!query || query.includes("&") || query.includes(";")) return null;
+  // checkedPattern holds the name to the narrow set.
   const name = query.split("=", 1)[0]!;
-  if (!PARAM.test(name)) return null;
   return checkedPattern({ scheme, host: u.host, path: u.pathname, param: name });
 }
 
@@ -464,8 +465,7 @@ export function noteItemSite(id: string): string | null {
 const FILE_VERSION = 1;
 
 /** A time as the file holds one. */
-const isTime = (v: unknown): v is number =>
-  typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+const isTime = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
 /** A time as read: one later than now (a clock set back, an edited file) is read as now. */
 const timeAt = (v: number, now: number) => Math.min(v, now);
@@ -513,6 +513,7 @@ export function parseNotesFile(
     if (!isNoteSite(site) || typeof value !== "object" || value === null) continue;
     const { used, lines } = value as Record<string, unknown>;
     if (!isTime(used) || !Array.isArray(lines)) continue;
+    // Stryker disable next-line ArrayDeclaration: with a number `now`, expireNotes drops a line with no time
     const kept: NoteLine[] = [];
     for (const raw of lines.slice(0, SITE_NOTES.lines)) {
       const line = parseLine(raw, now);

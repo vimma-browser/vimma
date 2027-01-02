@@ -1,6 +1,6 @@
 # Spec: startup-lazy-modules
 
-Status: accepted (deliveries 1 to 5 of 7, the ratchet, the about pages' registrar, the host's loaders, the window's chat window and update line, and the after-startup step, implemented) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
+Status: implemented (deliveries 1 to 5 and 7; delivery 6 dropped, decision 8) · Area: chrome (`src/browser/base/content/vimma/vimma.js`, `about/`,
 `host/VimmaHost.sys.mts`, `host/host-services.mts`, `ctl/VimmaControl.sys.mts`,
 `host/control-ops.mts`, `workspaces/WorkspaceRouter.sys.mts`, `updates/`, `tutor/`, `setup/`,
 `agent/`, `services/ApiHost.sys.mts`, `services/ApiRecorder.sys.mts`,
@@ -69,6 +69,10 @@ agent pays for all of them at every start.
 3. Before the first paint, no module of `about/` other than the registrar, and no module of
    `agent/`, `ctl/` (except what decision 6 keeps), `updates/`, `tutor/` or `setup/`, nor
    `services/ApiHost.sys.mjs` or `config/BookmarksFile.sys.mjs`, **must** be loaded.
+   (Since changed: `config/BookmarksFile.sys.mjs` still loads before the first paint, because
+   `ConfigHost`, which stays eager (decision 2), builds the bookmarks file as it loads and feeds
+   it every read of `config.toml`; no delivery moved it. The other modules this behaviour names load after the first paint, and the two
+   ratchet tests check it.)
 4. `about:vimma`, `about:vimma-whatsnew`, `about:vimma-tutor` and `about:vimma-setup` **must**
    resolve from the first window's start: typed into the address bar, opened by their commands,
    and as session-restored tabs.
@@ -292,6 +296,18 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
    routes cache nor `WorkspaceStore`; the route rules and the cache load when the first URL is
    routed or `config.toml` delivers its `[[routes]]`. The 31 ms import is paid before any window
    exists, so no later change to `vimma.js` can remove it.
+   (Since changed: dropped, because the split saves nothing at the first paint. Built and measured
+   against the build before it (two runs of 20 pairs of the benchmark's `warm` case), it took the
+   87 modules out of `browser-before-ui-startup`, and the window was created about 5 % sooner
+   (-4.7 % [-6.2, -3.0] and -5.9 % [-7.7, -4.2]). But `vimma.js` loads `WorkspaceStore`, core's
+   routes and the action list before its first paint anyway (decision 2), so the same 8 to 11 ms
+   moved into `vimma.js` (+40.1 % [+33.2, +45.1] and +41.8 % [+26.8, +70.4]), the first paint
+   changed within the benchmark's noise (-0.9 % [-2.4, +1.1] and -1.4 % [-2.8, +0.5]), and the
+   number of modules before the first paint stayed the same, because the small module replaced
+   `WorkspaceRouter` in it. The split would add a module and a cached fast path for reading the
+   routes to the security model for no measured gain. `WorkspaceRouter` stays one module imported
+   at `browser-before-ui-startup`; a change that makes `WorkspaceStore` and the routes lazy in the
+   window is what would let a split save time.)
 9. **No feature flag.** Each delivery changes no behaviour and is complete by itself, so `main`
    stays releasable without one, and a flag would need both import graphs to exist side by side.
 
@@ -304,6 +320,21 @@ Checked against the engine tree of Firefox 162.0.2 and Vimma's `main` at #2733.
     would then have no end to measure against. Rejected: 100 modules and 45 ms, because it also
     needs the host's own `*-ops` modules split, which is a second spec if these targets are
     reached and the host still dominates.
+    (Since changed: checked after delivery 5, the module target is not reached and the time
+    targets are reached only because the measurement changed. 266 modules load before the first
+    paint, against 315 when the ratchet was recorded (delivery 1) and 150 aimed at: the host, its
+    `*-ops` modules, `ConfigHost` and core's modules they import are most of what is left. The
+    startup benchmark (#2739), which replaced the probes of #2733, measured `main` at 44e6dd15
+    against delivery 1's build, 20 pairs a case on a quiet developer machine: `vimma.js` took
+    18 ms against 23 ms warm (-20.8 % [-22.1, -19.1]) and 85 ms against 112 ms with the startup
+    cache dropped (-24.8 % [-25.4, -24.2]), and 82 ms against 111 ms on a new profile's first
+    start (-26.1 % [-27.5, -25.1]). Both are under 60 ms and 200 ms, but delivery 1's build is
+    under them as well on that machine, so the reduction the targets stood for (92 to 60 ms, a
+    third) is not reached: a fifth to a quarter is. The first paint moved -1.5 % [-2.7, +1.1]
+    warm, within the benchmark's noise, -4.9 % [-6.0, -3.6] with the startup cache dropped and
+    -3.4 % [-4.7, -2.2] on a first start. The spec ends here rather than at its targets, because
+    the next step is the split this decision rejected, the host's `*-ops` modules, which is a
+    second spec of its own; the ratchet and the benchmark's nightly run keep what was gained.)
 11. **The agent workspace's page guards stay eager.** `AgentPages` loads before the first paint,
     as today, because a guard installed after the page it guards started loading is a security
     bug, and the saving would be one module's import. Rejected: loading it through a light
@@ -393,7 +424,7 @@ Each is one pull request, mergeable and measured alone.
 5. The after-startup step: `ControlHost`, `VimmaControl`, `AgentConsole`, `AgentCli.init`,
    `VimmaUpdates.init`, `TabSleep`, the setup's offer, and `ApiRecorder` if no recording can be
    active at start (decision 6). Security review.
-6. `WorkspaceRouter`'s split (decision 8).
+6. `WorkspaceRouter`'s split (decision 8). (Since changed: not delivered; decision 8 says why.)
 7. The docs of "Docs and changelog", the targets of decision 10 checked, and
    `Status: implemented`.
 
