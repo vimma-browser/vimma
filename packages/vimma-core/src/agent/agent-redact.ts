@@ -224,26 +224,18 @@ function quotedEnd(s: string, from: number, quote: string, escapes: number): num
   return s.length;
 }
 
-/** The characters of a parameter's name, as PARAM reads them. */
-const PARAM_NAME_END = /[^\s=&?#;"'<>\x60\\/,(){}:|!]+$/;
 /** The digits and separators a card number may go on with after a value ends. */
 const CARD_GOES_ON = /^(?:[\s.\-/_,]{1,3}\p{Nd}+)+/u;
 
 /**
- * How far past `to`, the end of a secret key's unquoted `value` in `s`, a secret that begins in
- * the value goes on: a card number whose first digits end the value, or the value after a secret
- * parameter's `=` and a space. The later passes would find either whole, but no longer once the
- * start of it is redacted.
+ * How far past `to`, the end of a secret key's unquoted `value` in `s`, a card number whose first
+ * digits end the value goes on. The card pass would find it whole, but no longer once the start
+ * of it is redacted.
  */
 function keyedTail(s: string, value: string, to: number): number {
   const rest = s.slice(to);
-  // Only the end of the value is searched, so that the end-anchored patterns stay linear: a name
-  // is at most 256 characters, and a card with its separators fewer than 80.
-  const name = PARAM_NAME_END.exec(value.slice(-257, -1))?.[0] ?? "";
-  if (value.endsWith("=") && isSecretName(name)) {
-    const next = /^[ \t]+[^\s&#;"'<>\x60]+/.exec(rest);
-    if (next) return next[0].length;
-  }
+  // Only the end of the value is searched, so that the end-anchored pattern stays linear: a card
+  // with its separators is fewer than 80 characters.
   const tail = /[\p{Nd}.\-/_]*$/u.exec(value.slice(-80))?.[0] ?? "";
   const more = /\p{Nd}/u.test(tail) ? CARD_GOES_ON.exec(rest) : null;
   if (!more) return 0;
@@ -257,23 +249,43 @@ function keyedTail(s: string, value: string, to: number): number {
 }
 
 /** A separator after which a key or a parameter may begin inside an unquoted value. */
-const NEXT_SEPARATOR = /[?&#|!(){}/:=]/;
-/** A key's or a parameter's name and its `:` or `=`, at a separator's next character. */
-const NEXT_NAME = /([^\s=&?#;"'<>\x60\\/,(){}:|!]{1,128}?)[ \t]*[:=]/y;
+const NEXT_SEPARATOR = /[\s?&#|!(){}/:=]/;
+/** A key's or a parameter's name, its `:` or `=` and the white space after it, at a position. */
+const NEXT_NAME = /([^\s=&?#;"'<>\x60\\/,(){}:|!]{1,128}?)[ \t]*[:=][ \t]*/y;
+/** A raw value, as RAW_VALUE reads it, at a position. */
+const NEXT_RAW = /[^\s&#;"'<>\x60]*/y;
+/** The rest of a line, at a position. */
+const NEXT_LINE = /[^\r\n]*/y;
 
 /**
- * Where an unquoted value in `s` from `from` to `to` ends: before the first separator that a
- * secret key or parameter follows (`abc?token: …`), so that its own value is read and hidden
- * by the next key or the parameter pass rather than passed over inside this one.
+ * How far an unquoted secret value in `s` from `from` to `to` runs on: past the value of each
+ * secret key or parameter that begins inside it, at its start or after a separator
+ * (`x?token: abc`, `pwd= token= abc`), as far as that value goes (a quoted one to its quote, a
+ * header's to the end of its line). The value only grows, so everything the value itself held
+ * stays hidden, and each character is looked at a bounded number of times.
  */
-function beforeNextSecret(s: string, from: number, to: number): number {
-  for (let i = from; i < to; i++) {
-    if (!NEXT_SEPARATOR.test(s[i] ?? "")) continue;
-    NEXT_NAME.lastIndex = i + 1;
+function nestedSecretEnd(s: string, from: number, to: number): number {
+  let end = to;
+  for (let i = from; i < end; i++) {
+    if (i > from && !NEXT_SEPARATOR.test(s[i - 1] ?? "")) continue;
+    NEXT_NAME.lastIndex = i;
     const m = NEXT_NAME.exec(s);
-    if (m && isSecretName(m[1] ?? "")) return i;
+    if (!m || !isSecretName(m[1] ?? "")) continue;
+    const at = Math.max(NEXT_NAME.lastIndex, end);
+    const quote = s[NEXT_NAME.lastIndex];
+    if (NEXT_NAME.lastIndex >= end && (quote === '"' || quote === "'")) {
+      end = Math.min(s.length, quotedEnd(s, at + 1, quote, 0) + 1);
+    } else if (HEADER_NAMES.has(plainName(m[1] ?? ""))) {
+      NEXT_LINE.lastIndex = at;
+      NEXT_LINE.exec(s);
+      end = Math.max(end, NEXT_LINE.lastIndex);
+    } else {
+      NEXT_RAW.lastIndex = at;
+      NEXT_RAW.exec(s);
+      end = Math.max(end, NEXT_RAW.lastIndex);
+    }
   }
-  return to;
+  return end;
 }
 
 /**
@@ -328,7 +340,7 @@ function redactKeyed(s: string): string {
       }
       from = end + value[0].length - value[2].length;
       to = from + value[2].length;
-      to = beforeNextSecret(s, from, to + keyedTail(s, value[2], to));
+      to = nestedSecretEnd(s, from, to + keyedTail(s, value[2], to));
     }
     if (to <= from) continue;
     out += s.slice(at, from) + REDACTED;

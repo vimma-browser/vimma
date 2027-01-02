@@ -4279,8 +4279,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   (encoded once or more), quoted logged JSON (any key) or an object literal, or after a colon
   without a space (but a host's or an authority's port: 1 to 65535, then the end, a path, a
   query, a fragment, a full stop or a closing bracket), and a card number or a secret
-  parameter's value that begins in such a value, whole; a value ends before a separator that
-  a secret key or parameter follows, whose own value is then hidden; an `Authorization`, `Proxy-Authorization`, `Cookie` or
+  parameter's value that begins in such a value, whole; and such a value runs on over the
+  value of a secret key or parameter that begins inside it (`x?token: abc`, `pwd= token= abc`); an `Authorization`, `Proxy-Authorization`, `Cookie` or
   `Set-Cookie` header to the end of its line, quotes included; a user name and password in an
   address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
   `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
@@ -4329,6 +4329,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`only a port from 1 to 65535 keeps the value after a dotted key`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`redacting again changes nothing more, whatever the shapes around a card`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a secret key or parameter after a key's value keeps its own value hidden`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a value with separators and secret names inside it is hidden whole`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a parameter inside a key's value hides its own value, after = and spaces too`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a long value after a secret key is redacted in linear time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a quoted value, spaces around =, and a value with encoded separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`invisible padding before a cut cannot leave part of a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),

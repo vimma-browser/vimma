@@ -371,21 +371,45 @@ describe("card numbers joined to other digits, and keys with a dot in their name
   });
 
   test("a secret key or parameter after a key's value keeps its own value hidden", () => {
-    expect(redactSecrets("cfg.key:abc?token: hunter2secret")).toBe(`cfg.key:${R}?token: ${R}`);
-    expect(redactSecrets("x.secret:v&pass: hunter2secret")).toBe(`x.secret:${R}&pass: ${R}`);
-    expect(redactSecrets("api.key:abc|password: hunter2secret end")).toBe(
-      `api.key:${R}|password: ${R} end`,
-    );
-    expect(redactSecrets("a.key:x#password = hunter2secret")).toBe(`a.key:${R}#password = ${R}`);
-    expect(redactSecrets("a.key:x#password=hunter2secret")).toBe(`a.key:${R}#password=${R}`);
-    expect(redactSecrets("pwd:abc?token: hunter2secret")).toBe(`pwd:${R}?token: ${R}`);
+    expect(redactSecrets("cfg.key:abc?token: hunter2secret")).toBe(`cfg.key:${R}`);
+    expect(redactSecrets("x.secret:v&pass: hunter2secret")).toBe(`x.secret:${R}`);
+    expect(redactSecrets("api.key:abc|password: hunter2secret end")).toBe(`api.key:${R} end`);
+    expect(redactSecrets("a.key:x#password = hunter2secret")).toBe(`a.key:${R}`);
+    expect(redactSecrets("a.key:x#password=hunter2secret")).toBe(`a.key:${R}`);
+    expect(redactSecrets("pwd:abc?token: hunter2secret")).toBe(`pwd:${R}`);
     expect(redactSecrets("pwd: 601569auth= 8443/x?token: hunter2secret")).not.toContain("hunter2");
+  });
+
+  test("a value with separators and secret names inside it is hidden whole", () => {
+    for (const value of [
+      "FUA3/xlhzcbcVVtEEQIKSIlJrVnZ35IrYP8wzCopISU=",
+      "CgtVHKkV4WAL/KAQOyU12jNgxAzn1F+VLb/uxLpCvVo=",
+      "dGhpcyBpcyBh/Zm9vYmFyotpQ==",
+      "/ICcVvm%N]CDQbm25k+p$11t~xgna=Hj",
+      "/code:1234",
+      "(code:abc)",
+      "abcdefgh?code:12345",
+      "abcdef?a.key:8443",
+      "hunter2?key~x:SECRETVAL",
+      "abcdefgh?token@v2:SECRETVAL",
+    ]) {
+      expect(redactSecrets(`password: ${value}`), value).toBe(`password: ${R}`);
+    }
+  });
+
+  test("a parameter inside a key's value hides its own value, after = and spaces too", () => {
+    expect(redactSecrets("key: xpwd= token= SECRETVAL")).not.toContain("SECRETVAL");
+    expect(redactSecrets("token: abcpwd= sig= s3cr3tval")).not.toContain("s3cr3tval");
+    expect(redactSecrets("api.key:xsig = SECRETVAL")).not.toContain("SECRETVAL");
+    expect(redactSecrets('password: x?token:"two words" next')).not.toContain("words");
   });
 
   test(
     "a long value after a secret key is redacted in linear time",
     () => {
       for (const make of [
+        (n: number) => `a.key:${"?token:".repeat(n / 7)}`,
+        (n: number) => `a.key:${"|sig:abcdefg".repeat(n / 12)}`,
         (n: number) => `pwd:${"1".repeat(n)}x`,
         (n: number) => `pwd:${"a".repeat(n)}?b=`,
         (n: number) => `a.key:${"x?".repeat(n / 2)}`,
