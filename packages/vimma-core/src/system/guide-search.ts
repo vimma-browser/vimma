@@ -10,7 +10,8 @@
  * A section scores each word of the question by where the word is found: most in its heading,
  * less in a heading above it or in a code span of its text, least in the text. A word that few
  * sections hold counts for more than one that most hold, and a section that holds every word gets
- * a bonus. Ties go to the earlier section.
+ * a bonus. A heading that names what the question asks outranks one that names something else
+ * beside it. Ties go to the earlier section.
  */
 import { type GuideIndex, sectionBody } from "./guide-index.ts";
 
@@ -40,6 +41,23 @@ const K1 = 1.2;
 const B = 0.75;
 /** A section that holds every word of a question of two or more words. */
 const ALL_WORDS = 1.5;
+/**
+ * A word in the heading weighs IN_TITLE times its rarity saturated by this: rarity / (rarity +
+ * TITLE_RARITY). A heading names what its section is about however many other sections mention
+ * the word, so "Managing workspaces" holds "workspace" (a word 70% of sections hold) nearly as
+ * strongly as "Tab search and tab rename" holds "rename" (14%); the text's counts keep their full
+ * rarity. A word that nearly every section holds, the product's own name, still weighs little.
+ */
+const TITLE_RARITY = 0.3;
+/**
+ * How far a section's headings agree with the question: the share of the question's words that
+ * its heading or a heading above it holds, times the share of its heading's words that the
+ * question holds. The score is multiplied by 1 + HEADING times it, and the heading's own weight by
+ * the second share, so that "Side panel" outranks "Closing the shown tab from the side panel" for
+ * "open the side panel", and "Closing the last tab" outranks a section that mentions each word of
+ * "what happens when I close the last tab" in passing.
+ */
+const HEADING = 1.5;
 
 /**
  * A word's search form: lower case, a trailing `'s` and one common English ending dropped, so
@@ -259,27 +277,50 @@ export function searchGuide(guide: PreparedGuide, question: string, limit = 10):
   const hits: SearchHit[] = [];
   guide.sections.forEach((s, index) => {
     const discount = K1 * (1 - B + (B * s.length) / guide.average);
+    // The share of the heading's words that the question holds; a name (`=Linux`) is the same
+    // word again, not another one.
+    let words = 0;
+    let asked = 0;
+    for (const w of s.title) {
+      if (w.startsWith("=")) continue;
+      words++;
+      if (query.some((form) => form.has(w))) asked++;
+    }
+    const precision = words ? asked / words : 0;
     let score = 0;
     let found = 0;
     let held = 0;
+    // The question's words that its heading or a heading above it holds, each at its form's share.
+    let named = 0;
     const inText: boolean[] = [];
     weights.forEach((form, k) => {
       // The word's best form in this section: its place and its count in the text, by BM25.
       let best = 0;
       let text = false;
       let share = 0;
+      let heading = 0;
       for (const [w, weight] of form) {
-        const place = s.title.has(w) ? IN_TITLE : s.parents.has(w) ? IN_PARENT : 0;
+        const part = query[k]!.get(w)!;
+        let place = 0;
+        if (s.title.has(w)) {
+          const rarity = weight / part;
+          place = (IN_TITLE * precision) / (rarity + TITLE_RARITY);
+          heading = Math.max(heading, part);
+        } else if (s.parents.has(w)) {
+          place = IN_PARENT;
+          heading = Math.max(heading, part);
+        }
         // The text's count already holds each word of a code span once.
         const tf = (s.text.get(w) ?? 0) + (IN_CODE - 1) * (s.code.get(w) ?? 0);
         if (!place && !tf) continue;
         text ||= tf > 0;
-        share = Math.max(share, query[k]!.get(w)!);
+        share = Math.max(share, part);
         best = Math.max(best, weight * (place + (tf * (K1 + 1)) / (tf + discount)));
       }
       inText.push(text);
       if (best) found++;
       held += share;
+      named += heading;
       score += best;
     });
     if (!found) return;
@@ -295,6 +336,7 @@ export function searchGuide(guide: PreparedGuide, question: string, limit = 10):
     // often, and one that holds them all gets decision 3's bonus.
     score *= held / query.length;
     if (found === query.length && query.length > 1) score *= ALL_WORDS;
+    score *= 1 + (HEADING * precision * named) / query.length;
     hits.push({ index, score });
   });
   // Array.prototype.sort is stable, so equal scores keep the sections' order.

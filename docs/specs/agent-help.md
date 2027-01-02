@@ -394,8 +394,17 @@ from a section, the keymap and the settings.
    plain word at a quarter, because the guide's lower-case "windows" are Vimma's, when the
    documents also capitalise it inside a sentence (otherwise, as "Theme" typed in title case,
    it is searched as a word). A section's score is also multiplied by the share of the
-   question's words it holds, each counted at the weight it matched with. Rejected: an
-   embedding index,
+   question's words it holds, each counted at the weight it matched with. (Since changed: a word
+   in the heading weighs its rarity saturated, rarity / (rarity + 0.3), rather than the rarity
+   itself, and that weight is scaled by the share of the heading's words the question holds; the
+   score is also multiplied by 1 + 1.5 × the share of the question's words the section's headings
+   hold × that same share. A heading names what its section is about however many other sections
+   mention the word, so "Managing workspaces" now answers "rename a workspace" before "Tab search
+   and tab rename", whose rare heading word outweighed the common one; and a heading that names
+   only what is asked ("Side panel", "Tab line") outranks a longer one that also names something
+   else, or a section that mentions each word in passing. Fixture questions whose section's own
+   heading names what they ask are marked to be found first, not only among the first three.)
+   Rejected: an embedding index,
    because it needs a second model in the build or on the machine, a new dependency, and cannot be
    checked without it. Rejected: the whole guide in the model's context, because it is about
    194,000 tokens. Rejected: the heading list in every request's system text, because its 1,200

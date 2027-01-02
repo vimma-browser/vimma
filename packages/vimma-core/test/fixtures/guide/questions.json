@@ -1,7 +1,8 @@
 [
   {
     "question": "how do I rename a workspace?",
-    "section": "guide.md#managing-workspaces"
+    "section": "guide.md#managing-workspaces",
+    "first": true
   },
   {
     "question": "make the text of Vimma's own interface larger",
@@ -201,11 +202,13 @@
   },
   {
     "question": "open the side panel",
-    "section": "guide.md#side-panel"
+    "section": "guide.md#side-panel",
+    "first": true
   },
   {
     "question": "what happens when I close the last tab",
-    "section": "guide.md#closing-the-last-tab"
+    "section": "guide.md#closing-the-last-tab",
+    "first": true
   },
   {
     "question": "agent asks before sending a form",
@@ -237,14 +240,35 @@
   },
   {
     "question": "rename a Workspace",
-    "section": "guide.md#managing-workspaces"
+    "section": "guide.md#managing-workspaces",
+    "first": true
   },
   {
     "question": "Turn the Tab Line off",
-    "section": "guide.md#tab-line"
+    "section": "guide.md#tab-line",
+    "first": true
   },
   {
     "question": "does Dark mode work",
     "section": "guide.md#colours-and-themes"
+  },
+  {
+    "question": "show the side panel",
+    "section": "guide.md#side-panel",
+    "first": true
+  },
+  {
+    "question": "hide the tab line",
+    "section": "guide.md#tab-line",
+    "first": true
+  },
+  {
+    "question": "what does closing the last tab do",
+    "section": "guide.md#closing-the-last-tab",
+    "first": true
+  },
+  {
+    "question": "move a tab to another workspace",
+    "section": "guide.md#managing-workspaces"
   }
 ]
