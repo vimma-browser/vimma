@@ -113,9 +113,13 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   `(Since changed: …)` note instead of rewriting it. Notes for the next session belong in the pull
   request description or the issue, not in the repository.
 - **Docs voice.** User docs lead with what the reader gains, clearly and without superlatives or
-  exclamation marks. Frame the keys as Vim- and tmux-style, and say that every key, the prefix and
-  the leader can be remapped in `config.toml`. The README says what Vimma is, its features and its
-  state; development material belongs in `CONTRIBUTING.md` and `docs/`.
+  exclamation marks, and say that every key, the prefix and the leader can be remapped in
+  `config.toml`. `docs/guide.md` and `docs/limits.md` name no other product, because Vimma shows
+  them in the browser: they describe the key or the behaviour itself. Firefox is named, and so
+  is a product a section is about. The README and vimma.dev may frame the keys as Vim- and
+  tmux-style. `CONTRIBUTING.md`, "Writing user docs", has the full style. The README says what
+  Vimma is, its features and its state; development material belongs in `CONTRIBUTING.md` and
+  `docs/`.
 - **Comments** explain why (a constraint, a Firefox quirk with its source, a non-obvious decision),
   never what the code plainly does, and never cite who asked or a process note.
 - **Commits.** Conventional Commits with a body: the subject is the changelog line (lower case),
