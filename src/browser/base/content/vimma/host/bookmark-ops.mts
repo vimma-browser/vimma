@@ -337,8 +337,9 @@ function target(
   base?: string,
 ): { tree: Folder; base: string; folders: string[]; leaf: string | null } | { refused: string } {
   const { workspace, rest } = splitWorkspacePath(text);
+  // `rest`, not `text`: it drops the `\` of `\@…`, how a top folder named with `@` is written.
   if (workspace === null) {
-    return { tree: scope.tree, base: base ?? scope.tree.guid, ...parseBookmarkPath(text) };
+    return { tree: scope.tree, base: base ?? scope.tree.guid, ...parseBookmarkPath(rest) };
   }
   const ws = scope.workspaces.find((w) => w.name === workspace);
   if (!ws) {
