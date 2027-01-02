@@ -93,7 +93,7 @@ export function exportName(
     if (encoder.encode(words + ch).length > NAME_BYTES) break;
     words += ch;
   }
-  words = words.replace(/^-+|-+$/g, "");
+  words = words.replace(/^-|-$/g, "");
   return `${words || "conversation"}${reply ? "-reply" : ""}-${day(now)}.md`;
 }
 

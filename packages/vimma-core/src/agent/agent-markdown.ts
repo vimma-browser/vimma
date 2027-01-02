@@ -324,7 +324,7 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
       close();
       item = {
         depth: Math.min(levels.length - 1, MAX_LIST_DEPTH),
-        marker: /^\d/.test(mark) ? mark : "•",
+        marker: /\d/.test(mark) ? mark : "•",
         text: [rest.trim()],
       };
       i++;
