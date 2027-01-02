@@ -67,6 +67,11 @@ const STDERR_KEEP = 4000;
  * Chrome code run through Marionette once the window is up: waits for delayed startup and the
  * session restore, then reads the timeline (behaviour 4). sessionRestored is recorded a moment
  * after promiseAllWindowsRestored, by an idle task, so the read waits up to 5 s for it.
+ * Glean's testGetValue deadlocks the main thread until FOG is initialized
+ * (toolkit/components/glean/xpcom/nsIFOG.idl, `initialized`), and FOG is initialized by an idle
+ * task that awaits file reads first (browser/components/StartupTelemetry.sys.mjs, initFOG). On a
+ * new profile's first start under load, that task can still be pending when Marionette answers,
+ * so the read waits for `Services.fog.initialized` before reading Glean.
  */
 export const READ_SCRIPT = `
 const [done] = arguments;
@@ -77,6 +82,8 @@ const [done] = arguments;
   for (let i = 0; i < 100 && !Services.startup.getStartupInfo().sessionRestored; i++) {
     await new Promise((r) => win.setTimeout(r, 50));
   }
+  // no limit of its own: a FOG that never initializes is the launch's read timeout
+  while (!Services.fog.initialized) await new Promise((r) => win.setTimeout(r, 50));
   const info = Services.startup.getStartupInfo();
   const t0 = info.process.getTime();
   const at = (k) => (info[k] ? info[k].getTime() - t0 : null);
@@ -122,6 +129,18 @@ export async function killAll(waitMs = 5000): Promise<void> {
   const pids = [...running];
   running.clear();
   for (const pid of pids) killGroup(pid);
+  await groupsGone(pids, waitMs);
+}
+
+/** How long a launch waits for its killed process group to be gone. */
+const GROUP_GONE_TIMEOUT_MS = 5000;
+
+/**
+ * Waits up to `waitMs` until no process of the groups `pids` lead is left. A SIGKILLed process
+ * stays in its group until the kernel has torn it down and its parent (or init, for the content
+ * processes whose parent died first) has reaped it, so a group just killed can still answer.
+ */
+async function groupsGone(pids: number[], waitMs: number): Promise<void> {
   const deadline = Date.now() + waitMs;
   while (pids.some(aliveGroup) && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 50));
@@ -290,6 +309,7 @@ export async function launch({
     clearTimeout(killer);
     // content processes that outlived their parent
     killGroup(pid);
+    await groupsGone([pid], GROUP_GONE_TIMEOUT_MS);
     running.delete(pid);
   }
   if (error && stderr) error += `\n${stderr.trim().split("\n").slice(-5).join("\n")}`;

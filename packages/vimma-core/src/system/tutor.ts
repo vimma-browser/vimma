@@ -23,12 +23,11 @@
  * Markup is setup-steps' (`<kbd>`, `<code>`), so the page splits it with textParts.
  */
 
-import { kbdList, sequenceOf } from "./setup-steps.ts";
+import { kbdList } from "./setup-steps.ts";
 import { COMMANDS } from "../keys/cmdline.ts";
 import { getAction } from "../keys/actions.ts";
 import { displayBinding, displayKey, formatKey, parseKey } from "../keys/keys.ts";
 import { compileKeymap } from "../keys/keymap.ts";
-import { isMode } from "../keys/modes.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { Mode } from "../keys/modes.ts";
@@ -345,7 +344,8 @@ function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (split && zoomed) s = tick(s, "zoom");
   if (split && !zoomed && has(s, "zoom")) s = tick(s, "unzoom");
   if (changed) s = tick(s, "layout");
-  const before = s.before ?? [];
+  // Set above whenever it was null.
+  const before = s.before!;
   const left = !split && has(s, "three") && tabs.every((t) => before.includes(t));
   return left ? tick(s, "close") : s;
 }
@@ -1029,27 +1029,12 @@ const PRACTICE = new Set(LESSONS.filter((l) => l.steps.length > 0).map((l) => l.
 
 /**
  * The keys of `action` that run it in `mode`, as the key list shows them without their mode:
- * keysFor's bindings of that mode, kept only when the mode's trie still runs the action on them
- * (a binding another one took is no longer the action's). In normal mode these are stepKeys'
- * keys, but for a key that ends in ` [` (copy_mode's `ctrl+b [`), which stepKeys takes for a
- * mode's tag: only a mode's name in brackets is read as one here.
+ * the keymap's bindings in force in that mode (a binding another one took is no longer the
+ * action's). They come from the mode's own bindings rather than from keysFor's text, whose
+ * ` [mode]` tag a key's own characters can also end in (`g [insert]` in normal mode).
  */
 export function modeKeys(keymap: Keymap, action: string, mode: Mode): string[] {
-  const live = new Set(
-    keymap
-      .sequences(mode)
-      .filter((s) => s.name === action)
-      .map((s) => s.seq),
-  );
-  const out: string[] = [];
-  for (const shown of keymap.keysFor(action)) {
-    const tag = / \[([a-z]+)\]$/.exec(shown);
-    const of = tag && isMode(tag[1] ?? "") ? tag[1] : null;
-    if (of !== null && of !== mode) continue;
-    const key = of === null ? shown : shown.slice(0, -(tag?.[0].length ?? 0));
-    if (live.has(sequenceOf(key)) && !out.includes(key)) out.push(key);
-  }
-  return out;
+  return keymap.keysIn(action, mode);
 }
 
 /** The default prefix and leader, which a `{key:}` placeholder's binding is shown with. */
@@ -1106,10 +1091,11 @@ export function fillTutorText(
         const shown = taughtKeys(keymap, k);
         return shown.length ? kbdList(shown) : noKey(keys, k.mode);
       }
-      if (one !== undefined && binding !== undefined) {
+      // `key:` matches its action and its binding together, or neither.
+      if (one !== undefined) {
         const mode = lesson.keys.find((x) => x.action === one)?.mode ?? "normal";
         const { prefix, leader } = defaults();
-        const shown = displayBinding(binding, { prefix, leader, mac: keymap.mac });
+        const shown = displayBinding(binding!, { prefix, leader, mac: keymap.mac });
         if (!modeKeys(keymap, one, mode).includes(shown)) hidden = true;
         return `<kbd>${shown}</kbd>`;
       }
@@ -1217,7 +1203,8 @@ export const isPractice = (n: number) => PRACTICE.has(n);
  */
 export function parseDone(text: unknown): number[] {
   if (typeof text !== "string" || !/^(?:\d+(?:,\d+)*)?$/.test(text)) return [];
-  const nums = text ? text.split(",").map(Number) : [];
+  // "" splits to [""], which is 0, no lesson's number.
+  const nums = text.split(",").map(Number);
   return [...new Set(nums.filter(isPractice))].sort((a, b) => a - b);
 }
 

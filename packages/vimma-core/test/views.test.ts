@@ -92,6 +92,8 @@ describe("viewTarget", () => {
     expect(viewTarget({ id: "tab.next_view", count: 2 }, -1, 3)).toBe(1);
     expect(viewTarget({ id: "tab.next_view" }, -1, 3)).toBeNull();
     expect(viewTarget({ id: "tab.previous_view" }, -1, 3)).toBeNull();
+    // A count before previous steps back, which needs a view to step from.
+    expect(viewTarget({ id: "tab.previous_view", count: 2 }, -1, 3)).toBeNull();
   });
 
   test("an action that is not a view action has no target", () => {

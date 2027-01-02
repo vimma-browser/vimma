@@ -33,7 +33,14 @@ import {
   readBookmarks,
   tooManyRemoved,
 } from "../core/bookmarks-file.mjs";
-import { MetaState, normUrl, recordKeywords, whileApplying } from "../core/bookmarks-meta.mjs";
+import {
+  MetaState,
+  metaAfter,
+  metaAsShown,
+  normUrl,
+  recordKeywords,
+  whileApplying,
+} from "../core/bookmarks-meta.mjs";
 import { forgottenLocal, marksOutside, mergeOutside } from "../core/bookmarks-merge.mjs";
 import { PLACES_ROOTS } from "../core/bookmarks.mjs";
 import {
@@ -412,6 +419,7 @@ export class BookmarksFileImpl {
   declare metaListener: ((events: unknown[]) => void) | null;
   declare metaWarnings: BookmarksFileError[];
   declare keywordWaits: boolean;
+  declare metaShown: PlacesMeta | null;
 
   /**
    * @param options
@@ -540,6 +548,8 @@ export class BookmarksFileImpl {
     this.metaWarnings = [];
     /** A line's keyword is not set while another keyword is in its way (onMetaEvents). */
     this.keywordWaits = false;
+    /** Places' keywords and tags as the last read showed them to a run (readPlaces). */
+    this.metaShown = null;
   }
 
   get path() {
@@ -570,6 +580,14 @@ export class BookmarksFileImpl {
         await this.loadPrivate();
         if (!this.active) return;
         this.listenMeta();
+        // Read once the events are followed: a change whose event is still to come is then
+        // marked when it comes, whether or not this read has it (readPlaces).
+        const shown = await this.readMeta().catch((e) => {
+          console.warn("vimma: bookmark keywords and tags not read at start", e);
+          return null;
+        });
+        if (!this.active) return;
+        this.metaShown = shown;
         const base = await this.loadBase();
         if (!this.active) return;
         this.follow(base);
@@ -605,6 +623,7 @@ export class BookmarksFileImpl {
     this.privateMeta = new Map();
     this.metaWarnings = [];
     this.keywordWaits = false;
+    this.metaShown = null;
     this.mirrored(new Set(), MIRRORED_REFUSAL, null, false);
     this.held.clear();
     this.putBacks.clear();
@@ -1368,10 +1387,43 @@ export class BookmarksFileImpl {
     return { keywords, tags };
   }
 
-  /** Places' tree and, when asked for, its keywords and tags, read together. */
+  /**
+   * Places' tree and, when asked for, its keywords and tags, read together. Places commits a
+   * keyword change before it tells its observers (`keywords.insert` awaits a fetch of the URL's
+   * bookmarks first), so a private window's change may be read before onMetaEvents marks it.
+   * While a private window is in front as Places is read, as the event would judge it
+   * (privateNow), a URL's keywords and tags that changed since the last read and that no mark
+   * covers are read as the last read had them (core's metaAsShown): a later run reads them with
+   * their mark, or with no private window in front.
+   */
   async readPlaces(meta: boolean): Promise<{ tree: PlacesNode; meta: PlacesMeta | null }> {
+    const before = meta && this.privateNow();
     const tree = (await places().promiseBookmarksTree("")) as PlacesNode;
-    return { tree, meta: meta ? await this.readMeta() : null };
+    if (!meta) return { tree, meta: null };
+    const read = await this.readMeta();
+    const shown = this.metaShown;
+    const inFront = before || this.privateNow();
+    const settled = shown && inFront ? metaAsShown(read, shown, this.markedUrls(tree)) : read;
+    this.metaShown = settled;
+    return { tree, meta: settled };
+  }
+
+  /**
+   * The URLs (normUrl) of the bookmarks in `tree` whose keyword and tags the plan withholds for
+   * a mark (its `putBackGuids`). Not those a private window added: the plan keeps such an item
+   * out of the file, but does not withhold what its URL gets.
+   */
+  markedUrls(tree: PlacesNode) {
+    const urls = new Set<string>();
+    const stack = [tree];
+    while (stack.length) {
+      const n = stack.pop() as PlacesNode;
+      const g = n.guid ?? "";
+      const marked = this.privateMeta.has(g) || this.privateChanged.has(g);
+      if (n.uri !== undefined && marked) urls.add(normUrl(n.uri));
+      stack.push(...(n.children ?? []));
+    }
+    return urls;
   }
 
   /**
@@ -3040,6 +3092,7 @@ export class BookmarksFileImpl {
             PU.tagging.untagURI(Services.io.newURI(o.url), [...o.tags], source);
           }
           round.push(o);
+          if (this.metaShown) this.metaShown = metaAfter(this.metaShown, o);
         } catch (e) {
           console.warn(`vimma: bookmarks.toml: ${o.op} of ${o.url} failed`, e);
         }
