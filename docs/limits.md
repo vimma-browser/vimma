@@ -6,47 +6,65 @@ the [user guide](guide.md); planned work is on the
 
 ## Features
 
+Pages and keys:
+
 - Pages that take keys outside a text field (games, Google Docs, Figma) lose their plain keys
   and digits to normal mode. Press `i` to pass every key to the page until `Esc`.
-- Extension pages (`moz-extension:`), `data:` and `blob:` pages have no Vim keys;
+- Extension pages (`moz-extension:`), `data:` and `blob:` pages have no normal-mode keys;
   the prefix and chords such as `ctrl+t` still work.
+- Firefox's shortcuts on keys Vimma uses (`ctrl+w`, `ctrl+u`, `ctrl+h`, `ctrl+d`, `ctrl+o`,
+  `ctrl+i`, `ctrl+k`, `ctrl+b`) are off; the guide lists
+  [where each one is now](guide.md#firefoxs-shortcuts-on-vims-keys).
+- The command line has no `:set`, ranges or counts, and does not complete URLs. Its history lasts
+  until Vimma quits.
+
+Link hints:
+
 - Link hints label only real elements: canvas apps (Google Docs, Figma, maps, games) get no
   hints.
 - Cookie banners from TrustArc set their categories with a slider (required, functional,
   advertising): `f` labels its handle, but a label picks no level. Press `Tab` until the handle
   has focus, then the arrow keys move it, and `f` reaches "Submit Preferences".
-- Element focus follows the page's elements: a page that draws several paragraphs as one
-  element with line breaks gets one label for all of them (focus it, then `v` and copy-mode
-  motions narrow the selection), and text drawn on a canvas gets none. The PDF viewer gets no
-  labels: copy mode copies from a PDF.
+
+Element focus:
+
+- Element focus follows the page's elements. A page that draws several paragraphs as one
+  element with line breaks gets one label for all of them: focus it, then `v` and copy-mode
+  motions narrow the selection.
+- Text drawn on a canvas gets no label.
+- The PDF viewer gets no labels: copy mode copies from a PDF.
 - Element focus holds one block at a time; several blocks are one copy-mode selection (`v` on the
   first, then `}`).
 - A focused block's outline follows scrolls and resizes, in the page and in the frames around
   it. When the page moves the block some other way (content loading above it, an animation), the
   outline stays where it was until the next `+`, `-`, `j` or `k`.
-- A hover (`gh`) is shown by the page as under the mouse, but Firefox's own tooltip (an
-  element's `title`) and the mouse pointer's shape do not change; a page that follows the mouse's
-  position over time (a canvas app, a drag to reveal) sees one move to the element's centre. One
-  element is hovered at a time: nested menus are one `gh` per level, and a sub-menu stays open
-  while its item is inside the hovered parent.
+
+A hover (`gh`):
+
+- The page shows the element as under the mouse, but Firefox's own tooltip (an element's
+  `title`) and the mouse pointer's shape do not change.
+- A page that follows the mouse's position over time (a canvas app, a drag to reveal) sees one
+  move to the element's centre.
+- One element is hovered at a time: nested menus are one `gh` per level, and a sub-menu stays
+  open while its item is inside the hovered parent.
 - While the real mouse rests over the page, both the element under it and the hovered one show
-  their hover until the mouse moves, which ends Vimma's hover. A hovered element the page
-  replaces, moves or recycles (a long list that reuses its rows as you scroll) ends the hover.
+  their hover until the mouse moves, which ends Vimma's hover.
+- A hovered element the page replaces, moves or recycles (a long list that reuses its rows as
+  you scroll) ends the hover.
 - A hovered element inside a frame hovers the frame's `<iframe>` element too, without the mouse
   events a real pointer would send it.
 - DevTools' "force element state" for `:hover`, set on an element after `gh` hovered it, is
   cleared when the hover ends; one set before is kept.
+
+An agent's hover and keys:
+
 - An agent's hover (`vimma_hover`) sends the page untrusted events, so a page that acts only on a
   real pointer's events (`isTrusted`) ignores them; what the page's style shows on hover still
   appears. A page that reads the pointer's path over time sees one move at the element's centre.
 - An agent's key (`vimma_press`) is one of `Enter`, `Escape`, `Tab`, `Space` and the arrows, sent
-  to the page as untrusted events: a page that acts only on real keys (`isTrusted`) ignores it,
-  and a field gets no text from it. Shortcuts with a modifier are out of an agent's reach.
-- The command line has no `:set`, ranges or counts, and does not complete URLs. Its history lasts
-  until Vimma quits.
-- Firefox's shortcuts on keys Vimma uses (`ctrl+w`, `ctrl+u`, `ctrl+h`, `ctrl+d`, `ctrl+o`,
-  `ctrl+i`, `ctrl+k`, `ctrl+b`) are off; the guide lists
-  [where each one is now](guide.md#firefoxs-shortcuts-on-vims-keys).
+  to the page as untrusted events. A page that acts only on real keys (`isTrusted`) ignores it,
+  and a field gets no text from it.
+- Shortcuts with a modifier are out of an agent's reach.
 
 ## PDF viewer
 
@@ -70,7 +88,7 @@ the [user guide](guide.md); planned work is on the
 - Copy mode works in the frame that has focus (click a frame first) and the caret does not move
   from one frame into another.
 - `w` and `b` are Firefox's word steps: `w` stops at the end of a word, not at the start of the
-  next. `e`, `W`, `B` and `E` behave as in Vim.
+  next. `e`, `W`, `B` and `E` are exact: the guide lists [where each stops](guide.md#copy-mode).
 - Text inside text fields is not part of the page's selection: focus the field and use
   `ctrl+c`.
 
@@ -104,17 +122,24 @@ the [user guide](guide.md); planned work is on the
   open in it.
 - In the private workspace, Firefox does not open its "Save password?" prompt: as in any private
   window, it shows only the key icon in the address bar, so `y` and `n` have no prompt to
-  answer. With the toolbar hidden, the default, the icon is out of sight too; show the toolbar (`ctrl+b u`)
-  and click the key icon to save the password.
+  answer.
+- With the toolbar hidden, the default, that key icon is out of sight too; show the toolbar
+  (`ctrl+b u`) and click the key icon to save the password.
 - [Routing rules](guide.md#routing-which-workspace-a-link-opens-in) do not move a page's own
-  navigation or the links a page opens. App rules do not recognise a link from a program that
-  has exited before its link arrives. On Linux, they do not recognise links from Flatpak or
-  other sandboxed apps, from apps that open links through the desktop portal (Ghostty's link
-  clicks), or from apps started through systemd (`uwsm app`). Behind a tmux, zellij or detached herdr server, the names end at the
-  multiplexer: a rule for the terminal behind it does not match. On macOS, a link a
-  command-line tool opens itself with `open` or `osascript` (without `BROWSER=vimma-open`)
-  carries no names, nor does Handoff, and when two links from different apps start Vimma at
-  once, the first window's tab carries no names.
+  navigation or the links a page opens.
+
+App rules do not recognise every link from another program:
+
+- **A program that has exited** before its link arrives is not recognised.
+- **On Linux,** they do not recognise links from Flatpak or other sandboxed apps, from apps that
+  open links through the desktop portal (Ghostty's link clicks), or from apps started through
+  systemd (`uwsm app`).
+- **Behind a terminal multiplexer's server** (tmux, zellij or a detached herdr), the names end
+  at the multiplexer: a rule for the terminal behind it does not match.
+- **On macOS,** a link a command-line tool opens itself with `open` or `osascript` (without
+  `BROWSER=vimma-open`) carries no names, nor does Handoff.
+- **On macOS,** when two links from different apps start Vimma at once, the first window's tab
+  carries no names.
 
 ## Bookmarks
 
@@ -610,114 +635,162 @@ Site notes are behind `vimma.feature.agent_site_notes` while they are measured.
 
 ## Vimma's own agent
 
+What the chat window, its models and the agent CLIs it runs cannot do. How it works is in the
+guide's [Vimma's own agent](guide.md#vimmas-own-agent).
+
+Models and cost:
+
 - The [model bench](agent-bench.md) is all Vimma says about models, and it ran only local models
   on one laptop CPU: a 35B mixture-of-experts model completed the ten-item shopping list in 17
-  minutes, and the smaller ones completed few or none of their lists. Whether a local model calls
-  tools well depends on the model and the server running it.
+  minutes, and the smaller ones completed few or none of their lists.
+- Whether a local model calls tools well depends on the model and the server running it.
 - A local address may itself forward to a hosted model. The window goes by the address alone:
   it says `stays on this machine` for `127.0.0.1` on the port of Ollama (11434), LM Studio
   (1234) or the llama.cpp server (8080), whatever answers there, and `local endpoint` for any
   other address on this machine.
 - Token counts are the provider's; a server that reports none is estimated from the characters
-  sent. Cost is shown, and `max_cost` applies, only for a provider with `price_in` and
-  `price_out` in `config.toml`, in whatever currency those are.
+  sent.
+- Cost is shown, and `max_cost` applies, only for a provider with `price_in` and `price_out` in
+  `config.toml`, in whatever currency those are.
+
+Conversations and the window:
+
 - Each conversation has a container of its own inside the agent workspace, and no cookie is
-  copied into it: a conversation starts signed out, and a site that needs an account is signed in
-  to again in each conversation that uses it ([the agent's tabs](guide.md#the-agents-tabs)). MCP
-  agents, by contrast, all share the agent workspace's own container, with its cookies and logins.
-  One exception is yours to make: the calls of a
+  copied into it. A conversation starts signed out, and a site that needs an account is signed
+  in to again in each conversation that uses it ([the agent's tabs](guide.md#the-agents-tabs)).
+- MCP agents, by contrast, all share the agent workspace's own container, with its cookies and
+  logins.
+- One exception is yours to make: the calls of a
   [recorded service](guide.md#whose-sign-in-a-call-uses) you allowed it for use the agent
   workspace's sign-in in every conversation, while the conversation's own pages stay signed out.
 - A stored reply may quote page text, since the agent writes its replies from what it read.
-- On a Linux system without libsecret, the key that encrypts stored conversations and API keys
-  is kept in the profile, so they are protected as Firefox's saved passwords are: by a primary
-  password if one is set, otherwise readable by anything that can read the profile.
-- On a Linux system with libsecret but no keyring answering (none running, or an unlock prompt
-  left open for 30 seconds), a conversation is stored with the key of Firefox's saved passwords,
-  so it is protected as above until its next save after the keyring answers. API keys cannot be
-  stored or used while no keyring runs; behind an unlock prompt, storing one waits for it. With
-  a primary password set and not entered that session, the conversation is kept only until Vimma
-  quits, since a save never asks for the password; a line in the conversation says which
-  applies. A save still waiting for the keyring when Vimma quits is lost; the conversation keeps
-  its previous save.
 - While a checkpoint waits in the chat window's slot, the window's keys answer only it: to stop
   the task without answering, run `:agent stop` from outside the window, such as from the page.
 - The window does not open in a private window.
-- A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
-  (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in
-  a conversation. The `'` Vimma puts before a CSV or TSV cell that starts like a formula shows
-  as part of the cell in LibreOffice Calc (checked with 26.8.1.1), which reads only a cell that
-  starts with `=` as a formula; Microsoft Excel may read such a file differently after it saves
-  and reopens it. The `.xml` check is a scan of the text, so it refuses some harmless files, such
-  as one that only mentions the XHTML namespace in a comment.
+
+Stored conversations and API keys:
+
+On a Linux system without libsecret:
+
+- The key that encrypts stored conversations and API keys is kept in the profile, so they are
+  protected as Firefox's saved passwords are: by a primary password if one is set, otherwise
+  readable by anything that can read the profile.
+
+On a Linux system with libsecret but no keyring answering (none running, or an unlock prompt
+left open for 30 seconds):
+
+- A conversation is stored with the key of Firefox's saved passwords, so it is protected as
+  above until its next save after the keyring answers.
+- API keys cannot be stored or used while no keyring runs; behind an unlock prompt, storing one
+  waits for it.
+- With a primary password set and not entered that session, the conversation is kept only until
+  Vimma quits, since a save never asks for the password; a line in the conversation says which
+  applies.
+- A save still waiting for the keyring when Vimma quits is lost; the conversation keeps its
+  previous save.
+
+A file the agent saves (`vimma_save`):
+
+- It holds at most `[mcp] save_max_chars` characters (500,000 by default, 1,000 to 5,000,000),
+  and an agent saves at most 5 files a minute and 50 in a conversation.
+- The `'` Vimma puts before a CSV or TSV cell that starts like a formula shows as part of the
+  cell in LibreOffice Calc (checked with 26.8.1.1), which reads only a cell that starts with `=`
+  as a formula. Microsoft Excel may read such a file differently after it saves and reopens it.
+- The `.xml` check is a scan of the text, so it refuses some harmless files, such as one that
+  only mentions the XHTML namespace in a comment.
+
+### Agent CLIs in the chat window
+
 - The window runs Claude Code, Codex, Gemini CLI and Mistral Vibe (checked with Claude Code
-  2.1.303, Codex 0.163.0, Gemini CLI 0.66.0 and Mistral Vibe 3.2.9); opencode is not offered:
-  opencode 2.0.32 cannot be limited to Vimma's tools alone.
-- Mistral Vibe ends a call to an MCP server when the program that made it has run 60 seconds,
-  with no setting for it, so a question of a Vibe conversation, a checkpoint included, ends
-  unanswered after 50 seconds; the model may ask again. A step that itself takes close to a
-  minute (a long `vimma_keys`), or a question in a program whose earlier calls took part of the
-  minute, can still be cut off by Vibe.
-- Mistral Vibe has no option that leaves the user's MCP servers out of a run: Vimma reads their
-  names from `config.toml` and `config.d/*.toml` in Vibe's folder and turns each off by name. A
-  server that a plugin, an agent profile or an administrator's file adds is not in those files:
-  its first call that ran ends the task. A `VIBE_*` variable in Vimma's environment does not
-  reach the run (but `VIBE_HOME`); Vimma sets its own to keep connectors, session logging and
-  those servers off. An agent profile, a managed file or an administrator's configuration of
-  Vibe's ranks above them: a task whose report says one of them was on all the same fails, and
-  when it was session logging, the session may be in Vibe's own logs.
-- Vibe's model can write in the task's folder, where Vibe writes its report: a model that spoils
-  the report leaves the task without its tokens and cost, and the task fails.
-- Mistral Vibe's model reaches Vimma's tools only through its tool search and its code tool, so
-  each task spends a step or two finding them, and Vimma's instructions reach it from the task
-  folder's `AGENTS.md` rather than from the MCP server. Its tokens and cost are known only when
-  the task ends, and a stopped task counts none.
-- Gemini CLI saves each task's conversation, page text included, in its own folder
-  (`~/.gemini/tmp`), with no setting to stop it. Vimma deletes it when the task ends, but until
-  then it is on disk, unencrypted, and a crash or a power cut leaves it there until the next
-  start of Vimma (on macOS, which Vimma cannot ask whether a process is gone, until a start a
-  day after the task). A `projects.json` that is a link is not edited: Vimma's tasks stay
-  listed in it, without their folders. Vimma relies on Gemini CLI's own layout of that folder (0.66.0): a version that
-  saves elsewhere keeps its files until Vimma knows of it.
-- Gemini CLI does not report an MCP server that did not start: a task whose `vimma-ctl` failed
-  runs without the browser's tools, and no message says why. It reports neither its tools nor a
-  cost, and cannot take a message during a task, as Codex.
-- Codex reports neither its tools nor its sandbox, so the window says only that its tools are
-  `as its configuration allows`, and it reports no refusal of its own commands, so a command its
-  sandbox stopped still shows as run. It reports no cost.
-- Codex cannot take a message during a task: one sent then starts the next task once this one is
-  done, and is dropped, with a notice, if the task is stopped, fails or meets a limit.
-- Vimma turns off each MCP server Codex's configuration lists, its apps and plugins (its
-  browser and computer-use tools among them), and its install of a skill's MCP server, for each
-  run. A Codex version that adds another
-  way in would keep it until Vimma knows of it; a call it reports to another server ends the
-  run.
-- Codex's ticket is in its own process's environment: its commands get it set empty, but the
-  `notify` and `hooks` programs of its configuration, and another process of yours reading
-  `/proc`, could read it while the task runs. It reaches only what
-  the conversation does.
+  2.1.303, Codex 0.163.0, Gemini CLI 0.66.0 and Mistral Vibe 3.2.9).
+- opencode is not offered: opencode 2.0.32 cannot be limited to Vimma's tools alone.
+- An agent CLI needs the `vimma-ctl` beside Vimma's binary, which every release has; a build
+  from source names its own in `vimma.agent.cli.vimmaCtl`.
+- The models the picker lists for an agent CLI are Vimma's own list, not the CLI's: a model the
+  CLI no longer takes fails when a task starts, with the CLI's own error.
+
+What Vimma does not control:
+
 - An agent CLI keeps the shell, file and web tools its own settings allow. They are outside
   Vimma's gate: Vimma shows each use but does not approve, refuse or confine it.
 - Vimma cannot see where an agent CLI sends the page text it reads, so `local_only` refuses
   every agent CLI.
+- The cost an agent CLI reports is its own estimate, at list prices even on a plan, and
+  `max_cost` does not apply to it.
+
+A task and what it leaves:
+
 - An agent CLI's next task is given at most 100,000 characters of the pages read before, the
   newest reads first: the rest of an older read is left out, and the CLI reads that page again
   if it needs it.
-- The cost an agent CLI reports is its own estimate, at list prices even on a plan, and
-  `max_cost` does not apply to it.
 - A shell command an agent CLI started may outlive a stop, since Vimma stops the CLI's own
-  process and not the commands it started. A new full-control connection asks only while the
-  task's ticket is live, so such a command can use `vimma-ctl send-keys` without a question
-  once the task has ended, if full control is on: keep `vimma.control.enabled` off, or on for a
-  while with `:control on N`, while you use agent CLIs.
+  process and not the commands it started.
+- A new full-control connection asks only while the task's ticket is live, so such a command can
+  use `vimma-ctl send-keys` without a question once the task has ended, if full control is on.
+  Keep `vimma.control.enabled` off, or on for a while with `:control on N`, while you use agent
+  CLIs.
 - An agent CLI runs in a folder in `$XDG_RUNTIME_DIR`, a small in-memory file system, so a CLI
-  that writes large files there can fill it. Where Vimma falls back to
-  `~/.cache/vimma-agent-cli`, the instruction files in your home folder apply to every run, as they do to the CLI in a terminal.
-- The models the picker lists for an agent CLI are Vimma's own list, not the CLI's: a model the
-  CLI no longer takes fails when a task starts, with the CLI's own error.
-- An agent CLI needs the `vimma-ctl` beside Vimma's binary, which every release has; a build
-  from source names its own in `vimma.agent.cli.vimmaCtl`.
+  that writes large files there can fill it.
+- Where Vimma falls back to `~/.cache/vimma-agent-cli`, the instruction files in your home
+  folder apply to every run, as they do to the CLI in a terminal.
+
+### Mistral Vibe
+
+- **Calls end after a minute.** Mistral Vibe ends a call to an MCP server when the program that
+  made it has run 60 seconds, with no setting for it. So a question of a Vibe conversation, a
+  checkpoint included, ends unanswered after 50 seconds; the model may ask again.
+- A step that itself takes close to a minute (a long `vimma_keys`), or a question in a program
+  whose earlier calls took part of the minute, can still be cut off by Vibe.
+- **Your MCP servers.** Mistral Vibe has no option that leaves the user's MCP servers out of a
+  run: Vimma reads their names from `config.toml` and `config.d/*.toml` in Vibe's folder and
+  turns each off by name.
+- A server that a plugin, an agent profile or an administrator's file adds is not in those
+  files: its first call that ran ends the task.
+- **Vibe's settings.** A `VIBE_*` variable in Vimma's environment does not reach the run (but
+  `VIBE_HOME`); Vimma sets its own to keep connectors, session logging and those servers off.
+- An agent profile, a managed file or an administrator's configuration of Vibe's ranks above
+  them: a task whose report says one of them was on all the same fails, and when it was session
+  logging, the session may be in Vibe's own logs.
+- **The report.** Vibe's model can write in the task's folder, where Vibe writes its report: a
+  model that spoils the report leaves the task without its tokens and cost, and the task fails.
+- **Finding the tools.** Mistral Vibe's model reaches Vimma's tools only through its tool search
+  and its code tool, so each task spends a step or two finding them. Vimma's instructions reach
+  it from the task folder's `AGENTS.md` rather than from the MCP server.
   <!-- process-wording: names the instruction file that Vibe reads from a run's folder -->
+- Its tokens and cost are known only when the task ends, and a stopped task counts none.
+
+### Gemini CLI and Codex
+
+Gemini CLI:
+
+- It saves each task's conversation, page text included, in its own folder (`~/.gemini/tmp`),
+  with no setting to stop it. Vimma deletes it when the task ends, but until then it is on disk,
+  unencrypted.
+- A crash or a power cut leaves it there until the next start of Vimma (on macOS, which Vimma
+  cannot ask whether a process is gone, until a start a day after the task).
+- A `projects.json` that is a link is not edited: Vimma's tasks stay listed in it, without their
+  folders.
+- Vimma relies on Gemini CLI's own layout of that folder (0.66.0): a version that saves
+  elsewhere keeps its files until Vimma knows of it.
+- Gemini CLI does not report an MCP server that did not start: a task whose `vimma-ctl` failed
+  runs without the browser's tools, and no message says why.
+- It reports neither its tools nor a cost, and cannot take a message during a task, as Codex.
+
+Codex:
+
+- It reports neither its tools nor its sandbox, so the window says only that its tools are
+  `as its configuration allows`.
+- It reports no refusal of its own commands, so a command its sandbox stopped still shows as
+  run. It reports no cost.
+- Codex cannot take a message during a task: one sent then starts the next task once this one is
+  done, and is dropped, with a notice, if the task is stopped, fails or meets a limit.
+- Vimma turns off each MCP server Codex's configuration lists, its apps and plugins (its
+  browser and computer-use tools among them), and its install of a skill's MCP server, for each
+  run. A Codex version that adds another way in would keep it until Vimma knows of it; a call it
+  reports to another server ends the run.
+- Codex's ticket is in its own process's environment: its commands get it set empty, but the
+  `notify` and `hooks` programs of its configuration, and another process of yours reading
+  `/proc`, could read it while the task runs. It reaches only what the conversation does.
 
 ## Compatibility and versions
 
@@ -734,38 +807,77 @@ Site notes are behind `vimma.feature.agent_site_notes` while they are measured.
 
 - Vimma is released for Linux x86_64 and for macOS 15 or later on Apple Silicon. It does not run
   on Windows, and there is no Intel Mac or universal build.
-- On macOS, passkeys stored in macOS (iCloud Keychain) do not work (issue #544). Releases 0.1.10
-  and earlier, and every CI test build, are ad hoc signed rather than notarised: macOS asks
-  once, under Privacy & Security, before such a `.dmg` first opens. Vimma on macOS shows update
-  notices but does not update itself: run `brew upgrade --cask vimma` or install
-  the newer `.dmg` by hand.
+- Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue #465). CI
+  builds a Flatpak (`dev.vimma.browser`) of each release only to keep that packaging tested,
+  and publishes nothing.
+- The AUR package `vimma-bin` is not published yet; use Vimma's pacman repository (the guide's
+  "Package repositories") or the release's `PKGBUILD`.
+
+On macOS:
+
+- Passkeys stored in macOS (iCloud Keychain) do not work (issue #544).
+- Releases 0.1.10 and earlier, and every CI test build, are ad hoc signed rather than notarised:
+  macOS asks once, under Privacy & Security, before such a `.dmg` first opens.
+- Vimma on macOS shows update notices but does not update itself: run
+  `brew upgrade --cask vimma` or install the newer `.dmg` by hand.
 - Finder on recent macOS (checked on 27.0.1) opens the mounted `.dmg`'s window at the frame of
   the last Finder window and ignores the size the `.dmg` stores, as it does for Firefox's: a
   small last window can cut off the Applications link, and a large one shows blank space past
   the background.
-- On macOS, Omarchy theming and the Omarchy hook do nothing.
-- On macOS, the normal window hidden while the private workspace is shown still runs its pages
-  (audio keeps playing), and scripts still see it: `vimma-ctl state` lists both windows. A
-  window in full screen is never hidden, so from full screen the private workspace is a
+- Omarchy theming and the Omarchy hook do nothing.
+- The normal window hidden while the private workspace is shown still runs its pages (audio
+  keeps playing), and scripts still see it: `vimma-ctl state` lists both windows.
+- A window in full screen is never hidden, so from full screen the private workspace is a
   fullscreen Space of its own and switching moves between Spaces.
-- The AUR package `vimma-bin` is not published yet; use Vimma's pacman repository (the guide's
-  "Package repositories") or the release's `PKGBUILD`.
-- On Omarchy, `xdg-settings set default-web-browser` fails unless `BROWSER` and
-  `XDG_CURRENT_DESKTOP` are cleared for it, `omarchy default browser` does not list Vimma, and a
-  link from another app may not raise Vimma's window, since Omarchy's launcher looks for a window
-  named after the command it ran (issue #855).
-- Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue #465). CI
-  builds a Flatpak (`dev.vimma.browser`) of each release only to keep that packaging tested,
-  and publishes nothing.
+
+On Omarchy (issue #855):
+
+- `xdg-settings set default-web-browser` fails unless `BROWSER` and `XDG_CURRENT_DESKTOP` are
+  cleared for it.
+- `omarchy default browser` does not list Vimma.
+- A link from another app may not raise Vimma's window, since Omarchy's launcher looks for a
+  window named after the command it ran.
+
+The package repositories, the `.deb` and the `.rpm`:
+
+- Vimma's package repositories (apt, dnf, zypper and pacman) carry x86_64 packages only, and
+  published releases only: a pre-release is never in them.
+- A `.deb` or `.rpm` installed from the release file instead is not updated by `apt upgrade`,
+  `dnf upgrade` or `zypper up` until the repository is set up.
+- The `.rpm` of a release before 0.1.24 has no signature, and zypper installs it only with
+  `--allow-unsigned-rpm`.
+- The `.deb`, the `.rpm`, the AppImage and the Arch package mark themselves as package-manager
+  installs. So, like Firefox's own packages, they do not warn when the kernel blocks the
+  unprivileged user namespaces the content sandbox uses (as Ubuntu 24.04's AppArmor policy does
+  for the AppImage and the `.deb`). The sandbox is then weaker without saying so; the tarball
+  still warns.
+
+The AppImage:
+
+- The AppImage updates itself by replacing its own file, which keeps its old name
+  (`vimma-0.1.0-x86_64.AppImage` can hold 0.3.1); about:vimma shows the real version.
+- A directory Vimma cannot write, or an AppImage run from a copy that `--appimage-extract` made,
+  gets the manual steps instead.
+- The new version runs from the next start, or after `:restart`; Vimma never restarts by itself.
+- An AppImage's `:restart` is a quit and a new start of the AppImage. It drops the old process's
+  command-line arguments, and brings no tab back when history is cleared on close (it asks
+  first).
+- It starts nothing when Vimma runs as a systemd service unit that stops its leftover processes
+  on exit (a scope, as app launchers use, is fine).
+
+The Nix package:
+
 - The Nix package ([vimma-browser/nix](https://github.com/vimma-browser/nix)) is for
-  x86_64-linux only, and Vimma is not in nixpkgs. It is checked against the current NixOS stable
-  branch and `nixos-unstable`; an older nixpkgs may lack an attribute it needs. A flake input's
-  libraries come from the Nix repository's lock unless your configuration makes its nixpkgs
-  input follow your own.
+  x86_64-linux only, and Vimma is not in nixpkgs.
+- It is checked against the current NixOS stable branch and `nixos-unstable`; an older nixpkgs
+  may lack an attribute it needs.
+- A flake input's libraries come from the Nix repository's lock unless your configuration makes
+  its nixpkgs input follow your own.
 - After a Nix update, `:restart` brings back the version already running: quit Vimma and start it
-  again to run the new one. A rollback to a version older than the one that last opened the
-  profile stops at Firefox's prompt that the profile was used by a newer version (the guide's
-  "NixOS and Nix" says how to start it anyway).
+  again to run the new one.
+- A rollback to a version older than the one that last opened the profile stops at Firefox's
+  prompt that the profile was used by a newer version (the guide's "NixOS and Nix" says how to
+  start it anyway).
 - A Nix-repository revision pins the SHA-256 of its release's tarball. If a release's files are
   ever replaced after publishing, a lock or a `fetchTarball` that pins an earlier revision holds
   the old hash, and Nix refuses the new tarball once the old one has left your store; update the
@@ -773,21 +885,3 @@ Site notes are behind `vimma.feature.agent_site_notes` while they are measured.
 - A `profiles.ini` that an earlier tarball or `.deb` left with an `[Install…]` section sends
   `vimma-ctl` without `--profile` to that install's profile, which need not be the one the Nix
   package opens; pass `--profile` (or set `VIMMA_PROFILE`) then.
-- Vimma's package repositories (apt, dnf, zypper and pacman) carry x86_64 packages only, and
-  published releases only: a pre-release is never in them. A `.deb` or `.rpm` installed from the
-  release file instead is not updated by `apt upgrade`, `dnf upgrade` or `zypper up` until the
-  repository is set up. The `.rpm` of a release before 0.1.24 has no signature, and zypper
-  installs it only with `--allow-unsigned-rpm`.
-- The `.deb`, the `.rpm`, the AppImage and the Arch package mark themselves as package-manager installs, so,
-  like Firefox's own packages, they do not warn when the kernel blocks the unprivileged user
-  namespaces the content sandbox uses (as Ubuntu 24.04's AppArmor policy does for the AppImage
-  and the `.deb`). The sandbox is then weaker without saying so; the tarball still warns.
-- The AppImage updates itself by replacing its own file, which keeps its old name
-  (`vimma-0.1.0-x86_64.AppImage` can hold 0.3.1); about:vimma shows the real version. A
-  directory Vimma cannot write, or an AppImage run from a copy that `--appimage-extract` made,
-  gets the manual steps instead. The new version runs from the next start, or after `:restart`;
-  Vimma never restarts by itself.
-- An AppImage's `:restart` is a quit and a new start of the AppImage: it drops the old process's
-  command-line arguments, brings no tab back when history is cleared on close (it asks first),
-  and starts nothing when Vimma runs as a systemd service unit that stops its leftover
-  processes on exit (a scope, as app launchers use, is fine).
