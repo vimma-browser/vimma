@@ -15,7 +15,7 @@ import {
 import { REDACTED, redactCut, redactSecrets, redactUrl } from "../src/agent/agent-redact.ts";
 import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
-import { budget } from "./budget.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 import type { ConsoleEntry, RequestEntry } from "../src/agent/agent-act.ts";
 
 const R = REDACTED;
@@ -369,6 +369,36 @@ describe("card numbers joined to other digits, and keys with a dot in their name
     // Digits after a value that do not finish a card stay.
     expect(redactSecrets("config.key:abcdef 2027 01 02")).toBe(`config.key:${R} 2027 01 02`);
   });
+
+  test("a secret key or parameter after a key's value keeps its own value hidden", () => {
+    expect(redactSecrets("cfg.key:abc?token: hunter2secret")).toBe(`cfg.key:${R}?token: ${R}`);
+    expect(redactSecrets("x.secret:v&pass: hunter2secret")).toBe(`x.secret:${R}&pass: ${R}`);
+    expect(redactSecrets("api.key:abc|password: hunter2secret end")).toBe(
+      `api.key:${R}|password: ${R} end`,
+    );
+    expect(redactSecrets("a.key:x#password = hunter2secret")).toBe(`a.key:${R}#password = ${R}`);
+    expect(redactSecrets("a.key:x#password=hunter2secret")).toBe(`a.key:${R}#password=${R}`);
+    expect(redactSecrets("pwd:abc?token: hunter2secret")).toBe(`pwd:${R}?token: ${R}`);
+    expect(redactSecrets("pwd: 601569auth= 8443/x?token: hunter2secret")).not.toContain("hunter2");
+  });
+
+  test(
+    "a long value after a secret key is redacted in linear time",
+    () => {
+      for (const make of [
+        (n: number) => `pwd:${"1".repeat(n)}x`,
+        (n: number) => `pwd:${"a".repeat(n)}?b=`,
+        (n: number) => `a.key:${"x?".repeat(n / 2)}`,
+      ]) {
+        const g = growth((size) => {
+          const text = flat(make(size));
+          return () => redactSecrets(text);
+        }, 64_000);
+        expect(g.smallest, `${make(8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(120_000),
+  );
 
   test("redacting again changes nothing more, whatever the shapes around a card", () => {
     for (const s of ["{abc378282246310005123= token", "0378282246310005Bearer a.key01111-"]) {

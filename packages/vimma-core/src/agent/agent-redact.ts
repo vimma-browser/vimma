@@ -237,11 +237,14 @@ const CARD_GOES_ON = /^(?:[\s.\-/_,]{1,3}\p{Nd}+)+/u;
  */
 function keyedTail(s: string, value: string, to: number): number {
   const rest = s.slice(to);
-  if (value.endsWith("=") && isSecretName(PARAM_NAME_END.exec(value.slice(0, -1))?.[0] ?? "")) {
+  // Only the end of the value is searched, so that the end-anchored patterns stay linear: a name
+  // is at most 256 characters, and a card with its separators fewer than 80.
+  const name = PARAM_NAME_END.exec(value.slice(-257, -1))?.[0] ?? "";
+  if (value.endsWith("=") && isSecretName(name)) {
     const next = /^[ \t]+[^\s&#;"'<>\x60]+/.exec(rest);
     if (next) return next[0].length;
   }
-  const tail = /[\p{Nd}.\-/_]*$/u.exec(value)?.[0] ?? "";
+  const tail = /[\p{Nd}.\-/_]*$/u.exec(value.slice(-80))?.[0] ?? "";
   const more = /\p{Nd}/u.test(tail) ? CARD_GOES_ON.exec(rest) : null;
   if (!more) return 0;
   const joined = tail + more[0];
@@ -251,6 +254,26 @@ function keyedTail(s: string, value: string, to: number): number {
     if (past > far && luhnCard(m[0])) far = past;
   }
   return far;
+}
+
+/** A separator after which a key or a parameter may begin inside an unquoted value. */
+const NEXT_SEPARATOR = /[?&#|!(){}/:=]/;
+/** A key's or a parameter's name and its `:` or `=`, at a separator's next character. */
+const NEXT_NAME = /([^\s=&?#;"'<>\x60\\/,(){}:|!]{1,128}?)[ \t]*[:=]/y;
+
+/**
+ * Where an unquoted value in `s` from `from` to `to` ends: before the first separator that a
+ * secret key or parameter follows (`abc?token: …`), so that its own value is read and hidden
+ * by the next key or the parameter pass rather than passed over inside this one.
+ */
+function beforeNextSecret(s: string, from: number, to: number): number {
+  for (let i = from; i < to; i++) {
+    if (!NEXT_SEPARATOR.test(s[i] ?? "")) continue;
+    NEXT_NAME.lastIndex = i + 1;
+    const m = NEXT_NAME.exec(s);
+    if (m && isSecretName(m[1] ?? "")) return i;
+  }
+  return to;
 }
 
 /**
@@ -305,7 +328,7 @@ function redactKeyed(s: string): string {
       }
       from = end + value[0].length - value[2].length;
       to = from + value[2].length;
-      to += keyedTail(s, value[2], to);
+      to = beforeNextSecret(s, from, to + keyedTail(s, value[2], to));
     }
     if (to <= from) continue;
     out += s.slice(at, from) + REDACTED;
