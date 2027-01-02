@@ -108,7 +108,8 @@ export type ApiCommand =
  * recorded service as an OpenAPI document (recorded-api-export behaviour 1).
  */
 export function parseApiCommand(text: string | undefined): ApiCommand {
-  const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
+  // The empty words that spaces at the ends or between words leave are filtered out.
+  const words = (text ?? "").split(/\s/).filter(Boolean);
   if (!words.length) return { kind: "list" };
   // Stryker disable next-line StringLiteral: words is not empty here
   const [verb = "", name, ...rest] = words;
@@ -133,9 +134,8 @@ export function parseApiCommand(text: string | undefined): ApiCommand {
     const leftOver = named === null ? third : extra[0];
     if (
       NAME.test(name) ||
+      // Words past the base are in leftOver: third, or extra[0] after a name.
       leftOver !== undefined ||
-      // Stryker disable next-line ConditionalExpression: two extra words mean third and extra[0] exist, so leftOver is set and the line is refused anyway
-      extra.length > 1 ||
       (base !== null && !address(base))
     ) {
       return {
@@ -247,11 +247,8 @@ function parseSet(text: string, name: string | undefined, rest: string[]): ApiCo
   // Stryker disable next-line StringLiteral: rest is not empty here
   const [key = "", value, ...more] = rest;
   // The rest of the line after `<key>`, as typed.
-  const tail = () =>
-    text
-      .trim()
-      .replace(/^set\s+\S+\s+\S+/, "")
-      .trim();
+  // The text starts with `set`, the name and the key, spaces aside: the first match is theirs.
+  const tail = () => text.replace(/set\s+\S+\s+\S+/, "").trim();
   if (key === "on" || key === "off") {
     if (value !== undefined) return no(`${key} takes nothing more`);
     return { kind: "set", name, key: "enabled", value: key === "on" };
@@ -303,7 +300,8 @@ function parseSet(text: string, name: string | undefined, rest: string[]): ApiCo
     return { kind: "set", name, key, value: n };
   }
   if (key === "only") {
-    const m = /^([+-])\s*(\S.*)$/s.exec(tail());
+    // `.` with the s flag takes the rest of the text.
+    const m = /^([+-])\s*(\S.*)/s.exec(tail());
     if (!m) return no("only takes +<entry> or -<entry>");
     // Stryker disable next-line MethodExpression: tail() is trimmed and the group starts with a non-space
     const entry = m[2]!.trim();
@@ -355,11 +353,10 @@ export function tabAddSpec({
   address,
   agent = false,
 }: AddTab): { spec: string } | { refuse: string } {
-  const type =
-    // Stryker disable next-line OptionalChaining: split gives at least one part
-    (contentType ?? "").split(";")[0]?.trim().toLowerCase() ??
-    // Stryker disable next-line StringLiteral: split gives at least one part, so this is never read
-    "";
+  // Stryker disable next-line StringLiteral: no JSON type is in the mutant's text, as in ""
+  const typed = contentType ?? "";
+  // split gives at least one part.
+  const type = typed.split(";")[0]!.trim().toLowerCase();
   if (!JSON_TYPE.test(type) || !address) return { refuse: NO_TAB_JSON };
   if (agent) {
     return {
@@ -436,7 +433,8 @@ export function basicSecrets(pair: string): { text: string; cased: true }[] {
   const password = pair.slice(colon + 1);
   // checkBasic took printable ASCII only, which btoa encodes as is.
   const encoded = btoa(pair);
-  return [pair, encoded, encoded.replace(/=+$/, ""), password || pair.slice(0, colon)].map(
+  // Base64 pads only at its end.
+  return [pair, encoded, encoded.replace(/=+/, ""), password || pair.slice(0, colon)].map(
     (text) => ({ text, cased: true }),
   );
 }
@@ -462,9 +460,9 @@ function dayNumber(day: string) {
   const t = Date.UTC(y, mo - 1, d);
   const back = new Date(t);
   // Date.UTC rolls 2027-02-30 over to 2027-03-02: only a date that reads back as typed is one.
-  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
-    return null;
-  }
+  // Whatever rolls over (a day past its month's end, a month of 00 or past 12) changes the year
+  // or the day's number, and Date.UTC reads a year below 100 as 19xx: the month needs no check.
+  if (back.getUTCFullYear() !== y || back.getUTCDate() !== d) return null;
   return t / 86400000;
 }
 
@@ -760,7 +758,8 @@ export function readCacheEntry(text: string, key: string): CacheEntry | null {
   }
   if (!isObj(raw) || raw.key !== key) return null;
   if (raw.etag !== null && typeof raw.etag !== "string") return null;
-  if (typeof raw.checked !== "number" || !Number.isFinite(raw.checked)) return null;
+  // Number.isFinite is false for anything that is not a number, without converting it.
+  if (!Number.isFinite(raw.checked)) return null;
   const index = raw.index;
   if (
     !isObj(index) ||
@@ -783,7 +782,7 @@ export function readCacheEntry(text: string, key: string): CacheEntry | null {
   return {
     key,
     etag: raw.etag as string | null,
-    checked: raw.checked,
+    checked: raw.checked as number,
     index: index as unknown as ApiIndex,
   };
 }
@@ -995,7 +994,11 @@ export const recordStartNotice = (name: string, site: string) =>
  * @param site  a registrable domain, in ASCII
  */
 export function recordName(site: string) {
-  const label = (site.toLowerCase().split(".")[0] ?? "").replace(/[^a-z0-9-]/g, "");
+  // split always gives a first item.
+  const label = site
+    .toLowerCase()
+    .split(".")[0]!
+    .replace(/[^a-z0-9-]/g, "");
   const name = (/^[a-z]/.test(label) ? label : `site-${label}`).slice(0, 32).replace(/-+$/, "");
   // `stop` is the command's own word (parseApiCommand), checked after the cut that can make it.
   return name === "stop" ? "stop-site" : name;

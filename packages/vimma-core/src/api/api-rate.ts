@@ -112,8 +112,9 @@ function digest(text: string) {
   let b = 0x01000193;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193) >>> 0;
-    b = Math.imul(b ^ c, 0x811c9dc5) >>> 0;
+    // Math.imul reads and gives 32-bit integers, so a sign in the record changes no comparison.
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x811c9dc5);
   }
   return `${text.length}:${a.toString(36)}:${b.toString(36)}`;
 }
@@ -145,16 +146,17 @@ export const pausedText = (pause: ServicePause) =>
  * null for anything else (behaviour 48: a malformed wait is read as absent).
  */
 export function retryAfterMs(value: string | undefined, now: number) {
-  if (value === undefined) return null;
-  if (/^\d{1,10}$/.test(value)) return Number(value) * 1000;
+  // Stryker disable next-line StringLiteral: no pattern matches the mutant's text: null, as for ""
+  const v = value ?? "";
+  if (/^\d{1,10}$/.test(v)) return Number(v) * 1000;
   if (
     !/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(
-      value,
+      v,
     )
   ) {
     return null;
   }
-  const at = Date.parse(value);
+  const at = Date.parse(v);
   return Number.isNaN(at) ? null : at - now;
 }
 
@@ -166,8 +168,9 @@ const count = (value: string | undefined) =>
  * time with decimals), or null.
  */
 function seconds(value: string | undefined) {
-  const v = value?.trim();
-  return v !== undefined && /^\d{1,10}(?:\.\d{1,9})?$/.test(v) ? Math.ceil(Number(v)) : null;
+  // Stryker disable next-line StringLiteral: no pattern matches the mutant's text: null, as for ""
+  const v = value?.trim() ?? "";
+  return /^\d{1,10}(?:\.\d{1,9})?$/.test(v) ? Math.ceil(Number(v)) : null;
 }
 
 /**
@@ -248,7 +251,6 @@ function rateHeaders(
   // Stryker disable next-line StringLiteral: the mutant's text names no count and no reset
   const field = headers.ratelimit ?? "";
   const part = (re: RegExp) => re.exec(field)?.[1];
-  const structuredReset = count(part(/(?:^|[\s,;])(?:reset|t)=(\d+)(?=$|[\s,;])/));
   return [
     ...["ratelimit", "x-ratelimit", "x-sentry-rate-limit"].map((prefix) => ({
       remaining: count(headers[`${prefix}-remaining`]),
@@ -256,7 +258,8 @@ function rateHeaders(
     })),
     {
       remaining: count(part(/(?:^|[\s,;])(?:remaining|r)=(\d+)(?=$|[\s,;])/)),
-      resetMs: structuredReset === null ? null : resetMs(String(structuredReset), now),
+      // resetMs reads the digits as count would: at most ten, leading zeros aside.
+      resetMs: resetMs(part(/(?:^|[\s,;])(?:reset|t)=(\d+)(?=$|[\s,;])/), now),
     },
     ...OPENAI_COUNTS.map((name) => ({
       remaining: count(headers[`x-ratelimit-remaining-${name}`]),
@@ -272,7 +275,7 @@ function rateHeaders(
  * reset has passed, a clock behind, still pauses for the minute.
  */
 function longest(waits: (number | null)[]) {
-  const named = waits.filter((w): w is number => w !== null && w > 0);
+  const named = waits.filter((w): w is number => (w ?? 0) > 0);
   return named.length ? Math.max(...named) : null;
 }
 
@@ -287,7 +290,7 @@ function resets(headers: Record<string, string>, now: number) {
   return {
     any: longest(counts.map((c) => c.resetMs)),
     spent: longest(spent.map((c) => c.resetMs)),
-    unnamed: spent.some((c) => c.resetMs === null || c.resetMs <= 0),
+    unnamed: spent.some((c) => (c.resetMs ?? 0) <= 0),
   };
 }
 
@@ -323,7 +326,8 @@ export function batchWaitOf({ status, headers }: RateReply, now: number): number
   // A spent count that names no reset of its own: the service did not say when it takes the
   // request, so the batch stops rather than wait out another count's reset.
   if (named === null || named > BATCH_WAIT_MAX_MS) return null;
-  if (status === 429 && retry === null && resets(headers, now).unnamed) return null;
+  // A 403 reaches here only with its Retry-After.
+  if (retry === null && resets(headers, now).unnamed) return null;
   return Math.max(0, named);
 }
 
@@ -343,17 +347,17 @@ export function backOffOf(
 ): { ms: number; cause: string } | null {
   const retry = retryAfterMs(headers["retry-after"], now);
   const rate = resets(headers, now);
-  // Stryker disable next-line StringLiteral: a cause is read only with the ms set beside it
-  let pause: { ms: number | null; cause: string } = { ms: null, cause: "" };
+  let pause: { ms: number | null; cause: string };
   if (status === 429 || status === 529) {
     pause = { ms: retry ?? refusedWait(headers, now) ?? PAUSE_DEFAULT_MS, cause: String(status) };
   } else if ((status === 403 || status === 503) && retry !== null) {
     pause = { ms: retry, cause: String(status) };
-  } else if (rate.spent !== null) {
+  } else {
     pause = { ms: rate.spent, cause: "rate headers" };
   }
-  if (pause.ms === null || pause.ms <= 0) return null;
-  return { ms: Math.min(pause.ms, API_PAUSE_MAX_MS), cause: pause.cause };
+  const ms = pause.ms ?? 0;
+  if (ms <= 0) return null;
+  return { ms: Math.min(ms, API_PAUSE_MAX_MS), cause: pause.cause };
 }
 
 /**
@@ -459,11 +463,9 @@ export class ApiRates {
         const recent = this.#recent(key, now, limit.ms);
         if (recent.length + n <= limit.max) continue;
         // The call whose leaving leaves room for the `n`; at most the window, since a clock set
-        // back leaves calls stamped in the future. More than `max` never fit: a whole window.
-        const leaving =
-          n > limit.max
-            ? now
-            : ([...recent].sort((a, b) => a - b)[recent.length - limit.max + n - 1] ?? now);
+        // back leaves calls stamped in the future. More than `max` never fit: the index is past
+        // the list, so a whole window.
+        const leaving = [...recent].sort((a, b) => a - b)[recent.length - limit.max + n - 1] ?? now;
         return {
           message:
             `too many ${WORDS[kind]} ${scope} in the last ${window(limit.ms)} (at most ` +
