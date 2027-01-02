@@ -7640,77 +7640,137 @@ usually not used.
 
 ### Side panel
 
-`ctrl+b b` or `:sidebar` opens a panel on the left of the window. It is closed when Vimma
-starts and stays out of your way until you ask for it. Its head shows the workspace you are
-in (`● 2:work`, in the workspace's colour) and the ones `ctrl+b (` and `ctrl+b )` go to; below are
-the workspace's tabs, numbered, each with its name (or title) and its site. The tab you are on is
-highlighted and its number coloured; a tab playing sound shows `♪`, one from another container
-`foreign`. A tab given a [tab colour](#tab-colours) has its number and title drawn in it, on
-the highlighted row too.
+The side panel lists the tabs of the workspace you are in, down the left of the window. Go to a
+tab, close it, move it or show several side by side, with a few keys and without the mouse.
 
-| Key                     | What it does                                                                                                                                                                                               |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `j` / `k`, `↓` / `↑`    | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                                                                                                                                    |
-| `gg` / `G`              | Go to the first / last row. `12G` goes to row 12 (the last row when there are fewer).                                                                                                                      |
-| `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                                                                                                                                          |
-| `Enter`                 | Go to the highlighted tab and close the panel. With marks, show the marked tabs together ([below](#showing-tabs-together)); with a split, apply your changes to it ([below](#changing-or-ending-a-split)). |
-| `4 Enter`               | Go to row 4's tab and close the panel; with no row 4 it says `no tab 4 in work`. Any number works, past 9 too.                                                                                             |
-| `space`                 | Mark the highlighted tab (or unmark it). The highlight stays on it.                                                                                                                                        |
-| `V`                     | Start a range: `j` / `k` stretch it, and `V` or `space` marks every row in it.                                                                                                                             |
-| `x`                     | Close the highlighted tab; the highlight moves to the next row and the panel stays open, so `x x x` closes three.                                                                                          |
-| `m`                     | Move the highlighted tab to another workspace: the workspace picker opens, `Enter` (or `m`) on a workspace asks first, then moves it ([below](#moving-a-tab-from-the-side-panel)).                         |
-| `z`                     | Put the highlighted tab to sleep, or the marked tabs when you have marked some; the rows turn muted and the panel stays open ([Sleeping tabs](#sleeping-tabs)).                                            |
-| `ctrl+shift+t`          | Reopen the last closed tab, as in Firefox.                                                                                                                                                                 |
-| `ctrl+b )` / `ctrl+b (` | Switch workspace; the panel stays open and lists that one (its marks are dropped).                                                                                                                         |
-| `I`                     | Close the panel and focus the address bar.                                                                                                                                                                 |
-| `Esc`                   | End a range; else clear the marks (with a split: put its marks back); else close the panel, and the page has the keys again.                                                                               |
-| `ctrl+b b`              | Close the panel.                                                                                                                                                                                           |
+`ctrl+b b` or `:sidebar` opens it. It is closed when Vimma starts and stays out of your way until
+you ask for it.
 
-A new tab (`ctrl+t`, `ctrl+b c` or the `+` button) closes the panel and you type in its
-address bar, as does a click into the address bar; the bookmarks panel does the same.
-A click into the page closes either panel too, so what you type goes to the field you clicked.
+| Key                     | What it does                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `j` / `k`, `↓` / `↑`    | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                     |
+| `gg` / `G`              | Go to the first / last row. `12G` goes to row 12 (the last row when there are fewer).       |
+| `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                           |
+| `Enter`                 | Go to the highlighted tab and close the panel.                                              |
+| `4 Enter`               | Go to row 4's tab and close the panel. Any number works, past 9 too.                        |
+| `space`                 | Mark the highlighted tab, or unmark it ([Showing tabs together](#showing-tabs-together)).   |
+| `V`                     | Start a range: `j` / `k` stretch it, and `V` or `space` marks every row in it.              |
+| `x`                     | Close the highlighted tab.                                                                  |
+| `m`                     | Move the highlighted tab to another workspace ([below](#moving-a-tab-from-the-side-panel)). |
+| `z`                     | Put the highlighted tab to sleep, or the marked tabs ([Sleeping tabs](#sleeping-tabs)).     |
+| `ctrl+shift+t`          | Reopen the last closed tab, as in Firefox.                                                  |
+| `ctrl+b )` / `ctrl+b (` | Switch workspace; the panel stays open and lists that one.                                  |
+| `I`                     | Close the panel and focus the address bar.                                                  |
+| `Esc`                   | End a range; else clear the marks; else close the panel, and the page has the keys again.   |
+| `ctrl+b b`              | Close the panel.                                                                            |
 
-A window with workspaces has no pinned tabs: they are unpinned at once
-([Pinned tabs](#pinned-tabs)). A private window keeps them: the panel lists them,
-but `x` does not close one (`pinned tab: unpin it to close it`), `m` does not move one
-(`pinned tab: unpin it to move it`) and `space` does not mark one (`pinned tab: unpin it to show
-it in a split`).
+- **`Enter` with marks** shows the marked tabs together
+  ([Showing tabs together](#showing-tabs-together)). With a split, it applies your changes to the
+  split ([Changing or ending a split](#changing-or-ending-a-split)).
+- **`4 Enter` with no row 4** says `no tab 4 in work`.
+- **`x` keeps the panel open.** The highlight moves to the next row, so `x x x` closes three
+  tabs.
+- **`m` asks first.** The workspace picker opens, and `Enter` (or `m`) on a workspace asks before
+  it moves the tab.
+- **`z` keeps the panel open too**, and the rows of the sleeping tabs turn muted.
+- **Switching workspace** drops the marks you made.
+- **`Esc` with a split** puts the split's marks back instead of clearing them.
 
-**Counts.** Digits are a count, as in Vim: type `4` and the status bar shows it while the panel
-waits for `j`, `k`, `G`, `ctrl+d`, `ctrl+u` or `Enter`. Moves stop at the first and last row. A
-count before any other key is dropped and the key acts once, so `3x` closes one tab, not three.
-To reach a tab without the panel, `alt+4` (`cmd+4` on macOS) and `4gt` still work.
-In the bookmarks panel `x` does nothing; `d` deletes a bookmark there.
+Every key here can be changed ([The side panel's keys in config.toml](#the-side-panels-keys-in-configtoml)).
 
-**Row numbers.** Each row shows its number, the one `4 Enter` and `4G` go to. To see how far
-each row is from the highlight instead, as Vim's `relativenumber` does, set `numbers` in
-[config.toml](#configtoml):
+#### The head and rows of the side panel
+
+The head shows the workspace you are in (`● 2:work`, in the workspace's colour) and the ones
+`ctrl+b (` and `ctrl+b )` go to. Below it are the workspace's tabs, numbered, each with its name
+(or title) and its site.
+
+| In a row                          | What it means                             |
+| --------------------------------- | ----------------------------------------- |
+| Highlight, with a coloured number | The tab you are on.                       |
+| `♪`                               | The tab is playing sound.                 |
+| `foreign`                         | The tab is from another container.        |
+| Number and title in a colour      | The tab has a [tab colour](#tab-colours). |
+
+- A tab colour is drawn on the highlighted row too.
+- A tab you open while the panel is open shows up in the list.
+- The panel follows the theme as the status bar does, and recolours the moment the theme
+  changes. Its scrollbar follows too: the theme's muted colour on the panel's background.
+
+#### Keys while the side panel is open
+
+While the panel is open, every plain key is the panel's and never reaches the page. `ctrl+b`
+keys and `:` commands still work.
+
+Some actions close the panel, so that what you type next goes where you expect:
+
+- **A new tab** (`ctrl+t`, `ctrl+b c` or the `+` button) closes it, and you type in the new
+  tab's address bar.
+- **A click into the address bar** closes it too.
+- **A click into the page** closes it, so what you type goes to the field you clicked.
+
+The bookmarks panel closes in the same three cases.
+
+#### Counts in the side panel
+
+Digits are a count. Type `4` and the status bar shows it while the panel waits for `j`, `k`, `G`,
+`ctrl+d`, `ctrl+u` or `Enter`.
+
+- Moves stop at the first and the last row.
+- A count before any other key is dropped and the key acts once: `3x` closes one tab, not three.
+- To reach a tab without the panel, `alt+4` (`cmd+4` on macOS) and `4gt` still work.
+- In the bookmarks panel `x` does nothing; `d` deletes a bookmark there.
+
+#### Row numbers in the side panel
+
+Each row shows its number, the one `4 Enter` and `4G` go to. To see how far each row is from the
+highlight instead, set `numbers` in [config.toml](#configtoml):
 
 ```toml
 [panel]
 numbers = "relative"  # "absolute" (the default), "relative" or "hybrid"
 ```
 
-With `"relative"` the highlighted row shows `0` and the others how many `j` or `k` reach them:
-the row showing `3` is `3j` (or `3k`) away. `"hybrid"` shows the highlighted row's own number
-instead of `0`, as Vim's `number` and `relativenumber` together. The bookmarks panel follows
-the same setting ([below](#bookmarks)).
+| `numbers`    | The highlighted row shows | The other rows show                     |
+| ------------ | ------------------------- | --------------------------------------- |
+| `"absolute"` | Its own number.           | Their own numbers.                      |
+| `"relative"` | `0`                       | How many `j` or `k` presses reach them. |
+| `"hybrid"`   | Its own number.           | How many `j` or `k` presses reach them. |
 
-While it is open, every other plain key is the panel's and never reaches the page; `ctrl+b`
-keys and `:` commands still work, and a tab you open meanwhile shows up in the list. The panel
-follows the theme as the status bar does, scrollbar included (the theme's muted
-colour on the panel's background), and recolours the moment the theme changes. Change its keys under `[modal.panel]` in
-`config.toml`; `[keys] toggle_sidebar` changes the keys that open it, and a `<leader>` binding
-you add there (`toggle_sidebar = ["prefix+b", "<leader>n"]`) closes it too.
+With relative numbers, the row showing `3` is `3j` (or `3k`) away. The bookmarks panel follows
+the same setting ([Bookmarks](#bookmarks)).
+
+#### Pinned tabs in the side panel
+
+A window with workspaces has no pinned tabs: they are unpinned at once
+([Pinned tabs](#pinned-tabs)).
+
+A private window keeps its pinned tabs, and the panel lists them. Three keys refuse a pinned
+row:
+
+| Key     | What the panel says                          |
+| ------- | -------------------------------------------- |
+| `x`     | `pinned tab: unpin it to close it`           |
+| `m`     | `pinned tab: unpin it to move it`            |
+| `space` | `pinned tab: unpin it to show it in a split` |
+
+#### The side panel's keys in config.toml
+
+- **The panel's own keys** are under `[modal.panel]` in `config.toml`.
+- **The keys that open it** are `[keys] toggle_sidebar`.
+- **A `<leader>` binding** you add there closes the panel too:
+  `toggle_sidebar = ["prefix+b", "<leader>n"]`.
 
 #### Closing the shown tab from the side panel
 
 `x` closes the highlighted tab. To close the tab the window shows instead, wherever the highlight
-is, bind `panel_close_active_tab`; it has no default key. The panel stays open and the highlight
-stays on its row (on the closed tab's own row it moves to the next one, as with `x`). Outside the
-side panel it closes the shown tab as `ctrl+b shift+x` does. With the text-field binding above,
-`ctrl+w` closes the shown tab while you type and while the panel is open, and stays the pane key
-in normal mode:
+is, bind `panel_close_active_tab`. It has no default key.
+
+- The panel stays open and the highlight stays on its row. On the closed tab's own row it moves
+  to the next one, as with `x`.
+- Outside the side panel, the action closes the shown tab as `ctrl+b shift+x` does.
+
+Bound together with a text-field binding, `ctrl+w` closes the shown tab while you type and while
+the panel is open, and stays the pane key in normal mode:
 
 ```toml
 [modal.insert]
@@ -7721,79 +7781,132 @@ in normal mode:
 ```
 
 Firefox's own `ctrl+w`, given back with `[firefox] enable`, does nothing while the side panel is
-open: the panel takes every key, as the help overlay does, so nothing reaches the tab behind it.
+open. The panel takes every key, as the help overlay does, so nothing reaches the tab behind it.
 
 #### Moving a tab from the side panel
 
-`m` moves the highlighted tab, which need not be the one you are on: a tab in the background,
-even one not loaded since a restart, moves without being selected first. The panel closes and the
-workspace picker opens with the tab's title in its heading (`Move "Docs" to`); `j` / `k` or `/`
-choose a workspace and `Enter` or `m` picks it, then the same `Move this tab to "work"? … y/N`
-question as the picker's own `m` asks, because the tab is reopened there without its
-back/forward history. `Esc` in the picker moves nothing. You stay in the workspace you are in, on
-the tab you were on. If the tab closes before your `y`, nothing is moved; on its own workspace,
-`m` says so and asks nothing. In the bookmarks panel `m` moves a bookmark to a folder instead.
+`m` moves the highlighted tab to another workspace. It need not be the tab you are on: a tab in
+the background, even one not loaded since a restart, moves without being selected first.
+
+1. Press `m` on the tab's row. The panel closes and the workspace picker opens with the tab's
+   title in its heading (`Move "Docs" to`).
+2. Choose a workspace with `j` / `k` or `/`, and pick it with `Enter` or `m`.
+3. Answer `y` to `Move this tab to "work"? … y/N`. It is the question the picker's own `m` asks,
+   because the tab is reopened there without its back/forward history.
+
+You stay in the workspace you are in, on the tab you were on.
+
+- **`Esc` in the picker** moves nothing.
+- **If the tab closes before your `y`**, nothing is moved.
+- **On the tab's own workspace**, `m` says so and asks nothing.
+- **In the bookmarks panel**, `m` moves a bookmark to a folder instead.
 
 #### Showing tabs together
 
 Mark the tabs you want side by side, then press `Enter`: they become the panes of this
-workspace, replacing its split, and the panel closes. Say you want your editor, the docs and a
-preview at once: `ctrl+b b`, `space` on each of the three (`j` / `k` between them), `Enter`.
+workspace, replacing its split, and the panel closes.
 
-- **Marking.** `space` marks the highlighted row and leaves the highlight on it; `space` on a
-  marked row unmarks it. Move to the next row you want with `j` or `k`, above or below. `V` starts a range as in Vim's line-wise visual mode; `j` / `k` stretch
-  it, and `V` or `space` marks the rows in it (`Enter` marks them and goes on). A marked row has
-  a `●` before its number and a green bar on its edge; a row in an open range shows `│`. Below
-  the head the panel says `3 marked` (or `range: 2 · 3 marked`).
-- **Order and focus.** The panes take the panel's order (the tab order), whatever order you
-  marked them in. The highlighted row has focus if it is marked, otherwise the first marked one.
-  Firefox keeps a split's tabs next to each other in the tab order, and Vimma keeps them in the
-  order of their panes on screen, so after a split the rows you used sit together in that order.
+Say you want your editor, the docs and a preview at once:
+
+1. `ctrl+b b` opens the panel.
+2. `space` on each of the three rows, with `j` / `k` between them.
+3. `Enter`.
+
+No page reloads: each keeps its scroll, what you typed and its history. Tabs that were in the old
+split and are not marked leave it and stay open as ordinary tabs.
+
+- **Order.** The panes take the panel's order (the tab order), whatever order you marked them
+  in.
+- **Focus.** The highlighted row has focus if it is marked, otherwise the first marked one.
+- **Rows move together.** Firefox keeps a split's tabs next to each other in the tab order, and
+  Vimma keeps them in the order of their panes on screen. After a split, the rows you used sit
+  together in that order.
 - **Layout.** The panes are arranged with this workspace's layout: the preset you last picked
-  with `ctrl+b space` or `:layout` when its split has one, otherwise `[panes] layout`: with
-  `"dwindle"` (the default) two tabs sit side by side, three make `a | b / c`, four the spiral;
-  with `"manual"` they sit in a row. A main-* preset makes the focused tab the big pane.
-- **What changes.** Tabs that were in the old split and are not marked leave it and stay open as
-  ordinary tabs. No page reloads: each keeps its scroll, what you typed and its history.
-- **Limits.** Without a split, one mark is just `Enter` on that row. With more marks than
-  `[panes] max` (8 by default), the panel says `Show together: at most 8 panes` and changes nothing; the panel stays open with your
-  marks so you can drop some. A pinned row cannot be marked.
-- **Keys.** Rebind them under `[modal.panel]` with the actions `panel_mark` and
-  `panel_visual`, e.g. `m = "panel_mark"`. If you give the leader (`space`) a binding, `space`
-  in the panel waits `timeout_ms` for the rest of it before it marks.
+  with `ctrl+b space` or `:layout` when its split has one, otherwise `[panes] layout`:
+  - With `"dwindle"` (the default), two tabs sit side by side, three make `a | b / c`, four the
+    spiral.
+  - With `"manual"`, they sit in a row.
+  - A main-* preset makes the focused tab the big pane.
+
+##### Marking rows
+
+- **`space`** marks the highlighted row and leaves the highlight on it. `space` on a marked row
+  unmarks it. Move to the next row you want with `j` or `k`, above or below.
+- **`V`** starts a range of whole rows. `j` / `k` stretch it, and `V` or `space` marks the rows
+  in it. `Enter` marks them and goes on.
+- **A marked row** has a `●` before its number and a green bar on its edge. A row in an open
+  range shows `│`.
+- **The count.** Below the head the panel says `3 marked`, or `range: 2 · 3 marked`.
+- **A pinned row** cannot be marked.
+
+##### Limits and keys for marks
+
+- **One mark, no split.** Without a split, one mark is just `Enter` on that row.
+- **Too many marks.** With more marks than `[panes] max` (8 by default), the panel says
+  `Show together: at most 8 panes` and changes nothing. It stays open with your marks, so you
+  can drop some.
+- **Keys.** Rebind them under `[modal.panel]` with the actions `panel_mark` and `panel_visual`,
+  e.g. `m = "panel_mark"`.
+- **With a leader binding.** If you give the leader (`space`) a binding, `space` in the panel
+  waits `timeout_ms` for the rest of it before it marks.
 
 #### Changing or ending a split
 
 When the workspace has a split, the panel opens with its panes' tabs already marked, so you see
-which tabs they are, and the head says `split: 3 panes`. Change the marks as above and press
-`Enter`:
+which tabs they are. The head says `split: 3 panes`. Change the marks as in
+[Showing tabs together](#showing-tabs-together) and press `Enter`.
 
-- **Unmark a pane** (`space` on its row) and it leaves the split: the tab stays open, as an
-  ordinary tab right after the split in the tab order. Its row shows a dim `○` until you press
-  `Enter`, and the head says `split: 3 → 2`. The other panes keep their places and sizes, as
-  after `ctrl+b x`.
-- **Unmark down to one** (`split: 3 → 1 (unsplit)`) and the split ends: that tab is shown alone
-  (or, with the highlight on a pane you just unmarked, that one). Unmark every pane and the split
-  ends too, showing the highlighted tab.
-- **Mark another tab** and it joins as a pane; the panes are then arranged afresh in the
-  workspace's layout, as in [Showing tabs together](#showing-tabs-together). You can unmark one
-  and mark another in one go. `[panes] max` still applies.
-- **Then `Enter` goes to the highlighted row.** If its tab is in the split, the split shows with
-  that pane focused. If it is the pane you just unmarked, that tab shows alone and the rest stay
-  a hidden split: three panes, `space` on C, `k` back to C, `Enter`, and C fills the window
-  while A and B wait. On any other row the split shows, focused on the pane you were in if you
-  kept it, else the first marked one.
-- **Nothing changed?** `Enter` just goes to the highlighted tab: a pane's tab shows the split
-  focused there; any other tab shows alone and the split waits hidden
-  ([Picking a tab during a split](#picking-a-tab-during-a-split)). One `Esc` closes the panel.
-  After a change, the first `Esc` puts the split's marks back and the second closes.
-- **A hidden split** is listed with its label, but its tabs are not marked: on a tab shown
-  alone the marks start a new split ([Several splits](#several-splits)). The head says
-  `split: 2 panes (hidden)`, or `3 splits (none shown)` with several. To change a hidden split,
-  show it first (`]s`, `ctrl+b shift+s` or any of its tabs).
+| To                  | Do this                                | The head says            |
+| ------------------- | -------------------------------------- | ------------------------ |
+| Take a pane out     | `space` on its row                     | `split: 3 → 2`           |
+| End the split       | Unmark down to one pane, or every pane | `split: 3 → 1 (unsplit)` |
+| Add a tab as a pane | `space` on its row                     |                          |
 
-`ctrl+b )` / `ctrl+b (` with the panel open list the other workspace with its own split marked.
 No page reloads.
+
+- **A pane you take out** stays open, as an ordinary tab right after the split in the tab order.
+  Its row shows a dim `○` until you press `Enter`. The other panes keep their places and sizes,
+  as after `ctrl+b x`.
+- **Unmarked down to one**, that tab is shown alone. With the highlight on a pane you just
+  unmarked, that one is shown instead.
+- **Every pane unmarked**, the split ends too and the highlighted tab is shown.
+- **A tab you add** joins as a pane, and the panes are then arranged afresh in the workspace's
+  layout, as in [Showing tabs together](#showing-tabs-together). `[panes] max` still applies.
+- **Both at once.** You can unmark one pane and mark another tab before one `Enter`.
+- **Another workspace.** `ctrl+b )` / `ctrl+b (` with the panel open list the other workspace
+  with its own split marked.
+
+##### Where Enter goes after a change
+
+After the split has changed, `Enter` goes to the highlighted row:
+
+| The highlighted row is     | What shows                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| A tab in the split         | The split, with that pane focused.                                                    |
+| The pane you just unmarked | That tab alone; the rest stay a hidden split.                                         |
+| Any other row              | The split, focused on the pane you were in if you kept it, else the first marked one. |
+
+An example of the second row: with three panes, `space` on C, `k` back to C and `Enter`, C fills
+the window while A and B wait.
+
+##### When nothing changed
+
+With the marks as they were, `Enter` just goes to the highlighted tab:
+
+- **A pane's tab** shows the split, focused there.
+- **Any other tab** shows alone, and the split waits hidden
+  ([Picking a tab during a split](#picking-a-tab-during-a-split)).
+
+One `Esc` closes the panel. After a change, the first `Esc` puts the split's marks back and the
+second closes.
+
+##### A hidden split in the side panel
+
+A hidden split is listed with its label, but its tabs are not marked: on a tab shown alone, the
+marks start a new split ([Several splits](#several-splits)).
+
+- The head says `split: 2 panes (hidden)`, or `3 splits (none shown)` with several.
+- To change a hidden split, show it first: `]s`, `ctrl+b shift+s` or any of its tabs.
 
 ### Routing: which workspace a link opens in
 
