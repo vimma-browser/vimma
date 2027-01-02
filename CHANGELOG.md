@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.38](https://github.com/vimma-browser/vimma/compare/v0.1.37...v0.1.38) (2027-01-02)
+## [Unreleased]
+
+## [0.1.38](https://github.com/vimma-browser/vimma/compare/v0.1.37...v0.1.38) · Firefox 162.0.2 (2027-01-02)
 
 
 ### Added
@@ -44,8 +46,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 * **ci:** extract the verified firefox source without surfer's racy unpack ([#2927](https://github.com/vimma-browser/vimma/issues/2927)) ([a6d3799](https://github.com/vimma-browser/vimma/commit/a6d37991c0bb73277311cf11b79e46ed4f548b25)), refs [#2922](https://github.com/vimma-browser/vimma/issues/2922)
 * **tutor:** a normal-mode key that ends in a bracketed mode name is named as itself ([#2918](https://github.com/vimma-browser/vimma/issues/2918)) ([a83d2f3](https://github.com/vimma-browser/vimma/commit/a83d2f398e8ad7942295f57191c47688f03ac3fd))
 * **updates:** an appimage retries an interrupted update download at the next start ([#2883](https://github.com/vimma-browser/vimma/issues/2883)) ([e03cc50](https://github.com/vimma-browser/vimma/commit/e03cc507760ae5de4d5d32e1b759797705162a93)), refs [#2881](https://github.com/vimma-browser/vimma/issues/2881)
-
-## [Unreleased]
 
 ## [0.1.37](https://github.com/vimma-browser/vimma/compare/v0.1.36...v0.1.37) · Firefox 162.0.2 (2026-12-31)
 
