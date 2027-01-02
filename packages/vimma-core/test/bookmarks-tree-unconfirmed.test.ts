@@ -207,4 +207,68 @@ describe("treeAsShown", () => {
     const out = treeAsShown(read, shown, seen(["g", { removed: true }]));
     expect(lines(out)).toEqual(["t/", "t/i https://i.example/"]);
   });
+
+  test("an item added since the last read keeps what its events said", () => {
+    const shown = root(folder("x", []), folder("y", []));
+    // n was added to x with its event; then moved to y and renamed without theirs.
+    const read = root(folder("x", []), folder("y", [bm("n", "secret", "https://secret.example/")]));
+    const added = seen(["n", { title: "n", url: "https://n.example/", parent: "x", index: 0 }]);
+    expect(lines(treeAsShown(read, shown, added))).toEqual(["x/", "y/"]);
+    const renamed = root(folder("x", [bm("n", "secret")]), folder("y", []));
+    expect(lines(treeAsShown(renamed, shown, added))).toEqual([
+      "x/",
+      "x/n https://n.example/",
+      "y/",
+    ]);
+  });
+
+  test("a guid change with its event reads as one item", () => {
+    const read = root(
+      folder("work", [bm("a"), bm("B", "b", "https://b.example/"), bm("c")]),
+      folder("docs", [bm("d")]),
+    );
+    const out = treeAsShown(
+      read,
+      SHOWN,
+      seen(["B", { known: true, parent: "work", url: "https://b.example/" }]),
+    );
+    expect(out).toBe(read);
+    const renamed = root(
+      folder("work", [bm("a"), bm("B", "secret", "https://b.example/"), bm("c")]),
+      folder("docs", [bm("d")]),
+    );
+    const masked = treeAsShown(
+      renamed,
+      SHOWN,
+      seen(["B", { known: true, parent: "work", url: "https://b.example/" }]),
+    );
+    expect(lines(masked)).toEqual(lines(SHOWN));
+    expect(masked.children?.[0]?.children?.map((c) => c.guid)).toEqual(["a", "B", "c"]);
+  });
+
+  test("a cleared title is confirmed by its event", () => {
+    const untitled = bm("b");
+    delete untitled.title;
+    const read = root(folder("work", [bm("a"), untitled, bm("c")]), folder("docs", [bm("d")]));
+    expect(treeAsShown(read, SHOWN, seen(["b", { title: "" }]))).toBe(read);
+  });
+
+  test("an earlier item inside a new folder is placed once", () => {
+    const shown = root(folder("w", [bm("x")]), folder("o", []));
+    const read = root(folder("w", []), folder("o", [folder("n", [bm("x")])]));
+    const out = treeAsShown(read, shown, seen(["x", { parent: "n", index: 0 }]));
+    expect(lines(out)).toEqual(["w/", "w/x https://x.example/", "o/"]);
+  });
+
+  test("an item moved out of a folder removed without their events goes back into it", () => {
+    const shown = root(folder("A", [bm("x")]), folder("B", []));
+    const read = root(folder("B", [bm("x")]));
+    expect(lines(treeAsShown(read, shown, new Map()))).toEqual(lines(shown));
+  });
+
+  test("an earlier folder and its child inside a new folder go back together", () => {
+    const shown = root(folder("w", [folder("s", [bm("x")])]));
+    const read = root(folder("w", [folder("n", [folder("s", []), bm("x")])]));
+    expect(lines(treeAsShown(read, shown, new Map()))).toEqual(lines(shown));
+  });
 });

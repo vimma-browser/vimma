@@ -1477,7 +1477,11 @@ export class BookmarksFileImpl {
               ...(e.index !== undefined ? { index: e.index } : {}),
             }
           : e.type === "bookmark-guid-changed"
-            ? { known: true }
+            ? {
+                known: true,
+                ...(e.url ? { url: e.url } : {}),
+                ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
+              }
             : e.type === "bookmark-title-changed"
               ? { title: e.title ?? "" }
               : e.type === "bookmark-url-changed"
