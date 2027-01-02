@@ -1,0 +1,19 @@
+[
+  { "question": "open a pdf and jump to a page", "section": "guide.md#pdf-viewer" },
+  { "question": "move a tab to another workspace", "section": "guide.md#managing-workspaces" },
+  { "question": "show two tabs side by side", "section": "guide.md#showing-tabs-together" },
+  { "question": "stop an agent right now", "section": "guide.md#ending-an-agents-access" },
+  { "question": "the agent timed out", "section": "guide.md#timeouts-in-agent-tools" },
+  {
+    "question": "what is sent to GitHub when I report a bug",
+    "section": "guide.md#reporting-a-bug"
+  },
+  { "question": "use a leader key", "section": "guide.md#every-key-is-yours" },
+  { "question": "tab completion in the command line", "section": "guide.md#the-command-line" },
+  { "question": "where are downloads saved", "section": "guide.md#downloads" },
+  { "question": "lock saved passwords with a key", "section": "guide.md#the-login-key" },
+  { "question": "hover over a menu", "section": "guide.md#hovering-an-element" },
+  { "question": "the browser is eating too much memory", "section": "guide.md#sleeping-tabs" },
+  { "question": "browse without leaving traces", "section": "guide.md#private-workspace" },
+  { "question": "stop pages from opening new windows", "section": "guide.md#blocked-pop-ups" }
+]
