@@ -74,7 +74,7 @@ const NUMBERS = /^[0-9.]+$/;
  */
 export function isLocalName(host: string): boolean {
   const h = host.toLowerCase().replace(/\.$/, "");
-  if (!h || h.includes(":") || NUMBERS.test(h) || !h.includes(".")) return true;
+  if (h.includes(":") || NUMBERS.test(h) || !h.includes(".")) return true;
   return LOCAL_SUFFIXES.some((s) => h === s || h.endsWith(`.${s}`));
 }
 
@@ -121,9 +121,9 @@ export function isPrivateAddress(addr: string): boolean {
     if (dotted) return privateV4(dotted);
     const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(mapped);
     if (!hex) return false;
+    // Only the first two bytes say whose network it is (privateV4 reads no more).
     const hi = parseInt(hex[1]!, 16);
-    const lo = parseInt(hex[2]!, 16);
-    return privateV4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
+    return privateV4([hi >> 8, hi & 255]);
   }
   if (a === "::" || a === "::1") return true;
   const first = parseInt(a.split(":")[0] || "0", 16);
