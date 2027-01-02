@@ -92,7 +92,9 @@ export function bookmarkFolderView(
     if (!ws) return none;
     tree = ws.tree;
   }
-  const { folders, leaf } = parseBookmarkPath(workspace === null ? typed : rest);
+  // `rest`, not `typed`: it drops the `\` of the `\@…` tab completion writes for a top folder
+  // named with `@`, and is the typed text otherwise.
+  const { folders, leaf } = parseBookmarkPath(rest);
   const names = leaf === null ? folders : [...folders, leaf];
   const { guid, missing } = resolveFolders(tree, tree.guid, names);
   if (missing.length) return none;
