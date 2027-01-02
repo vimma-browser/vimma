@@ -14,34 +14,46 @@
 # Vimma
 
 **A keyboard-first browser for people who live in the terminal.** Vimma brings Vim and tmux habits
-to a Firefox base: bare keys drive the page, the `ctrl+b` prefix drives tabs, splits and
-workspaces, and sites and add-ons work as they do in Firefox. Every key, the prefix and the
-leader can be remapped in `config.toml`.
+to a Firefox base:
+
+- bare keys drive the page;
+- the `ctrl+b` prefix drives tabs, splits and workspaces;
+- sites and add-ons work as they do in Firefox.
+
+Every key, the prefix and the leader can be remapped in `config.toml`.
 
 The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)**.
 
 ## Features
+
+Keys:
 
 - **[Vim-style keys on the page](docs/guide.md#the-two-layers):** `j`/`k` to scroll,
   [`f` for link hints](docs/guide.md#link-hints), `/` to find, `:` for commands, `Esc` back to
   normal mode.
 - **[tmux-style keys for the window](docs/guide.md#keys):** `ctrl+b` then `c` for a new tab,
   `n`/`p` to move, `v` or `-` to split, `w` to switch workspace.
-- **[Workspaces](docs/guide.md#workspaces):** each one a container of its own, so work logins
-  stay out of personal ones.
-- **[Quieter privacy defaults](docs/guide.md#privacy-defaults)** than stock Firefox.
+- **[Every key is yours](docs/guide.md#every-key-is-yours):** remap any binding, Firefox's own
+  shortcuts included.
 - **[Copying in three keys](docs/guide.md#copying-a-paragraph-element-focus):** `F`, a label,
   then `y` copies a paragraph, list item or code block.
 - **[Logins from the keyboard](docs/guide.md#the-login-key):** `gl` fills a login from Firefox
   or your password manager add-on.
 - **[PDFs with the same keys](docs/guide.md#pdf-viewer)** in Firefox's own viewer.
-- **[Every key is yours](docs/guide.md#every-key-is-yours):** remap any binding, Firefox's own
-  shortcuts included.
+
+The browser around them:
+
+- **[Workspaces](docs/guide.md#workspaces):** each one a container of its own, so work logins
+  stay out of personal ones.
+- **[Quieter privacy defaults](docs/guide.md#privacy-defaults)** than stock Firefox.
 - **[Your desktop's colours](docs/guide.md#colours-and-themes):** the window can follow your
   Omarchy theme.
+
+Agents and scripts:
+
 - **[AI agents, kept apart](docs/guide.md#agent-workspace):** Claude Code, Codex and other agents
-  work through MCP only in an agent workspace with its own cookies, and ask before sending a
-  form with your details; an agent never pays.
+  work through MCP only in an agent workspace with its own cookies. They ask before sending a
+  form with your details, and an agent never pays.
 - **[An agent of its own](docs/guide.md#vimmas-own-agent):** `ctrl+b i` opens a chat window for a
   local model, a hosted one, or the agent CLI you already have.
 - **[APIs for agents](docs/guide.md#apis-for-agents):** an agent calls a service's API instead of
@@ -87,27 +99,36 @@ tarball, `.deb`, `.rpm` and `.dmg` downloads, are in the guide's
 ## Status
 
 Alpha, with regular [releases](https://github.com/vimma-browser/vimma/releases) for Linux and
-macOS. The status bar says when a new release is out ([Updates](docs/guide.md#updates)). What
-does not work yet is in [limits.md](docs/limits.md); the
-[roadmap](https://github.com/orgs/vimma-browser/projects/1) shows what comes next.
+macOS.
+
+- **New releases:** the status bar says when one is out ([Updates](docs/guide.md#updates)).
+- **What does not work yet:** [limits.md](docs/limits.md).
+- **What comes next:** the [roadmap](https://github.com/orgs/vimma-browser/projects/1).
 
 ## Community
 
-Chat on [Discord](https://discord.gg/6rVqBXGjuD), report bugs and request features in
-[GitHub issues](https://github.com/vimma-browser/vimma/issues/new/choose), and report security
-problems privately as [SECURITY.md](SECURITY.md) describes. To contribute, read
-[CONTRIBUTING.md](CONTRIBUTING.md); coding agents follow [AGENTS.md](AGENTS.md).
-<!-- process-wording: points coding agents at their rules file -->
+- **Chat:** [Discord](https://discord.gg/6rVqBXGjuD).
+- **Bugs and feature requests:**
+  [GitHub issues](https://github.com/vimma-browser/vimma/issues/new/choose).
+- **Security problems:** privately, as [SECURITY.md](SECURITY.md) describes.
+- **Contributing:** read [CONTRIBUTING.md](CONTRIBUTING.md); coding agents follow
+  [AGENTS.md](AGENTS.md).
+  <!-- process-wording: points coding agents at their rules file -->
 
 ## Licence and thanks
 
 [MPL-2.0](LICENSE), like Firefox; the vendored [smol-toml](https://github.com/squirrelchat/smol-toml)
 parser is BSD-3-Clause ([ADR-012](docs/adr/012-toml-parser-smol-toml.md)).
 
-Thanks to [Vim](https://www.vim.org/) and [tmux](https://github.com/tmux/tmux), the models;
-[Firefox](https://www.mozilla.org/firefox/), underneath; [Surfer](https://github.com/zen-browser/surfer)
-and [Zen Browser](https://zen-browser.app/), the toolchain; [Herdr](https://herdr.dev/), the
-`[keys]` syntax; [Omarchy](https://omarchy.org/), the themes; [Tridactyl](https://github.com/tridactyl/tridactyl)
-and [Vimium](https://github.com/philc/vimium), prior art.
+Thanks to:
+
+- [Vim](https://www.vim.org/) and [tmux](https://github.com/tmux/tmux), the models;
+- [Firefox](https://www.mozilla.org/firefox/), underneath;
+- [Surfer](https://github.com/zen-browser/surfer) and [Zen Browser](https://zen-browser.app/),
+  the toolchain;
+- [Herdr](https://herdr.dev/), the `[keys]` syntax;
+- [Omarchy](https://omarchy.org/), the themes;
+- [Tridactyl](https://github.com/tridactyl/tridactyl) and [Vimium](https://github.com/philc/vimium),
+  prior art.
 
 _Vimma_ is Finnish for a burst of eager, focused energy. It also happens to start with _Vim_.
