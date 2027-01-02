@@ -6,6 +6,7 @@ import {
   type PlacesNode,
   type RunBase,
   MAX_BOOKMARKS_FILE_BYTES,
+  MAX_BOOKMARK_TITLE,
   isBookmarklet,
   inlineBookmarkTables,
   lineUrl,
@@ -20,6 +21,7 @@ import {
   utf8Over,
 } from "../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
+import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 
 const errorsOf = (text: string) => parseBookmarksFile(text).errors;
 const URL_A = "https://e.com/a";
@@ -334,6 +336,66 @@ describe("uniqueNamer", () => {
     expect(unique("a", "bookmark")).toBe("a (4)");
     // Per kind: a folder of the same name is no duplicate.
     expect(unique("a", "folder")).toBe("a");
+  });
+
+  test("a name at Places' limit is cut so that its number fits, and stays unique", () => {
+    const unique = uniqueNamer();
+    const stem = "t".repeat(MAX_BOOKMARK_TITLE - 4);
+    const a = `${stem}aaaa`;
+    const b = `${stem}bbbb`;
+    expect(unique(a, "bookmark")).toBe(a);
+    expect(unique(a, "bookmark")).toBe(`${stem} (2)`);
+    // Another long name of the same start: its cut name is taken, so it takes the next number.
+    expect(unique(b, "bookmark")).toBe(b);
+    expect(unique(b, "bookmark")).toBe(`${stem} (3)`);
+    // A real item of the cut name takes a number of its own, cut the same way.
+    expect(unique(`${stem} (2)`, "bookmark")).toBe(`${stem} (4)`);
+    // Only as much is cut as the number needs.
+    const short = "s".repeat(MAX_BOOKMARK_TITLE - 4);
+    expect(unique(short, "bookmark")).toBe(short);
+    expect(unique(short, "bookmark")).toBe(`${short} (2)`);
+    for (const n of [a, b, short]) {
+      for (let i = 0; i < 10; i++) {
+        expect(unique(n, "folder").length).toBeLessThanOrEqual(MAX_BOOKMARK_TITLE);
+      }
+    }
+    // The tenth of one name: (10) takes five characters, so one more is cut.
+    const tens = uniqueNamer();
+    for (let i = 0; i < 9; i++) tens(a, "bookmark");
+    expect(tens(a, "bookmark")).toBe(`${"t".repeat(MAX_BOOKMARK_TITLE - 5)} (10)`);
+  });
+
+  // growth() rather than a clock (budget.ts). Long names of one start share their cut names, so
+  // a search from (2) for each name, past the numbers the others took, is quadratic.
+  test(
+    "long names of one start, each twice, are named in linear time",
+    () => {
+      const stem = "t".repeat(MAX_BOOKMARK_TITLE - 8);
+      const g = growth((size) => {
+        const names = Array.from(
+          { length: size },
+          (_, i) => `${stem}${String(i).padStart(8, "0")}`,
+        );
+        return () => {
+          const unique = uniqueNamer();
+          for (const n of names) unique(n, "bookmark");
+          return names.map((n) => unique(n, "bookmark"));
+        };
+      }, 800);
+      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+    },
+    budget(60_000),
+  );
+
+  test("the cut never splits a UTF-16 pair", () => {
+    const unique = uniqueNamer();
+    // The cut at MAX - 4 falls between the pair's halves: the whole pair goes.
+    const name = `${"t".repeat(MAX_BOOKMARK_TITLE - 5)}\u{1f600}xxx`;
+    expect(name.length).toBe(MAX_BOOKMARK_TITLE);
+    unique(name, "bookmark");
+    const second = unique(name, "bookmark");
+    expect(second).toBe(`${"t".repeat(MAX_BOOKMARK_TITLE - 5)} (2)`);
+    expect(parseBookmarksFile(`[bookmarks.w]\n"${second}" = "${URL_A}"\n`).errors).toEqual([]);
   });
 });
 
