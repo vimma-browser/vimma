@@ -345,7 +345,8 @@ function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (split && zoomed) s = tick(s, "zoom");
   if (split && !zoomed && has(s, "zoom")) s = tick(s, "unzoom");
   if (changed) s = tick(s, "layout");
-  const before = s.before ?? [];
+  // Set above whenever it was null.
+  const before = s.before!;
   const left = !split && has(s, "three") && tabs.every((t) => before.includes(t));
   return left ? tick(s, "close") : s;
 }
@@ -1044,9 +1045,10 @@ export function modeKeys(keymap: Keymap, action: string, mode: Mode): string[] {
   const out: string[] = [];
   for (const shown of keymap.keysFor(action)) {
     const tag = / \[([a-z]+)\]$/.exec(shown);
-    const of = tag && isMode(tag[1] ?? "") ? tag[1] : null;
+    // A tag always holds its group, and `of` is set only from a tag.
+    const of = tag && isMode(tag[1]!) ? tag[1] : null;
     if (of !== null && of !== mode) continue;
-    const key = of === null ? shown : shown.slice(0, -(tag?.[0].length ?? 0));
+    const key = of === null ? shown : shown.slice(0, -tag![0].length);
     if (live.has(sequenceOf(key)) && !out.includes(key)) out.push(key);
   }
   return out;
@@ -1106,10 +1108,11 @@ export function fillTutorText(
         const shown = taughtKeys(keymap, k);
         return shown.length ? kbdList(shown) : noKey(keys, k.mode);
       }
-      if (one !== undefined && binding !== undefined) {
+      // `key:` matches its action and its binding together, or neither.
+      if (one !== undefined) {
         const mode = lesson.keys.find((x) => x.action === one)?.mode ?? "normal";
         const { prefix, leader } = defaults();
-        const shown = displayBinding(binding, { prefix, leader, mac: keymap.mac });
+        const shown = displayBinding(binding!, { prefix, leader, mac: keymap.mac });
         if (!modeKeys(keymap, one, mode).includes(shown)) hidden = true;
         return `<kbd>${shown}</kbd>`;
       }
@@ -1217,7 +1220,8 @@ export const isPractice = (n: number) => PRACTICE.has(n);
  */
 export function parseDone(text: unknown): number[] {
   if (typeof text !== "string" || !/^(?:\d+(?:,\d+)*)?$/.test(text)) return [];
-  const nums = text ? text.split(",").map(Number) : [];
+  // "" splits to [""], which is 0, no lesson's number.
+  const nums = text.split(",").map(Number);
   return [...new Set(nums.filter(isPractice))].sort((a, b) => a - b);
 }
 
