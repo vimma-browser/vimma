@@ -166,11 +166,12 @@ delays the first paint. Each module loads at one of three points
 - **After startup**, in one step per window as its delayed startup ends: what every start needs
   but nothing shows before the window is up. The agent console, the update client, the control
   server (`ctl/VimmaControl.sys.mts`, with `ControlHost`), the agent CLI's sweep, tab sleep,
-  recorded APIs and the first-run setup's offer, in the order the security model sets
-  (`docs/security/01-control-socket.md`, S16); the built-in agent's conversations load from an
-  idle callback after it.
+  recorded APIs, the status bar's update and recording marks and the first-run setup's offer, in
+  the order the security model sets (`docs/security/01-control-socket.md`, S16). The host
+  registers the update line (`host/update-ui.mts`) at the same moment, and the built-in agent's
+  conversations load from an idle callback after it.
 - **First use**, by the code that needs it: each about page's own module, the agent chat window
-  (`ui/agent-chat.mts`), the agent CLIs and keys, the update line and the tutorial's page, through
+  (`ui/agent-chat.mts`), the agent CLIs and keys and the tutorial's page, through
   a lazy getter (`ChromeUtils.defineESModuleGetters`) or an `await import()`.
 
 `tests/browser/startup-modules.json` records the modules loaded before the first paint, and two

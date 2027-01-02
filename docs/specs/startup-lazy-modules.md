@@ -69,9 +69,9 @@ agent pays for all of them at every start.
 3. Before the first paint, no module of `about/` other than the registrar, and no module of
    `agent/`, `ctl/` (except what decision 6 keeps), `updates/`, `tutor/` or `setup/`, nor
    `services/ApiHost.sys.mjs` or `config/BookmarksFile.sys.mjs`, **must** be loaded.
-   (Since changed: `config/BookmarksFile.sys.mjs` still loads before the first paint, because `ConfigHost`, which stays eager (decision
-   2), builds the bookmarks file as it loads and feeds it every read of `config.toml`; no delivery
-   moved it. The other modules this behaviour names load after the first paint, and the two
+   (Since changed: `config/BookmarksFile.sys.mjs` still loads before the first paint, because
+   `ConfigHost`, which stays eager (decision 2), builds the bookmarks file as it loads and feeds
+   it every read of `config.toml`; no delivery moved it. The other modules this behaviour names load after the first paint, and the two
    ratchet tests check it.)
 4. `about:vimma`, `about:vimma-whatsnew`, `about:vimma-tutor` and `about:vimma-setup` **must**
    resolve from the first window's start: typed into the address bar, opened by their commands,

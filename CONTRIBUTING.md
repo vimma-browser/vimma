@@ -501,9 +501,9 @@ with a limit. Two tests hold a change to it:
   make the import lazy where that chain starts to matter. It also fails when a module left the
   first paint and is still listed: remove it from both lists and lower both limits in the same
   pull request, so that no later module takes its place unseen.
-- `tests/browser/browser_vimma_startup_modules.ts`, in the browser jobs, starts a window with
-  `browser.startup.record` set and fails when more modules load than `firstPaint` allows, naming
-  the new ones. It catches what the import graph cannot see, such as a module an observer loads
+- `tests/browser/browser_vimma_startup_modules.ts`, in the browser jobs, reads the modules loaded at the
+  first window's first paint (its manifest sets `browser.startup.record`) and fails when there
+  are more than `firstPaint` allows, naming the new ones. It catches what the import graph cannot see, such as a module an observer loads
   between `vimma.js` and the paint.
 
 The limits only go down. Raising one needs the reason in the commit body, as a changed screenshot
