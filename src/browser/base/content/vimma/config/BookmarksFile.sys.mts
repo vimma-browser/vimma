@@ -32,6 +32,7 @@ import {
   planMirror,
   readBookmarks,
   tooManyRemoved,
+  treeAsShown,
 } from "../core/bookmarks-file.mjs";
 import {
   MetaState,
@@ -76,6 +77,7 @@ import type {
   MirrorPlan,
   PlacesKeyword,
   PlacesMeta,
+  PlacesChange,
   PlacesNode,
   RunBase,
   WriteBack,
@@ -420,6 +422,11 @@ export class BookmarksFileImpl {
   declare metaWarnings: BookmarksFileError[];
   declare keywordWaits: boolean;
   declare metaShown: PlacesMeta | null;
+  declare treeShown: PlacesNode | null;
+  declare treeShownAt: number;
+  declare changeSeq: number;
+  declare changesSeen: Map<string, Map<PlacesChange, number>>;
+  declare seenListener: ((events: unknown[]) => void) | null;
 
   /**
    * @param options
@@ -550,6 +557,13 @@ export class BookmarksFileImpl {
     this.keywordWaits = false;
     /** Places' keywords and tags as the last read showed them to a run (readPlaces). */
     this.metaShown = null;
+    /** Places' tree as the last read showed it to a run, and `changeSeq` as that read began. */
+    this.treeShown = null;
+    this.treeShownAt = 0;
+    /** Counts the tree's events (onChangeSeen), which `changesSeen` dates by guid and change. */
+    this.changeSeq = 0;
+    this.changesSeen = new Map();
+    this.seenListener = null;
   }
 
   get path() {
@@ -580,14 +594,23 @@ export class BookmarksFileImpl {
         await this.loadPrivate();
         if (!this.active) return;
         this.listenMeta();
+        this.listenSeen();
         // Read once the events are followed: a change whose event is still to come is then
         // marked when it comes, whether or not this read has it (readPlaces).
+        const at = this.changeSeq;
+        const tree = await places()
+          .promiseBookmarksTree("")
+          .catch((e: unknown) => {
+            console.warn("vimma: bookmarks not read at start", e);
+            return null;
+          });
         const shown = await this.readMeta().catch((e) => {
           console.warn("vimma: bookmark keywords and tags not read at start", e);
           return null;
         });
         if (!this.active) return;
         this.metaShown = shown;
+        if (tree) this.showTree(tree as PlacesNode, at);
         const base = await this.loadBase();
         if (!this.active) return;
         this.follow(base);
@@ -617,6 +640,7 @@ export class BookmarksFileImpl {
     this.cancelAsk?.();
     this.unlisten();
     this.unlistenMeta();
+    this.unlistenSeen();
     // The profile keeps the private marks for the next start (loadPrivate). New sets, not
     // emptied ones: a run still in flight holds the old ones, and must not read them as empty
     // and take what a private window changed for a change to write.
@@ -624,6 +648,9 @@ export class BookmarksFileImpl {
     this.metaWarnings = [];
     this.keywordWaits = false;
     this.metaShown = null;
+    this.treeShown = null;
+    this.treeShownAt = 0;
+    this.changesSeen = new Map();
     this.mirrored(new Set(), MIRRORED_REFUSAL, null, false);
     this.held.clear();
     this.putBacks.clear();
@@ -1389,23 +1416,90 @@ export class BookmarksFileImpl {
 
   /**
    * Places' tree and, when asked for, its keywords and tags, read together. Places commits a
-   * keyword change before it tells its observers (`keywords.insert` awaits a fetch of the URL's
-   * bookmarks first), so a private window's change may be read before onMetaEvents marks it.
-   * While a private window is in front as Places is read, as the event would judge it
-   * (privateNow), a URL's keywords and tags that changed since the last read and that no mark
-   * covers are read as the last read had them (core's metaAsShown): a later run reads them with
-   * their mark, or with no private window in front.
+   * change before it tells its observers (`keywords.insert` awaits a fetch of the URL's
+   * bookmarks first, a bookmark's insert, rename or move a fetch of it or its folder), so a
+   * private window's change may be read before markWindows or onMetaEvents marks it. While a
+   * private window is in front as Places is read, as the event would judge it (privateNow), a
+   * change to the tree since the last read that no event has confirmed (core's treeAsShown),
+   * and a URL's keywords and tags that changed since the last read and that no mark covers
+   * (core's metaAsShown), are read as the last read had them: a later run reads them with their
+   * mark, or with no private window in front.
    */
   async readPlaces(meta: boolean): Promise<{ tree: PlacesNode; meta: PlacesMeta | null }> {
-    const before = meta && this.privateNow();
-    const tree = (await places().promiseBookmarksTree("")) as PlacesNode;
-    if (!meta) return { tree, meta: null };
-    const read = await this.readMeta();
-    const shown = this.metaShown;
+    const at = this.changeSeq;
+    const before = this.privateNow();
+    const read = (await places().promiseBookmarksTree("")) as PlacesNode;
+    const metaRead = meta ? await this.readMeta() : null;
     const inFront = before || this.privateNow();
-    const settled = shown && inFront ? metaAsShown(read, shown, this.markedUrls(tree)) : read;
+    const shownTree = this.treeShown;
+    const tree = shownTree && inFront ? treeAsShown(read, shownTree, this.seenSince()) : read;
+    this.showTree(tree, at);
+    if (!metaRead) return { tree, meta: null };
+    const shown = this.metaShown;
+    const settled =
+      shown && inFront ? metaAsShown(metaRead, shown, this.markedUrls(tree)) : metaRead;
     this.metaShown = settled;
     return { tree, meta: settled };
+  }
+
+  /**
+   * `tree` is what a read that began at `at` showed: the next read compares with it, and only
+   * the events since `at` confirm a change. A read that began before the last one's keeps that.
+   */
+  showTree(tree: PlacesNode, at: number) {
+    if (at < this.treeShownAt) return;
+    this.treeShown = tree;
+    this.treeShownAt = at;
+    for (const [g, changes] of this.changesSeen) {
+      for (const [c, seq] of changes) if (seq <= at) changes.delete(c);
+      if (!changes.size) this.changesSeen.delete(g);
+    }
+  }
+
+  /** The changes each guid's events named since the last read began (treeAsShown). */
+  seenSince() {
+    const seen = new Map<string, Set<PlacesChange>>();
+    for (const [g, changes] of this.changesSeen) {
+      const since = [...changes].filter(([, seq]) => seq > this.treeShownAt).map(([c]) => c);
+      if (since.length) seen.set(g, new Set(since));
+    }
+    return seen;
+  }
+
+  /**
+   * Dates each tree event by guid and change, whatever its folder or source, the mirror's own
+   * writes included: an event confirms its change to treeAsShown. Followed from activate on,
+   * with or without a table, so that no change is read unconfirmed for want of a listener.
+   */
+  onChangeSeen(events: BookmarkEvent[]) {
+    for (const e of events) {
+      const change: PlacesChange | null =
+        e.type === "bookmark-added" || e.type === "bookmark-guid-changed"
+          ? "added"
+          : e.type === "bookmark-title-changed"
+            ? "title"
+            : e.type === "bookmark-url-changed"
+              ? "url"
+              : e.type === "bookmark-moved"
+                ? "moved"
+                : null;
+      if (!change) continue;
+      const changes = this.changesSeen.get(e.guid) ?? new Map<PlacesChange, number>();
+      changes.set(change, ++this.changeSeq);
+      this.changesSeen.set(e.guid, changes);
+    }
+  }
+
+  listenSeen() {
+    if (this.seenListener) return;
+    this.seenListener = (events) => this.onChangeSeen(events as BookmarkEvent[]);
+    places().observers.addListener(EVENTS, this.seenListener);
+  }
+
+  unlistenSeen() {
+    if (!this.seenListener) return;
+    places().observers.removeListener(EVENTS, this.seenListener);
+    this.seenListener = null;
   }
 
   /**
