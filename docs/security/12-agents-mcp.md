@@ -4284,7 +4284,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   begins in it); an `Authorization`, `Proxy-Authorization`, `Cookie` or `Set-Cookie` header to
   the end of its line, quotes included; a user name and password in an
   address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
-  `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
+  `Token`, `Negotiate`, also with digits right before the scheme's name); a JSON Web Token, whole or cut short; the keys of well-known services by
   their own shape (AWS access keys, GitHub tokens, `sk-` secret keys, Slack tokens, Google API
   keys); and 13 to 19 digits of any script, with up to three spaces, dots, dashes, slashes,
   underscores or commas between them, that pass the Luhn check as a payment card number does,
@@ -4293,6 +4293,13 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   space). A quoted key's value is hidden whatever its length (a number in logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
   `sess` or `sig`; under those, an unquoted value needs six characters, so `code: 500` stays. The text is made NFKC and
   stripped of invisible characters first, so a fullwidth or zero-width spelling cannot slip past.
+  Each rule **must** mark what it hides in the text as it came, and the result hides every part
+  any rule marked, so one rule's placeholder never hides from another a key, a parameter or a
+  card number that begins inside the text it replaced; every key and parameter is read, those
+  inside another one's value too. A parameter's value, a user name and password, and the value
+  after a key with a dot in its name read on over what the rules before them hid, and an
+  address's scheme may begin right after what they hid. A closing bracket ends an unquoted value only when what follows its
+  run of brackets would (`[password: abc]` ends a list, `abc]def` is one value).
   A message **must** be redacted before it is cut, in the child before it answers and again in
   the parent, so a secret the cut splits is hidden whole; a text cut before it is redacted (at
   four times the kept length, or a console call's joined arguments) **must** lose its last word
@@ -4338,6 +4345,14 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`invisible padding before a cut cannot leave part of a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`an address-like run of colons is redacted in bounded time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a number under a secret key, and a short security code`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number that begins inside a key's value is hidden whole`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret key whose name lies inside another key's value keeps its value hidden`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a parameter whose name lies inside another parameter's value keeps its value hidden`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a closing bracket inside a key's value is part of the value`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a value that runs into what another rule hid reads on over it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`an authorization scheme right after digits still hides its credential`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a host-like key under a weak name keeps a value of fewer than six characters`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`keys and parameters inside each other's values are redacted in linear time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a card number with other separators, other digits, or digits after it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`only the newest are checked and redacted, so a noisy page costs little`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a payment card number that passes the Luhn check`](../../packages/vimma-core/test/agent-console-filters.test.ts),
