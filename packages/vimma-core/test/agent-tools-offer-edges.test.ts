@@ -47,3 +47,11 @@ describe("addedLine", () => {
     expect(addedLine([])).not.toMatch(/added \S/);
   });
 });
+
+describe("isDevAddress: an IPv4 address carried in IPv6", () => {
+  test("a NAT64 or IPv4-compatible address of a private one is a site under development", () => {
+    expect(isDevAddress("http://[64:ff9b::10.0.0.1]:3000/")).toBe(true);
+    expect(isDevAddress("http://[::127.0.0.1]:8080/")).toBe(true);
+    expect(isDevAddress("http://[64:ff9b::8.8.8.8]/")).toBe(false);
+  });
+});

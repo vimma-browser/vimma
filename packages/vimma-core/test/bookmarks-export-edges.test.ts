@@ -113,18 +113,19 @@ describe("names", () => {
     expect(r.bookmarks).toBe(1);
   });
 
-  test("a second item of a title at Places' limit gets a name past it: nothing is written", () => {
-    // `name (2)` is four characters past the limit the reader holds names to, so the text would
-    // not read; the read-back refuses it rather than write a file the mirror cannot load.
+  test("a second item of a title at Places' limit is cut so that its (2) fits", () => {
     const long = "t".repeat(MAX_BOOKMARK_TITLE);
-    expect(exportWork([bm(long, "https://t.example/"), bm(long, "https://u.example/")])).toEqual({
-      ok: false,
-      error: "bookmarks.toml export did not read back; nothing written",
-    });
-    expect(exportWork([folder(long, [bm("a", "https://a.example/")]), folder(long, [])])).toEqual({
-      ok: false,
-      error: "bookmarks.toml export did not read back; nothing written",
-    });
+    const cut = `${"t".repeat(MAX_BOOKMARK_TITLE - 4)} (2)`;
+    const b = bm(long, "https://u.example/");
+    const r = ok(exportWork([bm(long, "https://t.example/"), b]));
+    expect(lines(r.text)).toEqual([
+      `"${long}" = "https://t.example/"`,
+      `"${cut}" = "https://u.example/"`,
+    ]);
+    expect(r.renames).toEqual([{ guid: b.guid, title: cut }]);
+    const f = ok(exportWork([folder(long, [bm("a", "https://a.example/")]), folder(long, [])]));
+    const names = parseBookmarksFile(f.text).tables[0]?.children.map((c) => c.title);
+    expect(names).toEqual([long, cut]);
   });
 
   test.each([

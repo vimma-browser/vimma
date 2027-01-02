@@ -190,7 +190,9 @@ Sync.
     an existing line in the same table is written as `<title> (2)` (then `(3)`, …), and Places
     gets that title too, with a notice, because a TOML table cannot hold one key twice. Two
     folders with one title in one parent are treated the same way: the second becomes
-    `<title> (2)`.
+    `<title> (2)`. (Since changed: a title too long for its number within Places' 4,096
+    characters is cut so that the number fits, without splitting a character, because the
+    reader refuses a longer name and the export or write-back would otherwise write nothing.)
 16. Separators, tags and keywords in a mirrored folder are left as they are: they are not
     written to the file, and a load never removes them (D16). (Since changed: a line holds its
     bookmark's keyword and tags, as [bookmarks-tags-keywords](bookmarks-tags-keywords.md) says;

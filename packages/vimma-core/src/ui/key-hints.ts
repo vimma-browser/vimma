@@ -153,6 +153,8 @@ export function candidateKeys(keymap: Keymap, c: Candidate): string[] {
   if (c.kind === "action") return keymap.keysIn(word, "normal").slice(0, ROW_KEYS);
   const def = commandNamed(word);
   if (def && (def.argument === "required" || def.text !== undefined)) return [];
+  // Stryker disable next-line OptionalChaining: every command's action resolves by its id
+  // (key-hints-edges.test.ts)
   const name = def && resolveActionName(def.action)?.name;
   const keys = name ? keymap.keysIn(name, "normal") : [];
   // A `:` binding is named by its line as written: `:q` and `:quit` run the one command. A
