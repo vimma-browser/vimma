@@ -1508,8 +1508,9 @@ Edit menu's Find in Page, and there `Enter` goes to the next match.
 
 ### Live grep
 
-`ctrl+b f g` searches the text of every tab in your workspace as you type, as Telescope's
-`live_grep` searches files in Neovim. `/` finds text in one page; live grep finds the page.
+Live grep searches the text of your open tabs as you type, and takes you to the page that holds
+a match. `ctrl+b f g` opens it on every tab in your workspace. `/` finds text in one page; live
+grep finds the page.
 
 - **The picker** covers the page area, from below the toolbar (or the window's top when the
   toolbar is hidden) to the status bar. The prompt, titled `Live Grep`, is at the bottom, with
@@ -7910,11 +7911,15 @@ marks start a new split ([Several splits](#several-splits)).
 
 ### Routing: which workspace a link opens in
 
-`[[routes]]` rules in `config.toml`, or in a `routes.toml` beside it
-([Routes in a file](#routes-in-a-file)), send links from other programs to a workspace (and
-its container) by site or by the app that opened them, as Zen's Space Routing does; what you
-open inside Vimma stays in the workspace you are in. Each rule names a `workspace` and what it
-matches; the first rule that matches, top to bottom, wins.
+Routing rules send a link that another program opens to the workspace you choose, by its site or
+by the app that opened it. A work link from your chat app opens in `work`, signed in, without a
+key from you.
+
+What you open inside Vimma stays in the workspace you are in.
+
+The rules are `[[routes]]` tables in `config.toml`, or in a `routes.toml` beside it
+([Routes in a file](#routes-in-a-file)). Each rule names a `workspace` (the link opens in its
+container) and what it matches. The first rule that matches, top to bottom, wins.
 
 ```toml
 [[routes]]
@@ -7939,74 +7944,165 @@ url = "file:///home/me/notes/"  # a URL prefix: the way to route file:, about: a
 workspace = "notes"
 ```
 
-- **`domain`** matches `http` and `https` pages only, on whole labels (`github.com` is not
-  `notgithub.com`), whatever the port; Unicode names work written either way
-  (`bücher.example` or `xn--bcher-kva.example`), and an IP address matches only itself.
+| Key         | What it matches                                                                     |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `domain`    | A site and its subdomains; `*.` before it for the subdomains only.                  |
+| `app`       | A program that opened the link ([Routing by application](#routing-by-application)). |
+| `url`       | Addresses that start with it.                                                       |
+| `workspace` | Where the link opens. Every rule has one.                                           |
+
+A rule with both `app` and `domain` matches only when both do.
+
+#### What a routing rule matches
+
+- **`domain`** matches `http` and `https` pages only, whatever the port.
+- **Whole labels.** `github.com` matches `gist.github.com`, not `notgithub.com`.
+- **Unicode names** work written either way: `bücher.example` or `xn--bcher-kva.example`.
+- **An IP address** matches only itself.
 - **`app`** is the name of a program that opened the link, as `vimma-open` sees it, or on macOS
-  an app's bundle identifier (below), up to 64 characters.
-- **Order is the precedence.** Put the rule that matters most first: with `app = "slack"` above
-  `domain = "youtube.com"`, a YouTube link from Slack goes to `work`. Among `app` rules above
-  the first matching rule without `app`, the one naming the program nearest the link wins,
-  whatever their order: a link from a herdr pane in Ghostty matches `app = "herdr"` before
-  `app = "ghostty"`. An `app` rule below a matching rule without `app` never applies to that
-  link.
-- A rule naming a workspace that does not exist is skipped (`:route` says so): the next rule
-  applies. A rule naming the agent workspace does nothing: a link from another app passes over
-  it to the next rule, so no tab is ever routed into the agent workspace, and neither the
-  status bar's hint nor `:route move` offers it.
-- **Links from other programs that no rule matches** open where `[routing] default_workspace`
-  says, when you set it:
+  an app's bundle identifier ([Application names on macOS](#application-names-on-macos)). It
+  can be up to 64 characters long.
+- **`url`** is a prefix of the whole address. It is the way to route `file:`, `about:` and the
+  like.
 
-  ```toml
-  [routing]
-  default_workspace = "work"   # links from other programs that no rule matches
-  ```
+#### Which routing rule wins
 
-  Left out, they open in the workspace Firefox guesses from your open tabs, else in the
-  window's. It never applies to what you type or open in Vimma, and never to the agent
-  workspace. Every program's links can land there, including an AI agent's, so choose a
-  workspace without privileged sign-ins.
+Order is the precedence, so put the rule that matters most first. With `app = "slack"` above
+`domain = "youtube.com"`, a YouTube link from Slack goes to `work`.
 
-**Where rules apply:** links that come from outside the browser: a link another app opens
-(Slack, a terminal, your mail), `vimma <url>` run from a shell, Vimma started from a link, and
-such a link opened in a new window. Opened in front, the tab takes you to its workspace; opened
-in the background, it waits there and the status bar says `opened in "work"`.
+- **Several `app` rules.** Among the `app` rules above the first matching rule without `app`,
+  the one naming the program nearest the link wins, whatever their order. A link from a herdr
+  pane in Ghostty matches `app = "herdr"` before `app = "ghostty"`.
+- **An `app` rule below a matching rule without `app`** never applies to that link.
+- **A workspace that does not exist.** A rule naming one is skipped, and the next rule applies.
+  `:route` says so.
+- **The agent workspace.** A rule naming it does nothing: a link from another app passes over it
+  to the next rule. No tab is ever routed into the agent workspace, and neither the status bar's
+  hint nor `:route move` offers it.
 
-**Where they do not:** anything you open inside Vimma stays in the workspace you are in: an
-address you type in the address bar or with `:open` / `:tabnew`, a bookmark, history, the start
-page, `p` / `P`, and a new window (`ctrl+n`). Opening a site from a workspace is your choice of
-workspace, so a rule never takes you out of it, and the status bar does not suggest moving it.
-The one exception is [`:drop`](#a-key-for-a-site): a key bound to a site is pressed from
-anywhere, so the tab it opens when none shows the site follows the rules, as a link from another
-program does, except that `app` rules and `default_workspace` do not apply.
-`:route move` moves any tab to the workspace its rule names when you ask (it loses its
-back/forward history, as any move does). A link a page opens (a click, middle-click, `gF` hints,
-`target=_blank`, a pop-up) stays in that page's workspace too, because a page could otherwise
-open any site with another workspace's logins, and a page that navigates in its own tab (a
-redirect, a sign-in bounce) is never moved, because moving reopens the page and would break the
-load. For these two, which you did not choose, the status bar says
-`github.com goes to "work" (route 1): :route move` once per tab and site when the rule names
-another workspace. A container you chose yourself ("Open Link in New Container Tab") is kept.
+#### Links that no rule matches
+
+Links from other programs that no rule matches open where `[routing] default_workspace` says,
+when you set it:
+
+```toml
+[routing]
+default_workspace = "work"   # links from other programs that no rule matches
+```
+
+- **Left out**, they open in the workspace Firefox guesses from your open tabs, else in the
+  window's.
+- **It never applies** to what you type or open in Vimma, and never to the agent workspace.
+- **Choose a workspace without privileged sign-ins.** Every program's links can land there,
+  including an AI agent's.
+
+#### Where routing rules apply
+
+Rules apply to links that come from outside the browser:
+
+- a link another app opens (Slack, a terminal, your mail);
+- `vimma <url>` run from a shell;
+- Vimma started from a link;
+- such a link opened in a new window.
+
+Opened in front, the tab takes you to its workspace. Opened in the background, it waits there and
+the status bar says `opened in "work"`.
+
 Private windows are never routed.
 
-**By application.** Vimma's packages install `vimma-open` and make it the desktop entry's
-command, so when Slack, Discord, a terminal or Neovim opens a link, `vimma-open` looks up which
-programs asked (through `/proc`, skipping openers such as `xdg-open` and `gio`) and tells Vimma.
-A link carries up to eight program names, nearest first, shells included: `az login` run in a
-herdr pane in Ghostty carries `python3, zsh, herdr, zsh, ghostty`, so a rule can name whichever
-of them stands for the role, and the rule naming the nearest one wins. On Linux, app rules need
-`vimma-open` ([limits.md](limits.md#workspaces-by-design)); on macOS it is for command-line
-tools (below).
+#### What routing leaves where it is
 
-**On macOS**, a link an app opens (a cmd-click in Ghostty, a link in Slack, Teams or your mail)
+Anything you open inside Vimma stays in the workspace you are in. Opening a site from a workspace
+is your choice of workspace, so a rule never takes you out of it, and the status bar does not
+suggest moving it. That covers:
+
+- an address you type in the address bar or with `:open` / `:tabnew`;
+- a bookmark, history and the start page;
+- `p` / `P`;
+- a new window (`ctrl+n`).
+
+The one exception is [`:drop`](#a-key-for-a-site). A key bound to a site is pressed from
+anywhere, so the tab it opens when none shows the site follows the rules, as a link from another
+program does. `app` rules and `default_workspace` do not apply to it.
+
+A container you chose yourself ("Open Link in New Container Tab") is kept.
+
+##### Links and redirects a page opens
+
+Two kinds of page you did not choose stay where they are as well:
+
+- **A link a page opens** (a click, middle-click, `gF` hints, `target=_blank`, a pop-up) stays in
+  that page's workspace. A page could otherwise open any site with another workspace's logins.
+- **A page that navigates in its own tab** (a redirect, a sign-in bounce) is never moved. Moving
+  reopens the page and would break the load.
+
+For these two, the status bar says `github.com goes to "work" (route 1): :route move` when the
+rule names another workspace, once per tab and site.
+
+`:route move` moves any tab to the workspace its rule names when you ask. The tab loses its
+back/forward history, as in any move.
+
+#### Routing by application
+
+An `app` rule routes by the program that opened the link. Vimma's packages install `vimma-open`
+and make it the desktop entry's command. When Slack, Discord, a terminal or an editor opens a
+link, `vimma-open` looks up which programs asked and tells Vimma.
+
+- **How it looks them up.** Through `/proc`, skipping openers such as `xdg-open` and `gio`.
+- **Up to eight names.** A link carries up to eight program names, nearest first, shells
+  included. `az login` run in a herdr pane in Ghostty carries
+  `python3, zsh, herdr, zsh, ghostty`.
+- **Which one to name.** A rule can name whichever of them stands for the role, and the rule
+  naming the nearest one wins.
+- **On Linux**, app rules need `vimma-open` ([limits.md](limits.md#workspaces-by-design)). On
+  macOS it is for command-line tools
+  ([Command-line tools and `BROWSER`](#command-line-tools-and-browser)).
+
+##### Finding out what an app is called
+
+- **about:vimma's Routing section** (`:route`) shows the names the last link from another app
+  carried and the rule it matched, never its address.
+- **A shadowed rule.** The same section marks a rule that an earlier rule always wins against as
+  `shadowed by rule N`.
+- **From the app itself.** Run `vimma-open https://example.com` from it, or look at its process
+  name (`ps -o comm`), lower-cased.
+
+##### Programs that carry no names
+
+Some links arrive without program names:
+
+- apps in Flatpak, which go through the desktop portal, as Ghostty's own link clicks do;
+- apps started through systemd (`uwsm app`);
+- links opened after the asking program has exited.
+
+Only `domain` and `url` rules apply to them, then `[routing] default_workspace`.
+
+##### Naming a program yourself
+
+`vimma-open --from <name> <url>` names the program itself, for a script or a systemd unit started
+outside any terminal:
+
+```sh
+vimma-open --from backup https://example.com
+```
+
+It names a program, never a workspace: `config.toml` still decides.
+
+#### Application names on macOS
+
+On macOS, a link an app opens (a cmd-click in Ghostty, a link in Slack, Teams or your mail)
 carries that app's bundle identifier and the name of its program, lower-cased:
-`com.mitchellh.ghostty, ghostty`. A rule can name either (`app = "com.microsoft.teams2"`). Both
-are declared by the app itself, so another app on your Mac can claim them: for a workspace that
-holds privileged sign-ins, pair `app` with `domain`, so that an app that only claims a name opens
-nothing but the sign-in host there. An app in Apple's sandbox, as App Store apps are, carries
-only its bundle identifier. A link a command-line tool opens itself with `open` or `osascript`
-carries no names, and neither does a page handed over from another device (Handoff); set
-`BROWSER`, below, for command-line tools.
+`com.mitchellh.ghostty, ghostty`. A rule can name either (`app = "com.microsoft.teams2"`).
+
+- **Both are declared by the app itself**, so another app on your Mac can claim them. For a
+  workspace that holds privileged sign-ins, pair `app` with `domain`: an app that only claims a
+  name then opens nothing but the sign-in host there.
+- **An app in Apple's sandbox**, as App Store apps are, carries only its bundle identifier.
+- **No names at all.** A link a command-line tool opens itself with `open` or `osascript`
+  carries no names, and neither does a page handed over from another device (Handoff). Set
+  `BROWSER` for command-line tools, as the next section shows.
+
+#### Command-line tools and `BROWSER`
 
 Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
 `BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
@@ -8017,18 +8113,27 @@ terminal and multiplexer they run in:
 export BROWSER=vimma-open
 ```
 
-On macOS, `vimma-open` is inside the app, `Vimma.app/Contents/Resources/vimma-open`, and the
-Homebrew cask puts it on your `PATH`, so the line above works as it is. If you installed from
-the `.dmg`, give its full path instead:
+`vimma-open` returns at once, so the tool never waits for the browser, and a Vimma it starts does
+not close with the terminal.
 
-```sh
-export BROWSER=/Applications/Vimma.app/Contents/Resources/vimma-open
-```
+##### `vimma-open` on macOS
 
-There it asks `ps` for the name of each program in turn. When Vimma is running,
-it hands the link to it; when Vimma is not, it has macOS start Vimma (as `open -a` does), so
-Vimma does not become a child of the terminal. A Python from python.org or Homebrew runs as
-`Python`, so `az login` in Ghostty carries `python, zsh, ghostty` on a Mac.
+`vimma-open` is inside the app, at `Vimma.app/Contents/Resources/vimma-open`.
+
+- **With the Homebrew cask**, it is on your `PATH`, so the line above works as it is.
+- **Installed from the `.dmg`**, give its full path instead:
+
+  ```sh
+  export BROWSER=/Applications/Vimma.app/Contents/Resources/vimma-open
+  ```
+
+- **How it finds the names.** It asks `ps` for the name of each program in turn.
+- **Handing over the link.** When Vimma is running, it hands the link to it. When Vimma is not,
+  it has macOS start Vimma (as `open -a` does), so Vimma does not become a child of the terminal.
+- **Python's name.** A Python from python.org or Homebrew runs as `Python`, so `az login` in
+  Ghostty carries `python, zsh, ghostty` on a Mac.
+
+##### A sign-in from a terminal, as an example
 
 ```toml
 [[routes]]
@@ -8047,74 +8152,82 @@ workspace = "work"
 ```
 
 With these rules, `az login` in Ghostty, or in herdr inside Ghostty, opens its sign-in page in
-`admin`, and the same sign-in link from any other app opens in `work`. `vimma-open` returns at
-once, so the tool never waits for the browser, and a Vimma it starts does not close with the
-terminal.
+`admin`. The same sign-in link from any other app opens in `work`.
 
-- **Multiplexers.** Inside tmux, zellij or a herdr session you have detached and attached again,
-  the pane's processes run under the multiplexer's server, not under the terminal, so the names
-  end at `tmux`, `zellij` or `herdr`. Write a rule for the multiplexer, as the `herdr` rule above
-  does; a rule for the terminal behind it does not match. Vimma never asks the multiplexer which
-  terminal is attached.
-- **A program not on the way.** `vimma-open --from <name> <url>` names the program itself, for a
-  script or a systemd unit started outside any terminal: `vimma-open --from backup
-https://example.com`. It names a program, never a workspace: `config.toml` still decides.
-- **What has no names:** apps in Flatpak (they go through the desktop portal, as Ghostty's own
-  link clicks do), apps started through systemd (`uwsm app`), and links opened after the asking
-  program has exited. Only `domain` and `url` rules apply to them, then
-  `[routing] default_workspace`.
-- **What an app is called:** about:vimma's Routing section (`:route`) shows the names the last
-  link from another app carried and the rule it matched (never its address), and marks a rule
-  that an earlier rule always wins against as `shadowed by rule N`. You can also run
-  `vimma-open https://example.com` from the app, or look at its process name (`ps -o comm`),
-  lower-cased.
+##### Terminal multiplexers
+
+Inside tmux, zellij or a herdr session you have detached and attached again, the pane's processes
+run under the multiplexer's server, not under the terminal. The names end at `tmux`, `zellij` or
+`herdr`.
+
+- Write a rule for the multiplexer, as the `herdr` rule above does. A rule for the terminal
+  behind it does not match.
+- Vimma never asks the multiplexer which terminal is attached.
+
+#### Agent tools and routing
 
 Every program you run in a terminal carries the terminal's names, an AI agent's command-line
-tool included. When a rule sends an agent's tool (`app = "claude"`) to the agent workspace, that
-tool's links never match an `app` rule at all, so an agent cannot reach a workspace you route
-your terminal's sign-ins to. Route agent tools (`claude`, `codex`) by name, and pair `app` with
-`domain` for a workspace that holds privileged sign-ins, as above, so that a program that only
-claims a name opens nothing but the sign-in host there.
+tool included.
 
-**Commands.**
+- **Route agent tools by name** (`app = "claude"`, `app = "codex"`) to the agent workspace. That
+  tool's links then never match an `app` rule at all, so an agent cannot reach a workspace you
+  route your terminal's sign-ins to.
+- **Pair `app` with `domain`** for a workspace that holds privileged sign-ins, as in the example
+  above. A program that only claims a name then opens nothing but the sign-in host there.
 
-| Command                         | What it does                                                                                                                 |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `:route`                        | Opens `about:vimma`'s Routing section: every rule in force, its file and line, and which one matches the tab you were on.    |
-| `:route add`, `:route add work` | Adds a `domain` rule for this site (its host without `www.`) to the end of the routes file, for this or the named workspace. |
-| `:route move`                   | Moves this tab to the workspace its rule names.                                                                              |
+#### The `:route` commands
 
-The routes file is `routes.toml` when it exists, otherwise `config.toml`. `:route add` refuses a
-site an earlier rule already routes (it names the rule), a routes file that has errors, and a
-file changed while it was writing. It only ever appends, and never creates `routes.toml`. When
-the file cannot be written (a `config.toml` linked into a read-only store, for example), it says
-so and shows the lines to add by hand.
+| Command                         | What it does                                                         |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `:route`                        | Opens `about:vimma`'s Routing section.                               |
+| `:route add`, `:route add work` | Adds a `domain` rule for this site, for this or the named workspace. |
+| `:route move`                   | Moves this tab to the workspace its rule names.                      |
+
+- **The Routing section** shows every rule in force, its file and line, and which one matches the
+  tab you were on.
+- **`:route add`** writes the site's host without `www.`, at the end of the routes file. The
+  routes file is `routes.toml` when it exists, otherwise `config.toml`.
+- **It only ever appends**, and never creates `routes.toml`.
+- **What it refuses:** a site an earlier rule already routes (it names the rule), a routes file
+  that has errors, and a file changed while it was writing.
+- **A file that cannot be written** (a `config.toml` linked into a read-only store, for example):
+  it says so and shows the lines to add by hand.
 
 #### Routes in a file
 
-The rules you route say which sites you sign in to for work and which programs you run, and
-they grow with every `:route add`, while the rest of `config.toml` changes rarely. Keep them in
-`routes.toml`, beside `config.toml` (`~/.config/vimma/routes.toml`), and you can publish or
-share `config.toml` while the routes stay private (in `.gitignore`, or a private repository).
+Keep your rules in `routes.toml`, beside `config.toml` (`~/.config/vimma/routes.toml`), and you
+can publish or share `config.toml` while the routes stay private: in `.gitignore`, or in a
+private repository.
 
-- **It holds** `[[routes]]` tables and, optionally, `[routing] default_workspace`, written and
-  checked exactly as in `config.toml`; any other key is an error.
-- **When it exists, it is the routes file.** Its rules and `[routing]` replace `config.toml`'s
-  as a whole: rules or a `default_workspace` left in `config.toml` are ignored, and the status
-  bar says so at their first line. `:route add` then appends to `routes.toml`.
-- **Edits apply within two seconds**, as `config.toml`'s do, and `:source` reads it at once. A
-  `routes.toml` with an error keeps the last rules that read well while the rest of
-  `config.toml` applies; the status bar shows `routes.toml:<line>: …`. Only a regular file (or a
-  link to one) of up to 1 MiB is read.
+The rules say which sites you sign in to for work and which programs you run. They also grow
+with every `:route add`, while the rest of `config.toml` changes rarely.
+
+- **What it holds.** `[[routes]]` tables and, optionally, `[routing] default_workspace`, written
+  and checked exactly as in `config.toml`. Any other key is an error.
+- **When it exists, it is the routes file.** Its rules and `[routing]` replace `config.toml`'s as
+  a whole. Rules or a `default_workspace` left in `config.toml` are ignored, and the status bar
+  says so at their first line. `:route add` then appends to `routes.toml`.
 - **Deleting it** makes `config.toml` the routes file again at the next check. A `git checkout`
   that removes it for a moment can apply `config.toml`'s rules until it is back.
-- **Moving your rules:** create `routes.toml` beside `config.toml` (`touch` it, then
-  `chmod 600` it), cut the `[[routes]]` tables and the `[routing]` table out of `config.toml` and
-  paste them into it in the same order, and save both. The status bar names anything left
-  behind in `config.toml`. **Back:** move them into `config.toml` again and delete `routes.toml`.
 - **Trust.** A `routes.toml` you pull from a repository decides which workspace, and so which
-  logins, a site opens with, just as a pulled `config.toml` does: pull it only from a repository
+  logins, a site opens with, just as a pulled `config.toml` does. Pull it only from a repository
   you control.
+
+##### Moving your rules to routes.toml
+
+1. Create `routes.toml` beside `config.toml`: `touch` it, then `chmod 600` it.
+2. Cut the `[[routes]]` tables and the `[routing]` table out of `config.toml` and paste them
+   into it, in the same order.
+3. Save both. The status bar names anything left behind in `config.toml`.
+
+To go back, move them into `config.toml` again and delete `routes.toml`.
+
+##### When edits to routes.toml apply
+
+- **Within two seconds**, as `config.toml`'s do. `:source` reads it at once.
+- **A `routes.toml` with an error** keeps the last rules that read well, while the rest of
+  `config.toml` applies. The status bar shows `routes.toml:<line>: …`.
+- **What is read.** Only a regular file (or a link to one) of up to 1 MiB.
 
 ### Temporary containers
 
