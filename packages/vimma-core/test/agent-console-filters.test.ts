@@ -321,6 +321,57 @@ describe("redaction of forms a fresh review found passing", () => {
   });
 });
 
+describe("card numbers joined to other digits, and keys with a dot in their name", () => {
+  test("a card number with up to four other digits joined before or after it", () => {
+    for (const run of [
+      "4111111111111111123",
+      "41111111111111111234",
+      "94111111111111111",
+      "04111111111111111",
+      "37828224631000512",
+      "3782822463100051234",
+      "9378282246310005",
+      "4111 1111 1111 1111123",
+      "94111 1111 1111 1111",
+      "3782 822463 100051234",
+    ]) {
+      expect(redactSecrets(`card ${run} ok`), run).toBe(`card ${R} ok`);
+    }
+  });
+
+  test("a long number with no card number in it stays", () => {
+    for (const s of [
+      "id 1234567890123456789",
+      "at 1767312000000",
+      "order 1000000000000000",
+      "tracking 9400100000000000000",
+      "ean 4006381333931",
+    ]) {
+      expect(redactSecrets(s), s).toBe(s);
+    }
+  });
+
+  test("a secret key with a dot in its name, without a space after the colon", () => {
+    expect(redactSecrets("db.password:hunter2xyz")).toBe(`db.password:${R}`);
+    expect(redactSecrets("config.apiKey:abcdef123456")).toBe(`config.apiKey:${R}`);
+    expect(redactSecrets("{a.password:hunter2}")).toBe(`{a.password:${R}}`);
+    expect(redactSecrets("a.secret:abcdefgh next")).toBe(`a.secret:${R} next`);
+    expect(redactSecrets("db.password:654321")).toBe(`db.password:${R}`);
+  });
+
+  test("a host and its port stay, a path and a query after them too", () => {
+    for (const s of [
+      "keys.example:8443/path",
+      "ws://keyserver:9000",
+      "connect to token.example:443 failed",
+      "https://key.example:8443?x=1",
+      "https://secret.example:8443#top",
+    ]) {
+      expect(redactSecrets(s), s).toBe(s);
+    }
+  });
+});
+
 describe("the parent's choice of a frame's entries", () => {
   test("only the newest are checked and redacted, so a noisy page costs little", () => {
     const raw = (i: number) => ({
