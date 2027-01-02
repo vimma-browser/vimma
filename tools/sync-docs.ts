@@ -18,7 +18,7 @@
  *
  * Usage: node tools/sync-docs.ts   (from anywhere; reads the repository's docs/)
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GUIDE_FILES, guideIndex } from "../packages/vimma-core/src/system/guide-index.ts";
@@ -27,6 +27,17 @@ import { GUIDE_FILES, guideIndex } from "../packages/vimma-core/src/system/guide
 export const DOCS_DIR = "src/browser/base/content/vimma/docs";
 /** The index's name beside the copies. */
 export const INDEX_FILE = "guide-index.json";
+
+/** A file's text, or null when it is not there: one read, with no check before it that the file
+ * could change after. */
+function readIfThere(file: string): string | null {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+}
 
 /**
  * Copies the documents of the checkout at `root` and writes their index, each file only when
@@ -49,7 +60,7 @@ export function syncDocs(root: string): string[] {
   const written: string[] = [];
   for (const { name, text } of files) {
     const file = join(out, name);
-    if (existsSync(file) && readFileSync(file, "utf8") === text) continue;
+    if (readIfThere(file) === text) continue;
     writeFileSync(file, text);
     written.push(file);
   }

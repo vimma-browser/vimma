@@ -116,6 +116,7 @@ describe("guide index", () => {
     expect(headingTitle("``code `x` here``")).toBe("code `x` here");
     expect(headingAnchor(headingTitle("``code `x` here``"))).toBe("code-x-here");
     expect(headingTitle("a <kbd>x</kbd> key")).toBe("a x key");
+    expect(headingTitle("a <<b>kbd>x key")).toBe("a x key");
     expect(headingTitle("a \\_b\\_ c")).toBe("a _b_ c");
     expect(headingTitle("`select_tab` and _emphasis_")).toBe("select_tab and emphasis");
   });

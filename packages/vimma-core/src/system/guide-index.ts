@@ -47,6 +47,17 @@ const CLOSING = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 /** An ATX heading: 1 to 6 `#`, then a space or the line's end, at most three spaces in. */
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 
+/** Text with its inline HTML tags dropped, as GitHub's rendered heading has none. Repeated until
+ * nothing changes, so that a tag split around another (`<<b>kbd>`) leaves no tag behind. */
+function withoutTags(text: string): string {
+  let out = text;
+  for (let prev = ""; prev !== out;) {
+    prev = out;
+    out = out.replace(/<\/?[A-Za-z][^>]*>/g, "");
+  }
+  return out;
+}
+
 /** The heading's text as GitHub renders it: code spans (between backtick runs of one length)
  * without their backticks, links as their text, and outside code, backslash escapes, inline HTML
  * tags and `*` and `_` emphasis marks dropped. Reference links and entities are not read: the
@@ -68,9 +79,9 @@ export function headingTitle(raw: string): string {
     // An escaped character is text: held aside, behind a private-use mark no heading holds,
     // while the marks around it are dropped.
     const escaped: string[] = [];
-    out += part
-      .replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => `\uE000${escaped.push(c) - 1}\uE000`)
-      .replace(/<\/?[A-Za-z][^>]*>/g, "")
+    out += withoutTags(
+      part.replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => `\uE000${escaped.push(c) - 1}\uE000`),
+    )
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/\*+/g, "")
       // `_` marks emphasis only at a word's edge; `select_tab` keeps its `_`.
