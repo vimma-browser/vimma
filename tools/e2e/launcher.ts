@@ -806,7 +806,7 @@ export function sessionBusConfig(socket: string) {
   <listen>unix:path=${socket}</listen>
   <auth>EXTERNAL</auth>
   <!-- dbus's own session.conf policy; without its eavesdrop lines the remote's call is not
-       delivered. The socket sits in the profile's 0700 folder. -->
+       delivered. The socket sits in a 0700 folder (the profile's, or socketDir's own). -->
   <policy context="default">
     <allow send_destination="*" eavesdrop="true"/>
     <allow eavesdrop="true"/>
@@ -816,13 +816,35 @@ export function sessionBusConfig(socket: string) {
 `;
 }
 
-/** Starts dbus-daemon on a socket in `dir` and waits for the address it prints. */
+/** The longest unix socket path: Linux's sun_path holds 108 bytes, the last a NUL. */
+export const SOCKET_PATH_MAX = 107;
+
+/**
+ * The folder a socket named `name` goes in: `dir` when the socket's path fits, else a new 0700
+ * folder under `base`, which `remove` deletes. A TMPDIR can be too deep for a socket path (an
+ * agent's scratch folder is), and dbus-daemon then fails with "Socket name too long".
+ */
+export function socketDir(
+  dir: string,
+  name: string,
+  { base = "/tmp" }: { base?: string } = {},
+): { dir: string; remove: () => void } {
+  if (Buffer.byteLength(join(dir, name)) <= SOCKET_PATH_MAX) return { dir, remove: () => {} };
+  const own = mkdtempSync(join(base, "vimma-sock-"));
+  return { dir: own, remove: () => rmSync(own, { recursive: true, force: true }) };
+}
+
+/**
+ * Starts dbus-daemon on a socket in `dir` (or in a short folder of its own, removed at stop, when
+ * `dir` is too deep for a socket path) and waits for the address it prints.
+ */
 export async function startSessionBus(
   dir: string,
   { bin = "dbus-daemon", timeoutMs = 10_000 }: { bin?: string; timeoutMs?: number } = {},
 ): Promise<Bus> {
+  const sockets = socketDir(dir, ".e2e-bus");
   const config = join(dir, ".e2e-bus.conf");
-  writeFileSync(config, sessionBusConfig(join(dir, ".e2e-bus")));
+  writeFileSync(config, sessionBusConfig(join(sockets.dir, ".e2e-bus")));
   const child = spawn(
     bin,
     [`--config-file=${config}`, "--nofork", "--nopidfile", "--print-address=1"],
@@ -861,10 +883,10 @@ export async function startSessionBus(
     return {
       address: address as string,
       pid: child.pid,
-      stop: () => killTree(child, { graceMs: 1000 }),
+      stop: () => killTree(child, { graceMs: 1000 }).finally(sockets.remove),
     };
   } catch (e) {
-    await killTree(child, { graceMs: 1000 });
+    await killTree(child, { graceMs: 1000 }).finally(sockets.remove);
     throw e;
   }
 }
