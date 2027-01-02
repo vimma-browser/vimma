@@ -220,6 +220,7 @@ function sha256(text: string) {
 type BookmarkEvent = {
   type: string;
   guid: string;
+  id?: number;
   parentGuid?: string;
   oldParentGuid?: string;
   source: number;
@@ -599,7 +600,7 @@ export class BookmarksFileImpl {
         // marked when it comes, whether or not this read has it (readPlaces).
         const at = this.changeSeq;
         const tree = await places()
-          .promiseBookmarksTree("")
+          .promiseBookmarksTree("", { includeItemIds: true })
           .catch((e: unknown) => {
             console.warn("vimma: bookmarks not read at start", e);
             return null;
@@ -1428,7 +1429,7 @@ export class BookmarksFileImpl {
   async readPlaces(meta: boolean): Promise<{ tree: PlacesNode; meta: PlacesMeta | null }> {
     const at = this.changeSeq;
     const before = this.privateNow();
-    const read = (await places().promiseBookmarksTree("")) as PlacesNode;
+    const read = (await places().promiseBookmarksTree("", { includeItemIds: true })) as PlacesNode;
     const metaRead = meta ? await this.readMeta() : null;
     const inFront = before || this.privateNow();
     const shownTree = this.treeShown;
@@ -1479,7 +1480,7 @@ export class BookmarksFileImpl {
           : e.type === "bookmark-guid-changed"
             ? {
                 known: true,
-                ...(e.url ? { url: e.url } : {}),
+                ...(e.id !== undefined ? { id: e.id } : {}),
                 ...(e.parentGuid !== undefined ? { parent: e.parentGuid } : {}),
               }
             : e.type === "bookmark-title-changed"

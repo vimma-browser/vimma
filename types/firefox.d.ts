@@ -2368,7 +2368,10 @@ interface SessionTabState {
 // engine/toolkit/components/places/PlacesUtils.sys.mjs: the members the bookmarks panel uses.
 interface PlacesUtilsApi {
   /** The item and everything under it; null for a guid that names no item. */
-  promiseBookmarksTree(guid?: string): Promise<PlacesTreeItem | null>;
+  promiseBookmarksTree(
+    guid?: string,
+    options?: { includeItemIds?: boolean },
+  ): Promise<PlacesTreeItem | null>;
   readonly bookmarks: PlacesBookmarksApi;
   // engine/toolkit/components/places/nsINavHistoryService.idl: the database's state at this
   // start (DATABASE_STATUS_OK, CREATE, CORRUPT, UPGRADED, LOCKED).
@@ -2421,6 +2424,8 @@ interface PlacesReadConnection {
 // promiseBookmarksTree's items; `title` and `uri` are unset where the item has none.
 interface PlacesTreeItem {
   readonly guid: string;
+  /** Places' item id, with `includeItemIds`. */
+  readonly id?: number;
   readonly typeCode?: number;
   readonly title?: string;
   readonly uri?: string;

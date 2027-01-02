@@ -9,14 +9,23 @@ import { treeAsShown } from "../src/config/bookmarks-file.ts";
 
 import type { PlacesNode, PlacesSeen } from "../src/config/bookmarks-file.ts";
 
+/** Places' item id, which a guid change keeps: one per guid, upper and lower case alike. */
+const ids = new Map<string, number>();
+const idOf = (guid: string) => {
+  const key = guid.toLowerCase();
+  if (!ids.has(key)) ids.set(key, ids.size + 1);
+  return ids.get(key) as number;
+};
 const bm = (guid: string, title = guid, uri = `https://${guid}.example/`): PlacesNode => ({
   guid,
+  id: idOf(guid),
   typeCode: 1,
   title,
   uri,
 });
 const folder = (guid: string, children: PlacesNode[], title = guid): PlacesNode => ({
   guid,
+  id: idOf(guid),
   typeCode: 2,
   title,
   children,
@@ -230,7 +239,7 @@ describe("treeAsShown", () => {
     const out = treeAsShown(
       read,
       SHOWN,
-      seen(["B", { known: true, parent: "work", url: "https://b.example/" }]),
+      seen(["B", { known: true, id: idOf("b"), parent: "work" }]),
     );
     expect(out).toBe(read);
     const renamed = root(
@@ -240,7 +249,7 @@ describe("treeAsShown", () => {
     const masked = treeAsShown(
       renamed,
       SHOWN,
-      seen(["B", { known: true, parent: "work", url: "https://b.example/" }]),
+      seen(["B", { known: true, id: idOf("b"), parent: "work" }]),
     );
     expect(lines(masked)).toEqual(lines(SHOWN));
     expect(masked.children?.[0]?.children?.map((c) => c.guid)).toEqual(["a", "B", "c"]);
@@ -269,6 +278,25 @@ describe("treeAsShown", () => {
   test("an earlier folder and its child inside a new folder go back together", () => {
     const shown = root(folder("w", [folder("s", [bm("x")])]));
     const read = root(folder("w", [folder("n", [folder("s", []), bm("x")])]));
+    expect(lines(treeAsShown(read, shown, new Map()))).toEqual(lines(shown));
+  });
+
+  test("a guid change stands only for the item of its id", () => {
+    // A folder removed with its event in the same folder is not taken for the renamed guid.
+    const shown = root(folder("work", [bm("a"), folder("f", []), bm("b")]));
+    const read = root(folder("work", [bm("a"), bm("B", "b", "https://b.example/")]));
+    const out = treeAsShown(
+      read,
+      shown,
+      seen(["f", { removed: true }], ["B", { known: true, id: idOf("b"), parent: "work" }]),
+    );
+    expect(out).toBe(read);
+  });
+
+  test("an item gone from an earlier folder left inside a new folder is read back in it", () => {
+    const shown = root(folder("w", [folder("s", [bm("x")])]));
+    // s moved into a new folder n, and x removed, without their events.
+    const read = root(folder("w", [folder("n", [folder("s", [])])]));
     expect(lines(treeAsShown(read, shown, new Map()))).toEqual(lines(shown));
   });
 });

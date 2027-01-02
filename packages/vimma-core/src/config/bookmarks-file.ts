@@ -162,6 +162,8 @@ export type RunBase = Pick<Base, "tables" | "withheld" | "fileKeywords">;
 /** A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads. */
 export type PlacesNode = {
   guid?: string;
+  /** Places' item id (`includeItemIds`), which a guid change keeps (treeAsShown). */
+  id?: number;
   typeCode?: number;
   title?: string;
   uri?: string;
@@ -181,8 +183,9 @@ export type MirrorOp =
 
 /**
  * What the last Places events of an item said (treeAsShown): its title and URL, and its folder
- * and place, as an insert, a rename, a new URL or a move set them; `known` with its folder and
- * URL after a new guid (Sync's dedupe), `removed` after its removal.
+ * and place, as an insert, a rename, a new URL or a move set them; `known` with its item id
+ * and folder after a new guid (Sync's dedupe, whose event names no URL), `removed` after its
+ * removal.
  */
 export type PlacesSeen = {
   title?: string;
@@ -190,6 +193,7 @@ export type PlacesSeen = {
   parent?: string;
   index?: number;
   known?: true;
+  id?: number;
   removed?: true;
 };
 
@@ -207,7 +211,7 @@ type Was = { node: PlacesNode; parent: string | null; index: number; depth: numb
  * where no event names the new ones, and one gone without its removal event is back in its
  * place. An item `shown` did not have is left out unless its events name it, and then read with
  * the title and URL they said, and left out in another folder than theirs; an item with a new
- * guid stands for the one of its folder and URL that `shown` had. The earlier items a left-out
+ * guid stands for the one of its item id that `shown` had. The earlier items a left-out
  * item holds go back to their folders, or stay in its folder when theirs is gone. A folder's
  * earlier children whose place no event names are back in their earlier order, in the places
  * they fill. A later read has the change with its event, and so with its mark.
@@ -230,18 +234,17 @@ export function treeAsShown(
     for (const c of n.children ?? []) collect(c);
   };
   collect(read);
-  /** A new guid's earlier item: the one of its folder and URL the read no longer has. */
+  /** A new guid's earlier item: the one of its item id, which a guid change keeps. */
   const alias = new Map<string, Was>();
   const aliased = new Set<string>();
+  const byId = new Map<number, string>();
+  for (const [g, w] of was) if (w.node.id !== undefined) byId.set(w.node.id, g);
   for (const [g, s] of seen) {
-    if (!s.known || was.has(g) || !inRead.has(g)) continue;
-    for (const [old, w] of was) {
-      if (inRead.has(old) || aliased.has(old) || w.parent !== s.parent) continue;
-      if (w.node.uri !== s.url) continue;
-      alias.set(g, w);
-      aliased.add(old);
-      break;
-    }
+    if (!s.known || s.id === undefined || was.has(g) || !inRead.has(g)) continue;
+    const old = byId.get(s.id);
+    if (old === undefined || inRead.has(old) || aliased.has(old)) continue;
+    alias.set(g, was.get(old) as Was);
+    aliased.add(old);
   }
   const wasOf = (g: string | undefined) =>
     g === undefined ? undefined : (was.get(g) ?? alias.get(g));
@@ -330,17 +333,32 @@ export function treeAsShown(
     return true;
   };
   // An earlier item that is gone with no removal event, parents first, so that what the moves
-  // below take back has its folder.
+  // below take back has its folder; one whose folder a left-out item held, once that is placed.
+  const gone: [PlacesNode, Was][] = [];
   for (const [g, w] of was) {
     if (w.parent === null || inRead.has(g) || aliased.has(g) || seen.get(g)?.removed) continue;
     const { children, ...rest } = w.node;
-    if (home(children ? { ...rest, children: [] } : { ...rest }, w)) changed = true;
+    gone.push([children ? { ...rest, children: [] } : { ...rest }, w]);
   }
+  const placeGone = () => {
+    for (let i = 0; i < gone.length;) {
+      const [n, w] = gone[i] as [PlacesNode, Was];
+      if (home(n, w)) {
+        changed = true;
+        gone.splice(i, 1);
+      } else i++;
+    }
+  };
+  placeGone();
   const depth = (n: PlacesNode) => wasOf(n.guid)?.depth ?? 0;
-  for (const { node, fallback } of homeless.sort((a, b) => depth(a.node) - depth(b.node))) {
+  // Placing one can leave out a new item inside it, whose earlier items join the list.
+  while (homeless.length) {
+    homeless.sort((a, b) => depth(a.node) - depth(b.node));
+    const { node, fallback } = homeless.shift() as { node: PlacesNode; fallback: PlacesNode };
     const n = copy(node);
     if (!home(n, wasOf(node.guid) as Was)) put(n, fallback, fallback.children?.length ?? 0);
   }
+  placeGone();
   for (const [g, parent] of [...parentOf]) {
     const w = wasOf(g);
     if (!w || w.parent === null || parent.guid === w.parent) continue;
