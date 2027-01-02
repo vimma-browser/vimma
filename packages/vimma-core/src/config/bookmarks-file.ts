@@ -1494,6 +1494,14 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const order = new Map(tables.map((t, i) => [t.name, i]));
     nextTables.sort((a, b) => (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0));
   }
+  // A paused table the file no longer has is left as it is too (its removal waits, below), so
+  // the base keeps it: without it, the closing compare and the run after the pause would no
+  // longer know its bookmarks or the keywords it owns, and would remove those keywords.
+  for (const known of base?.tables ?? []) {
+    if (hold.has(known.name) && !tableNames.has(known.name)) {
+      nextTables.push(structuredClone(known));
+    }
+  }
 
   /**
    * Removes what `removable` allows under `root`: the topmost such item of each branch, after

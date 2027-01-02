@@ -1150,6 +1150,30 @@ describe("a table paused by the loop guard, under write_back = all", () => {
     expect(after.text).toBe(text);
     expect(after.store.at(U).keyword).toBe("m");
   });
+
+  test("keeps its base, and its keyword, when the file drops it before the pause ends", () => {
+    // Fuzz seed 1822623599 (#2911): a run may read the file's new text before the file's own
+    // run ends the pause (a Places event queued first).
+    const text = twoTables(`"w0" = "${V}"\n"w1" = "${U}"`, `{ url = "${V}", keyword = "m" }`);
+    const one = load(text);
+    // In Firefox, w1 gets home's URL, where home's keyword m is.
+    const moved = edit(one.tree, (_t, find) => {
+      find("work", "w1").uri = V;
+    });
+    const dropped = inWork(`"w0" = "${V}"`, `"w1" = "${U}"`);
+    const paused = plan(dropped, { places: moved, store: one.store, base: one.base, hold });
+    expect(paused.base.tables.map((t) => t.name)).toEqual(["work", "home"]);
+    const after = applyPlan(moved, one.store, paused);
+    // The closing compare, from the base the run stores, plans what the run did: nothing.
+    const closing = plan(dropped, {
+      places: after.tree,
+      store: after.store,
+      base: after.base,
+      hold,
+    });
+    expect({ ops: closing.ops, metaOps: closing.metaOps }).toEqual({ ops: [], metaOps: [] });
+    expect(after.store.at(V).keyword).toBe("m");
+  });
 });
 
 describe("pausedMeta: what a paused table's entry knows after a run", () => {
