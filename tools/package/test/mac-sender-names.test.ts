@@ -1,8 +1,9 @@
-// MacApplicationDelegate-mm.patch's helpers (docs/specs/app-routes.md, decision 11), compiled
-// from the patch's own lines against the macOS SDK and run: the token check, the sender of
-// events that are not a running app's kAEGetURL, and VIMMA_FROM at a cold start. The routing
-// itself needs a window server and Apple Events, which macos.yml's smoke covers
-// (tools/e2e/macos-app-routes.ts). Skipped where there is no clang with the macOS SDK.
+// The helpers MacApplicationDelegate-mm.patch includes from src/toolkit/xre/VimmaSenderNames.h
+// (docs/specs/app-routes.md, decision 11), compiled against the macOS SDK and run: the token
+// check, the sender of events that are not a running app's kAEGetURL, and VIMMA_FROM at a cold
+// start. The routing itself needs a window server and Apple Events, which macos.yml's smoke
+// covers (tools/e2e/macos-app-routes.ts). The compiled part is skipped where there is no clang
+// with the macOS SDK.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,24 +11,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const PATCH = fileURLToPath(
-  new URL("../../../src/toolkit/xre/MacApplicationDelegate-mm.patch", import.meta.url),
-);
+const XRE = fileURLToPath(new URL("../../../src/toolkit/xre/", import.meta.url));
+const PATCH = join(XRE, "MacApplicationDelegate-mm.patch");
+const HEADER = join(XRE, "VimmaSenderNames.h");
 const canBuild =
   process.platform === "darwin" &&
   spawnSync("xcrun", ["--show-sdk-path"], { stdio: "ignore" }).status === 0;
 
-/** The patch's added C helpers: from its first Vimma comment up to `- (BOOL)openURLs:`. */
-export function patchHelpers(patch: string): string {
-  const lines = patch.split("\n").filter((l) => !l.startsWith("+++") && !l.startsWith("---"));
-  const start = lines.findIndex((l) => l.startsWith("+// Vimma (app-routes"));
-  if (start < 0) throw new Error("no Vimma helpers in the patch");
-  const end = lines.findIndex((l, i) => i > start && l.slice(1).startsWith("- (BOOL)openURLs:"));
-  return lines
-    .slice(start, end < 0 ? undefined : end)
-    .filter((l) => l.startsWith("+"))
-    .map((l) => l.slice(1))
-    .join("\n");
+/** The lines a patch adds, without their `+`. */
+function patchAdds(patch: string): string[] {
+  return patch
+    .split("\n")
+    .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+    .map((l) => l.slice(1));
 }
 
 const HARNESS = String.raw`
@@ -35,7 +31,7 @@ const HARNESS = String.raw`
 #import <Carbon/Carbon.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "helpers.inc"
+#include "VimmaSenderNames.h"
 static void out(const char* key, NSString* v) {
   printf("%s=%s\n", key, v ? [[v stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"] UTF8String] : "(nil)");
 }
@@ -82,28 +78,31 @@ function run(...args: string[]): Record<string, string> {
   );
 }
 
-describe("patchHelpers", () => {
-  it("takes the patch's added lines from the Vimma comment up to openURLs:", () => {
-    const patch = [
-      "+++ b/x.mm",
-      " context",
-      "+// Vimma (app-routes, decision 11): x",
-      "+static int f() { return 1; }",
-      " - (BOOL)openURLs:(NSArray<NSURL*>*)urls {",
-      "+  more",
-    ].join("\n");
-    expect(patchHelpers(patch)).toBe(
-      "// Vimma (app-routes, decision 11): x\nstatic int f() { return 1; }",
+describe("MacApplicationDelegate-mm.patch", () => {
+  // The patch stays an include and two calls; the helpers are Vimma's own file (ADR-003).
+  it("includes VimmaSenderNames.h and defines no function of its own", () => {
+    const adds = patchAdds(readFileSync(PATCH, "utf8"));
+    expect(adds).toContain('#include "VimmaSenderNames.h"');
+    expect(adds.filter((l) => /^static\b/.test(l))).toEqual([]);
+    expect(adds.join("\n")).toContain("VimmaSenderNames(");
+    expect(adds.join("\n")).toContain("VimmaSetColdStartNames(");
+  });
+
+  it("finds the three helpers in the header", () => {
+    const header = readFileSync(HEADER, "utf8");
+    expect(header).toMatch(/^static NSString\* VimmaToken\(NSString\* aName\) \{$/m);
+    expect(header).toMatch(
+      /^static NSString\* VimmaSenderNames\(NSAppleEventDescriptor\* aEvent\) \{$/m,
     );
+    expect(header).toMatch(/^static void VimmaSetColdStartNames\(NSString\* aNames\) \{$/m);
   });
 });
 
-describe.skipIf(!canBuild)("MacApplicationDelegate-mm.patch's helpers, compiled", () => {
+describe.skipIf(!canBuild)("VimmaSenderNames.h, compiled", () => {
   // Objective-C++ against Cocoa, the file's one slow step: the file took 2.5 s on one macOS
   // runner and 5 s on a loaded one, half of a hook's 10 s default (#1873).
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "vimma-sender-names-"));
-    writeFileSync(join(dir, "helpers.inc"), patchHelpers(readFileSync(PATCH, "utf8")));
     writeFileSync(join(dir, "harness.mm"), HARNESS);
     bin = join(dir, "harness");
     // Without ARC, as Firefox builds its Objective-C.
@@ -111,10 +110,10 @@ describe.skipIf(!canBuild)("MacApplicationDelegate-mm.patch's helpers, compiled"
       "xcrun",
       ["clang++", "-std=c++17", "-fno-objc-arc", "-Wall", "-Werror", "-Wno-unused-function"]
         .concat(["-framework", "Cocoa", "-framework", "Carbon"])
-        .concat([join(dir, "harness.mm"), "-o", bin]),
+        .concat(["-I", XRE, join(dir, "harness.mm"), "-o", bin]),
       { encoding: "utf8" },
     );
-    if (cc.status !== 0) throw new Error(`the patch's helpers do not compile:\n${cc.stderr}`);
+    if (cc.status !== 0) throw new Error(`VimmaSenderNames.h does not compile:\n${cc.stderr}`);
   }, 60_000);
   afterAll(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });

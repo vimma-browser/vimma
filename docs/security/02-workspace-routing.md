@@ -52,7 +52,8 @@ from a link), and local programs on macOS (the Apple Event's sender); pages try 
   outside an app bundle, or one that has exited names nothing, and an inherited `VIMMA_FROM`
   **never** names such a link: at a cold start the patch sets it from the start's first event
   only, and unsets it when that event has no names or another event follows
-  (`MacApplicationDelegate-mm.patch`).
+  (`MacApplicationDelegate-mm.patch`, which calls the helpers in
+  `src/toolkit/xre/VimmaSenderNames.h`).
   Any launch whose URL is an argument trusts `VIMMA_FROM`, since Vimma cannot tell `vimma-open`
   (which starts Vimma that way on macOS, with `open -a` and `--env`, O12 in
   [§7](07-omarchy-hook-and-vimma-open.md)) from another launcher, and a value set with
