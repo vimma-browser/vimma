@@ -4284,7 +4284,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   begins in it); an `Authorization`, `Proxy-Authorization`, `Cookie` or `Set-Cookie` header to
   the end of its line, quotes included; a user name and password in an
   address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
-  `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
+  `Token`, `Negotiate`, also with digits right before the scheme's name); a JSON Web Token, whole or cut short; the keys of well-known services by
   their own shape (AWS access keys, GitHub tokens, `sk-` secret keys, Slack tokens, Google API
   keys); and 13 to 19 digits of any script, with up to three spaces, dots, dashes, slashes,
   underscores or commas between them, that pass the Luhn check as a payment card number does,
@@ -4350,6 +4350,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`a parameter whose name lies inside another parameter's value keeps its value hidden`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a closing bracket inside a key's value is part of the value`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a value that runs into what another rule hid reads on over it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`an authorization scheme right after digits still hides its credential`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a host-like key under a weak name keeps a value of fewer than six characters`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`keys and parameters inside each other's values are redacted in linear time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a card number with other separators, other digits, or digits after it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`only the newest are checked and redacted, so a noisy page costs little`](../../packages/vimma-core/test/agent-console-filters.test.ts),

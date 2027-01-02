@@ -93,6 +93,13 @@ const PARAM = new RegExp(
 
 /** An authorization scheme and its credential (RFC 9110 token68), as headers and logs write it. */
 const SCHEME = /\b(Bearer|Basic|Digest|Token|Negotiate)(\s+)([A-Za-z0-9\-._~+/%]+=*)/gi;
+/**
+ * SCHEME with digits right before the scheme's name (a card number or an id written against it),
+ * which a word boundary does not allow. A pattern of its own, as a match of one pattern passes over
+ * the text it takes: `1Basic Basic abc` is the second `Basic` and its credential for SCHEME.
+ */
+const SCHEME_AFTER_DIGIT =
+  /(?<=[0-9])(Bearer|Basic|Digest|Token|Negotiate)(\s+)([A-Za-z0-9\-._~+/%]+=*)/gi;
 
 /**
  * A JSON Web Token, signed or encrypted, whole or cut short: its header is base64url JSON, which
@@ -402,7 +409,7 @@ function markHosts(s: string, keys: SecretKey[], mark: Mark, hiddenEnd: Int32Arr
     const hidden = hiddenEnd[i] ?? 0;
     return hidden > i ? hidden - i : take(i);
   });
-  for (const { end, host } of keys) {
+  for (const { end, host, strong } of keys) {
     if (!host) continue;
     const port = stickyAt(PORT, s, end);
     if (port && Number(port[1]) <= 65535) {
@@ -413,7 +420,15 @@ function markHosts(s: string, keys: SecretKey[], mark: Mark, hiddenEnd: Int32Arr
       if (shownPort) continue;
     }
     const to = valueEnd(end);
-    if (s.slice(end, to) !== REDACTED) mark(end, to);
+    if (s.slice(end, to) === REDACTED) continue;
+    // Under a name only a weak part makes secret, a value needs six characters, as the text
+    // shows it (a hidden run as its placeholder); counted only that far, so a chain of keys in
+    // one value stays linear.
+    let shown = 0;
+    for (let i = end; i < to && shown < 6 && !strong; i = Math.max(i + 1, hiddenEnd[i] ?? 0)) {
+      shown += (hiddenEnd[i] ?? 0) > i ? REDACTED.length : 1;
+    }
+    if (strong || shown >= 6) mark(end, to);
   }
 }
 
@@ -484,8 +499,6 @@ export function redactSecrets(text: string): string {
   return s;
 }
 
-/** An address's scheme and its `//`, where USERINFO's scheme may begin. */
-const SCHEME_AT = /[a-z][a-z0-9+.-]*:\/\//iy;
 /** A character a scheme may hold, which a scheme cannot follow (USERINFO). */
 const SCHEME_CHAR = /[a-z0-9+.-]/i;
 /** What ends a user name (USERINFO); a password ends at the same but a colon. */
@@ -508,17 +521,18 @@ function markUserinfo(s: string, mark: Mark, hiddenEnd: Int32Array): void {
   };
   for (let p = 0; p < s.length; p++) {
     if (hidden(p) || (p > 0 && !hidden(p - 1) && SCHEME_CHAR.test(s[p - 1] ?? ""))) continue;
-    const scheme = stickyAt(SCHEME_AT, s, p);
-    if (!scheme) continue;
-    const from = p + scheme[0].length;
-    let shownScheme = true;
-    for (let i = p; i < from; i++) if (hidden(i)) shownScheme = false;
-    if (!shownScheme) continue;
+    if (!/[a-z]/i.test(s[p] ?? "")) continue;
+    // The scheme as the text shows it: its run of scheme characters stops at a hidden one, and
+    // the next start is looked for after it, so each character is read once.
+    let j = p + 1;
+    while (j < s.length && !hidden(j) && SCHEME_CHAR.test(s[j] ?? "")) j++;
+    p = j - 1;
+    if (!s.startsWith("://", j) || hidden(j) || hidden(j + 1) || hidden(j + 2)) continue;
+    const from = j + 3;
     const user = runEnd(from, USER_STOP);
     if (s[user] !== ":" || hidden(user)) continue;
     const to = runEnd(user + 1, /[\s/@"'<>?#]/);
     if (s[to] === "@") mark(from, to);
-    p = from - 1;
   }
 }
 
@@ -542,7 +556,7 @@ function redactOnce(s: string): string {
     mark(from, from + (m[2] ?? "").length);
   }
   // A credential of a letter or more of each case, a digit or a sign; or a long one of any.
-  for (const m of s.matchAll(SCHEME)) {
+  for (const m of [...s.matchAll(SCHEME), ...s.matchAll(SCHEME_AFTER_DIGIT)]) {
     const cred = m[3] ?? "";
     if (cred.length >= 8 && (/[0-9A-Z._~+/=%-]/.test(cred) || cred.length >= 20)) {
       mark(m.index + m[0].length - cred.length, m.index + m[0].length);

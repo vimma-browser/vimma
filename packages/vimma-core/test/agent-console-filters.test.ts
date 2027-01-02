@@ -519,6 +519,23 @@ describe("every rule marks what it hides in the text as it came", () => {
     );
   });
 
+  test("an authorization scheme right after digits still hides its credential", () => {
+    for (const s of [
+      "password: abc]4111111111111111Bearer QWERTYab12",
+      "Bearer abcdefgh1pwd:4111111111111111Basic QWERTYab12",
+      "id 12Token QWERTYab12",
+    ]) {
+      expect(redactSecrets(s), s).not.toContain("QWERTYab12");
+    }
+  });
+
+  test("a host-like key under a weak name keeps a value of fewer than six characters", () => {
+    for (const s of ["status.code:ok", "app.session:idle", "x.auth:no", "foo.sig:abc next"]) {
+      expect(redactSecrets(s), s).toBe(s);
+    }
+    expect(redactSecrets("status.code:abcdef")).toBe(`status.code:${R}`);
+  });
+
   test("a header with nothing but white space after its colon", () => {
     expect(redactSecrets("Authorization: ")).toBe(`Authorization:${R}`);
     expect(redactSecrets("Cookie:  ")).toBe(`Cookie: ${R}`);
@@ -539,6 +556,8 @@ describe("every rule marks what it hides in the text as it came", () => {
         (n: number) => `x://u:${"eyJabcdefg!".repeat(n / 11)}`,
         (n: number) => `${"4111111111111111a://u:".repeat(n / 22)}`,
         (n: number) => `a.key:${"4111 1111 1111 1111|".repeat(n / 20)}`,
+        (n: number) => "4111111111111111x".repeat(n / 17),
+        (n: number) => "4111111111111111eyJabcdef".repeat(n / 25),
         (n: number) => {
           // Quoted values whose quotes need more and more backslashes to close them.
           let s = "";
