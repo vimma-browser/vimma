@@ -13,7 +13,12 @@
 import { hasControl } from "../text/strings.ts";
 import { asLines } from "../text/unsafe-chars.ts";
 import { parseToml, tomlLiteral } from "../config/toml.ts";
-import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.ts";
+import {
+  AGENT_CORE_INSTRUCTIONS,
+  AGENT_INSTRUCTIONS,
+  AGENT_TOOL_LIST,
+} from "./agent-tools-data.ts";
+import type { ToolsProfile } from "./agent-tools.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import type { Exceeded } from "./agent-budget.ts";
 import type { CallToolResult } from "./agent-results.ts";
@@ -84,7 +89,7 @@ export type CliInfo = {
     home: (env: Record<string, string>, home: string) => string | null;
     parse: (text: string) => string[];
   } | null;
-  runFiles: () => Record<string, string>;
+  runFiles: (o?: { tools?: ToolsProfile }) => Record<string, string>;
   report: string;
   questionMs: number | null;
 };
@@ -98,12 +103,28 @@ export type RunArgs = {
   dir: string;
   model: string;
   others: string[];
+  tools?: ToolsProfile;
 };
 /**
  * What a CLI's MCP configuration needs to start `vimma-ctl mcp` with the run's ticket; `others`:
  * the user's servers `userServers` read, for a file that turns them off.
  */
-type McpTicket = { vimmaCtl: string; ticket: string; port: number; others?: string[] };
+/** `tools`: the profile the run's `vimma-ctl mcp` lists (agent-tools-core behaviour 9). */
+type McpTicket = {
+  vimmaCtl: string;
+  ticket: string;
+  port: number;
+  others?: string[];
+  tools?: ToolsProfile;
+};
+
+/**
+ * `vimma-ctl mcp`'s arguments in a CLI's run (agent-tools-core behaviour 9): `--tools core` only
+ * with the core profile, so that a run without it lists what the server lists today.
+ */
+export function mcpServerArgs(tools?: ToolsProfile): string[] {
+  return tools === "core" ? ["mcp", "--tools", "core"] : ["mcp"];
+}
 
 /**
  * The sentence a CLI's task starts with (Behaviour 12). A CLI runs headless with only Vimma's
@@ -258,7 +279,7 @@ export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
       home: (env: Record<string, string>, home: string) => vibeHome(env, home),
       parse: (text: string) => vibeServers(text),
     }),
-    runFiles: () => ({ "AGENTS.md": VIBE_AGENTS }),
+    runFiles: (o: { tools?: ToolsProfile } = {}) => ({ "AGENTS.md": vibeAgents(o.tools) }),
     report: "out/export.json",
     questionMs: VIBE_QUESTION_MS,
   }),
@@ -434,7 +455,7 @@ const TICKET_VARIABLES = Object.freeze(["VIMMA_AGENT_TICKET", "VIMMA_AGENT_PORT"
  * refuse every call, and the run fails if vimma-ctl does not start (`required`). Its sandbox and
  * approvals stay its configuration's (C7).
  */
-export function codexArguments({ vimmaCtl, dir, model, others }: RunArgs): string[] {
+export function codexArguments({ vimmaCtl, dir, model, others, tools }: RunArgs): string[] {
   const problem = modelProblem(model);
   if (problem) throw new Error(problem);
   for (const name of others) {
@@ -447,7 +468,9 @@ export function codexArguments({ vimmaCtl, dir, model, others }: RunArgs): strin
   }
   const server = [
     `command=${tomlLiteral(vimmaCtl)}`,
-    'args=["mcp"]',
+    `args=[${mcpServerArgs(tools)
+      .map((a) => tomlLiteral(a))
+      .join(",")}]`,
     `env_vars=[${TICKET_VARIABLES.map((v) => `"${v}"`).join(",")}]`,
     'default_tools_approval_mode="approve"',
     "required=true",
@@ -523,12 +546,12 @@ export function geminiArguments({ model }: { model: string }): string[] {
  * through `GEMINI_CLI_TRUST_WORKSPACE`, wins over the user's settings; only the system's
  * settings, an administrator's, come after it.
  */
-export function geminiSettings({ vimmaCtl, ticket, port }: McpTicket) {
+export function geminiSettings({ vimmaCtl, ticket, port, tools }: McpTicket) {
   return {
     mcpServers: {
       [GEMINI_SERVER]: {
         command: vimmaCtl,
-        args: ["mcp"],
+        args: mcpServerArgs(tools),
         env: { VIMMA_AGENT_TICKET: ticket, VIMMA_AGENT_PORT: String(port) },
         trust: true,
         timeout: CLI_CALL_TIMEOUT_MS,
@@ -568,7 +591,7 @@ export function vibeArguments({ dir, model }: { dir: string; model: string }): s
  * servers outside the gate (C7); and each of the user's own servers turned off by name, in the
  * entry shape a recorded run turned one off with.
  */
-export function vibeSettings({ vimmaCtl, ticket, port, others = [] }: McpTicket) {
+export function vibeSettings({ vimmaCtl, ticket, port, others = [], tools }: McpTicket) {
   const env = `{ VIMMA_AGENT_TICKET = ${tomlLiteral(ticket)}, VIMMA_AGENT_PORT = ${tomlLiteral(
     String(port),
   )} }`;
@@ -582,7 +605,9 @@ export function vibeSettings({ vimmaCtl, ticket, port, others = [] }: McpTicket)
     `name = ${tomlLiteral(VIBE_SERVER)}`,
     'transport = "stdio"',
     `command = ${tomlLiteral(vimmaCtl)}`,
-    'args = ["mcp"]',
+    `args = [${mcpServerArgs(tools)
+      .map((a) => tomlLiteral(a))
+      .join(", ")}]`,
     `env = ${env}`,
     `tool_timeout_sec = ${CLI_CALL_TIMEOUT_MS / 1000}`,
   ];
@@ -667,15 +692,17 @@ export function vibeHome(env: Record<string, string>, home: string): string | nu
  * instructions, but it is given this file of a trusted working folder, so it carries them, with
  * the way to Vimma's tools. (process-wording: names the file Vibe reads.)
  */
-export const VIBE_AGENTS = [
-  "# Vimma",
-  "",
-  "Vimma's browser tools are the `mcp_vimma_chat` group. Find them with `search_tool_functions`, " +
-    "and call them from `run_typescript` as `tools.mcp_vimma_chat.<tool>(...)`.",
-  "",
-  AGENT_INSTRUCTIONS,
-  "",
-].join("\n");
+export const vibeAgents = (tools?: ToolsProfile) =>
+  [
+    "# Vimma",
+    "",
+    "Vimma's browser tools are the `mcp_vimma_chat` group. Find them with `search_tool_functions`, " +
+      "and call them from `run_typescript` as `tools.mcp_vimma_chat.<tool>(...)`.",
+    "",
+    // agent-tools-core behaviour 9: the instructions the run's server would send, core or full.
+    tools === "core" ? AGENT_CORE_INSTRUCTIONS : AGENT_INSTRUCTIONS,
+    "",
+  ].join("\n");
 
 /** A run folder's name (AgentCli.sys.mts, IOUtils.createUniqueDirectory). */
 const RUN_FOLDER = /^vimma-agent-cli(-\d+)?$/;
@@ -725,13 +752,13 @@ export function geminiProjects(text: string, ours: (path: string) => boolean): G
  * The MCP configuration Claude Code reads (C3): `vimma-ctl mcp`, with the run's ticket and the
  * socket's port in its own environment, never in a command line.
  */
-export function mcpConfig({ vimmaCtl, ticket, port }: McpTicket) {
+export function mcpConfig({ vimmaCtl, ticket, port, tools }: McpTicket) {
   return {
     mcpServers: {
       [MCP_SERVER]: {
         type: "stdio",
         command: vimmaCtl,
-        args: ["mcp"],
+        args: mcpServerArgs(tools),
         env: { VIMMA_AGENT_TICKET: ticket, VIMMA_AGENT_PORT: String(port) },
         timeout: CLI_CALL_TIMEOUT_MS,
       },

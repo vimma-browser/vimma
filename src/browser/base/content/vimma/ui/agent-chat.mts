@@ -50,6 +50,7 @@ import type { BudgetStatus, Entry, Transcript } from "../core/agent-chat.mjs";
 import type { HistoryState } from "../core/agent-chat-nav.mjs";
 import type { LocalServer, ModelState, Placement } from "../core/agent-setup.mjs";
 import type { Opener } from "./side-panel.mjs";
+import type { ToolsProfile } from "../core/agent-tools.mjs";
 
 export { CHAT_ID, CHAT_INPUT_ID, CHAT_LOG_ID, CHAT_SLOT_ID } from "./agent-chat-view.mjs";
 
@@ -81,6 +82,8 @@ export type ChatConversation = {
   running: boolean;
   granted: boolean;
   asking: boolean;
+  /** its running or next task's tool profile, null when the default (agent-tools-core B10) */
+  tools: ToolsProfile | null;
   /** a question of its connection waits in the gate */
   waiting: boolean;
   budget: BudgetStatus | null;

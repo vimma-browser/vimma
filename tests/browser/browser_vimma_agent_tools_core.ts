@@ -127,6 +127,65 @@ add_task(async function with_the_pref_off_tools_is_not_read() {
   Assert.equal(system(body), AGENT_INSTRUCTIONS, "the full instructions");
 });
 
+/**
+ * The chat window's header lines that `:agent` opens on, with `[agent]` set as `agent` says,
+ * before any task and while one runs.
+ */
+async function headers(agent: { tools?: "core" | "full"; provider?: "core" | "full" }) {
+  const saved = McpHost.agentConfig;
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "scripted",
+    localOnly: false,
+    keepDays: null,
+    keepResults: null,
+    tools: agent.tools ?? null,
+    providers: [{ ...PROVIDER, ...(agent.provider ? { tools: agent.provider } : {}) }],
+  });
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  const state = VimmaHost._state(window) as HostState;
+  const lines = () =>
+    [...document.querySelectorAll(".vimma-agent-chat-head")].map((l) => l.textContent);
+  try {
+    await runCommandLine("agent");
+    const input = () => document.getElementById("vimma-agent-chat-input");
+    await waitUntil(() => document.activeElement === input(), "the chat window has focus");
+    await waitUntil(() => lines()[1]?.startsWith("works in:"), "the header is drawn");
+    const before = lines()[1];
+    EventUtils.sendString(script([{ hold: true, reply: "done" }]));
+    EventUtils.synthesizeKey("KEY_Enter");
+    await waitUntil(() => held.size > 0, "the task runs");
+    await waitUntil(() => /steps$/.test(lines()[1] ?? ""), "the header shows the steps");
+    return { before, running: lines()[1] };
+  } finally {
+    state.agentChat.close();
+    for (const release of held.values()) release();
+    held.clear();
+    AgentChat.stopAll();
+    for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
+    for (const c of AgentChat.list()) AgentChat.delete(c.id);
+    AgentGate.revoke();
+    McpHost.configureAgent(saved);
+    BrowserTestUtils.removeTab(tab);
+  }
+}
+
+// Behaviour 10: the header names a profile that is not the provider's default, `full` for
+// every provider until delivery 3.
+add_task(async function the_header_names_a_profile_that_is_not_the_default() {
+  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
+  const core = await headers({ tools: "core" });
+  Assert.stringContains(core.before ?? "", "tool profile: core", `before a task: ${core.before}`);
+  Assert.stringContains(core.running ?? "", "tool profile: core", `while it runs: ${core.running}`);
+  const own = await headers({ tools: "full", provider: "core" });
+  Assert.stringContains(own.before ?? "", "tool profile: core", "the provider's own wins");
+  const full = await headers({ tools: "full" });
+  Assert.ok(!full.before?.includes("tool profile"), `the default is left unsaid: ${full.before}`);
+  await SpecialPowers.popPrefEnv();
+  const off = await headers({ tools: "core" });
+  Assert.ok(!off.before?.includes("tool profile"), `pref off: ${off.before}`);
+});
+
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
   "https://example.com",

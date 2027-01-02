@@ -80,6 +80,7 @@ export function render(chat: AgentChatWindow) {
     budget: c?.running ? c.budget : null,
     refused: c ? null : refused(chat.services),
     cli: c?.cli ?? null,
+    tools: c?.tools ?? null,
   });
   // agent-chat-v2 Behaviour 27: a hosted model without prices has no limit in money.
   const note = noPricesNote(c?.provider ?? null);

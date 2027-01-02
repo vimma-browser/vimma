@@ -319,7 +319,8 @@ and every question, rate and allowance stays as it is.
 [`the_instructions_say_an_address_the_agent_writes_off_task_asks`](../../tools/vimma-ctl/src/mcp/instructions.rs)
 
 Under [agent-tools-core](../specs/agent-tools-core.md), `vimma-ctl mcp --tools core` (and the
-built-in agent under `[agent] tools = "core"`, behind `vimma.feature.agent_tools_core`) sends a
+built-in agent under `[agent] tools = "core"`, behind `vimma.feature.agent_tools_core`, which
+also starts an agent CLI's server with `--tools core`) sends a
 compact profile: ten tools (with `vimma_plan` and `vimma_batch` for an MCP agent) in short
 descriptions, fewer arguments listed, and 1,443 characters of instructions
 (`CORE_INSTRUCTIONS`, `tools/vimma-ctl/src/mcp/instructions_core.rs`) in place of
