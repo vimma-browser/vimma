@@ -11,7 +11,8 @@
  *   from other apps;
  * - `firstTab`, from Tabbrowser-sys-mjs.patch hunk 2 (through WorkspaceStore): the first tab of
  *   a cold start from a link or of a window opened for another app's link, with their apps.
- * `routeLinkIn`, from URILoadingHelper-sys-mjs.patch, routes nothing any more.
+ * What the user or a page opens inside the browser (URILoadingHelper's `openLinkIn`: the URL
+ * bar, `:open`, bookmarks, a link) has no routing point.
  * The programs that opened a link come from vimma-open as `-vimma-from <names>` on the remote
  * command line (a handler registered here) or, at a cold start, as `VIMMA_FROM`: up to eight
  * names, nearest first (docs/specs/app-routes.md).
@@ -583,22 +584,6 @@ export const WorkspaceRouter = {
     }
     if (agentNames().includes(defaultWorkspace)) return { name: defaultWorkspace, state: "agent" };
     return { name: defaultWorkspace, state: "in force" };
-  },
-
-  /**
-   * URILoadingHelper.openLinkIn, before it fills in a new window's container: what the user or
-   * a page opens inside the browser (the URL bar, `:open`, bookmarks, a link) is never routed
-   * (spec workspace-routing, decision 9), so `params.userContextId` is returned unchanged. The
-   * patch keeps calling this until its hunk next changes (ADR-003's register line).
-   * @returns `params.userContextId`, for openLinkIn's own copy
-   */
-  routeLinkIn(
-    _win: Window | null,
-    _url: string,
-    _where: string,
-    params: OpenLinkInParams,
-  ): number | null | undefined {
-    return params.userContextId;
   },
 
   /**
