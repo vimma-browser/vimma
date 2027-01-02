@@ -546,7 +546,7 @@ describe("workflow wiring", () => {
     expect(text).toContain("EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}");
     expect(text).toContain("PR: ${{ github.event.pull_request.number }}");
     expect(text).toContain("GH_TOKEN: ${{ github.token }}");
-    // The base branch's tip under pull_request_target, not the event's base.sha, which can be
+    // The default branch's tip under pull_request_target, not the event's base.sha, which can be
     // older (see "judges against the base branch as it is now" above).
     expect(text).toContain("BASE: ${{ github.sha }}");
     expect(text).not.toContain("pull_request.base.sha");

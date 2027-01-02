@@ -61,8 +61,9 @@ jobs:
       # Event values reach the script through env, never through `${{ }}` in the script text. The
       # token is read-only and only reads the labels; it is unset before git fetches the head and
       # before the guard's node runs. The guard is read from the base commit, like every guard from
-      # the base (docs/security B18). BASE is github.sha, the base branch's tip: the commit checked
-      # out, the one this file came from, and the one a merge combines the head with. The event's
+      # the base (docs/security B18). BASE is github.sha, which pull_request_target sets to the
+      # default branch's tip: the commit checked out, the one this file came from, and, for a pull
+      # request into main, the one a merge combines the head with. The event's
       # base.sha can be older, and judged against an older base a head that merges main and then
       # reverts a rotation made since would show no change. The head commit is fetched by its hash
       # into the object store only: the repository is public, so no token is needed. A head

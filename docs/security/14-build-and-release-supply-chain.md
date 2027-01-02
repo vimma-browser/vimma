@@ -90,8 +90,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   finishes (no concurrency group cancels one), so a run passes only when both its own event and
   the pull request, read with that token when the step runs, carry the label: a run started before
   the label was removed fails too, and a failed read of the labels fails the check. The base it
-  judges against is the base branch's tip when the run starts (`github.sha`, the commit checked
-  out), not the event's `base.sha`, which can be older: against an older base, a head that merges
+  judges against is `main`'s tip when the run starts (`github.sha`, which `pull_request_target`
+  sets to the default branch's tip, the commit checked out), not the event's `base.sha`, which can be older: against an older base, a head that merges
   `main` and then reverts a rotation made since would show no change, while its merge would revert
   the key. A fork's run needs no approval on `pull_request_target`, so anyone can start runs by
   editing a pull request; each takes seconds and one API call, and the job is never skipped on
@@ -955,8 +955,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   directory, so a pull request could run its own code before the guard and change what the guard
   answers. The guard step's `run:` text is pinned exactly, so a command appended after it fails
   the test; it has no `shell:` or `working-directory:`, and its environment holds only the event
-  values it reads, each pinned (`BASE` is the base commit, in key-guard.yml the base branch's tip
-  `github.sha`, `HEAD`, the event's labels, the pull
+  values it reads, each pinned (`BASE` is the base commit, in key-guard.yml the default branch's
+  tip `github.sha`, `HEAD`, the event's labels, the pull
   request's number, and key-guard.yml's read-only token, which the step unsets before its node
   runs): `NODE_OPTIONS` or
   `BASH_ENV` would make its own node or bash load a file from the checkout. The job's keys come

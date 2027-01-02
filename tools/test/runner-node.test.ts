@@ -107,8 +107,9 @@ const GUARD_ENV: Record<string, string> = {
   BASE: "${{ github.event.pull_request.base.sha }}",
   HEAD: "${{ github.event.pull_request.head.sha }}",
 };
-// key-guard.yml runs on pull_request_target, where github.sha is the base branch's tip: the commit
-// checked out, the one its workflow came from, and the one a merge would combine the head with.
+// key-guard.yml runs on pull_request_target, where github.sha is the default branch's tip: the
+// commit checked out, the one its workflow came from, and, for a pull request into main, the one a
+// merge would combine the head with.
 // The event's base.sha can be older than that tip, and judged against an older base a head that
 // merges main and reverts a rotation made since would show no key change.
 const KEY_GUARD_ENV: Record<string, string> = {
