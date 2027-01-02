@@ -168,7 +168,8 @@ inBackground: false })` after `refusedScheme` (`packages/vimma-core/src/page/pag
 - **`[[routes]]` and typed opens.** Since workspace-routing decision 9, rules route only links
   from other programs. `:open`, `:tabnew`, bookmarks and the address bar open in the active
   workspace, and `WorkspaceRouter.routeLinkIn` returns the container it is given
-  (`workspaces/WorkspaceRouter.sys.mts:398-405`). A URL opened by `:drop` through the same path
+  (`workspaces/WorkspaceRouter.sys.mts:398-405`; since changed: the call and `routeLinkIn` are
+  gone, and `openLinkIn` has no routing point). A URL opened by `:drop` through the same path
   would therefore not be routed; decision 18 routes it. A link from another program is matched
   by `WorkspaceRouter.match(url, apps, { external: true })` (`:277-291`), which passes over a
   rule naming the agent workspace, and no rule applies in a private window (`unroutable`,
