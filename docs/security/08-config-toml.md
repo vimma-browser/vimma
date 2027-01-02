@@ -279,7 +279,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   URL, folder and place, an item gone back in its place),
   and the event's run reads it with its mark (core's `treeAsShown`; a tree event confirms only
   the value it names, so an earlier event of the same field confirms nothing, and every tree
-  event counts, Vimma's own writes included). A change that lands while Vimma writes to Places (a run's
+  event counts, Vimma's own writes included). A known limit: Sync's events name the values Places
+  holds after its whole apply, so a change that lands while Sync applies is confirmed by them. A change that lands while Vimma writes to Places (a run's
   apply, a key's Places step, an export's renames) is told apart from Vimma's own writes by what
   each write sets, not only by the item it names, so a private window's change to the bookmark
   Vimma is writing at that moment is still put back. An add-on's write carries no window either and counts as

@@ -963,7 +963,9 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   folder or source, Vimma's own writes and Sync's included, and only that value, so an earlier
   event of the same field confirms nothing; only a change whose event has not come is held, and
   the event starts the burst whose run reads it with its mark. A change that sends no event
-  (Places' own maintenance) is read once a run reads Places with no private window in front.)
+  (Places' own maintenance) is read once a run reads Places with no private window in front.
+  Sync's events name the values Places holds after its whole apply, so a change that lands
+  while Sync applies counts as confirmed by Sync's event; that interval is a known limit.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

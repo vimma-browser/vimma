@@ -371,4 +371,13 @@ describe("noteTreeEvent", () => {
     const only = new Map([["G", { known: true as const, id: 7 }]]);
     expect(lines(treeAsShown(read, shown, only))).toEqual(["w/"]);
   });
+
+  test("a guid change takes nothing from a removed item whose id was reused", () => {
+    const log = note([
+      { type: "bookmark-removed", guid: "A", id: 5 },
+      { type: "bookmark-guid-changed", guid: "D", id: 5, parentGuid: "w" },
+    ]);
+    expect(log.get("A")?.seen).toEqual({ removed: true });
+    expect(log.get("D")?.seen).toEqual({ known: true, id: 5 });
+  });
 });

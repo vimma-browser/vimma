@@ -249,7 +249,9 @@ export function noteTreeEvent(
     said = { removed: true };
   }
   if (!said) return;
-  if (e.id !== undefined) byId.set(e.id, e.guid);
+  // Places may give a removed item's id to a new one, which must not take the removed one's.
+  if (e.id !== undefined && said.removed) byId.delete(e.id);
+  else if (e.id !== undefined) byId.set(e.id, e.guid);
   log.set(e.guid, { seq, seen: { ...carried, ...log.get(e.guid)?.seen, ...said } });
 }
 
