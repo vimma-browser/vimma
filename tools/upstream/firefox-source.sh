@@ -15,12 +15,12 @@
 # Reads the Firefox version from surfer.json, downloads the source tarball to the path Surfer
 # reads (.surfer/engine/) when it is not there, and checks it against Mozilla's SHA512SUMS, whose
 # signature must be good by Mozilla's pinned release key (verify-sha512.py, ADR-021), whether the
-# tarball was downloaded now or found on disk. Only then does it delete engine/ and let Surfer
-# extract the verified file (CI_SKIP_INIT=1: no 4.7 GB git commit), and `git init` an empty
-# repository so `surfer import` applies patches inside engine/. Nothing is trusted by label: no
-# engine/ is ever reused.
+# tarball was downloaded now or found on disk. Only then does it delete engine/, extract the
+# verified file into it as `surfer download` would (with no 4.7 GB git commit), and `git init` an
+# empty repository so `surfer import` applies patches inside engine/. Nothing is trusted by label:
+# no engine/ is ever reused.
 #
-# Exit status (engine/ is untouched unless it is 0):
+# Exit status (1 and 2 leave engine/ untouched; a failed extraction can leave it deleted):
 #   0  engine/ extracted from a verified tarball
 #   1  SHA512SUMS is not signed by Mozilla's release key, or the tarball's SHA-512 differs from
 #      it (the tarball is deleted)
@@ -86,7 +86,15 @@ case "$status" in
 esac
 
 rm -rf engine
-CI_SKIP_INIT=1 npx --no -- surfer download
+# Extracted here, not by `CI_SKIP_INIT=1 surfer download`: Surfer 1.14.9 starts tar before its
+# un-awaited mkdir of engine/ has run, so a slow runner fails with "tar: engine: Cannot open"
+# (#2922), and making engine/ first does not help, because Surfer deletes an empty engine/
+# before it unpacks. The file extracted is also, by construction, the one verified above. Surfer
+# needs GNU tar on macOS for the same command; so does this.
+tar_cmd=tar
+if [ "$(uname -s)" = Darwin ]; then tar_cmd=gtar; fi
+mkdir engine
+"$tar_cmd" --strip-components=1 -xf "$tarball" -C engine
 git init -q engine
 # What `npm run import` checks before building (verify-source.sh --require): this engine/ was
 # extracted from a tarball verified for this version.
