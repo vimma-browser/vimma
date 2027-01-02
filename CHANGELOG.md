@@ -2,6 +2,49 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
+## [0.1.38](https://github.com/vimma-browser/vimma/compare/v0.1.37...v0.1.38) (2027-01-02)
+
+
+### Added
+
+* **cmdline:** the :tab list shows each tab's name from its tab rule or rename ([#2912](https://github.com/vimma-browser/vimma/issues/2912)) ([a512f76](https://github.com/vimma-browser/vimma/commit/a512f7654ed6c0f48a6fb319756eee9753a8e4a2))
+* **cmdline:** the completion list names each command's keys ([#2861](https://github.com/vimma-browser/vimma/issues/2861)) ([deceedc](https://github.com/vimma-browser/vimma/commit/deceedc7fe0327a5ca55fb68a704dc1aa3b7c88f)), refs [#2858](https://github.com/vimma-browser/vimma/issues/2858)
+* **downloads:** t in the downloads picker shows a file in a tab ([#2852](https://github.com/vimma-browser/vimma/issues/2852)) ([52ba93d](https://github.com/vimma-browser/vimma/commit/52ba93d07897d40570a0c11c5a61fe69daa8da34)), refs [#2813](https://github.com/vimma-browser/vimma/issues/2813)
+* **guide:** about:vimma-guide, :help &lt;words&gt; and :guide behind vimma.feature.agent_help ([#2926](https://github.com/vimma-browser/vimma/issues/2926)) ([b247c41](https://github.com/vimma-browser/vimma/commit/b247c416ea937ad4a8854cdd00c6583f18b5277b))
+* **keys:** an action and a command switch the status bar's setting ([#2889](https://github.com/vimma-browser/vimma/issues/2889)) ([568a3ee](https://github.com/vimma-browser/vimma/commit/568a3ee6dfc806d2f1ec5b74b16f427f04fbdc6a)), refs [#2835](https://github.com/vimma-browser/vimma/issues/2835)
+* **page:** copy the page's title or a markdown link to it with yank_title and yank_markdown ([#2872](https://github.com/vimma-browser/vimma/issues/2872)) ([1da5a9d](https://github.com/vimma-browser/vimma/commit/1da5a9dbff4ff850dadd77d3442aa86bce1ac3e3))
+* **tabline:** tabline_width = "auto" lets tab names share the line ([#2867](https://github.com/vimma-browser/vimma/issues/2867)) ([dba8008](https://github.com/vimma-browser/vimma/commit/dba8008c9e5eff09cd5b639c3881ff16162752ba)), refs [#2844](https://github.com/vimma-browser/vimma/issues/2844)
+* **tabs:** a site's tabs can have a colour in the tab line and the side panel ([#2882](https://github.com/vimma-browser/vimma/issues/2882)) ([47c289b](https://github.com/vimma-browser/vimma/commit/47c289b7d08678faaf6d40c37dfb24f2d1952f5d))
+* **tabs:** close a tab for good with close_tab_forget, left out of the recently closed tabs ([#2879](https://github.com/vimma-browser/vimma/issues/2879)) ([a3f63b1](https://github.com/vimma-browser/vimma/commit/a3f63b1f699963eb450fd1263af636bbaac17cef)), refs [#2842](https://github.com/vimma-browser/vimma/issues/2842)
+* **tabs:** duplicate the tab right after it, with its history, with :tabduplicate ([#2869](https://github.com/vimma-browser/vimma/issues/2869)) ([0778356](https://github.com/vimma-browser/vimma/commit/07783568a7562d73942e77501def7d05f7986657))
+* **tabs:** tab rules colour tabs by domain or URL prefix ([#2885](https://github.com/vimma-browser/vimma/issues/2885)) ([d50ce6a](https://github.com/vimma-browser/vimma/commit/d50ce6a55814135d4d524e9bf7a65fb0ad76c0b1))
+* **tabs:** tab rules name a site's tabs with a prefix, a suffix or a fixed name ([#2891](https://github.com/vimma-browser/vimma/issues/2891)) ([c1673f4](https://github.com/vimma-browser/vimma/commit/c1673f435b4203529b5cc4cca7a806379880f2da)), refs [#2836](https://github.com/vimma-browser/vimma/issues/2836)
+* **theme:** hint_background, hint_text and hint_typed colour the link-hint labels ([#2871](https://github.com/vimma-browser/vimma/issues/2871)) ([0cf7354](https://github.com/vimma-browser/vimma/commit/0cf735459cb6a77c5354d4c2bf16a38fcb2394ce)), refs [#2846](https://github.com/vimma-browser/vimma/issues/2846)
+* **theme:** hint_font_size sets the size of the link-hint labels ([#2863](https://github.com/vimma-browser/vimma/issues/2863)) ([6f3cf6c](https://github.com/vimma-browser/vimma/commit/6f3cf6c5d5374b999fd78aff836a1ea1cdcc23fd))
+* **ui:** the address bar can open at the bottom ([#2890](https://github.com/vimma-browser/vimma/issues/2890)) ([027d735](https://github.com/vimma-browser/vimma/commit/027d735b79b68b1028c575da3c49eb01380ec484)), refs [#2843](https://github.com/vimma-browser/vimma/issues/2843)
+* **ui:** the address bar can open in the centre of the window ([#2884](https://github.com/vimma-browser/vimma/issues/2884)) ([5ad4647](https://github.com/vimma-browser/vimma/commit/5ad464715e09de43d596b6532904bce2cbff4cc5))
+* **ui:** the status bar can hide while a page is read ([#2886](https://github.com/vimma-browser/vimma/issues/2886)) ([6aebfd7](https://github.com/vimma-browser/vimma/commit/6aebfd73757394449bca6f26d55141697d24c715))
+* **ui:** the status bar's auto rule decides in core when it may hide ([#2880](https://github.com/vimma-browser/vimma/issues/2880)) ([2e6373e](https://github.com/vimma-browser/vimma/commit/2e6373eb6793ba49d05d787ff522456c5b125fa2))
+
+
+### Fixed
+
+* **agent:** a busy machine no longer cuts short the off-screen count of a small page ([#2856](https://github.com/vimma-browser/vimma/issues/2856)) ([b2a5e4f](https://github.com/vimma-browser/vimma/commit/b2a5e4fff742f16d74c80cf63d74f27d34171031))
+* **agent:** redaction covers more card and key shapes ([#2896](https://github.com/vimma-browser/vimma/issues/2896)) ([d5bda5c](https://github.com/vimma-browser/vimma/commit/d5bda5cbe3e40cdce76d8ee00e6c7cbafa81e247))
+* **agent:** the local-network check reads IPv4 inside NAT64 and compatible addresses ([#2909](https://github.com/vimma-browser/vimma/issues/2909)) ([a4a4ff1](https://github.com/vimma-browser/vimma/commit/a4a4ff1f8aa470ee3160b5a2d628517e64331b37))
+* **bench:** a model run with site notes opens the shop itself and gets the notes ([#2925](https://github.com/vimma-browser/vimma/issues/2925)) ([c9577f0](https://github.com/vimma-browser/vimma/commit/c9577f09f82dff77bc1909c7c0e3b96563f76825))
+* **bench:** the startup read waits for glean to be initialized before reading it ([#2919](https://github.com/vimma-browser/vimma/issues/2919)) ([2101d9e](https://github.com/vimma-browser/vimma/commit/2101d9e8bb36a07c4bf2f8d3d7df968907979a59))
+* **bookmarks:** a keyword change is mirrored only once its event can have marked it ([#2897](https://github.com/vimma-browser/vimma/issues/2897)) ([a82f374](https://github.com/vimma-browser/vimma/commit/a82f374017b61b2b11fa968e36de5fe04a7ec8c5))
+* **bookmarks:** a keyword the file removed and the user gives back stays ([#2862](https://github.com/vimma-browser/vimma/issues/2862)) ([7fdd6ca](https://github.com/vimma-browser/vimma/commit/7fdd6ca12f164d1c47efc3a09bd8b61d4272ef2a)), refs [#2857](https://github.com/vimma-browser/vimma/issues/2857)
+* **bookmarks:** a normal window's change no longer says it came from a private window ([#2928](https://github.com/vimma-browser/vimma/issues/2928)) ([ff3fb92](https://github.com/vimma-browser/vimma/commit/ff3fb92516f2ddef1e964645efb48ad649c712ec))
+* **bookmarks:** a paused table the file drops keeps its keywords until the pause ends ([#2917](https://github.com/vimma-browser/vimma/issues/2917)) ([df67834](https://github.com/vimma-browser/vimma/commit/df678340f4ebd1e432dbb7ee2df31abc38b787bd)), refs [#2911](https://github.com/vimma-browser/vimma/issues/2911)
+* **bookmarks:** a second item of a title at the 4,096-character limit is cut so its (2) fits ([#2841](https://github.com/vimma-browser/vimma/issues/2841)) ([316e102](https://github.com/vimma-browser/vimma/commit/316e102a1fb1e65530b5a0382d8790539053f4b3)), refs [#2840](https://github.com/vimma-browser/vimma/issues/2840)
+* **bookmarks:** a top-level folder named with @ opens from its completed path ([#2906](https://github.com/vimma-browser/vimma/issues/2906)) ([cf8905d](https://github.com/vimma-browser/vimma/commit/cf8905dde43cbeb66e91414dd6fdb5e948d0228e))
+* **bookmarks:** a tree change is mirrored only once its event can have marked it ([#2920](https://github.com/vimma-browser/vimma/issues/2920)) ([9df4b98](https://github.com/vimma-browser/vimma/commit/9df4b983e9382774a1fe7cb52327f77a8cba6e24)), refs [#2855](https://github.com/vimma-browser/vimma/issues/2855)
+* **ci:** extract the verified firefox source without surfer's racy unpack ([#2927](https://github.com/vimma-browser/vimma/issues/2927)) ([a6d3799](https://github.com/vimma-browser/vimma/commit/a6d37991c0bb73277311cf11b79e46ed4f548b25)), refs [#2922](https://github.com/vimma-browser/vimma/issues/2922)
+* **tutor:** a normal-mode key that ends in a bracketed mode name is named as itself ([#2918](https://github.com/vimma-browser/vimma/issues/2918)) ([a83d2f3](https://github.com/vimma-browser/vimma/commit/a83d2f398e8ad7942295f57191c47688f03ac3fd))
+* **updates:** an appimage retries an interrupted update download at the next start ([#2883](https://github.com/vimma-browser/vimma/issues/2883)) ([e03cc50](https://github.com/vimma-browser/vimma/commit/e03cc507760ae5de4d5d32e1b759797705162a93)), refs [#2881](https://github.com/vimma-browser/vimma/issues/2881)
+
 ## [Unreleased]
 
 ## [0.1.37](https://github.com/vimma-browser/vimma/compare/v0.1.36...v0.1.37) · Firefox 162.0.2 (2026-12-31)
