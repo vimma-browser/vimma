@@ -110,8 +110,8 @@ function bareType(contentType: string) {
  */
 function requestBody(body: NonNullable<RecordedOperation["body"]>) {
   // A list body (recorded-apis decision 53) is a list of objects with the recorded fields.
-  const json = (schema: Record<string, unknown>) =>
-    body.type === "json" && body.list
+  const json = (list: boolean | undefined, schema: Record<string, unknown>) =>
+    list
       ? ordered([
           ["type", "array"],
           ["items", schema],
@@ -119,7 +119,12 @@ function requestBody(body: NonNullable<RecordedOperation["body"]>) {
       : schema;
   const content =
     body.type === "json"
-      ? ordered([["application/json", ordered([["schema", json(objectSchema(body.fields, []))]])]])
+      ? ordered([
+          [
+            "application/json",
+            ordered([["schema", json(body.list, objectSchema(body.fields, []))]]),
+          ],
+        ])
       : body.type === "form"
         ? ordered([
             [
