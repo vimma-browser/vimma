@@ -76,7 +76,7 @@ function buttonOf(key: string) {
   let parts: unknown;
   try {
     parts = JSON.parse(key);
-  } catch {
+  } catch /* Stryker disable next-line BlockStatement: parts stays undefined, refused below */ {
     return null;
   }
   if (!Array.isArray(parts) || parts.length !== 4) return null;
@@ -96,6 +96,7 @@ function destination(to: string) {
   const text = pageText(to);
   const at = text.indexOf("/", text.indexOf("//") + 2);
   if (text.indexOf("//") < 0 || at < 0) return text;
+  // Stryker disable next-line StringLiteral: truncate cuts in the middle for any word but "end"
   return text.slice(0, at) + truncate(text.slice(at), 2 * NAME_COLUMNS, "middle");
 }
 
@@ -141,6 +142,7 @@ export function sitesItems(agents: readonly SitesAgent[], now: number): Allowanc
     const granted = a.grant > now;
     const allows = granted ? "requests run without asking" : "no grant: each request asks";
     row("grant", ["grant", a.conn], allows, grantDetail(a, now));
+    // Stryker disable next-line ArrayDeclaration: an entry that is not an object names no key, so no row
     const keys = granted ? a.allowed : [];
     const sites: Map<string, string> = new Map();
     for (const { key } of keys) {
@@ -172,14 +174,14 @@ export function sitesItems(agents: readonly SitesAgent[], now: number): Allowanc
 }
 
 const isConn = (c: unknown): c is ConnId =>
-  (typeof c === "string" && c !== "") || (typeof c === "number" && Number.isSafeInteger(c));
+  (typeof c === "string" && c !== "") || Number.isSafeInteger(c);
 
 /** The row a `:mcp sites` id names, or null for an id it did not make. */
 export function sitesRow(id: string): SitesRow | null {
   let parts: unknown;
   try {
     parts = JSON.parse(id);
-  } catch {
+  } catch /* Stryker disable next-line BlockStatement: parts stays undefined, refused below */ {
     return null;
   }
   if (!Array.isArray(parts) || !isConn(parts[1])) return null;
