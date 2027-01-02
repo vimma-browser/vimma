@@ -732,8 +732,8 @@ Site notes are behind `vimma.feature.agent_site_notes` while they are measured.
 
 ## Platforms and packaging
 
-- Vimma is released for Linux x86_64 and for macOS 15 or later on Apple Silicon. There is no
-  Intel Mac, universal or Windows build.
+- Vimma is released for Linux x86_64 and for macOS 15 or later on Apple Silicon. It does not run
+  on Windows, and there is no Intel Mac or universal build.
 - On macOS, passkeys stored in macOS (iCloud Keychain) do not work (issue #544). Releases 0.1.10
   and earlier, and every CI test build, are ad hoc signed rather than notarised: macOS asks
   once, under Privacy & Security, before such a `.dmg` first opens. Vimma on macOS shows update
