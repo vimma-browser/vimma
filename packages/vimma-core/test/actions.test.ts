@@ -156,6 +156,16 @@ describe("actions", () => {
     expect(km.bindingsFor("temporary_tab")).toEqual([]);
   });
 
+  // docs/specs/statusbar-hide.md behaviour 8, decision 13: bound only in the user's config.toml.
+  test("toggle_statusbar: statusbar.toggle, with no default key on either platform", () => {
+    expect(getAction("toggle_statusbar")).toMatchObject({
+      id: "statusbar.toggle",
+      description: "Show / hide the status bar",
+    });
+    expect(compileKeymap().bindingsFor("toggle_statusbar")).toEqual([]);
+    expect(compileKeymap({}, { mac: true }).bindingsFor("toggle_statusbar")).toEqual([]);
+  });
+
   // docs/specs/tutor.md behaviour 2 and decision 3: an action a user can bind, with no default key.
   test("tutor: app.tutor in Browser, with no default key on either platform", () => {
     expect(getAction("tutor")).toMatchObject({ id: "app.tutor", group: "Browser" });

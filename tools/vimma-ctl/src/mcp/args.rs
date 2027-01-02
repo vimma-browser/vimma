@@ -67,7 +67,8 @@ fn target_arg(holder: &BTreeMap<String, Value>, who: &str) -> Result<Target, Str
     match (holder.get("label"), holder.get("match")) {
         (Some(label), None) => label_arg(Some(label)).map(Target::Label),
         (None, Some(m)) => match_arg(m).map(Target::Match),
-        _ => Err(format!("{who} takes a label or a match, not both")),
+        (Some(_), Some(_)) => Err(format!("{who} takes a label or a match, not both")),
+        (None, None) => Err(format!("{who} needs a label or a match")),
     }
 }
 
@@ -2592,7 +2593,7 @@ mod tests {
             ),
             (
                 r#"{"tab":"12","key":"Enter"}"#,
-                "vimma_press takes a label or a match, not both",
+                "vimma_press needs a label or a match",
             ),
             (r#"{"label":"sd","key":"Enter"}"#, "tab must be"),
         ] {

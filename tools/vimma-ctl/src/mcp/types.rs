@@ -468,10 +468,15 @@ pub enum Failure {
     Busy,
     /// More calls are waiting here than Vimma would take.
     TooMany,
-    /// The connection closed before the answer came.
+    /// The connection closed before the request was sent.
     Dropped,
-    /// No answer at all within this long.
+    /// Held here, never sent, and no room for it within this long.
     NoAnswer(Duration),
+    /// The request was sent and no answer came within this long: it may have run
+    /// (agent-browser-parity-2 behaviour 17).
+    Lost(Duration),
+    /// The request was sent and the connection closed before its answer: it may have run.
+    LostLink,
     /// Vimma broke the protocol.
     Protocol(String),
 }

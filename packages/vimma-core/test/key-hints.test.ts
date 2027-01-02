@@ -3,9 +3,11 @@
 // action's `:` command, or no key, never a default that no longer works.
 import { describe, test, expect } from "vitest";
 import { compileKeymap } from "../src/keys/keymap.ts";
+import { completeCommandLine } from "../src/keys/cmdline.ts";
 import {
   addonsHow,
   bookmarksPanelHint,
+  candidateKeys,
   helpEmptyText,
   helpPlaceholder,
   outlineHint,
@@ -119,5 +121,62 @@ describe("key hints follow the keymap", () => {
     expect(addonRefusal("private", "uBlock", addonsHow(DEFAULTS))).toBe(
       "uBlock is not allowed in private windows (P in ctrl+b e)",
     );
+  });
+});
+
+// The `:` list names each candidate's keys (#2858), so that finding a command by name also
+// teaches its key: the keys of normal mode, where the line opens, as the keymap in force has them.
+describe("the command line's completion names each candidate's keys", () => {
+  const row = (keymap: ReturnType<typeof compileKeymap>, line: string, value: string) => {
+    const c = completeCommandLine(line, { commands: keymap.userCommands() }).candidates.find(
+      (x) => (x.label ?? x.value) === value,
+    );
+    expect(c, `a candidate ${value} for ${line}`).toBeDefined();
+    return candidateKeys(keymap, c!);
+  };
+
+  test("a command and an action name show their default keys, at most three", () => {
+    expect(row(DEFAULTS, "tabn", "tabnew")).toEqual(["ctrl+b c", "ctrl+t", "t"]);
+    expect(row(DEFAULTS, "split_v", "split_vertical")).toEqual(["ctrl+b v"]);
+    expect(row(DEFAULTS, "q", "q")).toEqual(row(DEFAULTS, "quit", "quit"));
+    const many = compileKeymap({ keys: { new_tab: ["alt+1", "alt+2", "alt+3", "alt+4"] } });
+    expect(row(many, "tabn", "tabnew")).toEqual(["alt+1", "alt+2", "alt+3"]);
+    const moves = compileKeymap({ keys: { split_vertical: ["alt+1", "alt+2", "alt+3", "alt+4"] } });
+    expect(row(moves, "split_v", "split_vertical")).toEqual(["alt+1", "alt+2", "alt+3"]);
+  });
+
+  test("the keys follow a remap, the prefix and the leader", () => {
+    const own = compileKeymap({
+      keys: { prefix: "ctrl+a", new_tab: ["<leader>n", "prefix+c"] },
+      modal: { leader: "alt+shift+l" },
+    });
+    // `t` is new_tab's [modal.normal] key, which [keys] leaves as it is.
+    expect(row(own, "tabn", "tabnew")).toEqual(["alt+shift+l n", "ctrl+a c", "t"]);
+    expect(row(OFF, "tabn", "tabnew")).toEqual([]);
+  });
+
+  test("a `:` binding counts for the command it runs, and for a [commands] name", () => {
+    const bound = compileKeymap({
+      commands: { home: "tabnew" },
+      modal: { normal: { "<C-S-y>": ":tabline", "<C-S-h>": ":home" } },
+    });
+    expect(row(bound, "tabl", "tabline")).toEqual(["ctrl+shift+y"]);
+    expect(row(bound, "hom", "home")).toEqual(["ctrl+shift+h"]);
+  });
+
+  test("a command whose key would do something else, and an argument, show none", () => {
+    // :about opens about:vimma; new_tab's keys open an empty tab.
+    expect(row(DEFAULTS, "abou", "about")).toEqual([]);
+    // :open needs its address; open_url's key would ask for one.
+    expect(
+      candidateKeys(compileKeymap({ keys: { open_url: ["alt+o"] } }), {
+        value: "open",
+        kind: "command",
+        description: "",
+      }),
+    ).toEqual([]);
+    expect(row(DEFAULTS, "theme d", "dark")).toEqual([]);
+    // After a separator the step's own command is looked up, not the whole line.
+    expect(row(DEFAULTS, "tabline | tabn", "tabnew")).toEqual(["ctrl+b c", "ctrl+t", "t"]);
   });
 });

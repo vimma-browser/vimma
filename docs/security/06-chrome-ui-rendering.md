@@ -44,7 +44,9 @@ text that pages, add-ons and bookmarks choose.
   override) are always on the way; it **never** calls `nsIFile.launch`, `nsIFile.reveal`,
   `DownloadUIHelper.loadFileIn`, `launchFile`, the external protocol service or
   `DownloadIntegration.launchDownload` itself, but the agent override's delegation to Firefox's
-  own. Chrome code **never** calls
+  own. The downloads picker's `t` shows a finished file in a tab without handing it to the OS,
+  under §21 D9: a document that can run scripts only as source, from `host/download-ops.mts`
+  alone. Chrome code **never** calls
   native code, with one exception: the owner and mode of a file, read through js-ctypes for
   clamd's socket (M13) and for the agent CLI's checks (M55: the program, `vimma-ctl`, the run
   folder and every folder above each), read with `statx(2)` from `libc.so.6` on Linux and `lstat(2)` from
@@ -103,6 +105,55 @@ text that pages, add-ons and bookmarks choose.
   [`an_article_with_credentials_shows_and_copies_none`](../../tests/browser/browser_vimma_reader_url.ts),
   [`an_about_blank_names_its_writer_after_the_opener_leaves`](../../tests/browser/browser_vimma_toolbar.ts),
   [`the security cues outrank the kept URL`](../../packages/vimma-core/test/statusbar.test.ts)
+- With `[statusbar] show = "always"`, the default, the bar always shows, as above. With
+  `"auto"` ([statusbar-hide](../specs/statusbar-hide.md)) it leaves the layout and is drawn over
+  the page's last line, and its hidden state **must** be the exception, decided in core by `statusbarShows`: normal mode,
+  no pending keys, no load, no reveal time running and no holding segment. Every other state
+  shows the bar, so a new mode or segment shows it until decided otherwise. A config error or
+  warning, an alert, `not secure` and the devices in use (while the toolbar is hidden, where the
+  bar carries them), the pop-up cue with its keys, a failed or blocked download, a security
+  update, the updater's warnings, an agent request that waits and a running recording hold it
+  for as long as they are present, read from the bar's whole segment list, never the list
+  fitted to the width. Each segment states whether it holds, shows the bar briefly or neither,
+  and a title change **never** reveals it. Whenever it shows, it is the same bar, with every
+  rule above. The host reads these conditions from the chrome's own state (the host's mode and
+  pending keys, the tab's `busy` attribute, the bar's own address), so a page keeps the bar away
+  only by doing nothing that loads, focuses or navigates. It shows for the reveal time (twice
+  `[ui] notice_ms`) when the window opens, a load ends, the address changes (a fragment and
+  `history.pushState` too), another tab, pane, view or workspace is selected, the mode
+  returns to normal, or a page leaves its fullscreen. A render that fails leaves the bar shown.
+  While it is hidden nothing on screen names the site: the user saw the name on arrival and
+  sees it again on the first key that leaves normal mode, and a page can draw an imitation of
+  the bar on its own last line until the real one next shows over it. The setting is off by
+  default and lives in the user's `config.toml`, which no page reaches (`docs/guide.md` states
+  the trade-off). `toggle_statusbar`, which has no default key, and `:statusbar [always | auto]`
+  switch every window until a restart or a changed `show` line, by writing the pref and
+  **never** the file; only the user's own keys and the full control role reach them: `vimma_keys`
+  refuses `statusbar.toggle` and the command line, and the agent role has no command that runs
+  either (12, M16). DOM fullscreen hides the bar in both settings, as before, and Firefox's own
+  fullscreen warning names the site there. The overlaid bar paints over both panes of a split,
+  the side panel and a docked toolbox, and is opaque.
+  [`auto hides only in normal mode with nothing pending, loading or held`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`every mode but normal shows the bar`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`each warning holds the bar`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a held bar stays held when fitting drops the holding segment`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`every segment says whether it holds, shows briefly or neither`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`no warning, insecure, pending or loading state is ever hidden (property)`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a title change does not start the reveal time`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`what a page writes never decides whether the bar shows (property)`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a reveal time that is not a number keeps the bar up`](../../packages/vimma-core/test/statusbar.test.ts),
+  [`a_fixed_bar_paints_over_panes_and_the_side_panel`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`insert_mode_shows_the_bar_with_the_address`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`a_load_and_a_pushstate_show_the_bar_for_the_reveal_time`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`selecting_a_tab_shows_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`not_secure_and_a_config_error_hold_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`a_private_window_says_private_when_the_bar_shows`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`the_overlaid_bar_is_opaque_takes_the_theme_and_has_no_transition`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`a_failed_render_shows_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`the_end_of_a_load_and_leaving_fullscreen_show_the_bar`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`the_toggle_and_the_command_switch_every_window`](../../tests/browser/browser_vimma_statusbar_auto.ts),
+  [`vimma_keys cannot reach statusbar.toggle`](../../packages/vimma-core/test/agent-keys.test.ts),
+  [`the_agent_role_cannot_switch_it`](../../tests/browser/browser_vimma_statusbar_auto.ts)
 - It **must** say `not secure` wherever Firefox's address bar would warn (plain http, a
   certificate error page or exception, mixed content), read from the browser's security state,
   never from the hidden address bar, and `private` in a private window.
@@ -126,6 +177,32 @@ text that pages, add-ons and bookmarks choose.
   [`the_identity_panel_shows_the_site_identity`](../../tests/browser/browser_vimma_toolbar.ts),
   [`a_failed_reveal_for_a_prompt_shows_the_toolbar`](../../tests/browser/browser_vimma_toolbar.ts),
   [`exclusions`](../../tests/browser/browser_vimma_toolbar.ts)
+- `[ui] urlbar_position` ([urlbar-position](../specs/urlbar-position.md)) places the minimal
+  bar only, at the top, in the centre of the window or resting on the status bar, as a box over
+  the page. The prompt bar and the full toolbar **never** move: the moving rules match the
+  minimal size alone, and every
+  panel anchored in the address bar outside the typed text (a permission prompt, a passkey or
+  security key prompt, the site's identity panel) asks for the prompt size before Firefox picks
+  its anchor, so it hangs from its icon at the top; one that opens while the moved field has
+  focus moves the bar to the top, with the field still focused, until it closes. A doorhanger
+  whose own anchor is outside the toolbar and hidden asks for the prompt size too, because
+  Firefox then falls back to an icon in the address bar, and in search mode the minimal bar's
+  engine icon is one, in the middle of the window or at its foot. While the toolbar is hidden the
+  field and its suggestions **must never** cover the status bar, in any position, so the origin
+  indicator stays whole while an address is typed: at the bottom the box ends on the bar's top
+  edge, with its shadow clipped there, it rises above any question or line open at the foot, and
+  the suggestions open upward, and under `[statusbar] show = "auto"` the field is insert
+  mode, so the bar shows while it is open. Pop-up windows,
+  customize mode, F11 and DOM fullscreen, taskbar tabs and mini windows sit outside every rule
+  of the hidden toolbar and keep Firefox's own bar. The field opens only on the user's own key or
+  command, and a page could already draw a fake field anywhere over itself.
+  [`a_prompt_moves_the_bar_to_the_top_and_back`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`a_prompt_anchored_outside_the_bar_opens_at_the_top`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`the_identity_panel_shows_the_site_identity`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`bottom_rests_on_the_status_bar_and_opens_upward`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`the_status_bar_is_never_covered`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`firefox_owned_windows_ignore_the_position`](../../tests/browser/browser_vimma_urlbar_position.ts),
+  [`a_shown_toolbar_ignores_the_position`](../../tests/browser/browser_vimma_urlbar_position.ts)
 - Vimma's keys for a permission prompt (`y`, `n`, `Tab`; toolbar shown or hidden) **must
   not** answer it before it has shown for `security.notification_enable_delay` with no key in
   between (any key restarts the wait), **never** from a text field (the page's, the chrome's,

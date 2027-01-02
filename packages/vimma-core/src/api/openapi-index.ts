@@ -236,9 +236,9 @@ const short = (v: unknown, max: number, re: RegExp) =>
 
 /** `s` cut to `max` code points, ending with … when cut. */
 function cut(s: string, max: number) {
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,MethodExpression: the head
-  // only bounds the work: 2 * max + 2 units hold more than max code points, so the cut is the same
-  const chars = Array.from(s.length > max * 2 + 2 ? s.slice(0, max * 2 + 2) : s);
+  // Stryker disable next-line MethodExpression: the head only bounds the work: 2 * max + 2 units
+  // hold more than max code points, so the cut is the same
+  const chars = Array.from(s.slice(0, max * 2 + 2));
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 }
 
@@ -248,8 +248,12 @@ function cut(s: string, max: number) {
  */
 function oneLine(v: unknown, max: number) {
   if (typeof v !== "string") return "";
-  const head = v.length > max * 8 + 400 ? v.slice(0, max * 8 + 400) : v;
-  const flat = head.replace(MARKUP, " ").replace(UNPRINTABLE, " ").replace(/\s+/g, " ").trim();
+  const flat = v
+    .slice(0, max * 8 + 400)
+    .replace(MARKUP, " ")
+    .replace(UNPRINTABLE, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return cut(flat, max);
 }
 
@@ -258,7 +262,8 @@ function oneLine(v: unknown, max: number) {
  */
 function firstSentence(v: unknown) {
   const line = oneLine(v, SUMMARY_CHARS * 2);
-  const end = line.search(/[.!?](\s|$)/);
+  // A stop that ends the line keeps the whole line, as no stop does.
+  const end = line.search(/[.!?]\s/);
   return cut(end >= 0 ? line.slice(0, end + 1) : line, SUMMARY_CHARS);
 }
 
@@ -310,7 +315,7 @@ function deref(root: unknown, node: unknown) {
 function refName(node: unknown) {
   const ref = own(node, "$ref");
   const last = typeof ref === "string" ? ref.slice(0, MAX_REF).split("/").pop() : "";
-  return short(last, MAX_NAME, NAME) ? last : "?";
+  return short(last, MAX_NAME, NAME) ? (last as string) : "?";
 }
 
 /**
@@ -696,7 +701,7 @@ function declaresIdempotencyKey(root: unknown, itemParams: unknown, opParams: un
 }
 
 /** The media type part of a content key, in lower case. */
-const mediaOf = (key: string) => (key.split(";")[0] ?? "").trim().toLowerCase();
+const mediaOf = (key: string) => key.split(";")[0]!.trim().toLowerCase();
 
 export type Alternative = { label: string; type: string; props: Prop[] };
 /**
@@ -784,7 +789,7 @@ function labelOf(root: unknown, parent: unknown, alt: unknown, props: Prop[]) {
   const title = labelText(own(deref(root, alt), "title"), VARIANT_LABEL);
   if (title) return title;
   // A number is a list's element (`oneOf/0`), which names nothing.
-  const name = typeof ref === "string" ? (refName(alt) ?? "?") : "?";
+  const name = refName(alt);
   return name !== "?" && !/^\d+$/.test(name) ? labelText(name, VARIANT_LABEL) : "";
 }
 
@@ -868,12 +873,12 @@ function alternativesOf(
 }
 
 /**
- * Whether two properties are the same field: one name, both required or neither, and one
+ * Whether two properties of one name are the same field: both required or neither, and one
  * schema, so that Cloudflare's `type` with `A` in one record and `CNAME` in another stays with
  * each alternative.
  */
 const sameField = (root: unknown, a: Prop, b: Prop) =>
-  a.name === b.name && a.required === b.required && deref(root, a.schema) === deref(root, b.schema);
+  a.required === b.required && deref(root, a.schema) === deref(root, b.schema);
 
 type SchemaParts = Pick<BodyParts, "shared" | "alternatives">;
 
@@ -1055,7 +1060,8 @@ function madeId(method: string, path: string) {
   const tail = path
     .replace(/[{}]/g, "")
     .replace(/[^A-Za-z0-9._]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    // The replace above made each run of other characters one `-`.
+    .replace(/^-|-$/g, "");
   return `${method}${tail ? `-${tail}` : ""}`.slice(0, MAX_ID - 8);
 }
 

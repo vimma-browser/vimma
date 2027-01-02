@@ -31,9 +31,8 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
-const { OFFSCREEN_MAX_READS, OFFSCREEN_QUERY_MAX } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/core/hints.mjs",
-);
+const { OFFSCREEN_CLOCK_READS, OFFSCREEN_MAX_READS, OFFSCREEN_QUERY_MAX } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/core/hints.mjs");
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -313,14 +312,18 @@ addTidyTask(async function query_search_stops_at_its_read_cap() {
 });
 
 addTidyTask(async function query_search_stops_at_its_time_limit() {
-  // With its time spent before the first read, the time alone stops it, with nothing found.
+  // With its time spent before the first read, the time alone stops it at its first look at the
+  // clock, after OFFSCREEN_CLOCK_READS reads, and the search says it stopped.
   const tab = await openAgentTab();
   await addButtonsBelow(tab);
   const o = await findWith(tab, { reads: OFFSCREEN_MAX_READS, ms: -1, max: 50 });
-  Assert.deepEqual(
-    o,
-    { found: 0, more: { above: 0, below: 0, capped: true } },
-    "stopped before the first read",
+  Assert.equal(o.more.capped, true, "the search says it stopped");
+  Assert.equal(o.more.above, 0, "nothing above");
+  // The reads before the clock's first look, less the page's own elements on screen.
+  const seen = o.found + o.more.below;
+  Assert.ok(
+    seen > OFFSCREEN_CLOCK_READS - 20 && seen < OFFSCREEN_CLOCK_READS,
+    `stopped at the clock's first look: ${seen}`,
   );
 });
 

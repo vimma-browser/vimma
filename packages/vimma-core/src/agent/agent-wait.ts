@@ -142,7 +142,10 @@ export const CHANGE_GONE = Object.freeze(["removed", "hidden", "shown"] as const
 /** An element's line as `changes` compares it: only CHANGE_FIELDS, each of its shape. */
 export type ChangeLine = Partial<Record<(typeof CHANGE_FIELDS)[number], string | number | boolean>>;
 
-/** The shape each compared field must have; any other is left out, as the list would. */
+/**
+ * The shape each compared field must have; any other is left out, as the list would. A number is
+ * checked by `Number.isFinite` alone, which is false for anything that is not a number.
+ */
 const CHANGE_SHAPES: Record<(typeof CHANGE_FIELDS)[number], (v: unknown) => boolean> = {
   text: (v) => typeof v === "string",
   caption: (v) => typeof v === "string",
@@ -152,9 +155,9 @@ const CHANGE_SHAPES: Record<(typeof CHANGE_FIELDS)[number], (v: unknown) => bool
   expanded: (v) => typeof v === "boolean",
   pressed: (v) => typeof v === "boolean" || v === "mixed",
   active: (v) => typeof v === "boolean",
-  value: (v) => typeof v === "number" && Number.isFinite(v),
-  min: (v) => typeof v === "number" && Number.isFinite(v),
-  max: (v) => typeof v === "number" && Number.isFinite(v),
+  value: (v) => Number.isFinite(v),
+  min: (v) => Number.isFinite(v),
+  max: (v) => Number.isFinite(v),
 };
 
 /**
@@ -167,7 +170,8 @@ export function changeLine(info: Record<string, unknown>): ChangeLine | null {
   const line: ChangeLine = {};
   for (const key of CHANGE_FIELDS) {
     const v = info[key];
-    if (v !== undefined && CHANGE_SHAPES[key](v)) line[key] = v as string | number | boolean;
+    // A missing field fails every shape, so it needs no check of its own.
+    if (CHANGE_SHAPES[key](v)) line[key] = v as string | number | boolean;
   }
   return line;
 }

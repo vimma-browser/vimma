@@ -383,7 +383,9 @@ WindowWorkspaces: TabOpen/TabSelect (switch or notice), location changes (hint)
      default. The external routing point (`BrowserDOMWindow-sys-mjs.patch`) is unchanged.
      `URILoadingHelper-sys-mjs.patch` still calls `routeLinkIn`: removing the call would change
      an upstream hunk, which needs a full build to verify (ADR-010), for no change in behaviour;
-     the call goes when that hunk next changes (its ADR-003 register line says so).
+     the call goes when that hunk next changes (its ADR-003 register line says so). (Since
+     changed: the 2027-Q1 patch audit removed the call and `routeLinkIn`, with no change in
+     behaviour; `openLinkIn` has no routing point.)
    - **No hint for an open the user starts inside Vimma.** The address bar, `:open`, `:tabnew`,
      bookmarks, history, the start page, `p`/`P` and `ctrl+n` show no decision 5 hint, even for
      a site a rule sends to another workspace, because opening a site in a workspace is the

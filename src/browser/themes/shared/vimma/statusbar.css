@@ -11,6 +11,20 @@
      follows the text, rounded up to a whole pixel so the page beside it starts on one
      (docs/specs/ui-font-size.md decision 4); 20px at the default. */
   --vimma-statusbar-height: round(up, calc(20px * var(--vimma-font-scale, 1)), 1px);
+  /* docs/specs/statusbar-hide.md decision 12: the height of the bar on screen, for what sits
+     on it (the notice, the command line and the prompts), and the height it takes in the
+     layout. Under `[statusbar] show = "auto"` the bar takes none, and is on screen only while
+     it shows. The height itself keeps its value, because the tab line sizes its row by it. */
+  --vimma-statusbar-shown: var(--vimma-statusbar-height);
+  --vimma-statusbar-room: var(--vimma-statusbar-height);
+
+  &[vimma-statusbar-auto] {
+    --vimma-statusbar-room: 0px;
+  }
+
+  &[vimma-statusbar-hidden] {
+    --vimma-statusbar-shown: 0px;
+  }
 
   &[inDOMFullscreen],
   &[customizing] {
@@ -42,6 +56,20 @@
   :root[inDOMFullscreen] &,
   :root[customizing] & {
     display: none;
+  }
+
+  /* docs/specs/statusbar-hide.md decision 9: "auto" draws the bar over the page's last line, so
+     showing or hiding it never resizes the page. Its background is the opaque token, so page
+     text never shows through (behaviour 14). */
+  :root[vimma-statusbar-auto] & {
+    position: fixed;
+    inset: auto 0 0 0;
+  }
+
+  /* Out of sight and out of the pointer's way, with no transition (decision 17), while the live
+     region keeps announcing the mode (decision 16: .vimma-sb-live sets its own visibility). */
+  :root[vimma-statusbar-hidden] & {
+    visibility: hidden;
   }
 
   & [hidden] {
@@ -138,4 +166,11 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* Firefox's link status panel sits at the page area's foot (content-area.css), which "auto"
+   puts on the window's bottom edge: while the bar shows, the panel sits on it, not under it
+   (docs/specs/statusbar-hide.md, Research). */
+:root[vimma-statusbar-auto]:not([vimma-statusbar-hidden]) #statuspanel:not([hidden]) {
+  bottom: var(--vimma-statusbar-shown);
 }

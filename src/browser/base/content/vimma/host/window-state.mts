@@ -16,6 +16,7 @@ import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
 import { messageItems } from "../core/notice.mjs";
 import { viewSourceTyped } from "../core/cmdline.mjs";
+import { candidateKeys } from "../core/key-hints.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
@@ -55,6 +56,7 @@ import { SEEN_ID, TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
+import { TabColors } from "../ui/tab-colors.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import { OutlinePanel } from "../ui/pdf-outline.mjs";
 import { AgentPrompt } from "../ui/agent-prompt.mjs";
@@ -400,6 +402,7 @@ export function newWindowState(
         host._emit(state);
       },
       commands: () => state.keymap.userCommands(),
+      keys: (c) => candidateKeys(state.keymap, c),
       args: (line) => ({
         addon: addonNames(),
         firefox: firefoxIds(win),
@@ -817,6 +820,13 @@ export function newWindowState(
       if (state.resize && !hasPanes(win)) state.resize = false;
       host._emit(state);
     }),
+    // docs/specs/tab-colors.md behaviours 9, 11 and 20: a tab that takes another colour or name,
+    // background tabs too, and a change of the rules, list the tabs again; the tab line and the
+    // status bar follow the emit.
+    stopTabColors: TabColors.watch(win, () => {
+      state.panel.refresh();
+      host._emit(state);
+    }),
     agentPrompt: new AgentPrompt(win),
     updatePrompt: new AgentPrompt(win, {
       id: "vimma-update-prompt",
@@ -853,6 +863,9 @@ export function newWindowState(
           playing: !!tab.soundPlaying,
           pinned: !!tab.pinned,
           asleep: tabAsleep(tab),
+          // docs/specs/tab-colors.md: kept per address, so a redraw looks nothing up.
+          color: TabColors.of(browser),
+          name: TabColors.nameOf(browser),
         };
       },
       closeTab: (tabId) => {

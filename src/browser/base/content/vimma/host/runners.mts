@@ -18,6 +18,7 @@ import {
   parseBookmarksToolbarCommand,
   parseChain,
   parseSettingsCommand,
+  parseStatusbarCommand,
   parseToolbarCommand,
 } from "../core/cmdline.mjs";
 import { parsePrivateCommand } from "../core/privatews.mjs";
@@ -94,6 +95,7 @@ import { runSiteKeys } from "./site-keys-ops.mjs";
 import { sleepCommand, wakeCommand } from "./sleep-ops.mjs";
 import {
   closeTab,
+  duplicateTab,
   moveTabTo,
   newTab,
   NewTabPlacement,
@@ -105,7 +107,7 @@ import {
   selectableTabs,
 } from "./tab-ops.mjs";
 import { NO_ALTERNATE_TAB } from "../core/tabs.mjs";
-import { setBookmarksToolbar, setToolbar } from "./toolbar-ops.mjs";
+import { setBookmarksToolbar, setStatusbar, setToolbar } from "./toolbar-ops.mjs";
 import { openTutor } from "./tutor-ops.mjs";
 import { openWhatsNew } from "./whats-new-ops.mjs";
 import { loadUpdateUi } from "./window-state.mjs";
@@ -453,6 +455,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     },
     // The window's last tab follows `[tabs] close_last` (docs/specs/close-last-tab.md).
     "tab.close": (s: WindowState) => closeTab(s.win, lastTabRule(s)),
+    // Issue #2842: as tab.close, left out of the recently closed tabs and the session.
+    "tab.close_forget": (s: WindowState) => closeTab(s.win, lastTabRule(s), { forget: true }),
     // `:tabmove [N|+N|-N|$]` (issue #2356); the notice says where the tab ended up.
     "tab.move_to": (s: WindowState, a: Action, text: string | undefined) => {
       const said = moveTabTo(s.win, a, text);
@@ -649,6 +653,9 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "toolbar.toggle": (s: WindowState, _a, text: string | undefined) =>
       setToolbar(s, parseToolbarCommand(text)),
     "toolbar.show": (s: WindowState) => setToolbar(s, { kind: "show" }),
+    // docs/specs/statusbar-hide.md behaviour 8: `[statusbar] show` in every window, until restart.
+    "statusbar.toggle": (s: WindowState, _a, text: string | undefined) =>
+      setStatusbar(s, parseStatusbarCommand(text)),
     // docs/specs/tab-line.md: gb's labels, or with a count that tab; `:tabline` in every window.
     "tabline.hint": (s: WindowState, a: Action) => host._tabLineHint(s, a),
     "tabline.toggle": (s: WindowState) =>
@@ -691,6 +698,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "panel.move": panelAction,
     // Firefox's ctrl+shift+t, in every mode (docs/specs/firefox-keys.md decision 7).
     "tab.restore": (s: WindowState) => restoreTab(s.win),
+    // Issue #2842: no default key; `:tabduplicate`.
+    "tab.duplicate": (s: WindowState) => duplicateTab(s.win),
     // docs/specs/firefox-keys.md decision 4: the Browser and Developer tools actions, each what
     // Firefox's key ran (browser-ops.mts).
     // What they say is a refusal, an error so that a chain ends there (command-chains decision 16).

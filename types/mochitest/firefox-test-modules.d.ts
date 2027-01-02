@@ -5,6 +5,11 @@
 // imports a URL that no map has, and the tests' type check fails where it reads one
 // (importESModule gives `unknown` for it).
 interface VimmaModules {
+  // engine/devtools/shared/loader/Loader.sys.mjs: browser_vimma_statusbar_auto.ts docks a
+  // toolbox under a page through it, as Firefox's own devtools tests do.
+  "resource://devtools/shared/loader/Loader.sys.mjs": {
+    loader: { require(id: string): unknown };
+  };
   // engine/toolkit/components/pageextractor/PageExtractorParent.sys.mjs: the tests stub its
   // prototype's getText.
   "resource://gre/actors/PageExtractorParent.sys.mjs": {

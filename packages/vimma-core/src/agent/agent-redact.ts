@@ -161,10 +161,19 @@ function asciiDigit(c: string): string {
 }
 
 /**
+ * The most digits joined to the start or the end of a group of more than four (a card's usual
+ * block) that a card number is also looked for without: a security code is three or four digits.
+ */
+const CARD_JOINED = 4;
+
+/**
  * Whether a CARD match holds a card number: 13 to 19 of its digits, beginning with a payment
  * card's first digit (2 to 6), pass the Luhn check, read from the start of a group (as written
  * between separators) to the end of a group, or anywhere in a group of more than 19 digits; so a
- * card written beside other digits (an expiry date, a security code, an id) is still found.
+ * card written beside other digits (an expiry date, a security code, an id) is still found. In a
+ * group of more than four digits, one end of the card may also lie up to four digits inside it,
+ * for a card with other digits joined before or after it; not both ends, so that a long number is
+ * not searched for a card in its middle.
  */
 function luhnCard(match: string): boolean {
   const groups = match
@@ -173,20 +182,27 @@ function luhnCard(match: string): boolean {
   const digits = groups.join("");
   const starts = new Set<number>();
   const ends = new Set<number>();
+  const joinedStarts = new Set<number>();
+  const joinedEnds = new Set<number>();
   let at = 0;
   for (const g of groups) {
+    const joined = g.length > 4 ? CARD_JOINED : 0;
     for (let k = 0; k <= g.length; k++) {
       if (k === 0 || g.length > 19) starts.add(at + k);
       if (k === g.length || g.length > 19) ends.add(at + k);
+      if (k <= joined) joinedStarts.add(at + k);
+      if (g.length - k <= joined) joinedEnds.add(at + k);
     }
     at += g.length;
   }
-  for (const from of starts) {
+  for (let from = 0; from < digits.length; from++) {
     if (!/[2-6]/.test(digits[from] ?? "")) continue;
-    for (let n = 13; n <= 19; n++) {
-      if (ends.has(from + n) && from + n <= digits.length && luhn(digits.slice(from, from + n))) {
-        return true;
-      }
+    for (let n = 13; n <= 19 && from + n <= digits.length; n++) {
+      const to = from + n;
+      const bounded =
+        (starts.has(from) && (ends.has(to) || joinedEnds.has(to))) ||
+        (joinedStarts.has(from) && ends.has(to));
+      if (bounded && luhn(digits.slice(from, to))) return true;
     }
   }
   return false;
@@ -208,12 +224,26 @@ function quotedEnd(s: string, from: number, quote: string, escapes: number): num
   return s.length;
 }
 
+/** White space or a quote, escaped or not, at a position: no host's port begins with either. */
+const SPACE_OR_QUOTE = /[ \t]|\\*["']/y;
+/**
+ * A port at a position: 1 to 65535, then a path, a query or a fragment, or the end of the value,
+ * with a full stop or a closing bracket before it (a sentence's or a bracket's end).
+ */
+const PORT = /([1-9][0-9]{0,4})(?:[/?#]|[.)]?(?=[\s,;}\]"'<>]|$))/y;
+/** An unquoted value, placeholders in it included, as the `ports` pass of redactKeyed reads it. */
+const PORTS_VALUE = /^([ \t]*)((?:\[redacted\]|[^\s,;}\]"'<>])+)/;
+
 /**
  * The values of secret keys hidden: a quoted value whole; an unquoted one, after a colon and
  * white space, when it has at least six characters (so `code: 500` stays); an authorization or
  * cookie header to the end of its line or its quote.
+ *
+ * `ports`: only the values the first pass keeps as a host and its port (an unquoted key with a
+ * dot in its name or a `/` before it, no space after its colon) are redacted, when they are not a
+ * port. That pass runs over the text the other passes already redacted, so it can only hide more.
  */
-function redactKeyed(s: string): string {
+function redactKeyed(s: string, ports = false): string {
   let out = "";
   let at = 0;
   KEY.lastIndex = 0;
@@ -221,23 +251,43 @@ function redactKeyed(s: string): string {
     const end = m.index + m[0].length;
     const name = m[2] ?? m[3] ?? "";
     if (!isSecretName(name)) continue;
+    // A value the rule below keeps, or leaves to the other pass, is passed over before it is
+    // read, so a chain of host-like keys costs no scan of the rest of the text each.
+    SPACE_OR_QUOTE.lastIndex = end;
+    const hostLike =
+      m[3] !== undefined &&
+      !SPACE_OR_QUOTE.test(s) &&
+      (name.includes(".") || s[m.index - 1] === "/") &&
+      !HEADER_NAMES.has(plainName(name));
+    if (hostLike !== ports) continue;
+    if (ports) {
+      PORT.lastIndex = end;
+      const port = PORT.exec(s);
+      if (port && Number(port[1]) <= 65535) continue;
+    }
     const rest = s.slice(end);
     const quoted = /^[ \t]*(\\*)(["'])/.exec(rest);
     let from: number;
     let to: number;
     if (quoted) {
+      if (ports) continue;
       from = end + quoted[0].length;
       to = quotedEnd(s, from, quoted[2] ?? "", (quoted[1] ?? "").length);
     } else if (HEADER_NAMES.has(plainName(name))) {
+      if (ports) continue;
       // Quotes included: a cookie's value may be quoted (RFC 6265).
       const value = /^[ \t]*([^\r\n]+)/.exec(rest);
       if (!value?.[1]) continue;
       from = end + value[0].length - value[1].length;
       to = from + value[1].length;
     } else {
-      const value = /^([ \t]*)([^\s,;}\]"'<>]+)/.exec(rest);
-      // A value already redacted stays as it is, so redacting twice gives what once gave.
-      if (!value?.[2] || rest.startsWith(REDACTED, value[1]?.length)) continue;
+      // The `ports` pass reads a value over what the other passes already redacted in it, so
+      // that no part of it is left beside the placeholder.
+      const value = (ports ? PORTS_VALUE : /^([ \t]*)([^\s,;}\]"'<>]+)/).exec(rest);
+      // A value already redacted stays as it is, so redacting twice gives what once gave; the
+      // `ports` pass still hides what a placeholder left of a value (`[redacted]abc`).
+      if (!value?.[2]) continue;
+      if (ports ? value[2] === REDACTED : rest.startsWith(REDACTED, value[1]?.length)) continue;
       // A quoted key's value is a secret whatever its length (a number in logged JSON); so is
       // that of a name with a strong part (`key`, `cvv`, `otp`…); under a name only a weak part
       // makes secret, an unquoted value needs at least six characters, so `code: 500` stays.
@@ -245,9 +295,12 @@ function redactKeyed(s: string): string {
       const plain = plainName(name);
       const strong = SECRET_NAMES.some((w) => !WEAK_PARTS.has(w) && plain.includes(w));
       if (!quotedKey && !strong && value[2].length < 6) continue;
-      // Without a space after the colon, an unquoted key is not a host and its port
-      // (`keys.example:8443`) nor a scheme's authority (`ws://keyserver:9000`).
-      if (!value[1] && !quotedKey && (name.includes(".") || s[m.index - 1] === "/")) continue;
+      // Without a space after the colon, an unquoted key with a dot in its name or a `/` before
+      // it may be a host (`keys.example:8443/path`) or a scheme's authority
+      // (`ws://keyserver:9000`): the first pass keeps its value, and the `ports` pass, run
+      // after every other, redacts it unless it is a port (PORT).
+      const host = !value[1] && !quotedKey && (name.includes(".") || s[m.index - 1] === "/");
+      if (host !== ports) continue;
       from = end + value[0].length - value[2].length;
       to = from + value[2].length;
     }
@@ -301,6 +354,20 @@ function redactParams(s: string): string {
  */
 export function redactSecrets(text: string): string {
   let s = shown(String(text ?? ""));
+  // A placeholder can join what is around it into a new shape (a name before it, a word boundary
+  // after it), so the passes run again until nothing changes; twice is enough in practice, and
+  // the bound keeps the work linear.
+  for (let i = 0; i < 3; i++) {
+    const next = redactOnce(s);
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
+/** One run of redactSecrets' passes over text already made as an agent sees it. */
+function redactOnce(text: string): string {
+  let s = text;
   s = s.replace(USERINFO, (_, scheme: string) => `${scheme}${REDACTED}@`);
   // A credential of a letter or more of each case, a digit or a sign; or a long one of any.
   s = s.replace(SCHEME, (all, scheme: string, space: string, cred: string) =>
@@ -312,7 +379,7 @@ export function redactSecrets(text: string): string {
   s = redactKeyed(s);
   s = redactParams(s);
   s = s.replace(CARD, (all) => (luhnCard(all) ? REDACTED : all));
-  return s;
+  return redactKeyed(s, true);
 }
 
 /**

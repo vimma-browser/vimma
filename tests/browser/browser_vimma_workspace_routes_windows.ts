@@ -226,6 +226,47 @@ add_task(async function the_startup_name_list_routes_the_first_tab() {
   route([{ domain: "example.com", workspace: "rt-work" }]);
 });
 
+add_task(async function open_link_in_keeps_the_container_it_is_given_and_routes_nothing() {
+  // Decision 9: openLinkIn (the URL bar, :open, bookmarks, chrome) is never routed: a container
+  // it is given is kept, even where a rule names another workspace, and one it is not given
+  // comes from the workspace shown.
+  ww().switchTo({ id: home.id });
+  try {
+    let opened = nextTab();
+    window.openTrustedLinkIn(`${ELSEWHERE}?given`, "tab", { userContextId: work.userContextId });
+    Assert.equal(
+      (await opened).userContextId,
+      work.userContextId,
+      "a tab given rt-work's container keeps it",
+    );
+    opened = nextTab();
+    window.openTrustedLinkIn(`${WORK}?given`, "tab", { userContextId: home.userContextId });
+    Assert.equal(
+      (await opened).userContextId,
+      home.userContextId,
+      "a routed site given rt-home's container stays in rt-home",
+    );
+    opened = nextTab();
+    window.openTrustedLinkIn(`${WORK}?none`, "tab");
+    Assert.equal(
+      (await opened).userContextId,
+      home.userContextId,
+      "a routed site given no container opens in the shown rt-home",
+    );
+    const given = BrowserTestUtils.waitForNewWindow({ url: `${WORK}?window` });
+    window.openTrustedLinkIn(`${WORK}?window`, "window", { userContextId: home.userContextId });
+    const win = await given;
+    Assert.equal(
+      win.gBrowser.selectedTab.userContextId,
+      home.userContextId,
+      "a new window given rt-home's container keeps it on a routed site",
+    );
+    await BrowserTestUtils.closeWindow(win);
+  } finally {
+    tidy();
+  }
+});
+
 /** `[routing] default_workspace` as ConfigHost sets it. */
 const defaultTo = (name: string | null) => WorkspaceRouter.setDefaultWorkspace(name);
 

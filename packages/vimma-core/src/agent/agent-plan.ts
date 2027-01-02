@@ -74,7 +74,7 @@ const NUMBERS = /^[0-9.]+$/;
  */
 export function isLocalName(host: string): boolean {
   const h = host.toLowerCase().replace(/\.$/, "");
-  if (!h || h.includes(":") || NUMBERS.test(h) || !h.includes(".")) return true;
+  if (h.includes(":") || NUMBERS.test(h) || !h.includes(".")) return true;
   return LOCAL_SUFFIXES.some((s) => h === s || h.endsWith(`.${s}`));
 }
 
@@ -99,12 +99,62 @@ function privateV4([a, b]: number[]): boolean {
   );
 }
 
+/** IPv6 groups as numbers, or null; `dotted` lets the last one be IPv4's dotted form (two groups). */
+function groups(parts: string[], dotted: boolean): number[] | null {
+  const out: number[] = [];
+  for (const [i, p] of parts.entries()) {
+    const v4 = dotted && i === parts.length - 1 ? ipv4(p) : null;
+    if (v4) out.push((v4[0]! << 8) | v4[1]!, (v4[2]! << 8) | v4[3]!);
+    // A dotted part that is no IPv4 address fails here too, by its dots.
+    else if (!/^[0-9a-f]{1,4}$/.test(p)) return null;
+    else out.push(parseInt(p, 16));
+  }
+  return out;
+}
+
+/**
+ * An IPv6 address as its sixteen bytes, or null: eight groups, or fewer around one `::`, the last
+ * two of which may be written as an IPv4 address (RFC 4291 section 2.2), in lower case.
+ */
+function ipv6(addr: string): number[] | null {
+  const halves = addr.split("::");
+  const split = (s: string) => (s ? s.split(":") : []);
+  let words: number[] | null;
+  if (halves.length === 1) {
+    words = groups(split(addr), true);
+    if (words?.length !== 8) return null;
+  } else if (halves.length === 2) {
+    const head = groups(split(halves[0]!), false);
+    const tail = groups(split(halves[1]!), true);
+    if (!head || !tail || head.length + tail.length > 7) return null;
+    words = [...head, ...Array<number>(8 - head.length - tail.length).fill(0), ...tail];
+  } else {
+    return null;
+  }
+  return words.flatMap((w) => [w >> 8, w & 255]);
+}
+
+/**
+ * Where a local-use NAT64 address (64:ff9b:1::/48, RFC 8215) may carry its IPv4 address: the
+ * network picks a prefix of 48, 56, 64 or 96 bits inside it, and RFC 6052 section 2.2 places the
+ * four bytes after it, skipping byte 8. The address does not say which, so each is read.
+ */
+const LOCAL_NAT64 = [
+  [6, 7, 9, 10],
+  [7, 9, 10, 11],
+  [9, 10, 11, 12],
+  [12, 13, 14, 15],
+];
+
 /**
  * Whether `addr`, the address a response came from (`nsIHttpChannelInternal.remoteAddress`), is
  * of the user's own machine or network (docs/specs/agent-one-question.md behaviour 12; security.md
  * M117): loopback, private, shared, link-local or unspecified IPv4, and loopback, unspecified,
- * unique local, link-local or IPv4-mapped such IPv6. A name with a public suffix can resolve to
- * one (a router's own name, a wildcard DNS name, a rebinding), so the name alone cannot tell.
+ * unique local or link-local IPv6, or IPv6 that carries such an IPv4 address: IPv4-mapped
+ * (::ffff:0:0/96), IPv4-translated (::ffff:0:0:0/96), IPv4-compatible (::/96), and NAT64 (64:ff9b::/96 and 64:ff9b:1::/48), whose
+ * gateway passes the connection on to the IPv4 address inside. A name with a public suffix can
+ * resolve to one (a router's own name, a wildcard DNS name, a rebinding), so the name alone
+ * cannot tell.
  */
 export function isPrivateAddress(addr: string): boolean {
   const a = addr
@@ -114,21 +164,29 @@ export function isPrivateAddress(addr: string): boolean {
     .replace(/%.*$/, "");
   const v4 = ipv4(a);
   if (v4) return privateV4(v4);
-  if (!a.includes(":") || !/^[0-9a-f:.]+$/.test(a)) return false;
-  const mapped = /^::ffff:(.+)$/.exec(a)?.[1];
-  if (mapped) {
-    const dotted = ipv4(mapped);
-    if (dotted) return privateV4(dotted);
-    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(mapped);
-    if (!hex) return false;
-    const hi = parseInt(hex[1]!, 16);
-    const lo = parseInt(hex[2]!, 16);
-    return privateV4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
+  const b = ipv6(a);
+  if (!b) return false;
+  const zero = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
+  // ::/96 (with :: and ::1), ::ffff:0:0/96 and ::ffff:0:0:0/96 (RFC 6145).
+  const ffff = (i: number) => b[i] === 255 && b[i + 1] === 255;
+  if (zero(0, 10) && (zero(10, 12) || ffff(10))) return privateV4(b.slice(12));
+  if (zero(0, 8) && ffff(8) && zero(10, 12)) return privateV4(b.slice(12));
+  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) {
+    if (zero(4, 12)) return privateV4(b.slice(12));
+    // Byte 8 and the bytes after the IPv4 address are not checked: a translator need not check
+    // them either. A reading that starts with 0 is the zero bytes of another form's, since
+    // 0.0.0.0/8 reaches no host.
+    return (
+      b[4] === 0 &&
+      b[5] === 1 &&
+      LOCAL_NAT64.some((at) => {
+        const v4 = at.map((i) => b[i]!);
+        return v4[0] !== 0 && privateV4(v4);
+      })
+    );
   }
-  if (a === "::" || a === "::1") return true;
-  const first = parseInt(a.split(":")[0] || "0", 16);
   // fc00::/7 unique local, fe80::/10 link-local.
-  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
+  return (b[0]! & 0xfe) === 0xfc || (b[0] === 0xfe && (b[1]! & 0xc0) === 0x80);
 }
 
 /**

@@ -38,21 +38,21 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §5      | [Add-ons and the extension layer](05-add-ons.md)                                | A1 to A7                                                                  |
 | §6      | [Chrome UI rendering](06-chrome-ui-rendering.md)                                | C1 to C6                                                                  |
 | §7      | [Omarchy hook and the `vimma-open` launcher](07-omarchy-hook-and-vimma-open.md) | O1 to O12                                                                 |
-| §8      | [config.toml](08-config-toml.md)                                                | F1 to F17                                                                 |
+| §8      | [config.toml](08-config-toml.md)                                                | F1 to F18                                                                 |
 | §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P15                                                                 |
 | §10     | [Firefox updates](10-firefox-updates.md)                                        | G1 to G15                                                                 |
 | §11     | [Out of scope and trust boundaries](11-out-of-scope-and-trust-boundaries.md)    | none                                                                      |
-| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M118, M120, M122 to M129, M131 to M137 |
+| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M118, M120, M122 to M129, M131 to M138 |
 | §12     | [Agents (MCP): the built-in agent](12-agents-mcp-built-in-agent.md)             | M35 to M61, M74, M76 to M80, M119, M130                                   |
 | §13     | [Page modes](13-page-modes.md)                                                  | K1 to K20                                                                 |
-| §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B29                                                                 |
+| §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B30                                                                 |
 | §15     | [Live grep](15-live-grep.md)                                                    | L1 to L8                                                                  |
 | §16     | [Update check](16-update-check.md)                                              | UP1 to UP15                                                               |
 | §17     | [Site compatibility workflow](17-site-compatibility-workflow.md)                | SC1 to SC5                                                                |
 | §18     | [Release download counts workflow](18-release-download-counts-workflow.md)      | DC1 to DC4                                                                |
 | §19     | [Site permissions](19-site-permissions.md)                                      | SP1 to SP5                                                                |
 | §20     | [The PDF viewer](20-pdf-viewer.md)                                              | V1 to V12                                                                 |
-| §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D8                                                                  |
+| §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D9                                                                  |
 | §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG9                                                                |
 | §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA24                                                               |
 | §24     | [Local text files](24-local-text-files.md)                                      | LT1 to LT7                                                                |

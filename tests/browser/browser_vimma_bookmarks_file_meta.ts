@@ -453,7 +453,112 @@ for (const writeBack of ["all", "vimma"]) {
     Assert.equal(mirror.privateMeta.size, 0, "the marks went with the run that applied its plan");
     await reset();
   });
+
+  // Places commits a keyword before it tells its observers (keywords.insert awaits a fetch of
+  // the URL's bookmarks first), so a run can read it before the mirror has marked its bookmark.
+  add_task(async function a_keyword_whose_event_comes_after_a_run_read_it_is_withheld() {
+    info(`write_back = "${writeBack}"`);
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load(TABLE);
+    await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+    const text = await IOUtils.readUTF8(bookmarksFile);
+    const priv = await privateWindow();
+    const onMetaEvents = mirror.onMetaEvents;
+    type Events = Parameters<typeof onMetaEvents>[0];
+    const late: Events[] = [];
+    mirror.onMetaEvents = function (events: Events) {
+      const keyword = events.filter((e) => e.type === "bookmark-keyword-changed");
+      if (keyword.length) late.push(keyword);
+      return onMetaEvents.call(
+        this,
+        events.filter((e) => e.type !== "bookmark-keyword-changed"),
+      );
+    };
+    try {
+      PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["secret"]);
+      PlacesUtils.tagging.untagURI(Services.io.newURI(GUIDE), ["docs"]);
+      await PlacesUtils.keywords.insert({ keyword: "pcal", url: CAL });
+      // The tags' burst runs and reads the keyword while its event is held back.
+      await quiet();
+    } finally {
+      mirror.onMetaEvents = onMetaEvents;
+    }
+    Assert.ok(late.length, "the keyword's event was held back");
+    for (const events of late) mirror.onMetaEvents(events);
+    Assert.ok(mirror.privateMeta.has(await guidOf(CAL)), "the calendar is marked once it comes");
+    await quiet();
+    await closePrivate(priv);
+    await untilMeta(CAL, { keyword: "pcal", tags: [] }, "the keyword stays in Places");
+    await quiet();
+    Assert.deepEqual(
+      (await savedBase()).withheld,
+      { keywords: ["pcal"], tags: [{ url: GUIDE, tags: ["secret"] }] },
+      "the base withholds both",
+    );
+    Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "nothing written");
+    await reset();
+  });
 }
+
+add_task(async function a_synced_keyword_read_with_a_private_window_in_front_is_written_later() {
+  await setBookmarksConfig([`write_back = "all"`]);
+  await load(TABLE);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+  const text = await IOUtils.readUTF8(bookmarksFile);
+  const priv = await privateWindow();
+  const source = PlacesUtils.bookmarks.SOURCES.SYNC;
+  await PlacesUtils.keywords.insert({ keyword: "scal", url: CAL, source });
+  await quiet();
+  Assert.ok(!mirror.privateMeta.has(await guidOf(CAL)), "a synced keyword is not marked");
+  Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "not written while it is in front");
+  await closePrivate(priv);
+  // The next change of the folder starts the run that reads it with no private window in front.
+  await PlacesUtils.bookmarks.update({ guid: await guidOf(CAL), title: "Dates" });
+  await waitUntil(
+    async () =>
+      (await IOUtils.readUTF8(bookmarksFile)).includes(`url = "${CAL}", keyword = "scal"`),
+    "then the keyword is written",
+  );
+  await quiet();
+  Assert.deepEqual(
+    (await savedBase()).withheld ?? { keywords: [], tags: [] },
+    { keywords: [], tags: [] },
+    "and nothing is withheld",
+  );
+  await reset();
+});
+
+// A normal window's change is read as Places has it, its event come or not.
+add_task(async function a_keyword_whose_event_comes_late_without_a_private_window_is_written() {
+  await setBookmarksConfig([`write_back = "all"`]);
+  await load(TABLE);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+  const onMetaEvents = mirror.onMetaEvents;
+  type Events = Parameters<typeof onMetaEvents>[0];
+  const late: Events[] = [];
+  mirror.onMetaEvents = function (events: Events) {
+    const keyword = events.filter((e) => e.type === "bookmark-keyword-changed");
+    if (keyword.length) late.push(keyword);
+    return onMetaEvents.call(
+      this,
+      events.filter((e) => e.type !== "bookmark-keyword-changed"),
+    );
+  };
+  try {
+    PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["more"]);
+    await PlacesUtils.keywords.insert({ keyword: "ncal", url: CAL });
+    await quiet();
+  } finally {
+    mirror.onMetaEvents = onMetaEvents;
+  }
+  Assert.ok(late.length, "the keyword's event was held back");
+  const file = await IOUtils.readUTF8(bookmarksFile);
+  Assert.ok(file.includes(`url = "${CAL}", keyword = "ncal"`), "the keyword is written");
+  Assert.ok(file.includes(`"docs", "more", "vimma"`), "and the tag");
+  for (const events of late) mirror.onMetaEvents(events);
+  await quiet();
+  await reset();
+});
 
 add_task(async function every_base_the_mirror_saves_keeps_what_is_withheld() {
   await load(TABLE);
@@ -1473,6 +1578,25 @@ add_task(async function a_keyword_the_user_gives_the_lines_new_url_meanwhile_is_
   await dropKeywords("k");
   await reset();
 });
+
+// The run removes the file's keyword before its bookmark writes; the same keyword given to the
+// same URL after that is the user's, and the removal of that URL's bookmark would delete it.
+for (const writeBack of ["vimma", "all"]) {
+  add_task(async function a_keyword_the_run_removed_and_the_user_gives_back_holds_its_bookmark() {
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load([`"mail" = { url = "${MAIL}", keyword = "k" }`, xLine]);
+    const guid = await guidOf(MAIL);
+    Assert.equal(await keywordUrl("k"), MAIL, "the file's keyword is set");
+    beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "k", url: MAIL }));
+    await load([xLine]);
+    Assert.equal(await keywordUrl("k"), MAIL, "the keyword the user gave back stays");
+    Assert.equal(await guidOf(MAIL), guid, "with its bookmark, where it was");
+    Assert.equal((await savedBase()).fileKeywords, undefined, "and is not recorded as the file's");
+    Assert.ok(warned(0, keptFor("k")), "a warning says what keeps it");
+    await dropKeywords("k");
+    await reset();
+  });
+}
 
 /** Fails the next bookmark writes of a run once, as a Places write that throws. */
 function failNextApply() {

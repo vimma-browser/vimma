@@ -8,6 +8,8 @@
  * has no key in that mode is left out, so that no hint names a default key that no longer works.
  */
 import type { Keymap, KeymapTarget } from "../keys/keymap.ts";
+import { resolveActionName } from "../keys/actions.ts";
+import { commandNamed, type Candidate } from "../keys/cmdline.ts";
 
 /** The names the footers have always given these keys; keysFor writes them in lower case. */
 const SHOWN: Readonly<Record<string, string>> = Object.freeze({
@@ -134,4 +136,31 @@ export function helpEmptyText(keymap: Keymap, query: string): string {
 /** How the add-on notices name the add-on picker: its key, else `:addons`. */
 export function addonsHow(keymap: Keymap): string {
   return keymap.howToRun("addon_picker") ?? ":addons";
+}
+
+/** How many keys a completion row names: the list stays one line a row. */
+const ROW_KEYS = 3;
+
+/**
+ * The keys of a `:` completion candidate in normal mode, where the line opens (#2858): the keys
+ * of the action a command runs without an argument, or of an action name, then the `:` bindings
+ * of the command itself. None for an argument, for a command that needs one, and for one that
+ * runs its action with fixed text (`:about`), whose action's keys do something else.
+ */
+export function candidateKeys(keymap: Keymap, c: Candidate): string[] {
+  if (c.kind === "argument") return [];
+  const word = c.label ?? c.value;
+  if (c.kind === "action") return keymap.keysIn(word, "normal").slice(0, ROW_KEYS);
+  const def = commandNamed(word);
+  if (def && (def.argument === "required" || def.text !== undefined)) return [];
+  // Stryker disable next-line OptionalChaining: every command's action resolves by its id
+  // (key-hints-edges.test.ts)
+  const name = def && resolveActionName(def.action)?.name;
+  const keys = name ? keymap.keysIn(name, "normal") : [];
+  // A `:` binding is named by its line as written: `:q` and `:quit` run the one command. A
+  // [commands] name is no command of Vimma's: only its `:` bindings count.
+  for (const w of def ? [def.name, ...def.aliases] : [word]) {
+    keys.push(...keymap.keysIn(`:${w}`, "normal"));
+  }
+  return keys.slice(0, ROW_KEYS);
 }

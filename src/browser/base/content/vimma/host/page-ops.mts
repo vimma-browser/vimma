@@ -7,7 +7,14 @@
 // CONTENT_RUNNERS, so each acts on the focused <browser>: in a split, the focused pane's.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
-import { classifyClipboard, pageUrl, urlRoot, urlUp } from "../core/pageurl.mjs";
+import {
+  classifyClipboard,
+  markdownLink,
+  pageTitle,
+  pageUrl,
+  urlRoot,
+  urlUp,
+} from "../core/pageurl.mjs";
 import { browserWindowOf, openUrl } from "./tab-ops.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
 
@@ -17,6 +24,8 @@ import type { Action } from "../core/dispatcher.mjs";
 export const AT_TOP = "already at the top";
 /** `gi` on a page without a visible text field. */
 export const NO_FIELD = "no text field on this page";
+/** `yank_title` on a page without a title. */
+export const NO_TITLE = "the page has no title";
 /** `p` / `P` with nothing to open. */
 export const EMPTY_CLIPBOARD = "the clipboard is empty";
 
@@ -67,6 +76,11 @@ export function pageRunners(
     if (!openUrl(win, text, where)) notify(b, "blocked: javascript: URL from the clipboard");
     return undefined;
   };
+  /** `yy` and the other page copies: `text` on the clipboard, and a notice saying so. */
+  const yank = (b: MozBrowser, text: string) => {
+    Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+    notify(b, `yanked ${text}`);
+  };
   /** `gu` / `gU`. */
   const goTo = (b: MozBrowser, url: string | null) => {
     if (url) load(b, url);
@@ -76,9 +90,18 @@ export function pageRunners(
     // Reader View's page is its article (pageUrl), as Firefox's address bar copies it.
     "page.yank_url": (b) => {
       const url = pageUrl(b.currentURI?.spec ?? "");
-      if (!url) return;
-      Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(url);
-      notify(b, `yanked ${url}`);
+      if (url) yank(b, url);
+    },
+    // Issue #2842: the title the tab shows (the article's in Reader View), never a name the user
+    // gave the tab.
+    "page.yank_title": (b) => {
+      const title = pageTitle(b.contentTitle);
+      if (title) yank(b, title);
+      else notify(b, NO_TITLE);
+    },
+    "page.yank_markdown": (b) => {
+      const url = pageUrl(b.currentURI?.spec ?? "");
+      if (url) yank(b, markdownLink(b.contentTitle, url));
     },
     "page.open_clipboard": (b) => openClipboard(b, "current"),
     "page.open_clipboard_new_tab": (b) => openClipboard(b, "tab"),

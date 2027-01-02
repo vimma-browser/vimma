@@ -1376,6 +1376,15 @@ interface Tabbrowser {
   setSuccessor(tab: MozTabbrowserTab, successor: MozTabbrowserTab | null): void;
   addTab(url: string, options?: TabbrowserAddOptions): MozTabbrowserTab;
   addTrustedTab(url: string, options?: TabbrowserAddOptions): MozTabbrowserTab;
+  /**
+   * A copy of `tab` with its history and container (SessionStore.duplicateTab), restored once the
+   * tab's state is flushed; `inBackground: false` selects it then.
+   */
+  duplicateTab(
+    tab: MozTabbrowserTab,
+    restoreImmediately?: boolean,
+    options?: { inBackground?: boolean; tabIndex?: number },
+  ): MozTabbrowserTab;
   addProgressListener(listener: object): void;
   removeProgressListener(listener: object): void;
   addTabsProgressListener(listener: object): void;
@@ -1410,6 +1419,8 @@ interface TabbrowserRemoveOptions {
   animate?: boolean;
   skipPermitUnload?: boolean;
   closeWindowWithLastTab?: boolean;
+  /** No closed-tab record in SessionStore (Tabbrowser `#beginRemoveTab`). */
+  skipSessionStore?: boolean;
 }
 interface TabbrowserAddOptions {
   triggeringPrincipal?: unknown;
@@ -1482,7 +1493,7 @@ interface BrowserWindow extends ChromeWindow {
   openTrustedLinkIn(
     url: string,
     where: string,
-    params?: { userContextId?: number; inBackground?: boolean },
+    params?: { userContextId?: number; inBackground?: boolean; relatedToCurrent?: boolean },
   ): void;
   // toolkit globalOverlay.js and contentAreaUtils.js
   goQuitApplication(event?: { ctrlKey?: boolean; metaKey?: boolean }): boolean;
@@ -2679,15 +2690,6 @@ interface Document {
   /** The about:blank a frame starts with, which a load replaces. */
   readonly isInitialDocument: boolean;
 }
-// engine/browser/modules/URILoadingHelper.sys.mjs openLinkIn: the options workspace routing
-// reads and sets on its copy of `params`.
-interface OpenLinkInParams {
-  private?: boolean;
-  triggeringPrincipal?: nsIPrincipal | null;
-  userContextId?: number | null;
-  /** The browser a "current" load goes to; the target window's selected one when unset. */
-  targetBrowser?: MozBrowser | null;
-}
 // engine/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
 // (getIdentityObserverOutput): the subject of the contextual-identity-* notifications.
 interface ContextualIdentityNotification {
@@ -2758,6 +2760,7 @@ interface XPCOMClasses {
   "@mozilla.org/gio-service;1"?: nsIJSCID;
   "@mozilla.org/io/string-input-stream;1": nsIJSCID;
   "@mozilla.org/login-manager/loginInfo;1": nsIJSCID;
+  "@mozilla.org/mime;1": nsIJSCID;
   "@mozilla.org/satchel/form-fill-controller;1": nsIJSCID;
   "@mozilla.org/network/file-input-stream;1": nsIJSCID;
   "@mozilla.org/network/protocol-proxy-service;1": nsIJSCID;
@@ -2777,6 +2780,7 @@ interface XPCOMClasses {
   "@mozilla.org/updates/update-manager;1"?: nsIJSCID;
   "@mozilla.org/updates/update-service;1"?: nsIJSCID;
   "@mozilla.org/widget/clipboardhelper;1": nsIJSCID;
+  "@mozilla.org/webnavigation-info;1": nsIJSCID;
   "@mozilla.org/widget/transferable;1": nsIJSCID;
   /** An about: page's module: undefined for a page no module serves. */
   [about: `@mozilla.org/network/protocol/about;1?what=${string}`]: nsIJSCID | undefined;
@@ -2880,6 +2884,7 @@ interface XPCOMInterfaces {
     readonly SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL: number;
   };
   nsILoginInfo: nsIJSIID<nsILoginInfo>;
+  nsIMIMEService: nsIJSIID<nsIMIMEService>;
   nsINestedURI: nsIJSIID<nsINestedURI>;
   nsIPrincipal: nsIJSIID<nsIPrincipal>;
   nsIProcess: nsIJSIID<nsIProcess>;
@@ -2947,6 +2952,7 @@ interface XPCOMInterfaces {
   nsIUpdateManager: nsIJSIID<nsIUpdateManager>;
   nsIWebBrowserChrome: nsIJSIID<nsIWebBrowserChrome>;
   // engine/docshell/base/nsIWebNavigation.idl: the load flags a bookmarklet's run passes.
+  nsIWebNavigationInfo: nsIJSIID<nsIWebNavigationInfo> & { readonly UNSUPPORTED: number };
   nsIWebNavigation: nsIJSIID<nsISupports> & {
     readonly LOAD_FLAGS_NONE: number;
     readonly LOAD_FLAGS_ALLOW_POPUPS: number;
@@ -3220,6 +3226,16 @@ interface nsIRemoteTab extends nsISupports {
 interface nsIBaseWindow extends nsISupports {
   visibility: boolean;
   destroy(): void;
+}
+// engine/netwerk/mime/nsIMIMEService.idl: the type a file's name maps to (its extension, then the
+// system's MIME database); throws when none does.
+interface nsIMIMEService extends nsISupports {
+  getTypeFromFile(file: nsIFile): string;
+}
+// engine/docshell/base/nsIWebNavigationInfo.idl: whether a docshell can show a type, 0
+// (UNSUPPORTED) when it cannot.
+interface nsIWebNavigationInfo extends nsISupports {
+  isTypeSupported(type: string): number;
 }
 // engine/widget/nsIClipboardHelper.idl: `context` is the window context that copies, so a
 // private window's copy is marked private.

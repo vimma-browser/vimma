@@ -89,6 +89,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [pane-order](specs/pane-order.md),
   [tiling-layouts](specs/tiling-layouts.md), [pane-focus-highlight](specs/pane-focus-highlight.md),
   [zoom-next-pane](specs/zoom-next-pane.md), [next-view](specs/next-view.md),
+  [tabmove-one-tab](specs/tabmove-one-tab.md),
   [m4-side-panel-multiselect](specs/m4-side-panel-multiselect.md),
   [side-panel-counts](specs/side-panel-counts.md),
   [side-panel-unsplit](specs/side-panel-unsplit.md).
@@ -105,6 +106,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [firefox-surfaces-trim](specs/firefox-surfaces-trim.md),
   [firefox-sidebar-theme](specs/firefox-sidebar-theme.md),
   [toolbar-toggle](specs/toolbar-toggle.md), [tab-line](specs/tab-line.md),
+  [tab-colors](specs/tab-colors.md), [urlbar-position](specs/urlbar-position.md),
+  [statusbar-hide](specs/statusbar-hide.md),
   [bookmarks-toolbar-hidden](specs/bookmarks-toolbar-hidden.md),
   [search-engines](specs/search-engines.md), [config-imports](specs/config-imports.md),
   [m7-a11y](specs/m7-a11y.md).
@@ -114,7 +117,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [bookmarks](specs/bookmarks.md), [bookmarklets](specs/bookmarklets.md),
   [bookmark-open](specs/bookmark-open.md), [bookmark-folder-open](specs/bookmark-folder-open.md),
   [downloads](specs/downloads.md),
-  [download-notifications](specs/download-notifications.md),
+  [download-notifications](specs/download-notifications.md), [download-tab](specs/download-tab.md),
   [addon-manager](specs/addon-manager.md), [keyboard-logins](specs/keyboard-logins.md),
   [wake-lock](specs/wake-lock.md).
 - **Control socket and vimma-ctl:** [m0-control-server](specs/m0-control-server.md),

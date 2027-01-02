@@ -249,6 +249,31 @@ add_task(async function font_size_16_scales_every_surface() {
   await useSize(null);
 });
 
+// Issue #2846: `[theme] hint_font_size` sizes the link-hint labels alone, in CSS pixels; every
+// other surface keeps font_size's proportion, and left out the labels follow font_size again.
+add_task(async function hint_font_size_sets_the_labels_alone() {
+  /** Resolves once the window's token sheet carries `scale` for the labels. */
+  const hintScale = (scale: string) =>
+    waitUntil(
+      () =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--vimma-hint-font-scale")
+          .trim() === scale,
+      `--vimma-hint-font-scale is ${scale}`,
+    );
+  await useSize(16, "hint_font_size = 24\n");
+  await hintScale("2.1818");
+  near(await hint(), 24, "the labels at hint_font_size");
+  near(px(byId("vimma-statusbar")), (12 * 16) / 13, "the status bar keeps font_size's proportion");
+  near((await cmdline()).size, 16, "the command line keeps font_size");
+  await useSize(null, "hint_font_size = 9\n");
+  await hintScale("0.8182");
+  near(await hint(), 9, "the smallest size");
+  await useSize(null);
+  await hintScale("1");
+  Assert.equal(await hint(), TODAY.hint, "left out again, the labels are today's 11px");
+});
+
 add_task(async function the_bars_height_follows_and_stays_whole() {
   await useSize(16);
   const bar = byId("vimma-statusbar").getBoundingClientRect();

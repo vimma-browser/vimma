@@ -393,6 +393,7 @@ export function scoreTwoShops(
     output: task.output,
     estimated: task.estimated,
     wallMs: task.wallMs,
+    firstStepMs: task.firstStepMs,
   };
 }
 

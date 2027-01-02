@@ -10,6 +10,7 @@ import {
   historyNext,
   resetHistoryCursor,
   parseToolbarCommand,
+  parseStatusbarCommand,
   parseBookmarksToolbarCommand,
   parseSettingsCommand,
   cmdlineArrow,
@@ -134,6 +135,11 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":toggle_toolbar", run("toggle_toolbar", "toolbar.toggle")],
     [":show_toolbar", run("show_toolbar", "toolbar.show")],
     [":hide_toolbar", run("hide_toolbar", "toolbar.hide")],
+    // docs/specs/statusbar-hide.md behaviour 8: toggles; always / auto set a known state.
+    [":statusbar", run("statusbar", "statusbar.toggle")],
+    [":statusbar always", run("statusbar", "statusbar.toggle", { text: "always" })],
+    [":statusbar auto", run("statusbar", "statusbar.toggle", { text: "auto" })],
+    [":toggle_statusbar", run("toggle_statusbar", "statusbar.toggle")],
     // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
     [":bookmarkstoolbar", run("bookmarkstoolbar", "browser.bookmarks_toolbar")],
     [
@@ -340,17 +346,18 @@ describe("completeCommandLine", () => {
 
   test("tab → tab itself, then the other tab commands, then actions", () => {
     const v = values(":tab");
-    expect(v.slice(0, 7)).toEqual([
+    expect(v.slice(0, 8)).toEqual([
       "tab",
       "tabnew",
       "tabrename",
       "tabnext",
       "tabmove",
+      "tabduplicate",
       "tabsearch",
       "tabline",
     ]);
     expect(completeCommandLine(":tab").word).toBe("tab");
-    expect(completeCommandLine(":tab").candidates[7]?.kind).toBe("action");
+    expect(completeCommandLine(":tab").candidates[8]?.kind).toBe("action");
   });
 
   test("a command and an action of one word that run the same action show once (#1414)", () => {
@@ -445,6 +452,13 @@ describe("completeCommandLine", () => {
     expect(c).toMatchObject({ label: "show", kind: "argument", description: "toolbar" });
   });
 
+  test(":statusbar completes always and auto", () => {
+    expect(values(":statusbar ")).toEqual(["statusbar always", "statusbar auto"]);
+    expect(values(":statusbar au")[0]).toBe("statusbar auto");
+    const c = completeCommandLine(":statusbar al").candidates[0];
+    expect(c).toMatchObject({ label: "always", kind: "argument", description: "status bar" });
+  });
+
   test(":bookmarkstoolbar completes show, hide and newtab", () => {
     expect(values(":bookmarkstoolbar ")).toEqual([
       "bookmarkstoolbar show",
@@ -520,6 +534,27 @@ describe("parseToolbarCommand: :toolbar [show|hide]", () => {
     expect(parseToolbarCommand("sideways")).toEqual({
       kind: "refuse",
       text: ':toolbar takes "show", "hide" or nothing',
+    });
+  });
+});
+
+// docs/specs/statusbar-hide.md behaviour 8.
+describe("parseStatusbarCommand: :statusbar toggles, and takes always and auto", () => {
+  test("without text it toggles; always and auto set the setting, in any case", () => {
+    expect(parseStatusbarCommand(undefined)).toEqual({ kind: "toggle" });
+    expect(parseStatusbarCommand("  ")).toEqual({ kind: "toggle" });
+    expect(parseStatusbarCommand("always")).toEqual({ kind: "set", setting: "always" });
+    expect(parseStatusbarCommand(" AUTO ")).toEqual({ kind: "set", setting: "auto" });
+  });
+
+  test("an unknown word is refused, with the closest name when one is close", () => {
+    expect(parseStatusbarCommand("alwys")).toEqual({
+      kind: "refuse",
+      text: ':statusbar takes "always", "auto" or nothing: did you mean "always"?',
+    });
+    expect(parseStatusbarCommand("never")).toEqual({
+      kind: "refuse",
+      text: ':statusbar takes "always", "auto" or nothing',
     });
   });
 });
@@ -804,8 +839,9 @@ describe("parseCommandLine: messages and edges", () => {
   test("an ambiguous abbreviation lists its commands", () => {
     expect(errorOf("ta")).toEqual({
       code: "ambiguous-command",
-      message: 'ambiguous command "ta": tabnew, tabrename, tabmove, tabsearch, tabline',
-      suggestions: ["tabnew", "tabrename", "tabmove", "tabsearch", "tabline"],
+      message:
+        'ambiguous command "ta": tabnew, tabrename, tabmove, tabduplicate, tabsearch, tabline',
+      suggestions: ["tabnew", "tabrename", "tabmove", "tabduplicate", "tabsearch", "tabline"],
     });
   });
 
@@ -940,13 +976,16 @@ describe("completeCommandLine: order and limits", () => {
   });
 
   test("loose matches rank by the span they cover, then where it starts", () => {
-    expect(values("dl", { limit: 6 })).toEqual([
+    expect(values("dl", { limit: 8 })).toEqual([
       "wsdelete",
       "command_line",
       "bookmarks_delete",
       "dual",
+      // Span 4 from index 0, before pdf_last_page's span 4 from 1.
+      "duplicate_tab",
       "pdf_last_page",
-      // Span 4 from index 7, after pdf_last_page's span 4 from 1, before downloads' span 5.
+      "tabduplicate",
+      // Span 4 from index 7, after tabduplicate's span 4 from 3, before downloads' span 5.
       "copy_mode_line",
     ]);
   });
@@ -1319,6 +1358,15 @@ describe(":tabmove", () => {
   test("move_tab_to, the action's name, runs it too, in the Tabs group", () => {
     expect(parseCommandLine(":move_tab_to")).toEqual(run("move_tab_to", "tab.move_to"));
     expect(getAction("move_tab_to")).toMatchObject({ id: "tab.move_to", group: "Tabs" });
+  });
+
+  // Issue #2842: the current tab again, right after it, with its history; no default key.
+  test(":tabduplicate and duplicate_tab run tab.duplicate, in the Tabs group", () => {
+    expect(parseCommandLine(":tabduplicate")).toEqual(run("tabduplicate", "tab.duplicate"));
+    expect(parseCommandLine(":tabd")).toEqual(run("tabduplicate", "tab.duplicate"));
+    expect(parseCommandLine(":duplicate_tab")).toEqual(run("duplicate_tab", "tab.duplicate"));
+    expect(getAction("duplicate_tab")).toMatchObject({ id: "tab.duplicate", group: "Tabs" });
+    expect(parseCommandLine(":tabduplicate x")).toMatchObject({ kind: "error" });
   });
 
   // docs/specs/new-tab-place.md behaviour 9, decision 6: run by their names, no default key.

@@ -1,7 +1,6 @@
 # Spec: agent-tools-core
 
-Status: accepted (delivery 2 built, with delivery 1's `--tools` and fixed-prompt size; delivery
-1's local-model baselines, behaviours 9 and 10, and deliveries 3 and 4 remain) · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
+Status: accepted (deliveries 1, 2 and 4 built; behaviours 9 and 10, and delivery 3, remain) · Area: `tools/vimma-ctl` (`src/mcp/tool_list.rs`, `src/mcp/instructions.rs`,
 `src/mcp/server.rs`, `src/cli.rs`; `tests/fixtures/mcp/`); `tools/gen-agent-tools.ts`;
 `packages/vimma-core/src/agent/` (`agent-tools.ts`, `agent-tools-data.ts`, `agent-providers.ts`,
 `agent-loop.ts`); `packages/vimma-core/src/config/defaults.ts`;
@@ -241,6 +240,23 @@ may do.
     was not offered was told of it some other way. The built-in agent already refuses a call to
     a tool its request did not offer, as for any tool; delivery 4 gives that refusal behaviour
     7's words and adds the tool.
+22. **Behaviour 6's facts are read where Vimma makes them** (`agent-tools-offer.ts`): a click
+    that changed nothing is a `vimma_activate` result with an empty `changed` list and no new
+    page; a widget that takes keys is an element the actor gave the kind `widget` or `slider`,
+    reported beside the list rather than read from its lines, because a line's text is the
+    page's; a tab of the task is the tab its agent used last, read after each call, because
+    that is the tab a site under development was just opened or used in; and a loopback or
+    private address is an http(s) page on a loopback, private, link-local or unique-local
+    address or on a name of the user's own machine or network (`localhost`, a name under
+    `.local`, a name with no dot), because those are where a site under development is served.
+    An added tool keeps its `full` text, because `core` has no short one for it and a tool
+    offered only when it can apply is worth its description.
+23. **Behaviour 7's refusal covers the five tools `core` leaves out, and only in a `core` task**,
+    because a tool offered under a condition of its own (`vimma_screenshot` for a model with
+    vision, the API tools while a service is in force) is not missing from the profile, and
+    adding it on a call would offer what that condition withholds. Such a call keeps the loop's
+    own refusal, as under `full`. The refusal names the setting, `tools = "core"`, and the value
+    that offers every tool, and reaches no runner and no question.
 
 ## Security and privacy
 

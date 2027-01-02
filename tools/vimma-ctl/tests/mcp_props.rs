@@ -272,6 +272,8 @@ fn failure() -> impl Strategy<Value = Failure> {
         Just(Failure::TooMany),
         Just(Failure::Dropped),
         any::<u32>().prop_map(|s| Failure::NoAnswer(Duration::from_secs(u64::from(s)))),
+        any::<u32>().prop_map(|s| Failure::Lost(Duration::from_secs(u64::from(s)))),
+        Just(Failure::LostLink),
         any::<String>().prop_map(Failure::Protocol),
     ]
 }

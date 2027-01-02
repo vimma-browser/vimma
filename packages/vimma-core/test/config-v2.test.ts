@@ -697,6 +697,7 @@ describe("[ui] toolbar", () => {
       tablineWidth: 14,
       tablineMouse: false,
       noticeMs: 1500,
+      urlbarPosition: "top",
     });
     expect(DEFAULT_CONFIG.ui).toEqual({
       toolbar: "hidden",
@@ -705,6 +706,7 @@ describe("[ui] toolbar", () => {
       tabline_width: 14,
       tabline_mouse: false,
       notice_ms: 1500,
+      urlbar_position: "top",
     });
     expect(formatDefaultsToml()).toMatch(/^\[ui\]\n(#.*\n)*toolbar = "hidden"(?: +#.*)?$/m);
   });
@@ -788,6 +790,7 @@ describe("[ui] bookmarks_toolbar", () => {
       tablineWidth: 14,
       tablineMouse: false,
       noticeMs: 1500,
+      urlbarPosition: "top",
     });
   });
 
@@ -1092,6 +1095,41 @@ describe("[mcp]", () => {
   });
 });
 
+// docs/specs/urlbar-position.md behaviours 1 and 2, decisions 1, 2 and 14: [ui] urlbar_position.
+describe("[ui] urlbar_position", () => {
+  test("urlbar_position defaults to top", () => {
+    expect(ok(cfg()).ui.urlbarPosition).toBe("top");
+    expect(DEFAULT_CONFIG.ui).toMatchObject({ urlbar_position: "top" });
+    expect(formatDefaultsToml()).toMatch(
+      /^\[ui\]\n(#.*\n|\w+ = .*\n)*urlbar_position = "top"(?: +#.*)?$/m,
+    );
+  });
+
+  test.each([["top"], ["center"], ["bottom"]])(
+    'urlbar_position takes top, center and bottom: "%s"',
+    (v) => {
+      expect(ok(cfg("[ui]", `urlbar_position = "${v}"`)).ui.urlbarPosition).toBe(v);
+    },
+  );
+
+  test("an unknown urlbar_position names the closest value", () => {
+    const at = {
+      line: 3,
+      path: "ui.urlbar_position",
+      message: 'must be "top", "center" or "bottom"',
+    };
+    expect(errors(cfg("[ui]", 'urlbar_position = "centre"'))).toEqual([
+      { ...at, suggestion: "center" },
+    ]);
+    expect(errors(cfg("[ui]", 'urlbar_position = "botom"'))).toEqual([
+      { ...at, suggestion: "bottom" },
+    ]);
+    expect(errors(cfg("[ui]", "urlbar_position = 1"))).toEqual([
+      { line: 3, path: "ui.urlbar_position", message: "expected a string, got an integer" },
+    ]);
+  });
+});
+
 // docs/specs/tab-line.md decisions 3, 4 and 16: [ui] tabline, [ui] tabline_width, [statusbar] tab.
 describe("[ui] tabline", () => {
   // tab-line decision 3 (changed 20 Nov 2026, #1403): "auto" by default.
@@ -1099,7 +1137,7 @@ describe("[ui] tabline", () => {
     const c = ok(cfg());
     expect(c.ui.tabline).toBe("auto");
     expect(c.ui.tablineWidth).toBe(14);
-    expect(c.statusbar).toEqual({ tab: true, progress: "off" });
+    expect(c.statusbar).toEqual({ tab: true, progress: "off", show: "always" });
     expect(DEFAULT_CONFIG.ui).toMatchObject({ tabline: "auto", tabline_width: 14 });
     expect(formatDefaultsToml()).toMatch(
       /^\[ui\]\n(#.*\n|\w+ = .*\n)*tabline = "auto"(?: +#.*)?$/m,
@@ -1136,13 +1174,31 @@ describe("[ui] tabline", () => {
         {
           line: 3,
           path: "ui.tabline_width",
-          message: "must be an integer between 4 and 60 (columns)",
+          message: 'must be "auto" or an integer between 4 and 60 (columns)',
         },
       ]);
     }
-    expect(errors(cfg("[ui]", 'tabline_width = "14"'))).toEqual([
-      { line: 3, path: "ui.tabline_width", message: "expected an integer, got a string" },
+    expect(errors(cfg("[ui]", "tabline_width = true"))).toEqual([
+      {
+        line: 3,
+        path: "ui.tabline_width",
+        message: 'expected an integer or "auto", got a boolean',
+      },
     ]);
+  });
+
+  // Issue #2844: the names share the line's free width.
+  test('tabline_width = "auto" is accepted; any other word is an error', () => {
+    expect(ok(cfg("[ui]", 'tabline_width = "auto"')).ui.tablineWidth).toBe("auto");
+    for (const v of ['"14"', '"full"']) {
+      expect(errors(cfg("[ui]", `tabline_width = ${v}`))).toEqual([
+        {
+          line: 3,
+          path: "ui.tabline_width",
+          message: 'must be "auto" or an integer between 4 and 60 (columns)',
+        },
+      ]);
+    }
   });
 
   // docs/specs/tab-line-mouse.md behaviour 1.
@@ -1176,6 +1232,7 @@ describe("[ui] tabline", () => {
     expect(ok(cfg("[statusbar]", "tab = false")).statusbar).toEqual({
       tab: false,
       progress: "off",
+      show: "always",
     });
     expect(errors(cfg("[statusbar]", 'tab = "no"'))).toEqual([
       { line: 3, path: "statusbar.tab", message: "expected a boolean, got a string" },

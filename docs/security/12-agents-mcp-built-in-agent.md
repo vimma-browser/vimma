@@ -46,6 +46,31 @@ the long descriptions carried lives now is in 12-agents-mcp.md, under agent-tool
 [`a_provider_with_tools_core_sends_the_core_list`](../../tests/browser/browser_vimma_agent_tools_core.ts),
 [`with_the_pref_off_tools_is_not_read`](../../tests/browser/browser_vimma_agent_tools_core.ts)
 
+**Tools added during a `core` task.** The five tools `core` leaves out (`vimma_hover`,
+`vimma_press`, `vimma_console`, `vimma_inspect`, `vimma_bookmarklet`) join a task's list, in
+their `full` texts, when one of Vimma's own facts says they can apply (agent-tools-core
+behaviour 6, `agent-tools-offer.ts`): a click whose result has an empty `changed` list and no
+new page, a call whose own `kinds` asked for `hover`, an element list in which the actor gave an
+element the kind `widget` or `slider`, the task's last tab on an http(s) address of the user's
+own machine or network (a loopback, private, link-local or unique-local address, `localhost`, a
+name under a local suffix such as `.local`, `.internal` or `.home.arpa`, or a name with no dot;
+`isDevAddress`, agent-tools-core decision 22), or `[bookmarks] bookmarklets = "agent"` at the task's start. No condition reads a page's words: a
+widget is known by the kind the actor computed from the element's role, not by its line's text,
+and the facts are kept for the built-in agent's own connections only. A page can still cause
+some of them (it can hold a listbox, make a click change nothing, or send the task's tab to a
+local address by a redirect or a link); that adds a definition and
+nothing else, since every call of an added tool is asked, granted, limited and logged as in
+`full`, and `vimma_bookmarklet` still refuses unless the user's setting allows it (M63). A tool
+once added stays for the task and goes with it. A call to one of the five before it was added is
+refused before it runs, in the one refusal form that names `tools = "core"` and `tools =
+"full"`, and the tool is added (behaviour 7): the refusal reaches no runner and no question, and
+counts toward the repeated-refusal stop as any refusal does.
+[`a click that changed nothing adds hover and press`](../../packages/vimma-core/test/agent-tools-offer.test.ts),
+[`page words alone add nothing`](../../packages/vimma-core/test/agent-tools-offer.test.ts),
+[`a call to a tool not offered is refused in the one form and then offered`](../../packages/vimma-core/test/agent-tools-offer.test.ts),
+[`a_listed_widget_that_takes_keys_adds_hover_and_press`](../../tests/browser/browser_vimma_agent_tools_core.ts),
+[`a_call_to_a_tool_not_offered_is_refused_and_then_offered`](../../tests/browser/browser_vimma_agent_tools_core.ts)
+
 **API keys.** A key is a login of the origin `chrome://vimma-agent` whose password is the key,
 with the endpoint origin it was entered for, encrypted with OSKeyStore. Such a login is listed in `about:logins`, exported with the other
 passwords and synced when the user syncs passwords; those copies hold only the ciphertext.

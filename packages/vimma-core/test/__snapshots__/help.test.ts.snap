@@ -35,12 +35,14 @@ Tabs
   select_view_9              ctrl+b 9                                             Show view 9 in this workspace
   rename_tab                 ctrl+b shift+t                                       Rename tab
   close_tab                  ctrl+b shift+x, ctrl+f4, x                           Close tab
+  close_tab_forget           (unbound)                                            Close the tab, left out of the closed tabs: restore_tab cannot bring it back
   select_last_tab            alt+9                                                Jump to the last tab in this workspace
   alternate_tab              ctrl+b ;                                             The tab you used before this one; again toggles back
   move_tab_left              ctrl+shift+pageup                                    Move the tab left
   move_tab_right             ctrl+shift+pagedown                                  Move the tab right
   move_tab_to                (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab                ctrl+shift+t                                         Reopen the last closed tab
+  duplicate_tab              (unbound)                                            Open the tab again right after it, with its history (:tabduplicate)
   sleep_tabs                 (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
   wake_tabs                  (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
   drop_tab                   (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
@@ -105,6 +107,7 @@ Navigation
   toggle_toolbar             ctrl+b u                                             Show / hide the toolbar (URL bar and add-on buttons)
   show_toolbar               (unbound)                                            Show the toolbar
   hide_toolbar               (unbound)                                            Hide the toolbar (the address bar shows when focused)
+  toggle_statusbar           (unbound)                                            Show / hide the status bar
   scroll_down                j, ctrl+e                                            Scroll down
   scroll_up                  k, ctrl+y                                            Scroll up
   scroll_left                h                                                    Scroll left
@@ -125,6 +128,8 @@ Navigation
 
 Page
   yank_url                   yy, Y [pdf]                                          Copy the page's URL
+  yank_title                 (unbound)                                            Copy the page's title
+  yank_markdown              (unbound)                                            Copy a Markdown link to the page: [title](url)
   open_clipboard             p                                                    Open the clipboard's URL or search in this tab
   open_clipboard_tab         P                                                    Open the clipboard's URL or search in a new tab
   focus_input                gi                                                   Focus the first text field (with a count: the Nth)
@@ -417,12 +422,14 @@ Tabs
   select_view_9              ctrl+b 9                                             Show view 9 in this workspace
   rename_tab                 ctrl+b shift+t                                       Rename tab
   close_tab                  ctrl+b shift+x, ctrl+f4, x                           Close tab
+  close_tab_forget           (unbound)                                            Close the tab, left out of the closed tabs: restore_tab cannot bring it back
   select_last_tab            cmd+9                                                Jump to the last tab in this workspace
   alternate_tab              ctrl+b ;                                             The tab you used before this one; again toggles back
   move_tab_left              ctrl+shift+pageup                                    Move the tab left
   move_tab_right             ctrl+shift+pagedown                                  Move the tab right
   move_tab_to                (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab                ctrl+shift+t                                         Reopen the last closed tab
+  duplicate_tab              (unbound)                                            Open the tab again right after it, with its history (:tabduplicate)
   sleep_tabs                 (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
   wake_tabs                  (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
   drop_tab                   (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
@@ -487,6 +494,7 @@ Navigation
   toggle_toolbar             ctrl+b u                                             Show / hide the toolbar (URL bar and add-on buttons)
   show_toolbar               (unbound)                                            Show the toolbar
   hide_toolbar               (unbound)                                            Hide the toolbar (the address bar shows when focused)
+  toggle_statusbar           (unbound)                                            Show / hide the status bar
   scroll_down                j, ctrl+e                                            Scroll down
   scroll_up                  k, ctrl+y                                            Scroll up
   scroll_left                h                                                    Scroll left
@@ -507,6 +515,8 @@ Navigation
 
 Page
   yank_url                   yy, Y [pdf]                                          Copy the page's URL
+  yank_title                 (unbound)                                            Copy the page's title
+  yank_markdown              (unbound)                                            Copy a Markdown link to the page: [title](url)
   open_clipboard             p                                                    Open the clipboard's URL or search in this tab
   open_clipboard_tab         P                                                    Open the clipboard's URL or search in a new tab
   focus_input                gi                                                   Focus the first text field (with a count: the Nth)

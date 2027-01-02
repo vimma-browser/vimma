@@ -134,8 +134,13 @@ export const NewTabPlacement = {
  * closing; otherwise it closes the selected tab. The window's last tab follows `[tabs]
  * close_last` through `lastTab` (docs/specs/close-last-tab.md). Metrics as for ctrl+w.
  * @param lastTab  a user close's rule (close-last-ops.mts)
+ * @param forget  `tab.close_forget` (issue #2842): the tab is not recorded as a closed tab
  */
-export function closeTab(win: BrowserWindow, lastTab: LastTabRule | null = null) {
+export function closeTab(
+  win: BrowserWindow,
+  lastTab: LastTabRule | null = null,
+  { forget = false } = {},
+) {
   const gBrowser = gBrowserOf(win);
   if (gBrowser.selectedTab.pinned) {
     if (gBrowser.visibleTabs.length > gBrowser.pinnedTabCount) {
@@ -143,7 +148,7 @@ export function closeTab(win: BrowserWindow, lastTab: LastTabRule | null = null)
     }
     return;
   }
-  removeTab(win, gBrowser.selectedTab, lastTab);
+  removeTab(win, gBrowser.selectedTab, lastTab, forget);
 }
 
 /**
@@ -174,8 +179,17 @@ export function closeTabById(
  * leaves it out; the private workspace's last tab is left open and closes with its window
  * (`instead`). Otherwise Firefox decides as before: Vimma's pref keeps a browser window open,
  * and a pop-up without a toolbar closes with its last tab.
+ *
+ * `forget` passes Firefox's `skipSessionStore`: SessionStore drops the tab without a closed-tab
+ * record (its TabClose handler), so neither restore_tab nor the next start brings it back; a
+ * window closed after it by `lastTab` no longer holds it.
  */
-function removeTab(win: BrowserWindow, tab: MozTabbrowserTab, lastTab: LastTabRule | null) {
+function removeTab(
+  win: BrowserWindow,
+  tab: MozTabbrowserTab,
+  lastTab: LastTabRule | null,
+  forget = false,
+) {
   const last = lastTab?.before(tab) ?? null;
   if (last && "keep" in last) return;
   if (last && "instead" in last) return last.instead();
@@ -188,6 +202,7 @@ function removeTab(win: BrowserWindow, tab: MozTabbrowserTab, lastTab: LastTabRu
     animate: true,
     // The rule acts once the tab has closed, so the window must not close with it.
     ...(last ? { closeWindowWithLastTab: false } : {}),
+    ...(forget ? { skipSessionStore: true } : {}),
     metricsContext: TabMetrics.userTriggeredContext(TabMetrics.METRIC_SOURCE.KEYBOARD),
   });
   // A beforeunload prompt answered "stay" keeps the tab: its successor goes back as it was.
@@ -203,6 +218,25 @@ function removeTab(win: BrowserWindow, tab: MozTabbrowserTab, lastTab: LastTabRu
  */
 export function restoreTab(win: BrowserWindow) {
   xulElementById(win, "History:RestoreLastClosedTabOrWindowOrSession")?.doCommand();
+}
+
+/**
+ * `tab.duplicate` (issue #2842): Firefox's Duplicate Tab (SessionStore.duplicateTab, as
+ * BrowserCommands.duplicateTab runs it), selected, with the tab's history and its container, so
+ * the copy joins the tab's workspace and, in the agent workspace, the tab's conversation (its
+ * opener is the tab). Its place is given: Firefox's own would follow the tabs opened from this
+ * one since (browser.tabs.insertRelatedAfterCurrent), and could fall inside a split, which the
+ * copy follows instead.
+ */
+export function duplicateTab(win: BrowserWindow) {
+  const gBrowser = gBrowserOf(win);
+  const tab = gBrowser.selectedTab;
+  const span = tab.splitview?.tabs.length ? tab.splitview.tabs : [tab];
+  const last = gBrowser.tabs.indexOf(span.at(-1) as MozTabbrowserTab);
+  gBrowser.duplicateTab(tab, true, {
+    inBackground: false,
+    ...(last < 0 ? {} : { tabIndex: last + 1 }),
+  });
 }
 
 /**

@@ -355,6 +355,11 @@
           ]
         },
         {
+          "name": "close_tab_forget",
+          "description": "Close the tab, left out of the closed tabs: restore_tab cannot bring it back",
+          "keys": []
+        },
+        {
           "name": "select_last_tab",
           "description": "Jump to the last tab in this workspace",
           "keys": [
@@ -408,6 +413,11 @@
               "chords": ["ctrl+shift+t"]
             }
           ]
+        },
+        {
+          "name": "duplicate_tab",
+          "description": "Open the tab again right after it, with its history (:tabduplicate)",
+          "keys": []
         },
         {
           "name": "sleep_tabs",
@@ -1043,6 +1053,11 @@
           "keys": []
         },
         {
+          "name": "toggle_statusbar",
+          "description": "Show / hide the status bar",
+          "keys": []
+        },
+        {
           "name": "scroll_down",
           "description": "Scroll down",
           "keys": [
@@ -1297,6 +1312,16 @@
               "mode": "pdf"
             }
           ]
+        },
+        {
+          "name": "yank_title",
+          "description": "Copy the page's title",
+          "keys": []
+        },
+        {
+          "name": "yank_markdown",
+          "description": "Copy a Markdown link to the page: [title](url)",
+          "keys": []
         },
         {
           "name": "open_clipboard",

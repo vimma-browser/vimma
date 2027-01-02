@@ -107,7 +107,8 @@ jobs:
   # (three until shard 2 of three reached the 25-minute limit on 30 December 2026), split by file
   # on the measured times as the macOS shards are (tools/mochitest-shards.ts): the same file
   # lists on both, so an order dependency a split exposes shows on both. The fifth job runs the
-  # e2e harness tests, the scenarios, the site gate and the agent bench (about 7 min of its 10).
+  # e2e harness tests, the scenarios, the site gate and the agent bench (about 7 min of its 10),
+  # then the startup bench's smoke run (about 1 min).
   # Each repeats the setup and the artifact build, about 3 min. None of them is a required check:
   # "mochitest (artifact build)" below needs them all. fail-fast: false, so one job's failure
   # does not cancel the others' results.
@@ -126,22 +127,29 @@ jobs:
           - part: mochitest-1
             shard: 1
             name: mochitest (artifact build, Linux, shard 1/4)
+            timeout: 25
           - part: mochitest-2
             shard: 2
             name: mochitest (artifact build, Linux, shard 2/4)
+            timeout: 25
           - part: mochitest-3
             shard: 3
             name: mochitest (artifact build, Linux, shard 3/4)
+            timeout: 25
           - part: mochitest-4
             shard: 4
             name: mochitest (artifact build, Linux, shard 4/4)
+            timeout: 25
           - part: e2e
             name: e2e scenarios (artifact build, Linux)
-    # About 1.4 times a shard's run on the slowest measured runner (3 min of setup and a quarter
-    # of the 57.8 min of mochitests measured on 30 December 2026), so a hung run still fails here
-    # with its own log. The
-    # e2e job takes about 11 min, its scenarios held to 10 by tools/e2e/runner.ts.
-    timeout-minutes: 25
+            timeout: 30
+    # A shard: about 1.4 times its run on the slowest measured runner (3 min of setup and a
+    # quarter of the 57.8 min of mochitests measured on 30 December 2026), so a hung run still
+    # fails here with its own log. The e2e job: its scenarios' 15-minute budget
+    # (tools/e2e/runner.ts), about 10 for setup, the harness tests and the benches, and 5 to spare
+    # for the warm-up start outside the budget, so a suite that runs out of budget fails with its
+    # own report, not this timeout.
+    timeout-minutes: ${{ matrix.timeout }}
     # For the aggregate job: the same in every job of the matrix.
     outputs:
       beta: ${{ steps.mode.outputs.beta }}
@@ -366,6 +374,21 @@ jobs:
         if: matrix.part == 'e2e'
         continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}
         run: npm run agent-bench -- --artifact --check --lists L04 --two-shops
+
+      # docs/specs/startup-benchmark.md, decision 9: the startup benchmark's launch tests (each
+      # case's profile on this build, no browser left after an error or an interrupt) and one warm
+      # pair against HEAD, without a gate. They prove that the launcher, the read and the quit
+      # still work, so a change that breaks the harness fails its own pull request and not the
+      # nightly measurement. About 1 min; one pair measures nothing, so no number is checked.
+      - name: Startup benchmark, launch tests and one pair (npm run startup-bench)
+        id: startup-bench
+        if: matrix.part == 'e2e'
+        continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}
+        env:
+          VIMMA_STARTUP_BENCH_LAUNCH: "1"
+        run: |
+          npx --no -- vitest run tools/startup-bench/test/launch.test.ts
+          npm run startup-bench -- --cases warm --pairs 1 --base HEAD
 
       - name: Upload site-compat-offline/ (the snapshot gate's report and screenshots)
         if: matrix.part == 'e2e' && (failure() || (steps.mode.outputs.beta == 'true' && steps.sites-offline.outcome == 'failure'))

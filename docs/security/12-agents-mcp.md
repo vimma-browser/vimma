@@ -329,7 +329,10 @@ code (`count` of `vimma_activate`, `format` of `vimma_read_page`), every kept ar
 `full` schema but for its description, and every call is asked, granted, limited and logged as
 in `full`. A tool the MCP `core` list leaves out, called alone or as a batch's step, is refused
 before anything reaches Vimma, in the one refusal form, naming `--tools core` as the cause; it
-is never a way to reach more. The long descriptions repeated, tool by tool, rules the model
+is never a way to reach more. The built-in agent's `core` task adds a left-out tool when one of
+Vimma's own facts says it can apply, never on a page's words, and refuses a call to one not yet
+added in the same form before adding it (12-agents-mcp-built-in-agent.md, "Tools added during a
+`core` task"); an added tool's calls are asked and limited as in `full`. The long descriptions repeated, tool by tool, rules the model
 needs to hear; each now lives here:
 
 - M7 (page text, titles, URLs and API replies are untrusted): one sentence of the `core`
@@ -950,7 +953,13 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   mode and agent actions (`mcp.answer` among them) are refused before anything is asked. A find
   does not run in a tab that has the user's focus, where the finder would focus a text field.
   Keys with control, bidirectional or invisible characters are refused, so the question shows
-  what runs.
+  what runs. `statusbar.toggle` is outside the whitelist with a refusal reason of its own, and
+  has no default key and no agent command that runs `:statusbar`, because an agent that could
+  hide the status bar, the origin indicator of the hidden toolbar (06, C3), could prepare a page
+  that imitates it
+  ([statusbar-hide](../specs/statusbar-hide.md), decision 14).
+  [`vimma_keys cannot reach statusbar.toggle`](../../packages/vimma-core/test/agent-keys.test.ts),
+  [`the_agent_role_cannot_switch_it`](../../tests/browser/browser_vimma_statusbar_auto.ts),
   [`each refused group is invalid-args naming the key (M16)`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`every character a fill refuses as invisible is refused in keys (M16)`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`keys refuse C0 but the tab, C1 and FILL_INVISIBLE, and nothing else`](../../packages/vimma-core/test/agent-keys.test.ts),
@@ -4268,15 +4277,20 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   `csc`, in a query, a fragment, a form body, a cookie string, a log line (spaces around `=`, a
   quoted value, a value with encoded separators), an address inside another one's parameter
   (encoded once or more), quoted logged JSON (any key) or an object literal, or after a colon
-  without a space (but a host's port); an `Authorization`, `Proxy-Authorization`, `Cookie` or
-  `Set-Cookie` header to the end of its line, quotes included; a user name and password in an
+  without a space (but a host's or an authority's port: 1 to 65535, then a path, a query, a
+  fragment or the end of the value, a full stop or a closing bracket allowed before that end;
+  such a value under a key with a dot in its name or a `/` before it is hidden after every
+  other rule, with what they hid inside it, so it never keeps them from seeing a secret that
+  begins in it); an `Authorization`, `Proxy-Authorization`, `Cookie` or `Set-Cookie` header to
+  the end of its line, quotes included; a user name and password in an
   address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
   `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
   their own shape (AWS access keys, GitHub tokens, `sk-` secret keys, Slack tokens, Google API
   keys); and 13 to 19 digits of any script, with up to three spaces, dots, dashes, slashes,
   underscores or commas between them, that pass the Luhn check as a payment card number does,
-  also beside other digits. A quoted key's value is hidden whatever its length (a number in
-  logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
+  also beside other digits, and with up to four other digits joined before or after the card
+  number in its first or last group of more than four digits (a security code written without a
+  space). A quoted key's value is hidden whatever its length (a number in logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
   `sess` or `sig`; under those, an unquoted value needs six characters, so `code: 500` stays. The text is made NFKC and
   stripped of invisible characters first, so a fullwidth or zero-width spelling cannot slip past.
   A message **must** be redacted before it is cut, in the child before it answers and again in
@@ -4295,8 +4309,12 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   shape: a secret under another name or of no known shape (a cookie named `sid`, an unlabelled
   token in a path, a key inside percent-encoded or HTML-escaped JSON, the second word of an
   unquoted value, credentials in an address without a scheme, a short lower-case bearer
-  credential of letters only), which is returned as the page wrote it; and a value that only
-  looks like a secret (a long number that passes the Luhn check, the rest of a line after
+  credential of letters only, a card number with other digits joined on both sides in a run of
+  at most 19 digits or joined to a written group of four digits or fewer, and a value of at most
+  five digits, up to 65535, after a key with a dot in its name or a `/` before it and no space
+  after its colon, with what follows it from a `/`, `?` or `#`), which is returned as
+  the page wrote it; and a value that only looks like a secret (a long number that passes the
+  Luhn check, or a part of one at its start or its end that does; the rest of a line after
   `cookie:`), which is hidden too. `log` and `info` reach the calls where apps most often write user
   data, so the agent gets them only when it asks for those levels.
   [`redaction by a parameter's name (P9)`](../../packages/vimma-core/test/agent-console-filters.test.ts),
@@ -4304,6 +4322,18 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`an address inside a parameter, encoded once or twice, loses its secrets`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a JSON Web Token, whole, in an address or cut short`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a card number beside other digits or with other separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number with up to four other digits joined before or after it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a long number with no card number in it stays`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret key with a dot in its name, without a space after the colon`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a host and its port stay, a path and a query after them too`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number or a parameter in a dotted key's value is hidden with it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`only a port from 1 to 65535 keeps the value after a dotted key`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`redacting again changes nothing more, whatever the shapes around a card`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret key or parameter after a dotted key's value keeps its own value hidden`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret after a key's value stays hidden, quoted, escaped or on the next line`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a value with separators and secret names inside it is hidden whole`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a parameter inside a key's value hides its own value, after = and spaces too`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a long value after a secret key is redacted in linear time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a quoted value, spaces around =, and a value with encoded separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`invisible padding before a cut cannot leave part of a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`an address-like run of colons is redacted in bounded time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
@@ -5082,7 +5112,13 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
     public suffix, and a site whose page answered an agent's addressed load from a loopback,
     private, shared, link-local or unique local address (a router's own name such as
     `fritz.box`, a wildcard DNS name, a rebinding), read from the response's own address, not
-    through a proxy or the cache. Such a load, under a grant, **must** stop before its page is
+    through a proxy or the cache. An IPv6 address that carries an IPv4 one is judged by the IPv4
+    address inside: IPv4-mapped (`::ffff:0:0/96`), IPv4-translated (`::ffff:0:0:0/96`),
+    IPv4-compatible (`::/96`), and NAT64, the well-known prefix `64:ff9b::/96` and the local-use
+    `64:ff9b:1::/48` (RFC 8215), read at each place RFC 6052 allows for a prefix of 48, 56, 64 or
+    96 bits (a reading in `0.0.0.0/8` is left out there, since it is the zero bytes of another
+    form's), in compressed, written-out and dotted forms. Not covered: a NAT64 prefix a network picks from its own global range, which
+    the address alone does not reveal. Such a load, under a grant, **must** stop before its page is
     read unless the task has its site, and the agent's next open of it asks. Every other site
     counts as the task's.
   - A plan (M109) under a grant **must** run without a question; without a grant it asks, as the
@@ -5102,6 +5138,9 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
     [`its cover is the one its first read's question asks with`](../../packages/vimma-core/test/api-agent.test.ts),
     [`localhost, local names, single labels and addresses are the user's own`](../../packages/vimma-core/test/agent-plan.test.ts),
     [`loopback, private, shared, link-local and unique local addresses are the user's`](../../packages/vimma-core/test/agent-plan.test.ts),
+    [`a well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it carries`](../../packages/vimma-core/test/agent-plan-edges.test.ts),
+    [`a local-use NAT64 address (64:ff9b:1::/48) is judged by each place RFC 6052 allows`](../../packages/vimma-core/test/agent-plan-edges.test.ts),
+    [`an IPv4-compatible or translated address (::a.b.c.d) is judged by the IPv4 address it carries`](../../packages/vimma-core/test/agent-plan-edges.test.ts),
     [`test_the_first_question_says_what_the_grant_allows`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
     [`test_a_new_public_site_asks_nothing_in_the_mode_start`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
     [`test_a_new_public_site_asks_in_the_mode_sends`](../../tests/browser/browser_vimma_mcp_ask_start.ts),
@@ -5861,3 +5900,31 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   [`no_control_server_update_setup_or_api_module_loads_before_first_paint`](../../tests/browser/browser_vimma_startup_modules.ts),
   [`no_control_server_update_setup_or_api_module_loads_before_the_first_paint`](../../tools/layering/test/eager-closure.test.ts),
   [`test_the_agent_container_asks_for_nothing`](../../tests/browser/browser_vimma_mcp_agent_pages.ts)
+- M138. A step that acts on a page (`vimma_activate`, `vimma_fill`, `vimma_press`,
+  `vimma_hover` and `vimma_keys`, alone or as a step of `vimma_batch`) that `vimma-ctl mcp` sent
+  to Vimma and got no answer for, because its own wait ended or the connection closed, **must**
+  be reported as a step that may have run, naming the check (`vimma_elements` or
+  `vimma_read_page` on its tab), and **must not** be reported as denied or with "try again"
+  ([agent-browser-parity-2](../specs/agent-browser-parity-2.md) behaviour 17, decision 21). An
+  agent told that a click was denied sends it again, and a click that ran then runs twice: an
+  item added to a basket twice, a toggle switched back, a form sent twice. A batch whose step
+  lost its answer names that step and the check in its last line, rather than "did not
+  succeed". The words are `vimma-ctl`'s own, since only it knows that the request left it; they
+  hold no page text, and a call held in `vimma-ctl` and never sent, a read, and every refusal
+  Vimma sends keep their words. `vimma-ctl` never sends a step again on its own, since it
+  cannot know whether the first one ran. A `vimma_api_call` sent before the connection closed
+  says, as one past vimma-ctl's wait already did, that a write may have been made.
+  [`a_lost_answer_of_an_acting_call_says_it_may_have_run`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_lost_answer_of_a_read_keeps_its_wording`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_call_never_sent_says_nothing_ran`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_batch_names_the_step_whose_answer_was_lost`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`an_acting_call_whose_wait_ended_may_have_run`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`an_acting_call_whose_connection_closed_may_have_run`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_held_acting_call_keeps_its_wording`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_step_whose_answer_was_lost_names_it`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`api_batch_result_lists_each_item_and_a_stop_is_a_tool_error`](../../tools/vimma-ctl/src/mcp/render.rs)
+  Not covered: an agent can ignore the words and send the step again; the rule makes a second
+  click less likely, never impossible, and the gate's own questions (pay, send) still ask
+  again for a second step that would pay or send. `vimma_bookmarklet`, which runs one of the
+  user's own bookmarklets, and a reply Vimma sent malformed keep their words. Vimma's built-in
+  agent calls the commands in the browser's process, with no socket to lose an answer on.

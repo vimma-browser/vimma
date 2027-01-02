@@ -147,10 +147,37 @@ from pages: [docs/specs/firefox-keys.md](docs/specs/firefox-keys.md) and
 
 `vimma.js` is the entry point. It starts the modules in a fixed order, each step commented with
 its reason: the process-wide services (the app launcher first, before anything starts Firefox's
-shell service), the start page, `about:vimma`, the address bar's rows, the actors, the theme and
-the Omarchy hook, the host, workspaces, split panes, `config.toml`, the first-run setup, the
-update check, the control server, the agent modules and the private-workspace swap. `jar.mn` lists
-every file that ships; `moz.build` adds the folder to the build.
+shell service), the start page, the about pages' registrar, the address bar's rows, the actors,
+the theme and the Omarchy hook, the host, workspaces, split panes, `config.toml`, the agent
+workspace's page guards and the private-workspace swap. `jar.mn` lists every file that ships;
+`moz.build` adds the folder to the build.
+
+`vimma.js` runs in the window's head, before the window can paint, so every module it imports
+delays the first paint. Each module loads at one of three points
+([startup-lazy-modules](docs/specs/startup-lazy-modules.md), decision 1):
+
+- **Eager**, before the first paint: what the first paint draws, what the first key press needs,
+  and what Firefox asks while it opens the first tab. That is key capture and the host with
+  core's dispatcher and keymap, the status bar and tab line (`ui/`), the theme, the workspaces,
+  the split panes, the actors' registration, `ConfigHost`, the services that set a default before
+  a page loads, the about pages' registrar (`about/about-pages.sys.mts`), the loaders of the
+  built-in agent's services (`agent/host-loaders.mts`) and the agent workspace's page guards
+  (`ctl/AgentPages.sys.mts`), which must be in place before a restored tab loads.
+- **After startup**, in one step per window as its delayed startup ends: what every start needs
+  but nothing shows before the window is up. The agent console, the update client, the control
+  server (`ctl/VimmaControl.sys.mts`, with `ControlHost`), the agent CLI's sweep, tab sleep,
+  recorded APIs, the status bar's update and recording marks and the first-run setup's offer, in
+  the order the security model sets (`docs/security/01-control-socket.md`, S16). The host
+  registers the update line (`host/update-ui.mts`) at the same moment, and the built-in agent's
+  conversations load from an idle callback after it.
+- **First use**, by the code that needs it: each about page's own module, the agent chat window
+  (`ui/agent-chat.mts`), the agent CLIs and keys and the tutorial's page, through
+  a lazy getter (`ChromeUtils.defineESModuleGetters`) or an `await import()`.
+
+`tests/browser/startup-modules.json` records the modules loaded before the first paint, and two
+tests hold them to it: `tools/layering/test/eager-closure.test.ts` computes them from the import
+graph in `npm test`, and `tests/browser/browser_vimma_startup_modules.ts` counts what a real
+start loads. `CONTRIBUTING.md`, "Startup: when a module loads", says how to add a module.
 
 Two folders here are generated and git-ignored, and neither is edited by hand: `core/`, the copy
 of `packages/vimma-core` that sync-core writes, and `erased/`, which mirrors the folders below
@@ -251,7 +278,7 @@ they test.
 | `tools/branding/`           | Generated brand strings and icon rendering.                                                                 |
 | `tools/sites/`              | The site-compatibility suite, live and from recorded pages.                                                 |
 | `tools/bench/`              | The key-to-action benchmark and its regression gate.                                                        |
-| `tools/startup-bench/`      | The startup benchmark: launches through Marionette, paired against a baseline, the change per metric.       |
+| `tools/startup-bench/`      | The startup benchmark: four cases launched by Marionette, paired against a baseline.                        |
 | `tools/agent-bench/`        | The built-in agent's model bench against a local test shop ([docs/agent-bench.md](docs/agent-bench.md)).    |
 | `tools/mutation/`           | Stryker mutation testing: the split into shards, the merge of their reports, and the issue report.          |
 | `tools/spec-lint/`          | Checks of spec and ADR headers, decision reasons, and spec statuses against their issues.                   |
@@ -381,7 +408,7 @@ the tests that enforce it. In short:
 | Contract    | Control protocol, config, state and workspace files                    | `tests/contract/`, read by vimma-core's tests; the protocol fixtures by vimma-ctl's too                                                   |
 | Rust        | vimma-ctl                                                              | `cargo test`, `cargo clippy -- -D warnings`                                                                                               |
 | Browser     | The host on a real build: keys, actions, UI, actors, workspaces, panes | Mochitests on an artifact build, every pull request (`e2e.yml`)                                                                           |
-| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 10 minutes                                                                            |
+| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 15 minutes                                                                            |
 | Performance | Key-to-action in core; key-to-paint in the window; startup             | `tools/bench`: under 50 µs per key and no regression above 10 %; `browser_vimma_perf.ts`; `tools/startup-bench` (measured, not yet gated) |
 | Mutation    | Whether core's tests catch changes                                     | Stryker weekly (`mutation.yml`); survivors go to one tracking issue                                                                       |
 | Sites       | Real websites                                                          | Recorded pages on every pull request; live sites nightly, as a report (`sites.yml`)                                                       |
@@ -401,7 +428,7 @@ hold secrets are in security.md §10 and §14.
 | Workflow                   | Runs on                     | What it does                                                                                                                          |
 | -------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `ci.yml`                   | Pull requests, `main`       | Lint, typecheck, Vitest with coverage, the bench gate, commitlint, licences, vimma-ctl tests.                                         |
-| `e2e.yml`                  | Pull requests               | Artifact build, mochitests (Linux and macOS, four shards each), e2e scenarios, the recorded-site gate.                                |
+| `e2e.yml`                  | Pull requests               | Artifact build, mochitests (Linux and macOS, four shards each), e2e scenarios, the site gate, startup-bench smoke.                    |
 | `key-guard.yml`            | Pull requests               | Holds a change to Mozilla's pinned release key until a maintainer labels it.                                                          |
 | `pkgbuild.yml`             | Packaging changes           | Installs the Arch package, `.rpm` and Homebrew cask from a stub; tests the package repositories.                                      |
 | `flatpak.yml`              | Packaging changes, releases | Builds and runs the Flatpak.                                                                                                          |
@@ -415,6 +442,7 @@ hold secrets are in security.md §10 and §14.
 | `mutation.yml`             | Weekly                      | Stryker mutation testing of vimma-core.                                                                                               |
 | `patch-audit.yml`          | Quarterly                   | Reviews every upstream patch against ADR-003's register and budgets.                                                                  |
 | `spec-status.yml`          | Daily, issue events         | Compares spec statuses with their issues.                                                                                             |
+| `startup-bench.yml`        | Daily                       | The startup benchmark against the baseline commit; reports the table (the `startup-regression` issue once thresholds are set).        |
 | `downloads.yml`            | Daily                       | Records release download counts on the `stats` branch.                                                                                |
 | `upstream.yml`             | Every 4 hours               | The upstream autopilot: a new Firefox release becomes a rebased, tested pull request ([ADR-015](docs/adr/015-upstream-autopilot.md)). |
 | `upstream-beta.yml`        | Every 6 hours               | Tests `main` against each Firefox Beta.                                                                                               |

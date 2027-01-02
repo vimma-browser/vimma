@@ -103,6 +103,9 @@ describe("parseConfig: valid input", () => {
         'mode = "light"',
         'split_9 = "#F80"',
         'logo_text = "#8A8A8A"',
+        'hint_background = "#1E3A8A"',
+        'hint_text = "#FFF"',
+        'hint_typed = "#FF0000"',
       ),
     );
     expect(r.errors).toEqual([]);
@@ -111,7 +114,15 @@ describe("parseConfig: valid input", () => {
       name: "vimma",
       font: "CaskaydiaMono Nerd Font",
       fontSize: 13,
-      colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800", logo_text: "#8a8a8a" },
+      colors: {
+        accent: "#aabbcc",
+        mode: "light",
+        split_9: "#ff8800",
+        logo_text: "#8a8a8a",
+        hint_background: "#1e3a8a",
+        hint_text: "#ffffff",
+        hint_typed: "#ff0000",
+      },
     });
   });
 
@@ -377,6 +388,11 @@ describe("parseConfig: errors carry line numbers", () => {
     ['split_3 = "orange"', "theme.colors.split_3", /hex colour/, undefined],
     ['split_10 = "#ffffff"', "theme.colors.split_10", /unknown colour/, "split_1"],
     ['logo_text = "grey"', "theme.colors.logo_text", /hex colour/, undefined],
+    // Issue #2846.
+    ['hint_background = "navy"', "theme.colors.hint_background", /hex colour/, undefined],
+    ['hint_text = "#fff8"', "theme.colors.hint_text", /hex colour/, undefined],
+    ["hint_typed = 1", "theme.colors.hint_typed", /hex colour/, undefined],
+    ['hint_txt = "#ffffff"', "theme.colors.hint_txt", /unknown colour/, "hint_text"],
   ])("[theme.colors] %s is an error", (line, path, msg, suggestion) => {
     const e = oneError(toml("[theme.colors]", line));
     expect(e).toMatchObject({ line: 2, path });
@@ -418,6 +434,7 @@ describe("mergeWithDefaults", () => {
       hintFilter: "label",
       sites: [],
       routes: [],
+      tabRules: [],
       routing: { defaultWorkspace: null },
       firefox: {
         disable: "all",
@@ -460,8 +477,9 @@ describe("mergeWithDefaults", () => {
         tablineWidth: 14,
         tablineMouse: false,
         noticeMs: 1500,
+        urlbarPosition: "top",
       },
-      statusbar: { tab: true, progress: "off" },
+      statusbar: { tab: true, progress: "off", show: "always" },
       downloads: { notice: true, notify: "plain" },
       files: { textExtensions: [...TEXT_EXTENSIONS_DEFAULT] },
       tabs: {
@@ -632,6 +650,274 @@ describe("[tabs] and [sites] sleep", () => {
   });
 });
 
+// docs/specs/tab-colors.md, behaviours 1, 4 and 13: [sites."<host>"] tab_color.
+describe('[sites."<host>"] tab_color', () => {
+  const NAMES = "yellow, orange, red, pink, purple, violet, blue, cyan or green";
+  /** The warnings of a file that is applied. */
+  function skipped(text: string) {
+    const r = parseConfig(text);
+    expect(r.errors).toEqual([]);
+    expect(r.config).not.toBeNull();
+    return r;
+  }
+
+  test("tab_color takes the nine names and refuses gray, toolbar, a hex value and a number", () => {
+    for (const c of ["yellow", "orange", "red", "pink", "purple", "violet", "blue", "cyan"]) {
+      const r = parseConfig(toml('[sites."example.com"]', `tab_color = "${c}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([]);
+      expect(r.config?.sites).toEqual([
+        { match: "example.com", insert: "auto", sleep: true, tabColor: c },
+      ]);
+    }
+    expect(
+      parseConfig(toml('[sites."example.com"]', 'tab_color = "green"', "sleep = false")).config
+        ?.sites,
+    ).toEqual([{ match: "example.com", insert: "auto", sleep: false, tabColor: "green" }]);
+    expect(
+      parseConfig(toml('[sites."example.com"]', 'tab_color = "turquoise"')).config?.sites,
+    ).toEqual([{ match: "example.com", insert: "auto", sleep: true, tabColor: "cyan" }]);
+    for (const gray of ["gray", "toolbar"]) {
+      const r = skipped(toml('[sites."example.com"]', `tab_color = "${gray}"`));
+      expect(r.warnings).toEqual([
+        {
+          line: 2,
+          path: 'sites."example.com".tab_color',
+          message: `"${gray}" is not a tab colour: a tab's number is drawn in it already; use ${NAMES}`,
+        },
+      ]);
+      expect(r.config?.sites).toEqual([{ match: "example.com", insert: "auto", sleep: true }]);
+    }
+    for (const [value, got] of [
+      ['"#ff0000"', 'unknown colour "#ff0000"; use ' + NAMES],
+      ['""', 'unknown colour ""; use ' + NAMES],
+      ["1", `expected a colour name, got an integer; use ${NAMES}`],
+      ["true", `expected a colour name, got a boolean; use ${NAMES}`],
+    ] as const) {
+      const r = skipped(toml('[sites."example.com"]', `tab_color = ${value}`));
+      expect(r.warnings.map((w) => [w.line, w.path, w.message])).toEqual([
+        [2, 'sites."example.com".tab_color', got],
+      ]);
+      expect(r.config?.sites).toEqual([{ match: "example.com", insert: "auto", sleep: true }]);
+    }
+  });
+
+  test("an unknown tab colour suggests the closest name", () => {
+    const r = skipped(toml('[sites."example.com"]', 'tab_color = "rd"'));
+    expect(r.warnings).toEqual([
+      {
+        line: 2,
+        path: 'sites."example.com".tab_color',
+        message: 'unknown colour "rd"',
+        suggestion: "red",
+      },
+    ]);
+    expect(formatConfigError(r.warnings[0] as ConfigError, "config.toml")).toBe(
+      'config.toml:2: sites."example.com".tab_color: unknown colour "rd" (did you mean "red"?)',
+    );
+    for (const [typed, near] of [
+      ["purpel", "purple"],
+      ["Red", "red"],
+      ["turqoise", "turquoise"],
+    ]) {
+      const w = skipped(toml('[sites."example.com"]', `tab_color = "${typed}"`)).warnings;
+      expect(w.map((x) => [x.message, x.suggestion])).toEqual([
+        [`unknown colour "${typed}"`, near],
+      ]);
+    }
+  });
+
+  test("a bad tab colour leaves the rest of the config applied", () => {
+    const r = skipped(
+      toml(
+        "[ui]",
+        "tabline_width = 20",
+        '[sites."example.com"]',
+        'tab_color = "rd"',
+        'insert = "never"',
+        '[sites."mail.example.com"]',
+        'tab_color = "red"',
+      ),
+    );
+    expect(r.warnings.map((w) => w.path)).toEqual(['sites."example.com".tab_color']);
+    expect(r.config?.ui.tablineWidth).toBe(20);
+    expect(r.config?.sites).toEqual([
+      { match: "example.com", insert: "never", sleep: true },
+      { match: "mail.example.com", insert: "auto", sleep: true, tabColor: "red" },
+    ]);
+  });
+
+  test("defaults.toml lists tab_color under [sites] with an example", () => {
+    expect(formatDefaultsToml()).toMatch(/^# tab_color = "red" +# .*$/m);
+  });
+});
+
+// docs/specs/tab-colors.md, behaviours 2 and 13: [[tab_rules]] with color.
+describe("[[tab_rules]] color", () => {
+  /** The warnings of a file that is applied, as [line, path, message, suggestion]. */
+  function skipped(...lines: string[]) {
+    const r = parseConfig(toml(...lines));
+    expect(r.errors).toEqual([]);
+    expect(r.config).not.toBeNull();
+    return {
+      warnings: r.warnings.map((w) => [w.line, w.path, w.message, w.suggestion]),
+      rules: r.config?.tabRules,
+    };
+  }
+
+  test("a domain or a url rule with a colour is read in file order", () => {
+    const r = parseConfig(
+      toml(
+        "[[tab_rules]]",
+        'url = "https://github.com/vimma-browser/"',
+        'color = "green"',
+        "[[tab_rules]]",
+        'domain = "*.Corp.Example."',
+        'color = "turquoise"',
+      ),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.config?.tabRules).toEqual([
+      { index: 1, url: "https://github.com/vimma-browser/", color: "green" },
+      { index: 2, domain: { host: "corp.example", sub: true, ip: false }, color: "cyan" },
+    ]);
+    expect(parseConfig("").config?.tabRules).toEqual([]);
+    expect(mergeWithDefaults({}).tabRules).toEqual([]);
+  });
+
+  test("a [[tab_rules]] rule needs exactly one of domain and url, and a key to set", () => {
+    const r = skipped(
+      "[[tab_rules]]",
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      'url = "https://example.com/"',
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      "[[tab_rules]]",
+      'domain = "https://example.com/x"',
+      'color = "red"',
+      "[[tab_rules]]",
+      'url = "example.com/x"',
+      'color = "red"',
+      "[[tab_rules]]",
+      "url = 3",
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.org"',
+      'color = "blue"',
+      "[[tab_rules]]",
+      'domian = "example.com"',
+      'color = "red"',
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      'shade = "dark"',
+    );
+    expect(r.warnings).toEqual([
+      [1, "tab_rules[0]", "a rule needs domain or url", undefined],
+      [5, "tab_rules[1].url", "use domain or url, not both", undefined],
+      [7, "tab_rules[2]", "a rule needs color, prefix, suffix or label", undefined],
+      [
+        10,
+        "tab_rules[3].domain",
+        'must be a hostname like "github.com" or "*.corp.example", without scheme, port or path',
+        "example.com",
+      ],
+      [
+        13,
+        "tab_rules[4].url",
+        'must be a URL like "file:///home/me/work/" or "about:preferences"',
+        undefined,
+      ],
+      [16, "tab_rules[5].url", "expected a string, got an integer", undefined],
+      // A typo that suggests the missing key is told once; an unrelated one does not hide it.
+      [22, "tab_rules[7].domian", 'unknown key "domian"; skipped', "domain"],
+      [24, "tab_rules[8]", "a rule needs color, prefix, suffix or label", undefined],
+      [26, "tab_rules[8].shade", 'unknown key "shade"; skipped', undefined],
+    ]);
+    // Each bad rule is left out; the good one still applies.
+    expect(r.rules).toEqual([
+      { index: 7, domain: { host: "example.org", sub: false, ip: false }, color: "blue" },
+    ]);
+  });
+
+  test("an unknown key in a [[tab_rules]] rule is a warning with a suggestion", () => {
+    const r = skipped(
+      "[[tab_rules]]",
+      'domain = "example.com"',
+      'colour = "red"',
+      "[[tab_rules]]",
+      'domain = "example.org"',
+      'color = "blue"',
+      'shade = "dark"',
+    );
+    expect(r.warnings).toEqual([
+      [3, "tab_rules[0].colour", 'unknown key "colour"; skipped', "color"],
+      [7, "tab_rules[1].shade", 'unknown key "shade"; skipped', undefined],
+    ]);
+    // The unknown key is left out: the first rule has nothing to set, the second still applies.
+    expect(r.rules).toEqual([
+      { index: 2, domain: { host: "example.org", sub: false, ip: false }, color: "blue" },
+    ]);
+  });
+
+  test("a rule's colour takes the tab colour names, with the same warnings as tab_color", () => {
+    const NAMES = "yellow, orange, red, pink, purple, violet, blue, cyan or green";
+    const r = skipped(
+      "[[tab_rules]]",
+      'domain = "a.example"',
+      'color = "rd"',
+      "[[tab_rules]]",
+      'domain = "b.example"',
+      'color = "gray"',
+      "[[tab_rules]]",
+      'domain = "c.example"',
+      'color = "#ff0000"',
+      "[[tab_rules]]",
+      'domain = "d.example"',
+      "color = 1",
+    );
+    expect(r.warnings).toEqual([
+      [3, "tab_rules[0].color", 'unknown colour "rd"', "red"],
+      [
+        6,
+        "tab_rules[1].color",
+        `"gray" is not a tab colour: a tab's number is drawn in it already; use ${NAMES}`,
+        undefined,
+      ],
+      [9, "tab_rules[2].color", `unknown colour "#ff0000"; use ${NAMES}`, undefined],
+      [12, "tab_rules[3].color", `expected a colour name, got an integer; use ${NAMES}`, undefined],
+    ]);
+    expect(r.rules).toEqual([]);
+  });
+
+  test("a bad [[tab_rules]] value leaves the rest of the config applied", () => {
+    for (const lines of [
+      ["tab_rules = 3"],
+      ["tab_rules = [1]"],
+      ["[tab_rules]", 'domain = "example.com"'],
+    ]) {
+      const r = parseConfig(toml(...lines, "[ui]", "tabline_width = 20"));
+      expect(r.errors, lines.join(" ")).toEqual([]);
+      expect(r.warnings.map((w) => w.path)).toEqual([
+        lines.length === 1 && lines[0] === "tab_rules = [1]" ? "tab_rules[0]" : "tab_rules",
+      ]);
+      expect(r.config?.ui.tablineWidth).toBe(20);
+      expect(r.config?.tabRules).toEqual([]);
+    }
+  });
+
+  test("defaults.toml lists [[tab_rules]] with an example", () => {
+    expect(formatDefaultsToml()).toMatch(/^# \[\[tab_rules\]\]/m);
+    expect(formatDefaultsToml()).toMatch(
+      /^# url = "https:\/\/github\.com\/vimma-browser\/" +# .*$/m,
+    );
+    expect(formatDefaultsToml()).toMatch(/^# color = "green" +# .*$/m);
+  });
+});
+
 // docs/specs/close-last-tab.md, behaviour 1: [tabs] close_last.
 describe("[tabs] close_last", () => {
   test('defaults to "picker" when absent', () => {
@@ -775,6 +1061,37 @@ describe("[theme] font_size", () => {
     const text = formatDefaultsToml();
     expect(text).toMatch(/^font_size = 13 +# /m);
     expect(text).not.toContain("CSS font list");
+  });
+});
+
+// Issue #2846: the link-hint labels' own size, in CSS pixels, over font_size's proportion.
+describe("[theme] hint_font_size", () => {
+  test.each([9, 18, 32])("[theme] hint_font_size accepts %i", (n) => {
+    const r = parseConfig(toml("[theme]", `hint_font_size = ${n}`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.theme.hintFontSize).toBe(n);
+  });
+
+  test.each(["8", "33", "13.5", '"14"', "true"])(
+    "hint_font_size %s is an error naming the range",
+    (v) => {
+      const e = oneError(toml("[theme]", `hint_font_size = ${v}`));
+      expect(e).toMatchObject({ line: 2, path: "theme.hint_font_size" });
+      expect(e.message).toBe("must be an integer between 9 and 32 (CSS pixels)");
+    },
+  );
+
+  test("hint_font_size left out is left out: the labels follow font_size", () => {
+    expect(parseConfig(toml("[theme]", "font_size = 16")).config?.theme).not.toHaveProperty(
+      "hintFontSize",
+    );
+    expect(mergeWithDefaults({}).theme).not.toHaveProperty("hintFontSize");
+  });
+
+  test("the annotated config shows hint_font_size as an example, not a set value", () => {
+    const text = formatDefaultsToml();
+    expect(text).toMatch(/^# hint_font_size = \d+ +# /m);
+    expect(text).not.toMatch(/^hint_font_size =/m);
   });
 });
 

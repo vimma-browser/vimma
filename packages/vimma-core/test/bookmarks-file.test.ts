@@ -21,6 +21,7 @@ import { places as emptyPlaces } from "./bookmarks-merge-fixtures.ts";
 // Linear-time checks, not benches: the quadratic code they guard against took minutes or ran out
 // of memory, so a loaded machine has a wide margin.
 import { budget } from "./budget.ts";
+import { visits } from "./visits.ts";
 
 type Item = {
   guid?: string;
@@ -2223,16 +2224,28 @@ describe("a line's keyword and tags: the inline table", () => {
     expect(Object.keys(p.base.tables[0]!.entries[0]!)).toEqual(["path", "kind", "url", "guid"]);
   });
 
+  // Counted, not timed (visits.ts): by the clock, 20,000 lines took up to 7 s when the suite
+  // shared the machine, against a 5 s bound. A check that looks for the URL or keyword among the
+  // lines before each one steps through them all for every line: eight times the lines, 64
+  // times the steps.
   test("thousands of tables on one URL or keyword are checked in linear time", () => {
-    const text = inWork(
-      ...Array.from(
-        { length: 20_000 },
-        (_, i) => `"b${i}" = { url = "https://x.example/", keyword = "k", tags = ["a", "b"] }`,
-      ),
-    );
-    const start = performance.now();
-    expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([]);
-    expect(performance.now() - start).toBeLessThan(budget(5_000));
+    const steps = (n: number) => {
+      const text = inWork(
+        ...Array.from(
+          { length: n },
+          // Keys of one length, so that a line's own work is the same at either size.
+          (_, i) =>
+            `"b${String(i).padStart(5, "0")}" = { url = "https://x.example/", keyword = "k", tags = ["a", "b"] }`,
+        ),
+      );
+      let errors: unknown;
+      const count = visits(() => (errors = parseBookmarksFile(text, { meta: true }).errors));
+      expect(errors).toEqual([]);
+      return count;
+    };
+    const small = steps(1000);
+    expect(small).toBeGreaterThan(1000);
+    expect(steps(8000)).toBeLessThanOrEqual(8 * small);
   });
 });
 

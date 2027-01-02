@@ -5,7 +5,8 @@
 // The release download for browser_vimma_update_appimage.ts (docs/specs/m6a-updater.md,
 // decision 19): POST ?set stores the AppImage's bytes; GET ?file serves them (?redirect answers
 // 302 to ?file, as GitHub's release downloads do); GET ?log returns every download request so far
-// (its query and whether it carried a Cookie or Referer header); GET ?reset clears both.
+// (its query and whether it carried a Cookie or Referer header); GET ?fail makes the next download
+// answer 503, as a host that fails once; GET ?reset clears all three.
 
 const BinaryInputStream = Components.Constructor(
   "@mozilla.org/binaryinputstream;1",
@@ -15,6 +16,7 @@ const BinaryInputStream = Components.Constructor(
 
 const FILE = "vimma-update-appimage";
 const LOG = "vimma-update-appimage-log";
+const FAIL = "vimma-update-appimage-fail";
 
 /** @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
 function handleRequest(request, response) {
@@ -31,7 +33,13 @@ function handleRequest(request, response) {
     response.write(getSharedState(LOG) || "[]");
     return;
   }
+  if (query === "fail") {
+    setSharedState(FAIL, "1");
+    response.write("ok");
+    return;
+  }
   if (query === "reset") {
+    setSharedState(FAIL, "");
     setSharedState(FILE, "");
     setSharedState(LOG, "[]");
     response.write("ok");
@@ -40,6 +48,11 @@ function handleRequest(request, response) {
   const log = JSON.parse(getSharedState(LOG) || "[]");
   log.push({ query, cookie: request.hasHeader("Cookie"), referer: request.hasHeader("Referer") });
   setSharedState(LOG, JSON.stringify(log));
+  if (getSharedState(FAIL)) {
+    setSharedState(FAIL, "");
+    response.setStatusLine(request.httpVersion, 503, "Service Unavailable");
+    return;
+  }
   if (query === "redirect") {
     response.setStatusLine(request.httpVersion, 302, "Found");
     response.setHeader("Location", `https://example.com${request.path}?file`, false);

@@ -77,8 +77,21 @@ export const TEXT_EXTENSIONS_DEFAULT = Object.freeze([
 /** `[ui] tabline`'s words (docs/specs/tab-line.md decision 3). */
 export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always", "auto"]);
 
+/**
+ * `[statusbar] show`'s words (docs/specs/statusbar-hide.md behaviour 1 and decision 1): the bar
+ * always takes the window's last line, or it leaves the layout and shows over the page only when
+ * it has something to say. No word hides it for good (decision 3).
+ */
+export const STATUSBAR_SHOW_SETTINGS = Object.freeze(["always", "auto"] as const);
+export type StatusbarShowSetting = (typeof STATUSBAR_SHOW_SETTINGS)[number];
+
 /** `[ui] tabline_width`, the columns of one tab's name (docs/specs/tab-line.md decision 4). */
 export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
+/**
+ * `[ui] tabline_width`'s value: the columns of each name, or "auto", where the names share the
+ * line's free width and never get fewer columns than the default (issue #2844).
+ */
+export type TabLineWidth = number | "auto";
 
 export type UnbindTable = { all?: boolean } & Record<string, string[] | "all" | boolean>;
 
@@ -109,10 +122,13 @@ export type UserConfig = {
     new_tab?: "alone" | "pane";
   };
   /**
-   * per-site insert mode, keys the page keeps (docs/specs/site-unbind.md) and whether its tabs
-   * may sleep (docs/specs/tab-sleep.md)
+   * per-site insert mode, keys the page keeps (docs/specs/site-unbind.md), whether its tabs
+   * may sleep (docs/specs/tab-sleep.md) and their colour (docs/specs/tab-colors.md)
    */
-  sites?: Record<string, { insert?: InsertSiteMode; unbind?: string[]; sleep?: boolean }>;
+  sites?: Record<
+    string,
+    { insert?: InsertSiteMode; unbind?: string[]; sleep?: boolean; tab_color?: string }
+  >;
   /**
    * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
    * (docs/specs/tab-sleep.md); what closing a window's last tab does
@@ -129,6 +145,8 @@ export type UserConfig = {
   };
   /** `[[routes]]` (workspace-routing) */
   routes?: Record<string, string>[];
+  /** `[[tab_rules]]` (docs/specs/tab-colors.md); unknown, since tab-rules.ts checks each rule */
+  tab_rules?: unknown;
   /** where links from other programs that no rule matches open (docs/specs/app-routes.md) */
   routing?: { default_workspace?: string };
   /** Firefox's own shortcuts that are off (docs/specs/key-handling-batch.md) */
@@ -162,17 +180,19 @@ export type UserConfig = {
   /**
    * Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
    * (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
-   * (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
-   * notice stays (docs/specs/m2-tab-keys.md, Since changed)
+   * (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), how long a
+   * notice stays (docs/specs/m2-tab-keys.md, Since changed), and where the hidden toolbar's
+   * address bar opens (docs/specs/urlbar-position.md)
    */
   ui?: {
     toolbar?: "shown" | "hidden";
     bookmarks_toolbar?: BookmarksToolbarSetting;
     pdf_outline?: "shown" | "hidden";
     tabline?: TabLineSetting;
-    tabline_width?: number;
+    tabline_width?: TabLineWidth;
     tabline_mouse?: boolean;
     notice_ms?: number;
+    urlbar_position?: "top" | "center" | "bottom";
   };
   /**
    * saving and filling saved logins, Firefox's `signon.rememberSignons` and
@@ -185,7 +205,7 @@ export type UserConfig = {
    * (docs/specs/tab-line.md decision 16), and what it shows of a page load's progress
    * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
-  statusbar?: { tab?: boolean; progress?: ProgressSetting };
+  statusbar?: { tab?: boolean; progress?: ProgressSetting; show?: StatusbarShowSetting };
   /**
    * the notice when a download ends, and the desktop notification while Vimma is not in use
    * (docs/specs/download-notifications.md decisions 8, 10 and 11)
@@ -246,6 +266,8 @@ export type ThemeInput = {
   font?: string;
   /** CSS pixels; the TOML parser gives a bigint */
   font_size?: number | bigint;
+  /** CSS pixels; left out, the link-hint labels follow font_size */
+  hint_font_size?: number | bigint;
   colors?: Record<string, string>;
 };
 
@@ -772,8 +794,11 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
     tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
+    // Top: where a browser user looks for the address bar (docs/specs/urlbar-position.md
+    // decision 2).
+    urlbar_position: "top",
   },
-  statusbar: { tab: true, progress: "off" },
+  statusbar: { tab: true, progress: "off", show: "always" },
   // Decision 11: no file name, since a notification can show on a lock screen.
   downloads: { notice: true, notify: "plain" },
   files: { text_extensions: [...TEXT_EXTENSIONS_DEFAULT] },
@@ -929,11 +954,14 @@ const THEME_COLOR_NOTES: Readonly<Record<string, readonly [string, string]>> = {
   bright_blue: ["#a9c0ff", "terminal bright blue; the INDEX badge"],
   bright_magenta: ["#c79bf0", "terminal bright magenta; the ELEMENT badge"],
   [LOGO_TEXT_KEY]: ["#8a8a8a", 'the logo\'s "imma"; unset: white on dark, text color on light'],
+  hint_background: ["#1e3a8a", "link-hint labels; unset: magenta (built-in) or yellow (Omarchy)"],
+  hint_text: ["#ffffff", "link-hint letters, as given; unset: picked to read on the label"],
+  hint_typed: ["#f2c94c", "the hint letters typed so far (underlined); unset: as hint_text"],
 };
 
 /**
  * Every key `[theme.colors]` accepts, as commented examples: the palette's keys, the split
- * colours, then the logo's letters.
+ * colours, the logo's letters, then the link hints'.
  */
 function themeColorLines(): RefLine[] {
   return THEME_COLOR_KEYS.map((key) => {
@@ -1163,6 +1191,10 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             theme.font_size,
             "px, 9 to 32: the command line and pickers; the other text in proportion",
           ),
+          example(
+            "hint_font_size = 16",
+            "px, 9 to 32: link-hint labels; unset, 11/13 of font_size",
+          ),
         ]),
       ],
     },
@@ -1274,8 +1306,8 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     {
       name: "ui",
       lines: [
-        "# toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line",
-        "# changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.",
+        "# toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and",
+        "# when their line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.",
         "# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.",
         "[ui]",
         ...annotate([
@@ -1301,7 +1333,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "tabline_width",
             ui.tabline_width,
-            `the width of each tab's name in the tab line, in columns (${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max})`,
+            `each tab name's width in the tab line: ${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max} columns, or "auto"`,
           ),
           set(
             "tabline_mouse",
@@ -1312,6 +1344,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "notice_ms",
             ui.notice_ms,
             `notices' base time in ms (${NOTICE_BASE_MS.min}–${NOTICE_BASE_MS.max}); times scale with it`,
+          ),
+          set(
+            "urlbar_position",
+            ui.urlbar_position,
+            'where the address bar opens: "top", "center" or "bottom"',
           ),
         ]),
       ],
@@ -1330,6 +1367,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "progress",
             c.statusbar.progress,
             'page load progress: "off", "line", "percent" or "both" (Firefox\'s estimate)',
+          ),
+          set(
+            "show",
+            c.statusbar.show,
+            '"auto" hides the bar while a loaded page is read; "always" keeps it',
           ),
         ]),
       ],
@@ -1624,6 +1666,34 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           "keys the page gets instead of Vimma; esc and the prefix stay Vimma's",
         ),
         example("sleep = false", "its tabs never go to sleep on their own"),
+        example('tab_color = "red"', "its tabs in the tab line and side panel: a workspace color"),
+      ]),
+    },
+    {
+      name: "tab_rules",
+      lines: annotate([
+        say("Tab colors and names by domain or URL prefix: the first rule that matches and"),
+        say("sets a color wins, over a tab_color in [sites], and so does the first that sets"),
+        say("a name; a rename wins over a rule's name. None by default."),
+        example("[[tab_rules]]"),
+        example(
+          'url = "https://github.com/vimma-browser/"',
+          "a URL prefix; file: and about: pages too",
+        ),
+        example('color = "green"', "its tabs in the tab line and side panel: a workspace color"),
+        example("[[tab_rules]]"),
+        example(
+          'domain = "*.corp.example"',
+          "in place of url, as in [[routes]]; *. for subdomains only",
+        ),
+        example('color = "orange"', "the color of those tabs"),
+        example("[[tab_rules]]"),
+        example('domain = "github.com"', "github.com and its subdomains"),
+        example('prefix = "[GH] "', "text before the page's title; suffix: after it"),
+        example('suffix = " · gh"', "a rule may have both, and a color"),
+        example("[[tab_rules]]"),
+        example('url = "https://calendar.example.com/"', "every page under this address"),
+        example('label = "calendar"', "in place of the page's title; not with prefix or suffix"),
       ]),
     },
     {

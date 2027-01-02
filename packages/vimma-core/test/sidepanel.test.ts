@@ -118,6 +118,20 @@ describe("openPanel", () => {
     expect({ ...rows[2], asleep: false }).toEqual(awake[2]);
   });
 
+  // docs/specs/tab-colors.md, behaviour 6.
+  test("a row carries its tab's colour, and none without a rule", () => {
+    const coloured = (id: string) => (id === "t2" ? { ...tabs.t2, color: "red" } : tabs[id]);
+    const rows = openPanel(model, coloured).rows;
+    expect(rows.map((r) => r.color)).toEqual(["red", undefined, undefined]);
+    expect(openPanel(model, info).rows.some((r) => "color" in r)).toBe(false);
+    // A null colour (no rule) is no field either, and only the colour differs.
+    const none = (id: string) => ({ ...tabs[id], color: null });
+    expect(openPanel(model, none).rows).toEqual(openPanel(model, info).rows);
+    const { color, ...rest } = rows[0] as (typeof rows)[number];
+    expect(color).toBe("red");
+    expect(rest).toEqual(openPanel(model, info).rows[0]);
+  });
+
   test("a temporary tab's row carries its number (temporary-containers decision 16)", () => {
     const temp = (id: string) => (id === "t3" ? { ...tabs.t3, temporary: 2 } : tabs[id]);
     const rows = openPanel(model, temp).rows;

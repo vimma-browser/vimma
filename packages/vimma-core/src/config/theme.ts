@@ -36,12 +36,17 @@ export type ThemeToken = {
   /** a status-bar badge: `from`, unless an earlier badge already has that colour (badgeColors) */
   badge?: boolean;
   /**
-   * the `[theme.colors]` key that sets this token alone (`split_N`, `logo_text`), over `from`;
-   * adjusted as `from` would be (a split's 3:1), and as given for a token with no adjustment
+   * the `[theme.colors]` key that sets this token alone (`split_N`, `logo_text`, `hint_*`), over
+   * `from`; adjusted as `from` would be (a split's 3:1), and as given for a token with no
+   * adjustment
    */
   override?: string;
+  /** an earlier token whose value this one takes, unless its own override is set */
+  sameAs?: string;
   /** `[theme] font_size` as a factor of the default size */
   fontScale?: boolean;
+  /** `[theme] hint_font_size` as a factor of the labels' default 11 px; the font factor without */
+  hintScale?: boolean;
   /** the logo's letters: white on a dark theme, the text colour (--vimma-fg) on a light one */
   logoText?: boolean;
   description: string;
@@ -290,11 +295,31 @@ export const SPLIT_OVERRIDE_KEYS = Object.freeze(SPLIT_COLOR_KEYS.map((_, i) => 
  */
 export const LOGO_TEXT_KEY = "logo_text";
 
-/** Every key `[theme.colors]` accepts: the palette's, the split overrides, then the logo's. */
+/**
+ * The `[theme.colors]` keys for the link-hint labels alone (issue #2846): their background, their
+ * text and the letters typed so far. Set, each is taken as given, as `logo_text` is: the reader
+ * chose it, and a contrast below WCAG AA is listed under the theme's warnings, not changed.
+ * Unset, the labels keep the palette's colour and text picked to read on it, and the typed
+ * letters are the label's text.
+ */
+export const HINT_COLOR_KEYS = Object.freeze(["hint_background", "hint_text", "hint_typed"]);
+
+/**
+ * Every key `[theme.colors]` accepts: the palette's, the split overrides, the logo's, then the
+ * link hints'.
+ */
 export const THEME_COLOR_KEYS = Object.freeze([
   ...PALETTE_KEYS,
   ...SPLIT_OVERRIDE_KEYS,
   LOGO_TEXT_KEY,
+  ...HINT_COLOR_KEYS,
+]);
+
+/** `[theme.colors]` keys that set one token each rather than a palette colour. */
+const OVERRIDE_KEYS: readonly string[] = Object.freeze([
+  ...SPLIT_OVERRIDE_KEYS,
+  LOGO_TEXT_KEY,
+  ...HINT_COLOR_KEYS,
 ]);
 
 const ANSI = ["red", "yellow", "orange", "green", "cyan", "blue", "magenta", "brown"];
@@ -307,6 +332,11 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze([
     name: "--vimma-font-scale",
     fontScale: true,
     description: "[theme] font_size over 13: the factor every size of Vimma's own text takes",
+  },
+  {
+    name: "--vimma-hint-font-scale",
+    hintScale: true,
+    description: "[theme] hint_font_size over 11, or the font factor: link-hint labels' factor",
   },
   { name: "--vimma-bg", from: "background", description: "window background" },
   { name: "--vimma-bg-dark", from: "dark_background", description: "darker surface" },
@@ -346,8 +376,24 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze([
   { name: "--vimma-success", from: "green", description: "success" },
   { name: "--vimma-statusbar-bg", from: "dark_background", description: "status bar" },
   { name: "--vimma-statusbar-fg", from: "foreground", description: "status bar text" },
-  { name: "--vimma-hint-bg", from: "yellow", description: "link hint label" },
-  { name: "--vimma-hint-fg", textOn: "--vimma-hint-bg", description: "link hint text" },
+  {
+    name: "--vimma-hint-bg",
+    from: "yellow",
+    override: "hint_background",
+    description: "link hint label",
+  },
+  {
+    name: "--vimma-hint-fg",
+    textOn: "--vimma-hint-bg",
+    override: "hint_text",
+    description: "link hint text",
+  },
+  {
+    name: "--vimma-hint-typed-fg",
+    sameAs: "--vimma-hint-fg",
+    override: "hint_typed",
+    description: "the letters typed so far on a link hint",
+  },
   {
     name: "--vimma-element-outline",
     from: "accent",
@@ -449,6 +495,7 @@ const CONTRAST_PAIRS = [
   ["--vimma-fg-bright", "--vimma-selection"],
   ["--vimma-statusbar-fg", "--vimma-statusbar-bg"],
   ["--vimma-hint-fg", "--vimma-hint-bg"],
+  ["--vimma-hint-typed-fg", "--vimma-hint-bg"],
   ["--vimma-error-fg", "--vimma-error"],
   ...BADGES.map((b) => [`--vimma-mode-${b}-fg`, `--vimma-mode-${b}`]),
 ];
@@ -697,13 +744,15 @@ function textOn(bg: string, palette: Palette) {
 /**
  * @param palette complete: every PALETTE_KEYS entry
  * @param scale --vimma-font-scale (fontScale)
+ * @param hintScale --vimma-hint-font-scale (hintScale)
  * @param roles token → palette key, over THEME_TOKENS' from
- * @param overrides validated `split_N` and `logo_text` colours, by key
+ * @param overrides validated colours of OVERRIDE_KEYS, by key
  */
 function paletteToTokens(
   palette: Palette,
   font: string,
   scale: string,
+  hintScale: string,
   roles: Readonly<Record<string, string>> = {},
   overrides: Readonly<Record<string, string>> = {},
 ): Tokens {
@@ -714,7 +763,9 @@ function paletteToTokens(
     if (t.override && Object.hasOwn(overrides, t.override)) {
       tokens[t.name] = overrides[t.override]!;
     } else if (t.fontScale) tokens[t.name] = scale;
+    else if (t.hintScale) tokens[t.name] = hintScale;
     else if (t.badge) tokens[t.name] = badges[t.name]!;
+    else if (t.sameAs) tokens[t.name] = tokens[t.sameAs]!;
     else if (t.logoText)
       tokens[t.name] = palette.mode === "light" ? tokens["--vimma-fg"]! : "#ffffff";
     else if (t.textOn) tokens[t.name] = textOn(tokens[t.textOn]!, palette);
@@ -841,6 +892,11 @@ export type ThemeConfig = {
   font: string;
   /** [theme] font_size, CSS pixels (FONT_SIZE_MIN to FONT_SIZE_MAX); FONT_SIZE_DEFAULT without */
   fontSize?: number;
+  /**
+   * [theme] hint_font_size, CSS pixels (FONT_SIZE_MIN to FONT_SIZE_MAX); without, the labels keep
+   * HINT_FONT_SIZE_DEFAULT / FONT_SIZE_DEFAULT of fontSize
+   */
+  hintFontSize?: number;
   /** [theme.colors], validated */
   colors: Record<string, string>;
 };
@@ -860,6 +916,28 @@ export const FONT_SIZE_MESSAGE = `must be an integer between ${FONT_SIZE_MIN} an
  */
 function fontScale(size: number) {
   return String(Math.round((size / FONT_SIZE_DEFAULT) * 10000) / 10000);
+}
+
+/** A link-hint label's size in CSS pixels at the default font_size (hints.css). */
+export const HINT_FONT_SIZE_DEFAULT = 11;
+
+/**
+ * --vimma-hint-font-scale for `[theme] hint_font_size`: size / 11, rounded as fontScale, so that
+ * 11 is exactly "1" and the label is the size asked for after Firefox's 1/60 px quantising.
+ * @param size an integer from FONT_SIZE_MIN to FONT_SIZE_MAX
+ */
+function hintFontScale(size: number) {
+  return String(Math.round((size / HINT_FONT_SIZE_DEFAULT) * 10000) / 10000);
+}
+
+/** The size is one config.toml could have given: an integer from FONT_SIZE_MIN to FONT_SIZE_MAX. */
+function isFontSize(size: unknown): size is number {
+  return (
+    typeof size === "number" &&
+    Number.isInteger(size) &&
+    size >= FONT_SIZE_MIN &&
+    size <= FONT_SIZE_MAX
+  );
 }
 
 export type ResolvedTheme = {
@@ -926,14 +1004,14 @@ export function resolveTheme({
     }
   }
   const palette: Palette = { ...base };
-  /** `split_N` and `logo_text`: they set one token each, not a palette colour */
+  /** OVERRIDE_KEYS: they set one token each, not a palette colour */
   const overrides: Record<string, string> = {};
   // Validated again here: these values become CSS, and callers other than parseConfig exist.
   for (const [key, v] of Object.entries(theme.colors)) {
     const path = formatPath(["theme", "colors", key]);
     if (!THEME_COLOR_KEYS.includes(key)) {
       errors.push({ path, message: `unknown colour key "${key}"` });
-    } else if (SPLIT_OVERRIDE_KEYS.includes(key) || key === LOGO_TEXT_KEY) {
+    } else if (OVERRIDE_KEYS.includes(key)) {
       if (isHexColor(v)) overrides[key] = normalizeHex(v);
       else
         errors.push({ path, message: `must be a hex colour like "#7aa2f7", got ${describe(v)}` });
@@ -948,15 +1026,28 @@ export function resolveTheme({
   }
   // Checked again here, as the colours are: the factor becomes CSS (ui-font-size decision 7).
   let size = theme.fontSize ?? FONT_SIZE_DEFAULT;
-  if (!Number.isInteger(size) || size < FONT_SIZE_MIN || size > FONT_SIZE_MAX) {
+  if (!isFontSize(size)) {
     errors.push({
       path: "theme.font_size",
       message: `${FONT_SIZE_MESSAGE}, got ${typeof size === "number" ? size : describe(size)}`,
     });
     size = FONT_SIZE_DEFAULT;
   }
+  const scale = fontScale(size);
+  // Left out, or refused, the labels keep their proportion to font_size (issue #2846).
+  let hintScale = scale;
+  const hint = theme.hintFontSize;
+  if (hint !== undefined) {
+    if (isFontSize(hint)) hintScale = hintFontScale(hint);
+    else {
+      errors.push({
+        path: "theme.hint_font_size",
+        message: `${FONT_SIZE_MESSAGE}, got ${typeof hint === "number" ? hint : describe(hint)}`,
+      });
+    }
+  }
   const roles = fromBuiltin ? BUILTIN_ROLES[name] : undefined;
-  const tokens = paletteToTokens(palette, theme.font, fontScale(size), roles, overrides);
+  const tokens = paletteToTokens(palette, theme.font, scale, hintScale, roles, overrides);
   for (const [fg, bg] of CONTRAST_PAIRS) {
     const ratio = contrastRatio(tokens[fg as string]!, tokens[bg as string]!);
     if (ratio < MIN_CONTRAST) {
@@ -1015,7 +1106,8 @@ const SCALE = /^[0-9](?:\.[0-9]{1,4})?$/;
 
 /**
  * Only values resolveTheme can produce: #rrggbb, a color-scheme keyword, a quoted font list, a
- * font scale between FONT_SIZE_MIN / 13 and FONT_SIZE_MAX / 13 as a short decimal.
+ * font scale between FONT_SIZE_MIN / 13 and FONT_SIZE_MAX / 13 as a short decimal, and a hint
+ * scale that is either that or between FONT_SIZE_MIN / 11 and FONT_SIZE_MAX / 11.
  */
 function safeToken(name: string, value: unknown) {
   if (!/^--vimma-[a-z0-9-]+$/.test(name) || typeof value !== "string") return false;
@@ -1023,12 +1115,14 @@ function safeToken(name: string, value: unknown) {
     return value === "dark" || value === "light";
   }
   if (name === "--vimma-font") return FONT_LIST.test(value);
-  if (name === "--vimma-font-scale") {
+  if (name === "--vimma-font-scale" || name === "--vimma-hint-font-scale") {
+    const base = name === "--vimma-font-scale" ? FONT_SIZE_DEFAULT : HINT_FONT_SIZE_DEFAULT;
     const n = Number(value);
+    // The hint factor's low end is the font factor's (hint_font_size left out, font_size 9).
     return (
       SCALE.test(value) &&
       n >= Math.floor((FONT_SIZE_MIN / FONT_SIZE_DEFAULT) * 10000) / 10000 &&
-      n <= Math.ceil((FONT_SIZE_MAX / FONT_SIZE_DEFAULT) * 10000) / 10000
+      n <= Math.ceil((FONT_SIZE_MAX / base) * 10000) / 10000
     );
   }
   return /^#[0-9a-f]{6}$/.test(value);

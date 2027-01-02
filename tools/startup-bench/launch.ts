@@ -223,8 +223,11 @@ export async function launch({
     if (child.exitCode !== null || child.signalCode !== null) resolve();
     else child.once("exit", () => resolve());
   });
+  // Marionette's connect stops retrying once the browser is gone or never started.
+  const gone = new AbortController();
+  void exited.then(() => gone.abort());
   const spawnError = new Promise<never>((_, reject) => child.once("error", reject));
-  spawnError.catch(() => {});
+  spawnError.catch(() => gone.abort());
 
   let sample: Sample | null;
   let error: string | null = null;
@@ -236,7 +239,7 @@ export async function launch({
     });
     exitedEarly.catch(() => {});
     m = await Promise.race([
-      Marionette.connect(port, Date.now() + CONNECT_TIMEOUT_MS),
+      Marionette.connect(port, Date.now() + CONNECT_TIMEOUT_MS, gone.signal),
       spawnError,
       exitedEarly,
     ]);

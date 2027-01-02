@@ -9,6 +9,7 @@
 
 import {
   HINT_MAX_COORD,
+  OFFSCREEN_CLOCK_READS,
   OFFSCREEN_MAX_READS,
   OFFSCREEN_QUERY_MAX,
   HINT_REPLY_MAX_FRAMES,
@@ -733,8 +734,9 @@ const OFFSCREEN_MAX_MS = 50;
  * in a fixed layer moved off the viewport) is not counted, so that the count never sends an
  * agent scrolling for it. Every element the selector gives is one of at most
  * OFFSCREEN_MAX_READS reads, skipped or counted, and the whole count takes at most
- * OFFSCREEN_MAX_MS, so that a page of many or deeply nested elements cannot make the list slow
- * or time it out; past either the count is `capped`.
+ * OFFSCREEN_MAX_MS, looked at every OFFSCREEN_CLOCK_READS reads, so that a page of many or
+ * deeply nested elements cannot make the list slow or time it out; past either the count is
+ * `capped`.
  * @param win  the frame's content window, its layout flushed by the collection before
  * @param limits  the reads and milliseconds allowed; only a test gives other ones, to check
  *   each limit apart from the other, which machine speed decides between
@@ -1009,7 +1011,8 @@ function walkOffScreen(
   const until = ChromeUtils.now() + limits.ms;
   let reads = 0;
   for (const el of win.document.querySelectorAll(WALKED)) {
-    if (++reads > limits.reads || ChromeUtils.now() > until) return true;
+    if (++reads > limits.reads) return true;
+    if (reads % OFFSCREEN_CLOCK_READS === 0 && ChromeUtils.now() > until) return true;
     const name = el.localName;
     if (NEVER.has(name) || FRAMES_SET.has(name)) continue;
     const widget = isKeyWidget(el);

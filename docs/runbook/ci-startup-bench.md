@@ -7,8 +7,9 @@ recorded number carries the speed and load of the machine that recorded it ("Ben
 explains the same choice for the key-to-action bench).
 
 The baseline is the commit `tools/startup-bench/baseline.json` pins, built once in a lane of its
-own and reused, or a build that exists already (`--base-build`). The other cases and the nightly
-workflow follow in the spec's later deliveries.
+own and reused, or a build that exists already (`--base-build`). Every pull request runs its
+launch tests and one pair of `warm` in the e2e job, so a change that breaks the tool fails there,
+and `startup-bench.yml` measures `main` every night ("The nightly run", below).
 
 #### Running it
 
@@ -20,10 +21,19 @@ npm run startup-bench -- --base-build ../other-lane --pairs 10   # against a bui
 npm run startup-bench -- --base main --pairs 10                  # against main, built once
 ```
 
-- `--cases warm`: the cases to run, comma-separated. `warm` is a profile that has started once
-  before, with one tab; the start that made it is not counted.
-- `--pairs <n>`: pairs a case (default 20). A launch takes about 3 to 4 s, so 20 pairs of `warm`
-  take about 2 min 30 s.
+- `--cases <names>`: the cases to run, comma-separated (default: all four).
+  - `warm`: a profile that has started once before, with one tab; the start that made it is not
+    counted.
+  - `fresh`: a new profile for every launch, as a user's first start; it shows the start page and
+    the setup page, so it expects two tabs. Each profile is removed before the next is made.
+  - `restore-30`: a session of 30 local pages in three workspaces of ten (main and two the tool
+    creates, `bench-2` and `bench-3`), restored at start. The tool writes the pages into its
+    temporary folder, seeds the session once and copies it back into the same profile folder
+    before each launch, so every launch restores the same session.
+  - `cache-dropped`: a warm profile whose `startupCache` folder is removed before each launch, as
+    the first start after an update.
+- `--pairs <n>`: pairs a case (default 20). A launch takes about 3 to 4 s, so 20 pairs of one
+  case take about 2 min 30 s, and of all four about 10 min.
 - `--json <file>`: every sample, the lost pairs and the summaries.
 - `--base <commit>`: the baseline commit (default: the one `baseline.json` pins). Its build is
   made once in a baseline lane (below) and reused by every later run on the machine. `--base HEAD`
@@ -79,11 +89,46 @@ or an interrupt (`ctrl+c`, `SIGTERM`, a closed terminal). It never touches an in
 its profile or a running Vimma.
 
 The launch tests (`tools/startup-bench/test/launch.test.ts`) start real browsers, so `npm test`
-skips them; run them with the lane's build:
+skips them; run them with the lane's build (about 40 s):
 
 ```sh
 VIMMA_STARTUP_BENCH_LAUNCH=1 npx vitest run tools/startup-bench
 ```
+
+The e2e job runs the same launch tests on every pull request, then
+`npm run startup-bench -- --cases warm --pairs 1 --base HEAD` (spec, decision 9). It checks no
+number: one pair gives no statistic. It fails when a launch, a case's profile or the quit fails,
+so a change that breaks the tool fails its own pull request.
+
+#### The nightly run
+
+`startup-bench.yml` runs at 03:07 UTC every day and by hand (`gh workflow run startup-bench.yml`).
+It measures `main` against the commit `baseline.json` pins, all four cases of 20 pairs, on a
+hosted runner (about 10 min: 5 for the two setups, 5 for the 160 launches). Its summary page shows the table, what
+is past a threshold, the lost pairs and the commits since the last successful run; the artifact
+`startup-bench` holds the same report, the JSON of every sample and the log, for 90 days.
+
+- **Two builds, one Firefox.** The runner checks out `main`, adds a worktree at the baseline
+  commit outside the workspace, verifies and unpacks the same Firefox tarball into each (it is
+  downloaded once), and makes each commit's own artifact build, then runs
+  `npm run startup-bench -- --report-only --base-build <the baseline's worktree>`. A lane cannot
+  be made there, because a CI engine has no git history for the lane's reset. A baseline on
+  another Firefox than `main` fails the run in its first minute: move `baseline.json` past the
+  Firefox update.
+- **Report only, for now.** The thresholds are the spec's estimates until the first 30 nights
+  show a hosted runner's spread (spec, decision 11), so the run exits 0 when something is past
+  them, and the job that keeps the issue does not start. The run fails when a case lost more than
+  one pair in ten, or the benchmark could not run.
+- **The issue, once the gate is on.** With `GATE: check` in the workflow (the spec's delivery 5),
+  a run with a regression opens the one issue labelled `startup-regression`, or comments on it
+  when it is open, with the report; the next run without one comments and closes it; a run that
+  lost pairs leaves it as it is. A regressed run then fails, so the last successful run, whose
+  commits the report lists from, is the last one without a regression. The job with the issue
+  token runs no repository code: it posts the report the measuring job wrote.
+- **When the issue opens:** read the listed commits for the change that made startup slower, and
+  measure the suspect locally against its parent (`--base <parent> --cases <the case>`). A fix
+  closes the issue at the next night. A slowdown that is accepted moves `baseline.json` past it,
+  in a pull request that says why.
 
 #### Reading the table
 
@@ -117,4 +162,14 @@ On a developer machine (16 threads) that ran other jobs at the same time, 20 pai
 with both sides on one build: first paint between 957 and 5236 ms over the 40 launches, around a
 median of 1211 ms, and a paired change of 0.0 % with an interval of [-4.9 %, +7.1 %];
 `vimmaScript` between 75 and 464 ms, around 97 ms, interval [-12.9 %, +6.1 %]. The noise on a
-hosted runner is what the nightly workflow's first 30 nights measure (spec, decision 11).
+hosted runner is what the nightly workflow's first 30 nights measure (spec, decision 11). Its
+first run (main at c67710944803 against d197f7398af1, 20 pairs a case, 1 January 2027) gave
+first paint intervals no wider than 3.5 points: warm [-1.7 %, +0.8 %], restore-30 [-3.1 %,
++1.1 %], fresh [-7.2 %, -3.7 %] and cache-dropped [-5.6 %, -4.0 %]; and `vimmaScript` about
+21 to 26 % faster on `main` in every case, with intervals under 6 points wide.
+
+On the same machine, 10 pairs of each of the four cases with both sides on one build (4 min 23 s):
+first paint's interval was within [-4 %, +6 %] for `warm`, [-11 %, +4 %] for `restore-30` and [-5 %,
++5 %] for `cache-dropped`, and [+0.4 %, +20 %] for `fresh`, whose first start writes a new profile
+and varies the most. First paint's median was about 770 ms warm, 780 ms with 30 tabs restored, 1350
+ms without a startup cache and 1500 ms on a first start; `vimmaScript` about 36, 36, 165 and 170 ms.

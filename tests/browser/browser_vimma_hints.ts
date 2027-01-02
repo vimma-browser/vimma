@@ -35,6 +35,9 @@ const { compileKeymap } = ChromeUtils.importESModule(
 const { HintOverlay } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ui/hint-overlay.mjs",
 );
+const { ThemeHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ui/theme-host.mjs",
+);
 
 /** How long the parent waits for a frame's targets (VimmaActors). */
 const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
@@ -1223,5 +1226,74 @@ add_task(async function links_drawn_as_table_rows_get_labels() {
       () => SpecialPowers.spawn(browser, [], () => content.location.hash === "#commits"),
       "the table-row link was followed",
     );
+  });
+});
+
+// Issue #2846: [theme.colors] hint_background, hint_text and hint_typed colour the labels and the
+// letters typed so far, which stay underlined; left out, the typed letters are the label's text.
+add_task(async function hint_colour_keys_colour_the_labels_and_the_typed_letters() {
+  const theme = { source: "omarchy" as const, name: "vimma", font: "monospace", colors: {} };
+  registerCleanupFunction(() => ThemeHost.setConfig(theme));
+  /** The colours of a two-key label once its first key is typed. */
+  const typedLabel = async () => {
+    const hints = await startHints();
+    const long = found(hints.hints.find((h) => h.label.length > 1));
+    type(long.label[0] as string);
+    const el = found(
+      await TestUtils.waitForCondition(
+        () =>
+          document.querySelector(
+            `#vimma-hints .vimma-hint[data-label="${long.label}"] .vimma-hint-typed`,
+          ) as HTMLElement | null,
+        "the typed letter has its own span",
+      ),
+    );
+    const label = getComputedStyle(el.parentElement as HTMLElement);
+    const typed = getComputedStyle(el);
+    const out = {
+      background: label.backgroundColor,
+      text: label.color,
+      typed: typed.color,
+      underline: typed.textDecorationLine,
+    };
+    EventUtils.synthesizeKey("KEY_Escape");
+    await TestUtils.waitForCondition(() => !VimmaHost._hints(window), "hints end");
+    return out;
+  };
+  await withPage(MANY, async () => {
+    ThemeHost.setConfig({
+      ...theme,
+      colors: { hint_background: "#1e3a8a", hint_text: "#ffffff", hint_typed: "#f2c94c" },
+    });
+    await TestUtils.waitForCondition(
+      () =>
+        getComputedStyle(document.documentElement).getPropertyValue("--vimma-hint-bg") ===
+        "#1e3a8a",
+      "the theme takes the hint colours",
+    );
+    Assert.deepEqual(
+      await typedLabel(),
+      {
+        background: "rgb(30, 58, 138)",
+        text: "rgb(255, 255, 255)",
+        typed: "rgb(242, 201, 76)",
+        underline: "underline",
+      },
+      "the labels and the typed letters take the colours set",
+    );
+    ThemeHost.setConfig(theme);
+    await TestUtils.waitForCondition(
+      () =>
+        getComputedStyle(document.documentElement).getPropertyValue("--vimma-hint-bg") !==
+        "#1e3a8a",
+      "the theme's own hint colour is back",
+    );
+    const unset = await typedLabel();
+    const own = getComputedStyle(document.documentElement).getPropertyValue("--vimma-hint-bg");
+    const probe = document.createElement("span");
+    probe.style.color = own;
+    Assert.equal(unset.background, probe.style.color, "unset: the theme's label colour");
+    Assert.equal(unset.typed, unset.text, "unset: the typed letters are the label's text");
+    Assert.equal(unset.underline, "underline", "and stay underlined");
   });
 });

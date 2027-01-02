@@ -299,6 +299,21 @@ or drop. On a Mac it compares them with `FIREFOX_SHORTCUTS_MACOS`, the same rows
 chords (`MAC_CHANGES`) and macOS's own keys (`MAC_ONLY`): a macOS failure is fixed there. Then
 run `npm run gen-docs` so `docs/bindings.md` lists the new table.
 
+The address bar's centred and bottom positions ([urlbar-position](specs/urlbar-position.md),
+decision 15) restyle Firefox's field without a patch, and rests on four upstream facts in
+`browser/themes/shared/urlbar.css` and `browser/components/urlbar/content/UrlbarInputBase.mjs`:
+`anchor-name: --urlbar-anchor` on `.urlbar-input-container`, the open `.urlbarView`'s
+`position-anchor` and `position-area: block-end center` with its `max-height` as a share of that
+area, `#popoverAllowed` requiring the field inside a `toolbar`, and the joint background painted as
+`.urlbar-background` and `.urlbarView-background` with the `--urlbar-background-*` tokens.
+`tests/browser/browser_vimma_urlbar_position.ts` measures the field's and the suggestions'
+rectangles: when it fails after a bump, read those selectors' diff first and fix
+`src/browser/themes/shared/vimma/toolbar.css`. Should Firefox drop the anchored popover, make
+`"center"` and `"bottom"` open at the top until they are rebuilt, as decision 15 says. The bottom
+position mirrors the joint background and the view's gap next to the field (`view-nova.css`,
+`.urlbarView`'s `padding-block-start`): a change to either half's `inset-block`, corner radii or
+`clip-path`, or to that gap, needs the same change in its mirrored rule.
+
 ## 5. Artifact build and the suite on it
 
 PR CI (`e2e.yml`) does this once the PR is ready for review, because the bump changes

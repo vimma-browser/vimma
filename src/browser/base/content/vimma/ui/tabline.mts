@@ -25,7 +25,7 @@ import {
 
 import type { TabLineLabels, TabLineFit, TabLineHold } from "../core/tabline.mjs";
 import type { Mode } from "../core/modes.mjs";
-import type { TabLineSetting } from "../core/defaults.mjs";
+import type { TabLineSetting, TabLineWidth } from "../core/defaults.mjs";
 import type { PanelState } from "../core/sidepanel.mjs";
 
 export const TABLINE_ID = "vimma-tabline";
@@ -74,10 +74,10 @@ const lineless = (win: Window) => win.document.documentElement.hasAttribute("min
  * line's pointer handler on or off.
  */
 export const TabLineConfig = {
-  width: TABLINE_WIDTH.default as number,
+  width: TABLINE_WIDTH.default as TabLineWidth,
   statusTab: true,
   mouse: false,
-  set({ width, statusTab, mouse }: { width: number; statusTab: boolean; mouse: boolean }) {
+  set({ width, statusTab, mouse }: { width: TabLineWidth; statusTab: boolean; mouse: boolean }) {
     if (width === this.width && statusTab === this.statusTab && mouse === this.mouse) return;
     this.width = width;
     this.statusTab = statusTab;
@@ -466,6 +466,10 @@ export class TabLine {
       this.hold = null;
     }
     this.fit = fit;
+    // "auto" (issue #2844): with every tab in view the entries stretch to fill the line, by CSS;
+    // a line that scrolls keeps the default's columns, where stretching would only add uneven
+    // gaps.
+    line.toggleAttribute("fill", TabLineConfig.width === "auto" && !fit.before && !fit.after);
     const key = JSON.stringify([fit, labels?.typed ?? null]);
     if (key === this.last) return;
     this.last = key;
@@ -499,6 +503,9 @@ export class TabLine {
       if (item.current) tab.setAttribute("current", "");
       // Muted by CSS, in the same columns, and said in words (tab-sleep, decision 17).
       if (item.asleep) tab.setAttribute("asleep", "");
+      // Its number and name in the colour, by CSS; the text is the same without it
+      // (docs/specs/tab-colors.md, behaviours 5 and 14).
+      if (item.color) tab.dataset.color = item.color;
       if (item.label) {
         // The letters still to type: the typed ones narrowed the line already (decision 13).
         const label = el("vimma-tabline-label", item.rest ?? item.label);

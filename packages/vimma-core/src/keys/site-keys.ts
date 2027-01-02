@@ -39,7 +39,8 @@ export function parseSiteKeysCommand(
   | { kind: "list" }
   | { kind: "keys"; keys: string[]; save: boolean; delete: boolean }
   | { kind: "refuse"; text: string } {
-  const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
+  // The empty words at either end, where a space starts or ends the text, are filtered out.
+  const words = (text ?? "").split(/\s+/).filter(Boolean);
   const { takes, not } = OPTIONS[command];
   const refuse = (why: string): { kind: "refuse"; text: string } => ({
     kind: "refuse",

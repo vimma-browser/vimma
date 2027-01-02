@@ -16,7 +16,8 @@ import { CHECKPOINT_GLYPH } from "../agent/agent-prompt.ts";
 import type { Chord } from "../keys/keys.ts";
 import type { Mode } from "../keys/modes.ts";
 
-import type { TabLineSetting } from "../config/defaults.ts";
+import { TABLINE_WIDTH } from "../config/defaults.ts";
+import type { TabLineSetting, TabLineWidth } from "../config/defaults.ts";
 
 /**
  * One tab of the line, before it is fitted. `asleep`: drawn muted, in the same columns
@@ -25,7 +26,8 @@ import type { TabLineSetting } from "../config/defaults.ts";
  * `agent`: an agent acts in the tab, or did in the last 3 s, drawn `◇` before the name
  * (docs/specs/agent-browser-parity.md behaviour 13); only on such a tab. `handed`: an agent
  * handed the tab to the user, who has not selected it since, drawn `▲` in place of `◇`
- * (docs/specs/agent-one-question.md behaviour 7).
+ * (docs/specs/agent-one-question.md behaviour 7). `color`: the tab colour its number and name are
+ * drawn in, taking no column (docs/specs/tab-colors.md, behaviour 5); only on a coloured tab.
  */
 export type TabLineEntry = {
   readonly tabId: string;
@@ -38,6 +40,7 @@ export type TabLineEntry = {
   readonly temporary?: number;
   readonly agent?: true;
   readonly handed?: true;
+  readonly color?: string;
 };
 /**
  * One drawn entry: `name` cut to fit ("" for none); while gb's labels show, `label` the whole
@@ -97,10 +100,12 @@ type PanelRows = readonly {
   playing: boolean;
   asleep?: boolean;
   temporary?: number;
+  color?: string;
 }[];
 type FitOptions = {
   width: number;
-  nameWidth: number;
+  /** `[ui] tabline_width`: each name's columns, or "auto" (issue #2844) */
+  nameWidth: TabLineWidth;
   labels?: TabLineLabels | null;
   hold?: TabLineHold | null;
 };
@@ -146,6 +151,7 @@ export function tabLineEntries(
       pane: inPane.has(r.tabId),
       asleep: !!r.asleep,
       ...(r.temporary ? { temporary: r.temporary } : {}),
+      ...(r.color ? { color: r.color } : {}),
       ...(handed.has(r.tabId)
         ? { handed: true as const }
         : agents.has(r.tabId)
@@ -225,7 +231,7 @@ export function lineWidth(fit: TabLineFit) {
  */
 export function fitTabLine(
   entries: readonly TabLineEntry[],
-  { width, nameWidth, labels = null, hold = null }: FitOptions,
+  { width, nameWidth: setting, labels = null, hold = null }: FitOptions,
 ): TabLineFit {
   const labelOf = new Map<string, string>();
   let list = entries;
@@ -263,10 +269,22 @@ export function fitTabLine(
         ...labelled(e),
       }),
     );
+  // "auto" (issue #2844): the widest names that let every entry fit, found by bisection as the
+  // total only grows with the width, and never fewer columns than the default, below which the
+  // line scrolls as under the default rather than cut every name to a few letters.
+  let nameWidth = setting === "auto" ? TABLINE_WIDTH.default : setting;
+  if (setting === "auto" && total(nameWidth) <= width) {
+    let hi = Math.max(nameWidth, ...names);
+    while (nameWidth < hi) {
+      const mid = (nameWidth + hi + 1) >> 1;
+      if (total(mid) <= width) nameWidth = mid;
+      else hi = mid - 1;
+    }
+  }
   // Stryker disable next-line ArithmeticOperator: slice stops at the list's end
   if (total(nameWidth) <= width) return { items: make(0, n - 1, nameWidth), before: 0, after: 0 };
 
-  let w = nameWidth;
+  let w: number = nameWidth;
   let widths: number[];
   if (labels) {
     // Every label in view first: the names give way (the widest that fits, by bisection, as the
