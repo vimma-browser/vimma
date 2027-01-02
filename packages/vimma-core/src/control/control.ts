@@ -616,9 +616,12 @@ const MAX_HELP_SECTION = 10_000;
 const MAX_HELP_OFFSET = 10_000_000;
 /** The page a section's address is on (core guide-page's GUIDE_PAGE_URL). */
 const HELP_PAGE = "about:vimma-guide";
-/** Any control character: `about` is a few words on one line. */
+/**
+ * Any control or format character: `about` is a few words on one line, shown in `:mcp log`, where
+ * a direction override or an invisible character would make the row read otherwise than it is.
+ */
 // eslint-disable-next-line no-control-regex -- the control characters are what it refuses
-const HELP_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const HELP_CONTROL = /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u;
 
 /**
  * `agent-help` takes words or a section's number, and an offset (docs/specs/agent-help.md
@@ -632,7 +635,8 @@ function checkAgentHelpArgs(args: Obj, errors: string[]) {
     const about = args.about;
     if (typeof about !== "string" || ![...about].length || [...about].length > MAX_HELP_ABOUT) {
       errors.push(`about must be a string of 1 to ${MAX_HELP_ABOUT} characters`);
-    } else if (HELP_CONTROL.test(about)) errors.push("about must not hold control characters");
+    } else if (HELP_CONTROL.test(about))
+      errors.push("about must not hold control or format characters");
   }
   if ("section" in args && !isInt(args.section, 1, MAX_HELP_SECTION)) {
     errors.push(`section must be an integer from 1 to ${MAX_HELP_SECTION}`);

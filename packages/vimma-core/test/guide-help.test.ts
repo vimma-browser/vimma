@@ -172,6 +172,29 @@ describe("vimma_help's result", () => {
     }
   });
 
+  // A `:` command line bound in config.toml and an add-on's id are the
+  // user's free text (behaviour 18, M139), so no row carries them, whatever the words asked.
+  test("help_result_never_holds_a_command_line_or_an_add_on_of_the_profile", () => {
+    const p = profile(
+      [
+        "[modal.normal]",
+        '"<M-j>" = ":open https://qzxhost.example/dash?token=qzxsecret"',
+        '"<M-k>" = ":tabrename qzxname"',
+        "[addons.keys]",
+        '"qzxaddon@example.org" = ["<leader>u"]',
+      ].join("\n"),
+    );
+    for (const about of [
+      "open qzxhost dashboard token",
+      "tabrename qzxname",
+      "popup of qzxaddon",
+      "rename a tab",
+    ]) {
+      const text = answered(helpAnswer(DOCS, p, { about }));
+      expect(text, about).not.toMatch(/qzx|token=|addon:/);
+    }
+  });
+
   test("help_result_is_built_from_the_build_and_the_profile_alone", () => {
     // Every line is the section's own text, a row of a key, a setting or a section, or one of
     // Vimma's fixed lines: nothing else enters it.
@@ -182,7 +205,7 @@ describe("vimma_help's result", () => {
       const own =
         line === "" ||
         section.includes(line) ||
-        /^- /.test(line) ||
+        /^- ([a-z][a-z0-9_.]*|\[[a-z_.]+\] [a-z_]+|\d+): /.test(line) ||
         /^\((cut at|from character) /.test(line) ||
         /^(Keys in this profile|Settings|Other sections):$/.test(line);
       expect(own, line).toBe(true);

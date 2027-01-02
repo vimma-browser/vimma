@@ -133,6 +133,9 @@ describe("agent-help, the command", () => {
       { about: "" },
       { about: "x".repeat(201) },
       { about: "tab\u0000line" },
+      // Format characters would make its :mcp log row read otherwise than it is.
+      { about: "tab\u202eenil" },
+      { about: "tab\u200bline" },
       { about: 3 },
       { section: 0 },
       { section: 1.5 },

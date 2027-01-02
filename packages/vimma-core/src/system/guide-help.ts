@@ -284,6 +284,14 @@ function keysDiffer(profile: HelpProfile): boolean {
   return mine.length !== theirs.size || mine.some((r) => theirs.get(r.name) !== keysOf(r));
 }
 
+/**
+ * The binding rows whose name and description are the user's own text: a `:` command line bound
+ * in config.toml (which can hold an address, a token or a name) and an add-on's id. Behaviour 18
+ * and M139 allow only key bindings of Vimma's actions and closed-valued settings, so these rows
+ * are never given, whatever the words asked.
+ */
+const USER_ROWS = new Set(["cmdline.run", "addons.run"]);
+
 /** The section's heading line: its number, title and the titles above it. */
 function headLine(s: GuideSection, offset: number): string {
   const path = s.parents.length ? ` (${[...s.parents, s.title].join(" › ")})` : "";
@@ -355,7 +363,7 @@ export function helpAnswer(docs: HelpDocs, profile: HelpProfile, args: HelpArgs)
   if (typeof part === "string") return { refused: part };
   const q = words(about);
   const keyRows = best(
-    bindingTable(profile.keymap),
+    bindingTable(profile.keymap).filter((r) => !USER_ROWS.has(r.id)),
     (r) => rowWords(r.name, r.description),
     q,
     MAX_KEYS,

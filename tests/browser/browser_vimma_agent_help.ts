@@ -139,6 +139,15 @@ add_task(async function no_request_holds_the_tool_before_the_user_names_vimma() 
       sentSince(before).every((b) => names(b).includes("vimma_help")),
       "the tool stays for the conversation",
     );
+    // Turned off during the conversation, the next request holds
+    // nothing of the feature (behaviour 11).
+    configureAgent(false);
+    before = requests.length;
+    await run(c.id, script([{ reply: "after the setting went off" }]));
+    for (const body of sentSince(before)) {
+      Assert.ok(!names(body).includes("vimma_help"), "no tool once the setting is off");
+    }
+    configureAgent(true);
   } finally {
     cleanConversations();
   }

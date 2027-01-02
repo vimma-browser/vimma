@@ -620,10 +620,15 @@ const rememberSent = () => Services.prefs.setBoolPref(SENT_PREF, true);
  * its server's flag (delivery 4), not here.
  */
 function noteHelp(c: Conversation, text: string) {
-  if (c.help || c.provider.kind === "cli") return;
-  if (!Services.prefs.getBoolPref(AGENT_HELP_PREF, false) || config()?.help !== true) return;
+  if (c.help || c.provider.kind === "cli" || !helpOn()) return;
   c.help = namesVimma(text);
 }
+
+/**
+ * The feature and `[agent] help` are both on, read at each request: turned off during a
+ * conversation, its next request holds nothing of the feature (behaviour 11, M140).
+ */
+const helpOn = () => Services.prefs.getBoolPref(AGENT_HELP_PREF, false) && config()?.help === true;
 
 function offersApis(c: Conversation) {
   if (ApiHost.servicesFor(c.conn).length > 0) return true;
@@ -1077,7 +1082,7 @@ export const AgentChat = {
               record: rec.record,
               profile,
               added: offer?.tools ?? [],
-              help: c.help,
+              help: c.help && helpOn(),
             });
           },
           // agent-tools-core behaviour 7: a left-out tool's call is refused and the tool added.

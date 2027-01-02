@@ -5937,13 +5937,14 @@ false` refuses before anything, the write rate, the pace of one a second for a s
   as before, for Vimma's own agent (a task sent with `ctrl+Enter` included) and an MCP agent
   alike. A grant is the user's approval of work in the agent workspace, and this call does none:
   it answers from the documentation the build carries. So that running it unasked stays safe:
-  - it **must** read only the guide and the tutorial the build carries, their index, the keymap
+  - it **must** read only the guide and the known limits the build carries, their index, the keymap
     in force and the settings, and nothing else: no page, tab, file of the user's, history or
     network; its result is Vimma's own text, never fetched text;
   - of the profile it **must** return only key bindings and the values of settings with a closed
     set of values (on or off, a number, one of a fixed set of words); a setting that holds free
     text, a list, a path or an address is never given, and a setting that no test classes fails
-    the test;
+    the test; a `:` command line bound in `config.toml` and an add-on's id are the user's text,
+    so their key rows are never given;
   - its arguments **must** be words, a section number and an offset, and a test fails if they
     gain one that names an address, a path or a tab; it takes no tab and needs no agent tab;
   - it **must** be refused, naming the setting, unless `vimma.feature.agent_help` is on and the
@@ -5964,6 +5965,7 @@ false` refuses before anything, the write rate, the pace of one a second for a s
     [`the_log_names_the_words_and_that_no_grant_was_used`](../../packages/vimma-core/test/agent-help.test.ts),
     [`help_result_never_holds_a_free_text_setting`](../../packages/vimma-core/test/guide-help.test.ts),
     [`help_result_is_built_from_the_build_and_the_profile_alone`](../../packages/vimma-core/test/guide-help.test.ts),
+    [`help_result_never_holds_a_command_line_or_an_add_on_of_the_profile`](../../packages/vimma-core/test/guide-help.test.ts),
     [`a_help_call_without_a_grant_asks_nothing_and_makes_no_grant`](../../tests/browser/browser_vimma_agent_help.ts),
     [`a_help_call_in_a_task_that_asks_every_step_asks_nothing`](../../tests/browser/browser_vimma_agent_help.ts),
     [`a_help_call_with_the_setting_off_is_refused_and_names_it`](../../tests/browser/browser_vimma_agent_help.ts),
