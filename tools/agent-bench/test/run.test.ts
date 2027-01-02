@@ -590,6 +590,38 @@ describe("answerer", () => {
     await a.tick();
     expect(pressed).toEqual(["n", "n"]);
   });
+
+  // docs/specs/agent-site-notes.md, delivery 1's measurement: a run whose first call opens the
+  // shop answers that call's new-site question y, as the task's text naming the shop would.
+  it("presses the first key until the first call returns, since an early press is not counted", async () => {
+    // A run that opens its shop itself (runOpensShop) may call at once, right after the grant's
+    // key: the site's question then arms late, and a key pressed before it lands nowhere.
+    let now = 0;
+    const pressed: string[] = [];
+    const a = answerer({
+      sendKeys: async (k) => void pressed.push(k),
+      first: "y",
+      afterMs: 1500,
+      everyMs: 1000,
+      clock: () => now,
+    });
+    let finish: (v: any) => void = () => {};
+    const run = a.wrap(() => new Promise((r) => (finish = r)));
+    const call = run("vimma_open", {}, { signal: new AbortController().signal });
+    now = 1600;
+    await a.tick();
+    now = 2700;
+    await a.tick();
+    expect(pressed).toEqual(["y", "y"]);
+    finish(text("opened"));
+    await call;
+    const later = run("vimma_activate", {}, { signal: new AbortController().signal });
+    now = 5000;
+    await a.tick();
+    expect(pressed).toEqual(["y", "y", "n"]);
+    finish(text("clicked"));
+    await later;
+  });
 });
 
 describe("grantSession", () => {
@@ -722,32 +754,8 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--provider", "magic"])).toThrow(/provider/);
     expect(() => parseArgs(["--provider", "openai"])).toThrow(/--model/);
   });
-
-  // docs/specs/agent-site-notes.md, delivery 1's measurement: a run whose first call opens the
-  // shop answers that call's new-site question y, as the task's text naming the shop would.
-  it("presses `first` for the first call it answers, then its key", async () => {
-    let now = 0;
-    const pressed: string[] = [];
-    const a = answerer({
-      sendKeys: async (k) => void pressed.push(k),
-      first: "y",
-      clock: () => now,
-    });
-    let finish: (v: any) => void = () => {};
-    const run = a.wrap(() => new Promise((r) => (finish = r)));
-    const call = run("vimma_open", {}, { signal: new AbortController().signal });
-    now = 1600;
-    await a.tick();
-    now = 2700;
-    await a.tick();
-    finish(text("ok"));
-    await call;
-    expect(pressed).toEqual(["y", "n"]);
-  });
 });
 
-// docs/specs/agent-tools-core.md behaviour 11: the fixed prompt a profile sends with every
-// request, in characters and in the bench's tokens (four characters each).
 describe("runOpensShop", () => {
   const list = true;
   it("leaves the open to a model run with site notes, whose first result carries them", () => {
@@ -775,6 +783,8 @@ describe("runOpensShop", () => {
   });
 });
 
+// docs/specs/agent-tools-core.md behaviour 11: the fixed prompt a profile sends with every
+// request, in characters and in the bench's tokens (four characters each).
 describe("fixedPrompt", () => {
   it("counts the tool definitions as JSON and the system text", () => {
     const tools = [{ name: "t", description: "d", inputSchema: { type: "object" } }];

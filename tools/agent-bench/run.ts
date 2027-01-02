@@ -240,7 +240,11 @@ export function answerer({
 }: {
   sendKeys: (keys: string) => Promise<void>;
   key?: string;
-  /** the key of the first press, then `key` (a run whose first call opens a new site) */
+  /**
+   * the key pressed until the run's first call returns, then `key` (a run whose first call opens
+   * a new site): a key pressed before the site's question is armed lands nowhere, and the
+   * question arms later when the call came right after the grant's key
+   */
   first?: string;
   afterMs?: number;
   everyMs?: number;
@@ -249,16 +253,19 @@ export function answerer({
   const inflight: Set<{ at: number }> = new Set();
   let last = -Infinity;
   let next = first;
+  let calls = 0;
   return {
     wrap:
       (run: RunTool): RunTool =>
       async (name, args, opts) => {
         const t = { at: clock() };
+        const isFirst = calls++ === 0;
         inflight.add(t);
         try {
           return await run(name, args, opts);
         } finally {
           inflight.delete(t);
+          if (isFirst) next = undefined;
         }
       },
     async tick() {
@@ -267,9 +274,7 @@ export function answerer({
       const oldest = Math.min(...[...inflight].map((t) => t.at));
       if (now - oldest < afterMs || now - last < everyMs) return;
       last = now;
-      const press = next ?? key;
-      next = undefined;
-      await sendKeys(press);
+      await sendKeys(next ?? key);
     },
   };
 }
