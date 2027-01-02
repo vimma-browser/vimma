@@ -3482,7 +3482,896 @@ tab does:
 In a window that is not the last one, a value that would quit closes only that window. `"ask"`
 first asks `close this window? … y/N` when the window holds other workspaces' tabs.
 
-### Agent workspace
+### Side panel
+
+The side panel lists the tabs of the workspace you are in, down the left of the window. Go to a
+tab, close it, move it or show several side by side, with a few keys and without the mouse.
+
+`ctrl+b b` or `:sidebar` opens it. It is closed when Vimma starts and stays out of your way until
+you ask for it.
+
+| Key                     | What it does                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `j` / `k`, `↓` / `↑`    | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                     |
+| `gg` / `G`              | Go to the first / last row. `12G` goes to row 12 (the last row when there are fewer).       |
+| `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                           |
+| `Enter`                 | Go to the highlighted tab and close the panel.                                              |
+| `4 Enter`               | Go to row 4's tab and close the panel. Any number works, past 9 too.                        |
+| `space`                 | Mark the highlighted tab, or unmark it ([Showing tabs together](#showing-tabs-together)).   |
+| `V`                     | Start a range: `j` / `k` stretch it, and `V` or `space` marks every row in it.              |
+| `x`                     | Close the highlighted tab.                                                                  |
+| `m`                     | Move the highlighted tab to another workspace ([below](#moving-a-tab-from-the-side-panel)). |
+| `z`                     | Put the highlighted tab to sleep, or the marked tabs ([Sleeping tabs](#sleeping-tabs)).     |
+| `ctrl+shift+t`          | Reopen the last closed tab, as in Firefox.                                                  |
+| `ctrl+b )` / `ctrl+b (` | Switch workspace; the panel stays open and lists that one.                                  |
+| `I`                     | Close the panel and focus the address bar.                                                  |
+| `Esc`                   | End a range; else clear the marks; else close the panel, and the page has the keys again.   |
+| `ctrl+b b`              | Close the panel.                                                                            |
+
+- **`Enter` with marks** shows the marked tabs together
+  ([Showing tabs together](#showing-tabs-together)). With a split, it applies your changes to the
+  split ([Changing or ending a split](#changing-or-ending-a-split)).
+- **`4 Enter` with no row 4** says `no tab 4 in work`.
+- **`x` keeps the panel open.** The highlight moves to the next row, so `x x x` closes three
+  tabs.
+- **`m` asks first.** The workspace picker opens, and `Enter` (or `m`) on a workspace asks before
+  it moves the tab.
+- **`z` keeps the panel open too**, and the rows of the sleeping tabs turn muted.
+- **Switching workspace** drops the marks you made.
+- **`Esc` with a split** puts the split's marks back instead of clearing them.
+
+Every key here can be changed ([The side panel's keys in config.toml](#the-side-panels-keys-in-configtoml)).
+
+#### The head and rows of the side panel
+
+The head shows the workspace you are in (`● 2:work`, in the workspace's colour) and the ones
+`ctrl+b (` and `ctrl+b )` go to. Below it are the workspace's tabs, numbered, each with its name
+(or title) and its site.
+
+| In a row                          | What it means                             |
+| --------------------------------- | ----------------------------------------- |
+| Highlight, with a coloured number | The tab you are on.                       |
+| `♪`                               | The tab is playing sound.                 |
+| `foreign`                         | The tab is from another container.        |
+| Number and title in a colour      | The tab has a [tab colour](#tab-colours). |
+
+- A tab colour is drawn on the highlighted row too.
+- A tab you open while the panel is open shows up in the list.
+- The panel follows the theme as the status bar does, and recolours the moment the theme
+  changes. Its scrollbar follows too: the theme's muted colour on the panel's background.
+
+#### Keys while the side panel is open
+
+While the panel is open, every plain key is the panel's and never reaches the page. `ctrl+b`
+keys and `:` commands still work.
+
+Some actions close the panel, so that what you type next goes where you expect:
+
+- **A new tab** (`ctrl+t`, `ctrl+b c` or the `+` button) closes it, and you type in the new
+  tab's address bar.
+- **A click into the address bar** closes it too.
+- **A click into the page** closes it, so what you type goes to the field you clicked.
+
+The bookmarks panel closes in the same three cases.
+
+#### Counts in the side panel
+
+Digits are a count. Type `4` and the status bar shows it while the panel waits for `j`, `k`, `G`,
+`ctrl+d`, `ctrl+u` or `Enter`.
+
+- Moves stop at the first and the last row.
+- A count before any other key is dropped and the key acts once: `3x` closes one tab, not three.
+- To reach a tab without the panel, `alt+4` (`cmd+4` on macOS) and `4gt` still work.
+- In the bookmarks panel `x` does nothing; `d` deletes a bookmark there.
+
+#### Row numbers in the side panel
+
+Each row shows its number, the one `4 Enter` and `4G` go to. To see how far each row is from the
+highlight instead, set `numbers` in [config.toml](#configtoml):
+
+```toml
+[panel]
+numbers = "relative"  # "absolute" (the default), "relative" or "hybrid"
+```
+
+| `numbers`    | The highlighted row shows | The other rows show                     |
+| ------------ | ------------------------- | --------------------------------------- |
+| `"absolute"` | Its own number.           | Their own numbers.                      |
+| `"relative"` | `0`                       | How many `j` or `k` presses reach them. |
+| `"hybrid"`   | Its own number.           | How many `j` or `k` presses reach them. |
+
+With relative numbers, the row showing `3` is `3j` (or `3k`) away. The bookmarks panel follows
+the same setting ([Bookmarks](#bookmarks)).
+
+#### Pinned tabs in the side panel
+
+A window with workspaces has no pinned tabs: they are unpinned at once
+([Pinned tabs](#pinned-tabs)).
+
+A private window keeps its pinned tabs, and the panel lists them. Three keys refuse a pinned
+row:
+
+| Key     | What the panel says                          |
+| ------- | -------------------------------------------- |
+| `x`     | `pinned tab: unpin it to close it`           |
+| `m`     | `pinned tab: unpin it to move it`            |
+| `space` | `pinned tab: unpin it to show it in a split` |
+
+#### The side panel's keys in config.toml
+
+- **The panel's own keys** are under `[modal.panel]` in `config.toml`.
+- **The keys that open it** are `[keys] toggle_sidebar`.
+- **A `<leader>` binding** you add there closes the panel too:
+  `toggle_sidebar = ["prefix+b", "<leader>n"]`.
+
+#### Closing the shown tab from the side panel
+
+`x` closes the highlighted tab. To close the tab the window shows instead, wherever the highlight
+is, bind `panel_close_active_tab`. It has no default key.
+
+- The panel stays open and the highlight stays on its row. On the closed tab's own row it moves
+  to the next one, as with `x`.
+- Outside the side panel, the action closes the shown tab as `ctrl+b shift+x` does.
+
+Bound together with a text-field binding, `ctrl+w` closes the shown tab while you type and while
+the panel is open, and stays the pane key in normal mode:
+
+```toml
+[modal.insert]
+"<C-w>" = "tab.close"
+
+[modal.panel]
+"<C-w>" = "panel.close_active_tab"
+```
+
+Firefox's own `ctrl+w`, given back with `[firefox] enable`, does nothing while the side panel is
+open. The panel takes every key, as the help overlay does, so nothing reaches the tab behind it.
+
+#### Moving a tab from the side panel
+
+`m` moves the highlighted tab to another workspace. It need not be the tab you are on: a tab in
+the background, even one not loaded since a restart, moves without being selected first.
+
+1. Press `m` on the tab's row. The panel closes and the workspace picker opens with the tab's
+   title in its heading (`Move "Docs" to`).
+2. Choose a workspace with `j` / `k` or `/`, and pick it with `Enter` or `m`.
+3. Answer `y` to `Move this tab to "work"? … y/N`. It is the question the picker's own `m` asks,
+   because the tab is reopened there without its back/forward history.
+
+You stay in the workspace you are in, on the tab you were on.
+
+- **`Esc` in the picker** moves nothing.
+- **If the tab closes before your `y`**, nothing is moved.
+- **On the tab's own workspace**, `m` says so and asks nothing.
+- **In the bookmarks panel**, `m` moves a bookmark to a folder instead.
+
+#### Showing tabs together
+
+Mark the tabs you want side by side, then press `Enter`: they become the panes of this
+workspace, replacing its split, and the panel closes.
+
+Say you want your editor, the docs and a preview at once:
+
+1. `ctrl+b b` opens the panel.
+2. `space` on each of the three rows, with `j` / `k` between them.
+3. `Enter`.
+
+No page reloads: each keeps its scroll, what you typed and its history. Tabs that were in the old
+split and are not marked leave it and stay open as ordinary tabs.
+
+- **Order.** The panes take the panel's order (the tab order), whatever order you marked them
+  in.
+- **Focus.** The highlighted row has focus if it is marked, otherwise the first marked one.
+- **Rows move together.** Firefox keeps a split's tabs next to each other in the tab order, and
+  Vimma keeps them in the order of their panes on screen. After a split, the rows you used sit
+  together in that order.
+- **Layout.** The panes are arranged with this workspace's layout: the preset you last picked
+  with `ctrl+b space` or `:layout` when its split has one, otherwise `[panes] layout`:
+  - With `"dwindle"` (the default), two tabs sit side by side, three make `a | b / c`, four the
+    spiral.
+  - With `"manual"`, they sit in a row.
+  - A main-* preset makes the focused tab the big pane.
+
+##### Marking rows
+
+- **`space`** marks the highlighted row and leaves the highlight on it. `space` on a marked row
+  unmarks it. Move to the next row you want with `j` or `k`, above or below.
+- **`V`** starts a range of whole rows. `j` / `k` stretch it, and `V` or `space` marks the rows
+  in it. `Enter` marks them and goes on.
+- **A marked row** has a `●` before its number and a green bar on its edge. A row in an open
+  range shows `│`.
+- **The count.** Below the head the panel says `3 marked`, or `range: 2 · 3 marked`.
+- **A pinned row** cannot be marked.
+
+##### Limits and keys for marks
+
+- **One mark, no split.** Without a split, one mark is just `Enter` on that row.
+- **Too many marks.** With more marks than `[panes] max` (8 by default), the panel says
+  `Show together: at most 8 panes` and changes nothing. It stays open with your marks, so you
+  can drop some.
+- **Keys.** Rebind them under `[modal.panel]` with the actions `panel_mark` and `panel_visual`,
+  e.g. `m = "panel_mark"`.
+- **With a leader binding.** If you give the leader (`space`) a binding, `space` in the panel
+  waits `timeout_ms` for the rest of it before it marks.
+
+#### Changing or ending a split
+
+When the workspace has a split, the panel opens with its panes' tabs already marked, so you see
+which tabs they are. The head says `split: 3 panes`. Change the marks as in
+[Showing tabs together](#showing-tabs-together) and press `Enter`.
+
+| To                  | Do this                                | The head says            |
+| ------------------- | -------------------------------------- | ------------------------ |
+| Take a pane out     | `space` on its row                     | `split: 3 → 2`           |
+| End the split       | Unmark down to one pane, or every pane | `split: 3 → 1 (unsplit)` |
+| Add a tab as a pane | `space` on its row                     |                          |
+
+No page reloads.
+
+- **A pane you take out** stays open, as an ordinary tab right after the split in the tab order.
+  Its row shows a dim `○` until you press `Enter`. The other panes keep their places and sizes,
+  as after `ctrl+b x`.
+- **Unmarked down to one**, that tab is shown alone. With the highlight on a pane you just
+  unmarked, that one is shown instead.
+- **Every pane unmarked**, the split ends too and the highlighted tab is shown.
+- **A tab you add** joins as a pane, and the panes are then arranged afresh in the workspace's
+  layout, as in [Showing tabs together](#showing-tabs-together). `[panes] max` still applies.
+- **Both at once.** You can unmark one pane and mark another tab before one `Enter`.
+- **Another workspace.** `ctrl+b )` / `ctrl+b (` with the panel open list the other workspace
+  with its own split marked.
+
+##### Where Enter goes after a change
+
+After the split has changed, `Enter` goes to the highlighted row:
+
+| The highlighted row is     | What shows                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| A tab in the split         | The split, with that pane focused.                                                    |
+| The pane you just unmarked | That tab alone; the rest stay a hidden split.                                         |
+| Any other row              | The split, focused on the pane you were in if you kept it, else the first marked one. |
+
+An example of the second row: with three panes, `space` on C, `k` back to C and `Enter`, C fills
+the window while A and B wait.
+
+##### When nothing changed
+
+With the marks as they were, `Enter` just goes to the highlighted tab:
+
+- **A pane's tab** shows the split, focused there.
+- **Any other tab** shows alone, and the split waits hidden
+  ([Picking a tab during a split](#picking-a-tab-during-a-split)).
+
+One `Esc` closes the panel. After a change, the first `Esc` puts the split's marks back and the
+second closes.
+
+##### A hidden split in the side panel
+
+A hidden split is listed with its label, but its tabs are not marked: on a tab shown alone, the
+marks start a new split ([Several splits](#several-splits)).
+
+- The head says `split: 2 panes (hidden)`, or `3 splits (none shown)` with several.
+- To change a hidden split, show it first: `]s`, `ctrl+b shift+s` or any of its tabs.
+
+### Routing: which workspace a link opens in
+
+Routing rules send a link that another program opens to the workspace you choose, by its site or
+by the app that opened it. A work link from your chat app opens in `work`, signed in, without a
+key from you.
+
+What you open inside Vimma stays in the workspace you are in.
+
+The rules are `[[routes]]` tables in `config.toml`, or in a `routes.toml` beside it
+([Routes in a file](#routes-in-a-file)). Each rule names a `workspace` (the link opens in its
+container) and what it matches. The first rule that matches, top to bottom, wins.
+
+```toml
+[[routes]]
+domain = "github.com"         # github.com and its subdomains (gist.github.com), any port
+workspace = "work"
+
+[[routes]]
+domain = "*.corp.example"     # only subdomains: jira.corp.example, not corp.example
+workspace = "work"
+
+[[routes]]
+app = "slack"                 # every link Slack opens
+workspace = "work"
+
+[[routes]]
+app = "discord"
+domain = "youtube.com"        # both must match: YouTube links from Discord
+workspace = "personal"
+
+[[routes]]
+url = "file:///home/me/notes/"  # a URL prefix: the way to route file:, about: and the like
+workspace = "notes"
+```
+
+| Key         | What it matches                                                                     |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `domain`    | A site and its subdomains; `*.` before it for the subdomains only.                  |
+| `app`       | A program that opened the link ([Routing by application](#routing-by-application)). |
+| `url`       | Addresses that start with it.                                                       |
+| `workspace` | Where the link opens. Every rule has one.                                           |
+
+A rule with both `app` and `domain` matches only when both do.
+
+#### What a routing rule matches
+
+- **`domain`** matches `http` and `https` pages only, whatever the port.
+- **Whole labels.** `github.com` matches `gist.github.com`, not `notgithub.com`.
+- **Unicode names** work written either way: `bücher.example` or `xn--bcher-kva.example`.
+- **An IP address** matches only itself.
+- **`app`** is the name of a program that opened the link, as `vimma-open` sees it, or on macOS
+  an app's bundle identifier ([Application names on macOS](#application-names-on-macos)). It
+  can be up to 64 characters long.
+- **`url`** is a prefix of the whole address. It is the way to route `file:`, `about:` and the
+  like.
+
+#### Which routing rule wins
+
+Order is the precedence, so put the rule that matters most first. With `app = "slack"` above
+`domain = "youtube.com"`, a YouTube link from Slack goes to `work`.
+
+- **Several `app` rules.** Among the `app` rules above the first matching rule without `app`,
+  the one naming the program nearest the link wins, whatever their order. A link from a herdr
+  pane in Ghostty matches `app = "herdr"` before `app = "ghostty"`.
+- **An `app` rule below a matching rule without `app`** never applies to that link.
+- **A workspace that does not exist.** A rule naming one is skipped, and the next rule applies.
+  `:route` says so.
+- **The agent workspace.** A rule naming it does nothing: a link from another app passes over it
+  to the next rule. No tab is ever routed into the agent workspace, and neither the status bar's
+  hint nor `:route move` offers it.
+
+#### Links that no rule matches
+
+Links from other programs that no rule matches open where `[routing] default_workspace` says,
+when you set it:
+
+```toml
+[routing]
+default_workspace = "work"   # links from other programs that no rule matches
+```
+
+- **Left out**, they open in the workspace Firefox guesses from your open tabs, else in the
+  window's.
+- **It never applies** to what you type or open in Vimma, and never to the agent workspace.
+- **Choose a workspace without privileged sign-ins.** Every program's links can land there,
+  including an AI agent's.
+
+#### Where routing rules apply
+
+Rules apply to links that come from outside the browser:
+
+- a link another app opens (Slack, a terminal, your mail);
+- `vimma <url>` run from a shell;
+- Vimma started from a link;
+- such a link opened in a new window.
+
+Opened in front, the tab takes you to its workspace. Opened in the background, it waits there and
+the status bar says `opened in "work"`.
+
+Private windows are never routed.
+
+#### What routing leaves where it is
+
+Anything you open inside Vimma stays in the workspace you are in. Opening a site from a workspace
+is your choice of workspace, so a rule never takes you out of it, and the status bar does not
+suggest moving it. That covers:
+
+- an address you type in the address bar or with `:open` / `:tabnew`;
+- a bookmark, history and the start page;
+- `p` / `P`;
+- a new window (`ctrl+n`).
+
+The one exception is [`:drop`](#a-key-for-a-site). A key bound to a site is pressed from
+anywhere, so the tab it opens when none shows the site follows the rules, as a link from another
+program does. `app` rules and `default_workspace` do not apply to it.
+
+A container you chose yourself ("Open Link in New Container Tab") is kept.
+
+##### Links and redirects a page opens
+
+Two kinds of page you did not choose stay where they are as well:
+
+- **A link a page opens** (a click, middle-click, `gF` hints, `target=_blank`, a pop-up) stays in
+  that page's workspace. A page could otherwise open any site with another workspace's logins.
+- **A page that navigates in its own tab** (a redirect, a sign-in bounce) is never moved. Moving
+  reopens the page and would break the load.
+
+For these two, the status bar says `github.com goes to "work" (route 1): :route move` when the
+rule names another workspace, once per tab and site.
+
+`:route move` moves any tab to the workspace its rule names when you ask. The tab loses its
+back/forward history, as in any move.
+
+#### Routing by application
+
+An `app` rule routes by the program that opened the link. Vimma's packages install `vimma-open`
+and make it the desktop entry's command. When Slack, Discord, a terminal or an editor opens a
+link, `vimma-open` looks up which programs asked and tells Vimma.
+
+- **How it looks them up.** Through `/proc`, skipping openers such as `xdg-open` and `gio`.
+- **Up to eight names.** A link carries up to eight program names, nearest first, shells
+  included. `az login` run in a herdr pane in Ghostty carries
+  `python3, zsh, herdr, zsh, ghostty`.
+- **Which one to name.** A rule can name whichever of them stands for the role, and the rule
+  naming the nearest one wins.
+- **On Linux**, app rules need `vimma-open` ([limits.md](limits.md#workspaces-by-design)). On
+  macOS it is for command-line tools
+  ([Command-line tools and `BROWSER`](#command-line-tools-and-browser)).
+
+##### Finding out what an app is called
+
+- **about:vimma's Routing section** (`:route`) shows the names the last link from another app
+  carried and the rule it matched, never its address.
+- **A shadowed rule.** The same section marks a rule that an earlier rule always wins against as
+  `shadowed by rule N`.
+- **From the app itself.** Run `vimma-open https://example.com` from it, or look at its process
+  name (`ps -o comm`), lower-cased.
+
+##### Programs that carry no names
+
+Some links arrive without program names:
+
+- apps in Flatpak, which go through the desktop portal, as Ghostty's own link clicks do;
+- apps started through systemd (`uwsm app`);
+- links opened after the asking program has exited.
+
+Only `domain` and `url` rules apply to them, then `[routing] default_workspace`.
+
+##### Naming a program yourself
+
+`vimma-open --from <name> <url>` names the program itself, for a script or a systemd unit started
+outside any terminal:
+
+```sh
+vimma-open --from backup https://example.com
+```
+
+It names a program, never a workspace: `config.toml` still decides.
+
+#### Application names on macOS
+
+On macOS, a link an app opens (a cmd-click in Ghostty, a link in Slack, Teams or your mail)
+carries that app's bundle identifier and the name of its program, lower-cased:
+`com.mitchellh.ghostty, ghostty`. A rule can name either (`app = "com.microsoft.teams2"`).
+
+- **Both are declared by the app itself**, so another app on your Mac can claim them. For a
+  workspace that holds privileged sign-ins, pair `app` with `domain`: an app that only claims a
+  name then opens nothing but the sign-in host there.
+- **An app in Apple's sandbox**, as App Store apps are, carries only its bundle identifier.
+- **No names at all.** A link a command-line tool opens itself with `open` or `osascript`
+  carries no names, and neither does a page handed over from another device (Handoff). Set
+  `BROWSER` for command-line tools, as the next section shows.
+
+#### Command-line tools and `BROWSER`
+
+Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
+`BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
+terminal and multiplexer they run in:
+
+```sh
+# ~/.zshrc (or ~/.bashrc; in config.fish: set -gx BROWSER vimma-open)
+export BROWSER=vimma-open
+```
+
+`vimma-open` returns at once, so the tool never waits for the browser, and a Vimma it starts does
+not close with the terminal.
+
+##### `vimma-open` on macOS
+
+`vimma-open` is inside the app, at `Vimma.app/Contents/Resources/vimma-open`.
+
+- **With the Homebrew cask**, it is on your `PATH`, so the line above works as it is.
+- **Installed from the `.dmg`**, give its full path instead:
+
+  ```sh
+  export BROWSER=/Applications/Vimma.app/Contents/Resources/vimma-open
+  ```
+
+- **How it finds the names.** It asks `ps` for the name of each program in turn.
+- **Handing over the link.** When Vimma is running, it hands the link to it. When Vimma is not,
+  it has macOS start Vimma (as `open -a` does), so Vimma does not become a child of the terminal.
+- **Python's name.** A Python from python.org or Homebrew runs as `Python`, so `az login` in
+  Ghostty carries `python, zsh, ghostty` on a Mac.
+
+##### A sign-in from a terminal, as an example
+
+```toml
+[[routes]]
+app = "herdr"
+domain = "login.microsoftonline.com"
+workspace = "admin"
+
+[[routes]]
+app = "ghostty"
+domain = "login.microsoftonline.com"
+workspace = "admin"
+
+[[routes]]
+domain = "login.microsoftonline.com"
+workspace = "work"
+```
+
+With these rules, `az login` in Ghostty, or in herdr inside Ghostty, opens its sign-in page in
+`admin`. The same sign-in link from any other app opens in `work`.
+
+##### Terminal multiplexers
+
+Inside tmux, zellij or a herdr session you have detached and attached again, the pane's processes
+run under the multiplexer's server, not under the terminal. The names end at `tmux`, `zellij` or
+`herdr`.
+
+- Write a rule for the multiplexer, as the `herdr` rule above does. A rule for the terminal
+  behind it does not match.
+- Vimma never asks the multiplexer which terminal is attached.
+
+#### Agent tools and routing
+
+Every program you run in a terminal carries the terminal's names, an AI agent's command-line
+tool included.
+
+- **Route agent tools by name** (`app = "claude"`, `app = "codex"`) to the agent workspace. That
+  tool's links then never match an `app` rule at all, so an agent cannot reach a workspace you
+  route your terminal's sign-ins to.
+- **Pair `app` with `domain`** for a workspace that holds privileged sign-ins, as in the example
+  above. A program that only claims a name then opens nothing but the sign-in host there.
+
+#### The `:route` commands
+
+| Command                         | What it does                                                         |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `:route`                        | Opens `about:vimma`'s Routing section.                               |
+| `:route add`, `:route add work` | Adds a `domain` rule for this site, for this or the named workspace. |
+| `:route move`                   | Moves this tab to the workspace its rule names.                      |
+
+- **The Routing section** shows every rule in force, its file and line, and which one matches the
+  tab you were on.
+- **`:route add`** writes the site's host without `www.`, at the end of the routes file. The
+  routes file is `routes.toml` when it exists, otherwise `config.toml`.
+- **It only ever appends**, and never creates `routes.toml`.
+- **What it refuses:** a site an earlier rule already routes (it names the rule), a routes file
+  that has errors, and a file changed while it was writing.
+- **A file that cannot be written** (a `config.toml` linked into a read-only store, for example):
+  it says so and shows the lines to add by hand.
+
+#### Routes in a file
+
+Keep your rules in `routes.toml`, beside `config.toml` (`~/.config/vimma/routes.toml`), and you
+can publish or share `config.toml` while the routes stay private: in `.gitignore`, or in a
+private repository.
+
+The rules say which sites you sign in to for work and which programs you run. They also grow
+with every `:route add`, while the rest of `config.toml` changes rarely.
+
+- **What it holds.** `[[routes]]` tables and, optionally, `[routing] default_workspace`, written
+  and checked exactly as in `config.toml`. Any other key is an error.
+- **When it exists, it is the routes file.** Its rules and `[routing]` replace `config.toml`'s as
+  a whole. Rules or a `default_workspace` left in `config.toml` are ignored, and the status bar
+  says so at their first line. `:route add` then appends to `routes.toml`.
+- **Deleting it** makes `config.toml` the routes file again at the next check. A `git checkout`
+  that removes it for a moment can apply `config.toml`'s rules until it is back.
+- **Trust.** A `routes.toml` you pull from a repository decides which workspace, and so which
+  logins, a site opens with, just as a pulled `config.toml` does. Pull it only from a repository
+  you control.
+
+##### Moving your rules to routes.toml
+
+1. Create `routes.toml` beside `config.toml`: `touch` it, then `chmod 600` it.
+2. Cut the `[[routes]]` tables and the `[routing]` table out of `config.toml` and paste them
+   into it, in the same order.
+3. Save both. The status bar names anything left behind in `config.toml`.
+
+To go back, move them into `config.toml` again and delete `routes.toml`.
+
+##### When edits to routes.toml apply
+
+- **Within two seconds**, as `config.toml`'s do. `:source` reads it at once.
+- **A `routes.toml` with an error** keeps the last rules that read well, while the rest of
+  `config.toml` applies. The status bar shows `routes.toml:<line>: …`.
+- **What is read.** Only a regular file (or a link to one) of up to 1 MiB.
+
+### Temporary containers
+
+A temporary container is a throwaway session in a tab: cookies and site storage of its own,
+inside the workspace you are in. The container is deleted with everything a site stored in it
+when its last tab closes.
+
+Use one to look at a site signed out, or signed in as a second account, beside your normal tabs,
+in the same split if you like.
+
+| Keys       | Command                      | What it does                                                                 |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
+| `ctrl+b t` | `:tmp pane`                  | A new pane in a new temporary container, placed as `ctrl+b enter` places it. |
+|            | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
+|            | `:tmp <url or search>`       | That page in a new temporary container.                                      |
+|            | `:tmp vsplit` / `:tmp split` | Split the pane right / down, with the new pane in a new temporary container. |
+
+`ctrl+b t` puts the temporary session beside the page you are signed in to. Like `ctrl+b enter`,
+it splits the focused pane along its longer side, also from a tab shown alone.
+
+- With `[panes] layout = "manual"` it splits to the right.
+- When `[panes] max` is reached, it says so.
+
+#### What a temporary container leaves on disk
+
+A temporary container is not private browsing. While it is open, its cookies, storage and cache
+are on disk like any container's. For nothing on disk, use the
+[private workspace](#private-workspace).
+
+| Deleted when its last tab closes | Kept after it closes             |
+| -------------------------------- | -------------------------------- |
+| Cookies                          | Form history                     |
+| Site storage                     | Passwords you choose to save     |
+| Cache                            | Bookmarks you add                |
+|                                  | Downloads and the downloads list |
+|                                  | HSTS entries                     |
+
+The pages you visit in it stay out of history and the address bar's suggestions.
+
+#### What belongs to a temporary container
+
+- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share cookies,
+  so two `ctrl+b t` give you two separate sign-ins side by side.
+- **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
+  window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
+- **A tab you open yourself** (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
+- **Links from other apps** never open in a temporary container.
+
+#### How a temporary tab is marked
+
+| Where                        | What it shows                  |
+| ---------------------------- | ------------------------------ |
+| The tab line, the side panel | `tmp1`, `tmp2` beside the tab  |
+| The status bar               | `◇ tmp1` on a temporary tab    |
+| The workspace picker         | `2 temporary` in the tab count |
+| `vimma-ctl state`            | `"temporary": true` on the tab |
+
+The numbers tell two temporary containers in one split apart.
+
+#### When a temporary container ends
+
+Closing its last tab deletes the container with its cookies, storage and cache at once.
+
+- `ctrl+shift+t` cannot bring its tabs back.
+- A temporary container is never restored at the next start.
+- One left behind by a crash is deleted at the next start.
+
+#### Where temporary containers are refused
+
+- **Moving to another workspace.** A temporary tab stays in its workspace: `:wsmove`, the
+  picker's `m` and the side panel's move refuse it. Open it again with `:tmp` in the other
+  workspace.
+- **The agent workspace.** `ctrl+b t` and `:tmp` are refused there. Agents work only with the
+  agent workspace's own tabs and never see a temporary one.
+- **The private workspace.** They are refused there too: the private workspace is discarded when
+  it closes already.
+
+#### The temporary container keys in config.toml
+
+| Action           | Default key | Command     |
+| ---------------- | ----------- | ----------- |
+| `temporary_pane` | `ctrl+b t`  | `:tmp pane` |
+| `temporary_tab`  | None        | `:tmp`      |
+
+- **Another key.** Bind `temporary_pane` in `[keys]` to another key, or to `[]` to free
+  `ctrl+b t`.
+- **The tab on `ctrl+b t`.** Bind both: `temporary_tab = ["prefix+t"]` and `temporary_pane = []`
+  (or another key for the pane).
+- **A `config.toml` that binds `prefix+t` to something else** keeps its binding, with a warning
+  that `temporary_pane` has no key until you bind one ([A default's key](#configtoml)).
+
+### Private workspace
+
+The private workspace is private browsing as a workspace: browsing in it leaves no traces on
+disk. It is a Firefox private window that Vimma treats as a workspace, and it keeps everything a
+private window promises, because it is one.
+
+History, cookies and site storage, the cache, form history, the downloads list and session
+restore all forget it, as in Firefox's private browsing, and so do Vimma's own files.
+
+| Keys                             | Command          | What it does                                                               |
+| -------------------------------- | ---------------- | -------------------------------------------------------------------------- |
+| `ctrl+b shift+p`, `ctrl+shift+p` | `:private`       | Go to the private workspace, opening it if it is not open; in it, go back. |
+| `ctrl+b shift+d` (in it)         | `:private close` | Close it after `y/N`; its history, cookies and site data are discarded.    |
+| `ctrl+^`, `ctrl+b ^` (in it)     |                  | Back to the workspace you came from, in the window you came from.          |
+| `ctrl+b )` / `ctrl+b (` (in it)  |                  | Leave it for your first / last workspace.                                  |
+| `ctrl+b w`                       | `:workspaces`    | The picker; the private workspace is its last row.                         |
+
+- **Its own key only.** The private workspace is never a stop on `ctrl+b (` / `ctrl+b )`,
+  `]w` / `[w`, `:wn` / `:wp`, nor the `ctrl+^` of a normal window. Cycling never drops you into
+  it by accident.
+- **From inside it**, those keys take you out.
+
+#### Working in the private workspace
+
+In it, the status bar says `◆ private` (in the theme's magenta), and `ctrl+b b` lists its tabs
+under a `◆ private` head.
+
+- **The same tools.** Splits, hints, find, copy mode, marks in the side panel and the command
+  line work as in any workspace.
+- **The command line's history** there is its own and is never written.
+- **There is one private workspace.** Every private window is part of it. `ctrl+b shift+c` in it,
+  or Firefox's "Open Link in New Private Window", makes another, and the key takes you to the
+  most recent one.
+- **One cookie jar.** The private windows share it, as Firefox's private windows do.
+- **Add-ons** run there only if you allowed them in private windows (`ctrl+b e`, then `P`).
+  Vimma's own keys and pages need no add-on.
+- **Searches** use Firefox's private search engine if you set one.
+
+#### Closing the private workspace
+
+1. Press `ctrl+b shift+d` or run `:wd` in it, or run `:private close` anywhere.
+2. Answer `y` to
+   `Close the private workspace (5 tabs)? Its history, cookies and site data are discarded. y/N`.
+
+Every private window then closes, and Firefox discards their data.
+
+- **Pop-ups close too.** An open sign-in pop-up would otherwise keep the data alive.
+- **No second warning.** The windows close as a script closes them: your `y` was the question,
+  so Firefox's own warnings do not follow.
+- **A private download still in progress** is cancelled.
+- **Closing a private window another way** (your window manager, or `ctrl+shift+w`) asks
+  nothing. The data goes once the last private window has closed.
+
+#### Links from other apps and the private workspace
+
+Links from other apps open in your normal window, as Firefox does, so you leave the private
+workspace to see them.
+
+- On Hyprland and macOS the normal window swaps back into place, and the private workspace stays
+  one key away.
+- Routing rules never send a page into or out of the private workspace.
+
+#### What the private workspace does not hide
+
+- **The clipboard.** Copy mode's `y` copies to the system clipboard, as in Firefox.
+- **That a private window is open.** Its window title, which your window manager, its bar and
+  screen sharing see, is only `Vimma Private Browsing`, never the page's title
+  ([Privacy defaults](#privacy-defaults)).
+
+#### Scripts and diagnostics in the private workspace
+
+- **`vimma-ctl state`** in the private workspace says `"private": true` and
+  `"workspace": "private"`, and gives every tab's `url` and `title` as `null`. Each tab's
+  `loading` still says whether its page has finished loading.
+- **`vimma-ctl open` and `send-keys`** act on the focused window. With the private workspace
+  focused, they load into it and type there.
+- **`about:vimma` and `:bug`** in a normal window leave private windows out.
+- **The key log.** Keys typed in a private window are never added to their key log.
+
+#### When every window is private, or private windows are off
+
+| Firefox setting                                                  | What the key and `:private close` say                  |
+| ---------------------------------------------------------------- | ------------------------------------------------------ |
+| Permanent private browsing (`browser.privatebrowsing.autostart`) | `every window is private (permanent private browsing)` |
+| A policy that turns private browsing off                         | `private browsing is turned off by policy`             |
+
+In both cases they do nothing more.
+
+With permanent private browsing every window is private, so there is no private workspace.
+Private windows then behave as in Firefox: no workspaces, no `◆ private`.
+
+#### Where the private window opens
+
+Firefox keeps privacy per window, so the private workspace is a window of its own. Where it can,
+Vimma puts that window exactly where your Vimma window was, so you never see the two side by
+side.
+
+| System                 | Where the private window opens                                              |
+| ---------------------- | --------------------------------------------------------------------------- |
+| Hyprland               | In your Vimma window's place ([below](#the-private-workspace-on-hyprland)). |
+| macOS                  | In your Vimma window's place ([below](#the-private-workspace-on-macos)).    |
+| Linux without Hyprland | As a second window.                                                         |
+| `placement = "window"` | As a second window, on every system.                                        |
+
+- **A second window** opens at the current window's size and, on X11 and floating window
+  managers, at its position. Vimma focuses it when you switch.
+- **Opting out of the swap.** Set `placement` in `config.toml`:
+
+  ```toml
+  [private]
+  placement = "window"  # "swap" (the default) takes the window's place
+  ```
+
+- **If Vimma quits or crashes** while the private window is in place, the next start shows your
+  normal window as usual. Nothing about the swap is written to disk.
+
+#### The private workspace on Hyprland
+
+Going to the private workspace puts the private window exactly where your Vimma window was: the
+same workspace, the same tile, the same size, and fullscreen or floating if it was. The other
+tiles keep their sizes.
+
+Your normal window waits in a hidden special workspace, `special:vimma`. It comes back in the
+same place:
+
+- when you switch back, with any of the keys above;
+- when the private window closes (`ctrl+b shift+d`, `ctrl+shift+w`, `SUPER+W`);
+- when a link from another app arrives.
+
+A grouped (`SUPER+G`) or pinned Vimma window is not swapped. The private workspace opens beside
+it in the group, as a group tab, and switching moves the focus.
+
+##### How the swap works on Hyprland
+
+Vimma talks to Hyprland over Hyprland's own socket (`$XDG_RUNTIME_DIR/hypr/…`), from the browser
+process only.
+
+- **A fixed set of commands:** move, swap, focus, fullscreen state, float or tile, exact size and
+  position.
+- **What they carry.** Only window addresses, workspace numbers and sizes, never a page title or
+  URL.
+- **No other program.** Vimma runs no `hyprctl` and no other program.
+- **Telling windows apart.** A new Vimma window carries a random title (`vimma-` and 32 hex
+  digits) for a moment when it opens, so that Vimma learns which window is which.
+- **Versions.** Checked with Hyprland 0.56.2 and a Lua config, as Omarchy has. Older configs use
+  the legacy command names, which Vimma also speaks.
+
+##### When a swap on Hyprland does not work
+
+- **Never stuck.** If a swap cannot be done, for example because you moved the private window to
+  a scratchpad, going back brings your normal window out of `special:vimma` to the workspace you
+  are on.
+- **Hyprland refuses a swap.** Vimma shows your normal window and says
+  `private: the window manager refused the swap; showing it as a window`. The private workspace
+  then opens as a window of its own until the config is next reloaded.
+- **What is in force.** `about:vimma` shows the Hyprland version and which placement is in force,
+  or why it is not swapping.
+- **A busy machine.** Hyprland can take a moment to see a new window's random title. While Vimma
+  waits for it, up to 2 seconds, the fresh private window shows beside your Vimma window as a
+  tile titled `vimma-` and 32 hex digits. Then it takes your window's place.
+
+If Hyprland never names a Vimma window (its random title does not show up within 2 seconds):
+
+1. That switch shows the private workspace as a window of its own.
+2. The Browser Console says
+   `private: Hyprland did not name the Vimma window; showing it as a window`, once.
+3. `about:vimma` adds `(last switch: window not named)`.
+4. The next switch tries again. It waits only half a second, so that switches are not held up,
+   until Hyprland names a window again or the config is next reloaded.
+
+#### The private workspace on macOS
+
+Going to the private workspace opens the private window exactly where your Vimma window was (the
+same screen, position and size, and zoomed if it was zoomed) and hides your normal window.
+macOS's window animations are turned off for it; zooming may still animate.
+
+Going back, with any of the keys above, shows your normal window where the private window is
+now. If you moved or resized the private window, your normal window takes that frame.
+
+Your normal window also comes back in its place:
+
+- when the private window closes in any way: `ctrl+b shift+d`, `ctrl+shift+w`, `cmd+shift+w`,
+  `cmd+w` on its last tab, the red close button, File → Close Window;
+- when a link from another app arrives;
+- when you pick it from the Window menu, or from the Dock menu if macOS lists it there.
+
+##### How the swap works on macOS
+
+- **No window manager is involved.** Vimma's browser process owns both windows and hides and
+  shows them itself, with the same call Firefox uses to hide its windows while it quits.
+- **Other normal windows stay on screen.** The private workspace replaces one window, not the
+  app.
+- **A window that comes back at another size** (you resized the other one meanwhile) appears once
+  its page has been drawn at that size, so it does not show the page at its old size first. That
+  takes a frame or two, and never more than 0.3 seconds, even if the page is busy.
+- **A window that comes back zoomed**, or moves to a screen with another scale, appears at once
+  as before.
+
+##### Full screen and a failed swap on macOS
+
+- **Full screen.** A window in full screen (its own Space) is never hidden. From a fullscreen
+  window, the private workspace opens in a fullscreen Space of its own, and switching moves
+  between the two Spaces, with macOS's animation.
+- **If a swap fails**, Vimma shows your normal window and says
+  `private: the swap failed; showing it as a window`. The private workspace then opens as a
+  window of its own until the config is next reloaded.
+- **What is in force.** `about:vimma` says `Window manager: none needed (macOS)` and which
+  placement is in force.
+
+## Agent workspace
 
 Every profile has a workspace named `agent`, for AI agents to work in: Claude Code, Codex CLI,
 opencode and GitHub Copilot through `vimma-ctl mcp`, and [Vimma's own agent](#vimmas-own-agent).
@@ -3554,7 +4443,7 @@ first request asks you, and `a` lets it work without asking until it quits, exce
   onto the tab strip, the new-tab button, the address bar or a page of another workspace opens
   nothing either, because the page decides which link a drag carries.
 
-#### The `:mcp` commands
+### The `:mcp` commands
 
 These turn MCP agents on and off, end what you allowed them, and show what they did. The last
 two rows are the key that answers a request and the switch for full control.
@@ -3597,6 +4486,11 @@ two rows are the key that answers a request and the switch for full control.
   arrived at the step, and the step then puts the cursor back on **Off**.
 - `about:vimma`'s **Agents (MCP)** section shows the switch, full control's state and the agent
   workspace's tab count.
+
+### The agent chat
+
+Vimma's own agent is a chat window: you write a task and watch each step it takes in the agent
+workspace. These sections cover the chat window and the model behind it.
 
 #### Vimma's own agent
 
@@ -4165,6 +5059,12 @@ restart.
 models Vimma calls,
 so they are not set up by endpoint: see
 [Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window).
+
+### Agent tools and CLIs
+
+An agent tool you already use, such as a coding agent in a terminal, works in the agent
+workspace through `vimma-ctl mcp`. These sections cover connecting one, running a CLI from the
+chat window or a script, when Playwright fits better, and how long a call waits.
 
 #### Connecting an agent's tool
 
@@ -4862,111 +5762,10 @@ runs waits as long. Mistral Vibe ends any call after 60 seconds whatever its set
 questions end after 50 seconds (see [Supported CLIs](#supported-clis)). Codex's model can still end its turn while a call waits: with 0.172.0 one ended after about
 9 minutes, and the task ends with it, its checkpoint withdrawn. Send the task again to go on.
 
-#### What Vimma protects, and what it does not
+### What an agent does on a page
 
-Vimma decides what an agent can do **through Vimma**. It does not decide what the agent does
-with the rest of your computer.
-
-**Through Vimma, an agent:**
-
-- reaches only the agent workspace's tabs. It cannot list, read or close tabs of your other
-  workspaces or private windows, and never sees their cookies or logins: the agent workspace's
-  container has its own. A tab you share is reopened there, so the agent gets the page, not
-  your session. In the agent workspace it closes only the tabs it opened, never yours or another
-  agent's, and holds at most `[mcp] max_tabs` of them.
-- cannot press keys in your window, read Vimma's state, or open a page anywhere else. It
-  connects with the agent role only, and `vimma-ctl mcp` never asks for full control.
-  `vimma_keys` runs a fixed set of Vimma's page keys in an agent tab
-  ([Moving around a page](#moving-around-a-page)), never keys of the page itself.
-- runs a request only once you allow it, in a line that pages cannot reach or draw on: `y` allows
-  that one request, `a` (or a count and `a`) gives a grant, and no answer within `ask_timeout`
-  denies.
-- gets page text and titles marked as untrusted web content, so the model is told that
-  instructions inside them are not yours. This lowers the risk of prompt injection; it does not
-  remove it.
-- is held by limits: 4 waiting requests per agent and 16 in all, 15 new tabs a minute, 60 pages
-  loaded into its open tabs a minute (by `vimma_open` with a tab, a click, a follow or a fill),
-  30 `vimma_keys` calls, 30 `vimma_elements` calls, 30 clicks and fills, 12 screenshots, 30
-  console reads, 6 `vimma_show` calls and 6 bookmarklets a minute, and a minute of silence after
-  three noes in a row. [API calls](#limits-on-api-calls) have limits of their own. A call over
-  one of these rates is refused with the limit it hit and the seconds until the next call is
-  allowed, so the agent waits for the rate, not for you; Vimma's own agent waits it out by
-  itself, and its step says `waiting 40 s (rate limit)`. An open, a click or a fill over the
-  rate is refused before you are asked. The two page limits are yours to set in config.toml,
-  from 1 to 600 a minute; they cannot be turned off, because nothing else stops an agent you
-  allowed that runs in a loop:
-
-  ```toml
-  [mcp]
-  open_per_minute = 15   # new agent tabs a minute
-  load_per_minute = 60   # pages loaded into its open tabs a minute
-  ```
-
-  A saved change holds from the agent's next call, without a restart. `vimma-ctl mcp` holds an
-  agent's parallel calls past 4 and sends them as earlier ones finish.
-
-- waits while you fill a login in one of its tabs. From your [login key](#the-login-key) there
-  until an `Esc` reaches the page, you leave the login fields with a click or `Tab`, or 10 s pass
-  with none of them focused, every tool that names that tab is refused with
-  `the user is filling a login in this tab in Vimma; try again shortly`, before anything asks
-  you. The login key, the add-on command picker and `[addons.keys]` are never an agent's.
-- has pages that get no permission prompts, pop-ups or other apps, and downloads that ask and
-  are kept apart ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
-- calls only the [APIs you set up or agreed to try](#apis-for-agents), each at its one `base`
-  address, never a local address and never through a redirect. Vimma holds a service's token
-  and adds it itself, so the agent never sees it, and every call that changes something asks
-  you unless you allowed more writes like it.
-
-**What Vimma does not protect:**
-
-- **Grants are wide.** A grant lets that agent use every tool without asking until it ends: read,
-  open, press keys, click, fill, take screenshots and download, open public sites it has not
-  used, and send forms, with text and personal details too unless `[mcp] ask = "sends"`, in
-  which case only forms of hidden fields, numbers, dates, checkboxes and list choices that are
-  not personal details. So a form may carry what the agent read on another site. What still
-  asks is listed in [What a grant covers](#what-a-grant-covers): your own hosts; showing you a
-  page; running a
-  bookmarklet; a dangerous download, one ClamAV could not fully scan or one a page started by
-  itself; a change through an API; and saving a file, among others. A grant
-  given for a read therefore also means "let it fetch any address", and an address can carry what
-  the agent has read elsewhere. `a always here` on a form's question lets that button on that site
-  send up to 50 later forms without asking until the grant ends, whatever text or personal details
-  they carry; a password, card, one-time-code or file field, a form with more than 64
-  fields besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a
-  form
-  whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
-  card field on screen, and a button worded otherwise, such as `Continue` or an icon, or no total
-  stated) runs under the grant like any other click, where a recognised one is refused
-  ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
-  A button whose script sends data without a form asks as a form does once the agent has typed
-  text or personal details into the page.
-  Every call under a grant shows a notice and a row in
-  `:mcp log`, so you can see where it went. A bare `a` lasts until the agent quits, which can be
-  hours: give a grant for a task you are watching, a count (`15a`) when you want it to lapse by
-  itself, and answer `y` one at a time otherwise.
-- **A token reaches your account at that service.** The agent workspace's pages hold only its
-  own logins, but a token you gave a [service's API](#apis-for-agents) is yours. Once you allow
-  an agent with a grant to read with it, the agent reads whatever the token can read, and what
-  it reads can leave in the address of a page it opens later. Make the token as narrow as the task, and remember that `m` on a write's
-  question allows up to 10 more writes that you do not see before they are sent.
-- **The name is the agent's claim.** `claude-code` in the question is what the agent says it is.
-  Grants belong to the connection, not the name, and `:mcp` shows the program that started it.
-  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`, and a conversation that runs
-  an agent CLI `claude-code · Weekly groceries`; an MCP agent that calls itself either is shown
-  with `(mcp)` after its name.
-- **Vimma's own agent sends what it reads to its model.** With a hosted model, page text, field
-  values, screenshots and your messages go to that provider. A page can still steer the model
-  (prompt injection), within the agent workspace and the checkpoints.
-- **The rest of your computer is the agent tool's matter.** An agent with a shell or file tools
-  runs as you. It can read your files, Vimma's profile included (cookies, saved passwords, and
-  the control socket's token in `vimma-control.json`), unless its tool stops it. With the token
-  and MCP on, it still reaches only the agent role, where each request needs your yes or a grant
-  you gave. With full control
-  on, the same token would give it your keyboard and every workspace; while MCP is on, each
-  full-control connection asks you first, but the safe setting is off. Turn it on only for a
-  while (`:control on 15`) when you script Vimma yourself.
-- **Malware running as you** can do the same, with or without agents
-  ([security model](security/)).
+An agent reads, clicks and types in its own tabs of the agent workspace, one tool call at a time.
+These sections say what each tool does and what it returns.
 
 #### An agent's tab need not be shown
 
@@ -5688,6 +6487,11 @@ agent sends `vimma_bookmarklet` with the tab and the title, and the question nam
 - **Only on web pages, and only the page asked about.** If the tab moved to another page or the
   bookmark changed while the question waited, nothing runs. The result tells the agent only that
   it ran; it reads the page to see what changed. At most 6 a minute per agent.
+
+### A site's API instead of its pages
+
+An agent can call a service's HTTP API, or requests Vimma recorded on a site, instead of working
+through pages. You decide which services it may call.
 
 #### APIs for agents
 
@@ -7074,6 +7878,117 @@ spec = "~/Downloads/shop.openapi.json"
 base = "https://shop.example"
 ```
 
+### What agents are allowed
+
+Nothing an agent does runs until you allow it. These sections cover what Vimma protects, how you
+answer a request, what a grant covers, and the steps that ask every time.
+
+#### What Vimma protects, and what it does not
+
+Vimma decides what an agent can do **through Vimma**. It does not decide what the agent does
+with the rest of your computer.
+
+**Through Vimma, an agent:**
+
+- reaches only the agent workspace's tabs. It cannot list, read or close tabs of your other
+  workspaces or private windows, and never sees their cookies or logins: the agent workspace's
+  container has its own. A tab you share is reopened there, so the agent gets the page, not
+  your session. In the agent workspace it closes only the tabs it opened, never yours or another
+  agent's, and holds at most `[mcp] max_tabs` of them.
+- cannot press keys in your window, read Vimma's state, or open a page anywhere else. It
+  connects with the agent role only, and `vimma-ctl mcp` never asks for full control.
+  `vimma_keys` runs a fixed set of Vimma's page keys in an agent tab
+  ([Moving around a page](#moving-around-a-page)), never keys of the page itself.
+- runs a request only once you allow it, in a line that pages cannot reach or draw on: `y` allows
+  that one request, `a` (or a count and `a`) gives a grant, and no answer within `ask_timeout`
+  denies.
+- gets page text and titles marked as untrusted web content, so the model is told that
+  instructions inside them are not yours. This lowers the risk of prompt injection; it does not
+  remove it.
+- is held by limits: 4 waiting requests per agent and 16 in all, 15 new tabs a minute, 60 pages
+  loaded into its open tabs a minute (by `vimma_open` with a tab, a click, a follow or a fill),
+  30 `vimma_keys` calls, 30 `vimma_elements` calls, 30 clicks and fills, 12 screenshots, 30
+  console reads, 6 `vimma_show` calls and 6 bookmarklets a minute, and a minute of silence after
+  three noes in a row. [API calls](#limits-on-api-calls) have limits of their own. A call over
+  one of these rates is refused with the limit it hit and the seconds until the next call is
+  allowed, so the agent waits for the rate, not for you; Vimma's own agent waits it out by
+  itself, and its step says `waiting 40 s (rate limit)`. An open, a click or a fill over the
+  rate is refused before you are asked. The two page limits are yours to set in config.toml,
+  from 1 to 600 a minute; they cannot be turned off, because nothing else stops an agent you
+  allowed that runs in a loop:
+
+  ```toml
+  [mcp]
+  open_per_minute = 15   # new agent tabs a minute
+  load_per_minute = 60   # pages loaded into its open tabs a minute
+  ```
+
+  A saved change holds from the agent's next call, without a restart. `vimma-ctl mcp` holds an
+  agent's parallel calls past 4 and sends them as earlier ones finish.
+
+- waits while you fill a login in one of its tabs. From your [login key](#the-login-key) there
+  until an `Esc` reaches the page, you leave the login fields with a click or `Tab`, or 10 s pass
+  with none of them focused, every tool that names that tab is refused with
+  `the user is filling a login in this tab in Vimma; try again shortly`, before anything asks
+  you. The login key, the add-on command picker and `[addons.keys]` are never an agent's.
+- has pages that get no permission prompts, pop-ups or other apps, and downloads that ask and
+  are kept apart ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
+- calls only the [APIs you set up or agreed to try](#apis-for-agents), each at its one `base`
+  address, never a local address and never through a redirect. Vimma holds a service's token
+  and adds it itself, so the agent never sees it, and every call that changes something asks
+  you unless you allowed more writes like it.
+
+**What Vimma does not protect:**
+
+- **Grants are wide.** A grant lets that agent use every tool without asking until it ends: read,
+  open, press keys, click, fill, take screenshots and download, open public sites it has not
+  used, and send forms, with text and personal details too unless `[mcp] ask = "sends"`, in
+  which case only forms of hidden fields, numbers, dates, checkboxes and list choices that are
+  not personal details. So a form may carry what the agent read on another site. What still
+  asks is listed in [What a grant covers](#what-a-grant-covers): your own hosts; showing you a
+  page; running a
+  bookmarklet; a dangerous download, one ClamAV could not fully scan or one a page started by
+  itself; a change through an API; and saving a file, among others. A grant
+  given for a read therefore also means "let it fetch any address", and an address can carry what
+  the agent has read elsewhere. `a always here` on a form's question lets that button on that site
+  send up to 50 later forms without asking until the grant ends, whatever text or personal details
+  they carry; a password, card, one-time-code or file field, a form with more than 64
+  fields besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a
+  form
+  whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
+  card field on screen, and a button worded otherwise, such as `Continue` or an icon, or no total
+  stated) runs under the grant like any other click, where a recognised one is refused
+  ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
+  A button whose script sends data without a form asks as a form does once the agent has typed
+  text or personal details into the page.
+  Every call under a grant shows a notice and a row in
+  `:mcp log`, so you can see where it went. A bare `a` lasts until the agent quits, which can be
+  hours: give a grant for a task you are watching, a count (`15a`) when you want it to lapse by
+  itself, and answer `y` one at a time otherwise.
+- **A token reaches your account at that service.** The agent workspace's pages hold only its
+  own logins, but a token you gave a [service's API](#apis-for-agents) is yours. Once you allow
+  an agent with a grant to read with it, the agent reads whatever the token can read, and what
+  it reads can leave in the address of a page it opens later. Make the token as narrow as the task, and remember that `m` on a write's
+  question allows up to 10 more writes that you do not see before they are sent.
+- **The name is the agent's claim.** `claude-code` in the question is what the agent says it is.
+  Grants belong to the connection, not the name, and `:mcp` shows the program that started it.
+  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`, and a conversation that runs
+  an agent CLI `claude-code · Weekly groceries`; an MCP agent that calls itself either is shown
+  with `(mcp)` after its name.
+- **Vimma's own agent sends what it reads to its model.** With a hosted model, page text, field
+  values, screenshots and your messages go to that provider. A page can still steer the model
+  (prompt injection), within the agent workspace and the checkpoints.
+- **The rest of your computer is the agent tool's matter.** An agent with a shell or file tools
+  runs as you. It can read your files, Vimma's profile included (cookies, saved passwords, and
+  the control socket's token in `vimma-control.json`), unless its tool stops it. With the token
+  and MCP on, it still reaches only the agent role, where each request needs your yes or a grant
+  you gave. With full control
+  on, the same token would give it your keyboard and every workspace; while MCP is on, each
+  full-control connection asks you first, but the safe setting is off. Turn it on only for a
+  while (`:control on 15`) when you script Vimma yourself.
+- **Malware running as you** can do the same, with or without agents
+  ([security model](security/)).
+
 #### Keeping agents out of your Vimma profile
 
 Vimma's profiles are in `~/.config/vimma/vimma/` (`~/.vimma/vimma/` on older installs;
@@ -7524,6 +8439,11 @@ Pages there run with nobody watching, so they get less than yours:
 - If you change `[mcp] workspace`, the new agent workspace's open tabs are reloaded once, so
   these rules apply to the pages already in them.
 
+### Files an agent downloads
+
+A download in the agent workspace asks first, is kept apart from your own downloads, and is
+scanned when ClamAV is installed.
+
 #### Downloads from the agent workspace
 
 An agent (or a page in the agent workspace) may download files, but each one asks first, in the
@@ -7638,895 +8558,6 @@ must be root's. The common installs are
 not used: Homebrew (`/opt/homebrew`), MacPorts (`/opt/local`) and the official installer
 (`/usr/local/clamav`) put ClamAV elsewhere. So on macOS, ClamAV, and clamd especially, is
 usually not used.
-
-### Side panel
-
-The side panel lists the tabs of the workspace you are in, down the left of the window. Go to a
-tab, close it, move it or show several side by side, with a few keys and without the mouse.
-
-`ctrl+b b` or `:sidebar` opens it. It is closed when Vimma starts and stays out of your way until
-you ask for it.
-
-| Key                     | What it does                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| `j` / `k`, `↓` / `↑`    | Move the highlight down / up. With a count, that many rows: `4j`, `3k`.                     |
-| `gg` / `G`              | Go to the first / last row. `12G` goes to row 12 (the last row when there are fewer).       |
-| `ctrl+d` / `ctrl+u`     | Move half the rows shown down / up; with a count, that many rows.                           |
-| `Enter`                 | Go to the highlighted tab and close the panel.                                              |
-| `4 Enter`               | Go to row 4's tab and close the panel. Any number works, past 9 too.                        |
-| `space`                 | Mark the highlighted tab, or unmark it ([Showing tabs together](#showing-tabs-together)).   |
-| `V`                     | Start a range: `j` / `k` stretch it, and `V` or `space` marks every row in it.              |
-| `x`                     | Close the highlighted tab.                                                                  |
-| `m`                     | Move the highlighted tab to another workspace ([below](#moving-a-tab-from-the-side-panel)). |
-| `z`                     | Put the highlighted tab to sleep, or the marked tabs ([Sleeping tabs](#sleeping-tabs)).     |
-| `ctrl+shift+t`          | Reopen the last closed tab, as in Firefox.                                                  |
-| `ctrl+b )` / `ctrl+b (` | Switch workspace; the panel stays open and lists that one.                                  |
-| `I`                     | Close the panel and focus the address bar.                                                  |
-| `Esc`                   | End a range; else clear the marks; else close the panel, and the page has the keys again.   |
-| `ctrl+b b`              | Close the panel.                                                                            |
-
-- **`Enter` with marks** shows the marked tabs together
-  ([Showing tabs together](#showing-tabs-together)). With a split, it applies your changes to the
-  split ([Changing or ending a split](#changing-or-ending-a-split)).
-- **`4 Enter` with no row 4** says `no tab 4 in work`.
-- **`x` keeps the panel open.** The highlight moves to the next row, so `x x x` closes three
-  tabs.
-- **`m` asks first.** The workspace picker opens, and `Enter` (or `m`) on a workspace asks before
-  it moves the tab.
-- **`z` keeps the panel open too**, and the rows of the sleeping tabs turn muted.
-- **Switching workspace** drops the marks you made.
-- **`Esc` with a split** puts the split's marks back instead of clearing them.
-
-Every key here can be changed ([The side panel's keys in config.toml](#the-side-panels-keys-in-configtoml)).
-
-#### The head and rows of the side panel
-
-The head shows the workspace you are in (`● 2:work`, in the workspace's colour) and the ones
-`ctrl+b (` and `ctrl+b )` go to. Below it are the workspace's tabs, numbered, each with its name
-(or title) and its site.
-
-| In a row                          | What it means                             |
-| --------------------------------- | ----------------------------------------- |
-| Highlight, with a coloured number | The tab you are on.                       |
-| `♪`                               | The tab is playing sound.                 |
-| `foreign`                         | The tab is from another container.        |
-| Number and title in a colour      | The tab has a [tab colour](#tab-colours). |
-
-- A tab colour is drawn on the highlighted row too.
-- A tab you open while the panel is open shows up in the list.
-- The panel follows the theme as the status bar does, and recolours the moment the theme
-  changes. Its scrollbar follows too: the theme's muted colour on the panel's background.
-
-#### Keys while the side panel is open
-
-While the panel is open, every plain key is the panel's and never reaches the page. `ctrl+b`
-keys and `:` commands still work.
-
-Some actions close the panel, so that what you type next goes where you expect:
-
-- **A new tab** (`ctrl+t`, `ctrl+b c` or the `+` button) closes it, and you type in the new
-  tab's address bar.
-- **A click into the address bar** closes it too.
-- **A click into the page** closes it, so what you type goes to the field you clicked.
-
-The bookmarks panel closes in the same three cases.
-
-#### Counts in the side panel
-
-Digits are a count. Type `4` and the status bar shows it while the panel waits for `j`, `k`, `G`,
-`ctrl+d`, `ctrl+u` or `Enter`.
-
-- Moves stop at the first and the last row.
-- A count before any other key is dropped and the key acts once: `3x` closes one tab, not three.
-- To reach a tab without the panel, `alt+4` (`cmd+4` on macOS) and `4gt` still work.
-- In the bookmarks panel `x` does nothing; `d` deletes a bookmark there.
-
-#### Row numbers in the side panel
-
-Each row shows its number, the one `4 Enter` and `4G` go to. To see how far each row is from the
-highlight instead, set `numbers` in [config.toml](#configtoml):
-
-```toml
-[panel]
-numbers = "relative"  # "absolute" (the default), "relative" or "hybrid"
-```
-
-| `numbers`    | The highlighted row shows | The other rows show                     |
-| ------------ | ------------------------- | --------------------------------------- |
-| `"absolute"` | Its own number.           | Their own numbers.                      |
-| `"relative"` | `0`                       | How many `j` or `k` presses reach them. |
-| `"hybrid"`   | Its own number.           | How many `j` or `k` presses reach them. |
-
-With relative numbers, the row showing `3` is `3j` (or `3k`) away. The bookmarks panel follows
-the same setting ([Bookmarks](#bookmarks)).
-
-#### Pinned tabs in the side panel
-
-A window with workspaces has no pinned tabs: they are unpinned at once
-([Pinned tabs](#pinned-tabs)).
-
-A private window keeps its pinned tabs, and the panel lists them. Three keys refuse a pinned
-row:
-
-| Key     | What the panel says                          |
-| ------- | -------------------------------------------- |
-| `x`     | `pinned tab: unpin it to close it`           |
-| `m`     | `pinned tab: unpin it to move it`            |
-| `space` | `pinned tab: unpin it to show it in a split` |
-
-#### The side panel's keys in config.toml
-
-- **The panel's own keys** are under `[modal.panel]` in `config.toml`.
-- **The keys that open it** are `[keys] toggle_sidebar`.
-- **A `<leader>` binding** you add there closes the panel too:
-  `toggle_sidebar = ["prefix+b", "<leader>n"]`.
-
-#### Closing the shown tab from the side panel
-
-`x` closes the highlighted tab. To close the tab the window shows instead, wherever the highlight
-is, bind `panel_close_active_tab`. It has no default key.
-
-- The panel stays open and the highlight stays on its row. On the closed tab's own row it moves
-  to the next one, as with `x`.
-- Outside the side panel, the action closes the shown tab as `ctrl+b shift+x` does.
-
-Bound together with a text-field binding, `ctrl+w` closes the shown tab while you type and while
-the panel is open, and stays the pane key in normal mode:
-
-```toml
-[modal.insert]
-"<C-w>" = "tab.close"
-
-[modal.panel]
-"<C-w>" = "panel.close_active_tab"
-```
-
-Firefox's own `ctrl+w`, given back with `[firefox] enable`, does nothing while the side panel is
-open. The panel takes every key, as the help overlay does, so nothing reaches the tab behind it.
-
-#### Moving a tab from the side panel
-
-`m` moves the highlighted tab to another workspace. It need not be the tab you are on: a tab in
-the background, even one not loaded since a restart, moves without being selected first.
-
-1. Press `m` on the tab's row. The panel closes and the workspace picker opens with the tab's
-   title in its heading (`Move "Docs" to`).
-2. Choose a workspace with `j` / `k` or `/`, and pick it with `Enter` or `m`.
-3. Answer `y` to `Move this tab to "work"? … y/N`. It is the question the picker's own `m` asks,
-   because the tab is reopened there without its back/forward history.
-
-You stay in the workspace you are in, on the tab you were on.
-
-- **`Esc` in the picker** moves nothing.
-- **If the tab closes before your `y`**, nothing is moved.
-- **On the tab's own workspace**, `m` says so and asks nothing.
-- **In the bookmarks panel**, `m` moves a bookmark to a folder instead.
-
-#### Showing tabs together
-
-Mark the tabs you want side by side, then press `Enter`: they become the panes of this
-workspace, replacing its split, and the panel closes.
-
-Say you want your editor, the docs and a preview at once:
-
-1. `ctrl+b b` opens the panel.
-2. `space` on each of the three rows, with `j` / `k` between them.
-3. `Enter`.
-
-No page reloads: each keeps its scroll, what you typed and its history. Tabs that were in the old
-split and are not marked leave it and stay open as ordinary tabs.
-
-- **Order.** The panes take the panel's order (the tab order), whatever order you marked them
-  in.
-- **Focus.** The highlighted row has focus if it is marked, otherwise the first marked one.
-- **Rows move together.** Firefox keeps a split's tabs next to each other in the tab order, and
-  Vimma keeps them in the order of their panes on screen. After a split, the rows you used sit
-  together in that order.
-- **Layout.** The panes are arranged with this workspace's layout: the preset you last picked
-  with `ctrl+b space` or `:layout` when its split has one, otherwise `[panes] layout`:
-  - With `"dwindle"` (the default), two tabs sit side by side, three make `a | b / c`, four the
-    spiral.
-  - With `"manual"`, they sit in a row.
-  - A main-* preset makes the focused tab the big pane.
-
-##### Marking rows
-
-- **`space`** marks the highlighted row and leaves the highlight on it. `space` on a marked row
-  unmarks it. Move to the next row you want with `j` or `k`, above or below.
-- **`V`** starts a range of whole rows. `j` / `k` stretch it, and `V` or `space` marks the rows
-  in it. `Enter` marks them and goes on.
-- **A marked row** has a `●` before its number and a green bar on its edge. A row in an open
-  range shows `│`.
-- **The count.** Below the head the panel says `3 marked`, or `range: 2 · 3 marked`.
-- **A pinned row** cannot be marked.
-
-##### Limits and keys for marks
-
-- **One mark, no split.** Without a split, one mark is just `Enter` on that row.
-- **Too many marks.** With more marks than `[panes] max` (8 by default), the panel says
-  `Show together: at most 8 panes` and changes nothing. It stays open with your marks, so you
-  can drop some.
-- **Keys.** Rebind them under `[modal.panel]` with the actions `panel_mark` and `panel_visual`,
-  e.g. `m = "panel_mark"`.
-- **With a leader binding.** If you give the leader (`space`) a binding, `space` in the panel
-  waits `timeout_ms` for the rest of it before it marks.
-
-#### Changing or ending a split
-
-When the workspace has a split, the panel opens with its panes' tabs already marked, so you see
-which tabs they are. The head says `split: 3 panes`. Change the marks as in
-[Showing tabs together](#showing-tabs-together) and press `Enter`.
-
-| To                  | Do this                                | The head says            |
-| ------------------- | -------------------------------------- | ------------------------ |
-| Take a pane out     | `space` on its row                     | `split: 3 → 2`           |
-| End the split       | Unmark down to one pane, or every pane | `split: 3 → 1 (unsplit)` |
-| Add a tab as a pane | `space` on its row                     |                          |
-
-No page reloads.
-
-- **A pane you take out** stays open, as an ordinary tab right after the split in the tab order.
-  Its row shows a dim `○` until you press `Enter`. The other panes keep their places and sizes,
-  as after `ctrl+b x`.
-- **Unmarked down to one**, that tab is shown alone. With the highlight on a pane you just
-  unmarked, that one is shown instead.
-- **Every pane unmarked**, the split ends too and the highlighted tab is shown.
-- **A tab you add** joins as a pane, and the panes are then arranged afresh in the workspace's
-  layout, as in [Showing tabs together](#showing-tabs-together). `[panes] max` still applies.
-- **Both at once.** You can unmark one pane and mark another tab before one `Enter`.
-- **Another workspace.** `ctrl+b )` / `ctrl+b (` with the panel open list the other workspace
-  with its own split marked.
-
-##### Where Enter goes after a change
-
-After the split has changed, `Enter` goes to the highlighted row:
-
-| The highlighted row is     | What shows                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------- |
-| A tab in the split         | The split, with that pane focused.                                                    |
-| The pane you just unmarked | That tab alone; the rest stay a hidden split.                                         |
-| Any other row              | The split, focused on the pane you were in if you kept it, else the first marked one. |
-
-An example of the second row: with three panes, `space` on C, `k` back to C and `Enter`, C fills
-the window while A and B wait.
-
-##### When nothing changed
-
-With the marks as they were, `Enter` just goes to the highlighted tab:
-
-- **A pane's tab** shows the split, focused there.
-- **Any other tab** shows alone, and the split waits hidden
-  ([Picking a tab during a split](#picking-a-tab-during-a-split)).
-
-One `Esc` closes the panel. After a change, the first `Esc` puts the split's marks back and the
-second closes.
-
-##### A hidden split in the side panel
-
-A hidden split is listed with its label, but its tabs are not marked: on a tab shown alone, the
-marks start a new split ([Several splits](#several-splits)).
-
-- The head says `split: 2 panes (hidden)`, or `3 splits (none shown)` with several.
-- To change a hidden split, show it first: `]s`, `ctrl+b shift+s` or any of its tabs.
-
-### Routing: which workspace a link opens in
-
-Routing rules send a link that another program opens to the workspace you choose, by its site or
-by the app that opened it. A work link from your chat app opens in `work`, signed in, without a
-key from you.
-
-What you open inside Vimma stays in the workspace you are in.
-
-The rules are `[[routes]]` tables in `config.toml`, or in a `routes.toml` beside it
-([Routes in a file](#routes-in-a-file)). Each rule names a `workspace` (the link opens in its
-container) and what it matches. The first rule that matches, top to bottom, wins.
-
-```toml
-[[routes]]
-domain = "github.com"         # github.com and its subdomains (gist.github.com), any port
-workspace = "work"
-
-[[routes]]
-domain = "*.corp.example"     # only subdomains: jira.corp.example, not corp.example
-workspace = "work"
-
-[[routes]]
-app = "slack"                 # every link Slack opens
-workspace = "work"
-
-[[routes]]
-app = "discord"
-domain = "youtube.com"        # both must match: YouTube links from Discord
-workspace = "personal"
-
-[[routes]]
-url = "file:///home/me/notes/"  # a URL prefix: the way to route file:, about: and the like
-workspace = "notes"
-```
-
-| Key         | What it matches                                                                     |
-| ----------- | ----------------------------------------------------------------------------------- |
-| `domain`    | A site and its subdomains; `*.` before it for the subdomains only.                  |
-| `app`       | A program that opened the link ([Routing by application](#routing-by-application)). |
-| `url`       | Addresses that start with it.                                                       |
-| `workspace` | Where the link opens. Every rule has one.                                           |
-
-A rule with both `app` and `domain` matches only when both do.
-
-#### What a routing rule matches
-
-- **`domain`** matches `http` and `https` pages only, whatever the port.
-- **Whole labels.** `github.com` matches `gist.github.com`, not `notgithub.com`.
-- **Unicode names** work written either way: `bücher.example` or `xn--bcher-kva.example`.
-- **An IP address** matches only itself.
-- **`app`** is the name of a program that opened the link, as `vimma-open` sees it, or on macOS
-  an app's bundle identifier ([Application names on macOS](#application-names-on-macos)). It
-  can be up to 64 characters long.
-- **`url`** is a prefix of the whole address. It is the way to route `file:`, `about:` and the
-  like.
-
-#### Which routing rule wins
-
-Order is the precedence, so put the rule that matters most first. With `app = "slack"` above
-`domain = "youtube.com"`, a YouTube link from Slack goes to `work`.
-
-- **Several `app` rules.** Among the `app` rules above the first matching rule without `app`,
-  the one naming the program nearest the link wins, whatever their order. A link from a herdr
-  pane in Ghostty matches `app = "herdr"` before `app = "ghostty"`.
-- **An `app` rule below a matching rule without `app`** never applies to that link.
-- **A workspace that does not exist.** A rule naming one is skipped, and the next rule applies.
-  `:route` says so.
-- **The agent workspace.** A rule naming it does nothing: a link from another app passes over it
-  to the next rule. No tab is ever routed into the agent workspace, and neither the status bar's
-  hint nor `:route move` offers it.
-
-#### Links that no rule matches
-
-Links from other programs that no rule matches open where `[routing] default_workspace` says,
-when you set it:
-
-```toml
-[routing]
-default_workspace = "work"   # links from other programs that no rule matches
-```
-
-- **Left out**, they open in the workspace Firefox guesses from your open tabs, else in the
-  window's.
-- **It never applies** to what you type or open in Vimma, and never to the agent workspace.
-- **Choose a workspace without privileged sign-ins.** Every program's links can land there,
-  including an AI agent's.
-
-#### Where routing rules apply
-
-Rules apply to links that come from outside the browser:
-
-- a link another app opens (Slack, a terminal, your mail);
-- `vimma <url>` run from a shell;
-- Vimma started from a link;
-- such a link opened in a new window.
-
-Opened in front, the tab takes you to its workspace. Opened in the background, it waits there and
-the status bar says `opened in "work"`.
-
-Private windows are never routed.
-
-#### What routing leaves where it is
-
-Anything you open inside Vimma stays in the workspace you are in. Opening a site from a workspace
-is your choice of workspace, so a rule never takes you out of it, and the status bar does not
-suggest moving it. That covers:
-
-- an address you type in the address bar or with `:open` / `:tabnew`;
-- a bookmark, history and the start page;
-- `p` / `P`;
-- a new window (`ctrl+n`).
-
-The one exception is [`:drop`](#a-key-for-a-site). A key bound to a site is pressed from
-anywhere, so the tab it opens when none shows the site follows the rules, as a link from another
-program does. `app` rules and `default_workspace` do not apply to it.
-
-A container you chose yourself ("Open Link in New Container Tab") is kept.
-
-##### Links and redirects a page opens
-
-Two kinds of page you did not choose stay where they are as well:
-
-- **A link a page opens** (a click, middle-click, `gF` hints, `target=_blank`, a pop-up) stays in
-  that page's workspace. A page could otherwise open any site with another workspace's logins.
-- **A page that navigates in its own tab** (a redirect, a sign-in bounce) is never moved. Moving
-  reopens the page and would break the load.
-
-For these two, the status bar says `github.com goes to "work" (route 1): :route move` when the
-rule names another workspace, once per tab and site.
-
-`:route move` moves any tab to the workspace its rule names when you ask. The tab loses its
-back/forward history, as in any move.
-
-#### Routing by application
-
-An `app` rule routes by the program that opened the link. Vimma's packages install `vimma-open`
-and make it the desktop entry's command. When Slack, Discord, a terminal or an editor opens a
-link, `vimma-open` looks up which programs asked and tells Vimma.
-
-- **How it looks them up.** Through `/proc`, skipping openers such as `xdg-open` and `gio`.
-- **Up to eight names.** A link carries up to eight program names, nearest first, shells
-  included. `az login` run in a herdr pane in Ghostty carries
-  `python3, zsh, herdr, zsh, ghostty`.
-- **Which one to name.** A rule can name whichever of them stands for the role, and the rule
-  naming the nearest one wins.
-- **On Linux**, app rules need `vimma-open` ([limits.md](limits.md#workspaces-by-design)). On
-  macOS it is for command-line tools
-  ([Command-line tools and `BROWSER`](#command-line-tools-and-browser)).
-
-##### Finding out what an app is called
-
-- **about:vimma's Routing section** (`:route`) shows the names the last link from another app
-  carried and the rule it matched, never its address.
-- **A shadowed rule.** The same section marks a rule that an earlier rule always wins against as
-  `shadowed by rule N`.
-- **From the app itself.** Run `vimma-open https://example.com` from it, or look at its process
-  name (`ps -o comm`), lower-cased.
-
-##### Programs that carry no names
-
-Some links arrive without program names:
-
-- apps in Flatpak, which go through the desktop portal, as Ghostty's own link clicks do;
-- apps started through systemd (`uwsm app`);
-- links opened after the asking program has exited.
-
-Only `domain` and `url` rules apply to them, then `[routing] default_workspace`.
-
-##### Naming a program yourself
-
-`vimma-open --from <name> <url>` names the program itself, for a script or a systemd unit started
-outside any terminal:
-
-```sh
-vimma-open --from backup https://example.com
-```
-
-It names a program, never a workspace: `config.toml` still decides.
-
-#### Application names on macOS
-
-On macOS, a link an app opens (a cmd-click in Ghostty, a link in Slack, Teams or your mail)
-carries that app's bundle identifier and the name of its program, lower-cased:
-`com.mitchellh.ghostty, ghostty`. A rule can name either (`app = "com.microsoft.teams2"`).
-
-- **Both are declared by the app itself**, so another app on your Mac can claim them. For a
-  workspace that holds privileged sign-ins, pair `app` with `domain`: an app that only claims a
-  name then opens nothing but the sign-in host there.
-- **An app in Apple's sandbox**, as App Store apps are, carries only its bundle identifier.
-- **No names at all.** A link a command-line tool opens itself with `open` or `osascript`
-  carries no names, and neither does a page handed over from another device (Handoff). Set
-  `BROWSER` for command-line tools, as the next section shows.
-
-#### Command-line tools and `BROWSER`
-
-Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
-`BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
-terminal and multiplexer they run in:
-
-```sh
-# ~/.zshrc (or ~/.bashrc; in config.fish: set -gx BROWSER vimma-open)
-export BROWSER=vimma-open
-```
-
-`vimma-open` returns at once, so the tool never waits for the browser, and a Vimma it starts does
-not close with the terminal.
-
-##### `vimma-open` on macOS
-
-`vimma-open` is inside the app, at `Vimma.app/Contents/Resources/vimma-open`.
-
-- **With the Homebrew cask**, it is on your `PATH`, so the line above works as it is.
-- **Installed from the `.dmg`**, give its full path instead:
-
-  ```sh
-  export BROWSER=/Applications/Vimma.app/Contents/Resources/vimma-open
-  ```
-
-- **How it finds the names.** It asks `ps` for the name of each program in turn.
-- **Handing over the link.** When Vimma is running, it hands the link to it. When Vimma is not,
-  it has macOS start Vimma (as `open -a` does), so Vimma does not become a child of the terminal.
-- **Python's name.** A Python from python.org or Homebrew runs as `Python`, so `az login` in
-  Ghostty carries `python, zsh, ghostty` on a Mac.
-
-##### A sign-in from a terminal, as an example
-
-```toml
-[[routes]]
-app = "herdr"
-domain = "login.microsoftonline.com"
-workspace = "admin"
-
-[[routes]]
-app = "ghostty"
-domain = "login.microsoftonline.com"
-workspace = "admin"
-
-[[routes]]
-domain = "login.microsoftonline.com"
-workspace = "work"
-```
-
-With these rules, `az login` in Ghostty, or in herdr inside Ghostty, opens its sign-in page in
-`admin`. The same sign-in link from any other app opens in `work`.
-
-##### Terminal multiplexers
-
-Inside tmux, zellij or a herdr session you have detached and attached again, the pane's processes
-run under the multiplexer's server, not under the terminal. The names end at `tmux`, `zellij` or
-`herdr`.
-
-- Write a rule for the multiplexer, as the `herdr` rule above does. A rule for the terminal
-  behind it does not match.
-- Vimma never asks the multiplexer which terminal is attached.
-
-#### Agent tools and routing
-
-Every program you run in a terminal carries the terminal's names, an AI agent's command-line
-tool included.
-
-- **Route agent tools by name** (`app = "claude"`, `app = "codex"`) to the agent workspace. That
-  tool's links then never match an `app` rule at all, so an agent cannot reach a workspace you
-  route your terminal's sign-ins to.
-- **Pair `app` with `domain`** for a workspace that holds privileged sign-ins, as in the example
-  above. A program that only claims a name then opens nothing but the sign-in host there.
-
-#### The `:route` commands
-
-| Command                         | What it does                                                         |
-| ------------------------------- | -------------------------------------------------------------------- |
-| `:route`                        | Opens `about:vimma`'s Routing section.                               |
-| `:route add`, `:route add work` | Adds a `domain` rule for this site, for this or the named workspace. |
-| `:route move`                   | Moves this tab to the workspace its rule names.                      |
-
-- **The Routing section** shows every rule in force, its file and line, and which one matches the
-  tab you were on.
-- **`:route add`** writes the site's host without `www.`, at the end of the routes file. The
-  routes file is `routes.toml` when it exists, otherwise `config.toml`.
-- **It only ever appends**, and never creates `routes.toml`.
-- **What it refuses:** a site an earlier rule already routes (it names the rule), a routes file
-  that has errors, and a file changed while it was writing.
-- **A file that cannot be written** (a `config.toml` linked into a read-only store, for example):
-  it says so and shows the lines to add by hand.
-
-#### Routes in a file
-
-Keep your rules in `routes.toml`, beside `config.toml` (`~/.config/vimma/routes.toml`), and you
-can publish or share `config.toml` while the routes stay private: in `.gitignore`, or in a
-private repository.
-
-The rules say which sites you sign in to for work and which programs you run. They also grow
-with every `:route add`, while the rest of `config.toml` changes rarely.
-
-- **What it holds.** `[[routes]]` tables and, optionally, `[routing] default_workspace`, written
-  and checked exactly as in `config.toml`. Any other key is an error.
-- **When it exists, it is the routes file.** Its rules and `[routing]` replace `config.toml`'s as
-  a whole. Rules or a `default_workspace` left in `config.toml` are ignored, and the status bar
-  says so at their first line. `:route add` then appends to `routes.toml`.
-- **Deleting it** makes `config.toml` the routes file again at the next check. A `git checkout`
-  that removes it for a moment can apply `config.toml`'s rules until it is back.
-- **Trust.** A `routes.toml` you pull from a repository decides which workspace, and so which
-  logins, a site opens with, just as a pulled `config.toml` does. Pull it only from a repository
-  you control.
-
-##### Moving your rules to routes.toml
-
-1. Create `routes.toml` beside `config.toml`: `touch` it, then `chmod 600` it.
-2. Cut the `[[routes]]` tables and the `[routing]` table out of `config.toml` and paste them
-   into it, in the same order.
-3. Save both. The status bar names anything left behind in `config.toml`.
-
-To go back, move them into `config.toml` again and delete `routes.toml`.
-
-##### When edits to routes.toml apply
-
-- **Within two seconds**, as `config.toml`'s do. `:source` reads it at once.
-- **A `routes.toml` with an error** keeps the last rules that read well, while the rest of
-  `config.toml` applies. The status bar shows `routes.toml:<line>: …`.
-- **What is read.** Only a regular file (or a link to one) of up to 1 MiB.
-
-### Temporary containers
-
-A temporary container is a throwaway session in a tab: cookies and site storage of its own,
-inside the workspace you are in. The container is deleted with everything a site stored in it
-when its last tab closes.
-
-Use one to look at a site signed out, or signed in as a second account, beside your normal tabs,
-in the same split if you like.
-
-| Keys       | Command                      | What it does                                                                 |
-| ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
-| `ctrl+b t` | `:tmp pane`                  | A new pane in a new temporary container, placed as `ctrl+b enter` places it. |
-|            | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
-|            | `:tmp <url or search>`       | That page in a new temporary container.                                      |
-|            | `:tmp vsplit` / `:tmp split` | Split the pane right / down, with the new pane in a new temporary container. |
-
-`ctrl+b t` puts the temporary session beside the page you are signed in to. Like `ctrl+b enter`,
-it splits the focused pane along its longer side, also from a tab shown alone.
-
-- With `[panes] layout = "manual"` it splits to the right.
-- When `[panes] max` is reached, it says so.
-
-#### What a temporary container leaves on disk
-
-A temporary container is not private browsing. While it is open, its cookies, storage and cache
-are on disk like any container's. For nothing on disk, use the
-[private workspace](#private-workspace).
-
-| Deleted when its last tab closes | Kept after it closes             |
-| -------------------------------- | -------------------------------- |
-| Cookies                          | Form history                     |
-| Site storage                     | Passwords you choose to save     |
-| Cache                            | Bookmarks you add                |
-|                                  | Downloads and the downloads list |
-|                                  | HSTS entries                     |
-
-The pages you visit in it stay out of history and the address bar's suggestions.
-
-#### What belongs to a temporary container
-
-- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share cookies,
-  so two `ctrl+b t` give you two separate sign-ins side by side.
-- **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
-  window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
-- **A tab you open yourself** (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
-- **Links from other apps** never open in a temporary container.
-
-#### How a temporary tab is marked
-
-| Where                        | What it shows                  |
-| ---------------------------- | ------------------------------ |
-| The tab line, the side panel | `tmp1`, `tmp2` beside the tab  |
-| The status bar               | `◇ tmp1` on a temporary tab    |
-| The workspace picker         | `2 temporary` in the tab count |
-| `vimma-ctl state`            | `"temporary": true` on the tab |
-
-The numbers tell two temporary containers in one split apart.
-
-#### When a temporary container ends
-
-Closing its last tab deletes the container with its cookies, storage and cache at once.
-
-- `ctrl+shift+t` cannot bring its tabs back.
-- A temporary container is never restored at the next start.
-- One left behind by a crash is deleted at the next start.
-
-#### Where temporary containers are refused
-
-- **Moving to another workspace.** A temporary tab stays in its workspace: `:wsmove`, the
-  picker's `m` and the side panel's move refuse it. Open it again with `:tmp` in the other
-  workspace.
-- **The agent workspace.** `ctrl+b t` and `:tmp` are refused there. Agents work only with the
-  agent workspace's own tabs and never see a temporary one.
-- **The private workspace.** They are refused there too: the private workspace is discarded when
-  it closes already.
-
-#### The temporary container keys in config.toml
-
-| Action           | Default key | Command     |
-| ---------------- | ----------- | ----------- |
-| `temporary_pane` | `ctrl+b t`  | `:tmp pane` |
-| `temporary_tab`  | None        | `:tmp`      |
-
-- **Another key.** Bind `temporary_pane` in `[keys]` to another key, or to `[]` to free
-  `ctrl+b t`.
-- **The tab on `ctrl+b t`.** Bind both: `temporary_tab = ["prefix+t"]` and `temporary_pane = []`
-  (or another key for the pane).
-- **A `config.toml` that binds `prefix+t` to something else** keeps its binding, with a warning
-  that `temporary_pane` has no key until you bind one ([A default's key](#configtoml)).
-
-### Private workspace
-
-The private workspace is private browsing as a workspace: browsing in it leaves no traces on
-disk. It is a Firefox private window that Vimma treats as a workspace, and it keeps everything a
-private window promises, because it is one.
-
-History, cookies and site storage, the cache, form history, the downloads list and session
-restore all forget it, as in Firefox's private browsing, and so do Vimma's own files.
-
-| Keys                             | Command          | What it does                                                               |
-| -------------------------------- | ---------------- | -------------------------------------------------------------------------- |
-| `ctrl+b shift+p`, `ctrl+shift+p` | `:private`       | Go to the private workspace, opening it if it is not open; in it, go back. |
-| `ctrl+b shift+d` (in it)         | `:private close` | Close it after `y/N`; its history, cookies and site data are discarded.    |
-| `ctrl+^`, `ctrl+b ^` (in it)     |                  | Back to the workspace you came from, in the window you came from.          |
-| `ctrl+b )` / `ctrl+b (` (in it)  |                  | Leave it for your first / last workspace.                                  |
-| `ctrl+b w`                       | `:workspaces`    | The picker; the private workspace is its last row.                         |
-
-- **Its own key only.** The private workspace is never a stop on `ctrl+b (` / `ctrl+b )`,
-  `]w` / `[w`, `:wn` / `:wp`, nor the `ctrl+^` of a normal window. Cycling never drops you into
-  it by accident.
-- **From inside it**, those keys take you out.
-
-#### Working in the private workspace
-
-In it, the status bar says `◆ private` (in the theme's magenta), and `ctrl+b b` lists its tabs
-under a `◆ private` head.
-
-- **The same tools.** Splits, hints, find, copy mode, marks in the side panel and the command
-  line work as in any workspace.
-- **The command line's history** there is its own and is never written.
-- **There is one private workspace.** Every private window is part of it. `ctrl+b shift+c` in it,
-  or Firefox's "Open Link in New Private Window", makes another, and the key takes you to the
-  most recent one.
-- **One cookie jar.** The private windows share it, as Firefox's private windows do.
-- **Add-ons** run there only if you allowed them in private windows (`ctrl+b e`, then `P`).
-  Vimma's own keys and pages need no add-on.
-- **Searches** use Firefox's private search engine if you set one.
-
-#### Closing the private workspace
-
-1. Press `ctrl+b shift+d` or run `:wd` in it, or run `:private close` anywhere.
-2. Answer `y` to
-   `Close the private workspace (5 tabs)? Its history, cookies and site data are discarded. y/N`.
-
-Every private window then closes, and Firefox discards their data.
-
-- **Pop-ups close too.** An open sign-in pop-up would otherwise keep the data alive.
-- **No second warning.** The windows close as a script closes them: your `y` was the question,
-  so Firefox's own warnings do not follow.
-- **A private download still in progress** is cancelled.
-- **Closing a private window another way** (your window manager, or `ctrl+shift+w`) asks
-  nothing. The data goes once the last private window has closed.
-
-#### Links from other apps and the private workspace
-
-Links from other apps open in your normal window, as Firefox does, so you leave the private
-workspace to see them.
-
-- On Hyprland and macOS the normal window swaps back into place, and the private workspace stays
-  one key away.
-- Routing rules never send a page into or out of the private workspace.
-
-#### What the private workspace does not hide
-
-- **The clipboard.** Copy mode's `y` copies to the system clipboard, as in Firefox.
-- **That a private window is open.** Its window title, which your window manager, its bar and
-  screen sharing see, is only `Vimma Private Browsing`, never the page's title
-  ([Privacy defaults](#privacy-defaults)).
-
-#### Scripts and diagnostics in the private workspace
-
-- **`vimma-ctl state`** in the private workspace says `"private": true` and
-  `"workspace": "private"`, and gives every tab's `url` and `title` as `null`. Each tab's
-  `loading` still says whether its page has finished loading.
-- **`vimma-ctl open` and `send-keys`** act on the focused window. With the private workspace
-  focused, they load into it and type there.
-- **`about:vimma` and `:bug`** in a normal window leave private windows out.
-- **The key log.** Keys typed in a private window are never added to their key log.
-
-#### When every window is private, or private windows are off
-
-| Firefox setting                                                  | What the key and `:private close` say                  |
-| ---------------------------------------------------------------- | ------------------------------------------------------ |
-| Permanent private browsing (`browser.privatebrowsing.autostart`) | `every window is private (permanent private browsing)` |
-| A policy that turns private browsing off                         | `private browsing is turned off by policy`             |
-
-In both cases they do nothing more.
-
-With permanent private browsing every window is private, so there is no private workspace.
-Private windows then behave as in Firefox: no workspaces, no `◆ private`.
-
-#### Where the private window opens
-
-Firefox keeps privacy per window, so the private workspace is a window of its own. Where it can,
-Vimma puts that window exactly where your Vimma window was, so you never see the two side by
-side.
-
-| System                 | Where the private window opens                                              |
-| ---------------------- | --------------------------------------------------------------------------- |
-| Hyprland               | In your Vimma window's place ([below](#the-private-workspace-on-hyprland)). |
-| macOS                  | In your Vimma window's place ([below](#the-private-workspace-on-macos)).    |
-| Linux without Hyprland | As a second window.                                                         |
-| `placement = "window"` | As a second window, on every system.                                        |
-
-- **A second window** opens at the current window's size and, on X11 and floating window
-  managers, at its position. Vimma focuses it when you switch.
-- **Opting out of the swap.** Set `placement` in `config.toml`:
-
-  ```toml
-  [private]
-  placement = "window"  # "swap" (the default) takes the window's place
-  ```
-
-- **If Vimma quits or crashes** while the private window is in place, the next start shows your
-  normal window as usual. Nothing about the swap is written to disk.
-
-#### The private workspace on Hyprland
-
-Going to the private workspace puts the private window exactly where your Vimma window was: the
-same workspace, the same tile, the same size, and fullscreen or floating if it was. The other
-tiles keep their sizes.
-
-Your normal window waits in a hidden special workspace, `special:vimma`. It comes back in the
-same place:
-
-- when you switch back, with any of the keys above;
-- when the private window closes (`ctrl+b shift+d`, `ctrl+shift+w`, `SUPER+W`);
-- when a link from another app arrives.
-
-A grouped (`SUPER+G`) or pinned Vimma window is not swapped. The private workspace opens beside
-it in the group, as a group tab, and switching moves the focus.
-
-##### How the swap works on Hyprland
-
-Vimma talks to Hyprland over Hyprland's own socket (`$XDG_RUNTIME_DIR/hypr/…`), from the browser
-process only.
-
-- **A fixed set of commands:** move, swap, focus, fullscreen state, float or tile, exact size and
-  position.
-- **What they carry.** Only window addresses, workspace numbers and sizes, never a page title or
-  URL.
-- **No other program.** Vimma runs no `hyprctl` and no other program.
-- **Telling windows apart.** A new Vimma window carries a random title (`vimma-` and 32 hex
-  digits) for a moment when it opens, so that Vimma learns which window is which.
-- **Versions.** Checked with Hyprland 0.56.2 and a Lua config, as Omarchy has. Older configs use
-  the legacy command names, which Vimma also speaks.
-
-##### When a swap on Hyprland does not work
-
-- **Never stuck.** If a swap cannot be done, for example because you moved the private window to
-  a scratchpad, going back brings your normal window out of `special:vimma` to the workspace you
-  are on.
-- **Hyprland refuses a swap.** Vimma shows your normal window and says
-  `private: the window manager refused the swap; showing it as a window`. The private workspace
-  then opens as a window of its own until the config is next reloaded.
-- **What is in force.** `about:vimma` shows the Hyprland version and which placement is in force,
-  or why it is not swapping.
-- **A busy machine.** Hyprland can take a moment to see a new window's random title. While Vimma
-  waits for it, up to 2 seconds, the fresh private window shows beside your Vimma window as a
-  tile titled `vimma-` and 32 hex digits. Then it takes your window's place.
-
-If Hyprland never names a Vimma window (its random title does not show up within 2 seconds):
-
-1. That switch shows the private workspace as a window of its own.
-2. The Browser Console says
-   `private: Hyprland did not name the Vimma window; showing it as a window`, once.
-3. `about:vimma` adds `(last switch: window not named)`.
-4. The next switch tries again. It waits only half a second, so that switches are not held up,
-   until Hyprland names a window again or the config is next reloaded.
-
-#### The private workspace on macOS
-
-Going to the private workspace opens the private window exactly where your Vimma window was (the
-same screen, position and size, and zoomed if it was zoomed) and hides your normal window.
-macOS's window animations are turned off for it; zooming may still animate.
-
-Going back, with any of the keys above, shows your normal window where the private window is
-now. If you moved or resized the private window, your normal window takes that frame.
-
-Your normal window also comes back in its place:
-
-- when the private window closes in any way: `ctrl+b shift+d`, `ctrl+shift+w`, `cmd+shift+w`,
-  `cmd+w` on its last tab, the red close button, File → Close Window;
-- when a link from another app arrives;
-- when you pick it from the Window menu, or from the Dock menu if macOS lists it there.
-
-##### How the swap works on macOS
-
-- **No window manager is involved.** Vimma's browser process owns both windows and hides and
-  shows them itself, with the same call Firefox uses to hide its windows while it quits.
-- **Other normal windows stay on screen.** The private workspace replaces one window, not the
-  app.
-- **A window that comes back at another size** (you resized the other one meanwhile) appears once
-  its page has been drawn at that size, so it does not show the page at its old size first. That
-  takes a frame or two, and never more than 0.3 seconds, even if the page is busy.
-- **A window that comes back zoomed**, or moves to a screen with another scale, appears at once
-  as before.
-
-##### Full screen and a failed swap on macOS
-
-- **Full screen.** A window in full screen (its own Space) is never hidden. From a fullscreen
-  window, the private workspace opens in a fullscreen Space of its own, and switching moves
-  between the two Spaces, with macOS's animation.
-- **If a swap fails**, Vimma shows your normal window and says
-  `private: the swap failed; showing it as a window`. The private workspace then opens as a
-  window of its own until the config is next reloaded.
-- **What is in force.** `about:vimma` says `Window manager: none needed (macOS)` and which
-  placement is in force.
 
 ## Bookmarks
 
