@@ -27,7 +27,9 @@ function bundled() {
   return { index, guide: prepareGuide(sections) };
 }
 
-type Question = { question: string; section: string };
+/** `first`: a question whose section's own heading names what it asks, where a section that
+ * mentions it in passing must not come first. */
+type Question = { question: string; section: string; first?: boolean };
 const QUESTIONS: Question[] = JSON.parse(
   readFileSync(new URL("fixtures/guide/questions.json", import.meta.url), "utf8"),
 );
@@ -38,14 +40,15 @@ describe("guide search", () => {
     const keys = new Set(index.sections.map((s) => `${s.file}#${s.anchor}`));
     expect(QUESTIONS.length).toBeGreaterThanOrEqual(40);
     const misses: string[] = [];
-    for (const { question, section } of QUESTIONS) {
+    for (const { question, section, first } of QUESTIONS) {
       // A question whose section left the guide is a broken fixture, not a miss to tune away.
       expect(keys, `${section} is not a section`).toContain(section);
       const top = searchGuide(guide, question, 3).map((hit) => {
         const s = index.sections[hit.index]!;
         return `${s.file}#${s.anchor}`;
       });
-      if (!top.includes(section)) misses.push(`${question} -> ${section}, got ${top.join(", ")}`);
+      if (first ? top[0] !== section : !top.includes(section))
+        misses.push(`${question} -> ${section}${first ? " first" : ""}, got ${top.join(", ")}`);
     }
     expect(misses).toEqual([]);
   });
@@ -65,7 +68,7 @@ describe("guide search", () => {
       }),
     );
     expect(HELD_OUT.length).toBe(14);
-    expect(found.length).toBeGreaterThanOrEqual(7);
+    expect(found.length).toBeGreaterThanOrEqual(9);
   });
 
   test("guide_search_prefers_a_heading_match_to_a_text_match", () => {
