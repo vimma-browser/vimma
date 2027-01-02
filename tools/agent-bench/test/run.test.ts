@@ -9,6 +9,7 @@ import {
   fixedPrompt,
   parseArgs,
   runOne,
+  runOpensShop,
   tabIds,
   tabReport,
   waitOutRate,
@@ -747,6 +748,33 @@ describe("parseArgs", () => {
 
 // docs/specs/agent-tools-core.md behaviour 11: the fixed prompt a profile sends with every
 // request, in characters and in the bench's tokens (four characters each).
+describe("runOpensShop", () => {
+  const list = true;
+  it("leaves the open to a model run with site notes, whose first result carries them", () => {
+    for (const provider of ["openai", "anthropic"])
+      expect(runOpensShop({ provider, floor: "search", siteNotes: true, list })).toBe(true);
+  });
+  it("opens the shop before a model run without site notes", () => {
+    expect(runOpensShop({ provider: "openai", floor: "search", siteNotes: false, list })).toBe(
+      false,
+    );
+  });
+  it("leaves the open to the scripted explore floor, with or without site notes", () => {
+    for (const siteNotes of [true, false])
+      expect(runOpensShop({ provider: "scripted", floor: "explore", siteNotes, list })).toBe(true);
+  });
+  it("opens the shop before the scripted floors that know its search address", () => {
+    expect(runOpensShop({ provider: "scripted", floor: "search", siteNotes: true, list })).toBe(
+      false,
+    );
+  });
+  it("opens both shops before the two-shop scenario, whose first y would answer only one", () => {
+    expect(
+      runOpensShop({ provider: "openai", floor: "search", siteNotes: true, list: false }),
+    ).toBe(false);
+  });
+});
+
 describe("fixedPrompt", () => {
   it("counts the tool definitions as JSON and the system text", () => {
     const tools = [{ name: "t", description: "d", inputSchema: { type: "object" } }];

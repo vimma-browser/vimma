@@ -275,6 +275,25 @@ export function answerer({
 }
 
 /**
+ * Whether a run's own first call opens its shop, rather than the harness opening the task's
+ * sites before the run starts. The first result on a site is the one that carries Vimma's site
+ * notes (docs/specs/agent-site-notes.md), so a run measured with them opens the shop itself and
+ * the answerer's first y makes it the task's site. Only a shopping list, whose task names one
+ * shop; the two-shop scenario names two.
+ */
+export function runOpensShop(o: {
+  provider: string;
+  floor: string;
+  siteNotes: boolean;
+  list: boolean;
+}) {
+  if (!o.list) return false;
+  // The scripted explore floor opens the front page first either way; a model is told the
+  // shop's address by the task's text (taskText) and opens it when it starts.
+  return o.provider === "scripted" ? o.floor === "explore" : o.siteNotes;
+}
+
+/**
  * The run's grant: the connection's first call asks, and `a` allows it until the connection
  * ends (mcp-session-grants), as sending a task with `Enter` will (B18). Keys count only once the
  * question is armed, so `a` is pressed after each wait until the call returns.
