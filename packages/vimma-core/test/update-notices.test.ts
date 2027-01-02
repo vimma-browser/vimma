@@ -3,13 +3,17 @@
 import { describe, test, expect } from "vitest";
 import {
   CHECK_RETRY_MS,
+  MAX_APPIMAGE_RETRIES,
   QUESTION_HINT,
   RESTART_HINT,
   RESTART_REASK_MS,
   announcement,
+  appImageRetryAt,
   checkDue,
   questionAnswer,
   restartQuestion,
+  savedTries,
+  triesAfter,
   securityQuestion,
   shouldAsk,
   shouldAskRestart,
@@ -76,6 +80,131 @@ describe("checkDue (a check at startup and on the hourly timer)", () => {
   test("checks off or a source build: never due", () => {
     expect(checkDue({ ...base, enabled: false })).toBe(false);
     expect(checkDue({ ...base, installType: "source" })).toBe(false);
+  });
+});
+
+describe("appImageRetryAt (an AppImage tries its offer again without waiting 12 hours)", () => {
+  const BUILD = "20261017000000";
+  const base = {
+    enabled: true,
+    installType: "appimage" as const,
+    offerBuildId: BUILD as string | null,
+    verifiedBuildId: null as string | null,
+    replacement: { stage: "none" as const, buildId: null as string | null, retry: false },
+    triedAt: (NOW - HOUR) as number | null,
+    now: NOW,
+  };
+
+  test("a saved offer this process has not verified: a check is due now", () => {
+    expect(appImageRetryAt(base)).toBe(NOW - HOUR + CHECK_RETRY_MS);
+    expect(appImageRetryAt(base)! <= NOW).toBe(true);
+    expect(appImageRetryAt({ ...base, triedAt: null })).toBe(NOW);
+  });
+
+  test("a check within 10 minutes: due once they have passed, not before", () => {
+    expect(appImageRetryAt({ ...base, triedAt: NOW - 60_000 })).toBe(NOW - 60_000 + CHECK_RETRY_MS);
+  });
+
+  test("a last check in the future (the clock was set back): due now", () => {
+    expect(appImageRetryAt({ ...base, triedAt: NOW + HOUR })).toBe(NOW);
+  });
+
+  test("a replacement that failed in a way worth retrying: due again", () => {
+    const failed = {
+      ...base,
+      verifiedBuildId: BUILD,
+      replacement: { stage: "none" as const, buildId: BUILD, retry: true },
+    };
+    expect(appImageRetryAt(failed)).toBe(NOW - HOUR + CHECK_RETRY_MS);
+  });
+
+  test("a failure no retry mends (a wrong hash, a folder it cannot write): nothing", () => {
+    const failed = {
+      ...base,
+      verifiedBuildId: BUILD,
+      replacement: { stage: "none" as const, buildId: BUILD, retry: false },
+    };
+    expect(appImageRetryAt(failed)).toBe(null);
+  });
+
+  test("a download under way, a file already replaced, or a verified offer not tried: nothing", () => {
+    const verified = { ...base, verifiedBuildId: BUILD };
+    expect(
+      appImageRetryAt({
+        ...verified,
+        replacement: { stage: "pending", buildId: BUILD, retry: false },
+      }),
+    ).toBe(null);
+    expect(
+      appImageRetryAt({
+        ...verified,
+        replacement: { stage: "staged", buildId: BUILD, retry: false },
+      }),
+    ).toBe(null);
+    // The host starts that replacement itself; no check is needed for it.
+    expect(appImageRetryAt(verified)).toBe(null);
+  });
+
+  test("an offer refused in an earlier session: left to the 12-hour check, not every start", () => {
+    const tries = { buildId: BUILD, failures: 1, refused: true };
+    expect(appImageRetryAt({ ...base, tries })).toBe(null);
+  });
+
+  test("three failed downloads of the offer: no more retries of its own", () => {
+    expect(MAX_APPIMAGE_RETRIES).toBe(3);
+    const failed = {
+      ...base,
+      verifiedBuildId: BUILD,
+      replacement: { stage: "none" as const, buildId: BUILD, retry: true },
+    };
+    const tries = (failures: number) => ({ buildId: BUILD, failures, refused: false });
+    expect(appImageRetryAt({ ...failed, tries: tries(2) })).not.toBe(null);
+    expect(appImageRetryAt({ ...failed, tries: tries(3) })).toBe(null);
+    expect(appImageRetryAt({ ...base, tries: tries(3) })).toBe(null);
+  });
+
+  test("tries saved for another build do not count", () => {
+    const tries = { buildId: "20261001000000", failures: 9, refused: true };
+    expect(appImageRetryAt({ ...base, tries })).not.toBe(null);
+  });
+
+  test("no offer, checks off, or another install type: nothing", () => {
+    expect(appImageRetryAt({ ...base, offerBuildId: null })).toBe(null);
+    expect(appImageRetryAt({ ...base, enabled: false })).toBe(null);
+    expect(appImageRetryAt({ ...base, installType: "tarball" })).toBe(null);
+    expect(appImageRetryAt({ ...base, installType: "deb" })).toBe(null);
+  });
+});
+
+describe("savedTries and triesAfter (failed AppImage downloads across restarts)", () => {
+  test("the pref's form only; anything else is none", () => {
+    const ok = { buildId: "20261017000000", failures: 2, refused: false };
+    expect(savedTries(ok)).toEqual(ok);
+    for (const bad of [
+      null,
+      "x",
+      [ok],
+      { ...ok, buildId: "2026" },
+      { ...ok, buildId: ["20261017000000"] },
+      { ...ok, failures: -1 },
+      { ...ok, failures: 1.5 },
+      { ...ok, refused: "no" },
+    ]) {
+      expect(savedTries(bad)).toBe(null);
+    }
+  });
+
+  test("a failure counts for its build; a refusal stays", () => {
+    const one = triesAfter(null, "20261017000000", false);
+    expect(one).toEqual({ buildId: "20261017000000", failures: 1, refused: false });
+    const two = triesAfter(one, "20261017000000", true);
+    expect(two).toEqual({ buildId: "20261017000000", failures: 2, refused: true });
+    expect(triesAfter(two, "20261017000000", false).refused).toBe(true);
+    expect(triesAfter(two, "20261101000000", false)).toEqual({
+      buildId: "20261101000000",
+      failures: 1,
+      refused: false,
+    });
   });
 });
 

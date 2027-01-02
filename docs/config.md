@@ -82,11 +82,12 @@ Keys for an add-on's popup or one of its commands, in Vimma's key notation.
 
 Per site: a host covers its subdomains; the most specific table wins. None by default.
 
-| Key      | Example    | What it does                                                              |
-| -------- | ---------- | ------------------------------------------------------------------------- |
-| `insert` | `"always"` | text fields take insert mode: "auto" (when detected), "never" or "always" |
-| `unbind` | `["t"]`    | keys the page gets instead of Vimma; esc and the prefix stay Vimma's      |
-| `sleep`  | `false`    | its tabs never go to sleep on their own                                   |
+| Key         | Example    | What it does                                                              |
+| ----------- | ---------- | ------------------------------------------------------------------------- |
+| `insert`    | `"always"` | text fields take insert mode: "auto" (when detected), "never" or "always" |
+| `unbind`    | `["t"]`    | keys the page gets instead of Vimma; esc and the prefix stay Vimma's      |
+| `sleep`     | `false`    | its tabs never go to sleep on their own                                   |
+| `tab_color` | `"red"`    | its tabs in the tab line and side panel: a workspace color                |
 
 See also: [Every key is yours](guide.md#every-key-is-yours), [Named
 commands](guide.md#named-commands), [Default bindings](bindings.md), [Normal and insert
@@ -119,50 +120,53 @@ site keeps](guide.md#keys-a-site-keeps).
 
 ### `[theme.colors]`
 
-| Key                  | Default | What it does                                                                          |
-| -------------------- | ------- | ------------------------------------------------------------------------------------- |
-| `mode`               | unset   | "dark" or "light": keeps the palette so, over [theme] appearance (example: `"dark"`)  |
-| `accent`             | unset   | focus rings, the NORMAL badge, matched letters, the logo's V (example: `"#2cf5d2"`)   |
-| `selection`          | unset   | a selected row in pickers, the command line and the panel (example: `"#1a3a36"`)      |
-| `muted`              | unset   | borders, and the gap between split panes (example: `"#2a4444"`)                       |
-| `background`         | unset   | the side panel, the start page and Firefox's pages (example: `"#0a1213"`)             |
-| `dark_background`    | unset   | the status bar, command line, pickers and notices (example: `"#0a0e0f"`)              |
-| `darker_background`  | unset   | the darkest surface; no Vimma surface uses it (example: `"#0a0b0c"`)                  |
-| `lighter_background` | unset   | a raised surface; no Vimma surface uses it (example: `"#0e1b1c"`)                     |
-| `foreground`         | unset   | text (example: `"#c2d6d3"`)                                                           |
-| `dark_foreground`    | unset   | secondary text, such as a sleeping tab (example: `"#7f9a96"`)                         |
-| `light_foreground`   | unset   | light text; no Vimma surface uses it (example: `"#dbeae8"`)                           |
-| `bright_foreground`  | unset   | emphasised text: the page title, a selected row (example: `"#f5fffd"`)                |
-| `red`                | unset   | terminal red; errors, the prefix badge (example: `"#ff6b6b"`)                         |
-| `yellow`             | unset   | terminal yellow; warnings, COMMAND badge, Omarchy's link hints (example: `"#f2c94c"`) |
-| `orange`             | unset   | terminal orange; the HINT badge (example: `"#f59e5b"`)                                |
-| `green`              | unset   | terminal green; success, the INSERT badge (example: `"#9be37a"`)                      |
-| `cyan`               | unset   | terminal cyan; the HELP badge (example: `"#5cc8f0"`)                                  |
-| `blue`               | unset   | terminal blue; the PANEL badge (example: `"#7b9cf5"`)                                 |
-| `magenta`            | unset   | terminal magenta; link hints (built-in palette), VISUAL badge (example: `"#ff4fb8"`)  |
-| `brown`              | unset   | terminal brown; the RESIZE badge (example: `"#a67c52"`)                               |
-| `bright_red`         | unset   | terminal bright red; no Vimma surface uses it (example: `"#ff8f8f"`)                  |
-| `bright_yellow`      | unset   | terminal bright yellow; no Vimma surface uses it (example: `"#ffdd7a"`)               |
-| `bright_green`       | unset   | terminal bright green; a temporary tab's marker (example: `"#c0f29e"`)                |
-| `bright_cyan`        | unset   | terminal bright cyan; no Vimma surface uses it (example: `"#9af2e2"`)                 |
-| `bright_blue`        | unset   | terminal bright blue; the INDEX badge (example: `"#a9c0ff"`)                          |
-| `bright_magenta`     | unset   | terminal bright magenta; the ELEMENT badge (example: `"#c79bf0"`)                     |
-| `split_1`            | unset   | split 1's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_2`            | unset   | split 2's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_3`            | unset   | split 3's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_4`            | unset   | split 4's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_5`            | unset   | split 5's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_6`            | unset   | split 6's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_7`            | unset   | split 7's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_8`            | unset   | split 8's color in the panel and picker (example: `"#ff8800"`)                        |
-| `split_9`            | unset   | split 9's color in the panel and picker (example: `"#ff8800"`)                        |
-| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text color on light (example: `"#8a8a8a"`)   |
+| Key                  | Default | What it does                                                                           |
+| -------------------- | ------- | -------------------------------------------------------------------------------------- |
+| `mode`               | unset   | "dark" or "light": keeps the palette so, over [theme] appearance (example: `"dark"`)   |
+| `accent`             | unset   | focus rings, the NORMAL badge, matched letters, the logo's V (example: `"#2cf5d2"`)    |
+| `selection`          | unset   | a selected row in pickers, the command line and the panel (example: `"#1a3a36"`)       |
+| `muted`              | unset   | borders, and the gap between split panes (example: `"#2a4444"`)                        |
+| `background`         | unset   | the side panel, the start page and Firefox's pages (example: `"#0a1213"`)              |
+| `dark_background`    | unset   | the status bar, command line, pickers and notices (example: `"#0a0e0f"`)               |
+| `darker_background`  | unset   | the darkest surface; no Vimma surface uses it (example: `"#0a0b0c"`)                   |
+| `lighter_background` | unset   | a raised surface; no Vimma surface uses it (example: `"#0e1b1c"`)                      |
+| `foreground`         | unset   | text (example: `"#c2d6d3"`)                                                            |
+| `dark_foreground`    | unset   | secondary text, such as a sleeping tab (example: `"#7f9a96"`)                          |
+| `light_foreground`   | unset   | light text; no Vimma surface uses it (example: `"#dbeae8"`)                            |
+| `bright_foreground`  | unset   | emphasised text: the page title, a selected row (example: `"#f5fffd"`)                 |
+| `red`                | unset   | terminal red; errors, the prefix badge (example: `"#ff6b6b"`)                          |
+| `yellow`             | unset   | terminal yellow; warnings, COMMAND badge, Omarchy's link hints (example: `"#f2c94c"`)  |
+| `orange`             | unset   | terminal orange; the HINT badge (example: `"#f59e5b"`)                                 |
+| `green`              | unset   | terminal green; success, the INSERT badge (example: `"#9be37a"`)                       |
+| `cyan`               | unset   | terminal cyan; the HELP badge (example: `"#5cc8f0"`)                                   |
+| `blue`               | unset   | terminal blue; the PANEL badge (example: `"#7b9cf5"`)                                  |
+| `magenta`            | unset   | terminal magenta; link hints (built-in palette), VISUAL badge (example: `"#ff4fb8"`)   |
+| `brown`              | unset   | terminal brown; the RESIZE badge (example: `"#a67c52"`)                                |
+| `bright_red`         | unset   | terminal bright red; no Vimma surface uses it (example: `"#ff8f8f"`)                   |
+| `bright_yellow`      | unset   | terminal bright yellow; no Vimma surface uses it (example: `"#ffdd7a"`)                |
+| `bright_green`       | unset   | terminal bright green; a temporary tab's marker (example: `"#c0f29e"`)                 |
+| `bright_cyan`        | unset   | terminal bright cyan; no Vimma surface uses it (example: `"#9af2e2"`)                  |
+| `bright_blue`        | unset   | terminal bright blue; the INDEX badge (example: `"#a9c0ff"`)                           |
+| `bright_magenta`     | unset   | terminal bright magenta; the ELEMENT badge (example: `"#c79bf0"`)                      |
+| `split_1`            | unset   | split 1's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_2`            | unset   | split 2's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_3`            | unset   | split 3's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_4`            | unset   | split 4's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_5`            | unset   | split 5's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_6`            | unset   | split 6's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_7`            | unset   | split 7's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_8`            | unset   | split 8's color in the panel and picker (example: `"#ff8800"`)                         |
+| `split_9`            | unset   | split 9's color in the panel and picker (example: `"#ff8800"`)                         |
+| `logo_text`          | unset   | the logo's "imma"; unset: white on dark, text color on light (example: `"#8a8a8a"`)    |
+| `hint_background`    | unset   | link-hint labels; unset: magenta (built-in) or yellow (Omarchy) (example: `"#1e3a8a"`) |
+| `hint_text`          | unset   | link-hint letters, as given; unset: picked to read on the label (example: `"#ffffff"`) |
+| `hint_typed`         | unset   | the hint letters typed so far (underlined); unset: as hint_text (example: `"#f2c94c"`) |
 
 ### `[ui]`
 
-toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line changes, so
-ctrl+b u, ctrl+shift+b and :tabline last until then. At notice_ms 1500 a notice stays 3 s to 10 s by
-its length, an error at least 6 s.
+toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and when their
+line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then. At notice_ms 1500 a notice
+stays 3 s to 10 s by its length, an error at least 6 s.
 
 | Key                 | Default    | What it does                                                                         |
 | ------------------- | ---------- | ------------------------------------------------------------------------------------ |
@@ -173,13 +177,15 @@ its length, an error at least 6 s.
 | `tabline_width`     | `14`       | each tab name's width in the tab line: 4–60 columns, or "auto"                       |
 | `tabline_mouse`     | `false`    | true: a click on a tab line entry selects, a double click closes                     |
 | `notice_ms`         | `1500`     | notices' base time in ms (500–6000); times scale with it                             |
+| `urlbar_position`   | `"top"`    | where the address bar opens: "top", "center" or "bottom"                             |
 
 ### `[statusbar]`
 
-| Key        | Default | What it does                                                                |
-| ---------- | ------- | --------------------------------------------------------------------------- |
-| `tab`      | `true`  | false drops the bar's tab number and title while the tab line shows them    |
-| `progress` | `"off"` | page load progress: "off", "line", "percent" or "both" (Firefox's estimate) |
+| Key        | Default    | What it does                                                                |
+| ---------- | ---------- | --------------------------------------------------------------------------- |
+| `tab`      | `true`     | false drops the bar's tab number and title while the tab line shows them    |
+| `progress` | `"off"`    | page load progress: "off", "line", "percent" or "both" (Firefox's estimate) |
+| `show`     | `"always"` | "auto" hides the bar while a loaded page is read; "always" keeps it         |
 
 ### `[downloads]`
 
@@ -250,6 +256,21 @@ Typed as @gh before the words: address bar, :open, :tabnew.
 | `search_closed`       | `"last"`   | closed tabs in tab search: "last" (after open), "ranked" or "off"  |
 | `new_tab`             | `"end"`    | where a new tab opens: "end", "after" or "before"                  |
 
+### `[[tab_rules]]`
+
+Tab colors and names by domain or URL prefix: the first rule that matches and sets a color wins,
+over a tab_color in [sites], and so does the first that sets a name; a rename wins over a rule's
+name. None by default.
+
+| Key      | Example                               | What it does                                               |
+| -------- | ------------------------------------- | ---------------------------------------------------------- |
+| `url`    | `"https://github.com/vimma-browser/"` | a URL prefix; file: and about: pages too                   |
+| `color`  | `"green"`                             | its tabs in the tab line and side panel: a workspace color |
+| `domain` | `"*.corp.example"`                    | in place of url, as in [[routes]]; *. for subdomains only  |
+| `prefix` | `"[GH] "`                             | text before the page's title; suffix: after it             |
+| `suffix` | `" · gh"`                             | a rule may have both, and a color                          |
+| `label`  | `"calendar"`                          | in place of the page's title; not with prefix or suffix    |
+
 ### `[passwords]`
 
 save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in Settings
@@ -275,12 +296,13 @@ the platform.
 See also: [Several splits](guide.md#several-splits), [Picking a tab during a
 split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and
 themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Firefox's
-Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line),
-[Downloads](guide.md#downloads), [Local text files](guide.md#local-text-files), [Side
-panel](guide.md#side-panel), [Private workspace](guide.md#private-workspace),
-[Bookmarks](guide.md#bookmarks), [Bookmarks in a file](guide.md#bookmarks-in-a-file), [Search
-engines](guide.md#search-engines), [Sleeping tabs](guide.md#sleeping-tabs), [Saved
-passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
+Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line), [Tab
+colours](guide.md#tab-colours), [Downloads](guide.md#downloads), [Local text
+files](guide.md#local-text-files), [Side panel](guide.md#side-panel), [Private
+workspace](guide.md#private-workspace), [Bookmarks](guide.md#bookmarks), [Bookmarks in a
+file](guide.md#bookmarks-in-a-file), [Search engines](guide.md#search-engines), [Sleeping
+tabs](guide.md#sleeping-tabs), [Saved passwords](guide.md#saved-passwords),
+[Updates](guide.md#updates).
 
 ## Workspaces and routing
 

@@ -1249,3 +1249,99 @@ describe("[theme] font_size: --vimma-font-scale", () => {
     }
   });
 });
+
+// Issue #2846: [theme.colors] hint_background, hint_text and hint_typed colour the link-hint
+// labels alone; left out, the labels keep the theme's colours as before.
+describe("[theme.colors] hint_background, hint_text, hint_typed", () => {
+  const omarchy = (colors: Record<string, string> = {}) =>
+    resolveTheme({
+      theme: themeCfg({ source: "omarchy", colors }),
+      omarchy: fixture("sample.colors.toml"),
+    });
+  const builtin = (colors: Record<string, string> = {}, appearance = "dark") =>
+    resolveTheme({ theme: themeCfg({ source: "file", name: "vimma", appearance, colors }) });
+
+  test("left out, the labels are today's and the typed letters are the label text", () => {
+    const dark = builtin();
+    expect(dark.tokens["--vimma-hint-bg"]).toBe(VIMMA_DARK.magenta);
+    expect(dark.tokens["--vimma-hint-typed-fg"]).toBe(dark.tokens["--vimma-hint-fg"]);
+    const light = builtin({}, "light");
+    expect(light.tokens["--vimma-hint-bg"]).toBe(VIMMA_LIGHT.magenta);
+    expect(light.tokens["--vimma-hint-typed-fg"]).toBe(light.tokens["--vimma-hint-fg"]);
+    const o = omarchy();
+    expect(o.tokens["--vimma-hint-bg"]).toBe(SAMPLE.yellow);
+    expect(o.tokens["--vimma-hint-typed-fg"]).toBe(o.tokens["--vimma-hint-fg"]);
+  });
+
+  test("hint_background sets the labels alone, and their text is still picked to read on it", () => {
+    for (const r of [
+      builtin({ hint_background: "#1E3A8A" }),
+      omarchy({ hint_background: "#1e3a8a" }),
+    ]) {
+      expect(r.errors).toEqual([]);
+      expect(r.tokens["--vimma-hint-bg"]).toBe("#1e3a8a");
+      expect(contrastRatio(r.tokens["--vimma-hint-fg"]!, "#1e3a8a")).toBeGreaterThanOrEqual(
+        MIN_CONTRAST,
+      );
+      expect(r.tokens["--vimma-hint-typed-fg"]).toBe(r.tokens["--vimma-hint-fg"]);
+    }
+    // The palette colour the labels shared stays for what else it paints.
+    expect(builtin({ hint_background: "#1e3a8a" }).tokens["--vimma-magenta"]).toBe(
+      VIMMA_DARK.magenta,
+    );
+    expect(builtin({ hint_background: "#1e3a8a" }).tokens["--vimma-mode-visual"]).toBe(
+      builtin().tokens["--vimma-mode-visual"],
+    );
+    expect(omarchy({ hint_background: "#1e3a8a" }).tokens["--vimma-warning"]).toBe(SAMPLE.yellow);
+  });
+
+  test("hint_text sets the label text as given, and the typed letters follow it", () => {
+    const r = builtin({ hint_background: "#000000", hint_text: "#FFF" });
+    expect(r.errors).toEqual([]);
+    expect(r.tokens["--vimma-hint-fg"]).toBe("#ffffff");
+    expect(r.tokens["--vimma-hint-typed-fg"]).toBe("#ffffff");
+    expect(r.tokens["--vimma-fg"]).toBe(VIMMA_DARK.foreground);
+  });
+
+  test("hint_typed sets the typed letters alone", () => {
+    const r = omarchy({ hint_typed: "#ff0000" });
+    expect(r.errors).toEqual([]);
+    expect(r.tokens["--vimma-hint-typed-fg"]).toBe("#ff0000");
+    expect(r.tokens["--vimma-hint-fg"]).toBe(omarchy().tokens["--vimma-hint-fg"]);
+    expect(r.tokens["--vimma-hint-bg"]).toBe(SAMPLE.yellow);
+    expect(r.tokens["--vimma-red"]).toBe(SAMPLE.red);
+  });
+
+  test("a low-contrast choice is used as given and named under the warnings", () => {
+    const r = builtin({ hint_background: "#808080", hint_text: "#888888", hint_typed: "#7f7f7f" });
+    expect(r.tokens["--vimma-hint-fg"]).toBe("#888888");
+    expect(r.tokens["--vimma-hint-typed-fg"]).toBe("#7f7f7f");
+    expect(r.warnings).toEqual([
+      expect.stringMatching(/^--vimma-hint-fg on --vimma-hint-bg: 1\.\d+:1 is below 4\.5:1/),
+      expect.stringMatching(/^--vimma-hint-typed-fg on --vimma-hint-bg: 1\.\d+:1 is below 4\.5:1/),
+    ]);
+  });
+
+  test.each(["hint_background", "hint_text", "hint_typed"])(
+    "an invalid %s is an error and keeps the theme's colours",
+    (key) => {
+      const r = builtin({ [key]: "red; } * { background: url(http://evil/) } :root {" });
+      expect(r.errors).toEqual([
+        { path: `theme.colors.${key}`, message: expect.stringMatching(/hex colour/) },
+      ]);
+      for (const t of ["--vimma-hint-bg", "--vimma-hint-fg", "--vimma-hint-typed-fg"]) {
+        expect(r.tokens[t]).toBe(builtin().tokens[t]);
+      }
+      expect(tokensToCss(r.tokens)).not.toContain("evil");
+    },
+  );
+
+  test("tokensToCss takes --vimma-hint-typed-fg only as #rrggbb", () => {
+    expect(tokensToCss({ "--vimma-hint-typed-fg": "#ff0000" })).toContain(
+      "--vimma-hint-typed-fg: #ff0000;",
+    );
+    for (const v of ["red", "#f00", "#ff0000; color: red", "var(--x)"]) {
+      expect(() => tokensToCss({ "--vimma-hint-typed-fg": v }), v).toThrow(TypeError);
+    }
+  });
+});

@@ -85,6 +85,22 @@ const hintFontSize = fc.option(
   { nil: undefined },
 );
 
+/**
+ * The link-hint colour keys (issue #2846), none, some or all, each a colour config.toml accepts or
+ * any other string a caller could pass, which resolveTheme must refuse before it reaches the CSS.
+ */
+const hintColors = fc.record(
+  {
+    hint_background: fc.oneof(fc.constantFrom("#1E3A8A", "#fff", "#000000"), nastyString),
+    hint_text: fc.oneof(fc.constantFrom("#ffffff", "#ABC"), nastyString),
+    hint_typed: fc.oneof(
+      fc.constantFrom("#ff0000", "#f00; color: red", "red", "#12345g"),
+      nastyString,
+    ),
+  },
+  { requiredKeys: [] },
+);
+
 describe("Omarchy colors.toml fuzzing", () => {
   test(
     "parseOmarchyColors never throws; a palette has every key, as #rrggbb or a mode",
@@ -107,28 +123,36 @@ describe("Omarchy colors.toml fuzzing", () => {
   );
 
   test(
-    "any theme file, any accepted font and font size give CSS that tokensToCss accepts",
+    "any theme file, any accepted font and font size, any hint colours give CSS that tokensToCss accepts",
     () =>
       fuzz(
         "theme-css",
-        fc.property(colorsToml, font, fontSize, hintFontSize, (text, f, size, hint) => {
-          const { tokens } = resolveTheme({
-            theme: {
-              source: "omarchy",
-              font: f,
-              fontSize: size,
-              ...(hint === undefined ? {} : { hintFontSize: hint }),
-              colors: {},
-            },
-            omarchy: text,
-          });
-          const css = tokensToCss(tokens);
-          // One rule, one declaration per line: nothing broke out of a value.
-          expect(css.match(/[{}]/g)).toEqual(["{", "}"]);
-          expect(css.split("\n").filter((l) => l.startsWith("  --vimma-")).length).toBe(
-            Object.keys(tokens).length,
-          );
-        }),
+        fc.property(
+          colorsToml,
+          font,
+          fontSize,
+          hintFontSize,
+          hintColors,
+          fc.constantFrom("omarchy" as const, "file" as const),
+          (text, f, size, hint, colors: Record<string, string>, source) => {
+            const { tokens } = resolveTheme({
+              theme: {
+                source,
+                font: f,
+                fontSize: size,
+                ...(hint === undefined ? {} : { hintFontSize: hint }),
+                colors,
+              },
+              omarchy: text,
+            });
+            const css = tokensToCss(tokens);
+            // One rule, one declaration per line: nothing broke out of a value.
+            expect(css.match(/[{}]/g)).toEqual(["{", "}"]);
+            expect(css.split("\n").filter((l) => l.startsWith("  --vimma-")).length).toBe(
+              Object.keys(tokens).length,
+            );
+          },
+        ),
         { weight: 5 },
       ),
     FUZZ_TIMEOUT,

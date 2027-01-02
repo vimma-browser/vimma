@@ -488,6 +488,17 @@ add_task(async function quick_add_files_under_typed_folders_with_completion() {
   await seed();
 });
 
+add_task(async function a_path_starting_with_an_escaped_at_files_under_a_folder_named_with_at() {
+  // Tab completion writes a top folder named `@at` as `\@at`, so `@` is not read as a workspace.
+  const url = `${PAGE}?At`;
+  const tab = await openPage("At");
+  await runCommandLine("bookmark \\@at/At page");
+  await waitUntil(async () => !!(await placeOf(url)), ":bookmark adds at once");
+  Assert.deepEqual((await placed(url)).folders, ["toolbar", "@at"], "in toolbar/@at");
+  BrowserTestUtils.removeTab(tab);
+  await seed();
+});
+
 add_task(async function h_l_enter_fold_and_open_in_this_tab() {
   const tab = await openPage("fold");
   await openPanel();

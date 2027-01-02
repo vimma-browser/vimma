@@ -31,6 +31,10 @@ update segment (spec [m6a-updater](m6a-updater.md) §5) stays the lasting remind
    `app.update.interval` (43200 s, 12 hours), or there has been none, Vimma checks 5 seconds
    after the first window's delayed startup. A check that got no answer (host unreachable) does
    not count, but no attempt follows within 10 minutes of the last one, except on `:update`.
+   (Since changed: an AppImage with an offer it has not installed in this process, one restored
+   from the saved result or one whose download failed, also checks at startup and on the hourly
+   timer, under the same 10-minute limit, so that a download cut short starts again without
+   waiting 12 hours; [#2881](https://github.com/vimma-browser/vimma/issues/2881).)
 2. **One-time message.** The first time an offer for a version is seen, the focused browser
    window shows `Vimma 0.1.3 is available · :update shows the command` for 6 seconds in the
    notice area above the status bar; for a security release

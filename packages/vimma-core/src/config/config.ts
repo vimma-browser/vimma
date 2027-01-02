@@ -13,6 +13,7 @@ import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
+  STATUSBAR_SHOW_SETTINGS,
   TABLINE_WIDTH,
   TEXT_EXTENSIONS_DEFAULT,
   WORKSPACE_DEFAULTS,
@@ -50,6 +51,13 @@ import {
 } from "./theme.ts";
 import { mergeConfigFiles, readImports } from "./imports.ts";
 import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.ts";
+import {
+  TAB_RULE_KEYS,
+  resolveTabRuleList,
+  tabColorName,
+  tabColorProblem,
+  validateTabRules,
+} from "./tab-rules.ts";
 import {
   formatPath,
   locateKeys,
@@ -97,12 +105,19 @@ import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { DownloadNotify } from "../ui/downloads.ts";
-import type { TabLineSetting, TabLineWidth, UnbindTable, UserConfig } from "./defaults.ts";
+import type {
+  StatusbarShowSetting,
+  TabLineSetting,
+  TabLineWidth,
+  UnbindTable,
+  UserConfig,
+} from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts";
 import type { Route } from "./routes.ts";
+import type { TabRule } from "./tab-rules.ts";
 import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
 import type { WriteBack } from "./bookmarks-file.ts";
 import type { PanelNumbers } from "../ui/sidepanel.ts";
@@ -110,10 +125,17 @@ import type { ResolvedSearch } from "./search.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 /**
- * A `[sites."<host>"]` table: its insert mode, and whether its tabs may sleep
- * (docs/specs/tab-sleep.md, decision 12).
+ * A `[sites."<host>"]` table: its insert mode, whether its tabs may sleep
+ * (docs/specs/tab-sleep.md, decision 12), and its tabs' colour, only when it sets one
+ * (docs/specs/tab-colors.md, behaviour 1).
  */
-export type SiteRule = InsertSiteRule & { sleep: boolean };
+export type SiteRule = InsertSiteRule & { sleep: boolean; tabColor?: string };
+
+/** A site's resolved `tabColor`: the colour's own name, and no field without one. */
+const siteTabColor = (v: string | undefined) => {
+  const color = v === undefined ? null : tabColorName(v);
+  return color ? { tabColor: color } : {};
+};
 
 export type ConfigError = {
   /** 1-based; absent when nothing in the file locates it */
@@ -175,6 +197,8 @@ export type ResolvedConfig = {
   sites: SiteRule[];
   /** `[[routes]]` in file order */
   routes: Route[];
+  /** `[[tab_rules]]` in file order, without the rules left out (docs/specs/tab-colors.md) */
+  tabRules: TabRule[];
   /** `[routing]`, app-routes */
   routing: { defaultWorkspace: string | null };
   /** `[firefox]`, chords canonical */
@@ -201,7 +225,8 @@ export type ResolvedConfig = {
    * whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
    * `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
    * `tablineMouse`, whether a press on it switches and closes (docs/specs/tab-line-mouse.md);
-   * `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
+   * `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed);
+   * `urlbarPosition`, where the hidden toolbar's address bar opens (docs/specs/urlbar-position.md)
    */
   ui: {
     toolbar: ToolbarSetting;
@@ -212,13 +237,15 @@ export type ResolvedConfig = {
     tablineWidth: TabLineWidth;
     tablineMouse: boolean;
     noticeMs: number;
+    urlbarPosition: UrlbarPosition;
   };
   /**
    * `[statusbar]`: whether the status bar keeps its tab and title while the tab line is drawn
    * (docs/specs/tab-line.md decision 16); `progress`, what the bar shows of a page load's
-   * progress (docs/specs/statusbar-load-progress.md behaviour 1)
+   * progress (docs/specs/statusbar-load-progress.md behaviour 1); `show`, whether the bar always
+   * takes the window's last line (docs/specs/statusbar-hide.md behaviour 1)
    */
-  statusbar: { tab: boolean; progress: ProgressSetting };
+  statusbar: { tab: boolean; progress: ProgressSetting; show: StatusbarShowSetting };
   /**
    * `[downloads]`: the notice when a download ends, and the desktop notification while Vimma is
    * not in use (docs/specs/download-notifications.md decisions 8, 10 and 11)
@@ -339,6 +366,8 @@ export type McpConfig = {
 
 export type PrivatePlacement = "swap" | "window";
 export type ToolbarSetting = "shown" | "hidden";
+/** `[ui] urlbar_position` (docs/specs/urlbar-position.md behaviour 1). */
+export type UrlbarPosition = "top" | "center" | "bottom";
 export type { BookmarksToolbarSetting };
 
 /**
@@ -389,6 +418,7 @@ export const TOP_KEYS = [
   "theme",
   "panes",
   "sites",
+  "tab_rules",
   "routes",
   "routing",
   "firefox",
@@ -451,7 +481,7 @@ export const PANES_NEW_TAB_MODES = Object.freeze(["alone", "pane"]);
 /** `[panes] main_size` bounds, in percent. */
 export const MAIN_SIZE_MIN = 20;
 export const MAIN_SIZE_MAX = 80;
-const SITE_KEYS = ["insert", "unbind", "sleep"];
+const SITE_KEYS = ["insert", "unbind", "sleep", "tab_color"];
 /**
  * `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md;
  * docs/specs/tab-search.md, decision 3; docs/specs/new-tab-place.md).
@@ -491,6 +521,8 @@ export const PRIVATE_PLACEMENTS = Object.freeze<PrivatePlacement[]>(["swap", "wi
 const PRIVATE_KEYS = ["placement"];
 /** `[ui] toolbar` (docs/specs/toolbar-toggle.md, decision 3). */
 export const TOOLBAR_SETTINGS = Object.freeze<ToolbarSetting[]>(["shown", "hidden"]);
+/** `[ui] urlbar_position` (docs/specs/urlbar-position.md decision 1). */
+export const URLBAR_POSITIONS = Object.freeze<UrlbarPosition[]>(["top", "center", "bottom"]);
 const UI_KEYS = [
   "toolbar",
   "bookmarks_toolbar",
@@ -499,9 +531,13 @@ const UI_KEYS = [
   "tabline_width",
   "tabline_mouse",
   "notice_ms",
+  "urlbar_position",
 ];
-/** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
-const STATUSBAR_KEYS = ["tab", "progress"];
+/**
+ * `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md;
+ * docs/specs/statusbar-hide.md).
+ */
+const STATUSBAR_KEYS = ["tab", "progress", "show"];
 /** `[downloads]` (docs/specs/download-notifications.md decisions 8 and 11). */
 const DOWNLOADS_KEYS = ["notice", "notify"];
 /** `[files]` (docs/specs/local-text-files.md decision 11). */
@@ -639,6 +675,7 @@ export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Obje
   theme: THEME_KEYS.filter((k) => k !== "colors"),
   panes: PANES_KEYS,
   "sites.<host>": SITE_KEYS,
+  tab_rules: TAB_RULE_KEYS,
   routes: ROUTE_KEYS,
   routing: ROUTING_KEYS,
   bookmarks: BOOKMARKS_KEYS,
@@ -846,6 +883,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     else if (key === "routes") {
       // An array of tables (workspace-routing); routes.ts checks it.
       for (const p of validateRoutes(v)) problems.push({ ...p, path: [key, ...p.path] });
+    } else if (key === "tab_rules") {
+      // docs/specs/tab-colors.md, behaviour 13: an array of tables that tab-rules.ts checks; each
+      // problem is a warning and mergeWithDefaults leaves its value or rule out, so a mistyped
+      // rule never keeps the rest of the file from applying.
+      for (const p of validateTabRules(v)) warnings.push({ ...p, path: [key, ...p.path] });
     } else table([key], v);
   }
 
@@ -1173,6 +1215,10 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         if (!TABLINE_SETTINGS.includes(v as TabLineSetting)) {
           fail(path, 'must be "off", "always" or "auto"', closest(v, TABLINE_SETTINGS));
         }
+      } else if (key === "urlbar_position") {
+        if (!URLBAR_POSITIONS.includes(v as UrlbarPosition)) {
+          fail(path, 'must be "top", "center" or "bottom"', closest(v, URLBAR_POSITIONS));
+        }
       } else if (key === "bookmarks_toolbar") {
         if (!BOOKMARKS_TOOLBAR_SETTINGS.includes(v as BookmarksToolbarSetting)) {
           const word = (FIREFOX_VISIBILITY_WORDS as Record<string, string>)[v];
@@ -1195,6 +1241,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         if (typeof v !== "string") typeError(path, v, "a string");
         else if (!PROGRESS_SETTINGS.includes(v as ProgressSetting)) {
           fail(path, 'must be "off", "line", "percent" or "both"', closest(v, PROGRESS_SETTINGS));
+        }
+      } else if (key === "show") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!STATUSBAR_SHOW_SETTINGS.includes(v as StatusbarShowSetting)) {
+          fail(path, 'must be "always" or "auto"', closest(v, STATUSBAR_SHOW_SETTINGS));
         }
       } else if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -1353,6 +1404,14 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         } else if (key === "sleep") {
           // docs/specs/tab-sleep.md, decision 12.
           if (typeof v !== "boolean") typeError(at, v, "a boolean");
+        } else if (key === "tab_color") {
+          // docs/specs/tab-colors.md, behaviour 13: reported and left out, so a mistyped colour
+          // never keeps the rest of the file from applying.
+          const problem = tabColorProblem(v);
+          if (problem) {
+            warnings.push({ path: at, ...problem });
+            delete (site as Record<string, unknown>)[key];
+          }
         } else if (key !== "insert") unknownKey(at, key, SITE_KEYS);
         else if (typeof v !== "string") typeError(at, v, "a string");
         else if (!INSERT_SITE_MODES.includes(v as InsertSiteMode)) {
@@ -2011,8 +2070,10 @@ export function mergeWithDefaults(
       match,
       insert: (user.sites as NonNullable<UserConfig["sites"]>)[match]?.insert ?? "auto",
       sleep: (user.sites as NonNullable<UserConfig["sites"]>)[match]?.sleep ?? true,
+      ...siteTabColor((user.sites as NonNullable<UserConfig["sites"]>)[match]?.tab_color),
     })),
     routes: resolveRoutes(user.routes ?? []),
+    tabRules: resolveTabRuleList(user.tab_rules ?? []),
     routing: { defaultWorkspace: user.routing?.default_workspace ?? null },
     firefox: resolveFirefox(user.firefox),
     insertEditing: user.modal?.insert_editing ?? true,
@@ -2034,10 +2095,12 @@ export function mergeWithDefaults(
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
       tablineMouse: user.ui?.tabline_mouse ?? false,
       noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
+      urlbarPosition: user.ui?.urlbar_position ?? "top",
     },
     statusbar: {
       tab: user.statusbar?.tab ?? true,
       progress: user.statusbar?.progress ?? PROGRESS_DEFAULT,
+      show: user.statusbar?.show ?? "always",
     },
     downloads: {
       notice: user.downloads?.notice ?? true,

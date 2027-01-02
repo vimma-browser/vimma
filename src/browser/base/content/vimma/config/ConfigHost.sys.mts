@@ -79,7 +79,9 @@ import { BookmarksToolbar } from "../ui/bookmarks-toolbar.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { PanelNumbers } from "../ui/side-panel.mjs";
 import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
+import { TabColors } from "../ui/tab-colors.mjs";
 import { LoadProgressConfig } from "../ui/load-progress.mjs";
+import { StatusBar } from "../ui/statusbar.mjs";
 import { NoticeConfig } from "../ui/notice.mjs";
 import { DownloadConfig } from "../host/download-ops.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
@@ -276,6 +278,8 @@ const windows: Set<BrowserWindow> = new Set();
  * lasts until .tmux.conf is sourced (docs/specs/toolbar-toggle.md decision 4).
  */
 let appliedToolbar: string | null = null;
+/** `[ui] urlbar_position` of the last config applied; null before the first. */
+let appliedUrlbarPosition: string | null = null;
 /** `[ui] pdf_outline` of the last config applied; null before the first. */
 let appliedPdfOutline: string | null = null;
 /**
@@ -324,6 +328,8 @@ const bookmarksFile = new BookmarksFileImpl({
 });
 /** `[ui] tabline` of the last config applied, null before the first (tab-line decision 5). */
 let appliedTabline = null as string | null;
+/** `[statusbar] show` of the last config applied, null before the first (statusbar-hide 11). */
+let appliedStatusbarShow = null as string | null;
 
 function applyToWindow(win: BrowserWindow, config: ResolvedConfig) {
   const view = PaneViews.get(win);
@@ -369,16 +375,30 @@ function apply(next: ActiveConfig, locate: (path: Path) => Place) {
     appliedToolbar = config.ui.toolbar;
     Toolbar.setHidden(config.ui.toolbar === "hidden");
   }
+  // docs/specs/urlbar-position.md decision 3: written as `[ui] toolbar` is, at startup and when
+  // the line changes; with no toggle, the pref then follows the file.
+  if (config.ui.urlbarPosition !== appliedUrlbarPosition) {
+    appliedUrlbarPosition = config.ui.urlbarPosition;
+    Toolbar.setUrlbarPosition(config.ui.urlbarPosition);
+  }
   // docs/specs/tab-line.md decision 5: as `[ui] toolbar`, so `:tabline` lasts until the line changes.
   if (config.ui.tabline !== appliedTabline) {
     appliedTabline = config.ui.tabline;
     TabLine.setting = config.ui.tabline;
   }
+  // docs/specs/tab-colors.md behaviour 11: the open tabs take the new rules' colours.
+  TabColors.configure(config.sites, config.tabRules);
   TabLineConfig.set({
     width: config.ui.tablineWidth,
     statusTab: config.statusbar.tab,
     mouse: config.ui.tablineMouse,
   });
+  // docs/specs/statusbar-hide.md decisions 8 and 11: as `[ui] tabline`, so a toggle lasts until
+  // the line changes; every window observes the pref.
+  if (config.statusbar.show !== appliedStatusbarShow) {
+    appliedStatusbarShow = config.statusbar.show;
+    StatusBar.setting = config.statusbar.show;
+  }
   // docs/specs/statusbar-load-progress.md decision 14: every window's bar draws it again.
   LoadProgressConfig.set(config.statusbar.progress);
   // Issue #1686: the next notice of any window takes it.

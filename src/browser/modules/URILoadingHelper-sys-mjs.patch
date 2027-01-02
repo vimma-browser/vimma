@@ -2,15 +2,10 @@ diff --git a/browser/modules/URILoadingHelper.sys.mjs b/browser/modules/URILoadi
 index 10e9bb3ca932c9c0085a3d8fa4a398ff2c9c7105..ce28effe279a45223e33cfbd1ae9049637d00801 100644
 --- a/browser/modules/URILoadingHelper.sys.mjs
 +++ b/browser/modules/URILoadingHelper.sys.mjs
-@@ -538,6 +538,20 @@ export const URILoadingHelper = {
+@@ -538,6 +538,15 @@ export const URILoadingHelper = {
        forceNonPrivate
      );
  
-+    // Vimma (workspace-routing): a URL the user or chrome opens (never a page's own link)
-+    // takes the container of the workspace a [[routes]] rule names.
-+    userContextId = ChromeUtils.importESModule(
-+      "chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs"
-+    ).WorkspaceRouter.routeLinkIn(window, url, where, params, w);
 +    // Vimma (m3-workspaces): a new window with no container: the opening page's, else the
 +    // workspace's, never the agent's (vimma-mcp).
 +    if ((!w || where == "window") && !params.private) {

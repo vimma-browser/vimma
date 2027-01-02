@@ -94,6 +94,18 @@ type PopupCueState = { bar: boolean; hint: string | null; siteBlocked?: boolean;
  * Without the bar, on a site blocked with `n`: the way to undo it. Else none.
  */
 export function popupCue({ bar, hint, siteBlocked = false, agent = false }: PopupCueState) {
-  if (bar) return !agent && hint ? `pop-up blocked · ${hint}` : "pop-up blocked";
+  if (bar) return !agent && hint ? `${BAR_CUE}${hint}` : "pop-up blocked";
   return siteBlocked && !agent ? "pop-ups blocked · :popups to allow" : null;
+}
+
+/** The cue while the bar's keys count: what popupCue puts before them. */
+const BAR_CUE = "pop-up blocked · ";
+
+/**
+ * Whether the cue holds the hidden status bar (docs/specs/statusbar-hide.md behaviour 7): while
+ * the pop-up bar's keys count, because the bar is where they are learned; the cue without them
+ * only shows it briefly.
+ */
+export function popupCueHolds(cue: string) {
+  return cue.startsWith(BAR_CUE);
 }

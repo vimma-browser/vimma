@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tempDir } from "./temp-dir.ts";
 import { TEXT_TOKENS } from "../../packages/vimma-core/src/config/theme.ts";
+import { TAB_COLORS } from "../../packages/vimma-core/src/config/tab-rules.ts";
+import { WORKSPACE_COLOR_TOKENS } from "../../packages/vimma-core/src/ui/statusbar.ts";
 
 // Spec docs/specs/m7-a11y.md: Vimma's chrome CSS draws text only in tokens whose contrast
 // packages/vimma-core/test/a11y.test.ts checks, dims nothing with opacity (which would undo
@@ -19,9 +21,9 @@ const sheets = readdirSync(cssDir)
 const modulesIn = (dir: URL) =>
   readdirSync(dir).filter((x) => /\.m[jt]s$/.test(x) && !x.endsWith(".d.mts"));
 
-/** Text tokens picked for contrast against their own background (hint labels, mode badges, a
- * destructive button). */
-const TEXT_ON = /^--vimma-(hint|error|mode-[a-z]+)-fg$/;
+/** Text tokens picked for contrast against their own background (hint labels and their typed
+ * letters, mode badges, a destructive button); theme.ts warns when a user's colour falls short. */
+const TEXT_ON = /^--vimma-(hint|hint-typed|error|mode-[a-z]+)-fg$/;
 
 /** @param css  the declarations, comments dropped */
 const declarations = (css: string) =>
@@ -361,6 +363,43 @@ describe("chrome CSS", () => {
       const dir = new URL(`${sub}/`, uiDir);
       for (const f of modulesIn(dir)) {
         expect(readFileSync(new URL(f, dir), "utf8"), f).not.toMatch(/behavior:\s*["']smooth/);
+      }
+    }
+  });
+
+  // docs/specs/tab-colors.md, behaviours 4 to 7: each name draws a tab's number and name in the
+  // text token a workspace of that colour takes, and a sleeping tab's name stays muted.
+  it("colours a tab's number and name in the tab line and the side panel by its data-color", () => {
+    const tokens = WORKSPACE_COLOR_TOKENS as Record<string, string>;
+    const surfaces = [
+      { sheet: "tabline.css", parts: [".vimma-tabline-number", ".vimma-tabline-name"] },
+      { sheet: "side-panel.css", parts: [".vimma-panel-number", ".vimma-panel-title"] },
+    ];
+    for (const { sheet, parts } of surfaces) {
+      // rules() blanks strings, the attribute's quoted value among them: unquoted first.
+      const text = sheets.find((s) => s.name === sheet)?.text ?? "";
+      const all = rules(text.replace(/\[data-color="([a-z]*)"\]/g, "[data-color=$1]"));
+      for (const c of TAB_COLORS) {
+        for (const part of parts) {
+          const hit = all.filter(
+            (r) =>
+              r.property === "color" &&
+              r.media.length === 0 &&
+              r.selector.includes(`[data-color=${c}]`) &&
+              r.selector.includes(part),
+          );
+          expect(
+            hit.map((r) => r.value),
+            `${sheet}: ${c} ${part}`,
+          ).toEqual([`var(${tokens[c]})`]);
+        }
+      }
+      // The attribute takes no value outside the nine names.
+      const named = new Set(TAB_COLORS.map((c) => `[data-color=${c}]`));
+      for (const r of all) {
+        for (const m of r.selector.matchAll(/\[data-color[^\]]*\]/g)) {
+          expect(named.has(m[0]), `${sheet}: ${r.selector}`).toBe(true);
+        }
       }
     }
   });

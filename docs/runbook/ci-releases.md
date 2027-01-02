@@ -220,9 +220,21 @@ What the optimised build gains, measured on the trial packages of one commit
 (runs 52561391690 and 52561396731): warm first paint 477 → 431 ms (−9.8 %) and Speedometer 3
 23.2 → 29.3 (+26 %). What it costs: the compile took 140 min where it took 76 without it, and
 the link peaked at 3.3 GB within 5.2 GB for the runner. The release `build` job took 98 to 111 min
-in December 2026, so expect about 175 min with the variable on; its timeout is 300 min then, 230
-min otherwise. Run the trial first if `main` has changed the build since its last green run
+in December 2026 without the variable; its timeout is 300 min with it, 230 min otherwise. Run the
+trial first if `main` has changed the build since its last green run
 (`docs/runbook/ci-full-builds.md`, "Optimised build trial").
+
+The variable has been on since 0.1.37, the first release built this way (`release.yml` run
+53139333120): the `build` job took 122 min, 113 of them in the Build step, and the job's checks
+passed (`about:buildconfig` lists both options; 682 of 2708 members of `omni.ja` and 730 of 5775 of
+`browser/omni.ja` come first in the jar log's order). Measured on the published
+`linux-x86_64.tar.xz` packages of 0.1.36 and 0.1.37, unpacked on one machine and started in turn
+under Xvfb with the startup benchmark's launcher (`tools/startup-bench`): warm first paint, median of
+20 interleaved pairs, 455 → 406 ms (−10.7 %, 95 % interval −13.4 to −9.8 %), session restored
+494 → 450 ms (−8.8 %); Speedometer 3, median of 5 interleaved runs from the Firefox source's copy
+served on loopback, 21.7 → 27.4 (+26 %). The two releases also differ in Vimma's own code, which
+the startup figure includes; `libxul.so` is the size the trial measured for each build
+(192,458,656 and 189,258,600 bytes).
 
 ```sh
 gh variable set RELEASE_PGO_ENABLED --body true    # on, from the next release.yml run

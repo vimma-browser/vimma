@@ -376,6 +376,7 @@ export class Handoffs<K> {
     const e = this.#by.get(key);
     if (!e) return;
     e.visited = true;
+    // Stryker disable next-line BooleanLiteral: lines() leaves out a visited tab whatever its line
     e.line = false;
   }
 

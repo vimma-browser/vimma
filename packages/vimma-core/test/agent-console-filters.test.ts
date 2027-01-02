@@ -15,7 +15,7 @@ import {
 import { REDACTED, redactCut, redactSecrets, redactUrl } from "../src/agent/agent-redact.ts";
 import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
-import { budget } from "./budget.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 import type { ConsoleEntry, RequestEntry } from "../src/agent/agent-act.ts";
 
 const R = REDACTED;
@@ -318,6 +318,160 @@ describe("redaction of forms a fresh review found passing", () => {
     const started = Date.now();
     for (let i = 0; i < 200; i++) redactCut("\\".repeat(4000), 1000);
     expect(Date.now() - started).toBeLessThan(budget(3000));
+  });
+});
+
+describe("card numbers joined to other digits, and keys with a dot in their name", () => {
+  test("a card number with up to four other digits joined before or after it", () => {
+    for (const run of [
+      "4111111111111111123",
+      "41111111111111111234",
+      "94111111111111111",
+      "04111111111111111",
+      "37828224631000512",
+      "3782822463100051234",
+      "9378282246310005",
+      "4111 1111 1111 1111123",
+      "94111 1111 1111 1111",
+      "3782 822463 100051234",
+    ]) {
+      expect(redactSecrets(`card ${run} ok`), run).toBe(`card ${R} ok`);
+    }
+  });
+
+  test("a long number with no card number in it stays", () => {
+    for (const s of [
+      "id 1234567890123456789",
+      "at 1767312000000",
+      "order 1000000000000000",
+      "tracking 9400100000000000000",
+      "ean 4006381333931",
+    ]) {
+      expect(redactSecrets(s), s).toBe(s);
+    }
+  });
+
+  test("a secret key with a dot in its name, without a space after the colon", () => {
+    expect(redactSecrets("db.password:hunter2xyz")).toBe(`db.password:${R}`);
+    expect(redactSecrets("config.apiKey:abcdef123456")).toBe(`config.apiKey:${R}`);
+    expect(redactSecrets("{a.password:hunter2}")).toBe(`{a.password:${R}}`);
+    expect(redactSecrets("a.secret:abcdefgh next")).toBe(`a.secret:${R} next`);
+    expect(redactSecrets("db.password:654321")).toBe(`db.password:${R}`);
+  });
+
+  test("a card number or a parameter in a dotted key's value is hidden with it", () => {
+    expect(redactSecrets("config.key:x4111 1111 1111 1111 exp")).toBe(`config.key:${R} exp`);
+    expect(redactSecrets("app.secret:id4111,1111,1111,1111")).toBe(`app.secret:${R}`);
+    expect(redactSecrets("config.key:4111-1111 1111 1111 end")).toBe(`config.key:${R} end`);
+    expect(redactSecrets("cfg.auth:token= hunter2secret next")).not.toContain("hunter2");
+    expect(redactSecrets("a.key:4111111111111111abcdef next")).toBe(`a.key:${R} next`);
+    // Digits after a value that do not finish a card stay.
+    expect(redactSecrets("config.key:abcdef 2027 01 02")).toBe(`config.key:${R} 2027 01 02`);
+  });
+
+  test("a secret key or parameter after a dotted key's value keeps its own value hidden", () => {
+    for (const s of [
+      "cfg.key:abc?token: hunter2secret",
+      "x.secret:v&pass: hunter2secret",
+      "api.key:abc|password: hunter2secret end",
+      "a.key:x#password = hunter2secret",
+      "a.key:x#password=hunter2secret",
+      "pwd: 601569auth= 8443/x?token: hunter2secret",
+    ]) {
+      expect(redactSecrets(s), s).not.toContain("hunter2");
+    }
+  });
+
+  test("a secret after a key's value stays hidden, quoted, escaped or on the next line", () => {
+    for (const [s, secret] of [
+      ['{token:abc?pwd=1,password:"hunter2"}', "hunter2"],
+      ["next_token: /cb?sig=abc,password=hunter2x", "hunter2"],
+      ['redirect_token: https://a.example/cb?sig=abc,password="hunter 2"', "hunter 2"],
+      ["[auth:x?code=1,secret:'s3cr3t!']", "s3cr3t"],
+      ['token: a?cookie:x "password": "secret\nmore SECRETTAIL"', "SECRETTAIL"],
+      ['/api/token:abc\\"password\\":\\"hunter2 xx\\"', "hunter2"],
+      ['ws://keyserver:5555-5555-5555-4444!ws://x.key:\\"hunter2 SECRETB\\"', "SECRETB"],
+    ] as const) {
+      expect(redactSecrets(s), s).not.toContain(secret);
+    }
+  });
+
+  test("a value with separators and secret names inside it is hidden whole", () => {
+    for (const value of [
+      "FUA3/xlhzcbcVVtEEQIKSIlJrVnZ35IrYP8wzCopISU=",
+      "CgtVHKkV4WAL/KAQOyU12jNgxAzn1F+VLb/uxLpCvVo=",
+      "dGhpcyBpcyBh/Zm9vYmFyotpQ==",
+      "/code:1234",
+      "(code:abc)",
+      "abcdefgh?code:12345",
+      "abcdef?a.key:8443",
+      "hunter2?key~x:SECRETVAL",
+      "abcdefgh?token@v2:SECRETVAL",
+    ]) {
+      expect(redactSecrets(`password: ${value}`), value).toBe(`password: ${R}`);
+    }
+  });
+
+  test("a parameter inside a key's value hides its own value, after = and spaces too", () => {
+    expect(redactSecrets("key: xpwd= token= SECRETVAL")).not.toContain("SECRETVAL");
+    expect(redactSecrets("token: abcpwd= sig= s3cr3tval")).not.toContain("s3cr3tval");
+    expect(redactSecrets("api.key:xsig = SECRETVAL")).not.toContain("SECRETVAL");
+  });
+
+  test(
+    "a long value after a secret key is redacted in linear time",
+    () => {
+      for (const make of [
+        (n: number) => `a.key:${"?token:".repeat(n / 7)}`,
+        (n: number) => `a.key:${"|sig:abcdefg".repeat(n / 12)}`,
+        (n: number) => `pwd:${"1".repeat(n)}x`,
+        (n: number) => `pwd:${"a".repeat(n)}?b=`,
+        (n: number) => `a.key:${"x?".repeat(n / 2)}`,
+        (n: number) => `a.key:${"a.key:1.".repeat(n / 8)}`,
+        (n: number) => `a.key:${"a.key:8443/".repeat(n / 11)}`,
+      ]) {
+        const g = growth((size) => {
+          const text = flat(make(size));
+          return () => redactSecrets(text);
+        }, 64_000);
+        expect(g.smallest, `${make(8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(120_000),
+  );
+
+  test("redacting again changes nothing more, whatever the shapes around a card", () => {
+    for (const s of ["{abc378282246310005123= token", "0378282246310005Bearer a.key01111-"]) {
+      const once = redactSecrets(s);
+      expect(redactSecrets(once), s).toBe(once);
+    }
+  });
+
+  test("only a port from 1 to 65535 keeps the value after a dotted key", () => {
+    expect(redactSecrets("db.password:0")).toBe(`db.password:${R}`);
+    expect(redactSecrets("db.password:00000")).toBe(`db.password:${R}`);
+    expect(redactSecrets("db.password:65536")).toBe(`db.password:${R}`);
+    expect(redactSecrets("see keys.example:8443.")).toBe("see keys.example:8443.");
+    expect(redactSecrets("(keys.example:8443)")).toBe("(keys.example:8443)");
+    for (const s of [
+      "db.password:2024.Summer!",
+      "db.password:9)abcdef",
+      "db.password:1.Hunter2x",
+    ]) {
+      expect(redactSecrets(s), s).toBe(`db.password:${R}`);
+    }
+  });
+
+  test("a host and its port stay, a path and a query after them too", () => {
+    for (const s of [
+      "keys.example:8443/path",
+      "ws://keyserver:9000",
+      "connect to token.example:443 failed",
+      "https://key.example:8443?x=1",
+      "https://secret.example:8443#top",
+    ]) {
+      expect(redactSecrets(s), s).toBe(s);
+    }
   });
 });
 

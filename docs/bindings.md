@@ -18,47 +18,48 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Tabs
 
-| Action                                                              | Config name       | Bindings                              |
-| ------------------------------------------------------------------- | ----------------- | ------------------------------------- |
-| New tab                                                             | `new_tab`         | `ctrl+b c`, `ctrl+t`, `t`             |
-| New tab right after this one                                        | `new_tab_after`   | —                                     |
-| New tab right before this one                                       | `new_tab_before`  | —                                     |
-| Next tab (with a count: go to tab N)                                | `next_tab`        | `ctrl+tab`, `ctrl+pagedown`, `gt`     |
-| Previous tab                                                        | `previous_tab`    | `ctrl+shift+tab`, `ctrl+pageup`, `gT` |
-| Jump to tab 1 in this workspace                                     | `select_tab_1`    | `alt+1`                               |
-| Jump to tab 2 in this workspace                                     | `select_tab_2`    | `alt+2`                               |
-| Jump to tab 3 in this workspace                                     | `select_tab_3`    | `alt+3`                               |
-| Jump to tab 4 in this workspace                                     | `select_tab_4`    | `alt+4`                               |
-| Jump to tab 5 in this workspace                                     | `select_tab_5`    | `alt+5`                               |
-| Jump to tab 6 in this workspace                                     | `select_tab_6`    | `alt+6`                               |
-| Jump to tab 7 in this workspace                                     | `select_tab_7`    | `alt+7`                               |
-| Jump to tab 8 in this workspace                                     | `select_tab_8`    | `alt+8`                               |
-| Jump to tab 9 in this workspace; tab 10 and above: {N}gt or :tab N  | `select_tab_9`    | —                                     |
-| Next view: a tab alone or a whole split (a count: view N)           | `next_view`       | `ctrl+b n`                            |
-| Previous view: a tab alone or a whole split                         | `previous_view`   | `ctrl+b p`                            |
-| Show view 1 in this workspace                                       | `select_view_1`   | `ctrl+b 1`                            |
-| Show view 2 in this workspace                                       | `select_view_2`   | `ctrl+b 2`                            |
-| Show view 3 in this workspace                                       | `select_view_3`   | `ctrl+b 3`                            |
-| Show view 4 in this workspace                                       | `select_view_4`   | `ctrl+b 4`                            |
-| Show view 5 in this workspace                                       | `select_view_5`   | `ctrl+b 5`                            |
-| Show view 6 in this workspace                                       | `select_view_6`   | `ctrl+b 6`                            |
-| Show view 7 in this workspace                                       | `select_view_7`   | `ctrl+b 7`                            |
-| Show view 8 in this workspace                                       | `select_view_8`   | `ctrl+b 8`                            |
-| Show view 9 in this workspace                                       | `select_view_9`   | `ctrl+b 9`                            |
-| Rename tab                                                          | `rename_tab`      | `ctrl+b shift+t`                      |
-| Close tab                                                           | `close_tab`       | `ctrl+b shift+x`, `ctrl+f4`, `x`      |
-| Jump to the last tab in this workspace                              | `select_last_tab` | `alt+9`                               |
-| The tab you used before this one; again toggles back                | `alternate_tab`   | `ctrl+b ;`                            |
-| Move the tab left                                                   | `move_tab_left`   | `ctrl+shift+pageup`                   |
-| Move the tab right                                                  | `move_tab_right`  | `ctrl+shift+pagedown`                 |
-| Move the tab to place N (:tabmove N; $, +N, -N; a count: N)         | `move_tab_to`     | —                                     |
-| Reopen the last closed tab                                          | `restore_tab`     | `ctrl+shift+t`                        |
-| Open the tab again right after it, with its history (:tabduplicate) | `duplicate_tab`   | —                                     |
-| Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)   | `sleep_tabs`      | —                                     |
-| Load this workspace's sleeping tabs (:wake; :wake all, :wake N)     | `wake_tabs`       | —                                     |
-| Go to the tab showing a URL, else open it (:drop pattern [url])     | `drop_tab`        | —                                     |
-| Jump to a tab by its label in the tab line (with a count: tab N)    | `tabline_hint`    | `gb`                                  |
-| Show / hide the tab line                                            | `toggle_tabline`  | —                                     |
+| Action                                                                       | Config name        | Bindings                              |
+| ---------------------------------------------------------------------------- | ------------------ | ------------------------------------- |
+| New tab                                                                      | `new_tab`          | `ctrl+b c`, `ctrl+t`, `t`             |
+| New tab right after this one                                                 | `new_tab_after`    | —                                     |
+| New tab right before this one                                                | `new_tab_before`   | —                                     |
+| Next tab (with a count: go to tab N)                                         | `next_tab`         | `ctrl+tab`, `ctrl+pagedown`, `gt`     |
+| Previous tab                                                                 | `previous_tab`     | `ctrl+shift+tab`, `ctrl+pageup`, `gT` |
+| Jump to tab 1 in this workspace                                              | `select_tab_1`     | `alt+1`                               |
+| Jump to tab 2 in this workspace                                              | `select_tab_2`     | `alt+2`                               |
+| Jump to tab 3 in this workspace                                              | `select_tab_3`     | `alt+3`                               |
+| Jump to tab 4 in this workspace                                              | `select_tab_4`     | `alt+4`                               |
+| Jump to tab 5 in this workspace                                              | `select_tab_5`     | `alt+5`                               |
+| Jump to tab 6 in this workspace                                              | `select_tab_6`     | `alt+6`                               |
+| Jump to tab 7 in this workspace                                              | `select_tab_7`     | `alt+7`                               |
+| Jump to tab 8 in this workspace                                              | `select_tab_8`     | `alt+8`                               |
+| Jump to tab 9 in this workspace; tab 10 and above: {N}gt or :tab N           | `select_tab_9`     | —                                     |
+| Next view: a tab alone or a whole split (a count: view N)                    | `next_view`        | `ctrl+b n`                            |
+| Previous view: a tab alone or a whole split                                  | `previous_view`    | `ctrl+b p`                            |
+| Show view 1 in this workspace                                                | `select_view_1`    | `ctrl+b 1`                            |
+| Show view 2 in this workspace                                                | `select_view_2`    | `ctrl+b 2`                            |
+| Show view 3 in this workspace                                                | `select_view_3`    | `ctrl+b 3`                            |
+| Show view 4 in this workspace                                                | `select_view_4`    | `ctrl+b 4`                            |
+| Show view 5 in this workspace                                                | `select_view_5`    | `ctrl+b 5`                            |
+| Show view 6 in this workspace                                                | `select_view_6`    | `ctrl+b 6`                            |
+| Show view 7 in this workspace                                                | `select_view_7`    | `ctrl+b 7`                            |
+| Show view 8 in this workspace                                                | `select_view_8`    | `ctrl+b 8`                            |
+| Show view 9 in this workspace                                                | `select_view_9`    | `ctrl+b 9`                            |
+| Rename tab                                                                   | `rename_tab`       | `ctrl+b shift+t`                      |
+| Close tab                                                                    | `close_tab`        | `ctrl+b shift+x`, `ctrl+f4`, `x`      |
+| Close the tab, left out of the closed tabs: restore_tab cannot bring it back | `close_tab_forget` | —                                     |
+| Jump to the last tab in this workspace                                       | `select_last_tab`  | `alt+9`                               |
+| The tab you used before this one; again toggles back                         | `alternate_tab`    | `ctrl+b ;`                            |
+| Move the tab left                                                            | `move_tab_left`    | `ctrl+shift+pageup`                   |
+| Move the tab right                                                           | `move_tab_right`   | `ctrl+shift+pagedown`                 |
+| Move the tab to place N (:tabmove N; $, +N, -N; a count: N)                  | `move_tab_to`      | —                                     |
+| Reopen the last closed tab                                                   | `restore_tab`      | `ctrl+shift+t`                        |
+| Open the tab again right after it, with its history (:tabduplicate)          | `duplicate_tab`    | —                                     |
+| Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)            | `sleep_tabs`       | —                                     |
+| Load this workspace's sleeping tabs (:wake; :wake all, :wake N)              | `wake_tabs`        | —                                     |
+| Go to the tab showing a URL, else open it (:drop pattern [url])              | `drop_tab`         | —                                     |
+| Jump to a tab by its label in the tab line (with a count: tab N)             | `tabline_hint`     | `gb`                                  |
+| Show / hide the tab line                                                     | `toggle_tabline`   | —                                     |
 
 ## Panes
 
@@ -127,6 +128,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Show / hide the toolbar (URL bar and add-on buttons)  | `toggle_toolbar`   | `ctrl+b u`                                        |
 | Show the toolbar                                      | `show_toolbar`     | —                                                 |
 | Hide the toolbar (the address bar shows when focused) | `hide_toolbar`     | —                                                 |
+| Show / hide the status bar                            | `toggle_statusbar` | —                                                 |
 | Scroll down                                           | `scroll_down`      | `j`, `ctrl+e`                                     |
 | Scroll up                                             | `scroll_up`        | `k`, `ctrl+y`                                     |
 | Scroll left                                           | `scroll_left`      | `h`                                               |
@@ -150,6 +152,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Action                                                  | Config name          | Bindings                                                 |
 | ------------------------------------------------------- | -------------------- | -------------------------------------------------------- |
 | Copy the page's URL                                     | `yank_url`           | `yy`, `Y [pdf]`                                          |
+| Copy the page's title                                   | `yank_title`         | —                                                        |
+| Copy a Markdown link to the page: [title](url)          | `yank_markdown`      | —                                                        |
 | Open the clipboard's URL or search in this tab          | `open_clipboard`     | `p`                                                      |
 | Open the clipboard's URL or search in a new tab         | `open_clipboard_tab` | `P`                                                      |
 | Focus the first text field (with a count: the Nth)      | `focus_input`        | `gi`                                                     |

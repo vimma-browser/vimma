@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { parsePopupId, popupCue, popupItems } from "../src/ui/popups.ts";
+import { parsePopupId, popupCue, popupCueHolds, popupItems } from "../src/ui/popups.ts";
 import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
 import { parseCommandLine } from "../src/keys/cmdline.ts";
 import { getAction } from "../src/keys/actions.ts";
@@ -106,6 +106,15 @@ describe("parsePopupId", () => {
 });
 
 describe("status bar cue", () => {
+  test("holds the hidden status bar only while the bar's keys count (statusbar-hide behaviour 7)", () => {
+    expect(popupCueHolds(popupCue({ bar: true, hint: "y allow · n block · Esc close" })!)).toBe(
+      true,
+    );
+    expect(popupCueHolds(popupCue({ bar: true, hint: null })!)).toBe(false);
+    expect(popupCueHolds(popupCue({ bar: true, hint: "y allow", agent: true })!)).toBe(false);
+    expect(popupCueHolds(popupCue({ bar: false, hint: null, siteBlocked: true })!)).toBe(false);
+  });
+
   test("names the bar's keys once they count, and none before", () => {
     expect(popupCue({ bar: true, hint: "y allow · n block · Esc close" })).toBe(
       "pop-up blocked · y allow · n block · Esc close",

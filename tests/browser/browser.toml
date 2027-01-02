@@ -175,6 +175,9 @@ support-files = ["file_vimma_plain.html", "file_vimma_mixed.js"]
 ["browser_vimma_toolbar_theme.js"]
 support-files = ["file_vimma_plain.html"]
 
+["browser_vimma_urlbar_position.js"]
+support-files = ["file_vimma_plain.html"]
+
 ["browser_vimma_bookmarks_toolbar.js"]
 
 ["browser_vimma_firefox_surfaces_theme.js"]
@@ -197,6 +200,8 @@ support-files = ["file_vimma_test.pdf"]
 ["browser_vimma_tab_move.js"]
 
 ["browser_vimma_tab_duplicate.js"]
+
+["browser_vimma_close_tab_forget.js"]
 
 ["browser_vimma_tab_number.js"]
 
@@ -248,6 +253,9 @@ support-files = ["head_vimma_control.js", "file_vimma_slow.sjs"]
 
 ["browser_vimma_statusbar.js"]
 support-files = ["file_vimma_title.html"]
+
+["browser_vimma_statusbar_auto.js"]
+support-files = ["file_vimma_plain.html", "file_vimma_slow.sjs", "head_vimma_control.js"]
 
 ["browser_vimma_statusbar_progress.js"]
 support-files = ["file_vimma_progress.sjs", "file_vimma_title.html"]
@@ -1073,6 +1081,8 @@ support-files = ["file_vimma_agent_apis_propose.sjs", "head_vimma_apis.js"]
 
 ["browser_vimma_normal_extras.js"]
 
+["browser_vimma_yank_title.js"]
+
 ["browser_vimma_reader_url.js"]
 support-files = ["file_vimma_reader_article.html"]
 
@@ -1334,6 +1344,12 @@ support-files = [
 ]
 
 ["browser_vimma_tab_sleep_rows.js"]
+
+["browser_vimma_tab_colors.js"]
+support-files = ["file_vimma_tab_colors.html"]
+
+["browser_vimma_tab_rules_names.js"]
+support-files = ["file_vimma_tab_colors.html"]
 
 ["browser_vimma_tab_sleep_command.js"]
 

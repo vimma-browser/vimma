@@ -24,7 +24,8 @@ export const PERCENT_FLOOR = 0.01;
  * fraction can fall; the estimate only rises within a load (behaviour 6).
  */
 export function nextEstimate(prev: number | null, cur: number, max: number): number | null {
-  if (!(max > 0) || !(cur > 0) || !(cur <= max)) return prev;
+  // A `cur` above 0 and at most `max` puts `max` above 0 too, so -1 and NaN fail here.
+  if (!(cur > 0) || !(cur <= max)) return prev;
   const fraction = cur / max;
   return prev === null || fraction > prev ? fraction : prev;
 }

@@ -1,9 +1,9 @@
 # Spec: statusbar-hide
 
-Status: draft · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
+Status: implemented · Area: `packages/vimma-core/src/ui/statusbar.ts`, `config/config.ts`,
 `config/defaults.ts`, `keys/actions.ts`, `keys/cmdline.ts`;
 `src/browser/base/content/vimma/ui/statusbar.mts`, `config/ConfigHost.sys.mts`,
-`host/VimmaHost.sys.mts`; `src/browser/themes/shared/vimma/statusbar.css`, `cmdline.css`,
+`host/VimmaHost.sys.mts`, `host/runners.mts`, `host/toolbar-ops.mts`; `src/browser/themes/shared/vimma/statusbar.css`, `cmdline.css`,
 `notice.css`; `docs/security/06-chrome-ui-rendering.md` · Upstream patches: none · ADR: none
 
 Issue: [#2835](https://github.com/vimma-browser/vimma/issues/2835)
@@ -77,8 +77,7 @@ toolbar is hidden, so no setting removes it altogether.
    restart or until the `show` line changes, as `ctrl+b u` does for the toolbar.
 9. DOM fullscreen (a video, a page's `requestFullscreen`) and customize mode hide the bar in both
    settings, as today. Browser fullscreen (`F11`) follows the setting.
-10. A private window follows the setting, and the bar says `private` whenever it shows (open
-    question 5).
+10. A private window follows the setting, and the bar says `private` whenever it shows.
 11. The setting is the same with Firefox's toolbar shown or hidden.
 12. The command line, the rename prompt, the agent's question, `:mcp request`, `:api token` and
     the update prompt open above the bar while it shows. A notice sits above the bar while the bar
@@ -91,8 +90,8 @@ toolbar is hidden, so no setting removes it altogether.
 16. With reduced motion set in the system, and without it, the bar shows and hides at once, with
     no slide or fade.
 
-Out of scope: a setting that never shows the bar (open question 1); a compact indicator in a
-corner of the page instead of the bar (open question 4); a bar at the top of the window; a
+Out of scope: a setting that never shows the bar (decision 3); a compact indicator in a
+corner of the page instead of the bar (decision 10); a bar at the top of the window; a
 setting per window, workspace or site; moving the tab line, which has its own setting
 (`[ui] tabline`); revealing the bar with the pointer at the window's bottom edge.
 
@@ -172,8 +171,10 @@ Sub-PR 2 starts with a mochitest that measures these, before any other code (Del
 3. **There is no value that never shows the bar.** With the toolbar hidden, no other surface says
    which site a page belongs to, that it is not secure, that it uses the camera or that
    `config.toml` has an error, so a bar that stays away would remove each of those cues without
-   a replacement. `"auto"` gives the same line back for reading, which is the stated need
-   (open question 1).
+   a replacement. `"auto"` gives the same line back for reading, which is the stated need.
+   Rejected: `"never"` accepted only together with `[ui] toolbar = "shown"`, where Firefox's
+   address bar names the site, because it trades one line for a taller toolbar, the opposite of
+   the aim.
 4. **Hidden is the exception, defined by a short list of conditions.** The bar is hidden only in
    normal mode with nothing pending, nothing loading, no reveal time running and no holding
    segment (behaviour 4), because a rule that names when the bar may be away fails safe: a new
@@ -182,46 +183,68 @@ Sub-PR 2 starts with a mochitest that measures these, before any other code (Del
 5. **The bar shows for the whole of insert mode.** Typing into a page is the moment the site's
    name matters most: a password or a card number goes to whoever the page is. The mode badge
    also tells the user that keys now reach the page. Rejected: showing only the badge, or only for
-   the reveal time, because the address would be gone while the user types (open question 2).
+   the reveal time, because the address would be gone while the user types.
 6. **Arriving somewhere shows the bar for a moment.** A load, a changed address, a newly selected
    tab, pane, view or workspace and a new window each show the bar for the reveal time, so that
    the user reads the site's name on arrival, where Firefox's address bar would show it. A change
    of the title alone does not count, because a page sets its title as often as it likes and
-   could keep the bar up or flash it.
+   could keep the bar up or flash it. A page can still show the bar often by changing its
+   address without a load or by focusing a field; that errs toward showing it, which is safe.
 7. **The reveal time is twice `[ui] notice_ms`.** That is 3 seconds at the default, the time a
    short notice stays, and a user who slows notices down gets a slower bar without a second
-   setting, since both are text that shows for a moment and goes (open question 6).
+   setting, since both are text that shows for a moment and goes. Rejected: a fixed 3 seconds,
+   because it ignores a user who has slowed notices down; a new key `[statusbar] auto_ms`,
+   because it is a key few would change.
 8. **Warnings hold the bar.** Each segment says in core whether it holds the bar (behaviour 7),
    shows it briefly, or neither, as data beside its priority, so that the rule is tested in
    vitest with the segments themselves. A warning holds because it is a state that lasts, and a
    warning that left after 3 seconds would read as resolved. A running download and a connected
    agent show the bar briefly and do not hold it, because both can last for hours and would turn
-   `"auto"` into `"always"` (open question 7).
+   `"auto"` into `"always"`. An agent acts only in its own workspace, and a request of its that
+   waits for an answer holds the bar. Rejected: a connected agent, or one with a grant to act
+   without asking, holding the bar, because `"auto"` would then do nothing for the length of an
+   agent session.
+   A brief segment counts as changed when its state changes, not its count: the download's state (in
+   progress, paused, done) and the agent's (connected, granted, a task, a hand-off, a write
+   allowance), because a download's percentage, a grant's minutes and a task's progress change for
+   as long as they run. A write allowance's count of writes left is its state, because it changes
+   only when a write runs and each such write is to be seen as it happens. The updater's warnings (a
+   failed check, no news for days) hold as a security update does, because they last and no news can
+   mean a frozen update server; only news of an update shows briefly. Three segments the behaviours
+   do not name are decided by the same rule: an alert (containers off) holds, because it is a
+   lasting error as a config error is; the mark of an agent acting in the selected tab and the mark
+   of a recording not yet kept show briefly, as the agent segment and a finished download do.
 9. **In `"auto"` the bar leaves the layout and is drawn over the page's last line.** The bar is
    `position: fixed` at the window's bottom, and `#browser` takes the room it had. Showing and
    hiding then never resizes the page, so that a mode change does not move the page's layout,
    fire `resize` in it or tell it more than the focus change already does. The cost is that a
    shown bar covers the page's last line, also a field at the bottom of the page while the user
    types into it. Rejected: giving the room back to the layout at each show, because the page
-   would jump on every `i`, `:` and `ctrl+b` (open question 3).
+   would jump on every `i`, `:` and `ctrl+b`. Shrinking the page in insert mode only can
+   follow as its own issue if fields docked at the page's bottom prove to be covered in use; it
+   is left out now because it is a second behaviour to test and it resizes the page at every
+   focus change.
 10. **The whole bar shows, not a smaller one.** The shown bar is the `"always"` bar, built by the
     same code from the same segments, because C3's rules (the registrable domain kept whole, the
     cues before the address) are tested against it and a second, smaller renderer would need the
     same rules proved again. Rejected: a few characters in a corner of the page, because there is
-    no room for an address in them (open question 4).
+    no room for an address in them.
 11. **One state for every window, in a pref.** `vimma.ui.statusbar` (string, default `"always"`)
     is observed in every window; `ConfigHost` writes it from the config at startup and when the
     line changes, and the toggle writes it too, as `vimma.ui.tabline` and
     `vimma.ui.toolbar.hidden` work, so that the three settings of the window's chrome apply in the
     same way. The root attribute `vimma-statusbar-auto` marks the setting and
     `vimma-statusbar-hidden` the hidden state.
-12. **Two heights.** `--vimma-statusbar-height` stays the height of the bar that is on screen: its
-    present value while the bar shows, 0 while it is hidden. A new `--vimma-statusbar-room` is
+12. **Two heights.** A new `--vimma-statusbar-shown` is the height of the bar that is on screen:
+    the bar's height while it shows, 0 while it is hidden. A new `--vimma-statusbar-room` is
     the height the bar takes in the layout: the same in `"always"`, 0 in `"auto"`. The notice
-    keeps using the first, so it sits above a shown bar and at the window's foot otherwise. The
+    uses the first, so it sits above a shown bar and at the window's foot otherwise. The
     command line's container and the other prompts add the first minus the second to their
     bottom, so that they sit on the shown bar in `"auto"` and are unchanged in `"always"`.
     Reason: one property cannot say both where the page ends and where the bar's top edge is.
+    `--vimma-statusbar-height` keeps its value as the bar's own height, not 0 while it is
+    hidden, because the tab line sizes its row by it and would otherwise collapse each time
+    the bar hides.
 13. **The toggle has no default key.** The setting is one that most users set once, and a free
     prefix key is better kept for an action used daily, so the action ships unbound with the
     command `:statusbar`, and `toggle_statusbar = ["prefix+…"]` under `[keys]` binds it. The
@@ -245,6 +268,12 @@ Sub-PR 2 starts with a mochitest that measures these, before any other code (Del
     setting, so that `"auto"` with `F11` gives the page every pixel while it is read.
 19. **No feature flag.** Sub-PR 1 adds logic that nothing calls, sub-PR 2 adds the setting
     complete, and sub-PR 3 adds the toggle, so `main` never holds a half-built setting.
+
+20. **A private window follows the setting.** It hides and shows the bar by the same rule as
+    any window, so that there is one rule to learn and to test, and `private` is on the bar at
+    every arrival, in insert mode and in every other state that shows it. Rejected: a private
+    window that always shows the bar, because it would take back the line that `"auto"` is set
+    to give.
 
 ## Security and privacy
 
@@ -270,7 +299,8 @@ that did not write it, and updates section 06 in the same change.
 - **Typing.** Focus in a text field puts the tab in insert mode, which shows the bar
   (decision 5). A page that reads keys without a focused field, through the keys a site keeps
   ([site-unbind](site-unbind.md)), gets them in normal mode with the bar hidden; those
-  keys are listed for that site in the user's own `config.toml`.
+  keys are listed for that site in the user's own `config.toml`. The same holds for a key with
+  no binding in normal mode, which reaches the page as it does with `"always"`.
 - **Warnings are never hidden.** `not secure`, the devices in use, a config error and a waiting
   agent request hold the bar (decision 8). Permission prompts are unchanged: they hang from the
   address bar at the top with the site's identity.
@@ -278,8 +308,10 @@ that did not write it, and updates section 06 in the same change.
   role, which can already do everything. Not a page, and not an agent (decision 14).
 - **Pop-up windows** keep Firefox's read-only address bar, as today.
 - **Privacy.** The setting is one string in `config.toml` and one pref. Nothing is stored or
-  sent. A page cannot learn the setting from its size, because the page area does not change
-  when the bar shows (behaviour 3).
+  sent. A page cannot tell whether the bar shows, because the page area does not change when
+  it shows or hides (behaviour 3). It can tell the setting itself, as it can tell whether the
+  toolbar is shown: under `"auto"` the page area is one bar taller than the window's outer
+  height would otherwise leave it.
 
 ## Tests
 
@@ -321,10 +353,15 @@ Written first and seen to fail.
   - `the_mode_is_announced_while_hidden` (behaviour 15);
   - `the_bar_has_no_transition` (behaviour 16);
   - `the_agent_role_cannot_switch_it` (decision 14).
-- **mochitest** (`tests/browser/browser_vimma_toolbar.ts`): the C3 tests run again with
-  `"auto"` and the bar shown (behaviour 3, Security).
-- **e2e** (`tests/e2e`): one scenario with `"auto"`: a loaded page with the bar hidden, then `:`
-  with the bar and the command line, each with a screenshot baseline.
+- **mochitest**: the C3 cues with `"auto"` and the bar shown (behaviour 3, Security) are checked
+  in `browser_vimma_statusbar_auto.ts` (`not_secure_and_a_config_error_hold_the_bar`,
+  `a_private_window_says_private_when_the_bar_shows`,
+  `insert_mode_shows_the_bar_with_the_address`), because the shown bar is the `"always"` bar,
+  built by the same code (decision 10), whose C3 rules `browser_vimma_toolbar.ts` tests.
+- **e2e**: none. The e2e suite is at its time budget (`tools/e2e/test/runner.test.ts`), and the
+  mochitest measures the same two states (the page's last line free, then `:` with the bar and
+  the command line on it, the page's height unchanged); the screenshots of both were looked at
+  in a throwaway scenario.
 - **Screenshots looked at for each sub-PR**: the hidden and the shown state in an Omarchy theme
   and in a stock theme, dark and light, with a split and with the side panel open.
 
@@ -355,7 +392,7 @@ Each sub-PR touches the origin indicator, so each gets the separate security rev
    segments, with the vitest cases of behaviours 4 to 7. Nothing calls it yet and nothing is
    user-visible.
 2. **The setting.** `[statusbar] show`, the pref, the overlaid bar, the two heights, the reveal
-   timer, behaviours 1 to 7 and 9 to 16, the guide, `docs/config.md`, C3 and the e2e scenario.
+   timer, behaviours 1 to 7 and 9 to 16, the guide, `docs/config.md` and C3.
    It starts with the feasibility mochitest; if the overlaid bar cannot paint over the panes or
    keep its announcements, the sub-PR stops and decisions 9 and 16 are revised before more is
    built.
@@ -367,43 +404,4 @@ Each sub-PR touches the origin indicator, so each gets the separate security rev
 
 ## Open questions
 
-1. **A value that never shows the bar.** Options: (a) only `"always"` and `"auto"`; (b) also
-   `"never"`, which hides the bar in every state; (c) `"never"`, accepted only together with
-   `[ui] toolbar = "shown"`, where Firefox's address bar names the site. (a) keeps every cue;
-   (b) is the fewest pixels but leaves the default, hidden toolbar with no origin indicator, no
-   mode and no config error on screen; (c) is safe but trades one line for a taller toolbar, the
-   opposite of the aim. Recommendation: (a), as decision 3 says.
-2. **Insert mode.** Options: (a) the bar shows for the whole of insert mode; (b) it shows for the
-   reveal time when insert mode starts, then hides; (c) it stays hidden in insert mode. (a)
-   keeps the site's name on screen while the user types; (b) and (c) give more room to someone
-   who writes long text in a page, and leave the address away during exactly that. Recommendation:
-   (a), as decision 5 says.
-3. **Over the page, or room in the layout.** Options: (a) the shown bar is drawn over the page's
-   last line and the page never resizes; (b) the page area shrinks by one line each time the bar
-   shows; (c) over the page, except in insert mode, where the page shrinks. (a) is steady and
-   tells the page nothing, but covers the page's last line, also a field docked at the bottom
-   while it is typed into; (b) covers nothing but moves the page on every `:` and `ctrl+b`; (c)
-   resizes only when focus enters or leaves a field, at the cost of two behaviours to test.
-   Recommendation: (a) first, and (c) as a follow-up if covered fields prove a problem in use.
-4. **The shape of the shown bar.** Options: (a) the whole bar; (b) a compact indicator in a
-   corner (the mode and the pending keys), with the whole bar only for arrivals and warnings. (a)
-   is one renderer whose truncation rules are already tested; (b) covers less of the page but is
-   a second surface with its own rules, and has no room for an address. Recommendation: (a), as
-   decision 10 says.
-5. **Private windows.** Options: (a) a private window follows the setting; (b) a private window
-   always shows the bar. (a) is one rule, and `private` shows at every arrival and in insert
-   mode; (b) keeps the lasting sign that Firefox's toolbar gives a private window, at the cost
-   of the line where the setting was chosen to save it. Recommendation: (a).
-6. **The reveal time.** Options: (a) twice `[ui] notice_ms`, 3 seconds at the default; (b) a
-   fixed 3 seconds; (c) a new key, `[statusbar] auto_ms`. (a) follows a setting the user may
-   already have tuned and adds no key; (b) is simplest; (c) is exact but a key few would touch.
-   Recommendation: (a), as decision 7 says.
-7. **A connected agent.** Options: (a) the agent segment shows the bar briefly when it changes,
-   and holds it only while a request waits for an answer; (b) a connected agent, or one with a
-   grant to act without asking, holds the bar. (a) keeps `"auto"` useful during long agent
-   sessions, and the agent acts only in its own workspace; (b) keeps `◇ agent granted` on screen
-   for as long as it is true. Recommendation: (a), as decision 8 says.
-8. **A default key for the toggle.** Options: (a) none, only `:statusbar` and a key the user
-   binds; (b) a prefix key. (a) spends no key on a rarely used switch; (b) is quicker to find, and
-   a change to the default keys is a pull request of its own. Recommendation: (a), as decision 13
-   says.
+None.

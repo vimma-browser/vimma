@@ -75,6 +75,12 @@ group("Tabs", [
   ...numbered("select_view", "tab.goto_view", (n) => `Show view ${n} in this workspace`),
   ["rename_tab", "tab.rename", "Rename tab"],
   ["close_tab", "tab.close", "Close tab"],
+  // Issue #2842: no default key. Only the closed-tab record goes; the browsing history stays.
+  [
+    "close_tab_forget",
+    "tab.close_forget",
+    "Close the tab, left out of the closed tabs: restore_tab cannot bring it back",
+  ],
   // docs/specs/firefox-keys.md decision 3: Firefox's tab keys, by name.
   ["select_last_tab", "tab.goto_last", "Jump to the last tab in this workspace"],
   ["alternate_tab", "tab.alternate", "The tab you used before this one; again toggles back"],
@@ -202,6 +208,8 @@ group("Navigation", [
   ["toggle_toolbar", "toolbar.toggle", "Show / hide the toolbar (URL bar and add-on buttons)"],
   ["show_toolbar", "toolbar.show", "Show the toolbar"],
   ["hide_toolbar", "toolbar.hide", "Hide the toolbar (the address bar shows when focused)"],
+  // docs/specs/statusbar-hide.md behaviour 8, decision 13: no default key, `:statusbar` runs it.
+  ["toggle_statusbar", "statusbar.toggle", "Show / hide the status bar"],
   ["scroll_down", "scroll.down", "Scroll down"],
   ["scroll_up", "scroll.up", "Scroll up"],
   ["scroll_left", "scroll.left", "Scroll left"],
@@ -224,6 +232,9 @@ group("Navigation", [
 
 group("Page", [
   ["yank_url", "page.yank_url", "Copy the page's URL"],
+  // Issue #2842: no default keys, as duplicate_tab.
+  ["yank_title", "page.yank_title", "Copy the page's title"],
+  ["yank_markdown", "page.yank_markdown", "Copy a Markdown link to the page: [title](url)"],
   ["open_clipboard", "page.open_clipboard", "Open the clipboard's URL or search in this tab"],
   [
     "open_clipboard_tab",

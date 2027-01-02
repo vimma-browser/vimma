@@ -10,6 +10,8 @@ import type { Segment } from "../src/ui/statusbar.ts";
 
 let n = 0;
 const seg = (s: Partial<Segment> & Pick<Segment, "text" | "priority">): Segment => ({
+  hold: false,
+  brief: null,
   id: `s${n++}`,
   fg: "--vimma-fg-dim",
   bg: null,

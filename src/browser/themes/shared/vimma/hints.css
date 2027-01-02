@@ -37,8 +37,9 @@
   }
 
   /* The letters typed so far: underlined, never faded, so the label keeps its contrast
-     (spec m7-a11y). */
+     (spec m7-a11y). Their colour is the label text's unless [theme.colors] hint_typed sets one. */
   & .vimma-hint-typed {
+    color: var(--vimma-hint-typed-fg, var(--vimma-hint-fg, #071011));
     font-weight: normal;
     text-decoration: underline 1px;
     text-underline-offset: 1px;

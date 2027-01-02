@@ -475,6 +475,9 @@ font_size = 13           # px, 9 to 32: the command line and pickers; the other 
 # split_8 = "#ff8800"           # split 8's color in the panel and picker
 # split_9 = "#ff8800"           # split 9's color in the panel and picker
 # logo_text = "#8a8a8a"         # the logo's "imma"; unset: white on dark, text color on light
+# hint_background = "#1e3a8a"   # link-hint labels; unset: magenta (built-in) or yellow (Omarchy)
+# hint_text = "#ffffff"         # link-hint letters, as given; unset: picked to read on the label
+# hint_typed = "#f2c94c"        # the hint letters typed so far (underlined); unset: as hint_text
 
 [panes]
 max = 8               # most panes a workspace shows (1–16); past it a new split is refused
@@ -497,8 +500,8 @@ step = 60    # how far j, k, h and l scroll, in CSS pixels (1–2000)
 [private]
 placement = "swap"    # "swap" takes this window's place (Hyprland, macOS); "window": beside it
 
-# toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
-# changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and
+# when their line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
 # At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
@@ -508,10 +511,12 @@ tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "al
 tabline_width = 14             # each tab name's width in the tab line: 4–60 columns, or "auto"
 tabline_mouse = false          # true: a click on a tab line entry selects, a double click closes
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
+urlbar_position = "top"        # where the address bar opens: "top", "center" or "bottom"
 
 [statusbar]
 tab = true          # false drops the bar's tab number and title while the tab line shows them
 progress = "off"    # page load progress: "off", "line", "percent" or "both" (Firefox's estimate)
+show = "always"     # "auto" hides the bar while a loaded page is read; "always" keeps it
 
 [downloads]
 notice = true       # false: no notice when a download ends; the status bar still shows it
@@ -609,6 +614,24 @@ sites = []                      # hosts that skip the new-site question; checkpo
 # insert = "always"  # text fields take insert mode: "auto" (when detected), "never" or "always"
 # unbind = ["t"]     # keys the page gets instead of Vimma; esc and the prefix stay Vimma's
 # sleep = false      # its tabs never go to sleep on their own
+# tab_color = "red"  # its tabs in the tab line and side panel: a workspace color
+
+# Tab colors and names by domain or URL prefix: the first rule that matches and
+# sets a color wins, over a tab_color in [sites], and so does the first that sets
+# a name; a rename wins over a rule's name. None by default.
+# [[tab_rules]]
+# url = "https://github.com/vimma-browser/"  # a URL prefix; file: and about: pages too
+# color = "green"               # its tabs in the tab line and side panel: a workspace color
+# [[tab_rules]]
+# domain = "*.corp.example"     # in place of url, as in [[routes]]; *. for subdomains only
+# color = "orange"              # the color of those tabs
+# [[tab_rules]]
+# domain = "github.com"         # github.com and its subdomains
+# prefix = "[GH] "              # text before the page's title; suffix: after it
+# suffix = " · gh"              # a rule may have both, and a color
+# [[tab_rules]]
+# url = "https://calendar.example.com/"  # every page under this address
+# label = "calendar"            # in place of the page's title; not with prefix or suffix
 
 # Which workspace a link opens in: the first rule that matches wins. None by default.
 # A routes.toml beside this file, when it exists, holds them (and [routing]) instead.

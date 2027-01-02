@@ -177,6 +177,7 @@ describe("contrast (WCAG 2.x AA, 4.5:1)", () => {
     test(`${name}: link hints and every mode badge`, () => {
       const pairs: Array<[string, string]> = [
         ["--vimma-hint-fg", "--vimma-hint-bg"],
+        ["--vimma-hint-typed-fg", "--vimma-hint-bg"],
         ...BADGES.map((b): [string, string] => [`--vimma-mode-${b}-fg`, `--vimma-mode-${b}`]),
       ];
       for (const [fg, bg] of pairs) {

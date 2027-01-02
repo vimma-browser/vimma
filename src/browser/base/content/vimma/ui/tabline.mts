@@ -503,6 +503,9 @@ export class TabLine {
       if (item.current) tab.setAttribute("current", "");
       // Muted by CSS, in the same columns, and said in words (tab-sleep, decision 17).
       if (item.asleep) tab.setAttribute("asleep", "");
+      // Its number and name in the colour, by CSS; the text is the same without it
+      // (docs/specs/tab-colors.md, behaviours 5 and 14).
+      if (item.color) tab.dataset.color = item.color;
       if (item.label) {
         // The letters still to type: the typed ones narrowed the line already (decision 13).
         const label = el("vimma-tabline-label", item.rest ?? item.label);

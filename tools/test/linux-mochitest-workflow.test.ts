@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./temp-dir.ts";
+import { DEFAULT_BUDGET_MS } from "../e2e/runner.ts";
 import { jobs } from "./workflow-runners.ts";
 import type { Job, Step } from "./workflow-types.ts";
 
@@ -51,11 +52,31 @@ describe("the Linux suites in e2e.yml", () => {
     const strategy = (suites().strategy ?? {}) as Record<string, unknown>;
     expect(strategy["fail-fast"]).toBe(false);
     expect(include()).toEqual([
-      { part: "mochitest-1", shard: 1, name: "mochitest (artifact build, Linux, shard 1/4)" },
-      { part: "mochitest-2", shard: 2, name: "mochitest (artifact build, Linux, shard 2/4)" },
-      { part: "mochitest-3", shard: 3, name: "mochitest (artifact build, Linux, shard 3/4)" },
-      { part: "mochitest-4", shard: 4, name: "mochitest (artifact build, Linux, shard 4/4)" },
-      { part: "e2e", name: "e2e scenarios (artifact build, Linux)" },
+      {
+        part: "mochitest-1",
+        shard: 1,
+        name: "mochitest (artifact build, Linux, shard 1/4)",
+        timeout: 25,
+      },
+      {
+        part: "mochitest-2",
+        shard: 2,
+        name: "mochitest (artifact build, Linux, shard 2/4)",
+        timeout: 25,
+      },
+      {
+        part: "mochitest-3",
+        shard: 3,
+        name: "mochitest (artifact build, Linux, shard 3/4)",
+        timeout: 25,
+      },
+      {
+        part: "mochitest-4",
+        shard: 4,
+        name: "mochitest (artifact build, Linux, shard 4/4)",
+        timeout: 25,
+      },
+      { part: "e2e", name: "e2e scenarios (artifact build, Linux)", timeout: 30 },
     ]);
     expect(suites().name).toBe("${{ matrix.name }}");
     expect(suites()["runs-on"]).toBe("ubuntu-24.04");
@@ -110,9 +131,23 @@ describe("the Linux suites in e2e.yml", () => {
     expect(build.if).toBeUndefined();
   });
 
-  it("stop each job at about 1.5 times a shard's measured run", () => {
-    expect(suites()["timeout-minutes"]).toBeGreaterThanOrEqual(SHARD_MINUTES * 1.4);
-    expect(suites()["timeout-minutes"]).toBeLessThanOrEqual(SHARD_MINUTES * 1.7);
+  it("stop each mochitest shard at about 1.5 times a shard's measured run", () => {
+    expect(suites()["timeout-minutes"]).toBe("${{ matrix.timeout }}");
+    const shards = include().filter((e) => String(e.part).startsWith("mochitest-"));
+    expect(shards).toHaveLength(4);
+    for (const e of shards) {
+      expect(e.timeout, String(e.name)).toBeGreaterThanOrEqual(SHARD_MINUTES * 1.4);
+      expect(e.timeout, String(e.name)).toBeLessThanOrEqual(SHARD_MINUTES * 1.7);
+    }
+  });
+
+  // The scenarios' budget (tools/e2e/runner.ts) plus the rest of the job: about 3 min of setup,
+  // the e2e harness tests, the site gate, the agent bench and the startup bench's smoke run, which
+  // took about 4 min beside the scenarios. 10 min for them leaves the budget the job's to spend,
+  // so a suite that runs out of budget still fails with its own report, not the job's timeout.
+  it("stop the e2e job only after the scenarios' whole budget and the rest of the job", () => {
+    const e2e = include().find((e) => e.part === "e2e");
+    expect(e2e?.timeout).toBeGreaterThanOrEqual(DEFAULT_BUDGET_MS / 60_000 + 10);
   });
 
   it("report no check under the required name themselves", () => {

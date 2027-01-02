@@ -29,6 +29,7 @@ type Row = {
   playing: boolean;
   asleep?: boolean;
   temporary?: number;
+  color?: string;
 };
 
 const row = (n: number, display: string, extra: Partial<Row> = {}): Row => ({
@@ -186,6 +187,45 @@ describe("tabLineEntries", () => {
     const fit = fitTabLine(entries, { width: 22, nameWidth: 14 });
     expect(fit.items.find((i) => i.tabId === "t2")?.handed).toBe(true);
     expect(lineWidth(fit)).toBeLessThanOrEqual(22);
+  });
+
+  // docs/specs/tab-colors.md, behaviours 5, 7 and 8.
+  test("an entry carries its row's colour, current, asleep and labelled too", () => {
+    const entries = tabLineEntries(
+      [
+        row(1, "mail", { color: "red" }),
+        row(2, "tracker", { color: "green", active: true }),
+        row(3, "docs", { color: "blue", asleep: true }),
+        row(4, "news"),
+      ],
+      [],
+    );
+    expect(entries.map((e) => e.color)).toEqual(["red", "green", "blue", undefined]);
+    expect(entries.some((e) => e.tabId === "t4" && "color" in e)).toBe(false);
+    const labels = {
+      chars: "asdf",
+      typed: "",
+      labels: entries.map((e, i) => ({ tabId: e.tabId, label: "asdf"[i] as string })),
+    };
+    const fit = fitTabLine(entries, { width: 80, nameWidth: 14, labels });
+    expect(fit.items.map((i) => [i.color, i.current, i.asleep, i.label])).toEqual([
+      ["red", false, false, "a"],
+      ["green", true, false, "s"],
+      ["blue", false, true, "d"],
+      [undefined, false, false, "f"],
+    ]);
+  });
+
+  test("a coloured entry takes the same columns as an uncoloured one", () => {
+    const plain = [row(1, "mail"), row(2, "tracker", { active: true }), row(3, "docs")];
+    const coloured = plain.map((r, i) => ({ ...r, color: ["red", "green", "cyan"][i] }));
+    for (const width of [80, 20, 12]) {
+      const before = fitTabLine(tabLineEntries(plain, []), { width, nameWidth: 14 });
+      const after = fitTabLine(tabLineEntries(coloured, []), { width, nameWidth: 14 });
+      expect(after.items.map(itemWidth)).toEqual(before.items.map(itemWidth));
+      expect(lineWidth(after)).toBe(lineWidth(before));
+      expect(text(after)).toBe(text(before));
+    }
   });
 
   test("tabs shown in a pane of the shown split are marked (decision 11)", () => {

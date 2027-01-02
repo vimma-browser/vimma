@@ -84,7 +84,9 @@ What works today. Each line links to the section that explains it.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this workspace's
   tabs with their numbers once there are two or more. `gb` labels them and one more key goes
   there; `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches to it and
-  a double click closes it.
+  a double click closes it. [Tab colours](#tab-colours) mark a site's tabs, or the tabs of a
+  domain or a URL prefix, there and in the side panel, and
+  [tab rules can name them](#naming-a-sites-tabs): `[GH] Pull requests` or `calendar`.
 - **[No toolbar](#hiding-the-toolbar)** by default: the page reaches the top of the window, the
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
@@ -117,7 +119,8 @@ What works today. Each line links to the section that explains it.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
   take your own colours. [`[theme] font_size`](#text-size) makes Vimma's own text larger or
-  smaller without touching web pages, and `hint_font_size` the link-hint labels alone.
+  smaller without touching web pages, and `hint_font_size` the link-hint labels alone, which
+  [`hint_background`, `hint_text` and `hint_typed`](#changing-colours) can colour too.
 - **[Accessible](#accessibility):** Vimma's own UI works with a screen reader and meets WCAG AA
   contrast in dark and light themes.
 
@@ -1294,7 +1297,8 @@ The page takes your label as your click: a link that opens a new tab opens it, a
 opens a window or goes full screen does so, without Firefox's pop-up blocker stepping in. Labels
 use the home row (`a s d f g h j k l`), in reading order: targets near the top get the shortest.
 Labels too small to read comfortably can be enlarged on their own with
-[`[theme] hint_font_size`](#text-size).
+[`[theme] hint_font_size`](#text-size), and given colours of their own with
+[`hint_background`, `hint_text` and `hint_typed`](#changing-colours).
 As you type, labels that no longer match disappear. `Backspace` takes back a key and `Esc` leaves
 hints without doing anything. `f` right after a scroll key (`d f`) labels what is on screen where the
 scroll ends, at once, and scrolling with the mouse wheel while the labels are up draws them again
@@ -1708,9 +1712,10 @@ config names.
 
 ## Status bar
 
-The status bar is the window's last line, and it is always there, so you never lose track of
-where you are. It hides only while a page is in fullscreen, such as a video; browser fullscreen
-with `F11` keeps it. From the left:
+The status bar is the window's last line, and by default it is always there, so you never lose
+track of where you are. It hides only while a page is in fullscreen, such as a video; browser
+fullscreen with `F11` keeps it. To give that line to the page while you read, set
+`[statusbar] show = "auto"` ("Out of sight while you read" below). From the left:
 
 - the **mode** badge in the mode's colour: `NORMAL` on a page, `INSERT` while a text field has
   focus (or after `i`), `COMMAND` while you type a `:` command or a `/` search, `HELP` while
@@ -1791,6 +1796,41 @@ without fading. The figure is Firefox's own estimate from the bytes it has recei
 only once the page's size is known, so some pages show just `loading`, and it can pause or jump
 as the page asks for more. That is why it is off by default.
 
+**Out of sight while you read.** On a small screen or in a narrow tile, the bar's line is a line
+of text less. To give it to the page, set `[statusbar] show` in [config.toml](#configtoml):
+
+```toml
+[statusbar]
+show = "auto"   # "always" (the default) or "auto"
+```
+
+With `"auto"` the page reaches the window's bottom edge, and the bar hides while you read a
+loaded page in normal mode. It comes back by itself, drawn over the page's last line with the
+same content, whenever it has something to say: while a page loads, and for a moment (twice
+`[ui] notice_ms`, 3 seconds by default) after the page loads, its address changes, you switch
+tab, pane, view or workspace, open a window or return to normal mode; for the whole of insert
+mode, the command line, hints, the side panel and every other mode; while keys are pending after
+`ctrl+b`; and for as long as a warning is up (`not secure`, a page using the camera or mic, a
+config error, a failed download, a security update, an agent request that waits, a recording).
+Showing and hiding never resizes the page, so nothing on it moves, and there is no animation.
+A notice sits at the window's foot while the bar is hidden, and above it while it shows. Screen
+readers still hear the mode when it changes. Browser fullscreen (`F11`) follows the setting; a
+page in fullscreen hides the bar in both. A change to the line applies to every open window
+when you save the file.
+
+To switch between the two without editing the file, type `:statusbar`; `:statusbar auto` and
+`:statusbar always` set one, and `Tab` completes them. The notice says `status bar: auto` or
+`status bar: always`. The switch covers every window and lasts until you restart Vimma or change
+the `show` line. It has no key by default; bind one under `[keys]`, for example
+`toggle_statusbar = ["prefix+y"]`. Agents cannot switch it.
+
+The trade-off: with the toolbar hidden, the bar is the only place that names the site, so while
+it is hidden nothing on screen says which site the page belongs to. You see the name when you
+arrive and again on the first key that leaves normal mode, such as `i` or `:`, and the bar is
+always up while you type into a field. A page could draw its own copy of the bar, with another
+address, on its last line until the real bar next shows over it. If that matters to you, keep
+`"always"`, or show the toolbar with `ctrl+b u`.
+
 After `ctrl+b` (or any key that starts a longer sequence) only the pending keys show in the bar;
 no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, then
 whatever your layout types `?` with): the overlay is the one place that lists them.
@@ -1809,7 +1849,9 @@ notice stay longer or shorter: `3000` doubles these times.
 
 Firefox's toolbar, the row with the address bar, the back and reload buttons and the add-on
 buttons, is hidden by default: the page reaches the top of the window, with only the status bar
-below it, and the status bar names the site and warns about it ([below](#status-bar)).
+below it, and the status bar names the site and warns about it ([below](#status-bar); with
+`[statusbar] show = "auto"` the bar also hides while you read, and shows whenever it has
+something to say).
 `ctrl+b u` shows it in every window, and `ctrl+b u` again hides it. The notice says
 `toolbar shown` or `toolbar hidden`. `:toolbar` does the same, and `:toolbar show` and
 `:toolbar hide` set it either way (a `vimma-ctl` script can set a known state); `Tab` completes
@@ -1822,7 +1864,21 @@ before any version of it applied, the toolbar is hidden.
   all still focus the address bar. A minimal bar then shows over the top of the page: only the URL
   field, as a box of its own with the page still visible on both sides, and Firefox's suggestions
   below it. No site identity or buttons around it (the status bar names the site), no bookmarks
-  toolbar, no window controls. The page does not move or resize.
+  toolbar, no window controls. The page does not move or resize. The suggestions stop above the
+  status bar, so the site's name stays in view while you type.
+- **Where it opens:** at the top by default. With `[ui] urlbar_position = "center"` in
+  [config.toml](#configtoml) the field opens in the middle of the window instead, as a bordered
+  box a fifth of the way down, as wide as the pickers, with the suggestions below it; the eyes
+  stay near the middle of a large screen. It is centred in the window whatever the split or the
+  side panel, and drawn over both. A permission prompt or the site's identity still shows the
+  address bar at the top, next to the site's identity, and it returns to the middle when the
+  prompt closes. With the toolbar shown, in fullscreen and in pop-up windows the address bar stays
+  where Firefox puts it. Editing the line moves the bar in every open window.
+  With `urlbar_position = "bottom"` the same box rests on the status bar, near the command line,
+  and the suggestions open above it in the usual order: the first suggestion is the top row, and
+  `Down`, `Up` and `Tab` move through them as they do at the top. The status bar shows while the
+  box is open, also with `[statusbar] show = "auto"`, so the site's name stays in view, and a
+  notice shows above the box.
 - **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` closes the
   suggestions, undoes what you typed, puts focus back in the page in normal mode and hides the
   bar, all in one press.
@@ -1975,7 +2031,8 @@ tab = false          # leave the tab number and title out of the status bar whil
 
 The line sits above the address bar, where Firefox's tab strip was. `ctrl+b u` takes only the
 address bar away under it, so the line never moves. Each entry is the tab's number and its name
-(its rename from `ctrl+b shift+t`, else its title, else its URL), cut to `tabline_width`
+(its rename from `ctrl+b shift+t`, else the name a [tab rule](#naming-a-sites-tabs) gives it,
+else its title, else its URL), cut to `tabline_width`
 columns. With `tabline_width = "auto"` the entries share the whole line instead: a few tabs
 get wide entries with long names, and with more tabs than fit at 14 columns each the line
 scrolls as with the default. `♪` marks a tab playing sound and `▪` after the number a tab
@@ -2012,6 +2069,115 @@ overlay, a picker, the command line, the side panel, the agent chat, resize mode
 `f`, `gh` or `gb`, or a page's question are up; close them first. The keys are unchanged, and the setting applies to every window
 within two seconds of saving the file. Like every key, `gb` can be remapped in `config.toml`
 (`tabline_hint`), and `toggle_tabline` can be bound to a key.
+
+#### Tab colours
+
+Give a site's tabs a colour, and your mail, tracker or staging tabs stand out in the tab line
+and the side panel, so you find one and read its number at a glance for `alt+4` or `4gt`:
+
+```toml
+[sites."mail.example.com"]
+tab_color = "red"
+
+[sites."staging.example.com"]
+tab_color = "orange"
+```
+
+- The colour is one of `yellow`, `orange`, `red`, `pink`, `purple`, `violet`, `blue`, `cyan`
+  (or `turquoise`) and `green`, the names a workspace's `color` takes except `gray`. Each draws
+  in your theme's colour of that name, built-in or Omarchy, so it follows a theme change and
+  stays readable. To change a shade, set its key in `[theme.colors]`, as for
+  [workspace colours](#changing-colours): `purple` is `magenta`, `pink` `bright_magenta`,
+  `violet` `bright_blue`, and the others the key of the same name.
+- The tab's number and name are drawn in the colour. The current tab keeps its bold block, with
+  its number and name in the colour on it. A sleeping tab keeps the colour on its number, and
+  its name stays muted. The `♪`, `▪` and `tmp1` marks and `gb`'s labels keep their own colours.
+- The site matches as the table's other keys do: the host and its subdomains, and the most
+  specific `[sites]` table is the site's whole rule, so a `[sites."gist.github.com"]` table
+  without `tab_color` leaves gist's tabs uncoloured whatever `github.com`'s says. Pages without
+  a host (`about:`, `file:`) have no site colour; a `url` rule below colours them.
+- The colour follows the page: a tab that goes to another site, in the background too, takes
+  that site's colour, or none, as the new address loads. A sleeping tab is coloured by the
+  address it will load. Saving `config.toml` recolours the open tabs.
+- It is the same in every window, in a private window and in the agent workspace. The status
+  bar, tab search and the page show no tab colour, and the colour is never the only sign of
+  anything: a screen reader hears the tab's name as it is.
+- A name that is not one of these, such as `"rd"` or a hex value, is reported by `:config`
+  (`unknown colour "rd" (did you mean "red"?)`) and left out, and the rest of the file applies.
+
+To colour part of a site, a group of subdomains or pages without a host, add `[[tab_rules]]`
+tables. Each has a `domain` or a `url`, written as in
+[routing rules](#routing-which-workspace-a-link-opens-in), and a `color`:
+
+```toml
+[[tab_rules]]
+url = "https://github.com/vimma-browser/"   # a URL prefix
+color = "green"
+
+[[tab_rules]]
+domain = "*.corp.example"                    # its subdomains only
+color = "orange"
+
+[[tab_rules]]
+url = "file:///home/me/notes/"
+color = "blue"
+```
+
+- `domain` matches `http:` and `https:` pages of that host and its subdomains; with `*.` in
+  front, the subdomains only. `url` is the start of the address, cut where a part ends:
+  `https://example.com/app` matches `/app`, `/app/x` and `/app?q`, not `/apples`. Both compare
+  the parsed address, so a host in another site's path or query matches nothing.
+- The first rule that matches, in file order, gives the colour, and the list wins over a
+  `tab_color` in `[sites]`: put a path's rule above its site's. A page no rule matches takes its
+  `[sites]` colour, or none.
+- A rule needs one of `domain` and `url`, not both, and a `color` or a
+  [name](#naming-a-sites-tabs). A rule that breaks this, an
+  unknown key or a colour that is not a name is reported by `:config`; that rule or value is
+  left out, and the rest of the file applies.
+- With [several files](#several-files), the list is one value: `config.toml`'s
+  `[[tab_rules]]`, or a later imported file's, replaces an earlier file's list whole, while
+  `[sites]` tables are merged one by one.
+
+#### Naming a site's tabs
+
+Many pages share a short title (`Home`, `Inbox`, `Pull requests`), so several tabs read the same.
+A `[[tab_rules]]` rule can name every tab of a site, with or without a `color`, and you tell them
+apart in the tab line without renaming each tab by hand:
+
+```toml
+[[tab_rules]]
+domain = "github.com"
+prefix = "[GH] "              # "[GH] Pull requests"
+
+[[tab_rules]]
+domain = "mail.example.com"
+suffix = " · mail"            # "Inbox (3) · mail"
+color = "red"
+
+[[tab_rules]]
+url = "https://calendar.example.com/"
+label = "calendar"            # in place of the page's title
+```
+
+- `prefix` goes before the page's title and `suffix` after it, around the address while the page
+  has no title; a rule may have both. `label` replaces the title, and cannot sit beside `prefix`
+  or `suffix`. Each is fixed text: `{` and `}` are drawn as written.
+- The name shows wherever the tab's name does: the tab line, the side panel, the status bar's
+  title and tab search, which also finds the tab by the rule's text. A recently closed tab's row
+  shows the page's title.
+- A [rename](#tab-search-and-tab-rename) wins and shows as you typed it, without the rule's text;
+  clearing the rename brings the rule's name back.
+- The first rule that matches and has a name gives it, and the colour is looked up on its own, so
+  a tab can take its name from one rule and its colour from another, or from `[sites]`.
+- The name follows the page, also a change of address within the page, and keeps a `prefix` and
+  a `suffix` around a title the page changes. Saving `config.toml` renames the open tabs.
+- The text is cleaned as a rename is (invisible and direction-changing characters removed, runs
+  of spaces as one, the space at the end of a `prefix` and the start of a `suffix` kept), and the
+  whole name is cut at 100 characters. An empty or longer text, or `label` beside `prefix` or `suffix`, is
+  reported by `:config` and left out.
+- The name is only what Vimma's lists show: the page's title, its address, history, bookmarks,
+  the saved session, and the titles that the control socket and the agent tools report stay the
+  page's own.
 
 ### Colours and themes
 
@@ -2164,29 +2330,31 @@ and leaves the others as the theme has them. The keys are the colour names of Om
 **What sets each colour.** Several things share one key: on the built-in palette, `magenta`
 colours the link hints and the `VISUAL` badge together.
 
-| What you see                                                                                    | Key                                                             |
-| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Link-hint labels (`f`, `gF`, and `gb`'s tab labels)                                             | `magenta` on the built-in palette; `yellow` on an Omarchy theme |
-| The letters on a hint label                                                                     | picked for you: `background` or `foreground`, whichever reads   |
-| The `NORMAL` badge, focus rings, the focused pane's border, `F`'s outline, the logo's V         | `accent`                                                        |
-| A picker's query, numbers and matched letters; the accent of Firefox's Settings and pages       | `accent`                                                        |
-| Behind the status bar, the tab line, the command line, pickers, the `ctrl+b ?` overlay, notices | `dark_background`                                               |
-| Behind the side panel, the start page, Firefox's own pages, and a page until it paints          | `background`                                                    |
-| Text                                                                                            | `foreground`                                                    |
-| Secondary text, such as a sleeping tab or a picker's details                                    | `dark_foreground`                                               |
-| Emphasised text, such as the page title and a selected row                                      | `bright_foreground`                                             |
-| A selected row in pickers, the command line's completions and the side panel                    | `selection`                                                     |
-| Borders, and the gap between split panes                                                        | `muted`                                                         |
-| Errors (a config error, a failed download, a delete button)                                     | `red`                                                           |
-| Warnings / success                                                                              | `yellow` / `green`                                              |
-| A split's colour in the side panel and the split picker                                         | `split_1` to `split_9`                                          |
-| The private workspace's name / a temporary tab's `tmp1` marker                                  | `magenta` / `bright_green`                                      |
-| The logo's "imma" lettering                                                                     | `logo_text`                                                     |
+| What you see                                                                                    | Key                                                                  |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Link-hint labels (`f`, `gF`, and `gb`'s tab labels)                                             | `hint_background`; unset, `magenta` (built-in) or `yellow` (Omarchy) |
+| The letters on a hint label                                                                     | `hint_text`; unset, `background` or `foreground`, whichever reads    |
+| The letters of a hint label typed so far (underlined)                                           | `hint_typed`; unset, the label's letters' colour                     |
+| The `NORMAL` badge, focus rings, the focused pane's border, `F`'s outline, the logo's V         | `accent`                                                             |
+| A picker's query, numbers and matched letters; the accent of Firefox's Settings and pages       | `accent`                                                             |
+| Behind the status bar, the tab line, the command line, pickers, the `ctrl+b ?` overlay, notices | `dark_background`                                                    |
+| Behind the side panel, the start page, Firefox's own pages, and a page until it paints          | `background`                                                         |
+| Text                                                                                            | `foreground`                                                         |
+| Secondary text, such as a sleeping tab or a picker's details                                    | `dark_foreground`                                                    |
+| Emphasised text, such as the page title and a selected row                                      | `bright_foreground`                                                  |
+| A selected row in pickers, the command line's completions and the side panel                    | `selection`                                                          |
+| Borders, and the gap between split panes                                                        | `muted`                                                              |
+| Errors (a config error, a failed download, a delete button)                                     | `red`                                                                |
+| Warnings / success                                                                              | `yellow` / `green`                                                   |
+| A split's colour in the side panel and the split picker                                         | `split_1` to `split_9`                                               |
+| The private workspace's name / a temporary tab's `tmp1` marker                                  | `magenta` / `bright_green`                                           |
+| The logo's "imma" lettering                                                                     | `logo_text`                                                          |
 
 - **Mode badges:** `NORMAL` is `accent`, `INSERT` `green`, `VISUAL` `magenta`, `COMMAND`
   `yellow`, `HINT` `orange`, `ELEMENT` `bright_magenta`, `HELP` `cyan`, `PANEL` `blue`, `RESIZE`
   `brown`, `INDEX` `bright_blue`, and the pending prefix `red`.
-- **Workspace colours** (`color` under `[workspaces.<name>]`): `blue`, `green`, `orange`, `red`,
+- **Workspace and tab colours** (`color` under `[workspaces.<name>]` and `[[tab_rules]]`, and
+  [`tab_color`](#tab-colours) under `[sites."<host>"]`): `blue`, `green`, `orange`, `red`,
   `yellow` and `cyan` are the keys of the same name; `purple` is `magenta`, `pink`
   `bright_magenta`, `violet` `bright_blue` and `gray` `dark_foreground`.
 - `darker_background`, `lighter_background`, `light_foreground`, `bright_red`, `bright_yellow`
@@ -2205,7 +2373,8 @@ accent = "#2b4fa8"     # the NORMAL badge, focus rings, matched letters
 selection = "#dbe6ff"  # a selected row
 ```
 
-On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints.
+On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints. To recolour the
+hints alone, leaving the `VISUAL` badge and the rest, set `hint_background` (below).
 
 **How it combines.**
 
@@ -2214,20 +2383,42 @@ On an Omarchy theme, set `yellow` instead of `magenta` to recolour the hints.
 - **With `appearance` and `:theme`:** a value applies to both the dark and the light variant of
   the built-in palette. If yours suits only one, keep the palette there with `[theme] appearance`
   (as in the example) or `[theme.colors] mode`.
-- **It stays readable.** The letters on a hint label, a mode badge and a delete button are picked
-  to contrast with the colour you set, and coloured text (errors, warnings, matched letters) is
-  made a shade lighter or darker where it would not read on its background. Two badges you give
-  nearly the same colour are kept apart: the later one takes a lighter or darker shade. The theme
-  table of `about:vimma` lists, under Warnings, any pair that falls below WCAG AA contrast.
+- **It stays readable.** The letters on a hint label (unless `hint_text` sets them), a mode badge
+  and a delete button are picked to contrast with the colour you set, and coloured text (errors,
+  warnings, matched letters) is made a shade lighter or darker where it would not read on its
+  background. Two badges you give nearly the same colour are kept apart: the later one takes a
+  lighter or darker shade. The theme table of `about:vimma` lists, under Warnings, any pair that
+  falls below WCAG AA contrast.
 
 **Seeing the change.** Save `config.toml` (`:config` opens it) and every window and start page
 recolours within 2 seconds, without a restart; `:source` applies it at once. A value that is not
 a `#rgb` or `#rrggbb` colour, or a key Vimma does not know, is a config error: the status bar
 names the line.
 
-**What has no setting of its own.** The hint labels have no colour key of their own: they share
-`magenta` (or `yellow` on Omarchy) as above, and their letters are always picked for contrast.
-Their font is a bold monospace, not `[theme] font`, and their size follows
+**Hint labels of their own colour.** The link-hint labels share `magenta` (or `yellow` on
+Omarchy) with the `VISUAL` badge unless three keys of their own set them, for labels that stand
+out on the pages you read or match the rest of your desktop:
+
+```toml
+[theme.colors]
+hint_background = "#1e3a8a"   # the labels
+hint_text = "#ffffff"         # their letters
+hint_typed = "#f2c94c"        # the letters typed so far, still underlined
+```
+
+- `hint_background` colours the labels of `f`, `gF` and the other hint keys, `gb`'s tab labels,
+  `gx`'s labels in the agent chat, and the labels on an agent's screenshots. Left out, they keep
+  the theme's colour.
+- `hint_text` colours their letters. Left out, the letters are picked to read on the label, as
+  before, also on a `hint_background` of your own.
+- `hint_typed` colours the letters you have typed so far, which stay underlined. Left out, they
+  are the same colour as the rest of the label's letters.
+- Each applies over your Omarchy theme or the built-in palette, dark and light alike, and live
+  like the other keys. A colour you set is used as given, never adjusted: if your letters do not
+  contrast enough with your label colour (below WCAG AA's 4.5:1), the labels show them as set,
+  and the theme table of `about:vimma` lists the pair under Warnings.
+
+The labels' font is a bold monospace, not `[theme] font`, and their size follows
 [`[theme] font_size`](#text-size) (11 px at the default 13) unless
 [`hint_font_size`](#text-size) sets one of their own.
 
@@ -2420,6 +2611,21 @@ trimmed and its line breaks become spaces; one word with a scheme, a dot or a po
 engine. Text that would load as a `javascript:` or `data:` URL (also behind `view-source:`), or
 is longer than 8192 characters, is refused with a notice and nothing opens. `P`'s tab opens in
 the current workspace, as `:tabnew`'s does.
+
+Besides the URL, you can copy the page's title with `yank_title`, or a Markdown link to the page,
+`[title](url)`, with `yank_markdown`, ready to paste into notes or a chat. Neither has a default
+key; bind them in `config.toml`, such as `yank_title = ["yt"]` and `yank_markdown = ["ym"]`
+under `[keys]`. The notice shows what was copied. In the link, brackets, backticks and other
+Markdown characters in the title are escaped with a backslash, and parentheses and spaces in the
+URL are percent-encoded, so the link works in any Markdown editor. A page without a title is
+linked by its URL, and `yank_title` on it says so and copies nothing.
+
+To close a tab for good, use `close_tab_forget` (also `:close_tab_forget`). It closes the tab
+as `x` does, but the tab is not kept among the recently closed tabs, so `ctrl+shift+t` cannot
+bring it back and the next start has no trace of it. The page stays in your browsing history,
+as after any close; `ctrl+shift+delete` clears it. A pane of a split, a private window's tab and
+a window's last tab close as `x` closes them. It has no default key; bind one in `config.toml`,
+such as `close_tab_forget = ["prefix+alt+x"]` under `[keys]`.
 
 While the overlay is open it takes every key, so `ctrl+w` cannot close the tab behind it. Rows
 for bindings that do not run are dimmed, under a legend that says so; actions your
@@ -2891,8 +3097,9 @@ unbind = ["ctrl+k"]
 - Vimma's own modes and panels (the side panel, the `:` line, hints, copy mode, `ctrl+b ?`), the
   address bar and the PDF viewer keep their keys.
 - The most specific host is the site's whole rule: a `[sites."gist.github.com"]` table replaces
-  `github.com`'s on gist, so list a key in both to keep it on both. `insert` and `unbind` can sit
-  in the same table.
+  `github.com`'s on gist, so list a key in both to keep it on both. `insert`, `unbind`, `sleep`
+  ([Sleeping tabs](#sleeping-tabs)) and `tab_color` ([Tab colours](#tab-colours)) can sit in the
+  same table.
 
 To try a key without editing the file, give it to the site from the [command line](#the-command-line)
 while one of its pages is in the selected tab:
@@ -7292,7 +7499,8 @@ starts and stays out of your way until you ask for it. Its head shows the worksp
 in (`● 2:work`, in the workspace's colour) and the ones `ctrl+b (` and `ctrl+b )` go to; below are
 the workspace's tabs, numbered, each with its name (or title) and its site. The tab you are on is
 highlighted and its number coloured; a tab playing sound shows `♪`, one from another container
-`foreign`.
+`foreign`. A tab given a [tab colour](#tab-colours) has its number and title drawn in it, on
+the highlighted row too.
 
 | Key                     | What it does                                                                                                                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -8418,8 +8626,10 @@ Bookmarks are not in tab search; `:bookmarkopen` lists them in a picker of its o
 
 `ctrl+b shift+t` opens a one-line prompt at the foot of the window with the tab's current name.
 Type a name and press `Enter`; `Esc` cancels. An empty name removes the rename, so the page title
-shows again. `:tabrename name` does the same in one step (`:tabrename` alone opens the prompt).
-The name replaces the title in the status bar and in tab search and is saved with the session, so
+shows again, or the name a [tab rule](#naming-a-sites-tabs) gives the site's tabs.
+`:tabrename name` does the same in one step (`:tabrename` alone opens the prompt).
+The name replaces the title, and a tab rule's name, in the status bar and in tab search, and is
+saved with the session, so
 it survives a restart (with Firefox's "Open previous windows and tabs") and undoing a closed tab.
 Invisible and direction-changing characters are removed, runs of spaces become one, and a name
 is cut at 100 characters.
@@ -9137,21 +9347,22 @@ the form, which needs a GitHub account. `:feature` opens the feature request for
 
 Vimma's main preferences (a few more are described with the feature they belong to):
 
-| Preference                    | Default                                | What it does                                                                                                                                                                            |
-| ----------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vimma.ui.tabstrip.hidden`    | `true`                                 | Hides Firefox's tab strip (horizontal, and the vertical tab list). Set `false` to show it again; it applies at once, no restart.                                                        |
-| `vimma.ui.toolbar.hidden`     | `true`                                 | Hides Firefox's toolbar in every window ([Hiding the toolbar](#hiding-the-toolbar)). `ctrl+b u` and `:toolbar` set it; `[ui] toolbar` sets it at startup. Applies at once.              |
-| `vimma.ui.pdf_outline.hidden` | `false`                                | Opens PDFs without their outline shown ([PDF viewer](#pdf-viewer)); `Tab` still opens it. `[ui] pdf_outline` sets it at startup. Applies to the next PDF.                               |
-| `vimma.debug.keys`            | unset                                  | Create it as a boolean set to `true` to log every key Vimma sees (`{ key, mods, mode }`) to the Browser Console (`ctrl+shift+j`; enable its Debug filter).                              |
-| `vimma.update.enabled`        | `true`                                 | Checks for a newer Vimma ([Updates](#updates)). `false` stops every check, as `[updates] check = false` does.                                                                           |
-| `vimma.startpage.newtab`      | `true`                                 | New tabs open Vimma's start page (see [The start page](#the-start-page)). Set `false` for Firefox's new tab page; it applies at once, no restart.                                       |
-| `vimma.control.enabled`       | `false`                                | Turns on the control socket for `vimma-ctl` and scripts (see [Scripting with vimma-ctl](#scripting-with-vimma-ctl)). Applies at once, no restart.                                       |
-| `vimma.theme.source`          | `omarchy`                              | `omarchy` follows your Omarchy theme where Omarchy is installed (see [Colours](#colours-and-themes)); `builtin` forces `[theme] name`'s palette. Applies at once.                       |
-| `vimma.theme.appearance`      | `system`                               | What `:theme` sets: the built-in palette `dark`, `light` or as the system is (see [Colours](#colours-and-themes)). `[theme] appearance` in `config.toml` wins over it. Applies at once. |
-| `vimma.theme.omarchyPath`     | `~/.local/state/omarchy/current/theme` | The Omarchy theme directory to read `colors.toml` and `light.mode` from. Applies at once.                                                                                               |
-| `vimma.theme.omarchyHook`     | `true`                                 | Installs the Omarchy theme-set hook for instant theme changes (see [Colours](#colours-and-themes)). `false` removes Vimma's unedited hook at once.                                      |
-| `vimma.config.path`           | unset                                  | A config file to read instead of `$XDG_CONFIG_HOME/vimma/config.toml`. Applies at once.                                                                                                 |
-| `vimma.config.pollMs`         | `2000`                                 | How often Vimma checks `config.toml` for a change, in milliseconds. Applies at once.                                                                                                    |
+| Preference                    | Default                                | What it does                                                                                                                                                                                                       |
+| ----------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vimma.ui.tabstrip.hidden`    | `true`                                 | Hides Firefox's tab strip (horizontal, and the vertical tab list). Set `false` to show it again; it applies at once, no restart.                                                                                   |
+| `vimma.ui.toolbar.hidden`     | `true`                                 | Hides Firefox's toolbar in every window ([Hiding the toolbar](#hiding-the-toolbar)). `ctrl+b u` and `:toolbar` set it; `[ui] toolbar` sets it at startup. Applies at once.                                         |
+| `vimma.ui.urlbar.position`    | `"top"`                                | Where the hidden toolbar's address bar opens: `"top"`, `"center"` or `"bottom"` ([Hiding the toolbar](#hiding-the-toolbar)). `[ui] urlbar_position` sets it at startup and when the line changes. Applies at once. |
+| `vimma.ui.pdf_outline.hidden` | `false`                                | Opens PDFs without their outline shown ([PDF viewer](#pdf-viewer)); `Tab` still opens it. `[ui] pdf_outline` sets it at startup. Applies to the next PDF.                                                          |
+| `vimma.debug.keys`            | unset                                  | Create it as a boolean set to `true` to log every key Vimma sees (`{ key, mods, mode }`) to the Browser Console (`ctrl+shift+j`; enable its Debug filter).                                                         |
+| `vimma.update.enabled`        | `true`                                 | Checks for a newer Vimma ([Updates](#updates)). `false` stops every check, as `[updates] check = false` does.                                                                                                      |
+| `vimma.startpage.newtab`      | `true`                                 | New tabs open Vimma's start page (see [The start page](#the-start-page)). Set `false` for Firefox's new tab page; it applies at once, no restart.                                                                  |
+| `vimma.control.enabled`       | `false`                                | Turns on the control socket for `vimma-ctl` and scripts (see [Scripting with vimma-ctl](#scripting-with-vimma-ctl)). Applies at once, no restart.                                                                  |
+| `vimma.theme.source`          | `omarchy`                              | `omarchy` follows your Omarchy theme where Omarchy is installed (see [Colours](#colours-and-themes)); `builtin` forces `[theme] name`'s palette. Applies at once.                                                  |
+| `vimma.theme.appearance`      | `system`                               | What `:theme` sets: the built-in palette `dark`, `light` or as the system is (see [Colours](#colours-and-themes)). `[theme] appearance` in `config.toml` wins over it. Applies at once.                            |
+| `vimma.theme.omarchyPath`     | `~/.local/state/omarchy/current/theme` | The Omarchy theme directory to read `colors.toml` and `light.mode` from. Applies at once.                                                                                                                          |
+| `vimma.theme.omarchyHook`     | `true`                                 | Installs the Omarchy theme-set hook for instant theme changes (see [Colours](#colours-and-themes)). `false` removes Vimma's unedited hook at once.                                                                 |
+| `vimma.config.path`           | unset                                  | A config file to read instead of `$XDG_CONFIG_HOME/vimma/config.toml`. Applies at once.                                                                                                                            |
+| `vimma.config.pollMs`         | `2000`                                 | How often Vimma checks `config.toml` for a change, in milliseconds. Applies at once.                                                                                                                               |
 
 ## config.toml
 
@@ -9480,7 +9691,11 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   never restarts by itself. Your file keeps its name, so `vimma-0.1.0-x86_64.AppImage` can hold
   0.3.1; `about:vimma` shows the version that runs. If the AppImage's directory is not writable,
   the download does not match, or it fails, your file stays as it was, `about:vimma` says why,
-  `:update` shows the manual steps, and the next check tries again.
+  `:update` shows the manual steps, and the next check tries again. A download that was cut short
+  (you closed Vimma, the machine slept, the connection dropped) starts again by itself: at the
+  next start, or within the hour while Vimma runs, after Vimma has checked the signed file again
+  (not sooner than 10 minutes after its last check). After three failed attempts at one version,
+  or a file that did not match, it waits for the 12-hour check instead.
 - **The tarball updates itself** once its release was built with Firefox's updater (the release
   lists `vimma-X.Y.Z-linux-x86_64.complete.mar` beside the tarball). Firefox's own updater checks
   the same signed file, downloads the new release's complete update (the `.complete.mar`, from

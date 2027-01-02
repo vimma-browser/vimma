@@ -49,6 +49,7 @@ describe("configTables", () => {
       "mcp",
       "agent",
       "sites",
+      "tab_rules",
       "routes",
       "routing",
       "search",

@@ -459,6 +459,57 @@ the harness loads it, and only erasable syntax passes (`erasableSyntaxOnly`): an
 - Run `npm run gen-mochitest-head` after changing a head file, and link a test from
   `docs/security/` by its `.ts` name (`npm run security-links` fails on a `.js` name).
 
+## Startup: when a module loads
+
+Every module `vimma.js` imports, and every module those import statically, loads before the
+window's first paint, so a new static import can make every start slower. A module loads at one
+of three points: before the first paint, in the after-startup step, or on first use
+(`ARCHITECTURE.md`, "Module map"; [startup-lazy-modules](docs/specs/startup-lazy-modules.md)).
+A new module that the first paint, the first key press or the first tab does not need loads
+later:
+
+- **On first use**, by default. Import it through a lazy getter, which loads the module the first
+  time a member is read and keeps the call site synchronous:
+
+  ```js
+  const lazy = {};
+  ChromeUtils.defineESModuleGetters(lazy, {
+    Tutor: "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
+  });
+  ```
+
+  Where the caller already awaits (a command that answers later), `await import(url)` does the
+  same without blocking the main thread. Types come with `import type`, which costs nothing at
+  run time. A module the host needs from a higher folder is handed to it as a loader
+  (`agent/host-loaders.mts`), never imported upwards (ADR-026).
+
+- **In the after-startup step**, when every start needs it but nothing shows before the window is
+  up: add a `part(...)` to the step in `vimma.js`, which runs as the window's delayed startup
+  ends. A part that fails is logged and the others still run. The order of its parts is part of
+  the security model (`docs/security/01-control-socket.md`, S16): a change to it is
+  security-sensitive.
+- **Before the first paint** only when the window draws it, a key needs it before the next key
+  arrives, or it must be in place before a restored tab loads, as the agent workspace's page
+  guards must.
+
+`tests/browser/startup-modules.json` lists the modules loaded before the first paint, once as
+the import graph reaches them (`eager`) and once as a real start loads them (`firstPaint`), each
+with a limit. Two tests hold a change to it:
+
+- `tools/layering/test/eager-closure.test.ts`, in `npm test`, fails on a module the list does not
+  name and prints the chain of imports that reached it (`vimma.js > host/VimmaHost.sys.mjs > …`):
+  make the import lazy where that chain starts to matter. It also fails when a module left the
+  first paint and is still listed: remove it from both lists and lower both limits in the same
+  pull request, so that no later module takes its place unseen.
+- `tests/browser/browser_vimma_startup_modules.ts`, in the browser jobs, reads the modules loaded at the
+  first window's first paint (its manifest sets `browser.startup.record`) and fails when there
+  are more than `firstPaint` allows, naming the new ones. It catches what the import graph cannot see, such as a module an observer loads
+  between `vimma.js` and the paint.
+
+The limits only go down. Raising one needs the reason in the commit body, as a changed screenshot
+baseline does. To see what a change does to startup time, run the startup benchmark against
+`main` (`docs/runbook/ci-startup-bench.md`).
+
 ## How Vimma is built
 
 Features start as written specs, are built test-first, reviewed, and checked by CI and by the
