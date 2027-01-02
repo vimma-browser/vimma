@@ -455,7 +455,9 @@ export function addBase(
     return r.ok ? { base: r.base } : { error: r.message };
   }
   const absolute = index.servers.filter((s) => /^https?:\/\//i.test(s));
-  const templates = new Map((index.templates ?? []).map((t) => [t.url, t]));
+  // Stryker disable next-line ArrayDeclaration: a string's url is undefined, never looked up
+  const listed = index.templates ?? [];
+  const templates = new Map(listed.map((t) => [t.url, t]));
   const origin = new URL(spec).origin;
   const choices = new Set<string>();
   let templated = false;
@@ -547,10 +549,10 @@ function fitsTemplate(
   registrable: (host: string) => string | null,
 ) {
   // A proposal's base is https (behaviour 4), so an http template is another origin.
-  const m = /^https:\/\/([^/?#]*)$|^https:\/\/([^/?#]*)[/?#]/i.exec(t.url);
-  const authority = m?.[1] ?? m?.[2];
+  const authority = /^https:\/\/([^/?#]*)/i.exec(t.url)?.[1];
   if (authority === undefined || /[@[\]\\%]/.test(authority)) return false;
-  const values = (name: string) => (Object.hasOwn(t.variables, name) ? t.variables[name] : null);
+  const values = (name: string) =>
+    Object.hasOwn(t.variables, name) ? (t.variables[name] ?? null) : null;
   const at = new URL(origin);
   const portMatch = /:(\d+|\{[^{}]*\})$/.exec(authority);
   const portT = portMatch?.[1] ?? "";
@@ -581,10 +583,7 @@ function fitsTemplate(
     const value = label.slice(head.length, label.length - tail.length);
     // Stryker disable next-line StringLiteral: three parts: the variable's name is always there
     const allowed = values(parts[1] ?? "");
-    if (
-      allowed === null || allowed === undefined ? !DNS_LABEL.test(value) : !allowed.includes(value)
-    )
-      return false;
+    if (allowed === null ? !DNS_LABEL.test(value) : !allowed.includes(value)) return false;
   }
   // Stryker disable next-line StringLiteral: i stays within templateLabels
   for (let i = templateLabels.length - 1; i >= 0 && !/[{}]/.test(templateLabels[i] ?? ""); i--) {
@@ -753,13 +752,8 @@ export function proposalFile(
       // Stryker disable next-line ArrayDeclaration: the mutant's entry is no name
       { taken: [] },
     );
-    if (
-      again.spec !== p.spec ||
-      // Stryker disable next-line ConditionalExpression: checkProposal keeps base as given
-      again.base !== p.base ||
-      again.purpose !== p.purpose ||
-      JSON.stringify(again.only) !== JSON.stringify(p.only)
-    ) {
+    // checkProposal keeps spec and base as given, or throws: each must be in its written form.
+    if (again.purpose !== p.purpose || JSON.stringify(again.only) !== JSON.stringify(p.only)) {
       // Stryker disable next-line StringLiteral: the catch below replaces the message
       throw new ApiProposeError("changed");
     }

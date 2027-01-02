@@ -1352,3 +1352,40 @@ describe("the edges of the file a keep writes", () => {
     ).toEqual({ error: "the service file would not read back as proposed; nothing was written" });
   });
 });
+
+// Edges of a proposal's refusal list and of a servers template (behaviours 35 and 54), for an
+// index or a proposal that did not come through the checks that usually shape them.
+describe("a path without a slash, and a brace outside a template's variable", () => {
+  test("an operation whose path holds no slash is counted under /", () => {
+    const paths: Record<string, unknown> = {};
+    for (let i = 0; i < PROPOSED_MAX_OPERATIONS + 1; i++) {
+      paths[`/p${i}`] = { get: { operationId: `p${i}` } };
+    }
+    const index = buildIndex({ openapi: "3.0.3", info: { title: "x" }, paths });
+    (index.operations[0] as { path: string }).path = "plain";
+    expect(scopeProblem(index, { only: [] })).toContain(`${UNTRUSTED_OPEN}\n/ 1\n`);
+  });
+
+  test("a template whose label keeps a brace fits no host, even a host that holds one", () => {
+    const p = checkProposal(PET, { taken: [] });
+    const registrable = () => "shop.example";
+    const servers = (url: string) => ({
+      servers: [url],
+      templates: [{ url, variables: { v: null } }],
+    });
+    expect(
+      namesBase(
+        servers("https://x{v}.shop.example"),
+        { ...p, origin: "https://xab.shop.example" },
+        { registrable },
+      ),
+    ).toBe(true);
+    expect(
+      namesBase(
+        servers("https://x{v}}.shop.example"),
+        { ...p, origin: "https://xab}.shop.example" },
+        { registrable },
+      ),
+    ).toBe(false);
+  });
+});

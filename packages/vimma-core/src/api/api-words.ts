@@ -98,7 +98,7 @@ function split(s: string) {
     s
       .replace(/\u0130/g, "I")
       .replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, " ")
-      .split(/[^\p{L}\p{M}]+/u)
+      .split(/[^\p{L}\p{M}]/u)
       .filter(Boolean)
       // A capital `ẞ` upper-cases to itself and lower-cases to `ß`.
       .map((w) => w.toUpperCase().toLowerCase().replace(/ß/g, "ss"))
@@ -274,11 +274,13 @@ const SEARCH_QUALIFIERS = Object.freeze([
  * `filter[q]` holds `q` and `k8s` and `s3Bucket` hold no short name.
  */
 function searchParts(name: string) {
-  return name
-    .replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " ")
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((p) => p.toLowerCase());
+  return (
+    name
+      .replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " ")
+      // An empty part is no short name.
+      .split(/[^A-Za-z0-9]/)
+      .map((p) => p.toLowerCase())
+  );
 }
 
 /**

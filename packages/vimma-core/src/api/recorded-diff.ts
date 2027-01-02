@@ -543,7 +543,8 @@ export function recordedAgain(
 export function droppedRelabels(readOps: readonly string[], diff: RecordedDiff): string[] {
   const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
   const drop = new Set([...ids(diff?.changed), ...ids(diff?.gone), ...ids(diff?.added)]);
-  return (Array.isArray(readOps) ? readOps : []).filter((id) => drop.has(id));
+  if (!Array.isArray(readOps)) return [];
+  return readOps.filter((id) => drop.has(id));
 }
 
 /**

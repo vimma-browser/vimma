@@ -16,6 +16,7 @@ import {
   pickKey,
   pickLines,
   pickState,
+  removeQuestion,
   serviceView,
   tokenItems,
 } from "../src/api/api-list.ts";
@@ -601,5 +602,45 @@ describe("the picker's edges", () => {
     for (let i = 0; i < MAX_ONLY_IDS; i++) s = stateOf(pickKey(stateOf(pickKey(s, "space")), "j"));
     expect(s.marked).toHaveLength(MAX_ONLY_IDS);
     expect(pickKey(s, "enter")).toHaveProperty("keep");
+  });
+});
+
+describe("a row or question whose facts are missing", () => {
+  test("a seen list's row without an operation count keeps the count's place empty", () => {
+    const parts = item({ ...SEEN, operations: null }).detail.split(" · ");
+    expect(parts[1]).toBe("");
+    expect(parts[2]).toBe("example.com");
+  });
+
+  test("a try's row without a base keeps base's place empty", () => {
+    const parts = item({ ...TRIED, base: null }).detail.split(" · ");
+    expect(parts[0]).toBe("");
+    expect(parts[1]).toBe("by you (:api add)");
+  });
+
+  test("a kept service's row without a base keeps base's place empty", () => {
+    const parts = item({ ...KEPT, base: null }).detail.split(" · ");
+    expect(parts[0]).toBe("");
+    expect(parts[1]).toMatch(/^token /);
+  });
+
+  test("removing a file whose name is no service's and which lists no file names none", () => {
+    expect(removeQuestion("Not A Name", [], false)).toBe("remove apis/? it is moved aside y/N");
+  });
+
+  test("a recorded service's confirmation without routes names each operation by its id", () => {
+    expect(
+      confirmQuestion({
+        name: "shop",
+        base: "https://example.com",
+        spec: "shop.recorded.json",
+        purpose: null,
+        operations: "2 operations",
+        recorded: { site: "example.com", reads: ["S"], writes: ["post-api-basket"] },
+      }),
+    ).toBe(
+      "confirm API shop on example.com? 2 operations · 1 read (S) · 1 change, asked each time " +
+        `(post-api-basket) · y removes proposed = true from ${APIS_DIR}/shop.toml y/N`,
+    );
   });
 });

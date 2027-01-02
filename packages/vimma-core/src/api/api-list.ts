@@ -199,8 +199,9 @@ function keysOf(f: KeyFacts, row: boolean): string[] {
   const copy = isServiceName(f.name) ? ["y"] : [];
   const path = copy.length ? ["shift+y"] : [];
   let keys: string[];
-  if (f.state === "token") return row ? ["d"] : [];
-  if (f.state === SEEN_STATE) keys = ["enter", PICK_KEY, "l", ...copy, "d"];
+  // A token has no view, so its row's `d` is its only key.
+  if (f.state === "token") keys = ["d"];
+  else if (f.state === SEEN_STATE) keys = ["enter", PICK_KEY, "l", ...copy, "d"];
   else if (f.state === "error") keys = ["enter", "l", "o", ...copy, ...path, "d"];
   else if (f.state === "tried" || f.state === "tried, ended") {
     keys = ["enter", ...(f.tokenTry && !f.recorded ? ["t"] : []), "l", ...copy];
@@ -243,7 +244,8 @@ function keyWords(key: string, f: KeyFacts) {
     case "shift+y":
       return "Y path";
     default:
-      return `${key} ${KEY_WORDS[key] ?? ""}`;
+      // keysOf's other keys are all in KEY_WORDS.
+      return `${key} ${KEY_WORDS[key]!}`;
   }
 }
 
@@ -429,6 +431,8 @@ export function apiItems(rows: readonly ApiListRow[], today = ""): ApiItem[] {
         unseen: !!(r.confirmable ?? r.unseen),
         off: !!r.off,
       };
+      // Stryker disable next-line BooleanLiteral: a view's keys are a row's without Enter and d
+      const picks = keysOf(facts, true).includes(PICK_KEY);
       return {
         kind: "api",
         apiId:
@@ -443,7 +447,7 @@ export function apiItems(rows: readonly ApiListRow[], today = ""): ApiItem[] {
         active: false,
         hint: hintOf(facts, true),
         // Decision 71: PICK_KEY on the row opens the picker its view opens.
-        ...(keysOf(facts, true).includes(PICK_KEY) ? { pick: true } : {}),
+        ...(picks ? { pick: true } : {}),
       };
     });
 }
@@ -1401,10 +1405,15 @@ export function pickState(
  * operation that the marked operations agree on (decision 61).
  */
 function pickValues(state: PickState) {
-  const scoped = state.scoped ?? [];
-  if (!scoped.length) return state.values ?? [];
   const chosen = keptFor(
-    { headers: [], defaults: [], scoped, carried: state.carried ?? [], more: 0 },
+    {
+      // Stryker disable next-line ArrayDeclaration: pickValues reads only keptFor's defaults
+      headers: [],
+      defaults: [],
+      scoped: state.scoped,
+      carried: state.carried,
+      more: 0,
+    },
     state.marked,
   );
   return [...(state.values ?? []), ...chosen.defaults.map(([k, v]) => `${k} ${v}`)];
@@ -1556,7 +1565,7 @@ const counted = (n: number, noun: string) => `${grouped(n)} ${noun}${n === 1 ? "
  * line scrolls.
  * @param mode  `[mcp] ask`, whose `start` the changes word (changesWord)
  */
-export function pickKeepLabel(state: PickState, mode: AskMode = "sends") {
+export function pickKeepLabel(state: PickState, mode?: AskMode) {
   const marked = new Set(state.marked);
   const reads = new Set(state.reads);
   const kept = state.rows.filter((r) => marked.has(r.id));
