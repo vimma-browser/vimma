@@ -25,8 +25,8 @@ import {
   places,
   remove,
 } from "./bookmarks-merge-fixtures.ts";
-import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 import { Store, applyPlan, load, metaOf, plan } from "./bookmarks-meta-fixtures.ts";
+import { visits } from "./visits.ts";
 
 import type { MirrorPlan } from "../src/config/bookmarks-file.ts";
 
@@ -761,25 +761,30 @@ describe("what a private window gave, over later changes", () => {
     expect(touched.base.withheld).toBeUndefined();
   });
 
-  test(
-    "a private change of a URL with many lines and tags plans in linear time",
-    () => {
-      const tags = Array.from({ length: 50 }, (_, i) => `t${i}`);
-      const g = growth((size) => {
-        const n = Math.ceil(size / 4);
-        const text = inWork(...Array.from({ length: n }, (_, i) => `"a${i}" = "${U}"`));
-        const store = new Store({ [U]: { tags } });
-        const first = plan(text, { places: places(), store, approved: 1e6 });
-        const tree = applyPlan(places(), store, first).tree;
-        const [entry] = first.base.tables[0]!.entries;
-        store.tags.get(U)?.push("secret");
-        const input = { places: tree, store, base: first.base, ...only(entry!.guid) };
-        return () => expect(plan(text, input).base.withheld?.tags[0]?.tags).toEqual(["secret"]);
-      }, 60_000);
-      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
-    },
-    budget(120_000),
-  );
+  // Counted, not timed (visits.ts): growth() built and planned 60,000 lines for each of its runs,
+  // and with the suite sharing the machine took over 120 s. A step that scans the URL's lines or
+  // tags for each line takes 64 times the steps for eight times the lines.
+  test("a private change of a URL with many lines and tags plans in linear time", () => {
+    const tags = Array.from({ length: 50 }, (_, i) => `t${i}`);
+    const steps = (n: number) => {
+      // Keys of one length, so that a line's own work is the same at either size.
+      const key = (i: number) => `a${String(i).padStart(5, "0")}`;
+      const text = inWork(...Array.from({ length: n }, (_, i) => `"${key(i)}" = "${U}"`));
+      const store = new Store({ [U]: { tags } });
+      const first = plan(text, { places: places(), store, approved: 1e6 });
+      const tree = applyPlan(places(), store, first).tree;
+      const [entry] = first.base.tables[0]!.entries;
+      store.tags.get(U)?.push("secret");
+      const input = { places: tree, store, base: first.base, ...only(entry!.guid) };
+      let planned: ReturnType<typeof plan> | undefined;
+      const count = visits(() => (planned = plan(text, input)));
+      expect(planned?.base.withheld?.tags[0]?.tags).toEqual(["secret"]);
+      return count;
+    };
+    const small = steps(1000);
+    expect(small).toBeGreaterThan(1000);
+    expect(steps(8000)).toBeLessThanOrEqual(8 * small);
+  });
 });
 
 describe("more tags in Places than a line holds", () => {
@@ -958,33 +963,39 @@ describe("what the reader and the plan check", () => {
     expect(p.metaOps).toEqual([{ op: "untag", url: U, tags: ["x"], table: "work" }]);
   });
 
-  test(
-    "planning many tables is linear",
-    () => {
-      const g = growth((size) => {
-        const n = Math.ceil(size / 6);
-        const empty = Array.from({ length: 5 * n }, (_, i) => `[bookmarks.e${i}]`);
-        const full = Array.from(
-          { length: n },
-          (_, i) => `[bookmarks.w${i}]\n"a" = { url = "https://x${i}.example/", tags = ["t"] }`,
-        );
-        const { tables } = parseBookmarksFile([...empty, ...full].join("\n"), { meta: true });
-        const input = {
-          tables,
-          base: null,
-          places: places(),
-          workspaces: [],
-          bookmarklets: "none" as const,
-          approved: 1000,
-          makeGuid,
-          meta: { keywords: [], tags: new Map() },
-        };
-        return () => expect(planMirror(input).metaOps).toHaveLength(n);
-      }, 60_000);
-      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
-    },
-    budget(60_000),
-  );
+  // Counted, not timed (visits.ts, #2823): by the clock this linear planner read 12 to 14 at
+  // 60,000 tables on an idle machine, as its Sets and Maps of that many keys slow every step, and
+  // so failed Stryker's dry run. Five tables without lines to each with one make tables far more
+  // than lines, so a step that scans the tables for each line or table costs 64 times the work for
+  // eight times the tables. Linear code takes at most eight times: its fixed cost does not grow.
+  test("planning many tables is linear", () => {
+    const work = (size: number) => {
+      const n = size / 6;
+      const empty = Array.from({ length: 5 * n }, (_, i) => `[bookmarks.e${i}]`);
+      const full = Array.from(
+        { length: n },
+        (_, i) => `[bookmarks.w${i}]\n"a" = { url = "https://x${i}.example/", tags = ["t"] }`,
+      );
+      const { tables } = parseBookmarksFile([...empty, ...full].join("\n"), { meta: true });
+      const input = {
+        tables,
+        base: null,
+        places: places(),
+        workspaces: [],
+        bookmarklets: "none" as const,
+        approved: 1000,
+        makeGuid,
+        meta: { keywords: [], tags: new Map() },
+      };
+      let planned: MirrorPlan | undefined;
+      const steps = visits(() => (planned = planMirror(input)));
+      expect(planned?.metaOps).toHaveLength(n);
+      return steps;
+    };
+    const small = work(1500);
+    expect(small).toBeGreaterThan(1500);
+    expect(work(12_000)).toBeLessThanOrEqual(8 * small);
+  });
 });
 
 describe("write-back of a keyword that stands in place of the line's own", () => {
@@ -1138,6 +1149,30 @@ describe("a table paused by the loop guard, under write_back = all", () => {
     const after = run(text, paused);
     expect(after.text).toBe(text);
     expect(after.store.at(U).keyword).toBe("m");
+  });
+
+  test("keeps its base, and its keyword, when the file drops it before the pause ends", () => {
+    // Fuzz seed 1822623599 (#2911): a run may read the file's new text before the file's own
+    // run ends the pause (a Places event queued first).
+    const text = twoTables(`"w0" = "${V}"\n"w1" = "${U}"`, `{ url = "${V}", keyword = "m" }`);
+    const one = load(text);
+    // In Firefox, w1 gets home's URL, where home's keyword m is.
+    const moved = edit(one.tree, (_t, find) => {
+      find("work", "w1").uri = V;
+    });
+    const dropped = inWork(`"w0" = "${V}"`, `"w1" = "${U}"`);
+    const paused = plan(dropped, { places: moved, store: one.store, base: one.base, hold });
+    expect(paused.base.tables.map((t) => t.name)).toEqual(["work", "home"]);
+    const after = applyPlan(moved, one.store, paused);
+    // The closing compare, from the base the run stores, plans what the run did: nothing.
+    const closing = plan(dropped, {
+      places: after.tree,
+      store: after.store,
+      base: after.base,
+      hold,
+    });
+    expect({ ops: closing.ops, metaOps: closing.metaOps }).toEqual({ ops: [], metaOps: [] });
+    expect(after.store.at(V).keyword).toBe("m");
   });
 });
 

@@ -81,7 +81,29 @@ another is named:
    can then remove text but never add any, and a removal that changes behaviour has to pass the
    parser and the tests that run the erased copy (the mochitests and the e2e scenarios load it).
    The module Firefox loads is therefore the reviewed file with its annotations blanked, and every
-   build checks that.
+   build checks that. (Since changed: amaro 2.0 writes a `;` over the first character of an erased
+   declaration where the code before it does not end in `;`, so that the statements on either side
+   stay apart, and it has no option to turn that off. Staying on amaro 1.x would keep the stripper
+   from its fixes, security fixes included, so the check accepts that `;` in the layout amaro writes
+   it in Vimma's code and refuses every other added character. The layout is read in the source as
+   well as in the erased text, so that a stripper cannot make it by blanking: the source character
+   is the first letter of `export`, `import`, `type`, `interface`, `function` or `namespace` at the
+   start of its line; the rest of that line of the erased text is blank; only `\n` ends the lines
+   involved; and the nearest line above that is neither blank nor a comment is the same in the
+   source and the erased text and ends in a `}` that is code (no comment, string or template
+   substitution on that line), or is a script's `"use strict";` with only comments above it, or
+   holds only such a `;` in the same column (the declaration before), or there is none and no string
+   statement follows (the `;` would keep it from being a directive). A `;` there is an empty
+   statement where the source already ends one: a word at the start of a line cannot continue an
+   expression that ends in `}`, and the `;` cannot be the body of an `if`, a loop or a label, whose
+   heads do not end in `}`. It adds no code. The other layouts in which amaro 2 writes a `;` (after
+   a line that ends in neither `;` nor `}`, at the top of a function body, before a comment on the
+   declaration's first line, before a script's directive) are refused, with a message that says how
+   to lay the declaration out, and so is every `;` in a file with `\r` line ends. ⚠ In a template
+   literal whose text has a line ending in `}`, such a `;` can change the text, as a blank can; the
+   parser and the tests remain the backstop there. Of the 682 files sync-core, sync-browser and
+   sync-tests write, 495 come out the same with amaro 1.3.0 and 2.0.1, and the other 187 differ only
+   by 436 spaces that became `;`.)
 5. **Only syntax that can be erased.** A new `packages/vimma-core/tsconfig.json` checks `src/`
    with `erasableSyntaxOnly`, `verbatimModuleSyntax` and `types: []`, as the configurations of
    `tools/` and of core's tests do, and `npm run typecheck` runs it. amaro throws on the same

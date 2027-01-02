@@ -879,7 +879,13 @@ mar` needs the host `mar` tool from the same objdir. Nothing here can ship befor
     old name. A directory Vimma cannot write falls back to the hint. Rejected: a hint only, because
     an AppImage install would stay on its old Firefox until its owner acts; downloading next to
     the old file with a hint to swap, because a person still acts and two large files sit side
-    by side.
+    by side. (Since changed: a download cut short by a quit or a suspend, or one that failed while
+    Vimma runs, is tried again at the next start or on the hourly timer, after a new check
+    verifies the offer, because the 12-hour interval left the offer waiting for up to 12 hours;
+    after three failed downloads of one build, or one refused for its size or hash, only the
+    12-hour check tries again, because a link that always fails would otherwise download 110 MB
+    every hour; a killed run's part file is removed at that attempt once untouched for five
+    minutes, instead of after a day; [#2881](https://github.com/vimma-browser/vimma/issues/2881).)
 20. **`.deb` installs get a hint only** ("download the new `.deb`", with a link to the release),
     because an apt repository would be a second signing system (a signed `Release` file, a second
     key with its own ceremony and custody, hosting for every `.deb`) for one package format. It is

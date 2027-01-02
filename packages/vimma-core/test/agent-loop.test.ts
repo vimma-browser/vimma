@@ -1549,6 +1549,31 @@ describe("a tool list read for each request", () => {
     expect(res.outcome).toBe("done");
   });
 
+  // docs/specs/agent-tools-core.md decision 19: under `core`, the API sentences join the system
+  // text with the API tools, so a system text given as a function is read for each request.
+  test("a system text given as a function is read for each request", async () => {
+    let added = false;
+    const s = server([
+      { content: "", tool_calls: [call("vimma_tabs", {}, "add")] },
+      { content: "Done." },
+    ]);
+    const r = runner({
+      vimma_tabs: () => {
+        added = true;
+        return { content: [{ type: "text", text: "tabs" }] };
+      },
+    });
+    await start({
+      fetch: s.fetch,
+      runTool: r.runTool,
+      system: () => (added ? "Short. With APIs." : "Short."),
+      tools: () => (added ? [...TOOLS, extra] : TOOLS),
+    }).done;
+    const system = (i: number) => s.bodies[i].messages[0];
+    expect(system(0)).toEqual({ role: "system", content: "Short." });
+    expect(system(1)).toEqual({ role: "system", content: "Short. With APIs." });
+  });
+
   test("a tool added by an earlier call of the same turn is refused in that turn", async () => {
     let added = false;
     const s = server([

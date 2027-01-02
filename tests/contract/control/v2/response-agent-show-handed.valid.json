@@ -1,0 +1,13 @@
+{
+  "description": "agent-show under a grant says the tab is marked for the user, not shown",
+  "kind": "response",
+  "command": "agent-show",
+  "message": {
+    "type": "response",
+    "id": 9,
+    "ok": true,
+    "result": {
+      "handed": true
+    }
+  }
+}

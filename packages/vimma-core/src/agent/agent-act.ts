@@ -10,7 +10,7 @@
  * it is the page's.
  */
 
-import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
+import { AGENT_LINKS, agentUrl, cutTo, shown } from "./agent-keys.ts";
 import { dropCutTail, redactCut, redactUrl } from "./agent-redact.ts";
 import {
   DEFAULT_HINT_CHARS,
@@ -38,6 +38,7 @@ export {
   parseAgentForms,
 } from "./agent-element.ts";
 
+import { IMAGE_NAME_MAX } from "./agent-element.ts";
 import type { AgentElementInfo, ElementOption } from "./agent-element.ts";
 
 /**
@@ -89,10 +90,6 @@ export function labelAgentElements<
   T extends { rect: { x: number; y: number; width: number; height: number }; offscreen?: true },
 >(targets: readonly T[]): { elements: { label: string; target: T }[]; dropped: number } {
   const off = targets.filter((t) => t.offscreen);
-  if (!off.length) {
-    const { links, dropped } = labelAgentLinks(targets);
-    return { elements: links, dropped };
-  }
   const kept = [
     ...orderTargets(targets.filter((t) => !t.offscreen)).slice(0, AGENT_ELEMENTS.max),
     ...orderTargets(off).slice(0, AGENT_ELEMENTS.offscreen),
@@ -113,7 +110,19 @@ const line = (s: unknown, max: number) =>
     max,
   );
 
+/**
+ * An image's file name as the list shows it (agent-browser-parity-2 behaviour 7, M134): shown as
+ * page text and cut at IMAGE_NAME_MAX, or undefined when that leaves nothing or a slash, which a
+ * compatibility character (a fullwidth solidus) can become. vimma-ctl refuses a list with such a
+ * name, so it is left off its line rather than failing the list.
+ */
+const imageShown = (s: string | undefined) => {
+  const name = line(s, IMAGE_NAME_MAX);
+  return name && !/[/\\]/.test(name) ? name : undefined;
+};
+
 /** @param max  a value: its line breaks kept as \n in JSON */
+// Stryker disable next-line StringLiteral: no caller passes null or undefined: a list's value is checked defined first, a console message is a string
 const valueText = (s: unknown, max: number) => cutTo(shown(String(s ?? "")), max);
 
 /**
@@ -129,6 +138,25 @@ export const jsonLine = (o: unknown) =>
     .replaceAll("\u2029", "\\u2029");
 
 /**
+ * The most characters of a region's text, its caption or first heading
+ * (agent-browser-parity-2 behaviour 12, decision 14): more than a control's, since a figure's
+ * caption is often a sentence, and never its body.
+ */
+export const REGION_TEXT_MAX = 200;
+
+/** How many characters of an element's text its line shows. */
+const textMax = (i: AgentElementInfo) =>
+  i.kind === "region" ? REGION_TEXT_MAX : AGENT_ELEMENTS.text;
+
+/**
+ * A nameless element's box on screen as its line gives it (agent-browser-parity-2 behaviour 19):
+ * x, y, width and height in whole CSS pixels of the top frame's viewport. Read only: no tool
+ * takes a coordinate (agent-browser-parity decision 3).
+ */
+const boxAt = ({ x, y, width, height }: AgentElementTarget["rect"]) =>
+  [x, y, width, height].map((n) => Math.round(n) || 0);
+
+/**
  * One element's JSON object, keys in a fixed order: the label, kind and text; for a link its
  * href, or without `hrefs` the site it leaves for (lean-page-reading Design 12); the frame of
  * another site; a field's details; its state; its form's number.
@@ -141,7 +169,11 @@ function elementObject(
 ): Record<string, unknown> {
   const i = t.info;
   const max = AGENT_ELEMENTS;
-  const o: Record<string, unknown> = { label, kind: i.kind, text: line(i.text, max.text) };
+  const o: Record<string, unknown> = { label, kind: i.kind };
+  // agent-browser-parity-2 decision 17: an entry's or a widget's role, from the fixed list.
+  // JSON.stringify leaves out an undefined role.
+  o.role = i.role;
+  o.text = line(i.text, textMax(i));
   if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
   else if (t.href && t.site) o.site = line(t.site, 253);
   if (t.frame) o.frame = line(t.frame, 253);
@@ -149,6 +181,10 @@ function elementObject(
   if (i.name !== undefined) o.name = line(i.name, max.text);
   if (i.autocomplete !== undefined) o.autocomplete = line(i.autocomplete, 64);
   if (i.caption) o.caption = line(i.caption, max.text);
+  // agent-browser-parity-2 behaviour 19: what tells nameless elements apart besides their place.
+  if (i.nameless) o.at = boxAt(t.rect);
+  // agent-browser-parity-2 behaviour 7: page text, prepared as every other (M31).
+  o.image = imageShown(i.image);
   for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
     if (i[key]) o[key] = true;
   }
@@ -156,17 +192,26 @@ function elementObject(
   // `offscreen` is written when there is none.
   o.checked = i.checked;
   if (i.sensitive) {
-    // F6: never a value or which option is chosen.
+    // F6: never a value or which option is chosen; agent-browser-parity-2 behaviour 5: no state.
     o.sensitive = true;
-  } else if (i.value !== undefined) {
-    o.value = valueText(i.value, max.value);
+  } else {
+    // agent-browser-parity-2 behaviour 3: the state the page states, as the parent checked it.
+    if (typeof i.selected === "boolean") o.selected = i.selected;
+    o.expanded = i.expanded;
+    o.pressed = i.pressed;
+    o.active = i.active;
+    // A slider's value is its number (decision 5); its minimum and maximum are a slider's alone.
+    if (typeof i.value === "number") o.value = i.value;
+    else if (i.value !== undefined) o.value = valueText(i.value, max.value);
+    o.min = i.min;
+    o.max = i.max;
   }
   if (i.options) {
     o.options = i.options
       .slice(0, max.options)
       .map((op) => ({ value: line(op.value, max.text), text: line(op.text, max.text) }));
   }
-  if (!i.sensitive && i.selected !== undefined) o.selected = line(i.selected, max.text);
+  if (!i.sensitive && typeof i.selected === "string") o.selected = line(i.selected, max.text);
   o.form = form;
   o.offscreen = t.offscreen ? true : undefined;
   return o;
@@ -177,7 +222,7 @@ const words = (s: string) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? 
 
 /**
  * Whether an element passes a list's filters (builtin-agent B2, agent-speed Behaviour 4): with
- * `kinds`, it is of one of them; with `query`, its label, text, caption or name holds every word
+ * `kinds`, it is of one of them; with `query`, its label, text, caption, name or image holds every word
  * of it, NFKC and case-folded, as the list writes them (cut at AGENT_ELEMENTS.text). A value is
  * never matched, so a query cannot probe a field's contents, sensitive or not. A frame that
  * looks for matches off screen (agent-browser-parity P14) has no labels yet and gives none.
@@ -194,7 +239,12 @@ export function agentElementMatches(
   // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
   // list does not show.
   const max = AGENT_ELEMENTS.text;
-  const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
+  const hay = [
+    label,
+    line(info.text, textMax(info)),
+    ...[info.caption, info.name].map((s) => line(s, max)),
+    imageShown(info.image) ?? "",
+  ]
     .join("\n")
     .toLowerCase();
   return wanted.every((w) => hay.includes(w));
@@ -209,6 +259,86 @@ export function filterAgentElements<
 >(elements: readonly E[], filters: { query?: string; kinds?: readonly string[] }): E[] {
   return elements.filter(({ label, target: { info } }) =>
     agentElementMatches(info, filters, label),
+  );
+}
+
+/**
+ * Acting by match (docs/specs/agent-act-by-match.md): the longest query, in code points, as a
+ * list's (behaviour 2), and the most candidate lines a refused match gives (behaviour 6, decision
+ * 8).
+ */
+export const AGENT_MATCH = Object.freeze({ query: 200, candidates: 10 });
+
+/**
+ * The kinds a match may name (behaviour 2, decision 26): every element kind but `region`, since
+ * a region is listed for its image and nothing acts on one (agent-browser-parity-2 behaviour 14),
+ * so a match of that kind could never act.
+ */
+export const MATCH_KINDS: readonly string[] = Object.freeze(
+  ELEMENT_KINDS.filter((k) => k !== "region"),
+);
+
+/**
+ * The refusal of a match of kind `region` (decision 26), in the one refusal form: why, then the
+ * kinds to give instead.
+ */
+export const MATCH_REGION =
+  "match kind region names a figure, a table or an image, which nothing acts on: give a kind " +
+  `of what can be acted on, one of ${MATCH_KINDS.join(", ")}`;
+
+/** An element named by words and a kind, in place of a label (behaviour 2). */
+export type AgentMatch = Readonly<{ query: string; kind: string }>;
+
+/**
+ * Whether an element fits a match (behaviour 3): of its kind, and its text, caption or name, as
+ * the list writes them, holds every word of the query, as agentElementMatches compares a list's
+ * query. Never its value, and never a label: a label is the list's, and a match is made before
+ * any list reaches the agent.
+ */
+export function agentMatchFits(info: AgentElementInfo, match: AgentMatch): boolean {
+  return agentElementMatches(info, { query: match.query, kinds: [match.kind] });
+}
+
+/**
+ * The count of a match (behaviours 4 to 7, decision 3), made from the checked copies: `all` is
+ * every element the collection described, labelled or not, and `labelled` the list's elements
+ * with their labels. `complete` is false when the search could not cover the whole page (the
+ * off-screen walk's limits, matches past its room, a page that did not answer); a match the list
+ * could not label is a match all the same, so it makes the count incomplete too. Exactly one
+ * match of a complete search is `one`; none of a complete search `none`; anything else `many`,
+ * with how many were found and at most AGENT_MATCH.candidates of them, in the list's order.
+ */
+export function resolveAgentMatch<E extends { label: string; target: { info: AgentElementInfo } }>(
+  all: readonly AgentElementInfo[],
+  labelled: readonly E[],
+  match: AgentMatch,
+  complete: boolean,
+):
+  | { verdict: "one"; element: E }
+  | { verdict: "none" }
+  | { verdict: "many"; count: number; complete: boolean; candidates: E[] } {
+  const found = labelled.filter((e) => agentMatchFits(e.target.info, match));
+  const count = all.filter((i) => agentMatchFits(i, match)).length;
+  const whole = complete && count === found.length;
+  if (whole && count === 1) return { verdict: "one", element: found[0]! };
+  if (whole && count === 0) return { verdict: "none" };
+  return {
+    verdict: "many",
+    count: Math.max(count, found.length),
+    complete: whole,
+    candidates: found.slice(0, AGENT_MATCH.candidates),
+  };
+}
+
+/**
+ * The refusal of a match that nothing on the page fits (behaviour 5), in the one refusal form:
+ * the words are the agent's own, and the page is named by its host only, since a path and a
+ * query are the page's text and an error carries no page text outside the delimiters.
+ */
+export function agentMatchNone(match: AgentMatch, host: string): string {
+  return (
+    `no ${match.kind} matches ${JSON.stringify(match.query)} on the page at ${host || "this tab"}: ` +
+    "call vimma_wait with query if the page is still drawing, or vimma_elements to see what is there"
   );
 }
 
@@ -463,6 +593,18 @@ export function labelRefusal(label: string, cause: LabelCause): string {
 }
 
 /**
+ * The refusal of a region's label by a tool that acts (agent-browser-parity-2 behaviour 14,
+ * decision 12), in the one refusal form: a region is listed for its image, and a click in the
+ * middle of a table is a click on whatever lies there.
+ */
+export function regionRefusal(label: string): string {
+  return (
+    `label "${label}" names a region (a figure, a table or an image), which nothing acts on: ` +
+    "call vimma_elements without region in kinds to list what can be acted on"
+  );
+}
+
+/**
  * Why a click on `t` is refused, before anything is asked (F4, F9, F10; security.md M29), or
  * null when it may be asked. `crossSite`: its link goes to another site than the tab's, which
  * the parent decides by registrable domain (mcp-drive D18); `otherScheme`: its link is neither
@@ -687,7 +829,13 @@ export function parseFillTarget(value: unknown): FillTarget | null {
       if (!Array.isArray(v.options) || v.options.length > AGENT_SELECT_OPTIONS) return null;
       const options: ElementOption[] = [];
       for (const o of [...v.options]) {
-        if (typeof o !== "object" || o === null) return null;
+        if (
+          typeof o !== "object" ||
+          // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: destructuring null throws
+          o === null
+        ) {
+          return null;
+        }
         const { value: ov, text: ot } = o as Record<string, unknown>;
         if (!isText(ov, ELEMENT_REPLY_CAPS.text) || !isText(ot, ELEMENT_REPLY_CAPS.text)) {
           return null;
@@ -721,6 +869,19 @@ function secretOf(name: unknown): string | undefined {
   return String(name).startsWith("cc-") ? "card" : "password";
 }
 
+/**
+ * The secret a field holds, which a fill never sets (F6; security.md M27): its child's word,
+ * else its autocomplete name, its type, or a rich text editor's name; undefined for none.
+ */
+export function fillSecret(t: FillTarget): string | undefined {
+  return (
+    t.secret ??
+    secretOf(t.autocomplete) ??
+    (t.type === "password" ? "password" : undefined) ??
+    (t.field === "editable" ? editorSecretOf(t.caption) : undefined)
+  );
+}
+
 /** @param s  an agent's value, shown in a refusal on one line */
 const shownValue = (s: unknown) => cutTo(String(s).replace(/\s+/g, " "), AGENT_ELEMENTS.text);
 
@@ -732,11 +893,7 @@ const shownValue = (s: unknown) => cutTo(String(s).replace(/\s+/g, " "), AGENT_E
 export function fillRefusal(label: string, t: FillTarget, value: string | boolean): string | null {
   if (!t.alive) return labelRefusal(label, "gone");
   if (t.hidden) return labelRefusal(label, "hidden");
-  const secret =
-    t.secret ??
-    secretOf(t.autocomplete) ??
-    (t.type === "password" ? "password" : undefined) ??
-    (t.field === "editable" ? editorSecretOf(t.caption) : undefined);
+  const secret = fillSecret(t);
   if (secret) {
     const why = Object.hasOwn(SECRETS, secret) ? SECRETS[secret] : "sensitive";
     return `field "${label}" is a ${why} field; Vimma never fills it: ask the user to type it`;
@@ -1005,6 +1162,38 @@ export function screenshotLabels(
 }
 
 /**
+ * Where each label of the elements inside `container` is drawn on an image of it
+ * (agent-browser-parity-2 behaviour 20, decision 24): the labels whose element's centre is
+ * inside the container's box, the container's own left out, moved into the crop `area` and
+ * placed as screenshotLabels places them.
+ * @param container  the label asked for and its box, both from the list
+ * @param area  the part of the viewport the image shows, in the same CSS pixels
+ * @param scale  the image's pixels per CSS pixel
+ * @param size  the image's, in pixels
+ */
+export function screenshotLabelsIn(
+  labels: Map<string, { rect: { x: number; y: number; width: number; height: number } }>,
+  container: { label: string; rect: { x: number; y: number; width: number; height: number } },
+  area: { x: number; y: number },
+  scale: number,
+  size: { width: number; height: number },
+): { label: string; x: number; y: number }[] {
+  const c = container.rect;
+  const inside = new Map<
+    string,
+    { rect: { x: number; y: number; width: number; height: number } }
+  >();
+  for (const [label, { rect }] of labels) {
+    if (label === container.label) continue;
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    if (!(cx >= c.x && cx < c.x + c.width && cy >= c.y && cy < c.y + c.height)) continue;
+    inside.set(label, { rect: { ...rect, x: rect.x - area.x, y: rect.y - area.y } });
+  }
+  return screenshotLabels(inside, scale, size);
+}
+
+/**
  * `vimma_screenshot` with `label` (agent-browser-parity behaviour 9): the margin, in the top
  * frame's CSS pixels, around the element's box, so that the image shows what is next to it.
  */
@@ -1152,7 +1341,8 @@ export function scriptErrorSource(category: unknown): (typeof CONSOLE_SOURCES)[n
 export function isExtensionScript(file: unknown): boolean {
   if (typeof file !== "string" || file === "") return false;
   const blob = /^blob:/i.test(file);
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(blob ? file.slice(5) : file)?.[1]?.toLowerCase();
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(blob ? file.slice(5) : file);
+  const scheme = m ? m[1]!.toLowerCase() : undefined;
   if (blob) return scheme === "moz-extension";
   return !scheme || scheme === "moz-extension";
 }
@@ -1200,6 +1390,7 @@ export function consoleArgsText(args: unknown): string {
     let text: string;
     if (type === "string") {
       cut ||= (v as string).length > room;
+      // Stryker disable next-line MethodExpression: the slice bounds only the memory held: the text is cut at room at the end all the same
       text = (v as string).slice(0, room);
     } else if (v === null) text = "null";
     else if (type === "number" || type === "boolean" || type === "bigint" || type === "undefined") {
@@ -1313,7 +1504,7 @@ export function logFailedRequest(
   }
   log.entries.push(entry);
   log.channels.set(channel, entry);
-  if (log.entries.length <= max) return;
+  // A log within its cap splices a count of zero or less, which removes nothing.
   for (const gone of log.entries.splice(0, log.entries.length - max)) {
     for (const [id, e] of log.channels) if (e === gone) log.channels.delete(id);
   }
@@ -1441,6 +1632,7 @@ export function newestConsoleEntries(
   since: number,
   max: number,
   levels: readonly string[] = CONSOLE_LEVELS,
+  // Stryker disable next-line ArrayDeclaration: any entry that is no object is dropped before it is read or counted
   parents: readonly unknown[] = [],
 ): { entries: ConsoleEntry[]; left: number } {
   const own = new Set(parents);
@@ -1551,7 +1743,7 @@ export function consoleLists(
   requests: readonly RequestEntry[],
   since: number,
   maxBytes: number,
-  { pattern, limit, levels = DEFAULT_CONSOLE_LEVELS }: ConsoleFilters = {},
+  { pattern, limit = Infinity, levels = DEFAULT_CONSOLE_LEVELS }: ConsoleFilters = {},
 ): { errors: string; requests: string; dropped: number } {
   const newest = (a: { time: number }, b: { time: number }) => b.time - a.time;
   const wanted = pattern === undefined ? [] : words(pattern);
@@ -1573,14 +1765,13 @@ export function consoleLists(
   const shownR = r
     .slice(0, AGENT_CONSOLE.requests)
     .map((x) => ({ time: x.time, text: jsonLine(x.fields), e: false }));
-  const most = limit === undefined ? Infinity : limit;
   const encoder = new TextEncoder();
   // Each line counts with its \n (2 bytes in JSON); newest first across both lists.
   let bytes = 4;
   const outE: string[] = [];
   const outR: string[] = [];
   for (const x of [...shownE, ...shownR].sort(newest)) {
-    if (outE.length + outR.length >= most) break;
+    if (outE.length + outR.length >= limit) break;
     const cost = encoder.encode(JSON.stringify(x.text)).length - 2 + 2;
     if (bytes + cost > maxBytes) break;
     bytes += cost;

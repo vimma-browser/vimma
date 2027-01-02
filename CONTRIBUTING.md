@@ -269,8 +269,8 @@ run". The artifact build's app is `engine/obj-artifact/dist/Vimma.app`, with its
 (`dev.vimma.browser.artifact`) and no `http` or `https` handlers, so links clicked in other apps
 keep going to the installed Vimma while it runs.
 
-Pull requests run the same steps on hosted Macs, split into three shards
-(`mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3` in `e2e.yml`); those checks are
+Pull requests run the same steps on hosted Macs, split into four shards
+(`mochitest (artifact build, macOS, shard 1/4)` to `shard 4/4` in `e2e.yml`); those checks are
 informational, and a failure there blocks a merge only in a file the pull request touches
 ([runbook](docs/runbook/ci-macos-mochitests.md#macos-mochitests-e2eyml-spec-macos-build)).
 
@@ -327,8 +327,8 @@ vimma-core's modules are `.ts`; they moved from `.mjs` with JSDoc one folder per
 stays `.mjs`. Firefox still loads JavaScript: `npm run
 sync-core` replaces each `.ts` module's types with spaces and writes `core/<name>.mjs`, so a stack
 trace's line and column point at the same place in the `.ts` file. It fails when the erased text
-differs from the source by anything but blanks, or when the stripper (amaro) meets syntax it
-cannot erase. The code under `src/browser/base/content/vimma/` is `.mts`, erased in the same way
+differs from the source by anything but blanks and the `;` amaro writes over a declaration it
+erases (below), or when the stripper (amaro) meets syntax it cannot erase. The code under `src/browser/base/content/vimma/` is `.mts`, erased in the same way
 ("TypeScript in the browser code" below).
 
 Writing a core module in TypeScript:
@@ -338,8 +338,13 @@ Writing a core module in TypeScript:
 - Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
   no `<T>x` cast (amaro rejects it). `packages/vimma-core/tsconfig.json` sets
   `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first. sync-core also refuses
-  two layouts in which amaro moves text instead of blanking it: a return type on its own line
-  before `=>`, and a type alias after a line without a semicolon.
+  layouts in which amaro moves or adds text instead of blanking it: a return type on its own line
+  before `=>`, and a type declaration after a line without a semicolon, at the top of a function
+  body, or with a comment after its first line. amaro writes a `;` over the first letter of a
+  type declaration (`type`, `interface`, `import type`, `export type`, an overload, a namespace of
+  types) that follows a
+  `}` or opens the module; sync-core accepts that `;` only on a line of its own (ADR-027,
+  decision 4).
 - A relative import names the real file, `./x.ts` or `../keys/x.ts`, because Node runs core
   unbuilt from the tools that import it; sync-core rewrites it to the flat `./x.mjs`. A type-only
   import is `import type`.
@@ -417,8 +422,10 @@ Writing a browser module in TypeScript:
 - Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
   no `<T>x` cast (amaro rejects it; write `x as T`). The root `tsconfig.json` sets
   `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first.
-  Keep a return type on the line of its `)` and end the line before a type alias with `;`: in
-  the other layouts amaro moves text instead of blanking it, and the step refuses the file.
+  Keep a return type on the line of its `)`, end the line before a type alias with `;`, and
+  start a type declaration on its own line, after a statement and not first in a function body:
+  in the other layouts amaro moves or adds text instead of blanking it, and the step refuses the
+  file.
 - A class field is declared with `declare` (`declare keys: string[];`): a plain `keys: string[];`
   survives erasure as a property definition and changes the program.
 - The root `tsconfig.json`, which every type-check configuration extends, sets `strict`,
@@ -451,6 +458,57 @@ the harness loads it, and only erasable syntax passes (`erasableSyntaxOnly`): an
   `(a ?? b) as T` to cast the whole expression.
 - Run `npm run gen-mochitest-head` after changing a head file, and link a test from
   `docs/security/` by its `.ts` name (`npm run security-links` fails on a `.js` name).
+
+## Startup: when a module loads
+
+Every module `vimma.js` imports, and every module those import statically, loads before the
+window's first paint, so a new static import can make every start slower. A module loads at one
+of three points: before the first paint, in the after-startup step, or on first use
+(`ARCHITECTURE.md`, "Module map"; [startup-lazy-modules](docs/specs/startup-lazy-modules.md)).
+A new module that the first paint, the first key press or the first tab does not need loads
+later:
+
+- **On first use**, by default. Import it through a lazy getter, which loads the module the first
+  time a member is read and keeps the call site synchronous:
+
+  ```js
+  const lazy = {};
+  ChromeUtils.defineESModuleGetters(lazy, {
+    Tutor: "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
+  });
+  ```
+
+  Where the caller already awaits (a command that answers later), `await import(url)` does the
+  same without blocking the main thread. Types come with `import type`, which costs nothing at
+  run time. A module the host needs from a higher folder is handed to it as a loader
+  (`agent/host-loaders.mts`), never imported upwards (ADR-026).
+
+- **In the after-startup step**, when every start needs it but nothing shows before the window is
+  up: add a `part(...)` to the step in `vimma.js`, which runs as the window's delayed startup
+  ends. A part that fails is logged and the others still run. The order of its parts is part of
+  the security model (`docs/security/01-control-socket.md`, S16): a change to it is
+  security-sensitive.
+- **Before the first paint** only when the window draws it, a key needs it before the next key
+  arrives, or it must be in place before a restored tab loads, as the agent workspace's page
+  guards must.
+
+`tests/browser/startup-modules.json` lists the modules loaded before the first paint, once as
+the import graph reaches them (`eager`) and once as a real start loads them (`firstPaint`), each
+with a limit. Two tests hold a change to it:
+
+- `tools/layering/test/eager-closure.test.ts`, in `npm test`, fails on a module the list does not
+  name and prints the chain of imports that reached it (`vimma.js > host/VimmaHost.sys.mjs > …`):
+  make the import lazy where that chain starts to matter. It also fails when a module left the
+  first paint and is still listed: remove it from both lists and lower both limits in the same
+  pull request, so that no later module takes its place unseen.
+- `tests/browser/browser_vimma_startup_modules.ts`, in the browser jobs, reads the modules loaded at the
+  first window's first paint (its manifest sets `browser.startup.record`) and fails when there
+  are more than `firstPaint` allows, naming the new ones. It catches what the import graph cannot see, such as a module an observer loads
+  between `vimma.js` and the paint.
+
+The limits only go down. Raising one needs the reason in the commit body, as a changed screenshot
+baseline does. To see what a change does to startup time, run the startup benchmark against
+`main` (`docs/runbook/ci-startup-bench.md`).
 
 ## How Vimma is built
 

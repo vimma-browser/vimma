@@ -166,7 +166,14 @@ export function applyPlan(
   store: Store,
   plan: Pick<MirrorPlan, "ops" | "metaOps" | "base" | "ownKeywords">,
   race: Race = {},
-): { tree: Item; store: Store; base: MirrorPlan["base"]; outcome: Outcome } {
+): {
+  tree: Item;
+  store: Store;
+  base: MirrorPlan["base"];
+  outcome: Outcome;
+  /** The file's keywords the apply removed. */
+  removed: string[];
+} {
   const { ops, metaOps } = plan;
   const raced = !!(
     race.read ||
@@ -183,10 +190,15 @@ export function applyPlan(
     const e = s.keywords.get(k);
     return !!e && !e.postData && own.some((o) => o.keyword === k && o.url === e.url);
   };
+  /**
+   * The file's keywords as the plan read them, but those the removals before the bookmark
+   * writes took: one given to the same URL again after that is the user's.
+   */
+  const own = () => plan.ownKeywords.filter((o) => !removed.includes(o.keyword));
   /** Places' keywords read now, with the file's own among them. */
   const fresh = () => {
     const state = new MetaState(s.meta());
-    state.ownKeywords(plan.ownKeywords);
+    state.ownKeywords(own());
     return state;
   };
   const count = (url: string) =>
@@ -305,7 +317,7 @@ export function applyPlan(
     flush();
     race.written?.(s, t);
     // The record: the file's keywords that Places holds once the bookmark writes are done.
-    const borne = plan.ownKeywords.filter((o) => fileHas([o], o.keyword));
+    const borne = own().filter((o) => fileHas([o], o.keyword));
     applyMeta(
       metaOps.filter((o) => o.op !== "removeKeyword"),
       borne,
@@ -333,16 +345,16 @@ export function applyPlan(
     // The record after a stopped apply: what the file had set and Places still holds, and what
     // this apply set.
     const still = (list: readonly Pair[]) => list.filter((o) => fileHas([o], o.keyword));
-    const left = recordKeywords(still(plan.ownKeywords), { set: still(set), removed: [] });
+    const left = recordKeywords(still(own()), { set: still(set), removed: [] });
     const stopped: MirrorPlan["base"] = { ...plan.base };
     if (left) stopped.fileKeywords = left;
     else delete stopped.fileKeywords;
-    return { tree: t, store: s, base: stopped, outcome };
+    return { tree: t, store: s, base: stopped, outcome, removed };
   }
   const base: MirrorPlan["base"] = { ...plan.base };
   if (fileKeywords) base.fileKeywords = fileKeywords;
   else delete base.fileKeywords;
-  return { tree: t, store: s, base, outcome };
+  return { tree: t, store: s, base, outcome, removed };
 }
 
 export type PlanInput = Parameters<typeof planMirror>[0];

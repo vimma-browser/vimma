@@ -12,7 +12,9 @@
 
 use crate::client::{self, Client, read_message};
 use crate::json::Value;
-use crate::mcp::{self, Action, Batch, Call, Failure, MAX_INPUT_LINE, Protocol, Stop, tool_result};
+use crate::mcp::{
+    self, Action, Batch, Call, Failure, MAX_INPUT_LINE, Protocol, Stop, ToolProfile, tool_result,
+};
 use crate::protocol::{self, Discovery, ErrorBody, Response, Role};
 use crate::version;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -46,6 +48,11 @@ pub struct Settings {
     pub max_in_flight: usize,
     /// How long a `vimma_batch` may run: no step starts after it (agent-browser-parity P10).
     pub batch_time: Duration,
+    /// How long a `vimma_batch` with `each` may run (docs/specs/agent-act-by-match.md
+    /// behaviour 19).
+    pub each_time: Duration,
+    /// The tool list and instructions served (`--tools`, docs/specs/agent-tools-core.md).
+    pub tools: ToolProfile,
 }
 
 /// How long a call of an agent CLI's task may wait: without a limit of its own in practice,
@@ -76,6 +83,8 @@ impl Default for Settings {
             max_pending: 16,
             max_in_flight: 4,
             batch_time: mcp::BATCH_TIME,
+            each_time: mcp::BATCH_EACH_TIME,
+            tools: ToolProfile::Full,
         }
     }
 }
@@ -126,6 +135,13 @@ struct Pending {
 struct Running {
     batch: Batch,
     started: Instant,
+    /// No step starts this long after `started`.
+    limit: Duration,
+    /// A step denied for a used-up rate, sent again at this time (agent-act-by-match
+    /// behaviour 21).
+    retry: Option<(Instant, Call)>,
+    /// How often the step waiting or running now has waited for a rate.
+    waits: u32,
 }
 
 /// Serve MCP on `input` and `output` until `input` ends; the exit code. `find` reads the
@@ -141,7 +157,7 @@ pub fn serve(
     let (tx, rx) = mpsc::channel();
     let input_tx = tx.clone();
     std::thread::spawn(move || read_input(input, &input_tx));
-    let mut protocol = Protocol::new();
+    let mut protocol = Protocol::with_tools(settings.tools);
     // The discovery file names Vimma's version, so the instructions can say at once that this
     // client is older (docs/specs/ship-vimma-ctl.md, behaviour 5). Not running yet: no note.
     if let Ok(discovery) = find() {
@@ -355,7 +371,33 @@ impl Server<'_> {
         let Some(running) = self.batches.get_mut(&key) else {
             return Ok(());
         };
-        if running.batch.record(Some(call), &reply, outcome.ok()) {
+        // agent-act-by-match behaviour 21: a used-up rate denies a step before anything of it
+        // runs (M32), so the step waits for the rate's window and is sent again, through every
+        // check again, when that still starts within the batch's time. Waiting sends no more
+        // than the rate allows; it only keeps the agent from writing the batch again.
+        // A service call's busy with retryAfter can be the loop breaker's or a service's pause
+        // (agent-apis behaviour 49), whose words the model must read before it calls again, so
+        // only the page tools' rates (M3, M20, M32) are waited for.
+        let page_tool = !matches!(call.tool, mcp::ToolCall::ApiCall { .. });
+        if let (true, Err(Failure::RateLimited { retry_after, .. })) = (page_tool, outcome) {
+            let at = Instant::now() + *retry_after;
+            if running.waits < mcp::MAX_RATE_WAITS
+                && at.duration_since(running.started) < running.limit
+            {
+                running.waits += 1;
+                running.batch.waited(*retry_after);
+                running.retry = Some((at, call.clone()));
+                return Ok(());
+            }
+        }
+        running.waits = 0;
+        let more = running.batch.record(Some(call), &reply, outcome.ok());
+        if matches!(outcome, Err(Failure::Lost(_) | Failure::LostLink))
+            && mcp::acts_on_page(&call.tool)
+        {
+            running.batch.lost();
+        }
+        if more {
             self.next_step(key)
         } else {
             self.end_batch(key, Stop::Ran)
@@ -365,11 +407,19 @@ impl Server<'_> {
     fn start_batch(&mut self, batch: Batch) -> io::Result<()> {
         let key = self.next_batch;
         self.next_batch += 1;
+        let limit = if batch.repeats() {
+            self.settings.each_time
+        } else {
+            self.settings.batch_time
+        };
         self.batches.insert(
             key,
             Running {
                 batch,
                 started: Instant::now(),
+                limit,
+                retry: None,
+                waits: 0,
             },
         );
         self.next_step(key)
@@ -380,7 +430,7 @@ impl Server<'_> {
     /// its end under its own limits.
     fn next_step(&mut self, key: u64) -> io::Result<()> {
         if self.batch_time_up(key) {
-            return self.end_batch(key, Stop::TimeUp(self.settings.batch_time));
+            return self.end_batch(key, Stop::TimeUp(self.limit_of(key)));
         }
         let Some(running) = self.batches.get_mut(&key) else {
             return Ok(());
@@ -400,7 +450,13 @@ impl Server<'_> {
     fn batch_time_up(&self, key: u64) -> bool {
         self.batches
             .get(&key)
-            .is_some_and(|r| r.batch.ran() > 0 && r.started.elapsed() >= self.settings.batch_time)
+            .is_some_and(|r| r.batch.ran() > 0 && r.started.elapsed() >= r.limit)
+    }
+
+    fn limit_of(&self, key: u64) -> Duration {
+        self.batches
+            .get(&key)
+            .map_or(self.settings.batch_time, |r| r.limit)
     }
 
     fn end_batch(&mut self, key: u64, stop: Stop) -> io::Result<()> {
@@ -428,7 +484,7 @@ impl Server<'_> {
             };
             // A batch's step held here past the batch's time is not sent (P10).
             if let Some(key) = held.batch.filter(|key| self.batch_time_up(*key)) {
-                self.end_batch(key, Stop::TimeUp(self.settings.batch_time))?;
+                self.end_batch(key, Stop::TimeUp(self.limit_of(key)))?;
                 continue;
             }
             self.dispatch(held.call, held.deadline, held.batch)?;
@@ -566,7 +622,7 @@ impl Server<'_> {
         self.close_link();
         log(&format!("the connection to Vimma closed ({why})"));
         for (_, pending) in std::mem::take(&mut self.pending) {
-            self.answer(&pending.call, pending.batch, Err(&Failure::Dropped), false)?;
+            self.answer(&pending.call, pending.batch, Err(&Failure::LostLink), false)?;
         }
         Ok(())
     }
@@ -671,7 +727,9 @@ impl Server<'_> {
             .collect();
         for id in expired {
             if let Some(pending) = self.pending.remove(&id) {
-                let failure = Failure::NoAnswer(self.settings.answer_wait);
+                // How long it waited once sent: a call held here first had less of its wait.
+                let failure =
+                    Failure::Lost(pending.deadline.saturating_duration_since(pending.sent));
                 self.answer(&pending.call, pending.batch, Err(&failure), false)?;
                 self.withdraw(id)?;
             }
@@ -680,6 +738,18 @@ impl Server<'_> {
             if let Some(held) = self.held.remove(index) {
                 let failure = Failure::NoAnswer(self.settings.answer_wait);
                 self.answer(&held.call, held.batch, Err(&failure), false)?;
+            }
+        }
+        // A batch's step that waited out a rate goes again (agent-act-by-match behaviour 21).
+        let due: Vec<u64> = self
+            .batches
+            .iter()
+            .filter(|(_, r)| r.retry.as_ref().is_some_and(|(at, _)| *at <= now))
+            .map(|(key, _)| *key)
+            .collect();
+        for key in due {
+            if let Some((_, call)) = self.batches.get_mut(&key).and_then(|r| r.retry.take()) {
+                self.start(call, Some(key))?;
             }
         }
         // Every answer, withdrawal and dropped link passes here: a freed place goes to the
@@ -718,6 +788,9 @@ impl Server<'_> {
         }
         for held in &self.held {
             wake = wake.min(held.deadline.saturating_duration_since(now));
+        }
+        for (at, _) in self.batches.values().filter_map(|r| r.retry.as_ref()) {
+            wake = wake.min(at.saturating_duration_since(now));
         }
         wake.max(Duration::from_millis(5))
     }

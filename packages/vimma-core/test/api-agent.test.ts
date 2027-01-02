@@ -8,6 +8,7 @@ import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
   callAsk,
+  startCover,
   callResult,
   callWhat,
   derivedReadWhat,
@@ -1617,7 +1618,12 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
   test("an id or words the recording does not hold are the agent's error", () => {
     expect(() =>
       recordedFindResult("shop", index, { operation: "get-nothing" }, { only: null }),
-    ).toThrow(/shop has no operation "get-nothing"/);
+    ).toThrow(
+      new ApiAgentError(
+        'shop has no operation "get-nothing": call vimma_api_find with a query, or use the ' +
+          "site's pages",
+      ),
+    );
     expect(() => recordedFindResult("shop", index, { query: "zebra" }, { only: null })).toThrow(
       /no operation of shop matches those words/,
     );
@@ -1839,5 +1845,26 @@ describe("a write with a fetched parameter (recorded-apis behaviour 63)", () => 
     const text = JSON.stringify(result);
     expect(text).not.toContain(CART_ID);
     expect(text).not.toContain("store-k204-helsinki");
+  });
+});
+
+// docs/specs/agent-one-question.md behaviour 2: the start question names a token service by the
+// cover its first read asks with, so that its `a` covers exactly those reads.
+describe("a token service named at the start", () => {
+  test("its cover is the one its first read's question asks with", () => {
+    const service = {
+      name: "github",
+      origin: "https://api.github.com",
+      auth: "token",
+      proposed: false,
+    } as const;
+    expect(startCover(service)).toBe(
+      callAsk(service, { read: true }, { proposedHere: false }).covered,
+    );
+    // No token, a recorded service and a proposed entry are not named.
+    expect(startCover({ ...service, auth: "none" })).toBeNull();
+    expect(startCover({ ...service, source: "recorded" })).toBeNull();
+    expect(startCover({ ...service, site: "github.com" })).toBeNull();
+    expect(startCover({ ...service, proposed: true })).toBeNull();
   });
 });

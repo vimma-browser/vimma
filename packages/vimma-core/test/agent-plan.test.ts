@@ -12,6 +12,8 @@ import {
   MAX_PLAN_SITES,
   MAX_PLAN_TASK,
   PLAN_TOOL,
+  isLocalName,
+  isPrivateAddress,
   planSiteHost,
   planTaskProblem,
 } from "../src/agent/agent-plan.ts";
@@ -300,11 +302,11 @@ describe("the question", () => {
 
   test("the notices: the sites added, with the grant when a made one", () => {
     const q = plan(["shop.example", "pay.example"]);
-    expect(planNotice(q, null)).toBe(
-      "◇ claude-code: shop.example, pay.example are this task's sites until it quits; paying and sending text or personal details still ask",
+    expect(planNotice(q, null, 0, "ctrl+b shift+a")).toBe(
+      "◇ claude-code: shop.example, pay.example are this task's sites until it quits; sending text or personal details still asks, and an agent never pays",
     );
-    expect(planNotice(q, { minutes: Infinity, capped: false }, 2)).toBe(
-      "claude-code may use the agent workspace until it quits, with shop.example, pay.example as its task's sites; paying and sending text or personal details still ask (ctrl+b shift+a ends it) · it also ran 2 waiting calls (:mcp log)",
+    expect(planNotice(q, { minutes: Infinity, capped: false }, 2, "ctrl+b shift+a")).toBe(
+      "claude-code may use the agent workspace until it quits, with shop.example, pay.example as its task's sites; sending text or personal details still asks, and an agent never pays (ctrl+b shift+a ends it) · it also ran 2 waiting calls (:mcp log)",
     );
     expect(deniedNotice(q, "user")).toBe("denied vimma_plan to claude-code");
     expect(stepText(q)).toBe("planned its task on shop.example, pay.example");
@@ -381,5 +383,72 @@ describe("the control message", () => {
       "result.sites must be 1 to 10 host names, each a string of 1 to 253 characters",
     );
     expect(res({ sites: ["shop.example"] })).toContain("result.granted must be a boolean");
+  });
+});
+
+// docs/specs/agent-one-question.md behaviour 12, decision 8: in the mode `start` only the user's
+// own hosts ask; a name under no known public suffix is the browser's to tell (agent-sites.mts).
+describe("the user's own hosts", () => {
+  test("localhost, local names, single labels and addresses are the user's own", () => {
+    for (const host of [
+      "localhost",
+      "app.localhost",
+      "printer.local",
+      "router.lan",
+      "nas.home.arpa",
+      "fritzbox",
+      "192.168.1.1",
+      "10.0.0.1",
+      "[::1]",
+      "[fe80::1]",
+      "",
+    ]) {
+      expect(isLocalName(host), host).toBe(true);
+    }
+    for (const host of ["shop.example", "github.com", "k-ruoka.fi", "localhost.example.com"]) {
+      expect(isLocalName(host), host).toBe(false);
+    }
+  });
+});
+
+// security.md M117: a name with a public suffix that answers from an address of the user's own
+// machine or network (a router's own name, a wildcard DNS name, a rebinding) counts as one of
+// the user's own hosts; the browser reads the address the response came from.
+describe("an address of the user's own machine or network", () => {
+  test("loopback, private, shared, link-local and unique local addresses are the user's", () => {
+    for (const addr of [
+      "127.0.0.1",
+      "127.9.9.9",
+      "10.0.0.1",
+      "172.16.0.1",
+      "172.31.255.254",
+      "192.168.178.1",
+      "169.254.1.1",
+      "100.64.0.1",
+      "0.0.0.0",
+      "::1",
+      "::",
+      "fe80::1",
+      "fd12:3456::1",
+      "fc00::1",
+      "::ffff:192.168.1.1",
+      "::ffff:7f00:1",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(true);
+    }
+  });
+  test("a public address is not", () => {
+    for (const addr of [
+      "93.184.216.34",
+      "172.32.0.1",
+      "100.128.0.1",
+      "8.8.8.8",
+      "2606:4700::1111",
+      "::ffff:8.8.8.8",
+      "",
+      "not an address",
+    ]) {
+      expect(isPrivateAddress(addr), addr).toBe(false);
+    }
   });
 });

@@ -11,32 +11,98 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
-import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
+import {
+  DEFAULT_THEME_NAME,
+  FONT_SIZE_DEFAULT,
+  LOGO_TEXT_KEY,
+  SPLIT_OVERRIDE_KEYS,
+  THEME_COLOR_KEYS,
+} from "./theme.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
+import { NEW_TAB_PLACE_DEFAULT } from "../workspaces/tabs.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT } from "../ui/tabsearch-closed.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
+import { MAX_TABS } from "../agent/agent-owners.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
+import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { DownloadNotify } from "../ui/downloads.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
 
+/**
+ * `[files] text_extensions` by default (docs/specs/local-text-files.md behaviour 8, decision 5):
+ * text formats that the desktop's MIME database types as something Firefox does not show, and a
+ * few that have no entry there today but may elsewhere.
+ */
+export const TEXT_EXTENSIONS_DEFAULT = Object.freeze([
+  "toml",
+  "yaml",
+  "yml",
+  "ini",
+  "conf",
+  "cfg",
+  "env",
+  "lock",
+  "json5",
+  "jsonc",
+  "sql",
+  "rb",
+  "pl",
+  "pm",
+  "php",
+  "fish",
+  "nu",
+  "ps1",
+  "bat",
+  "cmd",
+  "m4",
+  "desktop",
+  "ts",
+  "mts",
+  "cts",
+  "tsx",
+  "jsx",
+  "dart",
+  "srt",
+]);
+
 /** `[ui] tabline`'s words (docs/specs/tab-line.md decision 3). */
 export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always", "auto"]);
 
+/**
+ * `[statusbar] show`'s words (docs/specs/statusbar-hide.md behaviour 1 and decision 1): the bar
+ * always takes the window's last line, or it leaves the layout and shows over the page only when
+ * it has something to say. No word hides it for good (decision 3).
+ */
+export const STATUSBAR_SHOW_SETTINGS = Object.freeze(["always", "auto"] as const);
+export type StatusbarShowSetting = (typeof STATUSBAR_SHOW_SETTINGS)[number];
+
 /** `[ui] tabline_width`, the columns of one tab's name (docs/specs/tab-line.md decision 4). */
 export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
+/**
+ * `[ui] tabline_width`'s value: the columns of each name, or "auto", where the names share the
+ * line's free width and never get fewer columns than the default (issue #2844).
+ */
+export type TabLineWidth = number | "auto";
+
+export type UnbindTable = { all?: boolean } & Record<string, string[] | "all" | boolean>;
 
 export type UserConfig = {
   keys?: Record<string, string | string[]>;
   modal?: { leader?: string; timeout_ms?: number } & Record<string, unknown>;
-  unbind?: Record<string, string[]>;
+  /**
+   * `[unbind]`: per mode, default keys removed, or `"all"` for every default of that mode; `all`
+   * removes every default in every mode (docs/specs/unbind-all.md)
+   */
+  unbind?: UnbindTable;
   /**
    * `[addons.keys]`: keys for an add-on's popup or one of its commands, by `<id>` or
    * `<id>/<command>` (docs/specs/keyboard-logins.md behaviour 12)
@@ -56,24 +122,31 @@ export type UserConfig = {
     new_tab?: "alone" | "pane";
   };
   /**
-   * per-site insert mode, keys the page keeps (docs/specs/site-unbind.md) and whether its tabs
-   * may sleep (docs/specs/tab-sleep.md)
+   * per-site insert mode, keys the page keeps (docs/specs/site-unbind.md), whether its tabs
+   * may sleep (docs/specs/tab-sleep.md) and their colour (docs/specs/tab-colors.md)
    */
-  sites?: Record<string, { insert?: InsertSiteMode; unbind?: string[]; sleep?: boolean }>;
+  sites?: Record<
+    string,
+    { insert?: InsertSiteMode; unbind?: string[]; sleep?: boolean; tab_color?: string }
+  >;
   /**
    * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
    * (docs/specs/tab-sleep.md); what closing a window's last tab does
    * (docs/specs/close-last-tab.md); where tab search lists recently closed tabs
-   * (docs/specs/tab-search.md, decision 3)
+   * (docs/specs/tab-search.md, decision 3); where a new tab goes in the tab line
+   * (docs/specs/new-tab-place.md)
    */
   tabs?: {
     sleep_after?: number;
     sleep_on_low_memory?: boolean;
     close_last?: CloseLast;
     search_closed?: TabSearchClosed;
+    new_tab?: NewTabPlace;
   };
   /** `[[routes]]` (workspace-routing) */
   routes?: Record<string, string>[];
+  /** `[[tab_rules]]` (docs/specs/tab-colors.md); unknown, since tab-rules.ts checks each rule */
+  tab_rules?: unknown;
   /** where links from other programs that no rule matches open (docs/specs/app-routes.md) */
   routing?: { default_workspace?: string };
   /** Firefox's own shortcuts that are off (docs/specs/key-handling-batch.md) */
@@ -107,17 +180,19 @@ export type UserConfig = {
   /**
    * Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
    * (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
-   * (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
-   * notice stays (docs/specs/m2-tab-keys.md, Since changed)
+   * (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), how long a
+   * notice stays (docs/specs/m2-tab-keys.md, Since changed), and where the hidden toolbar's
+   * address bar opens (docs/specs/urlbar-position.md)
    */
   ui?: {
     toolbar?: "shown" | "hidden";
     bookmarks_toolbar?: BookmarksToolbarSetting;
     pdf_outline?: "shown" | "hidden";
     tabline?: TabLineSetting;
-    tabline_width?: number;
+    tabline_width?: TabLineWidth;
     tabline_mouse?: boolean;
     notice_ms?: number;
+    urlbar_position?: "top" | "center" | "bottom";
   };
   /**
    * saving and filling saved logins, Firefox's `signon.rememberSignons` and
@@ -130,7 +205,17 @@ export type UserConfig = {
    * (docs/specs/tab-line.md decision 16), and what it shows of a page load's progress
    * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
-  statusbar?: { tab?: boolean; progress?: ProgressSetting };
+  statusbar?: { tab?: boolean; progress?: ProgressSetting; show?: StatusbarShowSetting };
+  /**
+   * the notice when a download ends, and the desktop notification while Vimma is not in use
+   * (docs/specs/download-notifications.md decisions 8, 10 and 11)
+   */
+  downloads?: { notice?: boolean; notify?: DownloadNotify };
+  /**
+   * the extensions whose local files open as text in the tab, `file:` addresses only
+   * (docs/specs/local-text-files.md behaviour 6)
+   */
+  files?: { text_extensions?: string[] };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -145,6 +230,8 @@ export type UserConfig = {
     clamav_max_age_days?: number;
     open_per_minute?: number;
     load_per_minute?: number;
+    max_tabs?: number;
+    ask?: string;
     api_per_minute?: number;
     api_propose?: string;
     save_max_chars?: number;
@@ -179,6 +266,8 @@ export type ThemeInput = {
   font?: string;
   /** CSS pixels; the TOML parser gives a bigint */
   font_size?: number | bigint;
+  /** CSS pixels; left out, the link-hint labels follow font_size */
+  hint_font_size?: number | bigint;
   colors?: Record<string, string>;
 };
 
@@ -191,18 +280,27 @@ const keys = {
   prefix: "ctrl+b",
   show_keybinds: ["prefix+?"],
   new_tab: ["prefix+c", "ctrl+t"],
-  next_tab: ["prefix+n", "ctrl+tab", "ctrl+pagedown"],
-  previous_tab: ["prefix+p", "ctrl+shift+tab", "ctrl+pageup"],
+  // The prefix's n, p and digits step between views, where a split is one stop; the other tab
+  // keys count each pane as a tab (docs/specs/next-view.md decisions 11 and 13).
+  next_view: ["prefix+n"],
+  previous_view: ["prefix+p"],
+  ...Object.fromEntries(
+    Array.from({ length: 9 }, (_, i) => [`select_view_${i + 1}`, [`prefix+${i + 1}`]]),
+  ),
+  next_tab: ["ctrl+tab", "ctrl+pagedown"],
+  previous_tab: ["ctrl+shift+tab", "ctrl+pageup"],
   ...Object.fromEntries(
     Array.from({ length: 9 }, (_, i) => [
       `select_tab_${i + 1}`,
       // Firefox's alt+1..8 (Linux); its alt+9 is the last tab.
-      i < 8 ? [`prefix+${i + 1}`, `alt+${i + 1}`] : [`prefix+${i + 1}`],
+      i < 8 ? [`alt+${i + 1}`] : [],
     ]),
   ),
   rename_tab: ["prefix+shift+t"],
   close_tab: ["prefix+shift+x", "ctrl+f4"],
   select_last_tab: ["alt+9"],
+  // tmux's prefix ; (last-pane): a pane of a split is a tab, so it covers last-window too.
+  alternate_tab: ["prefix+;"],
   move_tab_left: ["ctrl+shift+pageup"],
   move_tab_right: ["ctrl+shift+pagedown"],
   restore_tab: ["ctrl+shift+t"],
@@ -217,6 +315,8 @@ const keys = {
   swap_pane_up: ["prefix+shift+k"],
   swap_pane_right: ["prefix+shift+l"],
   zoom: ["prefix+z"],
+  // docs/specs/zoom-next-pane.md design decision 11: zoom_previous has no default key.
+  zoom_next: ["prefix+shift+z"],
   // tmux's break-pane key, and the x of its kill-pane: the tab stays open with both.
   break_pane: ["prefix+!", "prefix+x"],
   resize_mode: ["prefix+r"],
@@ -320,10 +420,7 @@ const keys = {
  */
 export const MAC_KEYS: Readonly<Record<string, string[]>> = Object.freeze({
   ...Object.fromEntries(
-    Array.from({ length: 8 }, (_, i) => [
-      `select_tab_${i + 1}`,
-      [`prefix+${i + 1}`, `meta+${i + 1}`],
-    ]),
+    Array.from({ length: 8 }, (_, i) => [`select_tab_${i + 1}`, [`meta+${i + 1}`]]),
   ),
   select_last_tab: ["meta+9"],
   history_back: ["meta+left", "meta+["],
@@ -402,7 +499,9 @@ const modal = {
     N: "find.previous",
     i: "mode.insert",
     I: "urlbar.focus",
-    v: "mode.visual",
+    // Vim's v and V: copy mode with a selection begun (issue #2748); ctrl+b [ is caret only.
+    v: "mode.visual_select",
+    V: "mode.visual_line",
     ":": "command.open",
     t: "tab.new",
     x: "tab.close",
@@ -553,7 +652,9 @@ const modal = {
   panel: {
     // A digit is a count (docs/specs/side-panel-counts.md decision 1): `4j`, `12G`, `4 Enter`.
     j: "panel.down",
+    "<Down>": "panel.down",
     k: "panel.up",
+    "<Up>": "panel.up",
     gg: "panel.first",
     G: "panel.last",
     "<C-d>": "panel.half_down",
@@ -563,7 +664,8 @@ const modal = {
     // The selected tab; the panel stays open on the next row (key-handling-batch). The bookmarks
     // panel shares the mode and ignores it (d deletes there).
     x: "panel.close_tab",
-    // Marks for Enter to show together (m4-side-panel-multiselect), ranger's keys.
+    // Marks for Enter to show together (m4-side-panel-multiselect), ranger's keys; in the
+    // bookmarks panel, marks for Enter, t and w to open together (bookmark-folder-open).
     "<Space>": "panel.mark",
     V: "panel.visual",
     // The row's tab to a workspace chosen in the workspace picker, as `m` there moves the
@@ -578,6 +680,9 @@ const modal = {
     h: "bookmarks.collapse",
     l: "bookmarks.expand",
     t: "bookmarks.open_tab",
+    // The marked bookmarks, or the highlighted one or folder, in a workspace chosen in the
+    // workspace picker (docs/specs/bookmark-folder-open.md decision 7): "workspace".
+    w: "bookmarks.open_in_workspace",
     s: "bookmarks.open_vsplit",
     S: "bookmarks.open_hsplit",
     a: "bookmarks.add",
@@ -689,8 +794,14 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
     tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
+    // Top: where a browser user looks for the address bar (docs/specs/urlbar-position.md
+    // decision 2).
+    urlbar_position: "top",
   },
-  statusbar: { tab: true, progress: "off" },
+  statusbar: { tab: true, progress: "off", show: "always" },
+  // Decision 11: no file name, since a notification can show on a lock screen.
+  downloads: { notice: true, notify: "plain" },
+  files: { text_extensions: [...TEXT_EXTENSIONS_DEFAULT] },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -709,6 +820,10 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     // vimma-mcp decision 46: agent-open's two rates, from the agent gate's own defaults.
     open_per_minute: OPEN_RATE.max,
     load_per_minute: LOAD_RATE.max,
+    // docs/specs/agent-one-question.md decision 16: the tabs one agent session may hold open.
+    max_tabs: MAX_TABS.default,
+    // docs/specs/agent-one-question.md decision 9: one question when a task starts.
+    ask: "start",
     // docs/specs/agent-apis.md decision 17 and behaviour 22.
     api_per_minute: API_RATE.max,
     api_propose: "ask",
@@ -727,10 +842,12 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
 
 const tomlString = (s: string) => JSON.stringify(s);
 
+// Stryker disable next-line Regex: tomlKey gets action names, which are word characters alone
 const tomlKey = (k: string) => (/^[A-Za-z0-9_-]+$/.test(k) ? k : tomlString(k));
 
 function tomlValue(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(tomlValue).join(", ")}]`;
+  // Stryker disable next-line ConditionalExpression: JSON.stringify writes a default's numbers and booleans as String() does
   if (typeof v === "string") return tomlString(v);
   return String(v);
 }
@@ -741,6 +858,10 @@ function tomlValue(v: unknown): string {
  * or a note alone (no `code`).
  */
 export type RefLine = { code?: string; note?: string; example?: boolean };
+
+/** `[files] text_extensions`' note, in the file and in the reference. */
+const TEXT_EXTENSIONS_NOTE =
+  "extensions without the dot; a list here replaces this one, [] turns it off";
 
 /** formatConfigTemplate comments every setting out, so a line of this file may take 98 columns. */
 const REF_WIDTH = 98;
@@ -777,7 +898,9 @@ function annotate(entries: RefLine[]): string[] {
     if (!e.note) return [code(e)];
     const line = `${code(e).padEnd(Math.max(column, code(e).length + 2))}# ${e.note}`;
     // One short line per setting: a longer note is a mistake here, not something to wrap.
+    // Stryker disable next-line ConditionalExpression: a guard for whoever adds a setting; no line of the file is that long
     if (line.length > REF_WIDTH)
+      // Stryker disable next-line StringLiteral,CallExpression: the guard above never throws for the file as it is
       throw new Error(`defaults.toml: over ${REF_WIDTH} columns: ${line}`);
     return [line];
   });
@@ -799,13 +922,69 @@ const example = (code: string, note?: string): RefLine => ({ code, note, example
 const say = (note: string): RefLine => ({ note });
 
 /**
+ * What each `[theme.colors]` palette key colours, for the reference (colors.toml's names), with an
+ * example near the dark built-in palette's colour. No example starts with three digits: the
+ * reference's check reads `#` and three digits as an issue number.
+ */
+const THEME_COLOR_NOTES: Readonly<Record<string, readonly [string, string]>> = {
+  mode: ["dark", '"dark" or "light": keeps the palette so, over [theme] appearance'],
+  accent: ["#2cf5d2", "focus rings, the NORMAL badge, matched letters, the logo's V"],
+  selection: ["#1a3a36", "a selected row in pickers, the command line and the panel"],
+  muted: ["#2a4444", "borders, and the gap between split panes"],
+  background: ["#0a1213", "the side panel, the start page and Firefox's pages"],
+  dark_background: ["#0a0e0f", "the status bar, command line, pickers and notices"],
+  darker_background: ["#0a0b0c", "the darkest surface; no Vimma surface uses it"],
+  lighter_background: ["#0e1b1c", "a raised surface; no Vimma surface uses it"],
+  foreground: ["#c2d6d3", "text"],
+  dark_foreground: ["#7f9a96", "secondary text, such as a sleeping tab"],
+  light_foreground: ["#dbeae8", "light text; no Vimma surface uses it"],
+  bright_foreground: ["#f5fffd", "emphasised text: the page title, a selected row"],
+  red: ["#ff6b6b", "terminal red; errors, the prefix badge"],
+  yellow: ["#f2c94c", "terminal yellow; warnings, COMMAND badge, Omarchy's link hints"],
+  orange: ["#f59e5b", "terminal orange; the HINT badge"],
+  green: ["#9be37a", "terminal green; success, the INSERT badge"],
+  cyan: ["#5cc8f0", "terminal cyan; the HELP badge"],
+  blue: ["#7b9cf5", "terminal blue; the PANEL badge"],
+  magenta: ["#ff4fb8", "terminal magenta; link hints (built-in palette), VISUAL badge"],
+  brown: ["#a67c52", "terminal brown; the RESIZE badge"],
+  bright_red: ["#ff8f8f", "terminal bright red; no Vimma surface uses it"],
+  bright_yellow: ["#ffdd7a", "terminal bright yellow; no Vimma surface uses it"],
+  bright_green: ["#c0f29e", "terminal bright green; a temporary tab's marker"],
+  bright_cyan: ["#9af2e2", "terminal bright cyan; no Vimma surface uses it"],
+  bright_blue: ["#a9c0ff", "terminal bright blue; the INDEX badge"],
+  bright_magenta: ["#c79bf0", "terminal bright magenta; the ELEMENT badge"],
+  [LOGO_TEXT_KEY]: ["#8a8a8a", 'the logo\'s "imma"; unset: white on dark, text color on light'],
+  hint_background: ["#1e3a8a", "link-hint labels; unset: magenta (built-in) or yellow (Omarchy)"],
+  hint_text: ["#ffffff", "link-hint letters, as given; unset: picked to read on the label"],
+  hint_typed: ["#f2c94c", "the hint letters typed so far (underlined); unset: as hint_text"],
+};
+
+/**
+ * Every key `[theme.colors]` accepts, as commented examples: the palette's keys, the split
+ * colours, the logo's letters, then the link hints'.
+ */
+function themeColorLines(): RefLine[] {
+  return THEME_COLOR_KEYS.map((key) => {
+    const split = SPLIT_OVERRIDE_KEYS.indexOf(key);
+    if (split >= 0) {
+      return example(`${key} = "#ff8800"`, `split ${split + 1}'s color in the panel and picker`);
+    }
+    const entry = THEME_COLOR_NOTES[key];
+    // A key added to THEME_COLOR_KEYS without a line here would go undocumented.
+    // Stryker disable next-line ConditionalExpression,StringLiteral,CallExpression: a guard for whoever adds a key; every key has its note
+    if (!entry) throw new Error(`defaults.toml: no note for [theme.colors] ${key}`);
+    return example(`${key} = "${entry[0]}"`, entry[1]);
+  });
+}
+
+/**
  * `[keys]` and `[modal]` with every default binding (`full`), or with one of each for the guide.
  */
 function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
   const keyLines = [
     "[keys]",
     ...annotate([
-      set("prefix", keys.prefix, "the tmux-style prefix: prefix+c means ctrl+b, then c"),
+      set("prefix", keys.prefix, "the prefix: prefix+c means ctrl+b, then c"),
       full
         ? say("Each action's keys, in place of its defaults; ctrl+b ? lists every action by name.")
         : set(
@@ -856,8 +1035,8 @@ function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
       ),
     ]),
     "",
-    "# Bindings by mode, in Vim notation (<C-d> is ctrl+d): normal, insert, visual, command, hint,",
-    "# element, help, panel, index, resize and pdf (the PDF viewer).",
+    "# Bindings by mode, in angle-bracket notation (<C-d> is ctrl+d): normal, insert, visual,",
+    "# command, hint, element, help, panel, index, resize and pdf (the PDF viewer).",
   ];
   if (!full) {
     modalLines.push(
@@ -912,10 +1091,23 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     { name: "modal", lines: keymap.modal },
     {
       name: "unbind",
+      // docs/specs/unbind-all.md behaviours 4 and 6: no file can leave a mode without a way out.
       lines: [
+        ...annotate([
+          say(
+            "Each mode keeps a key that leaves it, and normal mode one for the : line and one for",
+          ),
+          say("the key list: removing the last is an error until another key has that action."),
+        ]),
         "[unbind]",
         ...annotate([
-          set("normal", [], "default bindings removed in normal mode; one such line per mode"),
+          // docs/specs/unbind-all.md behaviours 1 and 2.
+          set("all", false, "true removes every default binding: the keys are the file's"),
+          set(
+            "normal",
+            [],
+            'default bindings removed in normal mode, or "all"; one such line per mode',
+          ),
         ]),
       ],
     },
@@ -953,7 +1145,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
       name: "workspaces",
       lines: [
         "# Workspaces in ctrl+b ) order, each a Firefox container. None by default.",
-        "# Colours: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.",
+        "# Colors: gray, yellow, orange, red, pink, purple, violet, blue, cyan, green.",
         "# Icons: circle, fingerprint, briefcase, dollar, cart, vacation, gift, food, fruit, pet,",
         "# tree, chill, fence.",
         "[workspaces]",
@@ -961,7 +1153,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           example("[workspaces.work]", "a workspace named work (1 to 32 characters)"),
           example(
             `color = ${tomlString(WORKSPACE_DEFAULTS.color)}`,
-            "the container's colour, from the list above",
+            "the container's color, from the list above",
           ),
           example(
             `icon = ${tomlString(WORKSPACE_DEFAULTS.icon)}`,
@@ -987,7 +1179,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "name",
             theme.name,
-            'the built-in palette: "vimma", vimma.dev\'s colours, dark and light',
+            'the built-in palette: "vimma", vimma.dev\'s colors, dark and light',
           ),
           example(
             'appearance = "system"',
@@ -999,6 +1191,10 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             theme.font_size,
             "px, 9 to 32: the command line and pickers; the other text in proportion",
           ),
+          example(
+            "hint_font_size = 16",
+            "px, 9 to 32: link-hint labels; unset, 11/13 of font_size",
+          ),
         ]),
       ],
     },
@@ -1007,10 +1203,8 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
       lines: [
         "[theme.colors]",
         ...annotate([
-          example(
-            'accent = "#7aa2f7"',
-            "one colour over the theme: a colors.toml key, or split_1 to split_9",
-          ),
+          say("Each key sets one color over the theme; unset, the theme's own color applies."),
+          ...themeColorLines(),
         ]),
       ],
     },
@@ -1112,8 +1306,8 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     {
       name: "ui",
       lines: [
-        "# toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line",
-        "# changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.",
+        "# toolbar, bookmarks_toolbar, pdf_outline, tabline and urlbar_position apply at startup and",
+        "# when their line changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.",
         "# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.",
         "[ui]",
         ...annotate([
@@ -1139,7 +1333,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "tabline_width",
             ui.tabline_width,
-            `the width of each tab's name in the tab line, in columns (${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max})`,
+            `each tab name's width in the tab line: ${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max} columns, or "auto"`,
           ),
           set(
             "tabline_mouse",
@@ -1150,6 +1344,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "notice_ms",
             ui.notice_ms,
             `notices' base time in ms (${NOTICE_BASE_MS.min}–${NOTICE_BASE_MS.max}); times scale with it`,
+          ),
+          set(
+            "urlbar_position",
+            ui.urlbar_position,
+            'where the address bar opens: "top", "center" or "bottom"',
           ),
         ]),
       ],
@@ -1169,7 +1368,50 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             c.statusbar.progress,
             'page load progress: "off", "line", "percent" or "both" (Firefox\'s estimate)',
           ),
+          set(
+            "show",
+            c.statusbar.show,
+            '"auto" hides the bar while a loaded page is read; "always" keeps it',
+          ),
         ]),
+      ],
+    },
+    {
+      name: "downloads",
+      lines: [
+        "[downloads]",
+        ...annotate([
+          set(
+            "notice",
+            c.downloads.notice,
+            "false: no notice when a download ends; the status bar still shows it",
+          ),
+          set(
+            "notify",
+            c.downloads.notify,
+            'desktop notification when away: "plain", "names" (with the file) or "off"',
+          ),
+        ]),
+      ],
+    },
+    {
+      name: "files",
+      lines: [
+        "# Local files whose extension is listed open in the tab as text instead of as a download,",
+        "# for file:// addresses only; a file whose first bytes hold a NUL byte still downloads.",
+        "[files]",
+        // The list is longer than a line: the file breaks it, and the reference's table, which
+        // reads one line per key, takes it whole.
+        ...(brief
+          ? [`text_extensions = ${tomlValue(TEXT_EXTENSIONS_DEFAULT)}  # ${TEXT_EXTENSIONS_NOTE}`]
+          : [
+              `text_extensions = [  # ${TEXT_EXTENSIONS_NOTE}`,
+              ...wrap(
+                TEXT_EXTENSIONS_DEFAULT.map((e) => `${tomlString(e)},`).join(" "),
+                REF_WIDTH - 4,
+              ).map((l) => `  ${l}`),
+              "]",
+            ]),
       ],
     },
     {
@@ -1197,6 +1439,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "search_closed",
             TAB_SEARCH_CLOSED_DEFAULT,
             'closed tabs in tab search: "last" (after open), "ranked" or "off"',
+          ),
+          set(
+            "new_tab",
+            NEW_TAB_PLACE_DEFAULT,
+            'where a new tab opens: "end", "after" or "before"',
           ),
         ]),
       ],
@@ -1260,7 +1507,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
     {
       name: "mcp",
       lines: [
-        "# AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.",
+        "# AI agents over MCP (any MCP client), only in the agent workspace.",
         "[mcp]",
         ...annotate([
           example(
@@ -1310,6 +1557,12 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             m.load_per_minute,
             "pages an agent may load into its open tabs a minute (1–600)",
           ),
+          set(
+            "max_tabs",
+            m.max_tabs,
+            "tabs one agent may hold open; an open past it is refused (1–30)",
+          ),
+          set("ask", m.ask, '"start" asks once a task; "sends" also at each form and site'),
           set(
             "api_per_minute",
             m.api_per_minute,
@@ -1362,14 +1615,21 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         ),
         example("local_only = false", "true refuses every model that is not on this machine"),
         example(`max_running = 3`, "how many tasks run at once (1–10)"),
-        example(`max_steps = 100`, "a task stops after this many tool calls (1–1000)"),
-        example(`max_tokens = 2000000`, "a task stops after this many tokens (1000–100000000)"),
+        example("max_steps = 500", "tool calls before a task stops (unset: no limit; 1–100000)"),
+        example(
+          `max_tokens = 2000000`,
+          "tokens before a task stops; cache reads 1/10 (1000–100000000)",
+        ),
         example(`max_cost = 2`, "a task stops at this cost, with prices set (above 0, up to 1000)"),
         example(
           "keep_days = 30",
           "delete conversations unused this long (1–3650 days); unset, kept",
         ),
         example("keep_results = 6", "tool results kept whole (0: all); unset, 20 local, 6 hosted"),
+        example(
+          'tools = "core"',
+          '"core": the tools most tasks use, in short texts; unset, "full"',
+        ),
         example("[[agent.providers]]", "a model behind an API, one table each; never its key"),
         example('name = "local"', "what default and the model picker call it (1–32 characters)"),
         example(
@@ -1381,13 +1641,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
         example("vision = false", "true: the model reads images, so the agent gets screenshots"),
         example("price_in = 3", "the price per million input tokens, for max_cost; with price_out"),
         example("price_out = 15", "the price per million output tokens"),
-        example(
-          "[[agent.providers]]",
-          "an agent CLI (Claude Code, Codex, Gemini CLI) on its own login",
-        ),
+        example('tools = "full"', "this model's tool texts, which win over [agent] tools"),
+        example("[[agent.providers]]", "an agent CLI (named by cli below) on its own login"),
         example('name = "claude"', "the provider's name"),
         example('kind = "cli"', "an agent CLI: no endpoint, the CLI decides where requests go"),
-        example('cli = "claude-code"', 'which CLI: "claude-code", "codex" or "gemini"'),
+        example('cli = "claude-code"', 'which CLI: "claude-code", "codex", "gemini" or "vibe"'),
         example('model = "sonnet"', "the CLI's own model option; unset, its default"),
         example("max_minutes = 30", "the longest one task may run, in minutes (1–1440)"),
       ]),
@@ -1408,6 +1666,34 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           "keys the page gets instead of Vimma; esc and the prefix stay Vimma's",
         ),
         example("sleep = false", "its tabs never go to sleep on their own"),
+        example('tab_color = "red"', "its tabs in the tab line and side panel: a workspace color"),
+      ]),
+    },
+    {
+      name: "tab_rules",
+      lines: annotate([
+        say("Tab colors and names by domain or URL prefix: the first rule that matches and"),
+        say("sets a color wins, over a tab_color in [sites], and so does the first that sets"),
+        say("a name; a rename wins over a rule's name. None by default."),
+        example("[[tab_rules]]"),
+        example(
+          'url = "https://github.com/vimma-browser/"',
+          "a URL prefix; file: and about: pages too",
+        ),
+        example('color = "green"', "its tabs in the tab line and side panel: a workspace color"),
+        example("[[tab_rules]]"),
+        example(
+          'domain = "*.corp.example"',
+          "in place of url, as in [[routes]]; *. for subdomains only",
+        ),
+        example('color = "orange"', "the color of those tabs"),
+        example("[[tab_rules]]"),
+        example('domain = "github.com"', "github.com and its subdomains"),
+        example('prefix = "[GH] "', "text before the page's title; suffix: after it"),
+        example('suffix = " · gh"', "a rule may have both, and a color"),
+        example("[[tab_rules]]"),
+        example('url = "https://calendar.example.com/"', "every page under this address"),
+        example('label = "calendar"', "in place of the page's title; not with prefix or suffix"),
       ]),
     },
     {

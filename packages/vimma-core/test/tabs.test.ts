@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { describeAction, notImplementedText } from "../src/keys/actions.ts";
-import { tabIds, tabMoveTarget, tabTarget } from "../src/workspaces/tabs.ts";
+import { alternateTabIndex, tabIds, tabMoveTarget, tabTarget } from "../src/workspaces/tabs.ts";
 
 // Spec: docs/specs/m2-tab-keys.md
 
@@ -42,6 +42,34 @@ describe("tabTarget", () => {
     expect(tabTarget({ id: "tab.next" }, -1, 3)).toBeNull();
     expect(tabTarget({ id: "tab.goto" }, 0, 3)).toBeNull();
     expect(tabTarget({ id: "tab.close" }, 0, 3)).toBeNull();
+  });
+});
+
+// Issue #2615: ctrl+b ; goes back to the tab used before this one, as tmux's last-window and
+// Vim's alternate buffer do.
+describe("alternateTabIndex", () => {
+  const tab = (selected: boolean, used: number | undefined, seen = 0) => ({ selected, used, seen });
+
+  test("the other tab selected most recently, wherever it sits in the strip", () => {
+    expect(alternateTabIndex([tab(false, 3), tab(false, 7), tab(true, 9), tab(false, 5)])).toBe(1);
+  });
+
+  test("again from there comes back: the tab left is the latest", () => {
+    expect(alternateTabIndex([tab(false, 3), tab(true, 10), tab(false, 11)])).toBe(2);
+  });
+
+  test("a tab never selected since start ranks below every selected one, newest seen first", () => {
+    // A link opened in the background has not been used yet.
+    expect(alternateTabIndex([tab(false, undefined, 900), tab(false, 2), tab(true, 4)])).toBe(1);
+    expect(
+      alternateTabIndex([tab(false, undefined, 5), tab(true, 4), tab(false, undefined, 8)]),
+    ).toBe(2);
+  });
+
+  test("no other tab, or no selected tab among them: null", () => {
+    expect(alternateTabIndex([tab(true, 1)])).toBeNull();
+    expect(alternateTabIndex([])).toBeNull();
+    expect(alternateTabIndex([tab(false, 1), tab(false, 2)])).toBeNull();
   });
 });
 

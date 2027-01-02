@@ -139,6 +139,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`an accepted config holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`huge and deeply nested files are refused or read in bounded time`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`a workspace colour named after an Object member is an error, not a value`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+  [`a tab colour named after an Object member is skipped, not a value`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+  [`a [[tab_rules]] colour or key named after an Object member is skipped, not a value`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`a prototype member name is never a key or a modifier: constructor, toString, __proto__`](../../packages/vimma-core/test/fuzz/keys.fuzz.test.ts),
   [`a table named __proto__ never reaches Object.prototype`](../../packages/vimma-core/test/site-keys.test.ts),
   [`nesting deeper than MAX_DEPTH, by dotted keys, headers or values, is refused at its line`](../../packages/vimma-core/test/toml.test.ts)
@@ -264,7 +266,21 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   change to that bookmark itself from a normal window (its title, URL or folder; not a sort,
   which moves every bookmark of the folder) takes it off the `local` list and writes it; a
   folder made in a private window stays local with its contents. A run forgets only the window
-  marks no event touched while it ran. A change that lands while Vimma writes to Places (a run's
+  marks no event touched while it ran. Places holds a keyword, and a tag added through
+  `Bookmarks.insert`, before it sends the event that marks it, so a run may read the value first:
+  while a private window is in front as a run reads Places (as the event's mark would judge it),
+  a URL's keywords and tags that changed since the last read and that no mark covers are read as
+  the last read had them, so neither the base nor the file takes them; a later run reads them
+  with their mark, or with no private window in front (core's `metaAsShown`, and `metaAfter` for
+  Vimma's own writes). Places also holds an insert, a rename, a new URL and a move before it
+  sends their event, so while a private window is in front as a run reads Places, each change to
+  the tree since the last read that no event has confirmed is read as the last read had it (a
+  new item left out unless its events name it and then read as they said, the earlier title,
+  URL, folder and place, an item gone back in its place),
+  and the event's run reads it with its mark (core's `treeAsShown`; a tree event confirms only
+  the value it names, so an earlier event of the same field confirms nothing, and every tree
+  event counts, Vimma's own writes included). A known limit: Sync's events name the values Places
+  holds after its whole apply, so a change that lands while Sync applies is confirmed by them. A change that lands while Vimma writes to Places (a run's
   apply, a key's Places step, an export's renames) is told apart from Vimma's own writes by what
   each write sets, not only by the item it names, so a private window's change to the bookmark
   Vimma is writing at that moment is still put back. An add-on's write carries no window either and counts as
@@ -367,6 +383,16 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`forget_keeps_what_a_private_window_made_within_its_burst`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_listed_item_stays_out_of_the_file_under_write_back_vimma`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`forget_keeps_a_private_rename_out_of_the_file`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_keyword_whose_event_comes_after_a_run_read_it_is_withheld`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
+  [`a_keyword_whose_event_comes_late_without_a_private_window_is_written`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
+  [`a URL whose keyword differs from the last read keeps the last read's`](../../packages/vimma-core/test/bookmarks-meta-unconfirmed.test.ts),
+  [`a URL a mark covers is read as Places has it`](../../packages/vimma-core/test/bookmarks-meta-unconfirmed.test.ts),
+  [`a_change_whose_event_comes_after_a_run_read_it_is_kept_out`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a new title without its event is the earlier title`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`a new item without its event is left out, with what it holds`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`an item moved to another folder without its event goes back, in its earlier place`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`an event for an earlier value of the same field confirms nothing`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
+  [`an item added since the last read keeps what its events said`](../../packages/vimma-core/test/bookmarks-tree-unconfirmed.test.ts),
   [`a_private_reorder_before_forget_makes_no_second_copy`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`never lists a table's folder or a workspace's folder`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`lists a folder a private window renamed and moved loose to the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
@@ -1020,3 +1046,21 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
   [`an entry that is not a host name is reported and left out; the rest apply`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`a value that is not a list of strings is an error, and the file is not applied`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`none by default, and the reference file shows the key`](../../packages/vimma-core/test/config-mcp-sites.test.ts)
+- F18. A `[[tab_rules]]` rule's `prefix`, `suffix` and `label` (spec:
+  [tab-colors](../specs/tab-colors.md), behaviours 16 to 24) are text from the user's own file
+  drawn beside or in place of a page's title, in Vimma's tab lists only. The text **must** be
+  cleaned as a rename is (format and direction-changing characters removed, control characters
+  and runs of spaces as one space), so that it cannot be invisible or reorder the entries beside
+  it, and a text that is empty after cleaning or longer than 100 grapheme clusters is left out
+  with a warning (F2). The name **must** stay display only: it never changes the page's
+  `document.title`, Firefox's tab label, history, bookmarks or the session, nor the `title` the
+  control socket and the agent tools report, so that an agent or a script reads what the page
+  set; and it never changes the status bar's address segment, the origin indicator while the
+  toolbar is hidden (06-chrome-ui-rendering.md). Accepted risk: the page's title is drawn as
+  before, joined to the rule's text without isolation, so a title that ends in an unclosed
+  direction override can reverse a `suffix` in that tab's own entry; only a page the rule
+  already matches can do it, and no other entry or the address segment is affected.
+  [`a rule's text is cleaned as a rename, and a prefix keeps its last space`](../../packages/vimma-core/test/tab-rules-names.test.ts),
+  [`a rule with label and prefix, an empty label and a rule with nothing to set are errors`](../../packages/vimma-core/test/tab-rules-names.test.ts),
+  [`the status bar's address segment is the same with and without a naming rule`](../../packages/vimma-core/test/tab-rules-names.test.ts),
+  [`document_title_and_the_control_sockets_title_are_the_pages_own`](../../tests/browser/browser_vimma_tab_rules_names.ts)

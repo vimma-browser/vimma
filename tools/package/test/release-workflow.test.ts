@@ -3201,3 +3201,240 @@ describe("release-please.yml", () => {
     );
   });
 });
+
+// Spec release-pgo-lto, delivery 2: release.yml's build job builds as release-pgo-trial.yml does
+// while the repository variable RELEASE_PGO_ENABLED is `true` (decision 6), and exactly as before
+// while it is not (behaviour 3). Everything after the compile keeps its files, names and signing
+// jobs (behaviour 7). Parsed as YAML, like release-pgo-trial-workflow.test.ts.
+describe("release.yml: the optimised build behind RELEASE_PGO_ENABLED", () => {
+  type Step = {
+    name?: string;
+    uses?: string;
+    run?: string;
+    if?: string;
+    with?: Record<string, unknown>;
+  };
+  type Job = { env?: Record<string, string>; steps: Step[]; "timeout-minutes"?: unknown };
+  const doc = load(text, { schema: CORE_SCHEMA }) as { jobs: Record<string, Job> };
+  const build = doc.jobs.build as Job;
+  const steps = build.steps;
+  const PGO_ONLY = "env.VIMMA_PGO == 'use'";
+  const named = (name: string) => {
+    const found = steps.find((s) => s.name === name);
+    if (!found) throw new Error(`build: no step ${name}`);
+    return found;
+  };
+  const at = (name: string) => steps.indexOf(named(name));
+  const firstRun = (needle: string) => {
+    const i = steps.findIndex((s) => String(s.run ?? "").includes(needle));
+    expect(i, needle).toBeGreaterThan(-1);
+    return i;
+  };
+  const ADDED = [
+    "Mozilla's PGO profile for this Firefox revision",
+    "Rust as Mozilla builds this Firefox",
+    "Configure used the pinned Rust",
+    "Jar log from a start of the package",
+    "Package again with the jar log",
+    "Check the optimised package",
+    "Keep the profile record and the jar log",
+  ];
+
+  it("sets VIMMA_PGO for the build job only while RELEASE_PGO_ENABLED is true", () => {
+    expect(build.env?.VIMMA_PGO).toBe("${{ vars.RELEASE_PGO_ENABLED == 'true' && 'use' || '' }}");
+    expect(build.env?.VIMMA_UPDATES).toBe("1");
+    for (const [id, job] of Object.entries(doc.jobs)) {
+      if (id === "build") continue;
+      expect(JSON.stringify(job), id).not.toMatch(/VIMMA_PGO|RELEASE_PGO_ENABLED|pgo-|jarlog/);
+    }
+  });
+
+  it("every step this spec adds is conditional on RELEASE_PGO_ENABLED", () => {
+    for (const name of ADDED) expect(named(name).if, name).toBe(PGO_ONLY);
+    for (const s of steps) {
+      const body = `${s.run ?? ""} ${JSON.stringify(s.with ?? {})}`;
+      if (
+        /pgo-profile\.ts|rust-toolchain\.ts|rustup|RUSTUP_TOOLCHAIN|jarlog|pgo-checks\.ts/.test(
+          body,
+        )
+      ) {
+        expect(s.if, s.name).toBe(PGO_ONLY);
+      }
+    }
+  });
+
+  it("with RELEASE_PGO_ENABLED off, a release runs the steps it ran before", () => {
+    const off = steps.filter((s) => s.if !== PGO_ONLY);
+    expect(off.map((s) => s.name ?? s.uses?.split("@")[0])).toEqual([
+      "Check the tag's form",
+      "The tag is on main",
+      "actions/checkout",
+      "actions/setup-node",
+      "npm ci",
+      "Fresh objdir and compiler cache for this release",
+      "The tag matches surfer.json's version",
+      "Disk guard (a full build and its swap file need about 42 GB)",
+      "Swap file (16 GB)",
+      "Firefox source (surfer.json), verified and freshly extracted",
+      "Safe Browsing key file",
+      "Import patches and our sources",
+      "Fix the build ID for every mach call",
+      "Build",
+      "Smoke check",
+      "Package with mach (dist/vimma-<firefox>.en-US.linux-x86_64.tar.xz)",
+      "Delete the Safe Browsing key file",
+      "MAR tools for the package and mar jobs",
+      "actions/upload-artifact",
+      "SBOM (CycloneDX), checked against the official 1.6 schema",
+      "Stop the release compiler cache",
+      "actions/upload-artifact",
+    ]);
+    // The one shared step that learns of the profile adds it to the SBOM only for `use`.
+    for (const s of off) {
+      if (s.name?.startsWith("SBOM")) continue;
+      expect(String(s.run ?? ""), s.name).not.toMatch(/PGO|pgo/);
+    }
+    const sbom = String(named("SBOM (CycloneDX), checked against the official 1.6 schema").run);
+    expect(sbom).toContain(
+      'if [ "$VIMMA_PGO" = use ]; then pgo=(--pgo-profile "$RUNNER_TEMP/pgo/profile.json"); fi',
+    );
+    expect(sbom).toContain(
+      'node tools/package/sbom.ts --engine engine --out "release/vimma-${TAG#v}.cdx.json" "${pgo[@]}"',
+    );
+  });
+
+  it("stops at 230 minutes as before, and at 300 for the optimised build", () => {
+    // Trial run 52561391690: the optimised compile took 140 minutes where the same commit took
+    // 76 without it, and the whole trial job 206 with its 58 minutes of mochitests.
+    expect(build["timeout-minutes"]).toBe(
+      "${{ vars.RELEASE_PGO_ENABLED == 'true' && 300 || 230 }}",
+    );
+  });
+
+  it("fetches the profile and pins Rust from the verified source, before any mach call", () => {
+    const profile = String(named("Mozilla's PGO profile for this Firefox revision").run);
+    expect(profile).toContain(
+      'node tools/release/pgo-profile.ts --sourcestamp engine/sourcestamp.txt --out "$RUNNER_TEMP/pgo"',
+    );
+    expect(profile).toContain('--record "$RUNNER_TEMP/pgo/profile.json"');
+    expect(profile).toContain('echo "VIMMA_PGO_PROFILE=$profile" >> "$GITHUB_ENV"');
+    const rust = String(named("Rust as Mozilla builds this Firefox").run);
+    expect(rust).toContain(
+      "node tools/release/rust-toolchain.ts --toolchains engine/taskcluster/kinds/toolchain/rust.yml",
+    );
+    expect(rust).toContain(
+      'rustup toolchain install "$version" --profile minimal --no-self-update',
+    );
+    expect(rust).toMatch(/\*\) echo "::error::[^\n]*exit 1/);
+    expect(rust).toContain('echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"');
+    expect(rust).not.toMatch(/curl|wget|\| *(ba)?sh/);
+    for (const name of [
+      "Mozilla's PGO profile for this Firefox revision",
+      "Rust as Mozilla builds this Firefox",
+    ]) {
+      expect(at(name), name).toBeGreaterThan(firstRun("tools/upstream/firefox-source.sh"));
+      expect(at(name), name).toBeLessThan(firstRun("npm run import"));
+    }
+  });
+
+  it("fails unless configure itself took the pinned Rust", () => {
+    const run = String(named("Configure used the pinned Rust").run);
+    expect(run).toContain('"$MOZ_OBJDIR/config.log"');
+    expect(run).toContain('"$MOZ_OBJDIR/config.status"');
+    expect(run).toContain('"$RUSTUP_TOOLCHAIN"');
+    expect(run).toContain("exit 1");
+    expect(at("Configure used the pinned Rust")).toBeGreaterThan(at("Build"));
+    expect(at("Configure used the pinned Rust")).toBeLessThan(firstRun("./mach package"));
+  });
+
+  it.each([
+    ["the check's own line", "INFO: checking rustc version... 1.95.0\n", "1.95.0", 0],
+    [
+      "the line after the rustc call",
+      "INFO: checking rustc version... \nDEBUG: Executing: `rustc --version --verbose`\nINFO: 1.95.0\n",
+      "1.95.0",
+      0,
+    ],
+    [
+      "a newer rustc in config.log",
+      "INFO: checking rustc version... \nDEBUG: Executing: `rustc`\nINFO: 1.100.1\nINFO: checking cargo version... \n",
+      "1.95.0",
+      1,
+    ],
+    ["a newer rustc in config.status", "INFO: checking rustc version... 1.95.0\n", "1.100.1", 1],
+    ["no rustc check in config.log", "INFO: checking cargo version... 1.95.0\n", "1.95.0", 1],
+  ])("the Rust check reads configure's answer from %s", (_label, log, status, code) => {
+    const objdir = tempDir("vimma-objdir-");
+    writeFileSync(join(objdir, "config.log"), `DEBUG: x\n${log}INFO: checking cargo version... \n`);
+    writeFileSync(
+      join(objdir, "config.status"),
+      `substs = [\n    'RUSTC_COMMIT': 'x',\n    'RUSTC_VERSION': '${status}',\n]\n`,
+    );
+    const r = spawnSync("bash", ["-e", "-c", String(named("Configure used the pinned Rust").run)], {
+      env: { PATH: process.env.PATH, MOZ_OBJDIR: objdir, RUSTUP_TOOLCHAIN: "1.95.0" },
+      encoding: "utf8",
+    });
+    expect(r.status, r.stdout + r.stderr).toBe(code);
+  });
+
+  it("records the jar log from the package, packages again and checks it while the key is there", () => {
+    const order = [
+      "Package with mach (dist/vimma-<firefox>.en-US.linux-x86_64.tar.xz)",
+      "Jar log from a start of the package",
+      "Package again with the jar log",
+      "Check the optimised package",
+      "Delete the Safe Browsing key file",
+    ].map(at);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const jarlog = String(named("Jar log from a start of the package").run);
+    expect(jarlog).toMatch(/xvfb-run -a [^\n]*node tools\/release\/jarlog-run\.ts/);
+    expect(jarlog).toContain('--binary "$unpacked/vimma/vimma"');
+    expect(jarlog).toContain('--log "$MOZ_OBJDIR/jarlog/en-US.log"');
+    const again = String(named("Package again with the jar log").run);
+    expect(again).toContain("(cd engine && ./mach package)");
+    expect(again).toContain("rm -rf release && mkdir release");
+    // The same MOZ_BUILD_DATE: binary and application.ini still name one build ID (#563).
+    expect(again).toContain(
+      'node tools/release/build-id.ts --binary "$unpacked/vimma/vimma" --ini "$unpacked/vimma/application.ini"',
+    );
+    const check = String(named("Check the optimised package").run);
+    expect(check).toContain('pgo-checks.ts buildconfig --dir "$unpacked/vimma" --expect use');
+    expect(check).toContain(
+      'pgo-checks.ts jar-order --log "$MOZ_OBJDIR/jarlog/en-US.log" --dir "$unpacked/vimma"',
+    );
+    expect(check).toContain("release/vimma-*.en-US.linux-x86_64.tar.xz");
+  });
+
+  it("MOZ_BUILD_DATE is set before the first mach call and never again", () => {
+    const sets = steps.filter((s) => String(s.run ?? "").includes("MOZ_BUILD_DATE="));
+    expect(sets).toHaveLength(1);
+    expect(steps.indexOf(sets[0] as Step)).toBeLessThan(at("Build"));
+    expect(JSON.stringify(build.env)).not.toContain("MOZ_BUILD_DATE");
+  });
+
+  it("the build job's uploads are unchanged", () => {
+    const uploads = steps.filter((s) => s.uses?.startsWith("actions/upload-artifact@"));
+    const shipped = uploads.filter((s) => s.if !== PGO_ONLY);
+    expect(shipped.map((s) => [s.with?.name, s.with?.path])).toEqual([
+      ["mar-tools", "mar-tools/"],
+      ["build", "release/"],
+    ]);
+    // The profile record and the jar log are kept with the run (spec, "Reproducibility"), as an
+    // artifact that no later job downloads, so no release asset changes.
+    const kept = named("Keep the profile record and the jar log");
+    expect(kept.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
+    expect(kept.with?.name).toBe("pgo");
+    expect(String(kept.with?.path)).not.toContain("release/");
+    // Every download names one artifact, and none names this one: no pattern, no merge, no
+    // unnamed download that would fetch every artifact of the run into a signing job.
+    for (const [id, job] of Object.entries(doc.jobs)) {
+      for (const s of job.steps ?? []) {
+        if (!s.uses?.startsWith("actions/download-artifact@")) continue;
+        expect(typeof s.with?.name, `${id}: ${s.name}`).toBe("string");
+        expect(s.with?.name, id).not.toBe("pgo");
+        expect(s.with?.pattern, id).toBeUndefined();
+        expect(s.with?.["merge-multiple"], id).toBeUndefined();
+      }
+    }
+  });
+});

@@ -153,12 +153,33 @@ async function reset() {
   await ConfigHost.reload();
   await mirror.forget();
   await restoreWorkspaces();
+  // A keyword and a tag outlive their URL's bookmarks: the ones a task gives, if it failed.
+  await PlacesUtils.keywords.remove("bkw");
+  PlacesUtils.tagging.untagURI(Services.io.newURI("https://example.com/m"), null);
   for (const parent of [toolbarGuid, menuGuid, unfiledGuid]) {
     const tree = (await PlacesUtils.promiseBookmarksTree(parent)) as Node;
     for (const c of tree.children ?? []) await PlacesUtils.bookmarks.remove(c.guid);
   }
   await mirror.settledRuns();
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
+}
+
+/**
+ * `task` under its own name, then reset() however it ended: a task that fails part-way leaves
+ * nothing behind for the next task to fail on.
+ */
+function addTidyTask(task: () => Promise<void>) {
+  add_task(
+    {
+      async [task.name]() {
+        try {
+          await task();
+        } finally {
+          await reset();
+        }
+      },
+    }[task.name]!,
+  );
 }
 
 /**
@@ -205,7 +226,7 @@ add_task(async function setup() {
   await reset();
 });
 
-add_task(async function a_file_is_mirrored_into_the_workspace_folder_in_order() {
+addTidyTask(async function a_file_is_mirrored_into_the_workspace_folder_in_order() {
   await writeFile(
     [
       "[bookmarks.work]",
@@ -228,10 +249,9 @@ add_task(async function a_file_is_mirrored_into_the_workspace_folder_in_order() 
     "the table is the folder, in file order",
   );
   await untilFolder("my shop", ["Cart https://shop.example/cart"], "each table its own folder");
-  await reset();
 });
 
-add_task(
+addTidyTask(
   async function bookmarks_toml_is_read_beside_the_config_path_pref_and_beside_a_symlinked_config_toml() {
     // A stow-style folder: config.toml is a link into another folder; bookmarks.toml is read
     // beside the link (D1), not beside its target.
@@ -265,11 +285,10 @@ add_task(
     Assert.equal(await topFolder("target"), null, "not beside the link's target");
     await SpecialPowers.popPrefEnv();
     await mirror.forget();
-    await reset();
   },
 );
 
-add_task(async function inline_tables_mirror_and_bookmarks_toml_wins_with_a_warning() {
+addTidyTask(async function inline_tables_mirror_and_bookmarks_toml_wins_with_a_warning() {
   await IOUtils.writeUTF8(
     configFile,
     'schema = 2\n[bookmarks]\nroot = "workspace"\n[bookmarks.inline]\n"a" = "https://example.com/a"\n',
@@ -284,32 +303,34 @@ add_task(async function inline_tables_mirror_and_bookmarks_toml_wins_with_a_warn
     "the inline table is ignored with a warning at its line",
   );
   Assert.stringContains(errorSegment(), "config.toml:4:", "the warning names its line");
-  await reset();
 });
 
-add_task(async function source_reads_bookmarks_toml_and_source_file_ignores_its_bookmark_tables() {
-  await SpecialPowers.pushPrefEnv({ set: [["vimma.config.pollMs", 600000]] });
-  await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"');
-  await ConfigHost.reload(); // :source reads it now, not at the next poll
-  await untilFolder("work", ["a https://example.com/a"], ":source reads bookmarks.toml");
-  const other = PathUtils.join(dir, "try.toml");
-  await IOUtils.writeUTF8(
-    other,
-    'schema = 2\n[bookmarks.work]\n"z" = "https://example.com/z"\n[bookmarks.tried]\n"t" = "https://example.com/t"\n',
-  );
-  await ConfigHost.reload(other);
-  Assert.ok(
-    ConfigHost.warnings.some((w) => w.message.includes(":source <file> does not change bookmarks")),
-    "its tables are ignored with a warning",
-  );
-  await mirror.settledRuns();
-  Assert.deepEqual(await folderContents("work"), ["a https://example.com/a"], "work unchanged");
-  Assert.equal(await topFolder("tried"), null, "no folder from the sourced file");
-  await SpecialPowers.popPrefEnv();
-  await reset();
-});
+addTidyTask(
+  async function source_reads_bookmarks_toml_and_source_file_ignores_its_bookmark_tables() {
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.config.pollMs", 600000]] });
+    await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"');
+    await ConfigHost.reload(); // :source reads it now, not at the next poll
+    await untilFolder("work", ["a https://example.com/a"], ":source reads bookmarks.toml");
+    const other = PathUtils.join(dir, "try.toml");
+    await IOUtils.writeUTF8(
+      other,
+      'schema = 2\n[bookmarks.work]\n"z" = "https://example.com/z"\n[bookmarks.tried]\n"t" = "https://example.com/t"\n',
+    );
+    await ConfigHost.reload(other);
+    Assert.ok(
+      ConfigHost.warnings.some((w) =>
+        w.message.includes(":source <file> does not change bookmarks"),
+      ),
+      "its tables are ignored with a warning",
+    );
+    await mirror.settledRuns();
+    Assert.deepEqual(await folderContents("work"), ["a https://example.com/a"], "work unchanged");
+    Assert.equal(await topFolder("tried"), null, "no folder from the sourced file");
+    await SpecialPowers.popPrefEnv();
+  },
+);
 
-add_task(async function an_edit_of_the_file_applies_live_and_keeps_guids() {
+addTidyTask(async function an_edit_of_the_file_applies_live_and_keeps_guids() {
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "https://example.com/b"');
   await untilFolder("work", ["a https://example.com/a", "b https://example.com/b"], "loaded");
   const before = await PlacesUtils.promiseBookmarksTree(((await topFolder("work")) as Node).guid);
@@ -332,10 +353,9 @@ add_task(async function an_edit_of_the_file_applies_live_and_keeps_guids() {
     "and its keyword",
   );
   await PlacesUtils.keywords.remove("bkw");
-  await reset();
 });
 
-add_task(async function a_url_without_its_trailing_slash_is_not_put_back_or_rewritten() {
+addTidyTask(async function a_url_without_its_trailing_slash_is_not_put_back_or_rewritten() {
   await writeFile('[bookmarks.work]\n"S" = "https://searchfox.org"');
   await untilFolder("work", ["S https://searchfox.org/"], "stored as Places keeps it");
   const stat = await IOUtils.stat(bookmarksFile);
@@ -349,10 +369,9 @@ add_task(async function a_url_without_its_trailing_slash_is_not_put_back_or_rewr
   PlacesUtils.observers.removeListener(["bookmark-url-changed", "bookmark-added"], listener);
   Assert.deepEqual(seen, [], "no write to Places");
   Assert.equal((await IOUtils.stat(bookmarksFile)).lastModified, stat.lastModified, "nor the file");
-  await reset();
 });
 
-add_task(async function the_mirror_writes_nothing_back_after_its_own_apply() {
+addTidyTask(async function the_mirror_writes_nothing_back_after_its_own_apply() {
   const seen: string[] = [];
   const types = ["bookmark-added", "bookmark-removed", "bookmark-moved", "bookmark-title-changed"];
   const listener = (events: { type: string }[]) => {
@@ -375,10 +394,9 @@ add_task(async function the_mirror_writes_nothing_back_after_its_own_apply() {
     stat.lastModified,
     "no file write",
   );
-  await reset();
 });
 
-add_task(async function a_broken_file_pauses_both_ways_and_names_the_line() {
+addTidyTask(async function a_broken_file_pauses_both_ways_and_names_the_line() {
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"');
   await untilFolder("work", ["a https://example.com/a"], "loaded");
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "data:text/html,x"');
@@ -404,10 +422,9 @@ add_task(async function a_broken_file_pauses_both_ways_and_names_the_line() {
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"\n"c" = "https://example.com/c"');
   await untilFolder("work", ["a https://example.com/a", "c https://example.com/c"], "resumed");
   await waitUntil(() => !errorSegment().includes("bookmarks.toml"), "the error is gone");
-  await reset();
 });
 
-add_task(async function a_missing_file_pauses_and_forget_turns_the_mirror_off() {
+addTidyTask(async function a_missing_file_pauses_and_forget_turns_the_mirror_off() {
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"');
   await untilFolder("work", ["a https://example.com/a"], "loaded");
   await IOUtils.remove(bookmarksFile);
@@ -433,10 +450,9 @@ add_task(async function a_missing_file_pauses_and_forget_turns_the_mirror_off() 
   Assert.ok(!(await isMirrored(folder.guid)), "the mirror is off");
   Assert.deepEqual(await folderContents("work"), ["a https://example.com/a"], "Places keeps it");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function a_missing_config_toml_holding_the_inline_tables_pauses() {
+addTidyTask(async function a_missing_config_toml_holding_the_inline_tables_pauses() {
   await IOUtils.writeUTF8(
     configFile,
     'schema = 2\n[bookmarks.inline]\n"a" = "https://example.com/a"\n',
@@ -450,23 +466,21 @@ add_task(async function a_missing_config_toml_holding_the_inline_tables_pauses()
   );
   await mirror.settledRuns();
   Assert.deepEqual(await folderContents("inline"), ["a https://example.com/a"], "nothing deleted");
-  await reset();
 });
 
-add_task(async function bookmarks_toml_is_read_with_no_pref_set() {
+addTidyTask(async function bookmarks_toml_is_read_with_no_pref_set() {
   // On by default: the feature pref that kept it off while it was built is gone.
   Assert.ok(!Services.prefs.prefHasDefaultValue("vimma.feature.bookmarksFile"), "no such pref");
   await writeFile('[bookmarks.on]\n"a" = "https://example.com/a"');
   await untilFolder("on", ["a https://example.com/a"], "bookmarks.toml is read");
   Assert.deepEqual(mirror.words(), ["export", "export!", "forget"], ":bookmarks completes");
-  await reset();
 });
 
 /** A table of `n` bookmarks `b0…`. */
 const lines = (n: number) =>
   Array.from({ length: n }, (_, i) => `"b${i}" = "https://example.com/${i}"`).join("\n");
 
-add_task(async function a_large_deletion_asks_and_n_applies_nothing() {
+addTidyTask(async function a_large_deletion_asks_and_n_applies_nothing() {
   await writeFile(`[bookmarks.work]\n${lines(25)}`);
   await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
   await writeFile("[bookmarks.work]\n");
@@ -492,10 +506,9 @@ add_task(async function a_large_deletion_asks_and_n_applies_nothing() {
     () => shownNoticeText().includes('25 bookmarks removed from "work"'),
     "said how many",
   );
-  await reset();
 });
 
-add_task(
+addTidyTask(
   async function an_unanswered_question_applies_nothing_after_its_time_and_blocks_no_config_edit() {
     await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.askMs", 1000]] });
     await writeFile(`[bookmarks.work]\n${lines(22)}`);
@@ -510,11 +523,10 @@ add_task(
     await waitUntil(() => shownNoticeText().includes("not applied"), "said");
     Assert.equal((await folderContents("work"))?.length, 22, "nothing deleted");
     await SpecialPowers.popPrefEnv();
-    await reset();
   },
 );
 
-add_task(async function a_small_deletion_from_the_file_says_how_many() {
+addTidyTask(async function a_small_deletion_from_the_file_says_how_many() {
   await writeFile(`[bookmarks.work]\n${lines(10)}`);
   await waitUntil(async () => (await folderContents("work"))?.length === 10, "loaded");
   await writeFile(`[bookmarks.work]\n${lines(7)}`);
@@ -526,10 +538,9 @@ add_task(async function a_small_deletion_from_the_file_says_how_many() {
     () => shownNoticeText().includes('bookmarks.toml: 3 bookmarks removed from "work"'),
     "said how many",
   );
-  await reset();
 });
 
-add_task(async function a_table_over_a_folder_with_bookmarks_asks_under_write_back_none() {
+addTidyTask(async function a_table_over_a_folder_with_bookmarks_asks_under_write_back_none() {
   // Behaviour 18: the file cannot be written, so the takeover asks before it deletes any.
   await setWriteBack("none");
   const folder = await PlacesUtils.bookmarks.insert({
@@ -564,10 +575,9 @@ add_task(async function a_table_over_a_folder_with_bookmarks_asks_under_write_ba
   await answer("y");
   await untilFolder("work", ["keep https://example.com/keep"], "taken over");
   Assert.equal((await topFolder("work"))?.guid, folder.guid, "the same folder, adopted");
-  await reset();
 });
 
-add_task(async function a_table_over_a_folder_with_bookmarks_writes_them_into_the_table() {
+addTidyTask(async function a_table_over_a_folder_with_bookmarks_writes_them_into_the_table() {
   // D7: with write_back = "vimma" a takeover is a merge: nothing is deleted or asked.
   const folder = await PlacesUtils.bookmarks.insert({
     parentGuid: toolbarGuid,
@@ -611,10 +621,9 @@ add_task(async function a_table_over_a_folder_with_bookmarks_writes_them_into_th
   );
   Assert.ok(!promptOpen(), "nothing asked");
   await waitUntil(() => shownNoticeText().includes('2 bookmarks of "work" written to'), "said");
-  await reset();
 });
 
-add_task(async function write_back_none_refuses_vimma_keys_and_puts_library_changes_back() {
+addTidyTask(async function write_back_none_refuses_vimma_keys_and_puts_library_changes_back() {
   await setWriteBack("none");
   const ww = WindowWorkspaces.get(window);
   const def = WorkspaceStore.definitions.workspaces.find((d) => d.id === ww?.model?.active);
@@ -650,10 +659,9 @@ add_task(async function write_back_none_refuses_vimma_keys_and_puts_library_chan
   );
   Assert.deepEqual(await folderContents(name), ["a https://example.com/a"], "nothing added");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function a_renamed_moved_or_deleted_workspace_folder_is_put_back() {
+addTidyTask(async function a_renamed_moved_or_deleted_workspace_folder_is_put_back() {
   // The window's workspace: its folder is linked to it, so it is trusted wherever it goes.
   const ww = WindowWorkspaces.get(window);
   const def = WorkspaceStore.definitions.workspaces.find((d) => d.id === ww?.model?.active);
@@ -667,10 +675,9 @@ add_task(async function a_renamed_moved_or_deleted_workspace_folder_is_put_back(
   await waitUntil(async () => (await topFolder(name))?.guid === guid, "moved back to the toolbar");
   await PlacesUtils.bookmarks.remove(guid);
   await untilFolder(name, ["a https://example.com/a"], "deleted: made again from the file");
-  await reset();
 });
 
-add_task(async function a_library_change_during_an_apply_is_handled_by_the_closing_compare() {
+addTidyTask(async function a_library_change_during_an_apply_is_handled_by_the_closing_compare() {
   // A mirror of its own whose apply lets a Library change land in the middle of it.
   const own = PathUtils.join(dir, "race");
   await IOUtils.makeDirectory(own);
@@ -711,10 +718,9 @@ add_task(async function a_library_change_during_an_apply_is_handled_by_the_closi
   );
   race.stop();
   await IOUtils.remove(base, { ignoreAbsent: true });
-  await reset();
 });
 
-add_task(
+addTidyTask(
   async function the_first_run_waits_for_places_browser_init_and_config_toml_and_asks_before_adopting() {
     const own = PathUtils.join(dir, "boot");
     await IOUtils.makeDirectory(own);
@@ -767,11 +773,10 @@ add_task(
     Assert.deepEqual(await folderContents("boot"), ["old https://example.com/old"], "untouched");
     boot.stop();
     await IOUtils.remove(base, { ignoreAbsent: true });
-    await reset();
   },
 );
 
-add_task(async function separators_keep_their_place_through_a_reorder() {
+addTidyTask(async function separators_keep_their_place_through_a_reorder() {
   await writeFile(
     '[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "https://example.com/b"\n"c" = "https://example.com/c"',
   );
@@ -797,44 +802,49 @@ add_task(async function separators_keep_their_place_through_a_reorder() {
     ["c https://example.com/c", "a https://example.com/a", "---", "b https://example.com/b"],
     "the separator stays after a",
   );
-  await reset();
 });
 
-add_task(async function javascript_lines_wait_for_bookmarklets_and_data_lines_never_reach_places() {
-  // A config.toml with an error does not apply, so its `bookmarklets = "user"` allows nothing.
-  await IOUtils.writeUTF8(
-    configFile,
-    'schema = 2\n[bookmarks]\nbookmarklets = "user"\n[keys]\nnew_tab = "nosuchkey+"\n',
-  );
-  await ConfigHost.reload();
-  Assert.ok(ConfigHost.errors.length > 0, "that config.toml has an error");
-  await writeFile(
-    '[bookmarks.work]\n"run" = "javascript:void(1)"\n"page" = "https://example.com/"',
-  );
-  await untilFolder("work", ["page https://example.com/"], "the bookmarklet is not added");
-  await waitUntil(
-    () =>
-      shownNoticeText().includes('bookmarks.toml:2: bookmarklet not added (bookmarklets = "none")'),
-    "said once, with its line",
-  );
-  await IOUtils.writeUTF8(configFile, 'schema = 2\n[bookmarks]\nbookmarklets = "user"\n');
-  await ConfigHost.reload();
-  await untilFolder(
-    "work",
-    ["run javascript:void(1)", "page https://example.com/"],
-    "added once bookmarklets are allowed",
-  );
-  await writeFile('[bookmarks.work]\n"d" = "data:text/html,<b>x</b>"');
-  await waitUntil(() => errorSegment().includes("data: URLs are never added"), "data: is an error");
-  Assert.deepEqual(
-    await folderContents("work"),
-    ["run javascript:void(1)", "page https://example.com/"],
-    "and nothing applies",
-  );
-  await reset();
-});
+addTidyTask(
+  async function javascript_lines_wait_for_bookmarklets_and_data_lines_never_reach_places() {
+    // A config.toml with an error does not apply, so its `bookmarklets = "user"` allows nothing.
+    await IOUtils.writeUTF8(
+      configFile,
+      'schema = 2\n[bookmarks]\nbookmarklets = "user"\n[keys]\nnew_tab = "nosuchkey+"\n',
+    );
+    await ConfigHost.reload();
+    Assert.ok(ConfigHost.errors.length > 0, "that config.toml has an error");
+    await writeFile(
+      '[bookmarks.work]\n"run" = "javascript:void(1)"\n"page" = "https://example.com/"',
+    );
+    await untilFolder("work", ["page https://example.com/"], "the bookmarklet is not added");
+    await waitUntil(
+      () =>
+        shownNoticeText().includes(
+          'bookmarks.toml:2: bookmarklet not added (bookmarklets = "none")',
+        ),
+      "said once, with its line",
+    );
+    await IOUtils.writeUTF8(configFile, 'schema = 2\n[bookmarks]\nbookmarklets = "user"\n');
+    await ConfigHost.reload();
+    await untilFolder(
+      "work",
+      ["run javascript:void(1)", "page https://example.com/"],
+      "added once bookmarklets are allowed",
+    );
+    await writeFile('[bookmarks.work]\n"d" = "data:text/html,<b>x</b>"');
+    await waitUntil(
+      () => errorSegment().includes("data: URLs are never added"),
+      "data: is an error",
+    );
+    Assert.deepEqual(
+      await folderContents("work"),
+      ["run javascript:void(1)", "page https://example.com/"],
+      "and nothing applies",
+    );
+  },
+);
 
-add_task(async function bookmarks_outside_mirrored_folders_are_untouched() {
+addTidyTask(async function bookmarks_outside_mirrored_folders_are_untouched() {
   const outside = [
     await PlacesUtils.bookmarks.insert({
       parentGuid: menuGuid,
@@ -881,10 +891,9 @@ add_task(async function bookmarks_outside_mirrored_folders_are_untouched() {
     "tags",
   );
   PlacesUtils.tagging.untagURI(Services.io.newURI("https://example.com/m"), ["tagged"]);
-  await reset();
 });
 
-add_task(async function bookmarks_5000_load_and_a_one_line_edit_apply_within_budget() {
+addTidyTask(async function bookmarks_5000_load_and_a_one_line_edit_apply_within_budget() {
   const t0 = Date.now();
   await writeFile(`[bookmarks.big]\n${lines(5000)}`);
   const long = (cond: () => Promise<boolean>, msg: string) =>
@@ -904,7 +913,6 @@ add_task(async function bookmarks_5000_load_and_a_one_line_edit_apply_within_bud
   Assert.less(load, 60000, "the load fits its budget");
   Assert.less(edit, 10000, "a one-line edit fits its budget");
   await mirror.forget();
-  await reset();
 });
 
 /** ctrl+b, then `key`. */
@@ -925,7 +933,7 @@ async function newWorkspace(name: string) {
   );
 }
 
-add_task(async function the_panel_and_the_move_rename_prompt_refuse_under_write_back_none() {
+addTidyTask(async function the_panel_and_the_move_rename_prompt_refuse_under_write_back_none() {
   await setWriteBack("none");
   await writeFile('[bookmarks.work]\n"docs/a" = "https://example.com/?mirrored"');
   await untilFolder("work", [{ "docs/": ["a https://example.com/?mirrored"] }], "loaded");
@@ -981,10 +989,9 @@ add_task(async function the_panel_and_the_move_rename_prompt_refuse_under_write_
   );
   Assert.ok(!promptOpen(), "no move/rename prompt");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function wsrename_and_wsdelete_keep_a_mirrored_folder_under_write_back_none() {
+addTidyTask(async function wsrename_and_wsdelete_keep_a_mirrored_folder_under_write_back_none() {
   await setWriteBack("none");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?ws`);
   await newWorkspace("filed");
@@ -1009,10 +1016,9 @@ add_task(async function wsrename_and_wsdelete_keep_a_mirrored_folder_under_write
   );
   Assert.deepEqual(await folderContents("filed"), ["a https://example.com/a"], "the folder stays");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function wsdelete_offers_no_move_into_a_mirrored_folder_under_write_back_none() {
+addTidyTask(async function wsdelete_offers_no_move_into_a_mirrored_folder_under_write_back_none() {
   await setWriteBack("none");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?wsm`);
   await newWorkspace("leaving");
@@ -1041,10 +1047,9 @@ add_task(async function wsdelete_offers_no_move_into_a_mirrored_folder_under_wri
   Assert.ok(!shownPromptText().includes("m move"), "no move into the mirrored folder");
   EventUtils.synthesizeKey("KEY_Escape");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function the_question_waits_for_the_command_line_and_ignores_an_early_key() {
+addTidyTask(async function the_question_waits_for_the_command_line_and_ignores_an_early_key() {
   await writeFile(`[bookmarks.work]\n${lines(25)}`);
   await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?busy`);
@@ -1075,10 +1080,9 @@ add_task(async function the_question_waits_for_the_command_line_and_ignores_an_e
   await mirror.settledRuns();
   Assert.equal((await folderContents("work"))?.length, 25, "nothing deleted");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function bookmarks_forget_lasts_across_a_restart_until_the_file_changes() {
+addTidyTask(async function bookmarks_forget_lasts_across_a_restart_until_the_file_changes() {
   const own = PathUtils.join(dir, "restart");
   await IOUtils.makeDirectory(own);
   const base = PathUtils.join(own, "base.json");
@@ -1138,10 +1142,9 @@ add_task(async function bookmarks_forget_lasts_across_a_restart_until_the_file_c
   );
   second.stop();
   await IOUtils.remove(own, { recursive: true, ignoreAbsent: true });
-  await reset();
 });
 
-add_task(async function the_question_waits_while_a_page_field_has_focus() {
+addTidyTask(async function the_question_waits_while_a_page_field_has_focus() {
   await writeFile(`[bookmarks.work]\n${lines(25)}`);
   await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
   const fieldPage =
@@ -1163,10 +1166,9 @@ add_task(async function the_question_waits_while_a_page_field_has_focus() {
   await answer("n");
   await waitUntil(() => shownNoticeText().includes("not applied"), "n applies nothing");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function quick_add_writes_the_file_first_and_keeps_its_comments() {
+addTidyTask(async function quick_add_writes_the_file_first_and_keeps_its_comments() {
   const name = activeName();
   const text = [
     "# my links",
@@ -1209,10 +1211,9 @@ add_task(async function quick_add_writes_the_file_first_and_keeps_its_comments()
     "the same bookmark",
   );
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function a_duplicate_title_is_written_with_2_and_renamed_in_places() {
+addTidyTask(async function a_duplicate_title_is_written_with_2_and_renamed_in_places() {
   const name = activeName();
   await IOUtils.writeUTF8(
     bookmarksFile,
@@ -1236,10 +1237,9 @@ add_task(async function a_duplicate_title_is_written_with_2_and_renamed_in_place
     "Places has the written name",
   );
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function panel_rename_move_delete_write_the_file() {
+addTidyTask(async function panel_rename_move_delete_write_the_file() {
   const name = activeName();
   const header = `[bookmarks.${JSON.stringify(name)}]`;
   await IOUtils.writeUTF8(
@@ -1299,10 +1299,9 @@ add_task(async function panel_rename_move_delete_write_the_file() {
     "the moved bookmark kept its guid",
   );
   Assert.deepEqual(said, ["made later/"], "only the new folder says something");
-  await reset();
 });
 
-add_task(async function move_rename_prompt_of_a_bookmarked_page_writes_the_file() {
+addTidyTask(async function move_rename_prompt_of_a_bookmarked_page_writes_the_file() {
   const name = activeName();
   await IOUtils.writeUTF8(
     bookmarksFile,
@@ -1331,10 +1330,9 @@ add_task(async function move_rename_prompt_of_a_bookmarked_page_writes_the_file(
   Assert.equal(bm?.guid, guid, "the same bookmark, moved and renamed");
   Assert.equal(bm?.title, "renamed", "renamed in Places");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function wsrename_renames_the_table_header_and_wsdelete_d_removes_it() {
+addTidyTask(async function wsrename_renames_the_table_header_and_wsdelete_d_removes_it() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?wsr`);
   await newWorkspace("filed");
   await IOUtils.writeUTF8(
@@ -1369,10 +1367,9 @@ add_task(async function wsrename_renames_the_table_header_and_wsdelete_d_removes
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), "# team\n", "the table gone from the file");
   Assert.equal(await PlacesUtils.bookmarks.fetch(guid), null, "and its folder from Places");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function wsdelete_m_moves_the_table_lines_into_the_other_table() {
+addTidyTask(async function wsdelete_m_moves_the_table_lines_into_the_other_table() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?wsm2`);
   await newWorkspace("leaving");
   const leaving = workspaceNamed("leaving") as { id: string };
@@ -1411,10 +1408,9 @@ add_task(async function wsdelete_m_moves_the_table_lines_into_the_other_table() 
   );
   Assert.equal(await topFolder("leaving"), null, "its folder gone");
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function a_bookmark_put_back_three_times_pauses_its_table() {
+addTidyTask(async function a_bookmark_put_back_three_times_pauses_its_table() {
   // Open question 2, answer b: two devices with different files put each other's changes back;
   // the third put-back of one bookmark in ten minutes pauses its table both ways.
   await IOUtils.writeUTF8(
@@ -1454,10 +1450,9 @@ add_task(async function a_bookmark_put_back_three_times_pauses_its_table() {
   );
   await untilFolder("work", ["a https://example.com/a"], "put back once the file changes");
   await waitUntil(() => !errorSegment().includes("paused both ways"), "the status bar line goes");
-  await reset();
 });
 
-add_task(async function a_put_back_by_the_closing_compare_counts_for_the_loop_guard() {
+addTidyTask(async function a_put_back_by_the_closing_compare_counts_for_the_loop_guard() {
   // #1595: a Sync change that lands between a put-back's apply and its closing compare is put
   // back by the same run. That is a second put-back, and the third Sync change pauses the table.
   const own = PathUtils.join(dir, "loop");
@@ -1508,10 +1503,9 @@ add_task(async function a_put_back_by_the_closing_compare_counts_for_the_loop_gu
   );
   loop.stop();
   await IOUtils.remove(own, { recursive: true, ignoreAbsent: true });
-  await reset();
 });
 
-add_task(async function a_put_back_whose_first_apply_failed_counts_once_for_the_loop_guard() {
+addTidyTask(async function a_put_back_whose_first_apply_failed_counts_once_for_the_loop_guard() {
   // The closing compare retries a put-back whose apply failed: that is the same put-back, so one
   // Sync change counts once, and only the third change pauses the table.
   const own = PathUtils.join(dir, "retry");
@@ -1561,10 +1555,9 @@ add_task(async function a_put_back_whose_first_apply_failed_counts_once_for_the_
   );
   loop.stop();
   await IOUtils.remove(own, { recursive: true, ignoreAbsent: true });
-  await reset();
 });
 
-add_task(async function a_private_window_does_not_write_the_file() {
+addTidyTask(async function a_private_window_does_not_write_the_file() {
   const text = '[bookmarks.work]\n"a" = "https://example.com/a"\n';
   await IOUtils.writeUTF8(bookmarksFile, text);
   await untilFolder("work", ["a https://example.com/a"], "loaded");
@@ -1585,10 +1578,9 @@ add_task(async function a_private_window_does_not_write_the_file() {
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "the file is untouched");
   Assert.deepEqual(await folderContents("work"), ["a https://example.com/a"], "and Places");
   await BrowserTestUtils.closeWindow(priv);
-  await reset();
 });
 
-add_task(async function config_and_bookmarks_edits_are_serialised() {
+addTidyTask(async function config_and_bookmarks_edits_are_serialised() {
   // D11: an edit of an inline table and another config.toml edit at once both land.
   const name = activeName();
   const text = `schema = 2\n[bookmarks.${JSON.stringify(name)}]\n"a" = "https://example.com/a"\n`;
@@ -1610,10 +1602,9 @@ add_task(async function config_and_bookmarks_edits_are_serialised() {
     ["a https://example.com/a", "inline https://example.com/?inline"],
     "Places follows",
   );
-  await reset();
 });
 
-add_task(async function a_key_during_the_apply_that_makes_a_folder_is_refused() {
+addTidyTask(async function a_key_during_the_apply_that_makes_a_folder_is_refused() {
   // The mirrored folders are known before the apply changes Places, not only once the run has
   // saved its base: a key pressed between the two must not treat the new folder as Firefox's.
   await setWriteBack("none");
@@ -1644,10 +1635,9 @@ add_task(async function a_key_during_the_apply_that_makes_a_folder_is_refused() 
     'bookmarks.toml is read-only (write_back = "none")',
     "a key in that folder is refused already",
   );
-  await reset();
 });
 
-add_task(async function a_move_out_whose_places_step_fails_loses_nothing() {
+addTidyTask(async function a_move_out_whose_places_step_fails_loses_nothing() {
   // D18: the file and Places never diverge. A move out of the file whose Places step fails (its
   // destination went while the key waited in the queue) puts the line and the base back.
   const text =
@@ -1679,7 +1669,6 @@ add_task(async function a_move_out_whose_places_step_fails_loses_nothing() {
     a,
     "the same bookmark",
   );
-  await reset();
 });
 
 /**
@@ -1742,7 +1731,7 @@ function appendNow(path: string, text: string) {
   out.close();
 }
 
-add_task(async function an_edited_file_keeps_its_mode_and_symlink() {
+addTidyTask(async function an_edited_file_keeps_its_mode_and_symlink() {
   const name = activeName();
   const text = `[bookmarks.${JSON.stringify(name)}]\n"a" = "https://example.com/a"\n`;
   await IOUtils.writeUTF8(bookmarksFile, text);
@@ -1771,10 +1760,9 @@ add_task(async function an_edited_file_keeps_its_mode_and_symlink() {
   );
   await IOUtils.remove(bookmarksFile);
   await IOUtils.writeUTF8(bookmarksFile, await IOUtils.readUTF8(target));
-  await reset();
 });
 
-add_task(async function a_dangling_link_or_a_fifo_is_never_replaced() {
+addTidyTask(async function a_dangling_link_or_a_fifo_is_never_replaced() {
   const name = activeName();
   const text = `[bookmarks.${JSON.stringify(name)}]\n"a" = "https://example.com/a"\n`;
   for (const make of ["link", "fifo"]) {
@@ -1812,10 +1800,9 @@ add_task(async function a_dangling_link_or_a_fifo_is_never_replaced() {
     await IOUtils.remove(bookmarksFile);
     await mirror.forget();
   }
-  await reset();
 });
 
-add_task(async function a_file_changed_during_an_edit_is_retried_once() {
+addTidyTask(async function a_file_changed_during_an_edit_is_retried_once() {
   const name = activeName();
   const text = `[bookmarks.${JSON.stringify(name)}]\n"a" = "https://example.com/a"\n`;
   await IOUtils.writeUTF8(bookmarksFile, text);
@@ -1853,10 +1840,9 @@ add_task(async function a_file_changed_during_an_edit_is_retried_once() {
   Assert.ok(String(said).includes("changed meanwhile"), `refused (${said})`);
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), `${now}# again\n# again\n`, "not written");
   Assert.equal(await PlacesUtils.bookmarks.fetch({ url: `${PAGE}?twice` }), null, "not in Places");
-  await reset();
 });
 
-add_task(async function a_paused_table_refuses_wsdelete_and_makes_no_folder() {
+addTidyTask(async function a_paused_table_refuses_wsdelete_and_makes_no_folder() {
   // The loop guard's pause holds for :wsdelete's d and m too; m makes no folder before that.
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?held`);
   await newWorkspace("held");
@@ -1883,10 +1869,9 @@ add_task(async function a_paused_table_refuses_wsdelete_and_makes_no_folder() {
     mirror.held.clear();
   }
   BrowserTestUtils.removeTab(tab);
-  await reset();
 });
 
-add_task(async function a_move_into_a_table_that_fails_partway_loses_nothing() {
+addTidyTask(async function a_move_into_a_table_that_fails_partway_loses_nothing() {
   // :wsdelete's m into a mirrored table moves the items one by one. When the second move fails,
   // the first is already in the mirrored folder: the edit stays, so every item is still in
   // Places and in the file (at worst twice), never in neither.
@@ -1931,5 +1916,4 @@ add_task(async function a_move_into_a_table_that_fails_partway_loses_nothing() {
     Assert.ok(file.includes(`"${url}"`), `${url} is in the file`);
     Assert.ok(await PlacesUtils.bookmarks.fetch({ url }), `${url} is in Places`);
   }
-  await reset();
 });

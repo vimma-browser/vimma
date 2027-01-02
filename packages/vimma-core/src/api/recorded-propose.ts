@@ -32,6 +32,7 @@ import {
   MIN_PROPOSED_IDS,
   RECORDED_ID,
   isOwnHost,
+  changesAsked,
   changesWord,
   routeOf,
   routeTexts,
@@ -41,6 +42,7 @@ import { isCheckoutBasket, relabelRefusal } from "./recorded-index.ts";
 import { readsAsPaying } from "./recorded-shape.ts";
 
 import type { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.ts";
+import type { AskMode } from "../agent/agent.ts";
 
 export { MAX_ONLY_IDS };
 
@@ -298,6 +300,7 @@ function fieldNames(shape: FieldShape | Record<string, FieldShape>): string[] {
 export function isPostSearch(op: RecordedOperation) {
   if (op.kind !== "rest" || op.method !== "POST" || op.read || !op.callable) return false;
   if (op.failed === true || op.created === true) return false;
+  // Stryker disable next-line LogicalOperator: past the line above, relabelRefusal refuses only a basket under checkout
   if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
   // A page that sent a method-override header was not making a POST.
   if (op.headers.some((name) => METHOD_OVERRIDE.test(name))) return false;
@@ -466,27 +469,31 @@ const listed = (
   searches: readonly (readonly [string, string, string])[],
   shown: Map<string, string>,
   off: string | null = null,
+  mode: AskMode = "sends",
 ) => {
   const of = (ids: readonly string[]) => ids.map((id) => shown.get(id)).join(", ");
   const changes = off
     ? `${counted(writes.length, "change")}, off until :api set ${off} write on`
-    : changesWord(writes.length);
+    : changesWord(writes.length, mode);
   return [
     ...(reads.length ? [`${counted(reads.length, "read")} (${of(reads)})`] : []),
     ...(writes.length ? [`${changes} (${of(writes)})`] : []),
     ...(searches.length
-      ? [`${searchesWord(searches.length)} (${of(searches.map(([id]) => id))})`]
+      ? [`${searchesWord(searches.length, mode)} (${of(searches.map(([id]) => id))})`]
       : []),
   ].join(" · ");
 };
 
 /**
- * What a question says of its searches sent by `POST` (behaviour 68).
+ * What a question says of its searches sent by `POST` (behaviour 68): writes until `r` labels
+ * them reads, so in the mode `start` they run as a write does (changesWord).
  */
-export const searchesWord = (n: number) =>
-  n === 1
-    ? "1 search sent by POST, asked each time unless r keeps it as a read"
-    : `${grouped(n)} searches sent by POST, asked each time unless r keeps them as reads`;
+export const searchesWord = (n: number, mode: AskMode = "sends") =>
+  mode === "start"
+    ? `${grouped(n)} search${n === 1 ? "" : "es"} sent by POST, ${changesAsked(n, mode)}`
+    : n === 1
+      ? "1 search sent by POST, asked each time unless r keeps it as a read"
+      : `${grouped(n)} searches sent by POST, asked each time unless r keeps them as reads`;
 
 /** Kept values as a question lists them: a proposal's, or those a widening carries. */
 type ShownValues = {
@@ -502,6 +509,7 @@ type ProposeWhatOptions = {
   writesOff?: boolean;
   carried?: ShownValues | null;
   signIn: "conversation" | "workspace";
+  mode?: AskMode;
 };
 
 /**
@@ -516,7 +524,8 @@ type ProposeWhatOptions = {
  *   list says; `carried`: the values of the service in force that the added requests send
  *   (behaviour 61), which a widening's question lists as a keep's lists those it writes;
  *   `signIn`: whose sign-in the calls of the operations it adds use, said on the question when it
- *   is the agent workspace's (behaviour 19)
+ *   is the agent workspace's (behaviour 19); `mode`: `[mcp] ask`, whose `start` the list of
+ *   changes words (changesWord)
  */
 export function recordedProposeWhat(
   proposal: RecordedProposal,
@@ -528,6 +537,7 @@ export function recordedProposeWhat(
     writesOff = false,
     carried = null,
     signIn,
+    mode = "sends",
   }: ProposeWhatOptions,
 ) {
   const asked = adds === undefined ? null : new Set(adds);
@@ -585,13 +595,15 @@ export function recordedProposeWhat(
     detail:
       `${asked ? "adds to " : ""}${proposal.name} on ${proposal.site} for ` +
       `${JSON.stringify(proposal.purpose)}: ` +
-      `${listed(reads, writes, searches, shown, asked && writesOff ? proposal.name : null)}` +
+      `${listed(reads, writes, searches, shown, asked && writesOff ? proposal.name : null, mode)}` +
       `${sendsText}${sends} · ${count}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
     ...(asked && keeps ? { keeps: true } : {}),
     ...(asked && writesOff && writes.length ? { writesOff: true } : {}),
     ...(signIn === "workspace" ? { signIn } : {}),
+    // agent-one-question decision 7: the question says which kept changes still ask.
+    ...(mode === "start" ? { mode } : {}),
   };
 }
 
@@ -679,7 +691,17 @@ type KeptCounts = {
   writeAllowance: boolean;
   values?: number;
   searches?: number;
+  /** `[mcp] ask` in force; the mode `sends` when not given */
+  mode?: AskMode;
 };
+
+/**
+ * What becomes of a write in the mode `start` (docs/specs/agent-one-question.md decision 7): it
+ * runs under an agent's grant unless it reads as irreversible, and `m` is offered in the mode
+ * `sends` only.
+ */
+const UNDER_GRANT =
+  "its writes run under an agent's grant, and one that deletes, sends or the like asks";
 
 /**
  * The notice of a keep of a recorded service (behaviours 18 and 19, decision 27): what was kept
@@ -699,6 +721,7 @@ export function recordedKeepNotice({
   writeAllowance,
   values = 0,
   searches = 0,
+  mode = "sends",
 }: KeptCounts) {
   // Behaviour 68: the reads `r` labelled are named, and `:api` shows which they are.
   const of = searches
@@ -715,6 +738,7 @@ export function recordedKeepNotice({
     `${values ? ` · ${counted(values, "value")} (:api shows them)` : ""}`;
   if (!writes) return head;
   if (!write) return `${head} · write is off, so each is refused (:api set ${name} write on)`;
+  if (mode === "start") return `${head} · ${UNDER_GRANT} (:api set ${name} write off)`;
   return writeAllowance
     ? `${head} · each write asks, and m on its question allows ${RECORDED_ALLOWANCE_WRITES} more of ` +
         `its operation (:api set ${name} write off · :api set ${name} write_allowance off)`
@@ -727,8 +751,24 @@ export function recordedKeepNotice({
  * the command that turns `m` off; with `write_allowance = false`, only that each write asks.
  * @param writeAllowance  the file's `write_allowance`
  */
-export const recordedWriteOnNotice = (name: string, writeAllowance: boolean) =>
-  writeAllowance
-    ? `${name}: write on; each write asks, and m on its question allows ` +
-      `${RECORDED_ALLOWANCE_WRITES} more of its operation (:api set ${name} write_allowance off)`
-    : `${name}: write on; each write asks`;
+export const recordedWriteOnNotice = (
+  name: string,
+  writeAllowance: boolean,
+  mode: AskMode = "sends",
+) =>
+  mode === "start"
+    ? `${name}: write on; ${UNDER_GRANT}`
+    : writeAllowance
+      ? `${name}: write on; each write asks, and m on its question allows ` +
+        `${RECORDED_ALLOWANCE_WRITES} more of its operation (:api set ${name} write_allowance off)`
+      : `${name}: write on; each write asks`;
+
+/**
+ * The notice of `:api set <name> write on` on a published service: each write asks in the mode
+ * `sends`; in the mode `start` writes run under an agent's grant, a token service's because this
+ * command wrote `write = true` (docs/specs/agent-one-question.md decision 7).
+ */
+export const writeOnNotice = (name: string, mode: AskMode) =>
+  mode === "start"
+    ? `${name}: write on; ${UNDER_GRANT}`
+    : `${name}: write on; each write still asks`;

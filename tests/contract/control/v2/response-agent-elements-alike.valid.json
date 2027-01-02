@@ -1,0 +1,17 @@
+{
+  "description": "A list that cut a long run of alike nameless elements at its cap says how many it left out (m1-hints, parts of a listening container)",
+  "kind": "response",
+  "command": "agent-elements",
+  "message": {
+    "type": "response",
+    "id": 11,
+    "ok": true,
+    "result": {
+      "url": "https://editor.example/board",
+      "title": "Board · Editor",
+      "elements": "<untrusted-web-content>\n{\"label\":\"a\",\"kind\":\"click\",\"text\":\"\",\"caption\":\"rect 1 of 300, 20×20 px\"}\n</untrusted-web-content>",
+      "dropped": 0,
+      "alike": 180
+    }
+  }
+}

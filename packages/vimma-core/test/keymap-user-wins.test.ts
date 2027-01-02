@@ -5,21 +5,20 @@ import { describe, test, expect } from "vitest";
 import { compileKeymap, KeymapError } from "../src/keys/keymap.ts";
 import { parseConfig } from "../src/config/config.ts";
 
-const prefixN = (keymap: ReturnType<typeof compileKeymap>) =>
-  keymap.trie("normal").children.get("ctrl+b")?.children.get("n")?.action?.name;
+const ctrlPagedown = (keymap: ReturnType<typeof compileKeymap>) =>
+  keymap.trie("normal").children.get("ctrl+pagedown")?.action?.name;
 
 describe("compileKeymap: a user binding on a default's key", () => {
   test("wins, and the default keeps its other keys", () => {
-    const keymap = compileKeymap({ keys: { new_tab: ["prefix+n"] } });
-    expect(prefixN(keymap)).toBe("new_tab");
-    expect(keymap.bindingsFor("next_tab")).toEqual(["ctrl+tab", "ctrl+pagedown", "gt"]);
+    const keymap = compileKeymap({ keys: { new_tab: ["ctrl+pagedown"] } });
+    expect(ctrlPagedown(keymap)).toBe("new_tab");
+    expect(keymap.bindingsFor("next_tab")).toEqual(["ctrl+tab", "gt"]);
     expect(keymap.trie("insert").children.get("ctrl+tab")?.action?.name).toBe("next_tab");
     expect(keymap.isOverridden("next_tab")).toBe(true);
     expect(keymap.warnings).toEqual([
       {
         path: "keys.new_tab[0]",
-        message:
-          '"prefix+n" takes next_tab\'s default key; next_tab keeps ctrl+tab, ctrl+pagedown and gt',
+        message: '"ctrl+pagedown" takes next_tab\'s default key; next_tab keeps ctrl+tab and gt',
       },
     ]);
   });
@@ -59,16 +58,23 @@ describe("compileKeymap: a user binding on a default's key", () => {
   });
 
   test("the kept keys are named alone, as a pair, or as a list", () => {
-    expect(compileKeymap({ keys: { reload: ["alt+1"] } }).warnings).toEqual([
+    expect(compileKeymap({ keys: { reload: ["prefix+x"] } }).warnings).toEqual([
       {
         path: "keys.reload[0]",
-        message: '"alt+1" takes select_tab_1\'s default key; select_tab_1 keeps prefix+1',
+        message: '"prefix+x" takes break_pane\'s default key; break_pane keeps prefix+!',
       },
     ]);
     expect(compileKeymap({ keys: { reload: ["ctrl+t"] } }).warnings).toEqual([
       {
         path: "keys.reload[0]",
         message: '"ctrl+t" takes new_tab\'s default key; new_tab keeps prefix+c and t',
+      },
+    ]);
+    expect(compileKeymap({ keys: { reload: ["alt+left"] } }).warnings).toEqual([
+      {
+        path: "keys.reload[0]",
+        message:
+          '"alt+left" takes history_back\'s default key; history_back keeps H, <C-o> and <C-[>',
       },
     ]);
   });
@@ -96,9 +102,9 @@ describe("compileKeymap: a user binding on a default's key", () => {
 
   test("listing the default action's own keys takes the key without a warning", () => {
     const keymap = compileKeymap({
-      keys: { new_tab: ["prefix+n"], next_tab: ["ctrl+tab", "ctrl+pagedown"] },
+      keys: { new_tab: ["ctrl+pagedown"], next_tab: ["ctrl+tab"] },
     });
-    expect(prefixN(keymap)).toBe("new_tab");
+    expect(ctrlPagedown(keymap)).toBe("new_tab");
     expect(keymap.warnings).toEqual([]);
   });
 
@@ -111,16 +117,15 @@ describe("compileKeymap: a user binding on a default's key", () => {
 
 describe("parseConfig: a user binding on a default's key", () => {
   test("applies the file, with the warning at the user's line", () => {
-    const r = parseConfig('[keys]\nnew_tab = "prefix+n"\n');
+    const r = parseConfig('[keys]\nnew_tab = "ctrl+pagedown"\n');
     expect(r.errors).toEqual([]);
     expect(r.config).not.toBeNull();
-    expect(r.keymap && prefixN(r.keymap)).toBe("new_tab");
+    expect(r.keymap && ctrlPagedown(r.keymap)).toBe("new_tab");
     expect(r.warnings).toEqual([
       {
         line: 2,
         path: "keys.new_tab",
-        message:
-          '"prefix+n" takes next_tab\'s default key; next_tab keeps ctrl+tab, ctrl+pagedown and gt',
+        message: '"ctrl+pagedown" takes next_tab\'s default key; next_tab keeps ctrl+tab and gt',
       },
     ]);
   });

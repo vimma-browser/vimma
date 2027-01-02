@@ -3,7 +3,7 @@
 import { describe, expect, test } from "vitest";
 import {
   BOOKMARKS_TOOLBAR_SETTINGS,
-  MIGRATION_NOTICE,
+  migrationNotice,
   TOOLBAR_NOTICE,
   bookmarksToolbarNotice,
   needsMigration,
@@ -61,7 +61,7 @@ describe("notices (Behaviour 6)", () => {
   });
 
   test("the migration notice names the panel and the way back", () => {
-    expect(MIGRATION_NOTICE).toBe(
+    expect(migrationNotice("ctrl+b shift+b")).toBe(
       "bookmarks toolbar hidden: ctrl+b shift+b opens your bookmarks; " +
         ":bookmarkstoolbar show brings it back",
     );

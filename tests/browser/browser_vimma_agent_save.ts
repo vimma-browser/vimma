@@ -4,8 +4,9 @@
 
 // Spec: docs/specs/agent-export.md, Delivery 2 (`vimma_save`), behaviours 6 to 12, decisions 5 to
 // 9, 13 and 17; docs/security/12-agents-mcp.md M75. Vimma's own agent saves one file of its
-// content: asked every time, under its conversation's grant too, with y and n only, showing the
-// name, type, size and rows; `:mcp request` shows the text whole. A yes writes it to the agent
+// content: under its conversation's grant without a question (agent-one-question row 25), and
+// without the grant asked each time with y and n only, showing the name, type, size and rows;
+// `:mcp request` shows the text whole. The grant or a yes writes it to the agent
 // download folder with mode 0600, never replacing a file, through M13's byte checks and ClamAV,
 // and lists it in the downloads with the agent mark; a no writes nothing. An MCP client has no
 // such command.
@@ -139,14 +140,17 @@ add_task(async function setup() {
 });
 
 /**
- * A built-in conversation's connection with its grant (the task sent with Enter, B18), torn
- * down after `task`.
+ * A built-in conversation's connection, torn down after `task`: without a grant (a task sent with
+ * ctrl+Enter, B18), where a save is asked, or with `granted` its grant (the task sent with Enter).
  */
-async function withConversation(task: (conn: string, state: object) => Promise<void>) {
+async function withConversation(
+  task: (conn: string, state: object) => Promise<void>,
+  { granted = false } = {},
+) {
   const conn = `builtin:save-test-${++nextConn}`;
   const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: "built-in · Weekly groceries" });
-  AgentGate.grantConnection(conn);
+  if (granted) AgentGate.grantConnection(conn);
   try {
     await task(conn, state);
   } finally {
@@ -184,7 +188,54 @@ function save(conn: string, state: object, args: Record<string, unknown>) {
   );
 }
 
-add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_lists_it() {
+add_task(async function a_save_under_the_conversations_grant_asks_nothing() {
+  await emptyFolder();
+  await withConversation(
+    async (conn, state) => {
+      const notices: string[] = [];
+      const heard = (e?: { kind?: string; text?: string }) => {
+        if (e?.kind === "notice" && e.text) notices.push(e.text);
+      };
+      AgentGate.addListener(heard);
+      registerCleanupFunction(() => AgentGate.removeListener(heard));
+      const { result, error } = await save(conn, state, {
+        name: "prices.csv",
+        content: [{ item: "oat drink", price: 1.39 }],
+      });
+      Assert.equal(error, null, "the save ran");
+      Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+      Assert.equal((result as { saved?: string })?.saved, "prices.csv", "the result names it");
+      const path = PathUtils.join(quarantine, "prices.csv");
+      Assert.equal(
+        await IOUtils.readUTF8(path),
+        '"item","price"\r\n"oat drink",1.39\r\n',
+        "Vimma wrote the CSV",
+      );
+      Assert.equal((await IOUtils.stat(path)).permissions & 0o777, 0o600, "mode 0600");
+      Assert.deepEqual(await filesIn(), ["prices.csv"], "no part file is left");
+      const listed = (await (await Downloads.getList(Downloads.PUBLIC)).getAll()).find(
+        (d) => d.target.path === path,
+      );
+      Assert.ok(listed && AgentDownloads.isAgentDownload(listed), "listed with the agent mark");
+      const row = AgentGate.log.find((e) => e.tool === "vimma_save");
+      Assert.equal(row?.outcome, "grant", "its :mcp log row says it ran under the grant");
+      Assert.equal(row?.detail, '"prices.csv" text/csv 34 B, 1 row', "with name, type and size");
+      Assert.ok(!JSON.stringify(AgentGate.log).includes("oat drink"), "and never the text");
+      AgentGate.removeListener(heard);
+      Assert.ok(!notices.join(" ").includes("oat drink"), "no notice holds the text");
+      // A second save of the name is not asked either, and never replaces the first.
+      const again = await save(conn, state, {
+        name: "prices.csv",
+        content: [{ item: "rye bread", price: 2.1 }],
+      });
+      Assert.equal((again.result as { saved?: string })?.saved, "prices (1).csv");
+      Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    },
+    { granted: true },
+  );
+});
+
+add_task(async function the_question_without_a_grant_then_yes_writes_0600_and_lists_it() {
   await emptyFolder();
   await withConversation(async (conn, state) => {
     const rows = [
@@ -199,7 +250,7 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
     registerCleanupFunction(() => AgentGate.removeListener(heard));
     const pending = save(conn, state, { name: "prices.csv", content: rows });
     const q = await question();
-    Assert.equal(q.tool, "vimma_save", "a save asks, under the conversation's grant too");
+    Assert.equal(q.tool, "vimma_save", "a save asks without the conversation's grant");
     Assert.equal(
       textOf(q),
       '▲ built-in ("Weekly groceries") wants to save a file: "prices.csv" text/csv (.csv) ' +
@@ -460,17 +511,26 @@ add_task(async function clamav_verdicts_as_a_downloads() {
     Assert.ok(out.error?.message.includes("ClamAV found"), "an infected file is refused");
     Assert.deepEqual(await filesIn(), [], "and deleted");
 
+    // agent-one-question row 16: a file ClamAV could not scan is kept without a question, and
+    // the notice says so.
     await fakeClam("error");
+    const notices: string[] = [];
+    const heard = (e?: { kind?: string; text?: string }) => {
+      if (e?.kind === "notice" && e.text) notices.push(e.text);
+    };
+    AgentGate.addListener(heard);
+    registerCleanupFunction(() => AgentGate.removeListener(heard));
     pending = save(conn, state, { name: "b.txt", content: "x" });
     AgentGate.answer((await question()).id, { kind: "once" });
-    const again = await waitUntil(
-      () => AgentGate.waiting.find((w) => w.what.unscanned),
-      "keeping an unscanned file is asked",
-    );
-    AgentGate.answer((again as AskedQuestion).id, { kind: "deny" });
     out = await pending;
-    Assert.equal(out.error?.code, "failed", "a no to keeping it unscanned refuses it");
-    Assert.deepEqual(await filesIn(), [], "and deletes it");
+    AgentGate.removeListener(heard);
+    Assert.equal(out.result?.saved, "b.txt", "kept, though not scanned");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing more was asked");
+    Assert.ok(
+      notices.some((t) => t === `saved "b.txt" to ${out.result?.dir}, not scanned (ClamAV failed)`),
+      `the notice says it was not scanned: ${notices.join(" | ")}`,
+    );
+    await IOUtils.remove(PathUtils.join(quarantine, "b.txt"));
 
     await fakeClam("clean");
     pending = save(conn, state, { name: "c.txt", content: "x" });
@@ -584,7 +644,8 @@ add_task(async function an_mcp_client_has_no_agent_save() {
 });
 
 // The chat window's prompt slot takes every key while the window has focus, so there `:` opens
-// `:mcp request` itself; `q` closes it and the question is back, still waiting.
+// `:mcp request` itself; `q` closes it and the question is back, still waiting. The task is sent
+// with ctrl+Enter, without the grant, so that the save asks.
 add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it() {
   await emptyFolder();
   const saved = McpHost.agentConfig;
@@ -606,7 +667,8 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     EventUtils.sendString(
       script([{ call: "vimma_save", args: { name: "list.md", content: text } }, { reply: "ok" }]),
     );
-    EventUtils.synthesizeKey("KEY_Enter");
+    // ctrl+Enter sends the task without the grant, under which the save would not ask.
+    EventUtils.synthesizeKey("KEY_Enter", { ctrlKey: true });
     const slot = () => document.getElementById("vimma-agent-chat-slot");
     await waitUntil(() => slot() && !slot()?.hidden, "the save asks in the prompt slot");
     Assert.ok(slot()?.textContent?.includes('wants to save a file: "list.md"'), "the question");

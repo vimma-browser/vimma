@@ -24,6 +24,9 @@ export const AGENT_GLYPH = "◇";
 export const MCP_FORGET_QUESTION =
   "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N";
 
+/** What `:mcp` takes, said for a word it does not. */
+export const MCP_USAGE = ":mcp takes on, off, revoke, forget, log [<text>], request or sites";
+
 export type McpCommand =
   | { kind: "status" }
   | { kind: "on" }
@@ -33,6 +36,7 @@ export type McpCommand =
   | { kind: "log"; filter?: string }
   | { kind: "request" }
   | { kind: "sites" }
+  | { kind: "notes"; clear?: true }
   | { kind: "refuse"; text: string };
 
 /**
@@ -53,13 +57,15 @@ export function parseMcpCommand(text: string | undefined): McpCommand {
   if (!word) return { kind: "status" };
   // docs/specs/agent-apis.md behaviour 62: the rest of the line is the filter, as typed.
   if (word === "log" && rest.length) return { kind: "log", filter: rest.join(" ") };
+  // docs/specs/agent-site-notes.md behaviour 11: the sites with notes, or all of them removed.
+  if (word === "notes" && !rest.length) return { kind: "notes" };
+  if (word === "notes" && rest.length === 1 && rest[0]!.toLowerCase() === "clear") {
+    return { kind: "notes", clear: true };
+  }
   if (!rest.length && ["on", "off", "forget", "revoke", "log", "request", "sites"].includes(word)) {
     return { kind: word as "on" | "off" | "forget" | "revoke" | "log" | "request" | "sites" };
   }
-  return {
-    kind: "refuse",
-    text: ":mcp takes on, off, revoke, forget, log [<text>], request or sites",
-  };
+  return { kind: "refuse", text: MCP_USAGE };
 }
 
 export type McpSwitchState = {
@@ -168,12 +174,15 @@ export function mcpActivity({
   grants,
   now,
   allowances = [],
+  tabs = [],
 }: {
   connections: number;
   waiting: number;
   grants: readonly { until: number }[];
   now: number;
   allowances?: readonly { left: number; data: unknown }[];
+  /** docs/specs/agent-one-question.md behaviour 19: each connected agent's open tabs */
+  tabs?: readonly { who: string; ids: readonly string[] }[];
 }): string {
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   let out = "";
@@ -192,6 +201,10 @@ export function mcpActivity({
       return `${String(d.service)} ${String(d.op)} ${a.left} left`;
     });
     out += ` · writes allowed: ${listed.join(", ")}`;
+  }
+  const holding = tabs.filter((t) => t.ids.length);
+  if (holding.length) {
+    out += ` · tabs open: ${holding.map((t) => `${t.who} ${t.ids.join(", ")}`).join("; ")}`;
   }
   return out;
 }
@@ -229,14 +242,29 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-save": "vimma_save",
 });
 /**
- * Tools that ask every time, under any grant, and whose answer never makes a grant: showing a
- * page changes what the user sees, so no grant may let an agent do it at any moment
+ * Tools whose answer never makes a grant, and that ask every time without one: showing a page
+ * changes what the user sees, so no answer to it may let an agent do it at any moment
  * (docs/specs/mcp-drive.md D4, mcp-grants G2, security.md M19). Running a bookmarklet runs code
- * with the page's rights, past every other tool's checks, so it is asked each time too
- * (docs/specs/bookmarklets.md B14, security.md M63). Requests asked with `always`
- * (a submission, a dangerous or unscanned download) do the same.
+ * with the page's rights, past every other tool's checks, so it is asked each time, under any
+ * grant too (docs/specs/bookmarklets.md B14, security.md M63). Requests asked with `always`
+ * (a submission, a dangerous download) do the same.
  */
 export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
+/**
+ * The ALWAYS_ASK tools that run unasked under their connection's grant, because the browser makes
+ * them a hand-off there (docs/specs/agent-one-question.md behaviour 8, decision 10; security.md
+ * M19): a show marks the tab and offers the user a line, and only the user's `y` changes the view.
+ */
+export const HANDED_UNDER_GRANT = Object.freeze(["vimma_show"]);
+/**
+ * The tools asked with `always` that their connection's grant covers all the same, in either mode
+ * (docs/specs/agent-one-question.md rows 23 to 26, decision 12; security.md M75, M94, M106): a
+ * file the agent saves (`vimma_save`, `save_as` of an API reply or a screenshot), and a
+ * recording's start. A save is text of a checked type under a checked name in the agent download
+ * folder, less than a download, which a grant covers; a recording gives an agent nothing until a
+ * proposal, which asks. Without a grant each still asks as a checkpoint, `y` and `n` only.
+ */
+export const COVERED_UNDER_GRANT = Object.freeze(["vimma_save", "vimma_api_record"]);
 /**
  * How many later sends `a` on a form covers under a grant (docs/specs/mcp-form-count.md FC1): a
  * count, as `m`'s write allowance has, because a grant can last hours and one answer should not
@@ -468,7 +496,8 @@ const API_LOG_TOOLS: Set<string> = new Set([
  * status; docs/specs/agent-apis.md behaviour 19), or that a proposal's entry was written to apis/
  * (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31), or `m`
  * on a write's question (`more`), or a write a standing allowance covered (`allowance`, `why`:
- * which of its writes, behaviour 42).
+ * which of its writes, behaviour 42), or a close of a tab the agent did not open (`not-yours`)
+ * or an open past `[mcp] max_tabs` (`tab-cap`; agent-one-question behaviours 16 and 18).
  */
 export type LogOutcome =
   | "yes"
@@ -491,7 +520,13 @@ export type LogOutcome =
   | "added"
   | "tried"
   | "more"
-  | "allowance";
+  | "allowance"
+  | "payment"
+  | "paid-write"
+  | "secret"
+  | "handed"
+  | "not-yours"
+  | "tab-cap";
 /**
  * `detail`: the keys or URL, as the question showed them; `service` and `host`: what
  * `:mcp log <text>` filters by (docs/specs/agent-apis.md behaviour 62), from the question's
@@ -699,7 +734,17 @@ export type AgentRequest = {
   covered?: true | string;
   grants?: true;
   untimed?: true;
+  /**
+   * The covers of the token services the start question named (docs/specs/agent-one-question.md
+   * behaviour 2): the grant its `a` makes covers their reads too.
+   */
+  startKeys?: readonly string[];
 };
+/**
+ * When an agent is asked (`[mcp] ask`, docs/specs/agent-one-question.md decision 9): `start`, once
+ * when its task starts; `sends`, also at each form and each new site.
+ */
+export type AskMode = "start" | "sends";
 /**
  * `task`: a conversation's task runs, so its checkpoints wait without a time limit
  * (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none, Infinity for the
@@ -713,6 +758,8 @@ export type ConnState = {
   denials: number;
   mutedUntil: number;
   grant: number;
+  /** the number of the grant in force (grantInForce) */
+  grantGen?: number;
   session?: string;
   allowed?: Set<string>;
   sends?: Map<string, number>;
@@ -752,6 +799,9 @@ export type Admission =
   | { kind: "wait"; id: number; untimed?: true }
   | { kind: "deny"; reason: "busy" | "muted" | "ignored" };
 
+/** The grants made so far, so that each has its own number (grantInForce). */
+let grantGens = 0;
+
 /**
  * A connection's grant starts or ends: the allowances `a` made under the one before go with it
  * (docs/specs/mcp-consequence.md K5), and so do the write allowances `m` made.
@@ -759,6 +809,7 @@ export type Admission =
 function setGrant(
   c: {
     grant: number;
+    grantGen?: number;
     allowed?: Set<string>;
     sends?: Map<string, number>;
     writes?: Map<string, unknown>;
@@ -766,6 +817,9 @@ function setGrant(
   until: number,
 ): void {
   c.grant = until;
+  // agent-one-question decision 7: each grant made is told apart from the one before it, so that
+  // a write the one before let run stops when it ends, though the new one ends at the same time.
+  if (until > 0) c.grantGen = ++grantGens;
   delete c.allowed;
   delete c.sends;
   // docs/specs/agent-apis.md behaviour 41: a write allowance never outlasts the grant it was
@@ -865,7 +919,13 @@ export class AgentQueue {
    */
   connect(conn: ConnId, { session, now = 0 }: { session?: string; now?: number } = {}): void {
     if (this.conns.has(conn)) return;
-    const c: { denials: number; mutedUntil: number; grant: number; session?: string } = {
+    const c: {
+      denials: number;
+      mutedUntil: number;
+      grant: number;
+      grantGen?: number;
+      session?: string;
+    } = {
       denials: 0,
       mutedUntil: 0,
       grant: 0,
@@ -878,7 +938,10 @@ export class AgentQueue {
       const parked = this.parked.get(session);
       this.parked.delete(session);
       // An allowance is not parked: a reconnect asks again for the forms it covered.
-      if (parked && parked.parkedUntil >= now && parked.grant > now) c.grant = parked.grant;
+      if (parked && parked.parkedUntil >= now && parked.grant > now) {
+        c.grant = parked.grant;
+        c.grantGen = ++grantGens;
+      }
     }
     this.conns.set(conn, c);
   }
@@ -939,7 +1002,9 @@ export class AgentQueue {
    *   for a harmless one, or an allowance key that covers it once `a` made it
    *   (docs/specs/mcp-consequence.md K1, K5); without a grant it asks as `always` says, and an
    *   ALWAYS_ASK tool is never covered. `grants`: with `always` and an allowance key, `a` makes
-   *   the grant when there is none and adds the allowance (agent-apis behaviour 16)
+   *   the grant when there is none and adds the allowance (agent-apis behaviour 16). `mode`:
+   *   `[mcp] ask` in force. `startKeys`: the covers of the token services the question names,
+   *   kept only for a question asked with no grant in force (agent-one-question behaviour 2)
    */
   ask(
     conn: ConnId,
@@ -949,21 +1014,37 @@ export class AgentQueue {
       always: asked = false,
       covered,
       grants = false,
-    }: { always?: boolean; covered?: true | string; grants?: boolean } = {},
+      // Stryker disable next-line StringLiteral: the mode is only ever compared with "start"
+      mode = "sends",
+      startKeys,
+    }: {
+      always?: boolean;
+      covered?: true | string;
+      grants?: boolean;
+      mode?: AskMode;
+      startKeys?: readonly string[];
+    } = {},
   ): Admission {
-    // agent-browser-parity P23: a plan asks every time, under a grant too, and no cover lets it
-    // run unasked, whatever the caller passed; its `a` grants as the first call's question's does.
-    const plan = tool === PLAN_TOOL;
-    const always = asked || plan || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
+    // agent-browser-parity P23: a plan asks every time, under a grant too, and no cover lets it
+    // run unasked, whatever the caller passed; its `a` grants as the first call's question's does.
+    // agent-one-question behaviour 3: in the mode `start` a plan under a grant runs, as any call.
+    const plan = tool === PLAN_TOOL && !(mode === "start" && c.grant > now);
     // Only `x` mutes for good (decision 13): the agent is told which mute it met, since waiting
     // out the minute ends only the other one (issue #1786).
     if (c.mutedUntil > now) {
       return { kind: "deny", reason: c.mutedUntil === Infinity ? "ignored" : "muted" };
     }
     if (c.grant && c.grant <= now) setGrant(c, 0);
-    const cover = ALWAYS_ASK.includes(tool) || plan ? undefined : covered;
+    // A show under the grant runs, as the hand-off the browser makes of it (HANDED_UNDER_GRANT).
+    const handed = !asked && !!c.grant && HANDED_UNDER_GRANT.includes(tool);
+    // Whether a plan asks is decided here alone, whatever the caller passed (`plan` above).
+    const always = (asked && tool !== PLAN_TOOL) || plan || (ALWAYS_ASK.includes(tool) && !handed);
+    const cover =
+      ALWAYS_ASK.includes(tool) || plan
+        ? undefined
+        : (covered ?? (COVERED_UNDER_GRANT.includes(tool) ? true : undefined));
     if (c.grant && (!always || isCovered(c, cover))) {
       if (always && typeof cover === "string") countSends(c, cover);
       return { kind: "run", grant: { conn, until: c.grant } };
@@ -991,6 +1072,9 @@ export class AgentQueue {
       cover !== true &&
       !grantable &&
       this.queue.filter((r) => r.untimed).length < QUEUE_LIMITS.untimed;
+    // Behaviour 2: only a question asked with no grant in force names the services, so that
+    // a cover is never added that no question showed.
+    const start = !c.grant && startKeys?.length ? { startKeys: [...startKeys] } : {};
     this.queue.push(
       always
         ? {
@@ -1001,8 +1085,9 @@ export class AgentQueue {
             ...(cover === undefined ? {} : { covered: cover }),
             ...(grantable ? { grants: true } : {}),
             ...(untimed ? { untimed: true } : {}),
+            ...start,
           }
-        : { id, conn, tool },
+        : { id, conn, tool, ...start },
     );
     return untimed ? { kind: "wait", id, untimed: true } : { kind: "wait", id };
   }
@@ -1101,13 +1186,16 @@ export class AgentQueue {
       // A plan (agent-browser-parity P23) adds no allowance: its sites are the host's to note.
       const key = typeof request.covered === "string" ? request.covered : undefined;
       if (key !== undefined) (c.allowed ??= new Set()).add(key);
+      // Stryker disable next-line ArrayDeclaration: no waiting request is covered by Stryker's placeholder string
+      const named = made ? this.#startCovers(c, request) : [];
       // The same connection's waiting calls this grant now covers run: page tools when the grant
       // is new, and the same service's reads.
       const released = this.queue.filter(
         (r) =>
           r.conn === request.conn &&
           ((made && (!r.always || r.covered === true)) ||
-            (key !== undefined && r.always && r.covered === key)),
+            (key !== undefined && r.always && r.covered === key) ||
+            (r.always && typeof r.covered === "string" && named.includes(r.covered))),
       );
       for (const r of released) this.#drop(r.id);
       return {
@@ -1126,10 +1214,16 @@ export class AgentQueue {
       c.denials = 0;
       const until = now + Math.max(1, answer.minutes) * 60_000;
       setGrant(c, until);
+      const named = this.#startCovers(c, request);
       // The same connection's queued calls now run under the grant, but not one that always
-      // asks, unless it is a harmless form (mcp-consequence K1).
+      // asks, unless it is a harmless form (mcp-consequence K1) or the read of a token service
+      // the question named (agent-one-question behaviour 2).
       const covered = this.queue.filter(
-        (r) => r.conn === request.conn && (!r.always || r.covered === true),
+        (r) =>
+          r.conn === request.conn &&
+          (!r.always ||
+            r.covered === true ||
+            (typeof r.covered === "string" && named.includes(r.covered))),
       );
       for (const r of covered) this.#drop(r.id);
       return {
@@ -1157,6 +1251,18 @@ export class AgentQueue {
       };
     }
     return { resolved: [this.#deny(request, c, "user", now)] };
+  }
+
+  /**
+   * The grant `request`'s answer just made covers the token services its question named
+   * (docs/specs/agent-one-question.md behaviour 2, decision 2), until it ends as every
+   * allowance does (setGrant).
+   * @returns those covers
+   */
+  #startCovers(c: ConnState, request: AgentRequest): readonly string[] {
+    const named = request.startKeys ?? [];
+    for (const key of named) (c.allowed ??= new Set()).add(key);
+    return named;
   }
 
   /** No answer in time: denied, and it counts towards the mute like a no. */
@@ -1383,6 +1489,17 @@ export class AgentQueue {
     }
     this.parked.clear();
     return n;
+  }
+
+  /**
+   * The number of `conn`'s grant while it is in force at `now` and the connection is not muted,
+   * else 0 (agent-one-question decision 7, security.md M128): a write or a batch that ran under
+   * the grant, not on an answer, is sent only while this stays the number it ran under.
+   */
+  grantInForce(conn: ConnId, now: number): number {
+    const c = this.conns.get(conn);
+    if (!c || !(c.grant > now) || c.mutedUntil > now) return 0;
+    return c.grantGen ?? 0;
   }
 
   /** The grants in force at `now`, the one that ends first first (the status bar's `◇ agent 14m`). */

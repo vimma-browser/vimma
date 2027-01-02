@@ -49,7 +49,7 @@ quality of service, which on Apple silicon keeps it on the efficiency cores. Tha
 no fixed share, so a test that passes there may still time out under the quota.
 
 `--shard=N/M` runs shard N of M of the whole suite, as the Linux and macOS jobs do
-(`--shard=1/3`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
+(`--shard=1/4`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
 mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md)), and takes no test paths. A file
 that fails only in CI may depend on the files before it in its shard: run that shard, not the file
 alone.
@@ -323,14 +323,19 @@ your desktop's environment: it gets an allowlisted env (no `GDK_SCALE`, `QT_*`, 
 Wayland or locale; `HOME` and `TMPDIR` inside the temp profile) and the profile pins
 `layout.css.devPixelsPerPx=1.0` and a light theme, so local screenshots match CI's. Timeouts are
 hard: a scenario's deadline kills its launch and any running `vimma-ctl`. The whole suite has a
-10-minute budget (`--budget SECS`, default 600), the warm-up start aside. 600 s, because the
+15-minute budget (`--budget SECS`, default 900), the warm-up start aside. 900 s, because the
 slowest CI run took about 10.7 s of wall time a scenario, start and quit included (451 s for the
 first 42 of 47 scenarios on #2596, where 7.5 minutes ran out before the last five; earlier,
-300.1 s for 32 on #1884): it fits 54 scenarios at 11 s. Raising it, rather than splitting the scenarios over a second job, keeps
+300.1 s for 32 on #1884), and the 54 scenarios CI runs had filled the earlier 600 s: 900 s fits
+81 scenarios at 11 s. Raising it, rather than splitting the scenarios over a second job, keeps
 them in the required `mochitest (artifact build)` check without another engine download and
-artifact build. `tools/e2e/test/runner.test.ts` ("the default budget") fails once the committed
-scenarios no longer fit at 11 s each; raise the budget then, together with that job's
-`timeout-minutes` in `e2e.yml`, or split the suite.
+artifact build. The e2e job's `timeout` in the `suites` matrix of `e2e.yml` (30 minutes) is the
+budget, about 10 minutes for setup, the harness tests and the benches, and 5 to spare for the
+warm-up start outside the budget, so a suite that runs out of budget fails with its own report;
+`tools/test/linux-mochitest-workflow.test.ts` holds the two together. `tools/e2e/test/runner.test.ts` ("the default budget") fails once the committed
+scenarios no longer fit at 11 s each. Past 81 scenarios, split the suite into two e2e jobs
+rather than raising the budget again, so that the check a pull request waits for runs two
+shorter suites side by side instead of one longer one.
 Exit 0: nothing failed (pending is not failure, nor a pass); 1: a failure; 2: usage.
 
 **Agent API scenarios** (`m0-agent-apis`; docs/specs/agent-apis.md, "Tests", End to end). A
@@ -574,6 +579,11 @@ ANTHROPIC_API_KEY=… npm run agent-bench -- --artifact --provider anthropic \
   (`tools/agent-bench/breakdown.ts`). `--out` has the same per turn (`turns`), and each call's
   time (`ms`). Use it to measure a change that should make the agent faster or cheaper before
   and after.
+- The results' column "First step" is the time from a run's start to the model's first call,
+  run or refused (`firstStepMs` in `--out`; none when the model called nothing): for a local
+  model, mostly the model reading the tool definitions and instructions. A server that keeps a prompt
+  cache reads that fixed prompt once, so only the first run after the model is loaded, or after
+  a change of `--tools`, measures it cold.
 - `--keep-results N` is `[agent] keep_results`: how many of the latest tool results a request
   carries whole. Left out, it is the built-in agent's default for the provider: 20 for one on
   this machine (the scripted provider and Ollama included), 6 for a hosted one. `--keep-results 0` sends every result whole,

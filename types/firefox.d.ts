@@ -20,6 +20,7 @@ interface FirefoxServices {
   dns: nsIDNSService;
   // engine/netwerk/base/nsIIOService.idl
   io: {
+    createExposableURI(uri: nsIURI): nsIURI;
     createExposableURI(uri: { spec: string }): { spec: string; displaySpec: string };
     newURI(spec: string): nsIURI;
     newChannelFromURIWithLoadInfo(uri: nsIURI, loadInfo: nsILoadInfo): nsIChannel;
@@ -52,6 +53,8 @@ interface FirefoxServices {
     readonly mainThread: unknown;
     // `priority`: one of nsIRunnablePriority's (engine/xpcom/threads/nsIRunnable.idl)
     dispatchToMainThread(task: () => void, priority?: number): void;
+    // Runs `task` once the main thread is idle, or after `timeout` ms at the latest.
+    idleDispatchToMainThread(task: () => void, timeout?: number): void;
   };
   // engine/docshell/base/nsIURIFixup.idl
   uriFixup: {
@@ -75,6 +78,13 @@ interface FirefoxServices {
   // engine/toolkit/components/cleardata/nsIClearDataService.idl
   clearData: {
     deleteDataFromOriginAttributesPattern(pattern: { userContextId?: number }): void;
+    deleteDataFromSite(
+      schemelessSite: string,
+      pattern: { userContextId?: number },
+      isUserRequest: boolean,
+      flags: number,
+      callback: () => void,
+    ): void;
   };
   // engine/toolkit/components/enterprisepolicies/nsIEnterprisePolicies.idl
   policies: { isAllowed(feature: string): boolean };
@@ -117,6 +127,8 @@ declare const Services: FirefoxServices;
 interface nsIPrefDefaultBranch {
   getBoolPref(name: string, defaultValue?: boolean): boolean;
   setBoolPref(name: string, value: boolean): void;
+  getStringPref(name: string, defaultValue?: string): string;
+  setStringPref(name: string, value: string): void;
 }
 
 // engine/modules/libpref/nsIPrefBranch.idl; a default branch has the same interface.
@@ -316,7 +328,11 @@ interface IOUtilsNamespace {
   write(
     path: string,
     data: Uint8Array,
-    options?: { mode?: "overwrite" | "append" | "appendOrCreate" | "create"; flush?: boolean },
+    options?: {
+      mode?: "overwrite" | "append" | "appendOrCreate" | "create";
+      flush?: boolean;
+      tmpPath?: string;
+    },
   ): Promise<number>;
   setPermissions(path: string, permissions: number, honorUmask?: boolean): Promise<void>;
   makeDirectory(
@@ -360,6 +376,10 @@ interface XPCComponentsUtils {
   /** A function of the target's scope that calls `fn`, with the same parameters and result. */
   exportFunction<F extends (...args: unknown[]) => unknown>(fn: F, target: object): F;
   cloneInto<T>(obj: T, target: object, options?: { cloneFunctions?: boolean }): T;
+  /** The URLs of the ES modules loaded so far, for startup tests (services/StartupSnapshot). */
+  readonly loadedESModules: string[];
+  /** Whether the ES module at `url` is loaded (the startup tests). */
+  isESModuleLoaded(url: string): boolean;
 }
 declare const Cu: XPCComponentsUtils;
 
@@ -443,6 +463,12 @@ interface Window {
   /** engine/dom/webidl/Window.webidl (chrome-only): runs `callback` once no style or layout
    * flush is pending, and resolves with what it returns. */
   promiseDocumentFlushed<T>(callback: () => T): Promise<T>;
+  /** The root's scroll range (Window.webidl; the minimums chrome-only), negative where the
+   * scroll origin is at the end, as in a right-to-left page. */
+  readonly scrollMinX: number;
+  readonly scrollMinY: number;
+  readonly scrollMaxX: number;
+  readonly scrollMaxY: number;
 }
 
 // engine/dom/chrome-webidl/JSWindowActor.webidl
@@ -693,6 +719,18 @@ interface ClickHandlerData {
   href: string | null;
 }
 
+/**
+ * A shutdown phase's client, or a barrier's (AsyncShutdown.sys.mjs): the phase waits for each
+ * blocker's condition. Throws once the phase is over.
+ */
+interface AsyncShutdownClient {
+  addBlocker(
+    name: string,
+    condition: () => unknown,
+    details?: { fetchState?: () => unknown },
+  ): void;
+}
+
 interface LazyModules {
   // engine/toolkit/modules/Timer.sys.mjs: ids are numbers; clearing an unknown id (null, a
   // finished timer) does nothing. The callback gets the extra arguments (a promise's resolve
@@ -817,7 +855,8 @@ interface LazyModules {
   };
   // engine/toolkit/components/asyncshutdown/AsyncShutdown.sys.mjs
   AsyncShutdown: {
-    profileBeforeChange: { addBlocker(name: string, condition: () => unknown): void };
+    appShutdownConfirmed: AsyncShutdownClient;
+    profileBeforeChange: AsyncShutdownClient;
   };
   // engine/toolkit/modules/E10SUtils.sys.mjs
   // deserializePrincipal: null for a missing or empty one, else the principal (JSONToPrincipal
@@ -896,19 +935,26 @@ interface LazyModules {
     bodyLimit?: number;
   }) => { destroy(): void };
 
-  // Vimma's own modules, imported lazily to break a load cycle.
+  // Vimma's own modules, imported lazily to break a load cycle or to load on first use
+  // (docs/specs/startup-lazy-modules.md, decision 4).
+  AboutVimma: typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mts").AboutVimma;
   ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mts").ApiHost;
+  ApiRecorder: typeof import("../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").ApiRecorder;
   AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
+  AgentChatWindow: typeof import("../src/browser/base/content/vimma/ui/agent-chat.mts").AgentChatWindow;
   AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;
   AgentDownloads: typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs").AgentDownloads;
   AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mts").AgentGate;
   AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts").AgentKeys;
   ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mts").ConfigHost;
   McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mts").McpHost;
+  TextFiles: typeof import("../src/browser/base/content/vimma/services/TextFiles.sys.mts").TextFiles;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
+  VimmaUpdates: typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mts").VimmaUpdates;
   VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts").VimmaHost;
   VimmaActors: typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs").VimmaActors;
+  WhatsNew: typeof import("../src/browser/base/content/vimma/updates/WhatsNew.sys.mts").WhatsNew;
   WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts").WorkspaceRouter;
 }
 
@@ -1330,6 +1376,15 @@ interface Tabbrowser {
   setSuccessor(tab: MozTabbrowserTab, successor: MozTabbrowserTab | null): void;
   addTab(url: string, options?: TabbrowserAddOptions): MozTabbrowserTab;
   addTrustedTab(url: string, options?: TabbrowserAddOptions): MozTabbrowserTab;
+  /**
+   * A copy of `tab` with its history and container (SessionStore.duplicateTab), restored once the
+   * tab's state is flushed; `inBackground: false` selects it then.
+   */
+  duplicateTab(
+    tab: MozTabbrowserTab,
+    restoreImmediately?: boolean,
+    options?: { inBackground?: boolean; tabIndex?: number },
+  ): MozTabbrowserTab;
   addProgressListener(listener: object): void;
   removeProgressListener(listener: object): void;
   addTabsProgressListener(listener: object): void;
@@ -1364,6 +1419,8 @@ interface TabbrowserRemoveOptions {
   animate?: boolean;
   skipPermitUnload?: boolean;
   closeWindowWithLastTab?: boolean;
+  /** No closed-tab record in SessionStore (Tabbrowser `#beginRemoveTab`). */
+  skipSessionStore?: boolean;
 }
 interface TabbrowserAddOptions {
   triggeringPrincipal?: unknown;
@@ -1436,7 +1493,7 @@ interface BrowserWindow extends ChromeWindow {
   openTrustedLinkIn(
     url: string,
     where: string,
-    params?: { userContextId?: number; inBackground?: boolean },
+    params?: { userContextId?: number; inBackground?: boolean; relatedToCurrent?: boolean },
   ): void;
   // toolkit globalOverlay.js and contentAreaUtils.js
   goQuitApplication(event?: { ctrlKey?: boolean; metaKey?: boolean }): boolean;
@@ -1528,6 +1585,8 @@ interface BrowsingContext {
   readonly originAttributes: { readonly userContextId: number; readonly privateBrowsingId: number };
   readonly id: number;
   readonly parent: BrowsingContext | null;
+  /** The context that opened it (window.open), while that one lives (BrowsingContext.webidl). */
+  readonly opener: BrowsingContext | null;
   readonly top: BrowsingContext;
   /** The frames of its current document (BrowsingContext::Children, its current WindowContext's). */
   readonly children: readonly BrowsingContext[];
@@ -2309,7 +2368,10 @@ interface SessionTabState {
 // engine/toolkit/components/places/PlacesUtils.sys.mjs: the members the bookmarks panel uses.
 interface PlacesUtilsApi {
   /** The item and everything under it; null for a guid that names no item. */
-  promiseBookmarksTree(guid?: string): Promise<PlacesTreeItem | null>;
+  promiseBookmarksTree(
+    guid?: string,
+    options?: { includeItemIds?: boolean },
+  ): Promise<PlacesTreeItem | null>;
   readonly bookmarks: PlacesBookmarksApi;
   // engine/toolkit/components/places/nsINavHistoryService.idl: the database's state at this
   // start (DATABASE_STATUS_OK, CREATE, CORRUPT, UPGRADED, LOCKED).
@@ -2362,6 +2424,8 @@ interface PlacesReadConnection {
 // promiseBookmarksTree's items; `title` and `uri` are unset where the item has none.
 interface PlacesTreeItem {
   readonly guid: string;
+  /** Places' item id, with `includeItemIds`. */
+  readonly id?: number;
   readonly typeCode?: number;
   readonly title?: string;
   readonly uri?: string;
@@ -2631,15 +2695,6 @@ interface Document {
   /** The about:blank a frame starts with, which a load replaces. */
   readonly isInitialDocument: boolean;
 }
-// engine/browser/modules/URILoadingHelper.sys.mjs openLinkIn: the options workspace routing
-// reads and sets on its copy of `params`.
-interface OpenLinkInParams {
-  private?: boolean;
-  triggeringPrincipal?: nsIPrincipal | null;
-  userContextId?: number | null;
-  /** The browser a "current" load goes to; the target window's selected one when unset. */
-  targetBrowser?: MozBrowser | null;
-}
 // engine/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
 // (getIdentityObserverOutput): the subject of the contextual-identity-* notifications.
 interface ContextualIdentityNotification {
@@ -2710,6 +2765,7 @@ interface XPCOMClasses {
   "@mozilla.org/gio-service;1"?: nsIJSCID;
   "@mozilla.org/io/string-input-stream;1": nsIJSCID;
   "@mozilla.org/login-manager/loginInfo;1": nsIJSCID;
+  "@mozilla.org/mime;1": nsIJSCID;
   "@mozilla.org/satchel/form-fill-controller;1": nsIJSCID;
   "@mozilla.org/network/file-input-stream;1": nsIJSCID;
   "@mozilla.org/network/protocol-proxy-service;1": nsIJSCID;
@@ -2729,6 +2785,7 @@ interface XPCOMClasses {
   "@mozilla.org/updates/update-manager;1"?: nsIJSCID;
   "@mozilla.org/updates/update-service;1"?: nsIJSCID;
   "@mozilla.org/widget/clipboardhelper;1": nsIJSCID;
+  "@mozilla.org/webnavigation-info;1": nsIJSCID;
   "@mozilla.org/widget/transferable;1": nsIJSCID;
   /** An about: page's module: undefined for a page no module serves. */
   [about: `@mozilla.org/network/protocol/about;1?what=${string}`]: nsIJSCID | undefined;
@@ -2790,6 +2847,9 @@ interface XPCOMInterfaces {
   };
   nsICommandLineHandler: nsIJSIID<nsICommandLineHandler>;
   nsIComponentRegistrar: nsIJSIID<nsIComponentRegistrar>;
+  // engine/netwerk/base/nsIContentSniffer.idl: a sniffer is a plain object; only its QI names it.
+  nsIContentSniffer: nsIJSIID<nsISupports>;
+  nsIFileURL: nsIJSIID<nsIFileURL>;
   nsIConsoleAPIStorage: nsIJSIID<nsIConsoleAPIStorage>;
   nsIContentDispatchChooser: nsIJSIID<nsISupports>;
   nsIContentPolicy: nsIJSIID<nsISupports> & {
@@ -2821,12 +2881,15 @@ interface XPCOMInterfaces {
   nsIHttpChannel: nsIJSIID<nsIHttpChannel>;
   nsIHttpChannelInternal: nsIJSIID<nsIHttpChannelInternal>;
   nsIInterfaceRequestor: nsIJSIID<nsIInterfaceRequestor>;
+  /** engine/dom/interfaces/base/nsIDOMWindow.idl: an app window's DOM window (getInterface). */
+  nsIDOMWindow: nsIJSIID<Window>;
   nsILoadContext: nsIJSIID<nsILoadContext>;
   nsILoadInfo: nsIJSIID<nsILoadInfo> & {
     readonly Public: number;
     readonly SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL: number;
   };
   nsILoginInfo: nsIJSIID<nsILoginInfo>;
+  nsIMIMEService: nsIJSIID<nsIMIMEService>;
   nsINestedURI: nsIJSIID<nsINestedURI>;
   nsIPrincipal: nsIJSIID<nsIPrincipal>;
   nsIProcess: nsIJSIID<nsIProcess>;
@@ -2894,6 +2957,7 @@ interface XPCOMInterfaces {
   nsIUpdateManager: nsIJSIID<nsIUpdateManager>;
   nsIWebBrowserChrome: nsIJSIID<nsIWebBrowserChrome>;
   // engine/docshell/base/nsIWebNavigation.idl: the load flags a bookmarklet's run passes.
+  nsIWebNavigationInfo: nsIJSIID<nsIWebNavigationInfo> & { readonly UNSUPPORTED: number };
   nsIWebNavigation: nsIJSIID<nsISupports> & {
     readonly LOAD_FLAGS_NONE: number;
     readonly LOAD_FLAGS_ALLOW_POPUPS: number;
@@ -2950,7 +3014,12 @@ interface nsIAboutModule extends nsISupports {
 // engine/xpcom/io/nsIFile.idl
 interface nsIFile extends nsISupports {
   readonly path: string;
+  readonly leafName: string;
   initWithPath(path: string): void;
+}
+// engine/netwerk/base/nsIFileURL.idl: a file: URL's file, made from the URL without reading it.
+interface nsIFileURL extends nsIURI {
+  readonly file: nsIFile;
 }
 // engine/netwerk/base/nsIRequest.idl, nsIChannel.idl and engine/netwerk/protocol/http/
 // nsIHttpChannel.idl, nsIEncodedChannel.idl
@@ -2989,6 +3058,8 @@ interface nsIEncodedChannel extends nsISupports {
 interface nsILoadInfo {
   /** Null for a top-level load. */
   readonly loadingPrincipal: nsIPrincipal | null;
+  /** The load is a tab's (or a window's) own document, not a frame's or a subresource. */
+  readonly isTopLevelLoad: boolean;
   /** The frame's id; 0 for a load no frame made (a system request). */
   readonly browsingContextID: number;
   /** The URI the document takes its URL and principal from; null: the channel's own. */
@@ -3161,6 +3232,16 @@ interface nsIBaseWindow extends nsISupports {
   visibility: boolean;
   destroy(): void;
 }
+// engine/netwerk/mime/nsIMIMEService.idl: the type a file's name maps to (its extension, then the
+// system's MIME database); throws when none does.
+interface nsIMIMEService extends nsISupports {
+  getTypeFromFile(file: nsIFile): string;
+}
+// engine/docshell/base/nsIWebNavigationInfo.idl: whether a docshell can show a type, 0
+// (UNSUPPORTED) when it cannot.
+interface nsIWebNavigationInfo extends nsISupports {
+  isTypeSupported(type: string): number;
+}
 // engine/widget/nsIClipboardHelper.idl: `context` is the window context that copies, so a
 // private window's copy is marked private.
 interface nsIClipboardHelper extends nsISupports {
@@ -3237,7 +3318,21 @@ interface nsIDOMProcessParent extends nsISupports {
 }
 // engine/toolkit/components/alerts/nsIAlertsService.idl
 interface nsIAlertNotification extends nsISupports {
-  init(name?: string, imageURL?: string, title?: string, text?: string, clickable?: boolean): void;
+  init(
+    name?: string,
+    imageURL?: string,
+    title?: string,
+    text?: string,
+    clickable?: boolean,
+    cookie?: string,
+    dir?: string,
+    lang?: string,
+    data?: string,
+    principal?: nsIPrincipal | null,
+    inPrivateBrowsing?: boolean,
+    requireInteraction?: boolean,
+    silent?: boolean,
+  ): void;
 }
 interface nsIAlertsService extends nsISupports {
   showAlert(alert: nsIAlertNotification, listener?: unknown): void;

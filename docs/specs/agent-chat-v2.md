@@ -147,6 +147,11 @@ Each item names what happens today, with the file that does it.
 10. **The wait shows as a step line.** `waiting 20 s (rate limit)` or
     `waiting 10 s (network error)`, replaced by the next step when the turn is answered. `s`
     stops the task during a wait.
+
+    (Since changed: a step run without a question has no line of its own (builtin-agent
+    Behaviour 12), so the wait's line leaves when the turn is answered and the task's live
+    `working` line, or the reply, follows it.)
+
 11. **The wait counts against no budget.** A wait adds no step, no token and no cost, and the
     model is told nothing of it, because the turn it repeats produced nothing.
 
@@ -170,7 +175,9 @@ Each item names what happens today, with the file that does it.
     (any case, surrounding white space ignored), sent as the next message after a task that
     stopped at a budget, continues that task: the counts go on from where they stood and each
     limit is given once more (`114/200 steps`), through `Budget.renew()`. After any other
-    outcome, and for an agent CLI, `continue` is an ordinary message.
+    outcome, and for an agent CLI, `continue` is an ordinary message. (Since changed:
+    `max_steps` is unset by default, so a task has no step limit and its counts read `114 steps`;
+    `continue` gives the other limits once more. Issue #2672.)
 14. **`r` brings the last task back.** In normal mode, `r` puts the text of the conversation's
     last task into the input and focuses it; `Enter` or `ctrl+Enter` then sends it. It is
     refused while a task runs (`a task is running; s stops it`) and replaces nothing the user
@@ -264,6 +271,16 @@ Each item names what happens today, with the file that does it.
     `Esc` then `P` gives the agent the selected tab, `Esc` then `m` changes the model. The
     starter tasks are `Compare the price of oat drink in three shops`,
     `Summarise the page I gave you` and `Find the opening hours of the nearest library`.
+
+    (Since changed: the starter tasks show only until the user's first task, sent from any
+    conversation; after it an empty transcript shows the lead `Write a task in the input below.`
+    and the five keys, because the examples only repeat what a user who has sent a task already
+    knows, while the keys still serve. The first task is remembered in the profile state pref
+    `vimma.agent.sentTask`, not read from the stored conversations alone, because those go with
+    `d`, `keep_days` and `:agent forget all`, and the examples must not come back with them. A
+    stored conversation that holds a user message counts too, so a profile from before the pref
+    does not show them again.)
+
 29. **Setup names the window.** First-run setup's Agents step gains one line that names the
     key bound to the agent chat (`ctrl+b i` by default) and says that it runs a model the user
     picks, without an outside program.

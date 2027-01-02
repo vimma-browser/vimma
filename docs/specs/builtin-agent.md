@@ -202,6 +202,19 @@ first, so that what the guide says a model can do is what the bench measured.
     `▲ asked to pay on shop.example · the page says "Total 42,90 €" → you said no`.
     Notices from the gate (a grant made, a grant ended) appear in it too. Page text never
     appears in the transcript except as the agent quotes it in a reply.
+
+    (Since changed: a step has a line only when it asked the user, kept with its answer
+    (`asked → yes`, `denied`, `denied (no answer)`, a checkpoint's `→ you said no`). A step run
+    under the grant, a write a standing allowance covered and a call the loop refused have none,
+    because a line per step buried the replies and the questions the user has to read, and
+    `:mcp log` already lists every step with what it touched. While the task works, one live line
+    at the transcript's end counts its steps (`· working · 12 steps`, with a rate limit's wait
+    after a dash), and the agent's next reply or the task's end line takes its place; it is never
+    stored. The transcript keeps every step for the end line (`stopped after "…"`) and the
+    task's summary (`stopped at a checkpoint`), so neither changed. An agent CLI's own tool
+    steps (`◆`, builtin-agent-cli Behaviour 9) keep their lines, because they never pass the
+    gate and `:mcp log` does not list them.)
+
 13. **Everything is plain text.** The agent's replies are shown as text with line breaks; no
     Markdown, HTML, images or clickable links (B9). Each reply sits under an `agent` label,
     indented, so no line of it starts at the window's left edge.
@@ -319,7 +332,9 @@ first, so that what the guide says a model can do is what the bench measured.
     and the downloads that always ask (mcp-grants G2) ask under the conversation's grant, every
     time, in the window's prompt slot (Behaviour 27), with `y` and `n` only. (Since changed:
     such a checkpoint waits until it is answered, with no `[mcp] ask_timeout`; agent-chat-v2
-    Behaviours 1-5.)
+    Behaviours 1-5.) (Since changed: under the conversation's grant `vimma_show` no longer asks;
+    it marks the tab for the user, [agent-one-question](agent-one-question.md) behaviours 8 and
+    13.)
 27. **Questions in the window.** While the window is open on the conversation that asks, its
     questions (checkpoints, and every step under `ctrl+Enter`) appear in the prompt slot, not on
     the question line: a bordered element between the transcript and the input, with the
@@ -331,6 +346,9 @@ first, so that what the guide says a model can do is what the bench measured.
     as today (`◇ agent 1?`, `ctrl+b shift+a`), and opening the window on its conversation moves
     it to the prompt slot. (Since changed: on the question line, a question with a time limit is
     shown before a conversation's checkpoint, which has none; agent-chat-v2 Behaviour 4.)
+    (Since changed: `Esc` that refuses a question in the slot also moves focus from the input to
+    the transcript, as `Esc` does with no question, because otherwise the window key pressed
+    next, such as `n` for a new conversation, was typed into the input.)
 28. **Questions are never answered by the input or the model.** Nothing typed in the input
     answers a question, and nothing the model outputs answers one, makes a grant or appears in
     the prompt slot (B19).
@@ -408,7 +426,9 @@ claude-code` and `showing the tab of claude-code`. `:mcp log` and the desktop no
     (`stopped: 60 steps, the limit of [agent] max_steps`) and `continue` gives the task the
     same budget again. (Since changed: `continue` did not renew the budget until agent-chat-v2
     Behaviour 13; it now does only as the next message after a budget stop, and the counts go
-    on, `114/200 steps`. Issue #1701.)
+    on, `114/200 steps`. Issue #1701. Since changed again: `max_steps` is unset by default, and
+    a task then has no step limit and shows its steps alone, `14 steps`, in the header, the
+    status bar and the conversation list; tokens and cost still stop it. Issue #2672.)
 35. **The status bar shows progress.** While one task runs, the agent segment reads
     `◇ built-in 14/60 · 212k tok` (steps, tokens), with `· 0.41` for cost when prices are set;
     while several run, `◇ 2 agents`. With the window closed, the segment is the only sign of a
@@ -606,14 +626,23 @@ agent to a part of the profile, or publishes which steps always ask.
     none, characters divided by four, shown with `~`. Cost is computed only from `price_in` and
     `price_out` the user enters, because providers do not return a price. Rejected: a price
     table for known models shipped with Vimma, because it goes out of date with every price
-    change and would state a wrong cost as fact. The defaults (60 steps, 1,000,000 tokens)
+    change and would state a wrong cost as fact. (Since changed: a cache read counts a tenth
+    of a token toward `max_tokens` and is priced at a tenth of `price_in`, because providers
+    price it so, and a provider that caches the prompt reads it again on every call: counted in
+    full, a long task of short calls stopped after about seventy of them. The status bar and
+    the transcript still show every token.) The defaults (60 steps, 1,000,000 tokens)
     cover about three times the 20 calls one three-item basket took (Problem), and the bench's
     results replace them before delivery PR 3. The first results
     ([agent-bench.md](../agent-bench.md)) show a scripted agent on the shortest path needing
     51 steps and 490,000 tokens for ten items, so delivery PR 3 sets 100 steps and 2,000,000
     tokens, because 60 and 1,000,000 leave a model no room for the detours every measured model
-    took. Two more stops come from the same results: a task ends when the same call (the same
-    tool and arguments) has its arguments refused, is denied, or ends on Firefox's error page
+    took. (Since changed: `max_steps` has no default, so a task has no step limit unless the
+    user sets one, from 1 to 100,000, because a step count guards nothing the agent gate does
+    not, `max_tokens`, `max_cost` and `max_minutes` already bound what a task spends, and a task
+    in a site's editor, which takes several steps for each change, reached 100 steps before it
+    got far; a reply that reports no input at all is estimated, so that `max_tokens` still
+    bounds a task on a server that counts none. Issue #2672.) Two more stops come from the same
+    results: a task ends when the same call (the same tool and arguments) has its arguments refused, is denied, or ends on Firefox's error page
     three times in a row (a page still loading or a rate clears by itself, so waiting and asking
     again is no repeat), because a model that repeats a refused call does not learn from the
     refusal (one sent the same refused call 18 times; a local model opened the same failing

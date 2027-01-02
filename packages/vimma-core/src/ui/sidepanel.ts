@@ -8,6 +8,8 @@
  */
 import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces/workspaces.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
+
+import type { TabName } from "../workspaces/tablabels.ts";
 import { splitLabel } from "../panes/splits.ts";
 
 import type { Workspaces } from "../workspaces/workspaces.ts";
@@ -16,6 +18,9 @@ import type { Workspaces } from "../workspaces/workspaces.ts";
  * What the host knows of a tab; undefined for one it no longer has.
  * `temporary`: its temporary container's number in the window
  * (docs/specs/temporary-containers.md decision 16), absent or null for every other tab.
+ * `color`: the colour its address takes from config.toml (docs/specs/tab-colors.md), absent or
+ * null without one; `name`: the name its address takes from a `[[tab_rules]]` rule, put around
+ * its title by displayLabel.
  */
 export type PanelTabInfo = {
   title?: string;
@@ -26,12 +31,15 @@ export type PanelTabInfo = {
   pinned?: boolean;
   asleep?: boolean;
   temporary?: number | null;
+  color?: string | null;
+  name?: TabName | null;
 };
 /**
  * `split`: the number of the split showing the tab, null in none (docs/specs/multiple-splits.md
  * decision 10). `asleep`: the tab has no loaded page (docs/specs/tab-sleep.md, behaviour 14).
  * `temporary`: its temporary container's number, `tmp1` (temporary-containers decision 16); only
- * on a temporary tab's row.
+ * on a temporary tab's row. `color`: its tab colour's name (docs/specs/tab-colors.md, behaviour
+ * 6); only on a coloured tab's row.
  */
 export type PanelRow = {
   readonly tabId: string;
@@ -45,6 +53,7 @@ export type PanelRow = {
   readonly asleep: boolean;
   readonly split: number | null;
   readonly temporary?: number;
+  readonly color?: string;
 };
 /** One split of the workspace as the panel shows it: its number and its tabs. */
 export type PanelSplit = { readonly number: number; readonly tabs: readonly string[] };
@@ -100,6 +109,68 @@ export type PanelEffect =
   | { type: "alone"; id: string }
   | { type: "move"; id: string }
   | { type: "sleep"; tabs: { id: string; number: number }[] };
+
+/*
+ * Marks over a list of rows, each named by a key: `space` marks the highlighted row or unmarks
+ * it, and `V` starts a range from that row to the highlight, which `V` or `space` marks. The
+ * side panel and the bookmarks panel both mark through these, so the two cannot drift
+ * (docs/specs/bookmark-folder-open.md decision 5). They live here rather than in a module of
+ * their own, because the side panel loads before the first paint and a new module would load
+ * with it (docs/specs/startup-lazy-modules.md).
+ */
+
+/** The marks with `key` added, or taken away when it was marked. */
+export function toggleMark(marked: readonly string[], key: string): string[] {
+  return marked.includes(key) ? marked.filter((k) => k !== key) : [...marked, key];
+}
+
+/**
+ * The first and last row of the open range, from the row keyed `anchor` to row `selected`
+ * either way; null without a range, or when its anchor is no longer listed.
+ */
+export function rangeBounds(
+  keys: readonly string[],
+  anchor: string | null,
+  selected: number,
+): [number, number] | null {
+  if (anchor === null) return null;
+  const a = keys.indexOf(anchor);
+  if (a < 0) return null;
+  return [Math.min(a, selected), Math.max(a, selected)];
+}
+
+/** Whether row `i` is inside the open range. */
+export function inMarkRange(
+  keys: readonly string[],
+  anchor: string | null,
+  selected: number,
+  i: number,
+) {
+  const b = rangeBounds(keys, anchor, selected);
+  return !!b && i >= b[0] && i <= b[1];
+}
+
+/**
+ * The marks with the open range's rows added, each once; `skip` leaves out a row that cannot be
+ * marked (a pinned tab).
+ */
+export function withRangeMarked(
+  keys: readonly string[],
+  marked: readonly string[],
+  anchor: string | null,
+  selected: number,
+  // Stryker disable next-line ArrowFunction: undefined skips no row, as false does
+  skip: (i: number) => boolean = () => false,
+): string[] {
+  const out = [...marked];
+  const b = rangeBounds(keys, anchor, selected);
+  if (!b) return out;
+  for (let i = b[0]; i <= b[1]; i++) {
+    const key = keys[i]!;
+    if (!skip(i) && !out.includes(key)) out.push(key);
+  }
+  return out;
+}
 
 /**
  * `color`: the workspace's colour name. `private` and `neighbours` (`[previous, next]`): the
@@ -195,6 +266,7 @@ export function openPanel(
       asleep: !!t.asleep,
       split: splitOf.get(tabId) ?? null,
       ...(t.temporary ? { temporary: t.temporary } : {}),
+      ...(t.color ? { color: t.color } : {}),
     });
   });
   const find = (id: string | null) => rows.findIndex((r) => r.tabId === id);
@@ -309,9 +381,12 @@ export function gutterOf(state: PanelState, i: number) {
  */
 export function inRange(state: PanelState, i: number) {
   if (state.anchor === null) return false;
-  const a = state.rows.findIndex((r) => r.tabId === state.anchor);
-  if (a < 0) return false;
-  return i >= Math.min(a, state.selected) && i <= Math.max(a, state.selected);
+  return inMarkRange(
+    state.rows.map((r) => r.tabId),
+    state.anchor,
+    state.selected,
+    i,
+  );
 }
 
 /**
@@ -356,10 +431,10 @@ export function markSummary(state: PanelState) {
  * Ends an open range, marking its rows (pinned ones skipped) on top of the marks.
  */
 function markRange(state: PanelState): PanelState {
-  const ids = new Set(state.marked);
-  state.rows.forEach((r, i) => {
-    if (inRange(state, i) && !r.pinned) ids.add(r.tabId);
-  });
+  const keys = state.rows.map((r) => r.tabId);
+  // Stryker disable next-line OptionalChaining: i spans the anchor's row to the highlighted one
+  const pinned = (i: number) => !!state.rows[i]?.pinned;
+  const ids = new Set(withRangeMarked(keys, state.marked, state.anchor, state.selected, pinned));
   return Object.freeze({ ...state, marked: inRowOrder(state, ids), anchor: null });
 }
 
@@ -467,8 +542,7 @@ export function panelKey(state: PanelState, action: PanelAction): PanelStep {
       const row = state.rows[state.selected];
       if (!row) return { state, effect: null };
       if (row.pinned) return { state, effect: { type: "refuse", text: PINNED_MARK_TEXT } };
-      const ids = new Set(state.marked);
-      if (!ids.delete(row.tabId)) ids.add(row.tabId);
+      const ids = new Set(toggleMark(state.marked, row.tabId));
       // The highlight stays on the row: the next mark may be above or below, so j / k choose.
       return { state: Object.freeze({ ...state, marked: inRowOrder(state, ids) }), effect: null };
     }

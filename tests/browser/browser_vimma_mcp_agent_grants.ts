@@ -45,7 +45,17 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 
+// These tests reach the rates by opening more tabs than one agent may hold at once
+// ([mcp] max_tabs, agent-one-question behaviour 16), so the file raises that number.
+// The config as config.toml would give it, so no other [mcp] key goes missing.
+const { parseConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/config.mjs",
+);
+const mcpBefore = McpHost.config;
+McpHost.configure(parseConfig("[mcp]\nmax_tabs = 30\n").config?.mcp ?? null);
+
 registerCleanupFunction(async () => {
+  McpHost.configure(mcpBefore);
   Services.prefs.clearUserPref(CONTROL);
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   Services.prefs.clearUserPref(ASK_TIMEOUT);
@@ -364,9 +374,11 @@ add_task(async function test_grants_cannot_flood() {
     "at most 4 agent requests of one connection run at once",
   );
 
-  // New tabs under the same grant: at most 15 a minute by default (vimma-mcp decision 46).
+  // New tabs under the same grant: at most 15 a minute by default (vimma-mcp decision 46). They
+  // are asked for with new_tab: an open without it loads into the main tab (agent-main-tab).
   const opened = [];
-  for (let i = 0; i < 16; i++) opened.push(await c.call("agent-open", { url: `${PAGE}?f${i}` }));
+  for (let i = 0; i < 16; i++)
+    opened.push(await c.call("agent-open", { url: `${PAGE}?f${i}`, new_tab: true }));
   Assert.equal(opened.filter((r) => r.ok).length, 15, "15 new tabs a minute");
   Assert.equal(opened.at(-1)?.error?.reason, "busy", "the rest are busy");
   Assert.equal(
@@ -387,12 +399,12 @@ add_task(async function test_a_used_up_open_rate_refuses_before_asking() {
   Services.prefs.setIntPref(ASK_TIMEOUT, 2000);
   const c = await agentClient();
   for (let i = 0; i < 15; i++) {
-    const id = c.request("agent-open", { url: `${PAGE}?a${i}` });
+    const id = c.request("agent-open", { url: `${PAGE}?a${i}`, new_tab: true });
     await answer({ kind: "once" });
     Assert.ok((await c.response(id)).ok, `open ${i + 1} runs after its yes`);
   }
   const asked = AgentGate.log.length;
-  const r = await c.call("agent-open", { url: `${PAGE}?a15` });
+  const r = await c.call("agent-open", { url: `${PAGE}?a15`, new_tab: true });
   Assert.equal(r.error?.reason, "busy", "the 16th open in a minute is refused as busy");
   Assert.ok((r.error?.retryAfter ?? 0) > 0, "with the wait for the next one");
   Assert.equal(AgentGate.waiting.length, 0, "and no question waits");
@@ -409,14 +421,17 @@ add_task(async function test_loads_into_a_tab_have_their_own_rate() {
   await setSwitches({ mcp: true });
   const tab = await openAgentTab();
   const c = await agentClient();
-  let id = c.request("agent-open", { url: `${PAGE}?n0` });
+  let id = c.request("agent-open", { url: `${PAGE}?n0`, new_tab: true });
   await answer({ kind: "grant", minutes: 5 });
   Assert.ok((await c.response(id)).ok, "the first new tab, under a grant");
   for (let i = 1; i < 15; i++) {
-    Assert.ok((await c.call("agent-open", { url: `${PAGE}?n${i}` })).ok, `new tab ${i + 1}`);
+    Assert.ok(
+      (await c.call("agent-open", { url: `${PAGE}?n${i}`, new_tab: true })).ok,
+      `new tab ${i + 1}`,
+    );
   }
   Assert.equal(
-    (await c.call("agent-open", { url: `${PAGE}?n15` })).error?.reason,
+    (await c.call("agent-open", { url: `${PAGE}?n15`, new_tab: true })).error?.reason,
     "busy",
     "the new tabs' rate is used up",
   );
@@ -457,11 +472,11 @@ add_task(async function test_a_changed_rate_applies_to_the_next_call() {
   McpHost.configure({ ...base, openPerMinute: 2, loadPerMinute: 1 });
   const tab = await openAgentTab();
   const c = await agentClient();
-  let id = c.request("agent-open", { url: `${PAGE}?c0` });
+  let id = c.request("agent-open", { url: `${PAGE}?c0`, new_tab: true });
   await answer({ kind: "grant", minutes: 5 });
   Assert.ok((await c.response(id)).ok, "new tab 1");
-  Assert.ok((await c.call("agent-open", { url: `${PAGE}?c1` })).ok, "new tab 2");
-  let r = await c.call("agent-open", { url: `${PAGE}?c2` });
+  Assert.ok((await c.call("agent-open", { url: `${PAGE}?c1`, new_tab: true })).ok, "new tab 2");
+  let r = await c.call("agent-open", { url: `${PAGE}?c2`, new_tab: true });
   Assert.equal(
     r.error?.message,
     "too many new tabs from this agent in the last minute (at most 2, [mcp] open_per_minute)",
@@ -475,7 +490,10 @@ add_task(async function test_a_changed_rate_applies_to_the_next_call() {
     "the second load is over load_per_minute = 1",
   );
   McpHost.configure({ ...base, openPerMinute: 3, loadPerMinute: 2 });
-  Assert.ok((await c.call("agent-open", { url: `${PAGE}?c3` })).ok, "raised: a third new tab");
+  Assert.ok(
+    (await c.call("agent-open", { url: `${PAGE}?c3`, new_tab: true })).ok,
+    "raised: a third new tab",
+  );
   Assert.ok((await c.call("agent-open", { url: `${PAGE}?d2`, tab: idOf(tab) })).ok, "a 2nd load");
   c.close();
   McpHost.configure(before);

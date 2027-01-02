@@ -1,0 +1,37 @@
+<!doctype html>
+
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+
+<!-- about:vimma-guide (spec: docs/specs/agent-help.md, behaviours 5 and 7): the guide the build
+   - carries, one section at a time, or its contents. Read-only: guide.mjs draws main from the
+   - bundled documents on load and on each change of the fragment, each string as text. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'"
+    />
+    <title>Vimma guide</title>
+    <link rel="stylesheet" href="chrome://browser/skin/vimma/logo.css" />
+    <link rel="stylesheet" href="chrome://browser/skin/vimma/about.css" />
+    <script type="module" src="chrome://browser/content/vimma/about/guide.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="vimma-logo" role="img" aria-label="Vimma">
+        <span class="vimma-logo-mark" aria-hidden="true"></span>
+        <span class="vimma-logo-wordmark" aria-hidden="true"></span>
+      </div>
+      <h1>Guide</h1>
+    </header>
+    <p class="hint">
+      j / k scroll · f follows a link · <code>:help</code> with words opens the section they match ·
+      the guide comes with this build, so reading it sends nothing
+    </p>
+    <main></main>
+  </body>
+</html>

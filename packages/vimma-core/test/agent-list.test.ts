@@ -36,6 +36,16 @@ describe("listRow", () => {
     });
   });
 
+  test("with no step limit, the steps alone", () => {
+    const open = { ...budget, maxSteps: null };
+    expect(listRow({ ...idle, running: true, budget: open }, now).detail).toBe(
+      "claude · opus · 14 steps",
+    );
+    expect(listRow({ ...idle, running: true, budget: { ...open, steps: 1 } }, now).detail).toBe(
+      "claude · opus · 1 step",
+    );
+  });
+
   test("its cost when the provider has prices", () => {
     const row = listRow({ ...idle, running: true, budget: { ...budget, cost: 0.4072 } }, now);
     expect(row.detail).toBe("claude · opus · 14/100 · ≈ $0.41");

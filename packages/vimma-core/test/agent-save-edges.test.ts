@@ -144,4 +144,13 @@ describe("vimma_save, edges", () => {
     expect(saveResultLine({ ...line, lines: 1 })).toBe("saved a.txt (1 line, 5 B) to ~/Downloads");
     expect(saveResultLine({ ...line, lines: 2 })).toBe("saved a.txt (2 lines, 5 B) to ~/Downloads");
   });
+
+  test("a screenshot's size says pixels only when both sides are whole numbers of at least 1", () => {
+    expect(saveMeasure({ size: 10, width: 1, height: 1 })).toBe("10 B, 1 x 1 pixels");
+    expect(saveMeasure({ width: 2, height: 3 })).toBe("unknown size, 2 x 3 pixels");
+    expect(saveMeasure({ size: 10, width: 0, height: 3 })).not.toContain("pixels");
+    expect(saveMeasure({ size: 10, width: 1.5, height: 3 })).not.toContain("pixels");
+    expect(saveMeasure({ size: 10, width: 2 })).not.toContain("pixels");
+    expect(saveMeasure({ size: 10, height: 2 })).not.toContain("pixels");
+  });
 });

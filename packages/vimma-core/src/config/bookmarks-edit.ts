@@ -294,6 +294,7 @@ export function scanBookmarkLines(
         if (vs < 0 || !path) return { error: `line ${at}: not a "path" = "URL" line` };
         let end = at;
         if (table) {
+          // Stryker disable next-line OptionalChaining: spans exist whenever a table value is read
           const span = spans?.get(JSON.stringify(["bookmarks", name, key]));
           const read = readLineTable(table);
           if ("error" in read) return { error: `line ${at}: ${read.error}` };
@@ -338,9 +339,12 @@ export function scanBookmarkLines(
  * A parsed document without its bookmarks tables: what an edit must leave alone. A `bookmarks`
  * table left empty counts as none, since removing the last table leaves no `bookmarks` key.
  */
+// Stryker disable next-line BlockStatement: only a refusal that is never reached reads it
 function rest(value: Record<string, unknown>) {
+  // Stryker disable next-line ObjectLiteral: only a refusal that is never reached reads it
   const out = { ...value };
   if (isTable(out.bookmarks)) {
+    // Stryker disable next-line ArrowFunction: only a refusal that is never reached reads it
     const settings = Object.entries(out.bookmarks).filter(([, v]) => !isTable(v));
     if (settings.length) out.bookmarks = Object.fromEntries(settings);
     else delete out.bookmarks;
@@ -502,6 +506,7 @@ export function editBookmarkLines(
     const entry = entries.get(n);
     if (entry?.inline) {
       const all = rows.slice(n - 1, entry.end).join("\n");
+      // Stryker disable next-line Regex: TOML allows no lone CR, so a CR ends its row
       return all.slice(tableSpans(all)!.value.end).replace(/\r$/, "");
     }
     // Stryker disable next-line StringLiteral: a stand-in row is no key line either
@@ -557,6 +562,7 @@ export function editBookmarkLines(
       const line = lineOf.get(op.line);
       if (!rec || rec.gone || !line) return fail(`line ${op.line} is not a bookmark's line`);
       const spans = line.meta ? tableSpans(rec.text) : null;
+      // Stryker disable next-line StringLiteral: a line with meta is an inline table
       if (line.meta && !spans) return fail(`line ${op.line}: not a "path" = "URL" line`);
       if (spans && (op.value !== undefined || op.meta !== undefined)) {
         // An inline table, on however many rows: its `url` alone, or the whole value.
@@ -592,6 +598,7 @@ export function editBookmarkLines(
         const vs = valueStart(row);
         // Stryker disable next-line UnaryOperator: an entry's first row is a key line
         const oneLine = vs < 0 ? -1 : valueEnd(row, vs);
+        // Stryker disable next-line OptionalChaining,UnaryOperator: a meta line is an inline table
         const stop = line.meta ? (tableSpans(full)?.value.end ?? -1) : oneLine;
         if (stop < 0) return fail(`line ${op.line}: not a one-line value`);
         const end = full.endsWith("\r") ? "\r" : "";
@@ -670,7 +677,11 @@ export function editBookmarkLines(
   const want = JSON.stringify([...model]);
   const got = JSON.stringify(after.tables.map((t) => [t.name, t.lines.map(modelOf)]));
   if (want !== got) return fail("the edit would not read back as meant; nothing written");
+  // A safety net: no line operation writes outside the bookmarks tables, which the read-back
+  // check above compares already, so this refusal is never reached.
+  // Stryker disable next-line BlockStatement: never reached, as said above
   if (!sameTomlValue(rest(before.value), rest(after.value))) {
+    // Stryker disable next-line StringLiteral: the refusal above is never reached
     return fail("the edit would change other keys; nothing written");
   }
   return { ok: true, text: out };
@@ -861,6 +872,7 @@ const urlOf = (value: string) => {
 };
 
 /** An inline-table line's value, carried byte for byte to where the line goes. */
+// Stryker disable next-line LogicalOperator: the scan sets a line's meta and raw together
 const asTable = (l: ScanLine) => (l.meta && l.raw ? { meta: l.meta, raw: l.raw } : {});
 
 /** An edit `editBookmarks` made, or found nothing to make. */
@@ -1077,6 +1089,7 @@ export function editBookmarks(
       // contradict itself (bookmarks-tags-keywords Behaviour 5): those stay in Places alone.
       const tablesInFile = s.tables.flatMap((x) => x.lines).filter((l) => l.meta);
       const ownUrls = new Set(tablesInFile.map((l) => urlOf(l.value)));
+      // Stryker disable next-line OptionalChaining: tablesInFile holds only lines with meta
       const ownKeywords = new Set(tablesInFile.map((l) => l.meta?.keyword ?? null));
       const room = (url: string, m: BookmarkMeta | undefined) => {
         if (!meta || !m || isEmptyMeta(m) || ownUrls.has(url)) return {};

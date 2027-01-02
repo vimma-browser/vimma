@@ -5,13 +5,14 @@
 // `:tutor [N]` (docs/specs/tutor.md, behaviours 1, 14 and 15): about:vimma-tutor in a tab of the
 // current workspace, or that tab selected when it is open there, at lesson N or after the last one
 // finished; never in the agent workspace, whose tabs an agent lists, reads and closes. The page
-// (tutor/, a higher layer) learns which lesson to show through TUTOR_SHOW_TOPIC, so this module
-// never imports it.
+// (tutor/, a higher layer) learns which lesson to show through TUTOR_SHOW_TOPIC once it has drawn,
+// and takes the one core holds (askLesson) when it attaches, so this module never imports it.
 
 import {
   DONE_PREF,
   TUTOR_SHOW_TOPIC,
   TUTOR_URL,
+  askLesson,
   parseDone,
   startLesson,
   tutorLesson,
@@ -50,6 +51,7 @@ export function openTutor(s: WindowState, text: string | undefined): string | nu
   );
   const tab = open ?? gBrowser.addTrustedTab(TUTOR_URL);
   gBrowser.selectedTab = tab;
+  askLesson(tab.linkedBrowser, lesson);
   Services.obs.notifyObservers(
     tab.linkedBrowser,
     TUTOR_SHOW_TOPIC,

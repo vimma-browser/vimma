@@ -1,0 +1,17 @@
+{
+  "description": "A page still loading when the list's wait ran out (issue #2806): listed as it was, and said to be loading",
+  "kind": "response",
+  "command": "agent-elements",
+  "message": {
+    "type": "response",
+    "id": 11,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/slow",
+      "title": "Slow · Example",
+      "elements": "<untrusted-web-content>\n\n</untrusted-web-content>",
+      "dropped": 0,
+      "loading": true
+    }
+  }
+}

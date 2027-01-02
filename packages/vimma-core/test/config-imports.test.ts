@@ -181,6 +181,13 @@ describe("config imports: the line", () => {
     expect(parse({ [ROOT]: '[commands]\nimports = "tabline"\n' }).errors).toEqual([]);
     // No table of config.toml is a near miss, so the rule never refuses a known table.
     expect(TOP_KEYS.filter((k) => nearImport(k))).toEqual([]);
+    // Two letters longer or shorter is still two edits: a near miss. Three is not.
+    expect(["importss", "port", "imp", "importsss"].map(nearImport)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
     // A single text, as the host parses config.toml while the feature is off, is unchanged.
     expect(parseConfig('imports = ["a.toml"]\n').warnings.map((w) => w.message)).toEqual([
       'unknown key "imports"; skipped',
@@ -273,6 +280,9 @@ describe("config imports: paths", () => {
       optional: true,
       state: "absent",
     });
+    // Absent is no failure, so it has no reason; a required one's is in its row.
+    expect(optional.files[0]?.reason).toBeUndefined();
+    expect(missing.files[0]?.reason).toBe("no such file");
     const r = parseConfig(optional);
     expect(r.errors).toEqual([]);
     expect(r.warnings).toEqual([]);
@@ -757,6 +767,14 @@ describe("config imports: errors", () => {
     expect(rawUpdatesCheckFiles(refused)).toBe(false);
     // The import line itself is no unknown table to rawUpdatesCheck.
     expect(rawUpdatesCheck(`import = ["a.toml"]\n${off}`)).toBe(false);
+  });
+
+  test("the update opt-out is unknown when a file the read lists has no text", () => {
+    const files = load({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": "[updates]\ncheck = true\n" });
+    expect(rawUpdatesCheckFiles(files)).toBe(true);
+    // A file in state "error" keeps no text; even a read that says it is complete gives null.
+    const unread = { ...files.files[0]!, state: "error" as const, text: undefined };
+    expect(rawUpdatesCheckFiles({ ...files, files: [unread, files.files[1]!] })).toBeNull();
   });
 });
 

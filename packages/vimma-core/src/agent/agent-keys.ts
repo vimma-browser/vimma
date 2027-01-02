@@ -118,10 +118,15 @@ const REASONS: readonly (readonly [readonly string[], string])[] = [
     ["mode.insert", "urlbar.focus", "page.focus_input", "page.open"],
     "vimma_keys never types into a page or a field",
   ],
-  [["mode.visual", "caret.", "selection."], "copy mode and the selection are the user's"],
+  [
+    ["mode.visual", "mode.visual_select", "mode.visual_line", "caret.", "selection."],
+    "copy mode and the selection are the user's",
+  ],
   [
     [
       "page.yank_url",
+      "page.yank_title",
+      "page.yank_markdown",
       "page.open_clipboard",
       "page.open_clipboard_new_tab",
       "hint.copy_target",
@@ -134,6 +139,9 @@ const REASONS: readonly (readonly [readonly string[], string])[] = [
     "it opens a tab; vimma_open does that, asked",
   ],
   [["page.reload"], "a reload can send a form again"],
+  // docs/specs/statusbar-hide.md decision 14: an agent that hid the origin indicator could
+  // prepare a page that imitates it.
+  [["statusbar.toggle"], "the status bar names the site; whether it shows is the user's"],
   [
     ["workspace.", "window.", "tab.", "pane.", "panel.", "goto.", "sidebar.", "grep."],
     "the tabs, workspaces, windows and layout are the user's",

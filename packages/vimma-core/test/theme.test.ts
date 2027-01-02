@@ -712,6 +712,51 @@ describe("tokens", () => {
     );
   });
 
+  // docs/specs/start-page.md, "Logo colours" (since changed: logo_text).
+  test("the logo's letters are white on a dark theme and the text colour on a light one", () => {
+    const dark = resolveTheme({ theme: themeCfg({ name: "vimma", appearance: "dark" }) });
+    expect(dark.tokens["--vimma-logo-text"]).toBe("#ffffff");
+    const light = resolveTheme({ theme: themeCfg({ name: "vimma", appearance: "light" }) });
+    expect(light.tokens["--vimma-logo-text"]).toBe(light.tokens["--vimma-fg"]);
+    // An Omarchy theme: dark as it comes, light with [theme.colors] mode.
+    const omarchy = (colors: Record<string, string>) =>
+      resolveTheme({
+        theme: themeCfg({ source: "omarchy", colors }),
+        omarchy: fixture("mono.colors.toml"),
+      });
+    expect(omarchy({}).mode).toBe("dark");
+    expect(omarchy({}).tokens["--vimma-logo-text"]).toBe("#ffffff");
+    const omarchyLight = omarchy({ mode: "light", foreground: "#1a1c2a" });
+    expect(omarchyLight.mode).toBe("light");
+    expect(omarchyLight.tokens["--vimma-logo-text"]).toBe("#1a1c2a");
+  });
+
+  test("[theme.colors] logo_text sets the logo's letters as given, in either mode", () => {
+    for (const appearance of ["dark", "light"] as const) {
+      const r = resolveTheme({
+        theme: themeCfg({ name: "vimma", appearance, colors: { logo_text: "#8A8A8A" } }),
+      });
+      expect(r.errors).toEqual([]);
+      expect(r.tokens["--vimma-logo-text"]).toBe("#8a8a8a");
+      expect(r.tokens["--vimma-fg"]).toBe(
+        (appearance === "dark" ? VIMMA_DARK : VIMMA_LIGHT).foreground,
+      );
+    }
+  });
+
+  test("an invalid logo_text is an error and keeps the default letters", () => {
+    const r = resolveTheme({
+      theme: themeCfg({ name: "vimma", appearance: "dark", colors: { logo_text: "grey" } }),
+    });
+    expect(r.errors).toEqual([
+      {
+        path: "theme.colors.logo_text",
+        message: 'must be a hex colour like "#7aa2f7", got "grey"',
+      },
+    ]);
+    expect(r.tokens["--vimma-logo-text"]).toBe("#ffffff");
+  });
+
   // A theme of nine greys has no room for ten greys MIN_BADGE_DISTANCE apart.
   test("a monochrome theme still gives every badge a grey of its own", () => {
     const t = resolveTheme({
@@ -1080,6 +1125,62 @@ describe("theme edges", () => {
   });
 });
 
+// Issue #2846: [theme] hint_font_size sets the labels' size alone; left out, they follow
+// font_size as before (11 px at 13).
+describe("[theme] hint_font_size: --vimma-hint-font-scale", () => {
+  test("left out, the hint factor is the font factor", () => {
+    for (const fontSize of [9, 13, 16, 32]) {
+      const r = resolveTheme({ theme: themeCfg({ source: "file", fontSize }) });
+      expect(r.tokens["--vimma-hint-font-scale"]).toBe(r.tokens["--vimma-font-scale"]);
+    }
+    expect(resolveTheme({ theme: themeCfg({}) }).tokens["--vimma-hint-font-scale"]).toBe("1");
+  });
+
+  test("hint_font_size 11 gives 1, and 22 gives 2, whatever font_size is", () => {
+    const at = (hintFontSize: number, fontSize: number) =>
+      resolveTheme({ theme: themeCfg({ source: "file", fontSize, hintFontSize }) });
+    expect(at(11, 20).tokens["--vimma-hint-font-scale"]).toBe("1");
+    expect(at(22, 9).tokens["--vimma-hint-font-scale"]).toBe("2");
+    expect(at(22, 9).tokens["--vimma-font-scale"]).toBe("0.6923");
+    expect(tokensToCss(at(22, 13).tokens)).toContain("  --vimma-hint-font-scale: 2;\n");
+  });
+
+  test.each([9, 12, 32])("hint_font_size %i gives a factor tokensToCss accepts", (n) => {
+    const r = resolveTheme({ theme: themeCfg({ source: "file", hintFontSize: n }) });
+    expect(Number(r.tokens["--vimma-hint-font-scale"])).toBeCloseTo(n / 11, 4);
+    expect(() => tokensToCss(r.tokens)).not.toThrow();
+  });
+
+  test("resolveTheme rejects a hint_font_size outside 9 to 32 and follows font_size", () => {
+    for (const n of [8, 33, 13.5, Number.NaN, Infinity, -13]) {
+      const r = resolveTheme({
+        theme: themeCfg({ source: "file", fontSize: 16, hintFontSize: n }),
+      });
+      expect(r.tokens["--vimma-hint-font-scale"]).toBe("1.2308");
+      expect(r.errors).toEqual([
+        { path: "theme.hint_font_size", message: expect.stringMatching(/between 9 and 32/) },
+      ]);
+    }
+  });
+
+  test("tokensToCss refuses a --vimma-hint-font-scale that is not a bounded decimal", () => {
+    for (const v of ["1; color: red", "calc(2)", "1e3", "9", "-1", "", "0.5", "1.23456", "2.91"]) {
+      expect(() => tokensToCss({ "--vimma-hint-font-scale": v }), JSON.stringify(v)).toThrow(
+        TypeError,
+      );
+    }
+  });
+
+  test.each(["0.6923", "0.8182", "1", "2.9091"])(
+    "tokensToCss accepts a --vimma-hint-font-scale of %s",
+    (v) => {
+      expect(tokensToCss({ "--vimma-hint-font-scale": v })).toContain(
+        `--vimma-hint-font-scale: ${v};`,
+      );
+    },
+  );
+});
+
 // docs/specs/ui-font-size.md, decisions 1, 3 and 7.
 describe("[theme] font_size: --vimma-font-scale", () => {
   test("font_size 13 gives --vimma-font-scale 1", () => {
@@ -1145,6 +1246,102 @@ describe("[theme] font_size: --vimma-font-scale", () => {
     }
     for (const v of ["0.6922", "2.4617"]) {
       expect(() => tokensToCss({ "--vimma-font-scale": v }), v).toThrow(TypeError);
+    }
+  });
+});
+
+// Issue #2846: [theme.colors] hint_background, hint_text and hint_typed colour the link-hint
+// labels alone; left out, the labels keep the theme's colours as before.
+describe("[theme.colors] hint_background, hint_text, hint_typed", () => {
+  const omarchy = (colors: Record<string, string> = {}) =>
+    resolveTheme({
+      theme: themeCfg({ source: "omarchy", colors }),
+      omarchy: fixture("sample.colors.toml"),
+    });
+  const builtin = (colors: Record<string, string> = {}, appearance = "dark") =>
+    resolveTheme({ theme: themeCfg({ source: "file", name: "vimma", appearance, colors }) });
+
+  test("left out, the labels are today's and the typed letters are the label text", () => {
+    const dark = builtin();
+    expect(dark.tokens["--vimma-hint-bg"]).toBe(VIMMA_DARK.magenta);
+    expect(dark.tokens["--vimma-hint-typed-fg"]).toBe(dark.tokens["--vimma-hint-fg"]);
+    const light = builtin({}, "light");
+    expect(light.tokens["--vimma-hint-bg"]).toBe(VIMMA_LIGHT.magenta);
+    expect(light.tokens["--vimma-hint-typed-fg"]).toBe(light.tokens["--vimma-hint-fg"]);
+    const o = omarchy();
+    expect(o.tokens["--vimma-hint-bg"]).toBe(SAMPLE.yellow);
+    expect(o.tokens["--vimma-hint-typed-fg"]).toBe(o.tokens["--vimma-hint-fg"]);
+  });
+
+  test("hint_background sets the labels alone, and their text is still picked to read on it", () => {
+    for (const r of [
+      builtin({ hint_background: "#1E3A8A" }),
+      omarchy({ hint_background: "#1e3a8a" }),
+    ]) {
+      expect(r.errors).toEqual([]);
+      expect(r.tokens["--vimma-hint-bg"]).toBe("#1e3a8a");
+      expect(contrastRatio(r.tokens["--vimma-hint-fg"]!, "#1e3a8a")).toBeGreaterThanOrEqual(
+        MIN_CONTRAST,
+      );
+      expect(r.tokens["--vimma-hint-typed-fg"]).toBe(r.tokens["--vimma-hint-fg"]);
+    }
+    // The palette colour the labels shared stays for what else it paints.
+    expect(builtin({ hint_background: "#1e3a8a" }).tokens["--vimma-magenta"]).toBe(
+      VIMMA_DARK.magenta,
+    );
+    expect(builtin({ hint_background: "#1e3a8a" }).tokens["--vimma-mode-visual"]).toBe(
+      builtin().tokens["--vimma-mode-visual"],
+    );
+    expect(omarchy({ hint_background: "#1e3a8a" }).tokens["--vimma-warning"]).toBe(SAMPLE.yellow);
+  });
+
+  test("hint_text sets the label text as given, and the typed letters follow it", () => {
+    const r = builtin({ hint_background: "#000000", hint_text: "#FFF" });
+    expect(r.errors).toEqual([]);
+    expect(r.tokens["--vimma-hint-fg"]).toBe("#ffffff");
+    expect(r.tokens["--vimma-hint-typed-fg"]).toBe("#ffffff");
+    expect(r.tokens["--vimma-fg"]).toBe(VIMMA_DARK.foreground);
+  });
+
+  test("hint_typed sets the typed letters alone", () => {
+    const r = omarchy({ hint_typed: "#ff0000" });
+    expect(r.errors).toEqual([]);
+    expect(r.tokens["--vimma-hint-typed-fg"]).toBe("#ff0000");
+    expect(r.tokens["--vimma-hint-fg"]).toBe(omarchy().tokens["--vimma-hint-fg"]);
+    expect(r.tokens["--vimma-hint-bg"]).toBe(SAMPLE.yellow);
+    expect(r.tokens["--vimma-red"]).toBe(SAMPLE.red);
+  });
+
+  test("a low-contrast choice is used as given and named under the warnings", () => {
+    const r = builtin({ hint_background: "#808080", hint_text: "#888888", hint_typed: "#7f7f7f" });
+    expect(r.tokens["--vimma-hint-fg"]).toBe("#888888");
+    expect(r.tokens["--vimma-hint-typed-fg"]).toBe("#7f7f7f");
+    expect(r.warnings).toEqual([
+      expect.stringMatching(/^--vimma-hint-fg on --vimma-hint-bg: 1\.\d+:1 is below 4\.5:1/),
+      expect.stringMatching(/^--vimma-hint-typed-fg on --vimma-hint-bg: 1\.\d+:1 is below 4\.5:1/),
+    ]);
+  });
+
+  test.each(["hint_background", "hint_text", "hint_typed"])(
+    "an invalid %s is an error and keeps the theme's colours",
+    (key) => {
+      const r = builtin({ [key]: "red; } * { background: url(http://evil/) } :root {" });
+      expect(r.errors).toEqual([
+        { path: `theme.colors.${key}`, message: expect.stringMatching(/hex colour/) },
+      ]);
+      for (const t of ["--vimma-hint-bg", "--vimma-hint-fg", "--vimma-hint-typed-fg"]) {
+        expect(r.tokens[t]).toBe(builtin().tokens[t]);
+      }
+      expect(tokensToCss(r.tokens)).not.toContain("evil");
+    },
+  );
+
+  test("tokensToCss takes --vimma-hint-typed-fg only as #rrggbb", () => {
+    expect(tokensToCss({ "--vimma-hint-typed-fg": "#ff0000" })).toContain(
+      "--vimma-hint-typed-fg: #ff0000;",
+    );
+    for (const v of ["red", "#f00", "#ff0000; color: red", "var(--x)"]) {
+      expect(() => tokensToCss({ "--vimma-hint-typed-fg": v }), v).toThrow(TypeError);
     }
   });
 });

@@ -147,6 +147,51 @@ add_task(async function prefix_n_skips_hidden_tabs() {
   closeTabs(tabs);
 });
 
+// Issue #2615: tmux's last-window, Vim's alternate buffer.
+add_task(async function prefix_semicolon_goes_back_to_the_previously_used_tab() {
+  const [a, b, c, d] = await openTabs(4);
+  await select(c);
+  prefix(";");
+  Assert.equal(gBrowser.selectedTab, a, "ctrl+b ; goes back to the tab used before");
+  prefix(";");
+  Assert.equal(gBrowser.selectedTab, c, "again toggles back");
+  Assert.ok(!noticeShown(), "no notice when it goes somewhere");
+
+  // A tab opened in the background has not been used yet.
+  const background = BrowserTestUtils.addTab(gBrowser, `${PAGE}?background`);
+  prefix(";");
+  Assert.equal(gBrowser.selectedTab, a, "a tab opened in the background is not the previous one");
+
+  // The previous tab closed, or in another workspace (hidden): the next most recent.
+  await select(b);
+  await select(d);
+  BrowserTestUtils.removeTab(b);
+  prefix(";");
+  Assert.equal(gBrowser.selectedTab, a, "a closed previous tab gives way to the one before it");
+  await select(c);
+  gBrowser.hideTab(a);
+  prefix(";");
+  Assert.equal(gBrowser.selectedTab, d, "a hidden tab is another workspace's: skipped");
+  gBrowser.showTab(a);
+
+  for (const tab of [a, c, d]) {
+    Assert.deepEqual(await pageKeysThenZ(tab), ["z"], "no page saw a chord key");
+  }
+  closeTabs([a, c, d, background]);
+});
+
+add_task(async function prefix_semicolon_with_no_other_tab_says_so() {
+  const [only] = await openTabs(1);
+  const others = gBrowser.visibleTabs.filter((t) => t !== only);
+  for (const t of others) gBrowser.hideTab(t);
+  prefix(";");
+  Assert.equal(gBrowser.selectedTab, only, "nothing else to go to: the tab stays");
+  Assert.equal(shownNoticeText(), "no previous tab in this workspace", "and the notice says so");
+  vimmaStateOf(window).notice.hide();
+  for (const t of others) gBrowser.showTab(t);
+  closeTabs([only]);
+});
+
 add_task(async function prefix_digit_selects_tab_n() {
   const tabs = await openTabs(3);
   prefix("3");

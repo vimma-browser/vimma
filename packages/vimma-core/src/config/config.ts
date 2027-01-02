@@ -13,13 +13,16 @@ import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
+  STATUSBAR_SHOW_SETTINGS,
   TABLINE_WIDTH,
+  TEXT_EXTENSIONS_DEFAULT,
   WORKSPACE_DEFAULTS,
   formatConfigTemplate,
 } from "./defaults.ts";
 import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
+import { NEW_TAB_PLACE_DEFAULT, NEW_TAB_PLACE_VALUES } from "../workspaces/tabs.ts";
 import { PROGRESS_DEFAULT, PROGRESS_SETTINGS } from "../ui/load-progress.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
@@ -49,6 +52,13 @@ import {
 import { mergeConfigFiles, readImports } from "./imports.ts";
 import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.ts";
 import {
+  TAB_RULE_KEYS,
+  resolveTabRuleList,
+  tabColorName,
+  tabColorProblem,
+  validateTabRules,
+} from "./tab-rules.ts";
+import {
   formatPath,
   locateKeys,
   parsePath,
@@ -72,6 +82,7 @@ import {
   quarantineProblem,
   resolveDownloadDir,
 } from "../agent/agent-downloads.ts";
+import { DOWNLOAD_NOTIFY_VALUES } from "../ui/downloads.ts";
 import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.ts";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.ts";
 import {
@@ -85,18 +96,28 @@ import { hasControl } from "../text/strings.ts";
 import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
+import { MAX_TABS } from "../agent/agent-owners.ts";
 import { configSiteHost, quotedEntry } from "../agent/task-sites.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { NewTabPlace } from "../workspaces/tabs.ts";
 import type { ProgressSetting } from "../ui/load-progress.ts";
-import type { TabLineSetting, UserConfig } from "./defaults.ts";
+import type { DownloadNotify } from "../ui/downloads.ts";
+import type {
+  StatusbarShowSetting,
+  TabLineSetting,
+  TabLineWidth,
+  UnbindTable,
+  UserConfig,
+} from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts";
 import type { Route } from "./routes.ts";
+import type { TabRule } from "./tab-rules.ts";
 import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
 import type { WriteBack } from "./bookmarks-file.ts";
 import type { PanelNumbers } from "../ui/sidepanel.ts";
@@ -104,10 +125,17 @@ import type { ResolvedSearch } from "./search.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 /**
- * A `[sites."<host>"]` table: its insert mode, and whether its tabs may sleep
- * (docs/specs/tab-sleep.md, decision 12).
+ * A `[sites."<host>"]` table: its insert mode, whether its tabs may sleep
+ * (docs/specs/tab-sleep.md, decision 12), and its tabs' colour, only when it sets one
+ * (docs/specs/tab-colors.md, behaviour 1).
  */
-export type SiteRule = InsertSiteRule & { sleep: boolean };
+export type SiteRule = InsertSiteRule & { sleep: boolean; tabColor?: string };
+
+/** A site's resolved `tabColor`: the colour's own name, and no field without one. */
+const siteTabColor = (v: string | undefined) => {
+  const color = v === undefined ? null : tabColorName(v);
+  return color ? { tabColor: color } : {};
+};
 
 export type ConfigError = {
   /** 1-based; absent when nothing in the file locates it */
@@ -143,7 +171,7 @@ export type ResolvedConfig = {
   keys: Record<string, string | string[]>;
   /** as written; compileKeymap merges */
   modal: Record<string, unknown>;
-  unbind: Record<string, string[]>;
+  unbind: UnbindTable;
   /** `[commands]` as written; the keymap carries them to the host (userCommands) */
   commands: Record<string, string>;
   /** file order = workspace order */
@@ -169,6 +197,8 @@ export type ResolvedConfig = {
   sites: SiteRule[];
   /** `[[routes]]` in file order */
   routes: Route[];
+  /** `[[tab_rules]]` in file order, without the rules left out (docs/specs/tab-colors.md) */
+  tabRules: TabRule[];
   /** `[routing]`, app-routes */
   routing: { defaultWorkspace: string | null };
   /** `[firefox]`, chords canonical */
@@ -195,7 +225,8 @@ export type ResolvedConfig = {
    * whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
    * `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
    * `tablineMouse`, whether a press on it switches and closes (docs/specs/tab-line-mouse.md);
-   * `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
+   * `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed);
+   * `urlbarPosition`, where the hidden toolbar's address bar opens (docs/specs/urlbar-position.md)
    */
   ui: {
     toolbar: ToolbarSetting;
@@ -203,28 +234,42 @@ export type ResolvedConfig = {
     bookmarksToolbar: BookmarksToolbarSetting | null;
     pdfOutline: ToolbarSetting;
     tabline: TabLineSetting;
-    tablineWidth: number;
+    tablineWidth: TabLineWidth;
     tablineMouse: boolean;
     noticeMs: number;
+    urlbarPosition: UrlbarPosition;
   };
   /**
    * `[statusbar]`: whether the status bar keeps its tab and title while the tab line is drawn
    * (docs/specs/tab-line.md decision 16); `progress`, what the bar shows of a page load's
-   * progress (docs/specs/statusbar-load-progress.md behaviour 1)
+   * progress (docs/specs/statusbar-load-progress.md behaviour 1); `show`, whether the bar always
+   * takes the window's last line (docs/specs/statusbar-hide.md behaviour 1)
    */
-  statusbar: { tab: boolean; progress: ProgressSetting };
+  statusbar: { tab: boolean; progress: ProgressSetting; show: StatusbarShowSetting };
+  /**
+   * `[downloads]`: the notice when a download ends, and the desktop notification while Vimma is
+   * not in use (docs/specs/download-notifications.md decisions 8, 10 and 11)
+   */
+  downloads: { notice: boolean; notify: DownloadNotify };
+  /**
+   * `[files]`: `textExtensions` is `text_extensions`, the extensions whose local files open as
+   * text, lower-case and each once (docs/specs/local-text-files.md behaviours 6 and 7)
+   */
+  files: { textExtensions: string[] };
   /**
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
    * (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
    * does (docs/specs/close-last-tab.md); `searchClosed` is `search_closed`, where tab search
-   * lists recently closed tabs (docs/specs/tab-search.md, decision 3)
+   * lists recently closed tabs (docs/specs/tab-search.md, decision 3); `newTab` is `new_tab`,
+   * where a new tab goes in the tab line (docs/specs/new-tab-place.md)
    */
   tabs: {
     sleepAfter: number;
     sleepOnLowMemory: boolean;
     closeLast: CloseLast;
     searchClosed: TabSearchClosed;
+    newTab: NewTabPlace;
   };
   /**
    * `[passwords]`: `save` is Firefox's `signon.rememberSignons`, `fillOnLoad` its
@@ -257,6 +302,8 @@ export type AgentProviderConfig = {
   priceOut?: number;
   cli?: string;
   maxMinutes?: number;
+  /** The provider's own tool profile, which wins over `[agent] tools` (agent-tools-core). */
+  tools?: "core" | "full";
 };
 /**
  * `[agent]` (docs/specs/builtin-agent.md Behaviour 8). `default` is a provider's name, or null.
@@ -265,11 +312,17 @@ export type AgentConfig = {
   default: string | null;
   localOnly: boolean;
   maxRunning: number;
-  maxSteps: number;
+  /** Null: no step limit. */
+  maxSteps: number | null;
   maxTokens: number;
   maxCost: number;
   keepDays: number | null;
   keepResults: number | null;
+  /**
+   * `tools` (docs/specs/agent-tools-core.md behaviour 1): unset, null, and the provider decides.
+   * Optional so that a config made in code without it means unset.
+   */
+  tools?: "core" | "full" | null;
   providers: AgentProviderConfig[];
 };
 
@@ -291,6 +344,12 @@ export type McpConfig = {
   clamavMaxAgeDays: number;
   openPerMinute: number;
   loadPerMinute: number;
+  maxTabs?: number;
+  /**
+   * When an agent is asked (docs/specs/agent-one-question.md decision 9): `start`, once when its
+   * task starts; `sends`, also before each form it sends and each new site.
+   */
+  ask?: "start" | "sends";
   apiPerMinute?: number;
   apiPropose?: "ask" | "off";
   saveMaxChars?: number;
@@ -307,6 +366,8 @@ export type McpConfig = {
 
 export type PrivatePlacement = "swap" | "window";
 export type ToolbarSetting = "shown" | "hidden";
+/** `[ui] urlbar_position` (docs/specs/urlbar-position.md behaviour 1). */
+export type UrlbarPosition = "top" | "center" | "bottom";
 export type { BookmarksToolbarSetting };
 
 /**
@@ -357,6 +418,7 @@ export const TOP_KEYS = [
   "theme",
   "panes",
   "sites",
+  "tab_rules",
   "routes",
   "routing",
   "firefox",
@@ -370,6 +432,8 @@ export const TOP_KEYS = [
   "panel",
   "scroll",
   "statusbar",
+  "downloads",
+  "files",
   "tabs",
   "passwords",
   "addons",
@@ -390,7 +454,15 @@ const KEYMAP_SECTIONS = new Set([
  */
 const ADDONS_KEYS = ["keys"];
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
-const THEME_KEYS = ["source", "name", "appearance", "font", "font_size", "colors"];
+const THEME_KEYS = [
+  "source",
+  "name",
+  "appearance",
+  "font",
+  "font_size",
+  "hint_font_size",
+  "colors",
+];
 const THEME_NAMES = Object.keys(BUILTIN_THEMES);
 /**
  * Built-in palettes Vimma no longer has (#1383). A file that names one still applies, with the
@@ -409,12 +481,12 @@ export const PANES_NEW_TAB_MODES = Object.freeze(["alone", "pane"]);
 /** `[panes] main_size` bounds, in percent. */
 export const MAIN_SIZE_MIN = 20;
 export const MAIN_SIZE_MAX = 80;
-const SITE_KEYS = ["insert", "unbind", "sleep"];
+const SITE_KEYS = ["insert", "unbind", "sleep", "tab_color"];
 /**
  * `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md;
- * docs/specs/tab-search.md, decision 3).
+ * docs/specs/tab-search.md, decision 3; docs/specs/new-tab-place.md).
  */
-const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last", "search_closed"];
+const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last", "search_closed", "new_tab"];
 /**
  * `[passwords]` (docs/specs/password-storage.md, decision 9; `manager` and `fill_command`,
  * docs/specs/keyboard-logins.md behaviours 2 and 7).
@@ -449,6 +521,8 @@ export const PRIVATE_PLACEMENTS = Object.freeze<PrivatePlacement[]>(["swap", "wi
 const PRIVATE_KEYS = ["placement"];
 /** `[ui] toolbar` (docs/specs/toolbar-toggle.md, decision 3). */
 export const TOOLBAR_SETTINGS = Object.freeze<ToolbarSetting[]>(["shown", "hidden"]);
+/** `[ui] urlbar_position` (docs/specs/urlbar-position.md decision 1). */
+export const URLBAR_POSITIONS = Object.freeze<UrlbarPosition[]>(["top", "center", "bottom"]);
 const UI_KEYS = [
   "toolbar",
   "bookmarks_toolbar",
@@ -457,9 +531,22 @@ const UI_KEYS = [
   "tabline_width",
   "tabline_mouse",
   "notice_ms",
+  "urlbar_position",
 ];
-/** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
-const STATUSBAR_KEYS = ["tab", "progress"];
+/**
+ * `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md;
+ * docs/specs/statusbar-hide.md).
+ */
+const STATUSBAR_KEYS = ["tab", "progress", "show"];
+/** `[downloads]` (docs/specs/download-notifications.md decisions 8 and 11). */
+const DOWNLOADS_KEYS = ["notice", "notify"];
+/** `[files]` (docs/specs/local-text-files.md decision 11). */
+const FILES_KEYS = ["text_extensions"];
+/**
+ * An entry of `[files] text_extensions` (behaviour 7): an extension without its dot, in characters
+ * no file URL escapes, so it compares with the name as written.
+ */
+const TEXT_EXTENSION = /^[A-Za-z0-9_+-]{1,20}$/;
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
@@ -482,6 +569,10 @@ const MCP_KEYS = [
   "clamav_max_age_days",
   "open_per_minute",
   "load_per_minute",
+  // docs/specs/agent-one-question.md behaviour 16: the tabs one agent session may hold open.
+  "max_tabs",
+  // docs/specs/agent-one-question.md decision 9: when an agent is asked.
+  "ask",
   // docs/specs/agent-apis.md behaviour 4: the most API calls of one agent connection a minute.
   "api_per_minute",
   // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
@@ -506,6 +597,8 @@ export const MCP_BOUNDS = Object.freeze({
   // which an agent's own round trips are slower than the limit and it would bound nothing.
   openPerMinute: Object.freeze({ min: 1, max: 600 }),
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-one-question.md decision 16.
+  maxTabs: Object.freeze({ min: MAX_TABS.min, max: MAX_TABS.max }),
   // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
   apiPerMinute: Object.freeze({ min: 1, max: 600 }),
   // docs/specs/agent-export.md decision 17: 1,000 keeps a save useful; 5,000,000 keeps the text,
@@ -538,7 +631,7 @@ const RECORDED_CAP_KEYS = Object.freeze({
  */
 export const AGENT_DEFAULTS = Object.freeze({
   maxRunning: 3,
-  maxSteps: 100,
+  maxSteps: null,
   maxTokens: 2_000_000,
   maxCost: 2,
 });
@@ -551,6 +644,7 @@ const AGENT_KEYS = [
   "max_cost",
   "keep_days",
   "keep_results",
+  "tools",
   "providers",
 ];
 const AGENT_PROVIDER_KEYS = [
@@ -561,7 +655,10 @@ const AGENT_PROVIDER_KEYS = [
   "vision",
   "price_in",
   "price_out",
+  "tools",
 ];
+/** `tools`' values (docs/specs/agent-tools-core.md behaviour 1). */
+const TOOLS_PROFILES = ["core", "full"];
 /** An agent CLI provider's keys (docs/specs/builtin-agent-cli.md, Behaviour 2). */
 const AGENT_CLI_KEYS = ["name", "kind", "cli", "model", "max_minutes"];
 
@@ -578,6 +675,7 @@ export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Obje
   theme: THEME_KEYS.filter((k) => k !== "colors"),
   panes: PANES_KEYS,
   "sites.<host>": SITE_KEYS,
+  tab_rules: TAB_RULE_KEYS,
   routes: ROUTE_KEYS,
   routing: ROUTING_KEYS,
   bookmarks: BOOKMARKS_KEYS,
@@ -591,6 +689,8 @@ export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Obje
   panel: PANEL_KEYS,
   scroll: SCROLL_KEYS,
   statusbar: STATUSBAR_KEYS,
+  downloads: DOWNLOADS_KEYS,
+  files: FILES_KEYS,
   tabs: TABS_KEYS,
   passwords: PASSWORDS_KEYS,
 });
@@ -655,6 +755,7 @@ function hostSuggestion(key: string): string | undefined {
     .replace(/^\*\./, "")
     .replace(/[/?#].*$/, "")
     .replace(/:\d*$/, "");
+  // Stryker disable next-line ConditionalExpression: the one caller asks only for a key isSiteHost refused, so an unchanged key is refused again
   return host !== key && isSiteHost(host) ? host : undefined;
 }
 
@@ -687,6 +788,7 @@ function skipRunsOfClashed(
   const why = (line: string) => {
     for (const step of splitChain(line)) {
       const word = /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase();
+      // Stryker disable next-line ConditionalExpression: a step without a word parses as empty, which names no command, so the check below skips it too
       if (word === undefined) continue;
       const parsed = parseCommandLine(step, { commands: written });
       const name = clashed.has(word) ? word : parsed.kind === "user" ? parsed.command : undefined;
@@ -697,6 +799,7 @@ function skipRunsOfClashed(
     }
     return undefined;
   };
+  // Stryker disable next-line ConditionalExpression: a name clashes only in a [commands] table, so the one caller comes here with one
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const reason = typeof v === "string" ? why(v) : undefined;
@@ -708,6 +811,7 @@ function skipRunsOfClashed(
   }
   if (!isTable(raw.modal)) return;
   for (const [mode, t] of Object.entries(raw.modal)) {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: validate has already deleted an unknown mode or failed the file on it, and fails it on a mode that is not a table, whose warnings are then dropped
     if (!isKeymapTable(mode) || !isTable(t)) continue;
     for (const [text, v] of Object.entries(t)) {
       if (typeof v !== "string" || !v.startsWith(":")) continue;
@@ -754,6 +858,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       fail(path, SECRET_IN_CONFIG);
     } else if (
       near ||
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: a path of one key comes only from a top-level key that is not in TOP_KEYS
       (path.length > 1 && TOP_KEYS.includes(key)) ||
       path[0] === "updates" ||
       strayCheck({ [key]: v })
@@ -778,6 +883,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     else if (key === "routes") {
       // An array of tables (workspace-routing); routes.ts checks it.
       for (const p of validateRoutes(v)) problems.push({ ...p, path: [key, ...p.path] });
+    } else if (key === "tab_rules") {
+      // docs/specs/tab-colors.md, behaviour 13: an array of tables that tab-rules.ts checks; each
+      // problem is a warning and mergeWithDefaults leaves its value or rule out, so a mistyped
+      // rule never keeps the rest of the file from applying.
+      for (const p of validateTabRules(v)) warnings.push({ ...p, path: [key, ...p.path] });
     } else table([key], v);
   }
 
@@ -874,6 +984,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           }
         } catch (e) {
           /* c8 ignore next */
+          // Stryker disable next-line ConditionalExpression: parseKeys throws only KeyNotationError, so the rethrow never runs
           if (!(e instanceof KeyNotationError)) throw e;
           fail(at, e.message);
         }
@@ -887,6 +998,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   const clashed = new Map<string, string>();
   const written = isTable(raw.commands)
     ? Object.fromEntries(
+        // Stryker disable next-line MethodExpression,ConditionalExpression: a line that is not a string fails the file, whose warnings (the only output this list changes) are then dropped
         Object.entries(raw.commands).filter((e): e is [string, string] => typeof e[1] === "string"),
       )
     : {};
@@ -908,13 +1020,22 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
+  // Stryker disable next-line ConditionalExpression: a shortcut; with no clashed name skipRunsOfClashed finds no step to leave out
   if (clashed.size) skipRunsOfClashed(raw, written, clashed, warnings);
 
+  // docs/specs/unbind-all.md behaviour 7: `all` is a switch, a mode a list or "all".
   if (isTable(raw.unbind)) {
     for (const [mode, v] of Object.entries(raw.unbind)) {
-      if (!isKeymapTable(mode)) {
-        fail(["unbind", mode], `unknown mode "${mode}"`, closest(mode, [...MODES, "pdf"]));
-      } else if (!Array.isArray(v)) typeError(["unbind", mode], v, "a list of key strings");
+      const path = ["unbind", mode];
+      if (mode === "all") {
+        if (typeof v !== "boolean") typeError(path, v, "true or false");
+      } else if (!isKeymapTable(mode)) {
+        fail(path, `unknown mode "${mode}"`, closest(mode, ["all", ...MODES, "pdf"]));
+      } else if (!Array.isArray(v) && v !== "all") {
+        const message = `expected a list of keys or "all", got ${tomlTypeName(v)}`;
+        // Stryker disable next-line ConditionalExpression: closest finds nothing for a value that is not a string (it has no length)
+        fail(path, message, typeof v === "string" ? closest(v, ["all"]) : undefined);
+      }
     }
   }
 
@@ -1074,14 +1195,12 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         // docs/specs/tab-line-mouse.md behaviour 1.
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
       } else if (key === "tabline_width") {
-        // docs/specs/tab-line.md decision 4.
-        if (typeof v !== "bigint") typeError(path, v, "an integer");
-        else if (v < BigInt(TABLINE_WIDTH.min) || v > BigInt(TABLINE_WIDTH.max)) {
-          fail(
-            path,
-            `must be an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`,
-          );
-        }
+        // docs/specs/tab-line.md decision 4; "auto" since issue #2844.
+        const range = `must be "auto" or an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`;
+        if (typeof v === "string") {
+          if (v !== "auto") fail(path, range);
+        } else if (typeof v !== "bigint") typeError(path, v, 'an integer or "auto"');
+        else if (v < BigInt(TABLINE_WIDTH.min) || v > BigInt(TABLINE_WIDTH.max)) fail(path, range);
       } else if (key === "notice_ms") {
         // docs/specs/m2-tab-keys.md (Since changed): the base every notice time scales with.
         if (typeof v !== "bigint") typeError(path, v, "an integer");
@@ -1095,6 +1214,10 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       else if (key === "tabline") {
         if (!TABLINE_SETTINGS.includes(v as TabLineSetting)) {
           fail(path, 'must be "off", "always" or "auto"', closest(v, TABLINE_SETTINGS));
+        }
+      } else if (key === "urlbar_position") {
+        if (!URLBAR_POSITIONS.includes(v as UrlbarPosition)) {
+          fail(path, 'must be "top", "center" or "bottom"', closest(v, URLBAR_POSITIONS));
         }
       } else if (key === "bookmarks_toolbar") {
         if (!BOOKMARKS_TOOLBAR_SETTINGS.includes(v as BookmarksToolbarSetting)) {
@@ -1119,8 +1242,52 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         else if (!PROGRESS_SETTINGS.includes(v as ProgressSetting)) {
           fail(path, 'must be "off", "line", "percent" or "both"', closest(v, PROGRESS_SETTINGS));
         }
+      } else if (key === "show") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!STATUSBAR_SHOW_SETTINGS.includes(v as StatusbarShowSetting)) {
+          fail(path, 'must be "always" or "auto"', closest(v, STATUSBAR_SHOW_SETTINGS));
+        }
       } else if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+    }
+  }
+
+  if (isTable(raw.downloads)) {
+    for (const [key, v] of Object.entries(raw.downloads)) {
+      const path = ["downloads", key];
+      if (key === "notify") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!DOWNLOAD_NOTIFY_VALUES.includes(v as DownloadNotify)) {
+          fail(path, 'must be "plain", "names" or "off"', closest(v, DOWNLOAD_NOTIFY_VALUES));
+        }
+      } else if (key !== "notice") unknownKey(path, key, DOWNLOADS_KEYS);
+      else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+    }
+  }
+
+  if (isTable(raw.files)) {
+    for (const [key, v] of Object.entries(raw.files)) {
+      const path = ["files", key];
+      if (key !== "text_extensions") unknownKey(path, key, FILES_KEYS);
+      // As `[mcp] sites`: a list of strings, or the file is not applied; an entry that is no
+      // extension is reported and left out (resolveTextExtensions), and the rest still apply.
+      else if (!Array.isArray(v)) typeError(path, v, "a list of extensions");
+      else {
+        const other = v.find((e) => typeof e !== "string");
+        if (other !== undefined) typeError(path, other, "a list of extensions");
+        else {
+          for (const entry of v as string[]) {
+            if (!TEXT_EXTENSION.test(entry)) {
+              warnings.push({
+                path,
+                message:
+                  `${quotedEntry(entry)} is not a file name ending: write 1 to 20 letters, ` +
+                  "digits, _, + or -, without the dot; it is left out",
+              });
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1143,6 +1310,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         if (typeof v !== "string") typeError(path, v, "a string");
         else if (!TAB_SEARCH_CLOSED_VALUES.includes(v as TabSearchClosed)) {
           fail(path, 'must be "last", "ranked" or "off"', closest(v, TAB_SEARCH_CLOSED_VALUES));
+        }
+      } else if (key === "new_tab") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!NEW_TAB_PLACE_VALUES.includes(v as NewTabPlace)) {
+          fail(path, 'must be "end", "after" or "before"', closest(v, NEW_TAB_PLACE_VALUES));
         }
       } else if (key !== "sleep_after") unknownKey(path, key, TABS_KEYS);
       else if (typeof v !== "bigint") typeError(path, v, "an integer");
@@ -1232,6 +1404,14 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         } else if (key === "sleep") {
           // docs/specs/tab-sleep.md, decision 12.
           if (typeof v !== "boolean") typeError(at, v, "a boolean");
+        } else if (key === "tab_color") {
+          // docs/specs/tab-colors.md, behaviour 13: reported and left out, so a mistyped colour
+          // never keeps the rest of the file from applying.
+          const problem = tabColorProblem(v);
+          if (problem) {
+            warnings.push({ path: at, ...problem });
+            delete (site as Record<string, unknown>)[key];
+          }
         } else if (key !== "insert") unknownKey(at, key, SITE_KEYS);
         else if (typeof v !== "string") typeError(at, v, "a string");
         else if (!INSERT_SITE_MODES.includes(v as InsertSiteMode)) {
@@ -1276,7 +1456,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         else if (FONT_FORBIDDEN.test(v) || hasControl(v)) {
           fail(path, `must not contain quotes, ; { } \\ < > or control characters`);
         }
-      } else if (key === "font_size") {
+      } else if (key === "font_size" || key === "hint_font_size") {
         // docs/specs/ui-font-size.md decision 9: refused, not clamped, with the range for any
         // value that is not one of its integers.
         if (typeof v !== "bigint" || v < BigInt(FONT_SIZE_MIN) || v > BigInt(FONT_SIZE_MAX)) {
@@ -1373,6 +1553,17 @@ function validateMcp(
               : "apiPerMinute"
         ];
       integer(path, v, min, top, " (per minute)");
+    } else if (key === "max_tabs") {
+      integer(path, v, MCP_BOUNDS.maxTabs.min, MCP_BOUNDS.maxTabs.max);
+    } else if (key === "ask") {
+      // docs/specs/agent-one-question.md, new rule D: any other value is the careful mode, and
+      // the rest of the file still applies, so a typo never leaves agents with fewer questions.
+      if (v !== "start" && v !== "sends") {
+        warnings.push({
+          path,
+          message: 'must be "start" or "sends": Vimma asks at each send until it is',
+        });
+      }
     } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
       const { field, unit } = RECORDED_CAP_KEYS[key as keyof typeof RECORDED_CAP_KEYS];
       const { min, max: top } = MCP_BOUNDS[field];
@@ -1443,19 +1634,26 @@ function validateAgent(
     else return true;
     return false;
   };
+  const toolsProfile = (path: Path, v: unknown) => {
+    if (typeof v !== "string") typeError(path, v, "a string");
+    else if (!TOOLS_PROFILES.includes(v)) {
+      fail(path, 'must be "core" or "full"', closest(v, TOOLS_PROFILES));
+    }
+  };
   const localOnly = agent.local_only === true;
   for (const [key, v] of Object.entries(agent)) {
     const path = ["agent", key];
-    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+    // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (key === "local_only") {
       if (typeof v !== "boolean") typeError(path, v, "a boolean");
     } else if (key === "default") text(path, v, MAX_PROVIDER_NAME);
     else if (key === "max_running") integer(path, v, 1, 10);
-    else if (key === "max_steps") integer(path, v, 1, 1000);
+    else if (key === "max_steps") integer(path, v, 1, 100_000);
     else if (key === "max_tokens") integer(path, v, 1000, 100_000_000);
     else if (key === "keep_days") integer(path, v, 1, 3650, " (days)");
     else if (key === "keep_results") integer(path, v, 0, 1000);
+    else if (key === "tools") toolsProfile(path, v);
     else if (key === "max_cost") {
       if (typeof v !== "number" && typeof v !== "bigint") typeError(path, v, "a number");
       else if (!(Number(v) > 0 && Number(v) <= 1000)) {
@@ -1493,7 +1691,7 @@ function validateAgent(
     if ("price_in" in p !== "price_out" in p) fail(at, "price_in and price_out go together");
     for (const [key, v] of Object.entries(p)) {
       const path = [...at, key];
-      // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+      // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
       if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
       else if (key === "name") {
         if (!text(path, v, MAX_PROVIDER_NAME)) continue;
@@ -1513,7 +1711,8 @@ function validateAgent(
       } else if (key === "model") text(path, v, MAX_MODEL);
       else if (key === "vision") {
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
-      } else if (key === "price_in" || key === "price_out") {
+      } else if (key === "tools") toolsProfile(path, v);
+      else if (key === "price_in" || key === "price_out") {
         if (typeof v !== "number" && typeof v !== "bigint") typeError(path, v, "a number");
         else if (!(Number(v) >= 0 && Number(v) <= MAX_PRICE)) {
           fail(path, `must be a number from 0 to ${MAX_PRICE} (per million tokens)`);
@@ -1558,7 +1757,7 @@ function validateCliProvider(
   if (!("cli" in p)) fail(at, 'a CLI provider needs "cli"');
   for (const [key, v] of Object.entries(p)) {
     const path = [...at, key];
-    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
+    // Stryker disable next-line MethodExpression,ConditionalExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (PROGRAM_KEYS.has(key)) fail(path, PROGRAM_IN_CONFIG);
     else if (key === "kind") {
@@ -1574,6 +1773,7 @@ function validateCliProvider(
       else if (!CLI_IDS.includes(v)) {
         const quoted = CLI_IDS.map((c) => `"${c}"`);
         const ids =
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: Vimma knows several agent CLIs, so the list always has more than one
           quoted.length > 1 ? `${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1)}` : quoted[0];
         const suggestion = closest(v, [...CLI_IDS]);
         warnings.push({
@@ -1609,6 +1809,7 @@ export type AgentProviderInput = {
   vision?: boolean;
   price_in?: number;
   price_out?: number;
+  tools?: "core" | "full";
 };
 export type AgentCliProviderInput = {
   name: string;
@@ -1629,6 +1830,7 @@ export type AgentInput = {
   max_cost?: number;
   keep_days?: number;
   keep_results?: number;
+  tools?: "core" | "full";
   providers?: (AgentProviderInput | AgentCliProviderInput)[];
 };
 
@@ -1654,6 +1856,7 @@ function resolveAgent(agent: AgentInput | undefined): AgentConfig {
     maxCost: num(agent?.max_cost, AGENT_DEFAULTS.maxCost),
     keepDays: num(agent?.keep_days, null),
     keepResults: num(agent?.keep_results, null),
+    tools: agent?.tools ?? null,
     providers: providers.map((p) =>
       p.kind === "cli" ? resolveCliProvider(p) : resolveProvider(p),
     ),
@@ -1675,6 +1878,7 @@ function resolveProvider(p: AgentProviderInput): AgentProviderConfig {
     ...(p.price_in === undefined
       ? {}
       : { priceIn: Number(p.price_in), priceOut: Number(p.price_out) }),
+    ...(p.tools === undefined ? {} : { tools: p.tools }),
   };
 }
 
@@ -1716,6 +1920,16 @@ function downloadDirProblem(v: unknown): string | null {
   return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
+/** `[files] text_extensions`' valid entries, lower-cased, each once in file order (behaviour 7). */
+function resolveTextExtensions(entries: readonly string[]): string[] {
+  const list: string[] = [];
+  for (const entry of entries) {
+    const ext = entry.toLowerCase();
+    if (TEXT_EXTENSION.test(entry) && !list.includes(ext)) list.push(ext);
+  }
+  return list;
+}
+
 /** `[mcp] sites`' valid entries (P24), as configSiteHost writes them, each once in file order. */
 function configSites(entries: readonly string[]): string[] {
   const hosts: string[] = [];
@@ -1745,6 +1959,9 @@ function resolveMcp(mcp: UserConfig["mcp"]): McpConfig {
     clamavMaxAgeDays: mcp?.clamav_max_age_days ?? d.clamav_max_age_days,
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
+    maxTabs: mcp?.max_tabs ?? d.max_tabs,
+    // New rule D: left out, the default; any value but the two, "sends" (validate warned).
+    ask: mcp?.ask === undefined ? "start" : mcp.ask === "start" ? "start" : "sends",
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
@@ -1770,6 +1987,7 @@ function toNumbers(v: Record<string, unknown>): ValidUserConfig;
 function toNumbers(v: unknown): unknown;
 function toNumbers(v: unknown): unknown {
   if (typeof v === "bigint") return Number(v);
+  // Stryker disable next-line ConditionalExpression: a list's integers (a provider's prices and max_minutes) are read through Number()
   if (Array.isArray(v)) return v.map(toNumbers);
   if (!isTable(v)) return v;
   const out: Record<string, unknown> = {};
@@ -1835,6 +2053,8 @@ export function mergeWithDefaults(
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
       font: theme.font ?? defTheme.font,
       fontSize: Number(theme.font_size ?? defTheme.font_size ?? FONT_SIZE_DEFAULT),
+      // Only when the file sets it: left out, the labels follow font_size (issue #2846).
+      ...(theme.hint_font_size === undefined ? {} : { hintFontSize: Number(theme.hint_font_size) }),
       colors,
     },
     panes: {
@@ -1850,8 +2070,10 @@ export function mergeWithDefaults(
       match,
       insert: (user.sites as NonNullable<UserConfig["sites"]>)[match]?.insert ?? "auto",
       sleep: (user.sites as NonNullable<UserConfig["sites"]>)[match]?.sleep ?? true,
+      ...siteTabColor((user.sites as NonNullable<UserConfig["sites"]>)[match]?.tab_color),
     })),
     routes: resolveRoutes(user.routes ?? []),
+    tabRules: resolveTabRuleList(user.tab_rules ?? []),
     routing: { defaultWorkspace: user.routing?.default_workspace ?? null },
     firefox: resolveFirefox(user.firefox),
     insertEditing: user.modal?.insert_editing ?? true,
@@ -1873,16 +2095,26 @@ export function mergeWithDefaults(
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
       tablineMouse: user.ui?.tabline_mouse ?? false,
       noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
+      urlbarPosition: user.ui?.urlbar_position ?? "top",
     },
     statusbar: {
       tab: user.statusbar?.tab ?? true,
       progress: user.statusbar?.progress ?? PROGRESS_DEFAULT,
+      show: user.statusbar?.show ?? "always",
+    },
+    downloads: {
+      notice: user.downloads?.notice ?? true,
+      notify: user.downloads?.notify ?? "plain",
+    },
+    files: {
+      textExtensions: resolveTextExtensions(user.files?.text_extensions ?? TEXT_EXTENSIONS_DEFAULT),
     },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,
       closeLast: user.tabs?.close_last ?? CLOSE_LAST_DEFAULT,
       searchClosed: user.tabs?.search_closed ?? TAB_SEARCH_CLOSED_DEFAULT,
+      newTab: user.tabs?.new_tab ?? NEW_TAB_PLACE_DEFAULT,
     },
     // Firefox's defaults (decisions 6 and 8).
     passwords: {
@@ -1932,6 +2164,7 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
     if (!name || name === written || Object.hasOwn(user.keys!, name)) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
     const word = new RegExp(`\\b${name}\\b`, "g");
+    // Stryker disable next-line EqualityOperator: split() with one capture group gives an odd count, so i never equals the length
     for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);
   }
   return { path, message: parts.join("") };
@@ -2015,7 +2248,7 @@ export function parseConfig(
     const lineOfs = files.map((f) => locateKeys(f.text ?? ""));
     placeOf = (path, first = false) => {
       const i = (first ? merged.origins.first : merged.origins.last)(path);
-      // Stryker disable next-line ObjectLiteral,ArrayDeclaration: every problem and every workspace or site placed here is under a key some file set, so its file is known
+      // Stryker disable next-line ObjectLiteral,ArrayDeclaration,ConditionalExpression: every problem and every workspace or site placed here is under a key some file set, so its file is known
       if (i === undefined) return { order: [Infinity, Infinity] };
       const f = files[i]!;
       const line = lineOfs[i]!(path);
@@ -2070,7 +2303,7 @@ export function parseConfig(
       );
       for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
-      /* c8 ignore next */
+      /* c8 ignore next */ // Stryker disable next-line ConditionalExpression: compileKeymap throws only KeymapError
       if (!(e instanceof KeymapError)) throw e;
       const { path, message } = asWritten(e.path, e.detail, user);
       problems.push({ path, message, ...(e.suggestion ? { suggestion: e.suggestion } : {}) });
@@ -2341,6 +2574,7 @@ export function setConfigKeysText(
   if (r.text === text) return { text: null };
   const first = parse(r.text).errors[0];
   if (first) {
+    // Stryker disable next-line StringLiteral: setTomlKeys writes TOML and leaves the import line, so a problem without a path is caught above
     const where = first.path ? `${first.path}: ` : "";
     return { error: `config.toml would not load with the edit: ${where}${first.message}` };
   }
@@ -2384,6 +2618,7 @@ export function addAgentProviderText(
   }: { makeDefault: boolean; mac?: boolean; files?: ConfigReader },
 ): { text: string; name: string; added: string[] } | { error: string } {
   // What the file could not read back as given; said before the guard below would (#1284).
+  // Stryker disable next-line StringLiteral: no CLI id is "", nor the mutant's text
   if (provider.kind === "cli" && !CLI_IDS.includes(provider.cli ?? "")) {
     return { error: `unknown agent CLI ${JSON.stringify(provider.cli ?? "")}` };
   }
@@ -2435,6 +2670,7 @@ export function addAgentProviderText(
             "[[agent.providers]]",
             `name = ${tomlLiteral(name)}`,
             `kind = "cli"`,
+            // Stryker disable next-line StringLiteral: a CLI provider's cli is a known id here (the check above)
             `cli = ${tomlLiteral(provider.cli ?? "")}`,
             ...(provider.model ? [`model = ${tomlLiteral(provider.model)}`] : []),
             ...(Number.isInteger(minutes) && minutes !== DEFAULT_MAX_MINUTES
@@ -2487,6 +2723,7 @@ export function addAgentProviderText(
     read.model !== provider.model ||
     // Stryker disable next-line ConditionalExpression: a new kind reads back as written, a known one matched by kind
     read.kind !== provider.kind ||
+    // Stryker disable next-line ConditionalExpression: default is written in config.toml, whose scalars win over its imports, and names the provider read back
     (makeDefault && agent.default !== name) ||
     !rawBefore.ok ||
     !rawAfter.ok ||

@@ -13,6 +13,7 @@ import { tabIds } from "../core/tabs.mjs";
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
 import { selectableTabs } from "./tab-ops.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
+import { TabColors } from "../ui/tab-colors.mjs";
 
 import type { PickerItem } from "../core/picker.mjs";
 import type { Workspaces } from "../core/workspaces.mjs";
@@ -116,6 +117,8 @@ export function gotoItems(
       return {
         title: browser.contentTitle || tab.label,
         url: pageUrl(browser.currentURI?.spec ?? ""),
+        // docs/specs/tab-colors.md behaviour 19: shown and found by the name its rule gives.
+        name: TabColors.nameOf(browser),
         playing: !!tab.soundPlaying,
         muted: !!tab.muted,
         pinned: !!tab.pinned,

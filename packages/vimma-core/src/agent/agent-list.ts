@@ -7,6 +7,7 @@
 // its task is in place of its last use, which is now (agent-chat-v2 Behaviour 34).
 
 import { lastUseText } from "./agent-store.ts";
+import { stepsText } from "./agent-chat.ts";
 import type { BudgetStatus } from "./agent-chat.ts";
 
 /** A conversation's row. `waiting`: a question of its connection waits in the gate. */
@@ -27,10 +28,7 @@ export function listRow(
   // prices the user entered. Both are estimates, so `≈`.
   const cost = b ? (b.cli ? b.reportedCost : b.cost) : null;
   const progress = c.running
-    ? [
-        ...(b ? [`${b.steps}/${b.maxSteps}`] : []),
-        ...(typeof cost === "number" ? [`≈ $${cost.toFixed(2)}`] : []),
-      ]
+    ? [...(b ? [stepsText(b)] : []), ...(typeof cost === "number" ? [`≈ $${cost.toFixed(2)}`] : [])]
     : [lastUseText(c.used, now)];
   return {
     label: `${c.running ? "● " : ""}${c.title || "New conversation"}`,

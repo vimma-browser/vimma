@@ -2,11 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// about:vimma-tutor's privileged half (docs/specs/tutor.md, decisions 9, 13 and 17). It
-// registers the page as about:vimma-whatsnew is registered
-// (about/AboutWhatsNew.sys.mts): a chrome:// document in the parent process (no URI_*_IN_CHILD
-// flag) that no web page can load, link to or frame (no URI_SAFE_FOR_UNTRUSTED_CONTENT, no
-// MAKE_LINKABLE), and that no agent can open (agent-open loads only http and https).
+// about:vimma-tutor's privileged half (docs/specs/tutor.md, decisions 9, 13 and 17). The page is
+// registered with Vimma's other about pages (about/about-pages.sys.mts): a chrome:// document in
+// the parent process (no URI_*_IN_CHILD flag) that no web page can load, link to or frame (no
+// URI_SAFE_FOR_UNTRUSTED_CONTENT, no MAKE_LINKABLE), and that no agent can open (agent-open loads
+// only http and https). This module loads with the page, not before the window's first paint
+// (docs/specs/startup-lazy-modules.md, decision 3), so the lesson `:tutor` asks for before the
+// page has drawn waits in core's tutor module (askLesson), which both import, until the page
+// attaches.
 //
 // The page only observes (decision 9; docs/security/06-chrome-ui-rendering.md C6): this module
 // and the page's script import no host operation and run no action. They read the keymap in force,
@@ -18,7 +21,17 @@
 // open (VimmaHost's panels, two flags), and write the two progress prefs, never in a private
 // window.
 
-import { DONE_PREF, OPENED_PREF, TUTOR_SHOW_TOPIC, formatDone, parseDone } from "../core/tutor.mjs";
+import {
+  AGENT_HELP_PREF,
+  DONE_PREF,
+  GUIDE_PAGE_URL,
+  GUIDE_URL,
+  OPENED_PREF,
+  TUTOR_SHOW_TOPIC,
+  formatDone,
+  parseDone,
+  takeLesson,
+} from "../core/tutor.mjs";
 import { compileKeymap } from "../core/keymap.mjs";
 import { CONFIG_READ_TOPIC, ConfigHost } from "../config/ConfigHost.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
@@ -31,59 +44,29 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
-const PAGE_URL = "chrome://browser/content/vimma/tutor/tutor.html";
-const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-tutor";
-
-/** An nsIAboutModule that is its own nsIFactory, as about:vimma-whatsnew's. */
-const aboutModule = {
-  QueryInterface: ChromeUtils.generateQI(["nsIAboutModule", "nsIFactory"]),
-  getURIFlags(): number {
-    return Ci.nsIAboutModule.ALLOW_SCRIPT | Ci.nsIAboutModule.IS_SECURE_CHROME_UI;
-  },
-  getChromeURI(): nsIURI {
-    return Services.io.newURI(PAGE_URL);
-  },
-  newChannel(uri: nsIURI, loadInfo: nsILoadInfo): nsIChannel {
-    const channel = Services.io.newChannelFromURIWithLoadInfo(
-      Services.io.newURI(PAGE_URL),
-      loadInfo,
-    );
-    channel.originalURI = uri;
-    return channel;
-  },
-  createInstance(iid: nsIJSIID<unknown>): unknown {
-    return aboutModule.QueryInterface(iid);
-  },
-};
-
-const registrar = (): nsIComponentRegistrar =>
-  Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
-
-let started = false;
-
-/** Registers the page, once per process. */
-function register(): void {
-  const classID = Components.ID(Services.uuid.generateUUID().toString());
-  registrar().registerFactory(classID, "about:vimma-tutor", CONTRACT, aboutModule);
-}
+let listening = false;
 
 /** What a drawn page is told: the lesson `:tutor` asks for, null for the contents list. */
 export type TutorView = { show(lesson: number | null): void; redraw(): void };
 
 /**
- * The lesson asked for by tab, kept until that tab's page attaches; and the pages attached, by
- * their own window, since a tab moved to another window keeps its page in a new browser element.
+ * The pages attached, by their own window, since a tab moved to another window keeps its page in
+ * a new browser element.
  */
-const pending = new WeakMap<Element, number | null>();
 const views = new Map<Window, TutorView>();
 
-/** TUTOR_SHOW_TOPIC: `:tutor` selected the tab whose browser is `subject`. */
+/**
+ * TUTOR_SHOW_TOPIC: `:tutor` selected the tab whose browser is `subject`. A page drawn there
+ * shows the lesson now, and the lesson waiting in core is forgotten; otherwise the page takes it
+ * when it attaches.
+ */
 function onShow(subject: unknown, _topic: string, data: string | null): void {
   const browser = subject as Element;
   const lesson = data ? Number(data) : null;
   const view = [...views].find(([win]) => browserOf(win) === browser)?.[1];
-  if (view) view.show(lesson);
-  else pending.set(browser, lesson);
+  if (!view) return;
+  takeLesson(browser);
+  view.show(lesson);
 }
 
 function onConfigRead(): void {
@@ -197,15 +180,6 @@ function panelsOf(top: BrowserWindow): TutorObservation[] {
 const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];
 
 export const Tutor = {
-  /** Once per process (vimma.js). */
-  init(): void {
-    if (started) return;
-    started = true;
-    register();
-    Services.obs.addObserver(onShow, TUTOR_SHOW_TOPIC);
-    Services.obs.addObserver(onConfigRead, CONFIG_READ_TOPIC);
-  },
-
   /**
    * A page drew itself: it is told of each later `:tutor` and config read until it unloads.
    * @returns the lesson `:tutor` asked for before the page loaded, or undefined when none did
@@ -214,12 +188,15 @@ export const Tutor = {
   attach(win: Window, view: TutorView): number | null | undefined {
     const browser = browserOf(win);
     if (!browser) return undefined;
+    // Once per process, from the first page: no page, nothing to tell.
+    if (!listening) {
+      listening = true;
+      Services.obs.addObserver(onShow, TUTOR_SHOW_TOPIC);
+      Services.obs.addObserver(onConfigRead, CONFIG_READ_TOPIC);
+    }
     views.set(win, view);
     win.addEventListener("unload", () => views.delete(win));
-    if (!pending.has(browser)) return undefined;
-    const lesson = pending.get(browser);
-    pending.delete(browser);
-    return lesson;
+    return takeLesson(browser);
   },
 
   /** What the text says beyond the keymap: where `prefix+enter` splits (behaviour 24). */
@@ -310,6 +287,15 @@ export const Tutor = {
   isPrivate(win: Window): boolean {
     const top = chromeOf(win);
     return !top || lazy.PrivateBrowsingUtils.isWindowPrivate(top);
+  },
+
+  /**
+   * The guide the page's two links open: the build's own while its feature's pref is on
+   * (docs/specs/agent-help.md, behaviour 9 and decision 27), so that the tutorial makes no request
+   * at all; until then the guide on GitHub.
+   */
+  guideUrl(): string {
+    return Services.prefs.getBoolPref(AGENT_HELP_PREF, false) ? GUIDE_PAGE_URL : GUIDE_URL;
   },
 
   /** The finished lessons, none in a private window. */

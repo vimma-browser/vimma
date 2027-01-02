@@ -82,11 +82,11 @@ export function isDocsOnly(files) {
  * Paths that no required job of e2e.yml reads: e2e.yml checks out the repository, runs npm ci, builds
  * vimma-ctl, imports src/ and packages/ into the engine with tools/import, tools/sync-core.ts and
  * tools/version-files, builds with tools/artifact-build, and runs tools/mochitest.ts, tools/e2e,
- * tools/sites, tools/agent-bench, tools/branding and tools/upstream on tests/. An allowlist, so
- * that a path not named here, a new folder or file included, runs the browser jobs. The test of
- * this file fails when a file that runs them imports one of these. Besides these, prose Markdown,
- * every workflow but e2e.yml, and the Vitest files under tools/ that e2e.yml does not run
- * (BROWSER_TESTS) skip them. The informational macOS job also runs the whole Vitest suite
+ * tools/sites, tools/agent-bench, tools/startup-bench, tools/branding and tools/upstream on tests/.
+ * An allowlist, so that a path not named here, a new folder or file included, runs the browser
+ * jobs. The test of this file fails when a file that runs them imports one of these. Besides these,
+ * prose Markdown, every workflow but e2e.yml, and the Vitest files under tools/ that e2e.yml does
+ * not run (BROWSER_TESTS) skip them. The informational macOS job also runs the whole Vitest suite
  * (`npm test`); it skips with the mochitests, so such a change gets no Vitest run on macOS.
  */
 export const BROWSER_SKIP = Object.freeze({
@@ -139,8 +139,15 @@ export const BROWSER_SKIP = Object.freeze({
   ]),
 });
 
-/** The folders whose Vitest files e2e.yml runs (`vitest run tools/e2e/`, `tools/branding/`). */
-export const BROWSER_TESTS = Object.freeze(["tools/e2e/", "tools/branding/"]);
+/**
+ * The folders and files whose Vitest files e2e.yml runs (`vitest run tools/e2e/`,
+ * `tools/branding/`, and the startup benchmark's launch tests).
+ */
+export const BROWSER_TESTS = Object.freeze([
+  "tools/e2e/",
+  "tools/branding/",
+  "tools/startup-bench/test/launch.test.ts",
+]);
 
 /**
  * Is `file` the path `p`, or under it when `p` is a folder (ends in "/")?

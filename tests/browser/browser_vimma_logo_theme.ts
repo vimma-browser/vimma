@@ -148,6 +148,36 @@ add_task(async function the_about_vimma_logo_follows_the_theme() {
   await checkLogo("about:vimma");
 });
 
+add_task(async function logo_text_sets_the_wordmark_colour_and_unset_restores_it() {
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, START);
+  const browser = tab.linkedBrowser;
+  const GREY = "#8a8a8a";
+  const wordmarkIs = async (want: string, what: string) => {
+    let state: Awaited<ReturnType<typeof logoState>> | undefined;
+    await TestUtils.waitForCondition(async () => {
+      state = await logoState(browser);
+      return state.wordmark === want;
+    }, what).catch(() => {});
+    Assert.equal(state?.wordmark, want, what);
+  };
+
+  await applyTheme(browser, DARK, "dark");
+  await wordmarkIs(WHITE, "unset: white under a dark theme");
+  ThemeHost.setConfig({ ...DARK, colors: { ...DARK.colors, logo_text: GREY } });
+  await wordmarkIs(rgb(GREY), "[theme.colors] logo_text dims the wordmark under a dark theme");
+  ThemeHost.setConfig({ ...LIGHT, colors: { ...LIGHT.colors, logo_text: GREY } });
+  await wordmarkIs(rgb(GREY), "and sets it under a light theme too");
+  const light = await applyTheme(browser, LIGHT, "light, unset");
+  Assert.equal(
+    light.wordmark,
+    rgb(LIGHT.colors.foreground),
+    "unset: the light theme's text colour",
+  );
+  await applyTheme(browser, DARK, "dark, unset");
+  await wordmarkIs(WHITE, "unset again: white");
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function forced_colours_paint_both_parts_in_the_text_colour() {
   ThemeHost.setConfig(DARK);
   await SpecialPowers.pushPrefEnv({ set: [["browser.display.document_color_use", 2]] });

@@ -317,6 +317,18 @@ describe("a kept Content-Type (behaviour 56)", () => {
   });
 });
 
+describe("a path argument beside an entry of the same id", () => {
+  test("another entry with the operation's id is the operation itself, never another", () => {
+    // readDescription refuses two operations of one id; an index may still list one twice.
+    const twin = structuredClone(INDEX.operations.find((o) => o.id === PRODUCT.id)!);
+    twin.path = "/api/products/sale";
+    const index = { ...INDEX, operations: [...INDEX.operations, twin] };
+    expect(build(PRODUCT.id, { args: { p1: "sale" } }, {}, index).url).toBe(
+      "https://shop.example/api/products/sale",
+    );
+  });
+});
+
 describe("whether the agent chose a value (decision 58)", () => {
   const LIST: RecordedOperation = { ...PRODUCT, id: "get-api-list", path: "/api/list" };
   const index = indexOf(LIST, BASKET);

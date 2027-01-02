@@ -5,12 +5,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   addCtlComponent,
+  addPgoProfile,
   buildSbom,
+  PGO,
   canonicalLicense,
   parseCargoLock,
   parseMozYaml,
 } from "../sbom.ts";
 import { cyclonedxValidator as validator } from "../validate-sbom.ts";
+import { PROFILE_ARTIFACT, REVISION, TASKCLUSTER, TASK_ID } from "../../release/pgo-profile.ts";
 import { defined } from "../../test/defined.ts";
 import { tempDir } from "../../test/temp-dir.ts";
 
@@ -352,6 +355,82 @@ describe("addCtlComponent", () => {
 
   it("refuses a second vimma-ctl", () => {
     expect(() => addCtlComponent(addCtlComponent(base(), ctl), ctl)).toThrow(/already/);
+  });
+});
+
+// Spec release-pgo-lto, decision 9: an optimised release's SBOM names Mozilla's compiler profile
+// it was built with, by its Taskcluster task and SHA-256, as one of the release's inputs.
+describe("addPgoProfile", () => {
+  const record = {
+    taskId: "VkfD00XEShqLrI2L0rEoFg",
+    revision: "b9752a64d66f3a56ba7c6ae2811da23650f41a50",
+    artifact: "public/build/profdata.tar.xz",
+    sha256: "e".repeat(64),
+  };
+  const base = () =>
+    buildSbom({
+      engineDir: tempDir("vimma-engine-"),
+      config: surfer(),
+      repo: "vimma-browser/vimma",
+      serialNumber: "urn:uuid:00000000-0000-4000-8000-000000000000",
+      timestamp: "2026-10-09T00:00:00Z",
+    });
+
+  it("names the profile by its task, revision and SHA-256, and the SBOM stays valid", () => {
+    const bom = addPgoProfile(base(), record);
+    const profile = bom.components.at(-1);
+    expect(profile).toMatchObject({
+      type: "data",
+      group: "mozilla",
+      name: "linux64-profile",
+      version: record.revision,
+      hashes: [{ alg: "SHA-256", content: record.sha256 }],
+      externalReferences: [
+        {
+          type: "distribution",
+          url: `https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/${record.taskId}/artifacts/public/build/profdata.tar.xz`,
+        },
+      ],
+    });
+    expect(profile?.properties).toContainEqual({ name: "vimma:pgo:task", value: record.taskId });
+    const scope = bom.metadata.properties.find((p) => p.name === "vimma:sbom:scope");
+    expect(scope?.value).toMatch(/profile/);
+    // vimma-ctl is joined later, in the package job, and keeps the profile.
+    const ctl = {
+      type: "application",
+      "bom-ref": "pkg:github/vimma-browser/vimma@v0.1.0#tools/vimma-ctl",
+      name: "vimma-ctl",
+      version: "0.1.0",
+    };
+    const joined = addCtlComponent(bom, ctl);
+    expect(joined.components.map((c) => c.name).slice(-2)).toEqual([
+      "linux64-profile",
+      "vimma-ctl",
+    ]);
+    const validate = validator();
+    expect(validate(joined), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it.each([
+    ["a task ID that is not Taskcluster's", { taskId: "../x" }],
+    ["a revision that is not a full hash", { revision: "b9752a64" }],
+    ["a SHA-256 that is not 64 hex digits", { sha256: "E".repeat(64) }],
+    ["another artifact", { artifact: "public/build/target.tar.xz" }],
+  ])("refuses a record with %s", (_label, change) => {
+    expect(() => addPgoProfile(base(), { ...record, ...change })).toThrow(/profile record/);
+  });
+
+  it("checks the record against what pgo-profile.ts fetches", () => {
+    expect(PGO).toEqual({
+      taskcluster: TASKCLUSTER,
+      artifact: PROFILE_ARTIFACT,
+      revision: REVISION,
+      taskId: TASK_ID,
+    });
+  });
+
+  it("refuses a second profile", () => {
+    expect(() => addPgoProfile(addPgoProfile(base(), record), record)).toThrow(/already/);
   });
 });
 

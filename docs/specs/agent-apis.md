@@ -245,7 +245,11 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
 17. A write **must** ask every time, under any grant, the built-in agent's conversation grant
     included, with only `y` and `n`; its yes never makes or lengthens a grant. The question
     shows the method, the whole address and the body's top-level fields with their values cut
-    at 40 columns, and `:mcp` shows the waiting request whole.
+    at 40 columns, and `:mcp` shows the waiting request whole. (Since changed, at
+    [agent-one-question](agent-one-question.md) delivery 8: in the default mode
+    `[mcp] ask = "start"` a write that reads as neither paying nor irreversible runs under the
+    grant, a token service's only once its file says `write = true`, and a write that reads as
+    paying is refused in both modes; security.md M128.)
 
     ```text
     ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]

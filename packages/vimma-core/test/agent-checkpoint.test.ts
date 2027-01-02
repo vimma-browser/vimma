@@ -10,8 +10,11 @@ import {
   isConsequential,
   isPayStep,
   mayAllowHere,
+  mayPay,
   isStatedTotal,
   pageText,
+  secretSend,
+  withOtherFrames,
   parsePayInfo,
   parseSentFields,
   statedTotal,
@@ -20,12 +23,48 @@ import { textWidth } from "../src/text/textwidth.ts";
 import type { SentField, SentFields } from "../src/agent/agent-checkpoint.ts";
 
 describe("a payment step (C5, C6)", () => {
-  test("card fields alone, and a pay phrase alone, make a payment step; neither makes none", () => {
+  // docs/specs/agent-one-question.md decision 4: a payment is refused, so pay words alone,
+  // which also name buttons that only lead on, no longer make one.
+  test("a pay phrase on a page with no card field and no total is not a payment step", () => {
+    expect(isPayStep({ cards: false, texts: ["Confirm order"] })).toBe(false);
+    expect(isPayStep({ cards: false, texts: ["Place Order"], total: "Total 400" })).toBe(false);
+    expect(isPayStep({ cards: false, texts: ["Submit order"] })).toBe(false);
+    expect(isPayStep({ cards: false, texts: ["", "Vahvista tilaus"], total: "" })).toBe(false);
+  });
+
+  test("a pay phrase with a stated total, and any click on a card page, are", () => {
     expect(isPayStep({ cards: true, texts: ["Apply coupon"] })).toBe(true);
-    expect(isPayStep({ cards: false, texts: ["Confirm order"] })).toBe(true);
-    expect(isPayStep({ cards: false, texts: ["", "Vahvista tilaus"] })).toBe(true);
-    expect(isPayStep({ cards: false, texts: ["Add to basket", "Lisää ostoskoriin"] })).toBe(false);
+    expect(isPayStep({ cards: true, texts: [] })).toBe(true);
+    expect(isPayStep({ cards: false, texts: ["Confirm order"], total: "Total 42.90 EUR" })).toBe(
+      true,
+    );
+    expect(
+      isPayStep({ cards: false, texts: ["", "Vahvista tilaus"], total: "Yhteensä 42,90 €" }),
+    ).toBe(true);
+    // A total with no pay words on the control is an ordinary click.
+    expect(
+      isPayStep({
+        cards: false,
+        texts: ["Add to basket", "Lisää ostoskoriin"],
+        total: "Total 9 €",
+      }),
+    ).toBe(false);
     expect(isPayStep({ cards: false, texts: [] })).toBe(false);
+  });
+
+  // A page whose total could not be read (its frame did not answer in time) fails closed: pay
+  // words there are a payment step, since a doubt must not let a saved card pay.
+  test("pay words where the total could not be read are a payment step", () => {
+    expect(isPayStep({ cards: false, texts: ["Place order"], unread: true })).toBe(true);
+    expect(isPayStep({ cards: false, texts: ["Continue"], unread: true })).toBe(false);
+  });
+
+  // security.md M110: a double-click is refused on what may pay, the wider test, since a second
+  // click costs the agent nothing to give up and a pay button whose total Vimma missed still pays.
+  test("a double-click counts a pay phrase or a card page as paying, with no total", () => {
+    expect(mayPay({ cards: false, texts: ["Pay now"] })).toBe(true);
+    expect(mayPay({ cards: true, texts: ["Apply coupon"] })).toBe(true);
+    expect(mayPay({ cards: false, texts: ["Edit cell", "Continue"] })).toBe(false);
   });
 
   test.each([
@@ -301,6 +340,95 @@ describe("what the child says of a step (checked like any content reply)", () =>
     expect(
       parseSentFields({ fields: Array(65).fill({ name: "a", value: "" }), hidden: 0, more: 0 }),
     ).toBe(null);
+  });
+});
+
+// docs/specs/agent-one-question.md behaviour 6, decision 6 (security.md M116): a send whose form
+// holds a value only the user can have entered is refused and handed to the user.
+describe("a secret send (agent-one-question behaviour 6)", () => {
+  const sent = (fields: SentField[], rest: Partial<SentFields> = {}): SentFields => ({
+    fields,
+    hidden: 0,
+    more: 0,
+    ...rest,
+  });
+
+  test("a form holding a non-empty password, card, one-time-code or file field is a secret send", () => {
+    // The child marks a password, card or one-time-code field `secret`, and says only whether it
+    // holds a value (`filled`), never the value.
+    expect(secretSend(sent([{ name: "password", secret: true, filled: true }]))).toBe("secret");
+    expect(secretSend(sent([{ name: "cardnumber", secret: true, filled: true }]))).toBe("secret");
+    expect(secretSend(sent([{ name: "otp", secret: true, filled: true }]))).toBe("secret");
+    expect(secretSend(sent([{ name: "cv", file: true, filled: true }]))).toBe("file");
+    // A secret and a file together: the secret is named, as it is the one the user typed.
+    expect(
+      secretSend(
+        sent([
+          { name: "cv", file: true, filled: true },
+          { name: "email", value: "a@example.com", identity: true },
+          { name: "password", secret: true, filled: true },
+        ]),
+      ),
+    ).toBe("secret");
+  });
+
+  // Review of M116: a field past the 64 the child lists is still judged, as `holds`.
+  test("a filled secret past the listed fields is a secret send", () => {
+    const many = Array.from({ length: 64 }, (_, i) => ({ name: `f${i}`, value: "x" }));
+    expect(secretSend(sent(many, { more: 1, holds: "secret" }))).toBe("secret");
+    expect(secretSend(sent(many, { more: 1, holds: "file" }))).toBe("file");
+    expect(secretSend(sent([{ name: "cv", file: true, filled: true }], { holds: "secret" }))).toBe(
+      "secret",
+    );
+    const raw = { fields: many, hidden: 0, more: 1, holds: "secret" };
+    expect(parseSentFields(raw)).toEqual(raw);
+    for (const holds of ["password", true, 1, ""]) {
+      expect(parseSentFields({ fields: [], hidden: 0, more: 0, holds })).toBe(null);
+    }
+    // What the other frames hold counts too.
+    expect(
+      secretSend(
+        withOtherFrames(sent([]), [sent([], { holds: "file" }), sent([], { holds: "secret" })]),
+      ),
+    ).toBe("secret");
+  });
+
+  test("an empty password field is not", () => {
+    expect(secretSend(sent([{ name: "password", secret: true }]))).toBe(null);
+    expect(secretSend(sent([{ name: "cv", file: true }]))).toBe(null);
+    expect(secretSend(sent([{ name: "email", value: "a@example.com" }]))).toBe(null);
+    expect(secretSend(sent([]))).toBe(null);
+  });
+
+  // Decision 6: a refusal on every form Vimma could not read would stop tasks, and the agent
+  // could not have typed a secret into it.
+  test("a form whose fields Vimma could not read is not a secret send", () => {
+    expect(secretSend(null)).toBe(null);
+    expect(secretSend(sent([], { unread: true, more: 3 }))).toBe(null);
+    expect(secretSend(sent([{ name: "doc", file: true, opaque: true }]))).toBe(null);
+  });
+
+  test("the child's filled mark is checked like the rest", () => {
+    const raw = {
+      fields: [
+        { name: "password", secret: true, filled: true },
+        { name: "cv", file: true, filled: true },
+        { name: "old", secret: true },
+      ],
+      hidden: 0,
+      more: 0,
+    };
+    expect(parseSentFields(raw)).toEqual(raw);
+    // Only a secret or a file field says whether it holds something; never with a value.
+    for (const bad of [
+      { name: "email", value: "a", filled: true },
+      { name: "note", filled: true },
+      { name: "doc", opaque: true, filled: true },
+      { name: "password", secret: true, filled: 1 },
+      { name: "password", secret: true, filled: false },
+    ]) {
+      expect(parseSentFields({ fields: [bad], hidden: 0, more: 0 })).toBe(null);
+    }
   });
 });
 

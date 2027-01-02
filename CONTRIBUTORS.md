@@ -58,6 +58,30 @@ take part.
     ([#2461](https://github.com/vimma-browser/vimma/issues/2461)).
   - Documentation: issue numbers on this page that did not link to their issues
     ([#2458](https://github.com/vimma-browser/vimma/issues/2458)).
+- [@nkh](https://github.com/nkh) proposed features and reported problems in the keys, workspaces and
+  theming:
+  - Keys: `v` and `V` in normal mode starting a selection, as in Vim
+    ([#2748](https://github.com/vimma-browser/vimma/issues/2748)), and a command to close the whole
+    window, which `:close_window` already provides
+    ([#2616](https://github.com/vimma-browser/vimma/issues/2616)).
+  - Workspaces: `:wsnew` without a name making `ws-1`, `ws-2` and so on
+    ([#2674](https://github.com/vimma-browser/vimma/issues/2674)).
+  - Theme: a setting for the colour of the start-page logo's lettering, and config file comments
+    that spell colour as its keys do ([#2675](https://github.com/vimma-browser/vimma/issues/2675)),
+    and local folder listings following the system's dark or light scheme
+    ([#2676](https://github.com/vimma-browser/vimma/issues/2676)).
 - [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on digit
   keys, which still started a count, and tested the fix
   ([#1612](https://github.com/vimma-browser/vimma/issues/1612)).
+- [@unazikx](https://github.com/unazikx) proposed features in the keys, the tab line, the theme and
+  the address bar:
+  - Keys: a setting that switches off every default key
+    ([#2635](https://github.com/vimma-browser/vimma/issues/2635)), and an action that closes a tab
+    without keeping it among the recently closed tabs
+    ([#2842](https://github.com/vimma-browser/vimma/issues/2842)).
+  - Tab line: tab names that share the line's width
+    ([#2844](https://github.com/vimma-browser/vimma/issues/2844)).
+  - Theme: colours for the link-hint labels
+    ([#2846](https://github.com/vimma-browser/vimma/issues/2846)).
+  - Address bar: opening it in the centre of the window or at its bottom
+    ([#2843](https://github.com/vimma-browser/vimma/issues/2843)).

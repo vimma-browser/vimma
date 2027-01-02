@@ -60,10 +60,10 @@ describe("dispatcher (spec acceptance criteria)", () => {
     });
   });
 
-  test("ctrl+b then 3 jumps to tab 3", () => {
+  test("ctrl+b then 3 jumps to view 3", () => {
     expect(last(feed(make(), "normal", "ctrl+b 3"))).toEqual({
       kind: "action",
-      action: { id: "tab.goto", arg: 3 },
+      action: { id: "tab.goto_view", arg: 3 },
     });
   });
 
@@ -348,6 +348,24 @@ describe("copy mode keys (spec m1-copy-mode)", () => {
   });
 });
 
+describe("copy mode entry keys (issue #2748)", () => {
+  // Vim's v and V start a selection; tmux's ctrl+b [ enters with only a caret.
+  test.each([
+    ["v", "mode.visual_select"],
+    ["V", "mode.visual_line"],
+    ["ctrl+b [", "mode.visual"],
+  ])("%s in normal mode runs %s", (keys, id) => {
+    expect(last(feed(make(), "normal", keys))).toEqual({ kind: "action", action: { id } });
+  });
+
+  test.each([
+    ["v", "selection.toggle"],
+    ["V", "selection.line"],
+  ])("%s in copy mode still runs %s", (keys, id) => {
+    expect(last(feed(make(), "visual", keys))).toEqual({ kind: "action", action: { id } });
+  });
+});
+
 describe("copy mode: Vim motions, selection and yank keys", () => {
   test.each([
     ["e", "caret.word_end"],
@@ -535,6 +553,16 @@ describe("element focus keys (docs/specs/element-focus.md, decision 7)", () => {
     expect(last(feed(make(), "element", "ctrl+b ?"))).toEqual({
       kind: "action",
       action: { id: "help.show" },
+    });
+  });
+});
+
+// Issue #2615: tmux's prefix ; (last pane) and last-window, Vim's alternate buffer, for tabs.
+describe("ctrl+b ; goes back to the previously used tab", () => {
+  test.each(["normal", "insert", "visual"] as const)("in %s mode", (mode) => {
+    expect(last(feed(make(), mode, "ctrl+b ;"))).toEqual({
+      kind: "action",
+      action: { id: "tab.alternate" },
     });
   });
 });

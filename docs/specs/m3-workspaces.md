@@ -928,6 +928,12 @@ dependency for 4b, 5 and parts of 4a.
   command line with its command typed (`wsrename <current name>`), as `switch_workspace` does;
   no new text UI. `:wsn` stays `:wsnext` through an alias (Vim's `:wsn[ext]`), since `wsnew`
   made the prefix ambiguous. The host side is `host/workspace-ops.mjs`.
+  (Since changed: `:wsnew` without a name, `Enter` on the key's empty `wsnew ` included, makes a
+  workspace named `ws-1`, `ws-2` and so on, the first number free, and switches to it
+  (action `new_workspace_unnamed`, no default key; issue #2674). Asking again on an empty line
+  only repeated the prompt, and a generated name lets a workspace be made without stopping to
+  name it. The `ws-` comes first because a name of digits alone means a place in workspace
+  order.)
 - **Core** (`workspacedefs.mjs`): `renameWorkspaceDefinition` (refuses a config workspace, whose
   name is its `[workspaces]` key and what a reconcile matches by: rename it in `config.toml`),
   `closeWorkspaceQuestion` (decision 7's texts) and `newWorkspaceLooks` (the first colour no

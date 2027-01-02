@@ -232,8 +232,8 @@ const TABLE: [id: string, name: string, steps: SetupStep[]][] = [
         title: "Bring your data",
         question: "Bring bookmarks, history and passwords from another browser?",
         text:
-          "The import wizard reads Chrome, Chromium, Brave, Edge, Opera and Vivaldi on this " +
-          "computer. A Firefox profile is not in it: bring Firefox data over with Firefox Sync " +
+          "The import wizard reads most other browsers installed on this computer. " +
+          "A Firefox profile is not in it: bring Firefox data over with Firefox Sync " +
           "(<code>:settings sync</code>).",
         actions: [],
       }),
@@ -341,7 +341,7 @@ const TABLE: [id: string, name: string, steps: SetupStep[]][] = [
           // page shows each line apart.
           text:
             "Agents reach only the agent workspace.\n" +
-            "Sending a form, paying and showing you a page always ask you first.\n" +
+            "An agent asks you once when its task starts, and leaves paying and passwords to you.\n" +
             "<code>:mcp off</code> turns agents off until <code>:mcp on</code> or a restart, " +
             "whatever config.toml says and however often it is read again.\n" +
             "{keys:agent_chat} opens the chat of Vimma's own agent, which runs a model you " +
@@ -560,13 +560,13 @@ export function prefixHints(
   });
 }
 
-/** The `[ui]` keys a drawing of the window shows, with their built-in defaults. */
-/** The config in force with no file at all: every key its built-in default. */
-const DEFAULTS: ResolvedConfig = parseConfig("").config!;
-const WINDOW_DEFAULTS = Object.freeze({
-  toolbar: DEFAULTS.ui.toolbar,
-  tabline: DEFAULTS.ui.tabline,
-});
+/**
+ * The config in force with no file at all: every key its built-in default. Parsed at first use,
+ * not at import: the host imports this module before the first window paints, and the parse
+ * compiles the whole default keymap.
+ */
+let defaultConfig: ResolvedConfig | null = null;
+const defaults = (): ResolvedConfig => (defaultConfig ??= parseConfig("").config!);
 
 /** The steps that draw the window with each choice (Page layout): chapter 3's. */
 const WINDOW_STEPS = new Set(CHAPTERS.find((c) => c.id === "window")?.steps.map((s) => s.id));
@@ -590,9 +590,10 @@ export function windowSketch(
   inForce: InForce,
 ): WindowSketch | null {
   if (!WINDOW_STEPS.has(step.id)) return null;
-  const of = (key: keyof typeof WINDOW_DEFAULTS) => {
+  // The `[ui]` keys a drawing of the window shows, falling back on their built-in defaults.
+  const of = (key: "toolbar" | "tabline") => {
     const own = choice.edits.find((e) => e.table === "ui" && e.key === key);
-    return String(own?.value ?? inForce[`ui.${key}`] ?? WINDOW_DEFAULTS[key]);
+    return String(own?.value ?? inForce[`ui.${key}`] ?? defaults().ui[key]);
   };
   return { toolbar: of("toolbar"), tabline: of("tabline") };
 }
@@ -633,7 +634,7 @@ export function inForceOf(
   // and no engine is named the mutant's text
   { engine = null, appearance, engines = [], mcp = { pref: false, off: false } }: SetupRuntime = {},
 ): InForce {
-  const config = resolved ?? DEFAULTS;
+  const config = resolved ?? defaults();
   const named = config.search?.default?.kind === "engine" ? config.search.default.name : null;
   const fileEngine =
     named === null ? null : (engines.find((e) => e.toLowerCase() === named.toLowerCase()) ?? named);

@@ -8,7 +8,8 @@
 // Omarchy theme (colors.toml, light.mode) once the async read completes, then polls the file
 // (Firefox has no portable file watcher). vimma-core parses and validates
 // (themeStylesheet); this module only does the I/O and the injection. config.toml's `[theme]`
-// (source, name, font, font_size, colors) arrives through `setConfig` (spec m5-config-load). The
+// (source, name, font, font_size, hint_font_size, colors) arrives through `setConfig` (spec
+// m5-config-load). The
 // built-in vimma palette's sheet carries its light variant under @media (prefers-color-scheme:
 // light):
 // chrome documents match it by browser.theme.toolbar-theme and the system, the start pages by
@@ -209,6 +210,17 @@ const PREVIEW_RULES = `
 :root { scrollbar-color: var(--vimma-muted) var(--vimma-bg) !important; }`;
 /** the registered print preview sheet */
 let previewSheet: nsIURI | null = null;
+/** file: folder listings in the colour scheme pages see, for every document (#2676). */
+const DIR_LISTING_SHEET = "chrome://browser/skin/vimma/dir-listing.css";
+let dirListingRegistered = false;
+
+function registerDirListingSheet() {
+  const service = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
+    Ci.nsIStyleSheetService,
+  );
+  service.loadAndRegisterSheet(Services.io.newURI(DIR_LISTING_SHEET), service.AGENT_SHEET);
+  dirListingRegistered = true;
+}
 
 function registerPreviewSheet() {
   const service = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
@@ -688,7 +700,8 @@ export const ThemeHost = {
    * firefox-toolbar.css, which gives them to its toolbar and the panels hanging from it; and
    * firefox-chrome.css, to its find bar, menu bar and menus. Every document the sidebar's browser
    * loads gets the tokens too (spec firefox-sidebar-theme), and so do Firefox's own pages and
-   * dialogs (spec firefox-surfaces-theme).
+   * dialogs (spec firefox-surfaces-theme). Once for all windows: the print preview's sheet, and
+   * dir-listing.css, which puts file: folder listings in the colour scheme pages see.
    */
   init(win: BrowserWindow) {
     if (windows.has(win)) return;
@@ -700,6 +713,7 @@ export const ThemeHost = {
     win.windowUtils.loadSheetUsingURIString(CHROME_SHEET, win.windowUtils.AUTHOR_SHEET);
     windows.set(win, uri);
     if (!previewSheet) registerPreviewSheet();
+    if (!dirListingRegistered) registerDirListingSheet();
     win.addEventListener(
       "unload",
       () => {
@@ -743,6 +757,7 @@ export const ThemeHost = {
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
       font: theme.font,
       ...(theme.fontSize === undefined ? {} : { fontSize: theme.fontSize }),
+      ...(theme.hintFontSize === undefined ? {} : { hintFontSize: theme.hintFontSize }),
       colors: { ...theme.colors },
     };
     if (JSON.stringify(next) === JSON.stringify(configTheme)) return;

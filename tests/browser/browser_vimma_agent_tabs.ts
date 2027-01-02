@@ -69,7 +69,7 @@ const $ = (id: string) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
 const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 const hostState = () => found(VimmaHost._state(window));
-const openId = () => hostState().agentChat.conversation as number;
+const openId = () => hostState().openChat().conversation as number;
 const agent = () => found(WorkspaceStore.agent) as ContainedWorkspace;
 const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const activeName = () =>
@@ -108,7 +108,7 @@ async function openChat() {
 
 /** Focus back in the window's input, as `ctrl+b i` brings it after `gt` selected a page. */
 async function focusInput() {
-  const chat = hostState().agentChat;
+  const chat = hostState().openChat();
   // A tab just selected (gt) takes focus into its page only when the async tab switcher shows
   // it, once its page has painted: AsyncTabSwitcher.updateDisplay then blurs the window's focus
   // (_adjustFocusBeforeTabSwitch) and focuses the page (_adjustFocusAfterTabSwitch). On a slow
@@ -155,7 +155,7 @@ const toolText = (result: Awaited<ReturnType<typeof AgentChat.done>>) =>
     .join("\n");
 
 async function tidy() {
-  hostState().agentChat.close();
+  hostState().openChat().close();
   if (input()) input().value = "";
   AgentChat.stopAll();
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
@@ -198,9 +198,13 @@ add_setup(async () => {
 
 addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   await openChat();
-  await runTask(script([openStep(PAGE), openStep(LONG), { reply: "opened both" }]));
-  const page = await tabAt(PAGE);
-  const long = await tabAt(LONG);
+  // A second tab, asked for: an open without new_tab loads into the main tab (agent-main-tab).
+  const second = { call: "vimma_open", args: { url: LONG, new_tab: true } };
+  await runTask(script([openStep(PAGE), second, { reply: "opened both" }]));
+  const long = await tabAt(LONG, /long agent fixture/i);
+  // The task's end closed the tab it no longer used (agent-one-question behaviour 17).
+  const at = (url: string) => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === url);
+  await waitUntil(() => !at(PAGE), "the task's other tab closed when it ended");
   Assert.equal(activeName(), "main", "the agent opened its tabs in the background");
   await normalMode();
   EventUtils.synthesizeKey("g");
@@ -208,20 +212,26 @@ addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   await waitUntil(() => gBrowser.selectedTab === long, "gt selected the tab opened last");
   Assert.equal(activeName(), agent().name, "in the agent workspace (Behaviour 17)");
   Assert.ok(isOpen(), "the chat window stays open");
-  Assert.equal(hostState().agentChat.conversation, AgentChat.list()[0].id, "on its conversation");
+  Assert.equal(hostState().openChat().conversation, AgentChat.list()[0].id, "on its conversation");
 
   // The keys that return from a workspace bring the user back.
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("^", { shiftKey: true });
   await waitUntil(() => activeName() === "main", "ctrl+b ^ returned to the main workspace");
 
-  // The agent reads the first tab: that one is now the one it used last.
+  // The next task opens a tab, then reads the kept one: that one is now the one it used last,
+  // so it stays and the new tab closes at the task's end.
   const result = await runTask(
-    script([{ call: "vimma_read_page", args: { tab: idOf(page) } }, { reply: "read" }]),
+    script([
+      { call: "vimma_open", args: { url: PAGE, new_tab: true } },
+      { call: "vimma_read_page", args: { tab: idOf(long) } },
+      { reply: "read" },
+    ]),
   );
-  Assert.ok(toolText(result).includes("Agent fixture"), "the agent read the first tab");
+  Assert.ok(toolText(result).includes("Long agent fixture"), "the agent read the kept tab");
+  await waitUntil(() => !at(PAGE), "the tab it opened and left closed");
   await runCommandLine("agent tab");
-  await waitUntil(() => gBrowser.selectedTab === page, ":agent tab selected the tab read last");
+  await waitUntil(() => gBrowser.selectedTab === long, ":agent tab selected the tab read last");
   Assert.equal(activeName(), agent().name, "in the agent workspace");
 });
 
@@ -338,7 +348,7 @@ addTidyTask(async function test_a_released_tab_opened_from_an_owned_one_stays_re
   Assert.equal(AgentChat.ownerOf(child), id, "the opener's conversation owns it");
   ww().showTab(child);
   await waitUntil(() => gBrowser.selectedTab === child, "the child tab is selected");
-  hostState().agentChat.release();
+  hostState().openChat().release();
   await waitUntil(
     () => transcriptText().includes('you released tab "Long agent fixture"'),
     "released",
@@ -372,7 +382,7 @@ addTidyTask(async function test_another_conversations_tab_names_its_owner() {
   );
   Assert.equal(AgentChat.ownerOf(page), first, "it stays the first conversation's");
   vimmaStateOf(window).notice.hide();
-  hostState().agentChat.release();
+  hostState().openChat().release();
   await waitUntil(() => shownNoticeText() === refusal, "releasing names it too");
   Assert.equal(AgentChat.ownerOf(page), first, "still the first conversation's");
 });
@@ -391,7 +401,7 @@ addTidyTask(async function test_releasing_a_parent_keeps_the_tabs_opened_from_it
   await BrowserTestUtils.browserLoaded(child.linkedBrowser, false, LONG);
   ww().showTab(page);
   await waitUntil(() => gBrowser.selectedTab === page, "the parent is selected");
-  hostState().agentChat.release();
+  hostState().openChat().release();
   await waitUntil(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
   const released = gBrowser.selectedTab;
   Assert.notEqual(released, page, "reopened in the shared container (Behaviour 39)");
@@ -418,7 +428,7 @@ addTidyTask(async function test_releasing_ends_the_conversations_hover() {
   ww().showTab(tab);
   await waitUntil(() => gBrowser.selectedTab === tab, "the tab is selected");
   Assert.ok(HoverOps.held(tab.linkedBrowser), "still held once selected");
-  hostState().agentChat.release();
+  hostState().openChat().release();
   await waitUntil(() => !HoverOps.held(tab.linkedBrowser), "the release ended the hover");
 });
 
@@ -461,13 +471,16 @@ addTidyTask(async function test_release_waits_for_a_stopped_tasks_last_step() {
   const slow = `${DIR}file_vimma_agent_slow.sjs?wait=4000`;
   await focusInput();
   EventUtils.sendString(
-    script([{ call: "vimma_open", args: { url: slow, elements: true } }, { reply: "late" }]),
+    script([
+      { call: "vimma_open", args: { url: slow, elements: true, new_tab: true } },
+      { reply: "late" },
+    ]),
   );
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => agentTabs().length === 2, "the slow open is under way");
   AgentChat.stop(id);
   Assert.ok(!AgentChat.get(id).running, "stopped, while its last step still runs (Behaviour 16)");
-  hostState().agentChat.release();
+  hostState().openChat().release();
   await waitUntil(
     () => shownNoticeText() === "agent: a task is running; s stops it",
     `refused until the step ends: ${shownNoticeText()}`,
@@ -476,7 +489,7 @@ addTidyTask(async function test_release_waits_for_a_stopped_tasks_last_step() {
   await AgentChat.done(id);
   ww().showTab(page);
   await waitUntil(() => gBrowser.selectedTab === page, "the conversation's tab is selected again");
-  hostState().agentChat.release();
+  hostState().openChat().release();
   await waitUntil(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
   Assert.equal(AgentChat.ownerOf(gBrowser.selectedTab), null, "owned by none once it ended");
 });

@@ -1,0 +1,223 @@
+# Spec startup-benchmark (docs/specs/startup-benchmark.md, decisions 8 and 11; runbook
+# docs/runbook/ci-startup-bench.md): every night, the startup benchmark launches main's artifact
+# build and the baseline commit's (tools/startup-bench/baseline.json) in pairs, four cases of 20,
+# and saves the table and every sample. Nothing here gates a pull request or a release.
+#
+# Two checkouts, main's and the baseline's (a worktree), each with its own engine and artifact build, because both sides
+# must run Mozilla's same binaries with each commit's own chrome (decision 3). A lane copy of one
+# engine, as developers' machines make, needs the engine's git history, which a CI engine does
+# not have (tools/upstream/firefox-source.sh), so the baseline is built from its own checkout and
+# measured with --base-build. The tarball is downloaded once; each checkout verifies it before
+# unpacking.
+#
+# Two jobs, as in spec-status.yml: `measure` builds and launches browsers with a token that can
+# only read, and `report`, the one job that can write issues, runs no repository code. It keeps
+# the one `startup-regression` issue (behaviour 8). Until the thresholds are set from the measured
+# spread (decision 11), `measure` runs with --report-only and `report` does not start: no issue is
+# opened or closed (behaviour 10). No secret: the job token only.
+name: startup-bench
+
+on:
+  schedule:
+    - cron: "7 3 * * *" # 03:07 UTC daily, away from nightly.yml's 17:23
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: startup-bench
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: Measure startup against the baseline
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && github.repository == 'vimma-browser/vimma' }}
+    runs-on: ubuntu-24.04
+    # Two setups of about 8 min, 160 launches of 3 to 8 s each, and the seeds.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read # the last successful run of this workflow (nightly-report.ts)
+    env:
+      # report-only until delivery 5 sets the thresholds; then check.
+      GATE: report-only
+    outputs:
+      gate: ${{ env.GATE }}
+      status: ${{ steps.report.outputs.status }}
+    steps:
+      # The history, for the baseline commit and the commits since the last good run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Baseline commit, on the same Firefox as main
+        id: baseline
+        run: |
+          commit=$(node -p 'require("./tools/startup-bench/baseline.json").commit')
+          if ! [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::tools/startup-bench/baseline.json's commit is not a full commit id."
+            exit 1
+          fi
+          ours=$(node -p 'require("./surfer.json").version.version')
+          theirs=$(git show "$commit:surfer.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version.version')
+          if [ "$ours" != "$theirs" ]; then
+            echo "::error::The baseline $commit builds on Firefox $theirs and main on $ours: both sides must run the same Firefox. Move tools/startup-bench/baseline.json past the Firefox update."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      # Outside the workspace, so that nothing of main's checkout walks into it.
+      - name: Check out the baseline commit (a worktree at $RUNNER_TEMP/base)
+        env:
+          COMMIT: ${{ steps.baseline.outputs.commit }}
+        run: git worktree add --detach "$RUNNER_TEMP/base" "$COMMIT"
+
+      - name: npm ci (both)
+        run: |
+          npm ci
+          (cd "$RUNNER_TEMP/base" && npm ci)
+
+      # Two engines of 4.7 GB and two builds do not fit the ~14 GB a runner has free; the Android
+      # SDK and .NET are not used here.
+      - name: Free disk (two engines and builds need ~14 GB)
+        run: |
+          df -h . | tail -1
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h . | tail -1
+          free=$(df --output=avail -BG . | tail -1 | tr -dc 0-9)
+          if [ "$free" -lt 18 ]; then
+            echo "::error::Only ${free} GB free; two engines and their artifact builds need ~14 GB."
+            exit 1
+          fi
+
+      # As in e2e.yml: verified against Mozilla's signed SHA512SUMS before Surfer unpacks it. The
+      # baseline's copy is a hard link to the same file, which its own script verifies again.
+      - name: Firefox source tarball, verified and unpacked without history (both)
+        run: |
+          tools/upstream/firefox-source.sh
+          tarball=$(ls .surfer/engine/firefox-*.source.tar.xz)
+          base="$RUNNER_TEMP/base"
+          mkdir -p "$base/.surfer/engine"
+          ln "$tarball" "$base/$tarball"
+          (cd "$base" && tools/upstream/firefox-source.sh)
+          rm -f "$tarball" "$base/$tarball"
+          df -h . | tail -1
+
+      - name: Import and artifact build (baseline)
+        run: |
+          cd "$RUNNER_TEMP/base"
+          npm run import
+          node tools/artifact-build/artifact-build.ts
+
+      - name: Import and artifact build (main)
+        run: |
+          npm run import
+          node tools/artifact-build/artifact-build.ts
+          df -h . | tail -1
+
+      # Exit 1 (a case lost pairs, or with --check a regression) still hands the JSON to the
+      # report; the last step fails the job afterwards.
+      - name: Startup benchmark (npm run startup-bench)
+        id: bench
+        run: |
+          out="$RUNNER_TEMP/startup-bench"
+          mkdir -p "$out"
+          set +e
+          npm run startup-bench -- "--$GATE" --base-build "$RUNNER_TEMP/base" \
+            --json "$out/startup-bench.json" 2>&1 | tee "$out/startup-bench.log"
+          code=${PIPESTATUS[0]}
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Report (tools/startup-bench/nightly-report.ts)
+        id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          out="$RUNNER_TEMP/startup-bench"
+          if [ ! -f "$out/startup-bench.json" ]; then
+            echo "::error::The benchmark measured nothing; its log is above."
+            exit 0
+          fi
+          node tools/startup-bench/nightly-report.ts --json "$out/startup-bench.json" \
+            --gate "$GATE" --run-url "$RUN_URL" --out "$out"
+          cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$(cat "$out/status")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the table, the samples and the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: startup-bench
+          path: ${{ runner.temp }}/startup-bench/
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Fail when the benchmark did
+        env:
+          CODE: ${{ steps.bench.outputs.code }}
+        run: |
+          if [ "$CODE" != 0 ]; then
+            echo "::error::npm run startup-bench exited $CODE (docs/runbook/ci-startup-bench.md)."
+            exit 1
+          fi
+
+  report:
+    name: Keep the startup-regression issue
+    needs: measure
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.measure.outputs.gate == 'check' && needs.measure.outputs.status != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # open, comment on or close the one startup-regression issue, and its label
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: startup-bench
+          path: out
+
+      # regressed: open the issue, or comment on the open one; clean: comment and close it;
+      # incomplete (pairs lost, nothing regressed): leave it as it is.
+      - name: Issue
+        env:
+          STATUS: ${{ needs.measure.outputs.status }}
+        run: |
+          # The report comes from a job that installed packages; GitHub refuses a body over 65536.
+          if [ "$(wc -c < out/report.md)" -ge 60000 ]; then
+            echo "::error::out/report.md is too large to post; see the measure job's artifact."
+            exit 1
+          fi
+          gh label create startup-regression --force --color D93F0B \
+            --description "Startup became slower than the baseline (startup-bench.yml)"
+          issue=$(gh issue list --label startup-regression --state open --limit 1 \
+            --json number --jq '.[0].number // empty')
+          case "$STATUS" in
+            regressed)
+              if [ -n "$issue" ]; then
+                gh issue comment "$issue" --body-file out/report.md
+              else
+                gh issue create --title "Startup became slower than the baseline" \
+                  --label startup-regression --body-file out/report.md
+              fi
+              ;;
+            clean)
+              if [ -n "$issue" ]; then
+                gh issue comment "$issue" --body-file out/report.md
+                gh issue close "$issue" --reason completed
+              fi
+              ;;
+            *)
+              echo "The run was $STATUS: the issue stays as it is."
+              ;;
+          esac

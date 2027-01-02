@@ -473,3 +473,31 @@ add_task(async function a_split_member_leaves_its_split_before_it_moves() {
   Assert.ok(!left.hidden && left.isConnected, "the other member stays in alpha");
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
 });
+
+// Issue #2674: Enter on the empty `wsnew ` that prefix+shift+n opens, or `:wsnew` alone, makes a
+// workspace named ws-1, ws-2 and so on (the first free number) and switches to it.
+add_task(async function wsnew_without_a_name_makes_the_first_free_ws_n_and_shows_it() {
+  ww().switchTo({ id: main().id });
+  await focusPage();
+  prefix("N", { shiftKey: true });
+  const input = document.getElementById(CMDLINE_INPUT_ID) as HTMLInputElement | null;
+  await waitUntil(() => input?.value === "wsnew ", "prefix+shift+n asks on the command line");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => def("ws-1") && active() === def("ws-1").id, "Enter makes ws-1, shown");
+  Assert.equal(def("ws-1").source, "runtime", "a runtime workspace, renamed as any other");
+  Assert.ok(identity(def("ws-1").userContextId), "with a container of its own");
+  await startPageLoaded();
+  await waitUntil(() => /ws-1$/.test(wsSegment() ?? ""), "the bar shows it");
+
+  await runCommandLine("wsnew ws-3");
+  await waitUntil(() => def("ws-3") && active() === def("ws-3").id, "ws-3 by name");
+  await runCommandLine("wsnew");
+  await waitUntil(() => def("ws-2") && active() === def("ws-2").id, ":wsnew fills the gap: ws-2");
+  await runCommandLine("wsnew");
+  await waitUntil(() => def("ws-4") && active() === def("ws-4").id, "then ws-4");
+
+  ww().switchTo({ id: main().id });
+  for (const name of ["ws-1", "ws-2", "ws-3", "ws-4"]) {
+    await WorkspaceStore.deleteWorkspace(def(name).id, { confirmed: true });
+  }
+});

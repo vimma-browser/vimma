@@ -124,32 +124,22 @@
   & .vimma-panel-hint {
     padding: 0.5rem 0.75rem;
   }
+
+  /* A part of the key hint wraps as one box (setPanelHint), so a key stays with its word. */
+  & .vimma-panel-hint > span {
+    display: inline-block;
+  }
 }
 
-/* The tabs panel's marks (docs/specs/m4-side-panel-multiselect.md): a gutter before the number
-   holds ● on a marked row (│ inside an open V range), so the mark does not rest on colour; a
-   marked row also gets a bar on its leading edge. Every row keeps the bar's width, so marking
-   moves nothing. */
-#vimma-panel {
+/* The marks of the tabs panel (docs/specs/m4-side-panel-multiselect.md) and of the bookmarks
+   panel (docs/specs/bookmark-folder-open.md behaviour 7): a gutter at the row's start holds ● on
+   a marked row (│ inside an open V range), so the mark does not rest on colour; a marked row
+   also gets a bar on its leading edge. Every row keeps the bar's width, so marking moves
+   nothing. */
+:is(#vimma-panel, #vimma-bookmarks) {
   & .vimma-panel-row {
-    grid-template-columns: 1.5ch 2ch minmax(0, 1fr) auto;
     border-inline-start: 3px solid transparent;
     padding-inline-start: calc(0.75rem - 3px);
-  }
-
-  & .vimma-panel-host {
-    grid-column: 3;
-  }
-
-  & .vimma-panel-marks {
-    grid-column: 4;
-  }
-
-  /* A temporary tab's tmp1 (docs/specs/temporary-containers.md decision 16), in core
-     TEMPORARY_COLOR_TOKEN: a token of its own, though some palettes give it green's value, so
-     the text is what tells a temporary tab apart. */
-  & .vimma-panel-temporary {
-    color: var(--vimma-text-bright-green);
   }
 
   & .vimma-panel-mark {
@@ -168,19 +158,6 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
-  /* A sleeping tab (docs/specs/tab-sleep.md, decision 17): its title in the theme's readable
-     muted text, highlighted or not, with nothing else changed, so the row does not move when it
-     wakes. Not the active tab's: a lazy tab just selected keeps `pending` until its restore
-     ends, and should not flash dim. */
-  & .vimma-panel-row[asleep]:not(.vimma-panel-active) .vimma-panel-title {
-    color: var(--vimma-fg-dim, GrayText);
-  }
-
-  /* A pane that leaves the split on Enter: a hollow ○, dim (docs/specs/side-panel-unsplit.md). */
-  & .vimma-panel-leaving .vimma-panel-mark {
-    color: var(--vimma-fg-dim, GrayText);
-  }
-
   /* Kept in the tree when empty (no display: none): a live region must exist to be announced. */
   & .vimma-panel-count {
     padding: 0 0.75rem 0.5rem;
@@ -190,6 +167,80 @@
     &:empty {
       padding: 0;
     }
+  }
+}
+
+#vimma-panel {
+  & .vimma-panel-row {
+    grid-template-columns: 1.5ch 2ch minmax(0, 1fr) auto;
+  }
+
+  & .vimma-panel-host {
+    grid-column: 3;
+  }
+
+  & .vimma-panel-marks {
+    grid-column: 4;
+  }
+
+  /* A temporary tab's tmp1 (docs/specs/temporary-containers.md decision 16), in core
+     TEMPORARY_COLOR_TOKEN: a token of its own, though some palettes give it green's value, so
+     the text is what tells a temporary tab apart. */
+  & .vimma-panel-temporary {
+    color: var(--vimma-text-bright-green);
+  }
+
+  /* A sleeping tab (docs/specs/tab-sleep.md, decision 17): its title in the theme's readable
+     muted text, highlighted or not, with nothing else changed, so the row does not move when it
+     wakes. Not the active tab's: a lazy tab just selected keeps `pending` until its restore
+     ends, and should not flash dim. */
+  & .vimma-panel-row[asleep]:not(.vimma-panel-active) .vimma-panel-title {
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
+  /* A tab's colour (docs/specs/tab-colors.md, behaviour 6): its number and title in the text
+     token of the colour's name, on the highlighted row too; the sleeping title above still
+     wins, being more specific, so a sleeping tab keeps the colour on its number only
+     (decision 10). The marks keep their own colours. */
+  & .vimma-panel-row[data-color="yellow"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-yellow);
+  }
+
+  & .vimma-panel-row[data-color="orange"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-orange);
+  }
+
+  & .vimma-panel-row[data-color="red"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-red);
+  }
+
+  & .vimma-panel-row[data-color="pink"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-bright-magenta);
+  }
+
+  & .vimma-panel-row[data-color="purple"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-magenta);
+  }
+
+  & .vimma-panel-row[data-color="violet"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-bright-blue);
+  }
+
+  & .vimma-panel-row[data-color="blue"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-blue);
+  }
+
+  & .vimma-panel-row[data-color="cyan"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-cyan);
+  }
+
+  & .vimma-panel-row[data-color="green"] :is(.vimma-panel-number, .vimma-panel-title) {
+    color: var(--vimma-text-green);
+  }
+
+  /* A pane that leaves the split on Enter: a hollow ○, dim (docs/specs/side-panel-unsplit.md). */
+  & .vimma-panel-leaving .vimma-panel-mark {
+    color: var(--vimma-fg-dim, GrayText);
   }
 
   /* A split's rows (docs/specs/multiple-splits.md decision 10): a 3 px stripe in the split's
@@ -209,30 +260,35 @@
   }
 }
 
-/* The bookmarks panel (docs/specs/bookmarks.md): a tree, indented by depth (--vimma-depth). */
+/* The bookmarks panel (docs/specs/bookmarks.md): a tree, indented by depth (--vimma-depth). The
+   depth widens the twisty's column rather than the row's start, so the mark gutter stays in
+   line at the leading edge. */
 #vimma-bookmarks {
   & .vimma-panel-row {
-    grid-template-columns: 1.5ch minmax(0, 1fr);
-    padding-inline-start: calc(0.75rem + var(--vimma-depth, 0) * 1.25ch);
+    grid-template-columns: 1.5ch calc(1.5ch + var(--vimma-depth, 0) * 1.25ch) minmax(0, 1fr);
   }
 
   & .vimma-bookmarks-twisty {
+    text-align: end;
     color: var(--vimma-text-accent, AccentColor);
   }
 
-  /* `[panel] numbers = "relative"` (docs/specs/side-panel-counts.md decision 7): the distance
-     in a column at the leading edge, as the tabs panel's numbers; the depth indents the
-     twisty instead of the row, so the numbers stay in line. */
-  & .vimma-bookmarks-numbered {
-    grid-template-columns: 2ch calc(1.5ch + var(--vimma-depth, 0) * 1.25ch) minmax(0, 1fr);
-    padding-inline-start: 0.75rem;
+  & .vimma-panel-host {
+    grid-column: 3;
+  }
 
-    & .vimma-bookmarks-twisty {
-      text-align: end;
-    }
+  /* A row a marked folder holds: its ● dim, as the folder's open takes it too. */
+  & .vimma-bookmarks-held .vimma-panel-mark {
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
+  /* `[panel] numbers = "relative"` (docs/specs/side-panel-counts.md decision 7): the distance
+     in a column after the mark gutter, as the tabs panel's numbers. */
+  & .vimma-bookmarks-numbered {
+    grid-template-columns: 1.5ch 2ch calc(1.5ch + var(--vimma-depth, 0) * 1.25ch) minmax(0, 1fr);
 
     & .vimma-panel-host {
-      grid-column: 3;
+      grid-column: 4;
     }
   }
 

@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* about:vimma (vimma/about/about.html) and about:vimma-whatsnew (whats-new.html). Colours are the
+/* about:vimma (vimma/about/about.html), about:vimma-whatsnew (whats-new.html) and about:vimma-guide
+   (guide.html). Colours are the
    theme tokens, with the built-in theme's values as fallbacks (core/theme.mjs), as on the start
    page. Nothing animates. */
 
@@ -163,4 +164,68 @@ strong {
 
 footer {
   margin-top: 2.5rem;
+}
+
+/* about:vimma-guide (vimma/about/guide.html), which shares this sheet: where a section is, its
+   code blocks, lists and tables, and the sections before and after it. */
+.guide-path,
+.guide-turn {
+  color: var(--vimma-fg-dim, #9197b2);
+  margin: 1rem 0;
+}
+
+.guide-turn {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 2.5rem;
+}
+
+pre.guide-code {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--vimma-bg-dark, #16161e);
+  border: 1px solid var(--vimma-muted, #565f89);
+  border-radius: var(--vimma-radius, 0);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.guide-item {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.guide-marker {
+  color: var(--vimma-fg-dim, #9197b2);
+  flex: none;
+}
+
+.guide-table {
+  overflow-x: auto;
+  margin: 0.5rem 0;
+}
+
+.guide-table td,
+.guide-table th {
+  border-bottom: 1px solid var(--vimma-muted, #565f89);
+}
+
+.guide-contents {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+h4,
+h5,
+h6 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.9rem;
+  color: var(--vimma-fg-bright, #c0caf5);
+}
+
+blockquote {
+  margin: 0.5rem 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--vimma-muted, #565f89);
 }

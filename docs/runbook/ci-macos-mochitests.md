@@ -1,12 +1,12 @@
 ### macOS mochitests (`e2e.yml`, spec macos-build)
 
 The job `mochitest-macos` runs the front-end tests on hosted Apple Silicon Macs (`macos-15`), as
-sub-PR 1 of [macos-build](../specs/macos-build.md) describes, in three shards that run in
-parallel on runners of their own: `mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3`.
+sub-PR 1 of [macos-build](../specs/macos-build.md) describes, in four shards that run in
+parallel on runners of their own: `mochitest (artifact build, macOS, shard 1/4)` to `shard 4/4`.
 Each shard's steps: `npm ci`; in shard 1 only, the whole Vitest suite (`npm test`); GNU tar and
 `gpgv` from Homebrew when the image lacks them; `tools/upstream/firefox-source.sh`;
 `npm run import`; `node tools/artifact-build/artifact-build.ts`, which fetches Mozilla's
-`macosx64-aarch64-opt` build of the same release; and `npm run mochitest -- --artifact --shard=N/3`, headless, with one
+`macosx64-aarch64-opt` build of the same release; and `npm run mochitest -- --artifact --shard=N/4`, headless, with one
 pref set (below). `df -k .` records the free disk before the download, after the unpack and after
 the tests, because GitHub documents only 14 GB for hosted Macs. On a failure a shard uploads
 `mochitest-macos-logs-N` for its number N (its TBPL log and the objdir's `config.log`, kept 7
@@ -28,34 +28,40 @@ could not help. Each shard also ran the same Vitest suite, about 3 minutes; it n
 artifact build (and Vitest in shard 1), use about as many macOS minutes per run as the two did.
 The hosted Macs are also the scarce runner here (a shard waited up to 97 minutes for one in the
 same days), which is why the count stays as low as the time limit allows. When the shards
-approach their limit again, the next step is a fourth entry in the matrix and `--shard=N/4`; the
-split needs no other change. The Linux mochitests use the same split in three shards too
+approach their limit again, the next step is another entry in the matrix and `--shard=N/M`; the
+split needs no other change. The Linux mochitests use the same split
 ([ci-pr-mochitests.md](ci-pr-mochitests.md), "The Linux jobs"); keep the two counts equal, so a
 shard holds the same files on both.
 
+**Why four.** On 30 December 2026 the Linux shards of the same split reached their 25-minute
+limit ([ci-pr-mochitests.md](ci-pr-mochitests.md), "Why four"), and the counts stay equal. The
+macOS shards then held 59.4 minutes of tests in all (3562 s), so four hold about 15 minutes each,
+and a shard job takes about 20 to 23 minutes with its setup.
+
 **How the files are split.** `--shard=N/M` (`tools/mochitest-shards.ts`) takes the test files of
 `tests/browser/browser.toml` and assigns them, longest first, each to the shard with the least
-time so far, using `tools/mochitest-times.json`: each file's median seconds over 24 green macOS
-shard jobs of 3 and 4 December 2026 (a file the job skips counts 0). A file the table does not
+time so far, using `tools/mochitest-times.json`: each file's median seconds over the 28 green
+macOS shard jobs of 29 and 30 December 2026, from their `TEST_START` and `TEST_END` lines
+(at least 1 s a file). A file the table does not
 name, such as a new test, counts as the median file, so it lands in a shard without an edit to
 the table. The split depends only on the manifest and the table. mach runs a shard's files in
 the alphabetical order of their paths, not the manifest's order that a run of the whole
 directory follows, so a file can run after files that never precede it in a full run: a file that
 assumes nothing earlier left a row in the window fails only in some shard (`vimma-request-view`
 in `browser_vimma_statusbar.ts`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
-With that table the three shards hold 856 to 857 s of tests each; mochitest's own
+With that table the four shards hold 890 to 891 s of tests each; mochitest's own
 `--total-chunks`, which cuts the manifest into runs of equal file counts, left two halves 13 %
 apart in November. When the shards drift apart by more than a few minutes, or the table
 misses many files (a unit test fails at a tenth of the manifest), refresh the table from the
 `TEST_START` and `TEST_END` lines of recent green job logs
 (`gh api repos/vimma-browser/vimma/actions/jobs/<id>/logs`).
 
-**Time limit.** `timeout-minutes` is 37, about 1.5 times a shard, as for the macOS build
+**Time limit.** `timeout-minutes` is 34, about 1.5 times a shard, as for the macOS build
 ([#1546](https://github.com/vimma-browser/vimma/issues/1546)): the growing suite does not hit the
 limit, and a hung run still fails with its own log. When it was set, a shard of two took 23.6 to
 27.2 minutes in three runs in November 2026 (median 24.5; about 16.4 of them in the mochitests),
-against 40 to 44 minutes for the single job. With three shards, shard 1 (with Vitest) is expected
-at about 24 minutes and the others at about 21.
+against 40 to 44 minutes for the single job. It was 37 for three shards; with four, shard 1
+(with Vitest) is expected at about 23 minutes and the others at about 20.
 
 **Per-file time limit** ([#1570](https://github.com/vimma-browser/vimma/issues/1570)). The
 shards pass `--setpref=testing.browserTestHarness.timeout=68`, so a test file's limit is 68 s

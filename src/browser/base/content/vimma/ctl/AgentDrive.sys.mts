@@ -30,7 +30,7 @@ import {
   labelAgentLinks,
   labelsCurrent,
 } from "../core/agent-keys.mjs";
-import { AGENT_ELEMENTS, labelRefusal } from "../core/agent-act.mjs";
+import { AGENT_ELEMENTS, labelRefusal, regionRefusal } from "../core/agent-act.mjs";
 import { isBuiltinConn, wrapUntrusted } from "../core/agent.mjs";
 import { isCaseSensitive } from "../core/find.mjs";
 import { urlRoot, urlUp } from "../core/pageurl.mjs";
@@ -66,7 +66,7 @@ type KeysResult = {
   loading: boolean;
   scroll: { y: number };
   steps: StepResult[];
-  stopped?: "changed" | "in-use" | "timeout" | "denied";
+  stopped?: "changed" | "in-use" | "timeout" | "denied" | "payment";
   find?: FindResult;
   links?: string;
   dropped?: number;
@@ -86,6 +86,11 @@ type LinkSession = {
    * elements without a scroll (agent-browser-parity behaviour 9)
    */
   view?: { zoom: number; width: number; height: number } | null;
+  /**
+   * bound by a match (docs/specs/agent-act-by-match.md), not by a list the connection asked for:
+   * no list the user allowed, so it does not let the connection see the page's candidates (M129)
+   */
+  matched?: boolean;
 };
 type DriveContext = {
   /** the agent connection: its labels are its own */
@@ -98,11 +103,10 @@ type DriveContext = {
   /** a follow loaded `url`: into `:mcp log`, and a grant's notice names its host (D14, M23) */
   followed: (url: string, keys: string) => void;
   /**
-   * a step that acts (a follow, `gu`, `gU`, `H`, `L`) on a page where it may pay asks as a
-   * payment, under any grant (docs/specs/mcp-checkpoints.md C1, C6), withdrawn at `until` when
-   * there is one (a conversation's waits until answered, docs/specs/agent-chat-v2.md V1); null
-   * when it may run (no payment, or the user's yes), else the denial's reason. `found`: a
-   * follow's link and whether it is from a `vimma_elements` list
+   * a step that acts (a follow, `gu`, `gU`, `H`, `L`) on a page where it pays is refused and its
+   * tab handed to the user (docs/specs/agent-one-question.md behaviour 5): null when it may run,
+   * else `payment`, or another reason a checker of the step gives. `found`: a follow's link and
+   * whether it is from a `vimma_elements` list
    */
   askPay: (
     step: AgentStep,
@@ -114,6 +118,8 @@ type DriveContext = {
   canLoad: () => boolean;
   /** the tab is still an agent tab (M2), checked before each step */
   stillAgent: () => boolean;
+  /** Whether the tab has been handed to the user since the call began (security.md M112). */
+  handed?: () => boolean;
   /**
    * loads `url` in the tab as the agent's (its principal, its downloads, a slot of the load
    * rate); false when the rate is used up
@@ -149,6 +155,8 @@ const NOT_PAID = {
   ignored: "the user muted this agent in Vimma until it reconnects; nothing was loaded",
   busy: "too many agent requests wait in Vimma; nothing was loaded",
   cancelled: "the payment question was withdrawn; nothing was loaded",
+  // docs/specs/agent-one-question.md behaviour 5: refused, and the tab handed to the user.
+  payment: "a payment step: Vimma never lets an agent pay; nothing was loaded",
 } as Record<string, string>;
 
 /**
@@ -184,6 +192,14 @@ const KIND_NAMES = {
   select: "a select",
   click: "a clickable element",
   link: "a link without an address",
+  // docs/specs/agent-browser-parity-2.md behaviour 4.
+  option: "an option",
+  tab: "a tab",
+  menuitem: "a menu item",
+  slider: "a slider",
+  widget: "a widget that takes keys",
+  // Behaviour 14: a region's label is followed by nothing, even when its element is a link.
+  region: "a region",
 } as Record<string, string>;
 
 /** How long one query to the page's child may take: a hung content process must not hold a call. */
@@ -305,6 +321,7 @@ export const AgentDrive = {
    * (D12; mcp-forms F3).
    * @param scroll the top frame's scroll position when they were collected
    * @param view the page zoom and viewport size then
+   * @param matched bound by a match rather than by a list the connection asked for
    */
   remember(
     conn: unknown,
@@ -313,6 +330,7 @@ export const AgentDrive = {
     source: "links" | "elements",
     scroll: { x: number; y: number } | null = null,
     view: { zoom: number; width: number; height: number } | null = null,
+    matched = false,
   ) {
     let labels = sessions.get(conn);
     if (!labels) sessions.set(conn, (labels = new WeakMap()));
@@ -323,6 +341,7 @@ export const AgentDrive = {
       byLabel,
       scroll,
       view,
+      ...(matched ? { matched } : {}),
     });
   },
 
@@ -356,6 +375,19 @@ export const AgentDrive = {
   },
 
   /**
+   * The generation of the collection behind the connection's current `vimma_elements` list of
+   * the page now in `browser`, while it has a label; else undefined. A list whose filters match
+   * nothing leaves that list as it was (agent-browser-parity P14, since changed), so the frames
+   * keep its collection beside the new one.
+   */
+  listedGen(conn: unknown, browser: Browser): number | undefined {
+    const session = this.current(conn, browser);
+    if (session?.source !== "elements") return undefined;
+    for (const target of session.byLabel.values()) return target.gen;
+    return undefined;
+  },
+
+  /**
    * The element a label of the connection's last `vimma_elements` on the page now in `browser`
    * names (mcp-forms F3), for `vimma_activate` and `vimma_fill`; or why there is none. Only a `vimma_elements`
    * list's labels are clicked: it showed the agent each element's kind and details.
@@ -364,6 +396,7 @@ export const AgentDrive = {
     conn: unknown,
     browser: Browser,
     label: string,
+    { acts = false }: { acts?: boolean } = {},
   ): { target: HintTarget } | { refused: string } {
     const session = this.current(conn, browser);
     if (!session) {
@@ -386,6 +419,8 @@ export const AgentDrive = {
     if (target.bc.currentWindowGlobal !== target.wg) {
       return { refused: labelRefusal(label, "new-page") };
     }
+    // agent-browser-parity-2 behaviour 14, decision 12: a region is listed for its image only.
+    if (acts && target.info?.kind === "region") return { refused: regionRefusal(label) };
     return { target };
   },
 
@@ -422,6 +457,7 @@ export const AgentDrive = {
       followed,
       canLoad,
       stillAgent,
+      handed,
       load,
       countLoad,
       deadline,
@@ -446,7 +482,7 @@ export const AgentDrive = {
     const halt = (): KeysResult["stopped"] | null =>
       Date.now() > deadline
         ? "timeout"
-        : !stillAgent()
+        : !stillAgent() || handed?.()
           ? "changed"
           : VimmaHost.inUse(browser) || AgentShot.capturing(browser)
             ? "in-use"
@@ -488,7 +524,12 @@ export const AgentDrive = {
       } else {
         const note = NOT_PAID[refused] ?? `Vimma did not load (${refused})`;
         Object.assign(result, { ok: false, note });
-        stopped = refused === "cancelled" && Date.now() >= deadline ? "timeout" : "denied";
+        stopped =
+          refused === "payment"
+            ? "payment"
+            : refused === "cancelled" && Date.now() >= deadline
+              ? "timeout"
+              : "denied";
       }
       done.push(result);
       return true;
@@ -614,7 +655,7 @@ export const AgentDrive = {
             Object.assign(result, { ok: false, note: "stale labels: send f again" });
           } else if (!target) {
             Object.assign(result, { ok: false, note: `no link has the label "${label}"` });
-          } else if (target.kind !== "link") {
+          } else if (target.kind !== "link" || target.info?.kind === "region") {
             // mcp-forms F3: a label of a button never becomes a load.
             const what = KIND_NAMES[target.info?.kind ?? "click"] ?? "a clickable element";
             const note = `label "${label}" is ${what}, not a link: f follows links only`;

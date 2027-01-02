@@ -20,14 +20,35 @@
 
 "use strict";
 
+// docs/specs/agent-one-question.md decision 9: the agent tests were written for the questions of
+// `[mcp] ask = "sends"`, which the mode keeps; a test of the default mode `start` sets it for its
+// own run and puts it back.
+ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs").McpHost._askForTests =
+  "sends";
+
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
  *
- * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`).
+ * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`), and any
+ * page only once its parser has made its body: SpecialPowers.ensureFocus reads the page's
+ * `document.activeElement`, which an HTML page without a body gives as null
+ * (Document::GetActiveElement), and throws "ChromeUtils.getClassName: Argument 1 is not an
+ * object" on it. A pane that `ctrl+b enter` just opened can still be parsing its start page when
+ * the focus keys reach it, 200 ms later on the macOS runner.
  */
 async function focusContent(browser: XULBrowserElement) {
   if (browser === gBrowser.selectedBrowser) await tabShown(browser);
+  if (browser.isRemoteBrowser) {
+    await SpecialPowers.spawn(browser, [], () =>
+      ContentTaskUtils.waitForCondition(
+        () => !!content.document.activeElement,
+        "the page has a body",
+      ),
+    );
+  } else {
+    await waitUntil(() => !!browser.contentDocument?.activeElement, "the page has a body");
+  }
   await SimpleTest.promiseFocus(browser);
   Assert.equal(document.activeElement, browser, "focus is in the content browser");
   Assert.ok(
@@ -415,6 +436,20 @@ registerCleanupFunction(() =>
     }
   }),
 );
+
+// The built-in agent remembers in this pref that a task was sent (docs/specs/agent-chat-v2.md
+// Behaviour 28), so every file that sends one sets it, as the product does in a profile. Put back
+// as the file found it, before the leak guard below reads the prefs, so that the next file starts
+// from a profile in which no task was sent and the guard still reports every pref a test sets.
+{
+  const SENT_PREF = "vimma.agent.sentTask";
+  const sentAtStart = Services.prefs.getBoolPref(SENT_PREF, false);
+  const hadValue = Services.prefs.prefHasUserValue(SENT_PREF);
+  registerCleanupFunction(() => {
+    if (hadValue) Services.prefs.setBoolPref(SENT_PREF, sentAtStart);
+    else Services.prefs.clearUserPref(SENT_PREF);
+  });
+}
 
 // Leak guard: Vimma's state outlives a test file in the browser that runs the next one, so a
 // file that ends with a workspace shown, a split open, a question waiting or a pref changed

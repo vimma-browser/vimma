@@ -802,6 +802,7 @@ describe("restrictedErrors", () => {
       "ctl/agent-commands.mjs",
       "ctl/agent-page-commands.mjs",
       "host/VimmaHost.sys.mjs",
+      "host/agent-handoff.mjs",
       "host/agent-ui.mjs",
       "host/mcp-ops.mjs",
     ]);

@@ -24,6 +24,7 @@ import type {
   Usage,
 } from "./agent-providers.ts";
 import type { Budget, Exceeded } from "./agent-budget.ts";
+import type { CallToolResult } from "./agent-results.ts";
 
 /**
  * One tool call, answered as MCP's CallToolResult: through the gate, so it may wait for the
@@ -71,6 +72,34 @@ export type TaskResult = {
 };
 
 const STOPPED = "Not run: the task was stopped.";
+/**
+ * docs/specs/agent-act-by-match.md behaviour 14 and decision 10: after a call that named an
+ * element by a match was refused, the turn's later calls that act on a page do not run, since a
+ * turn written as "fill, then press Search" would otherwise press on a field never filled. Reads
+ * still run: they change nothing, and their results help the model correct itself.
+ */
+const AFTER_REFUSED_MATCH = "Not run: an earlier call of this turn was refused.";
+/**
+ * The calls that act on a page, which a refused match stops for the rest of the turn. An open
+ * loads a page rather than acting on the one there, so it still runs. (This agent has no
+ * bookmarklet tool.)
+ */
+const ACTING = new Set([
+  "vimma_activate",
+  "vimma_fill",
+  "vimma_press",
+  "vimma_hover",
+  "vimma_keys",
+]);
+
+/** Whether a call names an element by a match: its own `match`, or one of its fields'. */
+function namesMatch(args: Record<string, unknown> | null | undefined): boolean {
+  if (!args) return false;
+  if (Object.hasOwn(args, "match")) return true;
+  return (
+    Array.isArray(args.fields) && args.fields.some((f) => f != null && Object.hasOwn(f, "match"))
+  );
+}
 const OVER_BUDGET = "Not run: the task reached its budget.";
 /**
  * The same call refused this many times in a row ends the task: a model that repeats a refused
@@ -110,7 +139,6 @@ export const MAX_RETRY_AFTER = 120;
 export function retryAfterSeconds(header: string | null | undefined, now: number): number | null {
   // Stryker disable next-line StringLiteral: a missing header as other text with letters is no date (NaN): null either way
   const value = (header ?? "").trim();
-  if (!value) return null;
   if (/^\d+$/.test(value)) return Number(value);
   // Only a date has letters: "-5" or "1.5" is neither form.
   if (!/[a-z]/i.test(value)) return null;
@@ -288,12 +316,17 @@ const notRun = (call: ToolCall, text: string): ToolResult => ({
  * clock a `Retry-After` date is read against.
  * `onLeftOut`: called before a request that leaves out a block of results the conversation's
  * requests so far had whole, so the runner can stop pointing at them (agent-speed S4).
+ * `unoffered`: the result for a call to a tool the request did not offer, or null for the
+ * loop's own refusal (docs/specs/agent-tools-core.md behaviour 7: a `core` task's left-out tool
+ * is refused in the one refusal form and offered from the next request). Either way the call
+ * reaches no runner.
  */
 export function startTask(opts: {
   provider: Provider;
   fetch: Fetch;
   key: string;
-  system: string;
+  /** Read for each request when a function, as `tools` is (agent-tools-core decision 19). */
+  system: string | (() => string);
   tools: ToolDef[] | (() => ToolDef[]);
   messages: ChatMessage[];
   runTool: RunTool;
@@ -302,6 +335,7 @@ export function startTask(opts: {
   keepResults?: number | null;
   onEvent?: (e: TaskEvent) => void;
   onLeftOut?: () => void;
+  unoffered?: (name: string) => CallToolResult | null;
   sleep?: Sleep;
   now?: () => number;
 }): { steer(text: string): void; stop(): void; done: Promise<TaskResult> } {
@@ -349,7 +383,7 @@ async function run(
     }
     if (e.status !== 429) return null;
     const asked = retryAfterSeconds(e.retryAfter, now());
-    if (asked !== null && asked > MAX_RETRY_AFTER)
+    if ((asked ?? 0) > MAX_RETRY_AFTER)
       return { end: `the provider asks to wait ${asked} s (rate limit)` };
     const scheduled = RATE_LIMIT_WAITS[rateLimits++];
     if (scheduled === undefined) return { end: null };
@@ -397,7 +431,7 @@ async function run(
       reply = await callModel(provider, {
         fetch: opts.fetch,
         key: opts.key,
-        system: opts.system,
+        system: typeof opts.system === "function" ? opts.system() : opts.system,
         tools: offered,
         messages: pruneResults(messages, keep),
         signal,
@@ -452,9 +486,15 @@ async function run(
     messages.push({ role: "tool", results });
     let exceeded: Exceeded | null = budget.exceeded();
     let repeated: ToolCall | null = null;
+    let matchRefused = false;
     for (const call of message.toolCalls) {
       if (repeated) {
         results.push(notRun(call, STOPPED));
+        continue;
+      }
+      if (matchRefused && ACTING.has(call.name)) {
+        emit({ type: "refused", call, reason: "an earlier call of this turn was refused" });
+        results.push(notRun(call, AFTER_REFUSED_MATCH));
         continue;
       }
       if (signal.aborted) {
@@ -467,12 +507,24 @@ async function run(
         continue;
       }
       budget.step();
+      const unoffered =
+        !call.error && !offered.some((t) => t.name === call.name)
+          ? (opts.unoffered?.(call.name) ?? null)
+          : null;
+      if (unoffered) {
+        emit({ type: "refused", call, reason: `${call.name} is not offered in this profile` });
+        results.push({ id: call.id, name: call.name, isError: true, content: unoffered.content });
+        if (namesMatch(call.args)) matchRefused = true;
+        if (count(call, true)) repeated = call;
+        continue;
+      }
       // Only a tool the request offered and that is still offered now: one added by an earlier
       // call of the same turn joins from the next request (recorded-apis behaviour 54).
       const why = checkToolCall(call, offered) ?? checkToolCall(call, tools());
       if (why) {
         emit({ type: "refused", call, reason: why });
         results.push(notRun(call, `Not run: ${why}.`));
+        if (namesMatch(call.args)) matchRefused = true;
         if (count(call, true)) repeated = call;
         continue;
       }
@@ -488,6 +540,7 @@ async function run(
         result = notRun(call, `The tool failed: ${why}`);
       }
       after = call;
+      if (result.isError && namesMatch(call.args)) matchRefused = true;
       results.push(result);
       emit({ type: "result", call, result });
       if (count(call, isFinalRefusal(result))) repeated = call;

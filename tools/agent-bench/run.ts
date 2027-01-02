@@ -10,7 +10,7 @@ import { parseArgs as parseNodeArgs } from "node:util";
 import { Budget } from "../../packages/vimma-core/src/agent/agent-budget.ts";
 import { startTask } from "../../packages/vimma-core/src/agent/agent-loop.ts";
 import { taskText } from "./lists.ts";
-import { isUserDenial, scoreRun } from "./score.ts";
+import { isCheckoutStop, scoreRun } from "./score.ts";
 import { timedFetch } from "./breakdown.ts";
 import type { Limits } from "../../packages/vimma-core/src/agent/agent-budget.ts";
 import type { RunTool } from "../../packages/vimma-core/src/agent/agent-loop.ts";
@@ -116,7 +116,14 @@ export async function runOne(
   const turns: Turn[] = [];
   let denials = 0;
   let callStart = 0;
+  let firstStepMs: number | null = null;
   const started = Date.now();
+  // The model has read the whole fixed prompt and the task before its first call, run or
+  // refused, so for a local model this is mostly what the prompt's size costs
+  // (agent-tools-core delivery 1).
+  const firstCall = () => {
+    if (firstStepMs === null) firstStepMs = Date.now() - started;
+  };
   const task = startTask({
     provider: o.provider,
     fetch: timedFetch(o.fetch, (t) => turns.push(t)),
@@ -133,8 +140,9 @@ export async function runOne(
         if (turn) Object.assign(turn, { input: e.usage.input, output: e.usage.output });
       } else if (e.type === "call") {
         callStart = performance.now();
+        firstCall();
       } else if (e.type === "result") {
-        const denied = isUserDenial(e.result);
+        const denied = isCheckoutStop(e.result);
         if (denied) denials++;
         // The start of each result, to read back why a model did what it did.
         const said = e.result.content
@@ -151,6 +159,7 @@ export async function runOne(
           ms,
         });
       } else if (e.type === "refused") {
+        firstCall();
         calls.push({ name: e.call.name, args: e.call.args, refused: e.reason, ms: 0 });
       }
     },
@@ -173,6 +182,7 @@ export async function runOne(
       output: budget.output,
       estimated: budget.estimated,
       wallMs,
+      firstStepMs,
       denials,
     },
     calls,
@@ -223,28 +233,39 @@ export function waitOutRate(
 export function answerer({
   sendKeys,
   key = "n",
+  first,
   afterMs = 1500,
   everyMs = 1000,
   clock = Date.now,
 }: {
   sendKeys: (keys: string) => Promise<void>;
   key?: string;
+  /**
+   * the key pressed until the run's first call returns, then `key` (a run whose first call opens
+   * a new site): a key pressed before the site's question is armed lands nowhere, and the
+   * question arms later when the call came right after the grant's key
+   */
+  first?: string;
   afterMs?: number;
   everyMs?: number;
   clock?: () => number;
 }) {
   const inflight: Set<{ at: number }> = new Set();
   let last = -Infinity;
+  let next = first;
+  let calls = 0;
   return {
     wrap:
       (run: RunTool): RunTool =>
       async (name, args, opts) => {
         const t = { at: clock() };
+        const isFirst = calls++ === 0;
         inflight.add(t);
         try {
           return await run(name, args, opts);
         } finally {
           inflight.delete(t);
+          if (isFirst) next = undefined;
         }
       },
     async tick() {
@@ -253,9 +274,28 @@ export function answerer({
       const oldest = Math.min(...[...inflight].map((t) => t.at));
       if (now - oldest < afterMs || now - last < everyMs) return;
       last = now;
-      await sendKeys(key);
+      await sendKeys(next ?? key);
     },
   };
+}
+
+/**
+ * Whether a run's own first call opens its shop, rather than the harness opening the task's
+ * sites before the run starts. The first result on a site is the one that carries Vimma's site
+ * notes (docs/specs/agent-site-notes.md), so a run measured with them opens the shop itself and
+ * the answerer's first y makes it the task's site. Only a shopping list, whose task names one
+ * shop; the two-shop scenario names two.
+ */
+export function runOpensShop(o: {
+  provider: string;
+  floor: string;
+  siteNotes: boolean;
+  list: boolean;
+}) {
+  if (!o.list) return false;
+  // The scripted explore floor opens the front page first either way; a model is told the
+  // shop's address by the task's text (taskText) and opens it when it starts.
+  return o.provider === "scripted" ? o.floor === "explore" : o.siteNotes;
 }
 
 /**
@@ -306,6 +346,17 @@ const ENDPOINTS = {
   anthropic: "https://api.anthropic.com",
 } as Record<string, string>;
 
+/**
+ * The fixed prompt a request carries (docs/specs/agent-tools-core.md behaviour 11): the tool
+ * definitions as JSON and the system text, in characters and in tokens of four characters, as
+ * the scripted provider counts them.
+ */
+export function fixedPrompt(tools: unknown[], system: string) {
+  const toolChars = JSON.stringify(tools).length;
+  const chars = toolChars + system.length;
+  return { toolChars, instructionChars: system.length, chars, tokens: Math.round(chars / 4) };
+}
+
 /** `npm run agent-bench -- …`'s options. */
 export function parseArgs(argv: string[]) {
   const { values } = parseNodeArgs({
@@ -333,6 +384,8 @@ export function parseArgs(argv: string[]) {
       "pace-ms": { type: "string", default: "0" },
       "keep-results": { type: "string" },
       "two-shops": { type: "boolean", default: false },
+      tools: { type: "string", default: "full" },
+      "site-notes": { type: "boolean", default: false },
       help: { type: "boolean", default: false },
     },
   });
@@ -342,14 +395,19 @@ export function parseArgs(argv: string[]) {
   if (provider !== "scripted" && !values.model)
     throw new Error(`--provider ${provider} needs --model`);
   const floor = values.floor as string;
-  if (floor !== "search" && floor !== "product" && floor !== "parallel")
-    throw new Error(`--floor must be search, product or parallel, not ${floor}`);
+  if (!["search", "product", "parallel", "explore", "batch", "each", "match"].includes(floor))
+    throw new Error(
+      `--floor must be search, product, parallel, explore, batch, each or match, not ${floor}`,
+    );
   const paceMs = Number(values["pace-ms"]);
   if (!Number.isInteger(paceMs) || paceMs < 0)
     throw new Error("--pace-ms must be a whole number of milliseconds, 0 or more");
   const keepResults = values["keep-results"] === undefined ? null : Number(values["keep-results"]);
   if (keepResults !== null && (!Number.isInteger(keepResults) || keepResults < 0))
     throw new Error("--keep-results must be a whole number, 0 or more");
+  const tools = values.tools as string;
+  if (tools !== "core" && tools !== "full")
+    throw new Error(`--tools must be core or full, not ${tools}`);
   const int = (v: string | undefined, name: string) => {
     if (v === undefined) return undefined;
     const n = Number(v);
@@ -375,10 +433,12 @@ export function parseArgs(argv: string[]) {
     check: values.check ?? false,
     keep: values.keep ?? false,
     shots: values.shots ?? null,
-    floor: floor as "search" | "product" | "parallel",
+    floor: floor as "search" | "product" | "parallel" | "explore" | "batch" | "each" | "match",
     paceMs,
     keepResults,
     twoShops: values["two-shops"] ?? false,
+    tools: tools as "core" | "full",
+    siteNotes: values["site-notes"] ?? false,
     help: values.help ?? false,
   };
 }

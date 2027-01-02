@@ -9,6 +9,7 @@
 
 import {
   HINT_MAX_COORD,
+  OFFSCREEN_CLOCK_READS,
   OFFSCREEN_MAX_READS,
   OFFSCREEN_QUERY_MAX,
   HINT_REPLY_MAX_FRAMES,
@@ -48,6 +49,13 @@ export interface Found {
    * (findOffScreen), its `rect` its first box, not clipped.
    */
   offscreen?: true;
+  /**
+   * An agent's list asked with the kind region: a figure, a table or an image, listed for its
+   * image only (docs/specs/agent-browser-parity-2.md behaviour 12); `clipped` when its box
+   * reaches past the viewport (behaviour 15).
+   */
+  region?: true;
+  clipped?: true;
 }
 export type FoundFrame = { bc: BrowsingContext; el: Element; rect: Rect };
 
@@ -61,6 +69,8 @@ const MAX_FRAMES = HINT_REPLY_MAX_FRAMES;
  * loses the rest of its clipped controls' labels, not its time.
  */
 const CLIP_WALK_MAX_READS = 10000;
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
  * Hintable by what they are: the HTML and ARIA vocabulary Vimium (`LocalHints.isClickable`) and
@@ -116,7 +126,57 @@ const ENTRIES = ["menuitem", "menuitemcheckbox", "menuitemradio", "option", "tre
   .map((r) => `[role=${r}]`)
   .join(",");
 
+/** What makes a widget's own text no name of it: its entries, and what a person types in. */
+const NOT_WIDGET_TEXT = [
+  ENTRIES,
+  // A radio group's entries.
+  "[role=radio]",
+  "input",
+  "select",
+  "textarea",
+  "[contenteditable]:not([contenteditable=false])",
+].join(",");
+
+/**
+ * Whether the widget `el` holds an entry or a field (docs/specs/agent-browser-parity-2.md
+ * behaviour 1): its text would then repeat its entries' own lines, or carry what the user typed
+ * into an editor inside it, so it is listed with none. One query, so that it costs no walk.
+ */
+export const holdsEntryOrField = (el: Element): boolean => !!el.querySelector(NOT_WIDGET_TEXT);
+
 const LINKS = "a[href]";
+
+/**
+ * The roles of a widget that takes keys (docs/specs/agent-browser-parity-2.md behaviour 1): an
+ * agent sends its keys to the widget, so an agent's list gives it a line of its own even when its
+ * entries make it yield above (decision 1).
+ */
+const KEY_WIDGETS = [
+  "listbox",
+  "menu",
+  "menubar",
+  "tablist",
+  "tree",
+  "radiogroup",
+  "combobox",
+  "slider",
+]
+  .map((r) => `[role=${r}]`)
+  .join(",");
+
+/**
+ * Whether `el` is a widget that takes keys (agent-browser-parity-2 behaviour 1): one of
+ * KEY_WIDGETS' roles, in the tab order or naming an active descendant. Decided by its role and
+ * attributes only, never by its entries or its text (decision 2), so that a key that rewrites
+ * its options or moves its active one cannot take it out of the list.
+ */
+export function isKeyWidget(el: Element): boolean {
+  if (!el.matches(KEY_WIDGETS)) return false;
+  const tabIndex = (el as HTMLElement).tabIndex;
+  return (
+    (typeof tabIndex === "number" && tabIndex >= 0) || el.hasAttribute("aria-activedescendant")
+  );
+}
 
 /** Listener types that make an element clickable (Tridactyl watches addEventListener for these). */
 const LISTENER_TYPES = ["click", "mousedown"];
@@ -234,7 +294,10 @@ function onScreenElements(win: Window, vw: number, vh: number): Set<Element> {
   // (`unoccluded`), whose point hit tests do check the clip, decides which of them show. Others
   // are walked too, since a clipped element may sit inside one that takes no pointer events or
   // has no box (`display: contents`). The walk reads at most CLIP_WALK_MAX_READS boxes
-  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path").
+  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path"). The shapes inside an
+  // `svg` are hit-tested the same way, by the area's centre alone (#2681: the keys of a board
+  // drawn as SVG; DisplaySVGItem::HitTest, layout/svg/DisplaySVGItem.cpp, asks for the rect's
+  // centre), so they are walked and added as a clipped element's children are.
   /** Element, and whether a left-out clip holds it. */
   const queue: [Element, boolean][] = [...out].map((el) => [el, false] as [Element, boolean]);
   let reads = 0;
@@ -247,7 +310,10 @@ function onScreenElements(win: Window, vw: number, vh: number): Set<Element> {
         if (++reads > CLIP_WALK_MAX_READS) break walk;
         const box = boxOnScreen(win, child, vw, vh);
         if (box === undefined) continue;
-        const inClip = clipped || (!!box && win.getComputedStyle(child)?.clipPath !== "none");
+        const inClip =
+          clipped ||
+          (!!box &&
+            (child.namespaceURI === SVG_NS || win.getComputedStyle(child)?.clipPath !== "none"));
         // A subframe gets no occlusion check later (visibleFrames): one the walk finds must
         // take a click now, or it would be labelled in the part a clip hides.
         if (inClip && box && (!FRAMES_SET.has(child.localName) || unoccluded(child, box))) {
@@ -290,26 +356,56 @@ function boxOnScreen(win: Window, el: Element, vw: number, vh: number): Rect | n
   return width >= 1 && height >= 1 ? { x, y, width, height } : undefined;
 }
 
+/** A point in a frame's viewport, in CSS pixels: x, then y. */
+type Point = [number, number];
+
 /**
  * Whether a click at some point of `rect` lands on `el`: the centre, then the four corners
  * one pixel in. A fixed header or a modal over it fails all five. The viewport hit test above
- * cannot tell this: it reports everything under the area, covered or not.
+ * cannot tell this: it reports everything under the area, covered or not. A rotated or skewed
+ * element, such as a corner ribbon partly off the screen, may cover none of these points of its
+ * bounding box, so its own drawn boxes are tried too (turnedPoints).
  */
 function unoccluded(el: Element, rect: Rect): boolean {
   const root = el.getRootNode() as Document | ShadowRoot;
   const { x, y, width: w, height: h } = rect;
-  const points = [
+  const points: Point[] = [
     [x + w / 2, y + h / 2],
     [x + 1, y + 1],
     [x + w - 1, y + 1],
     [x + 1, y + h - 1],
     [x + w - 1, y + h - 1],
   ];
-  for (const [px, py] of points) {
-    const hit = root.elementFromPoint(px as number, py as number);
-    if (hit && (hit === el || el.contains(hit))) return true;
+  const lands = ([px, py]: Point) => {
+    const hit = root.elementFromPoint(px, py);
+    return !!hit && (hit === el || el.contains(hit));
+  };
+  return points.some(lands) || turnedPoints(el, rect).some(lands);
+}
+
+/**
+ * Points inside `el`'s drawn boxes that are not upright rectangles (a transform turned or skewed
+ * them), and inside `rect`: each box's centre, and the points a quarter of the way from each of
+ * its corners to the centre. None for an upright element, so that only a turned one costs more
+ * hit tests. The boxes are in its document's viewport pixels (getBoxQuads' default), as `rect`.
+ */
+function turnedPoints(el: Element, rect: Rect): Point[] {
+  const out: Point[] = [];
+  let quads: DOMQuad[];
+  try {
+    quads = (el as Element & { getBoxQuads(): DOMQuad[] }).getBoxQuads();
+  } catch {
+    return out; // no layout to read, as when the frame is being torn down
   }
-  return false;
+  for (const { p1, p2, p3, p4 } of quads) {
+    if (p1.y === p2.y && p2.x === p3.x && p3.y === p4.y && p4.x === p1.x) continue;
+    const cx = (p1.x + p2.x + p3.x + p4.x) / 4;
+    const cy = (p1.y + p2.y + p3.y + p4.y) / 4;
+    out.push([cx, cy]);
+    for (const p of [p1, p2, p3, p4]) out.push([p.x + (cx - p.x) * 0.75, p.y + (cy - p.y) * 0.75]);
+  }
+  const { x, y, width: w, height: h } = rect;
+  return out.filter(([px, py]) => px >= x && px < x + w && py >= y && py < y + h);
 }
 
 /**
@@ -433,7 +529,10 @@ export function viewportSize(win: Window): { vw: number; vh: number } {
  *   focus); `disabled` keeps disabled controls (an agent's `vimma_elements`,
  *   docs/specs/mcp-forms.md F5); `hover` hints what can be hovered (docs/specs/hover.md);
  *   `hoverToo` adds to what can be clicked what only hovering does something with (an agent's
- *   list asked with the kind hover, hover.md decision 10)
+ *   list asked with the kind hover, hover.md decision 10); `widgets` adds each widget that takes
+ *   keys (isKeyWidget) that is not a target already, wherever it is (an agent's list,
+ *   docs/specs/agent-browser-parity-2.md behaviours 1 and 2; the user's hints stay as they are,
+ *   decision 1)
  */
 export function collectTargets(
   win: Window,
@@ -443,16 +542,25 @@ export function collectTargets(
     disabled = false,
     hover = false,
     hoverToo = false,
+    widgets = false,
+    regions = false,
   }: {
     linksOnly: boolean;
     blocks?: boolean;
     disabled?: boolean;
     hover?: boolean;
     hoverToo?: boolean;
+    widgets?: boolean;
+    regions?: boolean;
   },
 ): { targets: Found[]; frames: FoundFrame[] } {
   if (hover) return collectHover(win);
-  if (hoverToo) return withHoverOnly(win, collectTargets(win, { linksOnly: false, disabled }));
+  if (regions && !linksOnly && !blocks) {
+    return withRegions(win, collectTargets(win, { linksOnly: false, disabled, hoverToo, widgets }));
+  }
+  if (hoverToo) {
+    return withHoverOnly(win, collectTargets(win, { linksOnly: false, disabled, widgets }));
+  }
   const { vw, vh } = viewportSize(win);
   if (blocks) {
     const onScreen = onScreenElements(win, vw, vh);
@@ -463,12 +571,17 @@ export function collectTargets(
   const strong = new Set<Element>();
   const declared = new Set<Element>();
   const inferred = new Set<Element>();
+  /** Inferred targets with a click or mousedown listener of their own (listeningParts). */
+  const listening: Element[] = [];
   const frameEls: Element[] = [];
   /** On screen and none of the above: looked at for a delegated handler. */
   const rest: Element[] = [];
+  /** Widgets that take keys, for an agent's list (`widgets`). */
+  const keyWidgets: Element[] = [];
   const strongSelector = linksOnly ? LINKS : STRONG;
   for (const el of onScreenElements(win, vw, vh)) {
     const name = el.localName;
+    if (widgets && !linksOnly && !NEVER.has(name) && isKeyWidget(el)) keyWidgets.push(el);
     if (name === "iframe" || name === "frame") {
       frameEls.push(el);
     } else if (el.matches(strongSelector)) {
@@ -476,10 +589,10 @@ export function collectTargets(
     } else if (!linksOnly && !NEVER.has(name)) {
       if (el.matches(DECLARED)) {
         declared.add(el);
-      } else if (
-        el.matches(FOCUSABLE) ||
-        LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))
-      ) {
+      } else if (LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))) {
+        inferred.add(el);
+        listening.push(el);
+      } else if (el.matches(FOCUSABLE)) {
         inferred.add(el);
       } else {
         rest.push(el);
@@ -499,6 +612,34 @@ export function collectTargets(
     for (let p = parentOf(el); p && !yielded.has(p); p = parentOf(p)) {
       yielded.add(p);
       if (!delegated.has(p)) inferred.delete(p);
+    }
+  }
+  // A container that listens for the mouse itself (a board's pan, zoom and selection) yields
+  // to the parts inside it that listen for a click of their own (docs/specs/m1-hints.md,
+  // "Follow-up: parts of a listening container"): a label of the container sends its events to
+  // the container, never to a part, so it would leave every part unreachable.
+  const shownAt = new Map<Element, Rect | null>();
+  const shownRect = (el: Element) => {
+    let r = shownAt.get(el);
+    if (r === undefined) {
+      const box = visibleRect(el, vw, vh);
+      r = box && unoccluded(el, box) ? box : null;
+      shownAt.set(el, r);
+    }
+    return r;
+  };
+  if (listening.length > 1) {
+    const named = new Set<Element>([...strong, ...declared]);
+    /** Ancestors already made to yield: each is walked past once. */
+    const passed = new Set<Element>();
+    for (const el of listening) {
+      // A part of a link or button is dropped below as before, and one that does not show
+      // would leave the container's area without any label.
+      if (insideCandidate(el, named) || !shownRect(el)) continue;
+      for (let p = parentOf(el); p && !passed.has(p); p = parentOf(p)) {
+        passed.add(p);
+        inferred.delete(p);
+      }
     }
   }
   if (inferred.size) {
@@ -526,9 +667,8 @@ export function collectTargets(
       continue; // only the editing host of a contenteditable region
     }
     if (!disabled && (el as HTMLInputElement).disabled) continue;
-    const rect = visibleRect(el, vw, vh);
+    const rect = shownRect(el);
     if (!rect) continue;
-    if (!unoccluded(el, rect)) continue;
     const found: Found = { el, rect, kind: kindOf(el) };
     // An SVG <a> has an SVGAnimatedString href, and F cannot open a URL over the cap: no href.
     const href = (el as HTMLAnchorElement).href;
@@ -547,6 +687,17 @@ export function collectTargets(
     }),
   );
   const kept = dropped.size ? targets.filter((t) => !dropped.has(t.el)) : targets;
+  // agent-browser-parity-2 behaviour 2: a widget that takes keys is listed whatever its entries
+  // or the targets around it made of it above, so long as it shows.
+  for (const el of keyWidgets) {
+    if (kept.length >= MAX_TARGETS) break;
+    if (shown.has(el) && !dropped.has(el)) continue;
+    if (!disabled && (el as HTMLInputElement).disabled) continue;
+    // Only the editing host of a contenteditable region, as above and off screen.
+    if ((parentOf(el) as HTMLElement | null)?.isContentEditable) continue;
+    const rect = shownRect(el);
+    if (rect) kept.push({ el, rect, kind: kindOf(el) });
+  }
 
   return { targets: kept, frames: visibleFrames(win, frameEls) };
 }
@@ -554,6 +705,8 @@ export function collectTargets(
 /** What the off-screen count reads: the targets by what they are and by declared behaviour. */
 const NAMED = [STRONG, DECLARED].join(",");
 const COUNTED = [NAMED, FOCUSABLE].join(",");
+/** What the off-screen walk reads: COUNTED, and the widgets that take keys (isKeyWidget). */
+const WALKED = [COUNTED, KEY_WIDGETS].join(",");
 /**
  * The longest the off-screen count may take in one frame, in ms: well inside the list's own
  * time limit, whatever the page's elements cost to read.
@@ -571,12 +724,17 @@ const OFFSCREEN_MAX_MS = 50;
  * is not counted, nor a target inside another (the list keeps the outer one), a label of a
  * field (the list keeps the field), an editable region's inner elements, or a frame (its own
  * elements are counted against its own viewport by its own frame, when the list reaches it).
+ * A widget that takes keys (isKeyWidget) is counted wherever it is, as the list keeps it
+ * (docs/specs/agent-browser-parity-2.md behaviour 2).
  * Targets only a listener or a pointer cursor makes, and those only hovering does something
  * with, are not counted: finding them reads every element of the page, which the list does only
  * on screen. Nor are elements in shadow trees. An element in the viewport's band, but left out
  * of the list (covered, scrolled away sideways or inside a scrolled box) is neither above nor
- * below. Every element the selector gives is one of at most OFFSCREEN_MAX_READS reads, skipped
- * or counted, and the whole count takes at most OFFSCREEN_MAX_MS, so that a page of many or
+ * below, and one no scrolling brings into view (scrollReaches: placed before the page's start,
+ * in a fixed layer moved off the viewport) is not counted, so that the count never sends an
+ * agent scrolling for it. Every element the selector gives is one of at most
+ * OFFSCREEN_MAX_READS reads, skipped or counted, and the whole count takes at most
+ * OFFSCREEN_MAX_MS, looked at every OFFSCREEN_CLOCK_READS reads, so that a page of many or
  * deeply nested elements cannot make the list slow or time it out; past either the count is
  * `capped`.
  * @param win  the frame's content window, its layout flushed by the collection before
@@ -613,8 +771,7 @@ const OFFSCREEN_QUERY_MAX_MS = 200;
  * `limits.ms`, matching included, so that a page of many elements cannot make the list slow;
  * past either it is `capped`, and its counts are a floor. Beyond the count's rules, only what a
  * person could reach by scrolling is given (reachable): nothing behind a modal dialog, inert,
- * taking no pointer events, clipped away by a box that does not scroll, or placed before the
- * page's start.
+ * taking no pointer events, or clipped away by a box that does not scroll.
  * @param win  the frame's content window, its layout flushed by the collection before
  * @param matches  whether an element passes the list's query and kinds, by its description
  * @param limits  only a test gives other ones, to check each limit apart from the other
@@ -667,36 +824,175 @@ const REACH_MAX_DEPTH = 256;
  * it: the on-screen list's hit test (onScreenElements, unoccluded) cannot run on what is off
  * screen, so what it rules out is ruled out from the style and boxes: an element outside the
  * page's modal dialog, inert or taking no pointer events, wholly outside an ancestor that clips
- * its overflow without scrolling (a collapsed menu, a box of no height), or before the page's
- * start where no scroll reaches (a trap for bots). Whether something covers it there is known
- * only once it is in view, where a step checks it (bringIntoView).
+ * its overflow without scrolling (a collapsed menu, a box of no height). What no scroll reaches
+ * at all (a trap for bots placed before the page's start) the walk has left out already
+ * (scrollReaches). Whether something covers it there is known only once it is in view, where a
+ * step checks it (bringIntoView).
  */
 function reachable(win: Window, el: Element, box: DOMRect, modal: Element | null): boolean {
   if (modal && !modal.contains(el)) return false;
   if (el.closest("[inert]")) return false;
   if (win.getComputedStyle(el)?.pointerEvents === "none") return false;
   const doc = win.document;
-  let scrolls = false;
   let depth = 0;
   for (let p = parentOf(el); p && p !== doc.body && p !== doc.documentElement; p = parentOf(p)) {
     if (++depth > REACH_MAX_DEPTH) break;
     const style = win.getComputedStyle(p);
     if (!style) continue;
     const { overflowX: x, overflowY: y } = style;
-    const scrolling = (o: string) => o === "auto" || o === "scroll";
-    if (scrolling(x) || scrolling(y)) {
-      scrolls = true;
-      continue;
-    }
+    if (scrolling(x) || scrolling(y)) continue;
     if (x === "visible" && y === "visible") continue;
     const r = p.getBoundingClientRect();
     const outY = y !== "visible" && (box.bottom <= r.top || box.top >= r.bottom);
     const outX = x !== "visible" && (box.right <= r.left || box.left >= r.right);
     if (outY || outX) return false;
   }
-  // Before the page's start (above its top or left of its left edge), only a box that scrolls
-  // on its own can bring it into view.
-  return scrolls || (box.bottom + win.scrollY > 0 && box.right + win.scrollX > 0);
+  return true;
+}
+
+/** Overflow values with which a person can scroll a box (overlay is Gecko's alias of auto). */
+const scrolling = (o: string) => o === "auto" || o === "scroll" || o === "overlay";
+
+/**
+ * What a person's scrolling moves an element with: the page, a box between it and the page
+ * that scrolls on its own (that box), or nothing, for an element in a `position: fixed` layer.
+ */
+type Mover = "page" | "fixed" | Element;
+
+/** What one walk has learnt: each element's Mover for what flows inside it, each box's reach. */
+type ReachMemo = { movers: Map<Element, Mover>; boxes: Map<Element, boolean> };
+
+/**
+ * The part of the page that scrolling it can show, in this frame's viewport pixels now: from
+ * its start to its end, which is the viewport where the page cannot scroll. Read from the
+ * window, which has the root's scroll range even when no element is the scrolling element.
+ */
+function pageReach(win: Window, vw: number, vh: number) {
+  return {
+    top: win.scrollMinY - win.scrollY,
+    left: win.scrollMinX - win.scrollX,
+    bottom: win.scrollMaxY - win.scrollY + vh,
+    right: win.scrollMaxX - win.scrollX + vw,
+  };
+}
+
+type Reach = ReturnType<typeof pageReach>;
+
+/**
+ * Whether scrolling can bring `el`, off screen with its first box `box`, into view (#2617): one
+ * the page moves must lie within what the page scrolls to (pageReach), so a skip link placed
+ * above the page's start, or anything past a page that cannot scroll, is out of reach. One in a
+ * fixed layer moved off the viewport (a skip link at a negative top, a bottom sheet moved below
+ * the screen) never comes into view by scrolling. One in a box that scrolls on its own is taken
+ * to be within reach when that box itself is, as the box's own scroll may show it.
+ */
+function scrollReaches(
+  win: Window,
+  el: Element,
+  box: DOMRect,
+  reach: Reach,
+  vw: number,
+  vh: number,
+  memo: ReachMemo,
+): boolean {
+  const mover = moverOf(win, el, memo.movers);
+  if (mover === "fixed") return false;
+  if (mover === "page") return within(box, reach);
+  let known = memo.boxes.get(mover);
+  if (known === undefined) {
+    const r = mover.getBoundingClientRect();
+    const onScreen = r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+    known = onScreen || scrollReaches(win, mover, r, reach, vw, vh, memo);
+    memo.boxes.set(mover, known);
+  }
+  return known;
+}
+
+const within = (box: DOMRect, reach: Reach) =>
+  box.bottom > reach.top &&
+  box.top < reach.bottom &&
+  box.right > reach.left &&
+  box.left < reach.right;
+
+/**
+ * Whether a box with `style` is the containing block of an absolutely positioned element in it:
+ * positioned, or one of the properties that make it so for fixed ones too (CSS Transforms 1,
+ * Filter Effects 1, CSS Containment 2, and `will-change` naming one of them).
+ */
+function holdsPlaced(style: CSSStyleDeclaration): boolean {
+  return (
+    style.position !== "static" ||
+    style.transform !== "none" ||
+    style.translate !== "none" ||
+    style.rotate !== "none" ||
+    style.scale !== "none" ||
+    style.perspective !== "none" ||
+    style.filter !== "none" ||
+    style.backdropFilter !== "none" ||
+    /\b(transform|translate|rotate|scale|perspective|filter|backdrop-filter)\b/.test(
+      style.willChange,
+    ) ||
+    /\b(paint|layout|strict|content)\b/.test(style.contain)
+  );
+}
+
+/** The parent in the tree that lays it out: a slotted element's slot, a shadow root's host. */
+const flatParent = (el: Element) => el.openOrClosedAssignedSlot ?? parentOf(el);
+
+/**
+ * What moves `el` when a person scrolls (Mover), from its own position and its ancestors', in
+ * the tree that lays it out (flatParent), so that what a shadow tree's scrolling box shows
+ * through a slot is that box's. An absolutely positioned element is placed, clipped and
+ * scrolled by its containing block, the nearest positioned or transformed ancestor: the boxes
+ * between, such as an app's scrolling box that is not positioned, do not move it.
+ * @param movers  each element's Mover for what flows inside it, learnt in one walk, so that the
+ *   ancestors of many elements are each read once
+ */
+function moverOf(win: Window, el: Element, movers: Map<Element, Mover>): Mover {
+  const own = win.getComputedStyle(el)?.position;
+  if (own === "fixed") return "fixed";
+  const doc = win.document;
+  const scroller = doc.scrollingElement;
+  let escaping = own === "absolute";
+  const chain: Element[] = [];
+  let mover: Mover = "page";
+  let depth = 0;
+  for (let p = flatParent(el); p && p !== doc.documentElement; p = flatParent(p)) {
+    if (++depth > REACH_MAX_DEPTH) break;
+    let style: CSSStyleDeclaration | null = null;
+    if (escaping) {
+      style = win.getComputedStyle(p);
+      if (style && !holdsPlaced(style)) continue;
+      escaping = false;
+    }
+    const known = movers.get(p);
+    if (known) {
+      mover = known;
+      break;
+    }
+    chain.push(p);
+    style ??= win.getComputedStyle(p);
+    if (!style) continue;
+    // Its own scroll before its position, since a box that scrolls inside a fixed layer still
+    // brings its contents into view; and only a box with something to scroll, which <body>,
+    // whose overflow the viewport takes, never has.
+    if (
+      p !== scroller &&
+      (scrolling(style.overflowX) || scrolling(style.overflowY)) &&
+      (p.scrollTopMax > 0 || p.scrollLeftMax > 0 || p.scrollTopMin < 0 || p.scrollLeftMin < 0)
+    ) {
+      mover = p;
+      break;
+    }
+    if (style.position === "fixed") {
+      mover = "fixed";
+      break;
+    }
+    // What flows inside an absolutely positioned box moves as that box does.
+    if (style.position === "absolute") escaping = true;
+  }
+  for (const p of chain) movers.set(p, mover);
+  return mover;
 }
 
 /**
@@ -709,25 +1005,31 @@ function walkOffScreen(
   limits: { reads: number; ms: number },
   visit: (el: Element, where: "above" | "below", box: DOMRect) => void,
 ): boolean {
-  const { vh } = viewportSize(win);
+  const { vw, vh } = viewportSize(win);
+  const reach = pageReach(win, vw, vh);
+  const memo: ReachMemo = { movers: new Map(), boxes: new Map() };
   const until = ChromeUtils.now() + limits.ms;
   let reads = 0;
-  for (const el of win.document.querySelectorAll(COUNTED)) {
-    if (++reads > limits.reads || ChromeUtils.now() > until) return true;
+  for (const el of win.document.querySelectorAll(WALKED)) {
+    if (++reads > limits.reads) return true;
+    if (reads % OFFSCREEN_CLOCK_READS === 0 && ChromeUtils.now() > until) return true;
     const name = el.localName;
     if (NEVER.has(name) || FRAMES_SET.has(name)) continue;
+    const widget = isKeyWidget(el);
+    if (!widget && !el.matches(COUNTED)) continue;
     if (name === "label" && (el as HTMLLabelElement).control) continue;
     // Only the editing host of a contenteditable region, as the list.
     if (name !== "a" && (parentOf(el) as HTMLElement | null)?.isContentEditable) continue;
     // As the list: a strong target is never inside another, a declared one only inside a strong
-    // or declared one, and one only focusable inside any.
-    if (!el.matches(STRONG)) {
+    // or declared one, one only focusable inside any, and a widget that takes keys inside none.
+    if (!widget && !el.matches(STRONG)) {
       const outer = el.matches(DECLARED) ? NAMED : COUNTED;
       if (parentOf(el)?.closest(outer)) continue;
     }
     const box = firstBox(el);
     const where = !box ? null : box.bottom <= 0 ? "above" : box.top >= vh ? "below" : null;
     if (!where || !el.checkVisibility({ visibilityProperty: true })) continue;
+    if (!scrollReaches(win, el, box as DOMRect, reach, vw, vh, memo)) continue;
     visit(el, where, box as DOMRect);
   }
   return false;
@@ -914,6 +1216,113 @@ function withHoverOnly(
     }));
   const targets = [...clickable.targets, ...extra].slice(0, MAX_TARGETS);
   return { targets, frames: clickable.frames };
+}
+
+/**
+ * What can be a region of an agent's list (docs/specs/agent-browser-parity-2.md behaviour 12): a
+ * figure, a table, a graphic, and an element whose role says it is one of these or a landmark
+ * region.
+ */
+const REGIONS =
+  "figure, table, img, svg, canvas, video, [role~='figure'], [role~='img'], [role~='table'], " +
+  "[role~='region']";
+/**
+ * Regions that hold what is inside them: a graphic or a table inside one of these is shown by
+ * its image and named by its caption, so it is not listed apart. A landmark region (`region`)
+ * is not one, since a page's section holds figures an agent wants alone.
+ */
+const HOLDING =
+  "figure, table, img, svg, canvas, video, [role~='figure'], [role~='img'], [role~='table']";
+/** The least width and height of a region's box, in CSS pixels (behaviour 12). */
+const REGION_MIN = 48;
+/** The most regions one frame lists: as many as a list holds lines. */
+const REGIONS_MAX = 200;
+
+/**
+ * What can be clicked, with the regions on screen after it (docs/specs/agent-browser-parity-2.md
+ * behaviours 12 and 21, decision 25), each marked `region`: a REGIONS element at least
+ * REGION_MIN by REGION_MIN, shown (the occlusion check of a target), not inside another region
+ * that holds what is in it (HOLDING), and not inside a listed element, nor one itself, unless
+ * that element holds another listed element: a graphic inside a link or a button is that
+ * control, whose label already gives its image, while one inside a listed container whose parts
+ * are listed (a board, a list box drawn as a picture) is the picture of those parts. Their kind
+ * for the overlay is `click`; the agent's list says `region` (agent-fields
+ * describeAgentElements). The user's hints never collect them.
+ */
+function withRegions(
+  win: Window,
+  clickable: { targets: Found[]; frames: FoundFrame[] },
+): { targets: Found[]; frames: FoundFrame[] } {
+  const listed = new Set(clickable.targets.map((t) => t.el));
+  /** Listed elements that hold another listed element. */
+  const containers = new Set<Element>();
+  for (const t of clickable.targets) {
+    for (let p = parentOf(t.el); p; p = parentOf(p)) {
+      if (containers.has(p)) break;
+      if (listed.has(p)) containers.add(p);
+    }
+  }
+  const { vw, vh } = viewportSize(win);
+  // The document's own regions, and those in shadow trees that the viewport's hit test found.
+  const candidates = new Set<Element>(win.document.querySelectorAll(REGIONS));
+  for (const el of onScreenElements(win, vw, vh)) if (el.matches(REGIONS)) candidates.add(el);
+  const regions: Found[] = [];
+  const chosen = new Set<Element>();
+  /** Whether a listed element, or a region that holds what is in it, has `el` (or is it). */
+  const held = (el: Element) => {
+    for (let p: Element | null = el; p; p = parentOf(p)) {
+      if (listed.has(p) && !containers.has(p)) return true;
+      if (p !== el && chosen.has(p) && p.matches(HOLDING)) return true;
+    }
+    return false;
+  };
+  // Only those on screen go on to the sort and the ancestor walks, which a page of many
+  // figures would otherwise make long.
+  const onScreen = [...candidates].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+  });
+  // Document order, so that an outer region is chosen before what it holds.
+  const ordered = onScreen.sort((a, b) =>
+    a === b ? 0 : a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */ ? -1 : 1,
+  );
+  for (const el of ordered) {
+    if (regions.length >= REGIONS_MAX) break;
+    if (NEVER.has(el.localName) || held(el)) continue;
+    let b: Rect = el.getBoundingClientRect();
+    // A table's caption is drawn outside the table's own box (in Gecko's table wrapper), so its
+    // image would cut off the words that name it.
+    const caption = isHTML(el, "table") ? el.caption : null;
+    if (caption) b = union(b, caption.getBoundingClientRect());
+    if (b.width < REGION_MIN || b.height < REGION_MIN) continue;
+    const shown = visibleRect(el, vw, vh);
+    if (!shown || !unoccluded(el, shown)) continue;
+    const rect = clip(b, vw, vh) ?? shown;
+    chosen.add(el);
+    const clipped = b.x < 0 || b.y < 0 || b.x + b.width > vw || b.y + b.height > vh;
+    regions.push({ el, rect, kind: "click", region: true, ...(clipped ? { clipped: true } : {}) });
+  }
+  const targets = [...clickable.targets, ...regions].slice(0, MAX_TARGETS);
+  return { targets, frames: clickable.frames };
+}
+
+/** The smallest box holding both. */
+function union(a: Rect, b: Rect): Rect {
+  if (!(b.width > 0 && b.height > 0)) return { x: a.x, y: a.y, width: a.width, height: a.height };
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  const right = Math.max(a.x + a.width, b.x + b.width);
+  const bottom = Math.max(a.y + a.height, b.y + b.height);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** The part of `r` in a viewport `vw` by `vh`, or null when none of it is. */
+function clip(r: Rect, vw: number, vh: number): Rect | null {
+  const x = Math.max(r.x, 0);
+  const y = Math.max(r.y, 0);
+  const right = Math.min(r.x + r.width, vw);
+  const bottom = Math.min(r.y + r.height, vh);
+  return right - x >= 1 && bottom - y >= 1 ? { x, y, width: right - x, height: bottom - y } : null;
 }
 
 const FRAMES_SET = new Set(["iframe", "frame"]);

@@ -41,6 +41,34 @@ export function tabTarget(action: Action, current: number, length: number): numb
   }
 }
 
+/** The notice of a ctrl+b ; with no other tab, as ctrl+^ says it for workspaces. */
+export const NO_ALTERNATE_TAB = "no previous tab in this workspace";
+
+/**
+ * Which tab `tab.alternate` (ctrl+b ;) goes back to (issue #2615): the other tab selected most
+ * recently, as tmux's last-window and Vim's alternate buffer. A tab never selected since Vimma
+ * started ranks below every selected one, newest seen first: a link opened in the background has
+ * not been used, though Firefox's `lastAccessed` stamps it when it opens.
+ * @param tabs  the workspace's tabs; `used` orders selections (higher is later), `seen` is
+ *   Firefox's `lastSeenActive`
+ * @returns  the index to select, or null when no other tab is there
+ */
+export function alternateTabIndex(
+  tabs: readonly { selected: boolean; used?: number | undefined; seen: number }[],
+): number | null {
+  if (!tabs.some((t) => t.selected)) return null;
+  type T = (typeof tabs)[number];
+  const later = (a: T, b: T) =>
+    a.used !== undefined || b.used !== undefined
+      ? (a.used ?? -Infinity) > (b.used ?? -Infinity)
+      : a.seen > b.seen;
+  let best: number | null = null;
+  tabs.forEach((t, i) => {
+    if (!t.selected && (best === null || later(t, tabs[best]!))) best = i;
+  });
+  return best;
+}
+
 /**
  * Where `:tabmove` sends the tab (issue #2356): to tab N as `{N}gt` numbers it (0 is the first,
  * as in Vim), N places along (`+N`, `-N`), or last (`$`).
@@ -101,4 +129,27 @@ export function tabIds<T extends { linkedPanel: string | null }>(prefix = "lazy-
       return tabs.find((t) => t.linkedPanel === id || unloaded.get(t) === id);
     },
   };
+}
+
+// `[tabs] new_tab` (docs/specs/new-tab-place.md): where a new tab without a place of its own goes
+// in the tab line.
+
+export type NewTabPlace = "end" | "after" | "before";
+
+/** The values `new_tab` takes (behaviour 1), in the order the docs list them. */
+export const NEW_TAB_PLACE_VALUES = Object.freeze<NewTabPlace[]>(["end", "after", "before"]);
+/** Decisions 2 and 7: nothing moves for anyone on upgrade. */
+export const NEW_TAB_PLACE_DEFAULT: NewTabPlace = "end";
+
+/**
+ * The index in the window's tabs a new tab takes, or null to leave it to Firefox.
+ * @param current  the indices of the current tab's span: the tab itself, or the first and last
+ *   tab of the split it is in, so that a new tab never lands inside a split (behaviour 6)
+ */
+export function newTabIndex(
+  place: NewTabPlace,
+  current: { first: number; last: number } | null,
+): number | null {
+  if (!current || place === "end") return null;
+  return place === "after" ? current.last + 1 : current.first;
 }

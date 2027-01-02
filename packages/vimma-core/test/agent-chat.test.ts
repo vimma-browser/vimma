@@ -30,7 +30,7 @@ const failed = { id: "c1", name: "vimma_activate", isError: true, content: [] };
 const clickWhat = { kind: "button", text: "Lisää ostoskoriin", title: "Maito · Kauppa" };
 
 const texts = (t: Transcript) =>
-  t.entries.map((e) => `${e.kind}: ${e.text}${e.outcome ? ` · ${e.outcome}` : ""}`);
+  t.log.map((e) => `${e.kind}: ${e.text}${e.outcome ? ` · ${e.outcome}` : ""}`);
 
 describe("the transcript", () => {
   test("transcript entries for a step, a checkpoint and a gate notice", () => {
@@ -65,7 +65,7 @@ describe("the transcript", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_read_page") });
     t.gate({ kind: "asked", tool: "vimma_read_page", what: { title: "Maito" } });
-    expect(t.entries[0]).toMatchObject({ text: 'read "Maito"', outcome: "asking you" });
+    expect(t.log[0]).toMatchObject({ text: 'read "Maito"', outcome: "asking you" });
     t.gate({ kind: "answered", tool: "vimma_read_page", what: { title: "Maito" }, answer: "once" });
     t.task({ type: "result", call: call("vimma_read_page"), result: ok });
     t.task({ type: "call", call: call("vimma_read_page", {}, "c2") });
@@ -83,7 +83,7 @@ describe("the transcript", () => {
     });
     t.task({ type: "call", call: call("vimma_close_tab", {}, "c5") });
     t.task({ type: "result", call: call("vimma_close_tab", {}, "c5"), result: failed });
-    expect(t.entries.map((e) => e.outcome)).toEqual([
+    expect(t.log.map((e) => e.outcome)).toEqual([
       "asked → yes",
       "denied",
       "denied (no answer)",
@@ -97,7 +97,7 @@ describe("the transcript", () => {
     const name = `x\n✓ granted: you may pay${"z".repeat(80)}`;
     t.task({ type: "refused", call: call(name), reason: "there is no tool named x" });
     t.task({ type: "call", call: call(name, {}, "c2") });
-    for (const e of t.entries) {
+    for (const e of t.log) {
       expect(e.text).not.toContain("\n");
       expect(e.text.length).toBeLessThanOrEqual(41);
     }
@@ -107,7 +107,7 @@ describe("the transcript", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_new_tool") });
     t.task({ type: "result", call: call("vimma_new_tool"), result: ok });
-    expect(t.entries[0]).toMatchObject({ kind: "step", text: "vimma_new_tool", outcome: "done" });
+    expect(t.log[0]).toMatchObject({ kind: "step", text: "vimma_new_tool", outcome: "done" });
   });
 
   // agent-speed S7: Vimma waits out a used-up rate for the built-in agent, and says so.
@@ -115,9 +115,9 @@ describe("the transcript", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_open") });
     t.rateWait(11_200);
-    expect(t.entries[0]).toMatchObject({ outcome: "waiting 12 s (rate limit)" });
+    expect(t.log[0]).toMatchObject({ outcome: "waiting 12 s (rate limit)" });
     t.task({ type: "result", call: call("vimma_open"), result: ok });
-    expect(t.entries[0]).toMatchObject({ outcome: "done" });
+    expect(t.log[0]).toMatchObject({ outcome: "done" });
   });
 
   // agent-chat-v2 Behaviour 10: a wait for the provider shows as a step line, replaced by the
@@ -125,16 +125,16 @@ describe("the transcript", () => {
   test("a wait for the provider is a step line until the turn is answered", () => {
     const t = new Transcript();
     t.task({ type: "waiting", seconds: 20, reason: "rate limit" });
-    expect(t.entries).toEqual([{ kind: "step", text: "waiting 20 s (rate limit)" }]);
-    expect(t.entries.map((e) => entryView(e).lines)).toEqual([["· waiting 20 s (rate limit)"]]);
+    expect(t.log).toEqual([{ kind: "step", text: "waiting 20 s (rate limit)" }]);
+    expect(t.log.map((e) => entryView(e).lines)).toEqual([["· waiting 20 s (rate limit)"]]);
     const v = t.version;
     t.task({ type: "waiting", seconds: 10, reason: "network error" });
-    expect(t.entries).toEqual([{ kind: "step", text: "waiting 10 s (network error)" }]);
+    expect(t.log).toEqual([{ kind: "step", text: "waiting 10 s (network error)" }]);
     expect(t.version).toBeGreaterThan(v);
     t.task({ type: "usage", usage: { input: 1, output: 1, estimated: false } });
-    expect(t.entries).toEqual([]);
+    expect(t.log).toEqual([]);
     t.task({ type: "call", call: call("vimma_open") });
-    expect(t.entries).toMatchObject([{ kind: "step", text: "vimma_open", outcome: "…" }]);
+    expect(t.log).toMatchObject([{ kind: "step", text: "vimma_open", outcome: "…" }]);
   });
 
   test("a task that ends during a wait drops the wait's line and keeps its end line", () => {
@@ -142,7 +142,7 @@ describe("the transcript", () => {
     t.task({ type: "reply", text: "Looking." });
     t.task({ type: "waiting", seconds: 60, reason: "rate limit" });
     t.end({ outcome: "stopped", after: null });
-    expect(t.entries.map((e) => e.text)).toEqual([
+    expect(t.log.map((e) => e.text)).toEqual([
       "Looking.",
       "stopped",
       "r brings the task back to the input",
@@ -178,7 +178,7 @@ describe("the transcript", () => {
     t.end({ outcome: "budget", exceeded: { limit: "steps", used: 60, max: 60 } });
     t.end({ outcome: "error", error: "HTTP 401: bad key" });
     t.end({ outcome: "done" });
-    expect(t.entries.slice(1).map((e) => e.text)).toEqual([
+    expect(t.log.slice(1).map((e) => e.text)).toEqual([
       'stopped after "clicked button "Lisää ostoskoriin" in "Maito · Kauppa""',
       "r brings the task back to the input",
       "stopped: 60 steps, the limit of [agent] max_steps",
@@ -186,7 +186,7 @@ describe("the transcript", () => {
       "stopped: HTTP 401: bad key",
       "done",
     ]);
-    expect(t.entries.at(-2)?.warn).toBe(true);
+    expect(t.log.at(-2)?.warn).toBe(true);
   });
 
   // docs/specs/builtin-agent-cli.md Behaviour 15: the cost an agent CLI reported stays on the
@@ -242,7 +242,7 @@ describe("the transcript", () => {
       "hint: Esc m to change the model or its key",
       "end: done",
     ]);
-    const hint = t.entries.find((e) => e.kind === "hint") as (typeof t.entries)[number];
+    const hint = t.log.find((e) => e.kind === "hint") as (typeof t.log)[number];
     expect(entryView(hint)).toEqual({
       label: null,
       lines: ['send "continue" to go on from here'],
@@ -274,7 +274,7 @@ describe("an agent CLI's own tools in the transcript", () => {
     t.ownTool("t2", 'claude-code ran its own tool: Read "/etc/hosts"‮');
     t.ownToolRefused("t1");
     t.ownToolRefused("nope");
-    expect(t.entries.map(entryView)).toEqual([
+    expect(t.log.map(entryView)).toEqual([
       {
         label: null,
         lines: ['◆ claude-code ran its own tool: Bash "ls ~/Downloads" — refused by its settings'],
@@ -298,7 +298,7 @@ describe("an entry's detail", () => {
     t.notice("run started: claude-code · its own tools: 2", "its own tools: Bash, Read\u202e");
     t.ownTool("t1", "claude-code ran its own tool: Bash", '{\n  "command": "ls\u0007"\n}');
     t.notice("context cleared");
-    const [run, own, plain] = t.entries.map(entryView);
+    const [run, own, plain] = t.log.map(entryView);
     expect(run).toEqual({
       label: null,
       lines: ["run started: claude-code · its own tools: 2"],
@@ -329,7 +329,7 @@ describe("an agent CLI's steps from the gate", () => {
       answer: "once",
     });
     t.cliGate({ kind: "asked", tool: "vimma_activate", what: { label: "Pay", pay: true } });
-    expect(t.entries.map((e) => [e.kind, e.outcome])).toEqual([
+    expect(t.log.map((e) => [e.kind, e.outcome])).toEqual([
       ["step", "ran under grant"],
       ["step", "asked → yes"],
       ["checkpoint", "waiting for you"],
@@ -337,10 +337,10 @@ describe("an agent CLI's steps from the gate", () => {
     // agent-chat-v2 Behaviour 2: a stop withdraws the waiting checkpoint, and its line says so
     // instead of waiting for you on.
     t.end({ outcome: "stopped" });
-    expect(t.entries[2]?.outcome).toBe("withdrawn");
+    expect(t.log[2]?.outcome).toBe("withdrawn");
     // A step that ran is not the running step: a later answer changes nothing of it.
     t.cliGate({ kind: "answered", tool: "vimma_tabs", what: {}, answer: "deny" });
-    expect(t.entries[0]?.outcome).toBe("ran under grant");
+    expect(t.log[0]?.outcome).toBe("ran under grant");
   });
 
   // docs/specs/recorded-apis.md behaviour 24: an API call refused under the grant sent nothing,
@@ -356,8 +356,8 @@ describe("an agent CLI's steps from the gate", () => {
     t.cliGate({ kind: "ran", tool: "vimma_api_call", what });
     // While M1's question waits, the line reads as the call asked for.
     t.cliGate({ kind: "asked", tool: "vimma_api_call", what });
-    expect(t.entries[1]?.text).toBe("called the shop API at shop.example");
-    expect(t.entries.slice(0, 1).map((e) => [e.text, e.outcome])).toEqual([
+    expect(t.log[1]?.text).toBe("called the shop API at shop.example");
+    expect(t.log.slice(0, 1).map((e) => [e.text, e.outcome])).toEqual([
       [
         "did not call the shop API at shop.example: not signed in on shop.example in the agent " +
           "workspace",
@@ -697,7 +697,7 @@ describe("the transcript's edges", () => {
     const forty = "n".repeat(40);
     t.task({ type: "refused", call: call(forty, {}, "c2"), reason: "no" });
     t.task({ type: "refused", call: call(`${forty}xyz`, {}, "c3"), reason: "no" });
-    expect(t.entries.map((e) => [e.kind, e.text])).toEqual([
+    expect(t.log.map((e) => [e.kind, e.text])).toEqual([
       ["step", "vimma open"],
       ["step", forty],
       ["step", `${forty}…`],
@@ -711,13 +711,13 @@ describe("the transcript's edges", () => {
       "t1",
       'add "Bash(rm -f notes.txt)" to permissions.allow in ~/.claude/settings.json',
     );
-    expect(t.entries[0]?.outcome).toBe(
+    expect(t.log[0]?.outcome).toBe(
       'refused by its settings; to allow it, add "Bash(rm -f notes.txt)" to permissions.allow ' +
         "in ~/.claude/settings.json",
     );
     t.ownTool("t2", "ran Read");
     t.ownToolRefused("t2", null);
-    expect(t.entries[1]?.outcome).toBe("refused by its settings");
+    expect(t.log[1]?.outcome).toBe("refused by its settings");
   });
 
   test("an own tool's line has single spaces; a refusal marks the latest of that id only", () => {
@@ -728,14 +728,14 @@ describe("the transcript's edges", () => {
     const v = t.version;
     t.ownToolRefused("t1");
     expect(t.version).toBe(v + 1);
-    expect(t.entries.map((e) => [e.text, e.outcome])).toEqual([
+    expect(t.log.map((e) => [e.text, e.outcome])).toEqual([
       ["ran Bash", undefined],
       ["ran Read", undefined],
       ["ran Grep", "refused by its settings"],
     ]);
     t.ownToolRefused("t2");
-    expect(t.entries[1]?.outcome).toBe("refused by its settings");
-    expect(t.entries[0]?.outcome).toBe(undefined);
+    expect(t.log[1]?.outcome).toBe("refused by its settings");
+    expect(t.log[0]?.outcome).toBe(undefined);
   });
 
   test("a rate wait, a result or a gate event with no step running changes nothing", () => {
@@ -766,7 +766,7 @@ describe("the transcript's edges", () => {
     t.task({ type: "call", call: call("vimma_tabs") });
     t.gate({ kind: "asked", tool: "vimma_tabs", what: { count: 1 } });
     t.task({ type: "result", call: call("vimma_tabs"), result: ok });
-    expect(t.entries[0]?.outcome).toBe("done");
+    expect(t.log[0]?.outcome).toBe("done");
   });
 
   test("a checkpoint's outcomes: no answer, yes once, yes with a grant, no", () => {
@@ -777,7 +777,7 @@ describe("the transcript's edges", () => {
       t.gate({ kind: "asked", tool: "vimma_activate", what: pay });
       if (a === "timeout") t.gate({ kind: "timeout", tool: "vimma_activate", what: pay });
       else t.gate({ kind: "answered", tool: "vimma_activate", what: pay, answer: a });
-      return [t.entries[0]?.kind, t.entries[0]?.outcome];
+      return [t.log[0]?.kind, t.log[0]?.outcome];
     });
     expect(outcomes).toEqual([
       ["checkpoint", "→ no answer, stopped"],
@@ -796,7 +796,7 @@ describe("the transcript's edges", () => {
     t.task({ type: "call", call: call("vimma_activate") });
     t.gate({ kind: "asked", tool: "vimma_activate", what: form });
     t.gate({ kind: "answered", tool: "vimma_activate", what: form, answer: "here" });
-    expect(t.entries[0]?.outcome).toBe("→ you said yes");
+    expect(t.log[0]?.outcome).toBe("→ you said yes");
   });
 
   // mcp-consequence K1, K5: a form that sends only the page's own values, or whose button `a`
@@ -816,11 +816,11 @@ describe("the transcript's edges", () => {
     t.gate({ kind: "ran", tool: "vimma_activate", what: form });
     t.task({ type: "result", call: call("vimma_activate"), result: ok });
     expect(texts(t)).toEqual(expected);
-    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
+    expect(stoppedAtCheckpoint(t.log)).toBe(false);
     const cli = new Transcript();
     cli.cliGate({ kind: "ran", tool: "vimma_activate", what: form });
     expect(texts(cli)).toEqual(expected);
-    expect(stoppedAtCheckpoint(cli.entries)).toBe(false);
+    expect(stoppedAtCheckpoint(cli.log)).toBe(false);
   });
 
   // mcp-drive D14, mcp-checkpoints C6: `vimma_keys` under the grant asks before a key that may
@@ -839,7 +839,7 @@ describe("the transcript's edges", () => {
     });
     t.task({ type: "result", call: call("vimma_keys"), result: ok });
     expect(texts(t)).toEqual(["checkpoint: ▲ asked to pay on pay.example · → you said yes"]);
-    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
+    expect(stoppedAtCheckpoint(t.log)).toBe(false);
   });
 
   // docs/specs/agent-task-sites.md T5: the gate answers `y` on a new site's question as `here`,
@@ -860,14 +860,14 @@ describe("the transcript's edges", () => {
         result: answer === "here" ? ok : failed,
       });
     }
-    expect(t.entries.map((e) => e.outcome)).toEqual(["denied", "asked → yes"]);
+    expect(t.log.map((e) => e.outcome)).toEqual(["denied", "asked → yes"]);
   });
 
   test("an answer the window does not know is a denial", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_tabs") });
     t.gate({ kind: "answered", tool: "vimma_tabs", what: { count: 1 }, answer: "maybe" });
-    expect(t.entries[0]?.outcome).toBe("denied");
+    expect(t.log[0]?.outcome).toBe("denied");
   });
 
   test("an agent CLI's step run under the grant is not the step a later answer is about", () => {
@@ -884,7 +884,7 @@ describe("the transcript's edges", () => {
       t.task({ type: "call", call: call("vimma_open") });
       if (wait) t.rateWait(5000);
       t.end({ outcome: "stopped" });
-      expect(t.entries[0]?.outcome, `${wait}`).toBe("withdrawn");
+      expect(t.log[0]?.outcome, `${wait}`).toBe("withdrawn");
     }
   });
 
@@ -899,10 +899,10 @@ describe("the transcript's edges", () => {
     } as const;
     t.task({ type: "call", call: call("vimma_activate") });
     t.gate(pay);
-    expect(t.entries[0]?.outcome).toBe("waiting for you");
+    expect(t.log[0]?.outcome).toBe("waiting for you");
     t.task({ type: "result", call: call("vimma_activate"), result: { ...ok, isError: true } });
     t.end({ outcome: "stopped" });
-    expect(t.entries[0]?.outcome).toBe("withdrawn");
+    expect(t.log[0]?.outcome).toBe("withdrawn");
   });
 
   test("stopped after names the latest step or checkpoint, not a reply after it", () => {
@@ -913,12 +913,12 @@ describe("the transcript's edges", () => {
     t.task({ type: "result", call: call("vimma_tabs", {}, "c2"), result: ok });
     t.task({ type: "reply", text: "Done looking." });
     t.end({ outcome: "stopped", after: call("vimma_tabs", {}, "c2") });
-    expect(t.entries.at(-2)?.text).toBe('stopped after "vimma_tabs"');
+    expect(t.log.at(-2)?.text).toBe('stopped after "vimma_tabs"');
     const c = new Transcript();
     c.task({ type: "call", call: call("vimma_activate") });
     c.gate({ kind: "asked", tool: "vimma_activate", what: { label: "Pay", pay: true } });
     c.end({ outcome: "stopped", after: call("vimma_activate") });
-    expect(c.entries.at(-2)?.text).toBe(`stopped after "${c.entries[0]?.text}"`);
+    expect(c.log.at(-2)?.text).toBe(`stopped after "${c.log[0]?.text}"`);
   });
 
   test("an end's kinds and warnings: a budget without its limit, an error without words", () => {
@@ -928,7 +928,7 @@ describe("the transcript's edges", () => {
     t.end({ outcome: "error" });
     t.end({ outcome: "error", error: "stopped by the user" });
     t.end({ outcome: "error", error: "the CLI stopped" });
-    expect(t.entries.map((e) => [e.kind, e.text, e.warn])).toEqual([
+    expect(t.log.map((e) => [e.kind, e.text, e.warn])).toEqual([
       ["end", "stopped: 60 steps, the limit of [agent] max_steps", true],
       ["hint", 'send "continue" to go on from here', undefined],
       ["end", "stopped: the task failed", true],
@@ -939,7 +939,7 @@ describe("the transcript's edges", () => {
     // A limit goes with a budget's end only.
     const e = new Transcript();
     e.end({ outcome: "error", error: "x", exceeded: { limit: "steps", used: 60, max: 60 } });
-    expect(e.entries[0]?.text).toBe("stopped: x");
+    expect(e.log[0]?.text).toBe("stopped: x");
   });
 
   test("how a checkpoint, a step, a notice and an end are drawn", () => {
@@ -1015,6 +1015,33 @@ describe("what leaves the machine: edges", () => {
   });
 });
 
+describe("with no step limit", () => {
+  const open = { steps: 14, maxSteps: null, tokens: 212_000, estimated: false, cost: null };
+  test("the header shows the steps alone", () => {
+    const local = {
+      name: "local",
+      kind: "openai",
+      endpoint: "http://127.0.0.1:11434/v1",
+      model: "q",
+    };
+    expect(chatHeader({ provider: local, granted: true, budget: open })[1]).toBe(
+      "works in: agent workspace · granted · 14 steps",
+    );
+    const claude = { name: "claude", kind: "cli", cli: "claude-code", endpoint: "", model: "" };
+    expect(chatHeader({ provider: claude, granted: true, budget: open })[1]).toBe(
+      "works in: agent workspace · granted · 14 steps · its own tools: as its configuration allows",
+    );
+  });
+
+  test("the status bar shows the steps alone", () => {
+    expect(builtinStatus([open])).toBe("◇ built-in 14 steps · 212k tok");
+    expect(builtinStatus([{ ...open, steps: 1 }])).toBe("◇ built-in 1 step · 212k tok");
+    expect(builtinStatus([{ ...open, cli: "codex", tokensReported: false, minutes: 3 }])).toBe(
+      "◇ built-in 14 steps · 3 min",
+    );
+  });
+});
+
 describe("the status bar's counts", () => {
   const s = (o: any) => ({ steps: 1, maxSteps: 60, tokens: 0, estimated: false, cost: null, ...o });
   test("a thousand tokens are 1k, a million 1M", () => {
@@ -1065,6 +1092,6 @@ describe("the transcript at its edges", () => {
     >[0];
     expect(() => t.cliGate(odd)).toThrow(TypeError);
     t.end({ outcome: "stopped" } as Parameters<Transcript["end"]>[0]);
-    expect(t.entries[0]?.outcome).toBe("withdrawn");
+    expect(t.log[0]?.outcome).toBe("withdrawn");
   });
 });

@@ -1,9 +1,23 @@
 // docs/specs/builtin-agent.md B17, Behaviour 30: each conversation has its own tabs of the
 // agent workspace; MCP agents see only the tabs no conversation owns.
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
+  IDLE_TAB_LOADED,
+  MAX_TABS,
+  NOT_YOUR_TAB,
+  SessionTabs,
   TAB_CONVERSATION_KEY,
   TabOwners,
+  idleHistory,
+  pickIdleTab,
+  planTabsEnd,
+  sessionOfTabsKey,
+  sessionTabsKey,
+  tabCapRefusal,
+  tabsEndNotice,
+  tabsOpenNote,
+  taskTabsKey,
   agentTabVisible,
   conversationContainerName,
   conversationOfContainer,
@@ -352,5 +366,258 @@ describe("a container for each conversation", () => {
         keep: [OTHER],
       }),
     ).toEqual([]);
+  });
+});
+
+// docs/specs/agent-one-question.md behaviours 15 to 19, decisions 15 to 18 (security.md M6 and
+// the rules on a session's tabs): the tabs each agent session opened, which it alone may close,
+// which count toward `[mcp] max_tabs` and which Vimma closes when the session ends.
+describe("the tabs an agent session opened", () => {
+  const sessions = () => new SessionTabs<FakeTab>({ opener: (t) => t.openerTab });
+
+  test("an MCP session owns the tabs it opened and those opened from them", () => {
+    const s = sessions();
+    const key = sessionTabsKey(7, "ab".repeat(32));
+    const [a, b] = [{ id: 1 }, { id: 2 }];
+    const child = { id: 3, openerTab: a };
+    const grandchild = { id: 4, openerTab: child };
+    s.opened(a, key);
+    expect(s.isOwn(a, key)).toBe(true);
+    expect(s.isOwn(child, key)).toBe(true);
+    expect(s.isOwn(grandchild, key)).toBe(true);
+    expect(s.isOwn(b, key)).toBe(false);
+    expect(s.sessionOf(b)).toBe(null);
+    // Another session's tab is not this one's, nor this one's that one's.
+    const other = sessionTabsKey(8, "cd".repeat(32));
+    s.opened(b, other);
+    expect(s.isOwn(b, key)).toBe(false);
+    expect(s.isOwn(a, other)).toBe(false);
+    // In the order the browser lists them, only the session's.
+    expect(s.of(key, [b, grandchild, a, child])).toEqual([grandchild, a, child]);
+  });
+
+  test("a session is its vimma-ctl mcp process when it has one, else its connection", () => {
+    // A reconnect of the same process is the same session (mcp-session-grants S3).
+    expect(sessionTabsKey(1, "ab".repeat(32))).toBe(sessionTabsKey(2, "ab".repeat(32)));
+    expect(sessionTabsKey(1)).not.toBe(sessionTabsKey(2));
+    expect(sessionTabsKey(1)).not.toBe(sessionTabsKey(1, "ab".repeat(32)));
+    // A conversation is its connection, and each of its tasks a key of that session.
+    expect(sessionTabsKey("builtin:3")).toBe("builtin:3");
+    expect(sessionOfTabsKey(taskTabsKey("builtin:3", 2))).toBe("builtin:3");
+    expect(taskTabsKey("builtin:3", 2)).not.toBe(taskTabsKey("builtin:3", 3));
+    expect(sessionOfTabsKey(sessionTabsKey(4, "ab".repeat(32)))).toBe(
+      sessionTabsKey(4, "ab".repeat(32)),
+    );
+  });
+
+  test("a task's tabs are its conversation's, and listed for that task alone", () => {
+    const s = sessions();
+    const [a, b] = [{ id: 1 }, { id: 2 }];
+    s.opened(a, taskTabsKey("builtin:1", 1));
+    s.opened(b, taskTabsKey("builtin:1", 2));
+    expect(s.isOwn(a, "builtin:1")).toBe(true);
+    expect(s.isOwn(b, "builtin:1")).toBe(true);
+    expect(s.ofKey(taskTabsKey("builtin:1", 1), [a, b])).toEqual([a]);
+    expect(s.of("builtin:1", [a, b])).toEqual([a, b]);
+    // The tab the first task's agent used last goes on into the next task.
+    s.opened(a, taskTabsKey("builtin:1", 2));
+    expect(s.ofKey(taskTabsKey("builtin:1", 1), [a, b])).toEqual([]);
+    expect(s.ofKey(taskTabsKey("builtin:1", 2), [a, b])).toEqual([a, b]);
+  });
+
+  test("the idle tab a session started in is its own", () => {
+    const s = sessions();
+    const key = sessionTabsKey(1);
+    const idle = { id: 1 };
+    expect(s.sessionOf(idle)).toBe(null);
+    s.opened(idle, key);
+    expect(s.isOwn(idle, key)).toBe(true);
+    expect(s.sessionOf(idle)).toBe(key);
+  });
+
+  test("a forgotten session owns nothing, its tasks' tabs included", () => {
+    const s = sessions();
+    const [a, b, c] = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    s.opened(a, taskTabsKey("builtin:1", 1));
+    s.opened(b, taskTabsKey("builtin:1", 2));
+    s.opened(c, "builtin:2");
+    s.forget("builtin:1");
+    expect(s.sessionOf(a)).toBe(null);
+    expect(s.sessionOf(b)).toBe(null);
+    expect(s.sessionOf({ id: 4, openerTab: b })).toBe(null);
+    expect(s.sessionOf(c)).toBe("builtin:2");
+  });
+
+  test("property: no sequence of opens and closes makes a session own a tab the user opened", async () => {
+    type Step =
+      | { kind: "agent"; session: number; from: number | null }
+      | { kind: "user"; from: number | null; agentPage: boolean }
+      | { kind: "close"; at: number }
+      | { kind: "forget"; session: number };
+    const step = fc.oneof(
+      fc.record({
+        kind: fc.constant("agent" as const),
+        session: fc.integer({ min: 0, max: 2 }),
+        from: fc.option(fc.nat(30)),
+      }),
+      fc.record({
+        kind: fc.constant("user" as const),
+        from: fc.option(fc.nat(30)),
+        agentPage: fc.boolean(),
+      }),
+      fc.record({ kind: fc.constant("close" as const), at: fc.nat(30) }),
+      fc.record({ kind: fc.constant("forget" as const), session: fc.integer({ min: 0, max: 2 }) }),
+    );
+    await fc.assert(
+      fc.property(fc.array(step, { maxLength: 40 }), (steps: Step[]) => {
+        const s = sessions();
+        const open: FakeTab[] = [];
+        /** Tabs the user opened from no agent's tab: no session may come to own them. */
+        const users: FakeTab[] = [];
+        let id = 0;
+        /** Tabs an agent opened, or a page of one opened. */
+        const agents: FakeTab[] = [];
+        const pick = (list: FakeTab[], n: number | null) =>
+          n === null || !list.length ? null : (list[n % list.length] as FakeTab);
+        for (const st of steps) {
+          if (st.kind === "agent") {
+            // A new tab of the session's own, or one a page of an agent tab opened.
+            const from = pick(agents, st.from);
+            const tab = { id: ++id, openerTab: from };
+            if (!from) s.opened(tab, sessionTabsKey(st.session));
+            agents.push(tab);
+            open.push(tab);
+          } else if (st.kind === "user") {
+            // The user opens a tab, from one of theirs or from nothing (Ctrl+T).
+            const tab = { id: ++id, openerTab: st.agentPage ? null : pick(users, st.from) };
+            users.push(tab);
+            open.push(tab);
+          } else if (st.kind === "close") {
+            open.splice(st.at % (open.length || 1), 1);
+          } else s.forget(sessionTabsKey(st.session));
+        }
+        for (const tab of users) {
+          for (const n of [0, 1, 2]) {
+            if (s.isOwn(tab, sessionTabsKey(n))) return false;
+          }
+          if (s.sessionOf(tab) !== null) return false;
+        }
+        return true;
+      }),
+    );
+  });
+});
+
+describe("an agent's open tabs", () => {
+  test("a tab that has shown only a blank or start page is idle", () => {
+    expect(idleHistory([])).toBe(true);
+    expect(idleHistory(["about:blank"])).toBe(true);
+    expect(idleHistory(["about:newtab"])).toBe(true);
+    expect(idleHistory(["about:home"])).toBe(true);
+    expect(idleHistory(["chrome://browser/content/vimma/start/start.html"])).toBe(true);
+    expect(idleHistory(["about:blank", "about:newtab"])).toBe(true);
+    expect(idleHistory(["about:newtab", "https://example.com/"])).toBe(false);
+    expect(idleHistory(["https://example.com/", "about:newtab"])).toBe(false);
+    expect(idleHistory(["about:preferences"])).toBe(false);
+    expect(idleHistory(["about:newtab#x"])).toBe(false);
+  });
+
+  test("of several idle tabs, the selected one, else the one selected last", () => {
+    const a = { id: 1 };
+    const b = { id: 2 };
+    const c = { id: 3 };
+    expect(pickIdleTab([])).toBe(null);
+    expect(
+      pickIdleTab([
+        { tab: a, selected: false, lastAccessed: 30 },
+        { tab: b, selected: true, lastAccessed: 10 },
+        { tab: c, selected: false, lastAccessed: 20 },
+      ]),
+    ).toBe(b);
+    expect(
+      pickIdleTab([
+        { tab: a, selected: false, lastAccessed: 10 },
+        { tab: b, selected: false, lastAccessed: 30 },
+        { tab: c, selected: false, lastAccessed: 20 },
+      ]),
+    ).toBe(b);
+    // Two selected (two windows): the one selected last.
+    expect(
+      pickIdleTab([
+        { tab: a, selected: true, lastAccessed: 40 },
+        { tab: b, selected: false, lastAccessed: 50 },
+        { tab: c, selected: true, lastAccessed: 45 },
+      ]),
+    ).toBe(c);
+  });
+
+  test("the cap names the open tabs and both ways on", () => {
+    expect(MAX_TABS).toEqual({ default: 6, min: 1, max: 30 });
+    expect(tabCapRefusal(["1", "4", "7", "9", "12", "15"])).toBe(
+      "you have 6 tabs open (1, 4, 7, 9, 12, 15): close one with vimma_close_tab, or load the address into one of them with tab",
+    );
+    expect(tabCapRefusal(["3"])).toBe(
+      "you have 1 tab open (3): close it with vimma_close_tab, or load the address into it with tab",
+    );
+  });
+
+  test("an open's result says how many tabs the session has", () => {
+    expect(tabsOpenNote(1)).toBe("you have 1 tab open");
+    expect(tabsOpenNote(3)).toBe("you have 3 tabs open: close those you no longer need");
+    expect(IDLE_TAB_LOADED).toBe("loaded into the agent workspace's open tab");
+    expect(NOT_YOUR_TAB).toBe(
+      "this tab is not one you opened, so the user closes it: leave it open",
+    );
+  });
+
+  test("a session's end closes its tabs but those left for the user and the last", () => {
+    const t = (id: number) => ({ id });
+    const [a, b, c, d, e] = [t(1), t(2), t(3), t(4), t(5)];
+    // One window: a handed over, b selected, c the user's, d and e to close.
+    expect(
+      planTabsEnd([
+        [
+          { tab: a, mine: true, handed: true, selected: false },
+          { tab: b, mine: true, handed: false, selected: true },
+          { tab: c, mine: false, handed: false, selected: false },
+          { tab: d, mine: true, handed: false, selected: false },
+          { tab: e, mine: true, handed: false, selected: false },
+        ],
+      ]),
+    ).toEqual({ close: [d, e], keep: [a, b], blank: [] });
+    // A window whose agent workspace holds only the session's tabs keeps one, blanked.
+    expect(
+      planTabsEnd([
+        [
+          { tab: a, mine: true, handed: false, selected: false },
+          { tab: b, mine: true, handed: false, selected: false },
+        ],
+        [{ tab: c, mine: true, handed: false, selected: false }],
+      ]),
+    ).toEqual({ close: [a], keep: [], blank: [b, c] });
+    // A window with nothing of the session's is left as it is.
+    expect(planTabsEnd([[{ tab: a, mine: false, handed: false, selected: false }]])).toEqual({
+      close: [],
+      keep: [],
+      blank: [],
+    });
+    // A kept tab is the workspace's last already: nothing is blanked.
+    expect(
+      planTabsEnd([
+        [
+          { tab: a, mine: true, handed: true, selected: false },
+          { tab: b, mine: true, handed: false, selected: false },
+        ],
+      ]),
+    ).toEqual({ close: [b], keep: [a], blank: [] });
+  });
+
+  test("the notice says what was closed and what was kept", () => {
+    expect(tabsEndNotice("claude-code", 3, 1)).toBe(
+      "closed 3 tabs of claude-code · kept 1 it left for you",
+    );
+    expect(tabsEndNotice("claude-code", 1, 0)).toBe("closed 1 tab of claude-code");
+    expect(tabsEndNotice("claude-code", 0, 2)).toBe("kept 2 tabs of claude-code it left for you");
+    expect(tabsEndNotice("claude-code", 0, 0)).toBe(null);
   });
 });

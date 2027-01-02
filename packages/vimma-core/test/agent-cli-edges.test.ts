@@ -92,7 +92,11 @@ describe("a stream after a fail and after its end (C8)", () => {
     s.push("  ");
     expect(s.end()).toEqual([]);
     expect(s.push(`${"x".repeat(CLI_STREAM_LIMITS.line - 1)}\n`)).toEqual([
-      { type: "fail", error: "claude-code wrote a line over 1 MiB" },
+      {
+        type: "fail",
+        error:
+          "claude-code wrote a line over 1 MiB, more than Vimma reads: try the task again, and report it if it repeats",
+      },
     ]);
   });
 

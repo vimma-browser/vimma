@@ -190,6 +190,11 @@ export default [
     languageOptions: { globals: { Components: "readonly", Cu: "readonly" } },
   },
   {
+    // The local text files' content sniffer registers its factory through the component registrar.
+    files: ["src/**/vimma/services/TextFiles.sys.{mjs,mts}"],
+    languageOptions: { globals: { Components: "readonly" } },
+  },
+  {
     // Only vimma.js may provide the host's services: the caller's frame, Components.stack.
     files: ["src/**/vimma/host/host-services.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
@@ -206,6 +211,12 @@ export default [
     languageOptions: { globals: { ChromeWorker: "readonly", Cu: "readonly" } },
   },
   {
+    // The startup test's snapshot (docs/specs/startup-lazy-modules.md, decision 7):
+    // Cu.loadedESModules at the first window's first paint.
+    files: ["src/**/vimma/services/StartupSnapshot.sys.{mjs,mts}"],
+    languageOptions: { globals: { Cu: "readonly" } },
+  },
+  {
     // Recorded site APIs (docs/specs/recorded-apis.md): a seen list seeded without a recording,
     // only under a harness (Cu.isInAutomation).
     files: ["src/**/vimma/services/ApiRecorder.sys.{mjs,mts}"],
@@ -216,6 +227,12 @@ export default [
     // exception a stream listener throws to stop a decoder.
     files: ["src/**/vimma/services/api-net.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
+  },
+  {
+    // The reconnect window before a session's tabs close is shortened only under a harness:
+    // Cu.isInAutomation (docs/specs/agent-one-question.md behaviour 17).
+    files: ["src/**/vimma/ctl/agent-commands.{mjs,mts}"],
+    languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // Test keys and a test install type are honoured only under a harness: Cu.isInAutomation

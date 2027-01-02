@@ -54,18 +54,17 @@ function linksIn(s: string): { links: Link[]; cut: boolean } {
   const links: Link[] = [];
   const done = (cut = true) => ({ links, cut });
   let i = 0;
+  // charAt past the end is "", which no pattern below matches.
   const space = () => {
-    // Stryker disable next-line StringLiteral: read only while i < s.length, so s[i] is a char
-    while (i < s.length && /[ \t]/.test(s[i] ?? "")) i++;
+    while (/[ \t]/.test(s.charAt(i))) i++;
   };
-  while (i < s.length) {
-    // Stryker disable next-line StringLiteral: read only while i < s.length, so s[i] is a char
-    while (i < s.length && /[ \t,]/.test(s[i] ?? "")) i++;
+  for (;;) {
+    while (/[ \t,]/.test(s.charAt(i))) i++;
     if (i >= s.length) break;
     if (s[i] !== "<") return done();
     // Stryker disable next-line ArithmeticOperator: s[i] is "<"; s[i - 1] a comma, space or none
     const end = s.indexOf(">", i + 1);
-    if (end < 0) return done();
+    if (end === -1) return done();
     // Stryker disable next-line StringLiteral: the mutant's rel holds no next either
     const link = { target: s.slice(i + 1, end), rel: "", anchor: false };
     let relSeen = false;
@@ -94,8 +93,9 @@ function linksIn(s: string): { links: Link[]; cut: boolean } {
           if (i >= s.length) return done();
           i++;
         } else {
+          // Unanchored: exec tries index 0 first, where a * pattern always matches, if only empty.
           // Stryker disable next-line OptionalChaining,StringLiteral: a * pattern always matches
-          const token = /^[^\s;,]*/.exec(s.slice(i))?.[0] ?? "";
+          const token = /[^\s;,]*/.exec(s.slice(i))?.[0] ?? "";
           value = token;
           i += token.length;
         }
@@ -132,7 +132,7 @@ export function nextTarget(header: string) {
  */
 function readNext(header: string) {
   const { links, cut } = linksOf(header);
-  const link = links.find((l) => !l.anchor && l.rel.split(/[ \t]+/).includes("next"));
+  const link = links.find((l) => !l.anchor && l.rel.split(/[ \t]/).includes("next"));
   return { target: link?.target ?? "", cut };
 }
 
@@ -149,7 +149,7 @@ function bare(u: URL, tokenQuery: string | null) {
       .slice(1)
       .split("&")
       .filter((p) => {
-        const name = p.split("=", 1)[0] ?? "";
+        const name = p.split("=", 1)[0]!;
         let decoded = name;
         try {
           decoded = decodeURIComponent(name.replace(/\+/g, " "));
@@ -179,7 +179,8 @@ function underBase(u: URL, base: string) {
   if (u.protocol !== "https:" || u.origin !== b.origin || u.username || u.password) return false;
   const path = b.pathname.replace(/\/$/, "");
   if (stepsOut(u.pathname)) return false;
-  return path === "" || u.pathname === path || u.pathname.startsWith(`${path}/`);
+  // A base without a path is "", and every pathname starts with "/".
+  return u.pathname === path || u.pathname.startsWith(`${path}/`);
 }
 
 /**
@@ -191,7 +192,7 @@ function underBase(u: URL, base: string) {
  */
 function stepsOut(path: string) {
   if (/%(?:2f|5c|2e|25)/i.test(path) || path.includes("\\")) return true;
-  return path.split("/").some((piece) => /^\.[.\s]*$/.test(piece.split(";")[0] ?? ""));
+  return path.split("/").some((piece) => /^\.[.\s]*$/.test(piece.split(";")[0]!));
 }
 
 /**
@@ -214,7 +215,7 @@ export function nextPage(
   if (target.length > MAX_TARGET_CHARS) return { stop: "outside" };
   // As written too: the parser resolves `..` after a segment such as `..;x`, which a server that
   // reads `..;` as `..` would not have stayed under.
-  if (stepsOut(target.split(/[?#]/, 1)[0] ?? "")) return { stop: "outside" };
+  if (stepsOut(target.split(/[?#]/, 1)[0]!)) return { stop: "outside" };
   let u;
   try {
     u = new URL(target, pageUrl);

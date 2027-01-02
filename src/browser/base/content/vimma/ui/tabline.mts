@@ -13,6 +13,7 @@
 import { DEFAULT_CONFIG, TABLINE_SETTINGS, TABLINE_WIDTH } from "../core/defaults.mjs";
 import { temporaryMarker } from "../core/tempcontainers.mjs";
 import { AGENT_GLYPH } from "../core/agent.mjs";
+import { CHECKPOINT_GLYPH } from "../core/agent-prompt.mjs";
 import {
   fitTabLine,
   nextTabLineSetting,
@@ -24,7 +25,7 @@ import {
 
 import type { TabLineLabels, TabLineFit, TabLineHold } from "../core/tabline.mjs";
 import type { Mode } from "../core/modes.mjs";
-import type { TabLineSetting } from "../core/defaults.mjs";
+import type { TabLineSetting, TabLineWidth } from "../core/defaults.mjs";
 import type { PanelState } from "../core/sidepanel.mjs";
 
 export const TABLINE_ID = "vimma-tabline";
@@ -73,10 +74,10 @@ const lineless = (win: Window) => win.document.documentElement.hasAttribute("min
  * line's pointer handler on or off.
  */
 export const TabLineConfig = {
-  width: TABLINE_WIDTH.default as number,
+  width: TABLINE_WIDTH.default as TabLineWidth,
   statusTab: true,
   mouse: false,
-  set({ width, statusTab, mouse }: { width: number; statusTab: boolean; mouse: boolean }) {
+  set({ width, statusTab, mouse }: { width: TabLineWidth; statusTab: boolean; mouse: boolean }) {
     if (width === this.width && statusTab === this.statusTab && mouse === this.mouse) return;
     this.width = width;
     this.statusTab = statusTab;
@@ -97,6 +98,8 @@ interface TabLineHost {
   labels: () => TabLineLabels | null;
   /** the tabs an agent acts in, by id (docs/specs/agent-browser-parity.md behaviour 13) */
   agents?: () => ReadonlySet<string>;
+  /** the tabs handed to the user, by id (docs/specs/agent-one-question.md behaviour 7) */
+  handed?: () => ReadonlySet<string>;
   /** host state changes; returns unsubscribe */
   subscribe: (fn: () => void) => () => void;
   /** whether the line is drawn changed: the status bar may differ */
@@ -449,17 +452,24 @@ export class TabLine {
     const columns =
       this.column > 0 && this.width > 0 ? Math.floor(this.width / this.column + 0.01) : 200;
     const hold = this.hold;
-    const fit = fitTabLine(tabLineEntries(rows, panel?.panes ?? [], this.host.agents?.()), {
-      width: columns,
-      nameWidth: TabLineConfig.width,
-      labels,
-      hold,
-    });
+    const fit = fitTabLine(
+      tabLineEntries(rows, panel?.panes ?? [], this.host.agents?.(), this.host.handed?.()),
+      {
+        width: columns,
+        nameWidth: TabLineConfig.width,
+        labels,
+        hold,
+      },
+    );
     // Core could not keep the run: the line fits itself again from here on.
     if (hold && (fit.items[0]?.tabId !== hold.first || fit.items.at(-1)?.tabId !== hold.last)) {
       this.hold = null;
     }
     this.fit = fit;
+    // "auto" (issue #2844): with every tab in view the entries stretch to fill the line, by CSS;
+    // a line that scrolls keeps the default's columns, where stretching would only add uneven
+    // gaps.
+    line.toggleAttribute("fill", TabLineConfig.width === "auto" && !fit.before && !fit.after);
     const key = JSON.stringify([fit, labels?.typed ?? null]);
     if (key === this.last) return;
     this.last = key;
@@ -493,6 +503,9 @@ export class TabLine {
       if (item.current) tab.setAttribute("current", "");
       // Muted by CSS, in the same columns, and said in words (tab-sleep, decision 17).
       if (item.asleep) tab.setAttribute("asleep", "");
+      // Its number and name in the colour, by CSS; the text is the same without it
+      // (docs/specs/tab-colors.md, behaviours 5 and 14).
+      if (item.color) tab.dataset.color = item.color;
       if (item.label) {
         // The letters still to type: the typed ones narrowed the line already (decision 13).
         const label = el("vimma-tabline-label", item.rest ?? item.label);
@@ -515,6 +528,12 @@ export class TabLine {
         const seen = el("vimma-tabline-agent", AGENT_GLYPH);
         seen.setAttribute("aria-hidden", "true");
         tab.append(doc.createTextNode(" "), seen, el("vimma-tabline-sr", " agent at work"));
+      }
+      // agent-one-question behaviour 7: a tab an agent handed to the user, until it is selected.
+      if (item.handed) {
+        const seen = el("vimma-tabline-handed", CHECKPOINT_GLYPH);
+        seen.setAttribute("aria-hidden", "true");
+        tab.append(doc.createTextNode(" "), seen, el("vimma-tabline-sr", " handed to you"));
       }
       if (item.name) tab.append(doc.createTextNode(" "), el("vimma-tabline-name", item.name));
       if (item.playing) tab.append(doc.createTextNode(" "), ...glyph("♪", "playing sound"));

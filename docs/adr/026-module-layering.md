@@ -44,7 +44,7 @@ getter map, which it cannot see.
 
    | Layer | Folders                                         | Role                                                                             |
    | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------- |
-   | 0     | `core/`                                         | Pure logic, no Firefox (ADR-005).                                                |
+   | 0     | `core/` `docs/`                                 | Pure logic, no Firefox (ADR-005); the documents the build carries, as text.      |
    | 1     | `services/` `search/` `updates/` `split/` `ui/` | Leaves: one job each, on core alone. `ui/` builds widgets and takes callbacks.   |
    | 2     | `workspaces/` `actors/`                         | Browser state (workspaces, containers, pane trees) and the bridge to pages.      |
    | 3     | `host/`                                         | The orchestrator: keys in, actions applied to the window.                        |

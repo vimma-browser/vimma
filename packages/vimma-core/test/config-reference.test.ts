@@ -10,6 +10,7 @@ import {
   MCP_BOUNDS,
   parseConfig,
 } from "../src/config/config.ts";
+import { THEME_COLOR_KEYS } from "../src/config/theme.ts";
 
 /** `table.key` for every key line, commented or not, outside the keymap's own tables. */
 function settingNames(toml: string): string[] {
@@ -28,7 +29,7 @@ function settingNames(toml: string): string[] {
     if (["keys", "search.aliases", "commands"].includes(table) || table.startsWith("modal.")) {
       continue;
     }
-    const key = /^(?:# )?([a-z_]+) = /.exec(line);
+    const key = /^(?:# )?([a-z][a-z0-9_]*) = /.exec(line);
     // A key above the first table is a top-level key (import, docs/specs/config-imports.md).
     if (key?.[1]) names.push(table ? `${table}.${key[1]}` : key[1]);
   }
@@ -54,6 +55,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "modal.hint_chars",
         "modal.hint_filter",
         "modal.insert_editing",
+        "unbind.all",
         "unbind.normal",
         "firefox.disable",
         "firefox.enable",
@@ -66,7 +68,9 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "theme.appearance",
         "theme.font",
         "theme.font_size",
-        "theme.colors.accent",
+        "theme.hint_font_size",
+        // Every colour key, the logo's included (#2675).
+        ...THEME_COLOR_KEYS.map((k) => `theme.colors.${k}`),
         "panes.max",
         "panes.max_splits",
         "panes.layout",
@@ -77,6 +81,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "bookmarks.write_back",
         "panel.numbers",
         "scroll.step",
+        "files.text_extensions",
         "private.placement",
         "ui.toolbar",
         "ui.bookmarks_toolbar",
@@ -85,12 +90,17 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "ui.tabline_width",
         "ui.tabline_mouse",
         "ui.notice_ms",
+        "ui.urlbar_position",
         "statusbar.tab",
         "statusbar.progress",
+        "statusbar.show",
+        "downloads.notice",
+        "downloads.notify",
         "tabs.sleep_after",
         "tabs.sleep_on_low_memory",
         "tabs.close_last",
         "tabs.search_closed",
+        "tabs.new_tab",
         "passwords.save",
         "passwords.fill_on_load",
         "passwords.manager",
@@ -109,6 +119,8 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "mcp.clamav_max_age_days",
         "mcp.open_per_minute",
         "mcp.load_per_minute",
+        "mcp.max_tabs",
+        "mcp.ask",
         "mcp.api_per_minute",
         "mcp.api_propose",
         "mcp.save_max_chars",
@@ -125,6 +137,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "agent.max_cost",
         "agent.keep_days",
         "agent.keep_results",
+        "agent.tools",
         "agent.providers.name",
         "agent.providers.kind",
         "agent.providers.endpoint",
@@ -132,11 +145,19 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "agent.providers.vision",
         "agent.providers.price_in",
         "agent.providers.price_out",
+        "agent.providers.tools",
         "agent.providers.cli",
         "agent.providers.max_minutes",
         "sites.<host>.insert",
         "sites.<host>.sleep",
+        "sites.<host>.tab_color",
         "sites.<host>.unbind",
+        "tab_rules.url",
+        "tab_rules.color",
+        "tab_rules.domain",
+        "tab_rules.prefix",
+        "tab_rules.suffix",
+        "tab_rules.label",
         "routes.domain",
         "routes.url",
         "routes.app",
@@ -189,7 +210,9 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
   test("[agent]'s example lines are its defaults", () => {
     const agent = settings().slice(settings().indexOf("# [agent]"));
     expect(agent).toMatch(new RegExp(`^# max_running = ${AGENT_DEFAULTS.maxRunning} `, "m"));
-    expect(agent).toMatch(new RegExp(`^# max_steps = ${AGENT_DEFAULTS.maxSteps} `, "m"));
+    // max_steps has no default (issue #2672): its example is a value, and says what unset means.
+    expect(AGENT_DEFAULTS.maxSteps).toBe(null);
+    expect(agent).toMatch(/^# max_steps = \d+ +# .*\(unset: no limit; 1–100000\)$/m);
     expect(agent).toMatch(new RegExp(`^# max_tokens = ${AGENT_DEFAULTS.maxTokens} `, "m"));
     expect(agent).toMatch(new RegExp(`^# max_cost = ${AGENT_DEFAULTS.maxCost} `, "m"));
   });
@@ -210,5 +233,13 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
     expect(r.errors).toEqual([]);
     expect(r.config?.panes.maxSplits).toBe(9);
     expect(r.config?.agent.providers.map((p) => p.name)).toEqual(["local", "claude"]);
+  });
+});
+
+describe("the config file's words match its keys", () => {
+  // The keys are spelt `color` and `[theme.colors]`, as in CSS, so the notes beside them are too.
+  test("defaults.toml and the :config template spell color as the keys do", () => {
+    expect(formatDefaultsToml()).not.toMatch(/colour/i);
+    expect(formatConfigTemplate()).not.toMatch(/colour/i);
   });
 });

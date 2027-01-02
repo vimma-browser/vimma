@@ -11,10 +11,17 @@
 // gate, the tokens the CLI reports, and wall-clock time against its `max_minutes`, because a CLI
 // can spend time and money on its own tools without a step Vimma counts. The cost a CLI reports
 // is its own estimate at list prices, so it is shown and never stops the task.
+//
+// Cache reads, the part of a call's input a provider read from its prompt cache, count a tenth
+// toward `max_tokens` and are priced at a tenth of `price_in`, because providers price them so:
+// a CLI re-reads a cached prompt of tens of thousands of tokens on every model call, and counted
+// in full, a long task of cheap calls stopped after about seventy of them. New input, cache
+// writes and output count in full. The transcript and the status bar show the tokens in full.
 
 import { DOWNLOAD_TOOL } from "./agent-downloads.ts";
 
-export type Limits = { maxSteps: number; maxTokens: number; maxCost: number };
+/** `maxSteps` null: no step limit (issue #2672). */
+export type Limits = { maxSteps: number | null; maxTokens: number; maxCost: number };
 /** Per million tokens. */
 export type Prices = { priceIn?: number; priceOut?: number };
 export type Exceeded = {
@@ -27,11 +34,19 @@ type RunClock = { start: number; waited: number; waitingSince: number | null };
 
 /**
  * `[agent]`'s defaults (docs/agent-bench.md): a scripted agent on the shortest path needs 51
- * steps and 490,000 tokens for a ten-item list, and every measured model took detours.
+ * steps and 490,000 tokens for a ten-item list, and every measured model took detours. No step
+ * limit (issue #2672): a step count guards nothing the gate does not, and a task in a site's
+ * editor needs several steps for each change, while tokens, cost and minutes bound what it spends.
  */
-export const DEFAULT_LIMITS = Object.freeze({ maxSteps: 100, maxTokens: 2_000_000, maxCost: 2 });
+export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
+  maxSteps: null,
+  maxTokens: 2_000_000,
+  maxCost: 2,
+});
 
 const MINUTE_MS = 60_000;
+/** What a cache read counts toward `max_tokens` and costs, against a token of new input. */
+const CACHE_READ_WEIGHT = 0.1;
 
 /**
  * The ms a CLI run has worked: since its start, less the time checkpoints waited
@@ -50,6 +65,8 @@ export class Budget {
   declare steps: number;
   declare input: number;
   declare output: number;
+  /** The part of `input` read from a prompt cache. */
+  declare cacheRead: number;
   declare estimated: boolean;
   /** What was used before the last `renew`, so a continued task gets the same budget again. */
   declare base: { steps: number; tokens: number; cost: number };
@@ -78,6 +95,7 @@ export class Budget {
     this.steps = 0;
     this.input = 0;
     this.output = 0;
+    this.cacheRead = 0;
     this.estimated = false;
     /** What was used before the last `renew`, so a continued task gets the same budget again. */
     this.base = { steps: 0, tokens: 0, cost: 0 };
@@ -105,18 +123,24 @@ export class Budget {
 
   /**
    * A count that is not finite, or is below 0, adds nothing: it would keep the sums from ever
-   * reaching a limit (security.md M41). The providers drop such counts already.
+   * reaching a limit (security.md M41). The providers drop such counts already. `cacheRead` is
+   * the part of `input` read from a prompt cache, never more than that input, so that a wrong
+   * count cannot take off what new input counts.
    */
   addUsage({
     input,
     output,
     estimated,
+    cacheRead = 0,
   }: {
     input: number;
     output: number;
     estimated: boolean;
+    cacheRead?: number;
   }): void {
-    if (Number.isFinite(input)) this.input += Math.max(0, input);
+    const added = Number.isFinite(input) ? Math.max(0, input) : 0;
+    this.input += added;
+    if (Number.isFinite(cacheRead)) this.cacheRead += Math.min(added, Math.max(0, cacheRead));
     if (Number.isFinite(output)) this.output += Math.max(0, output);
     this.estimated ||= estimated;
     this.tokensReported = true;
@@ -127,14 +151,29 @@ export class Budget {
     this.reportedCost = usd;
   }
 
+  /** Every token, as the transcript and the status bar show them. */
   get tokens(): number {
     return this.input + this.output;
+  }
+
+  /**
+   * The input weighted as it is priced: a tenth for each cache read, rounded up over all of
+   * them so that the count stays whole.
+   */
+  private get weightedInput(): number {
+    return this.input - this.cacheRead + Math.ceil(this.cacheRead * CACHE_READ_WEIGHT);
+  }
+
+  /** The tokens `max_tokens` counts: cache reads a tenth, the rest in full. */
+  get counted(): number {
+    return this.weightedInput + this.output;
   }
 
   /** The cost so far in the user's currency, or null for a provider without prices. */
   cost(): number | null {
     if (!this.prices) return null;
-    return (this.input * this.prices.priceIn + this.output * this.prices.priceOut) / 1e6;
+    const input = this.input - this.cacheRead + this.cacheRead * CACHE_READ_WEIGHT;
+    return (input * this.prices.priceIn + this.output * this.prices.priceOut) / 1e6;
   }
 
   /** Whole minutes an agent CLI's run has taken, or null for a model's task. */
@@ -173,9 +212,10 @@ export class Budget {
    */
   exceeded(now: number = Date.now()): Exceeded | null {
     const steps = this.steps - this.base.steps;
-    if (!(steps < this.limits.maxSteps))
-      return { limit: "steps", used: steps, max: this.limits.maxSteps };
-    const tokens = this.tokens - this.base.tokens;
+    const maxSteps = this.limits.maxSteps;
+    if (maxSteps !== null && !(steps < maxSteps))
+      return { limit: "steps", used: steps, max: maxSteps };
+    const tokens = this.counted - this.base.tokens;
     if (!(tokens < this.limits.maxTokens))
       return { limit: "tokens", used: tokens, max: this.limits.maxTokens };
     const cost = this.cost();
@@ -195,18 +235,18 @@ export class Budget {
 
   /** `continue`: the same budget again, from what is used now. */
   renew(): void {
-    this.base = { steps: this.steps, tokens: this.tokens, cost: this.cost() ?? 0 };
+    this.base = { steps: this.steps, tokens: this.counted, cost: this.cost() ?? 0 };
   }
 
   /**
    * For the status bar: `◇ built-in 14/60 · 212k tok`, `~` when estimated; an agent CLI's also
-   * its name, its reported cost and its minutes.
+   * its name, its reported cost and its minutes. `maxSteps` null: no step limit.
    */
   status(now: number = Date.now()) {
     return {
       steps: this.steps,
       // The counts go on after a continue, each limit given once more (agent-chat-v2 B13).
-      maxSteps: this.base.steps + this.limits.maxSteps,
+      maxSteps: this.limits.maxSteps === null ? null : this.base.steps + this.limits.maxSteps,
       tokens: this.tokens,
       estimated: this.estimated,
       cost: this.cost(),

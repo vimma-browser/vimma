@@ -20,6 +20,10 @@
   flex: none;
   height: 0;
   z-index: 10;
+  /* Under `[statusbar] show = "auto"` the row is the window's last, as the bar takes no room:
+     it sits on the bar while the bar shows (docs/specs/statusbar-hide.md decision 12). 0 in
+     "always" and while the bar is hidden. */
+  bottom: calc(var(--vimma-statusbar-shown, 0px) - var(--vimma-statusbar-room, 0px));
 
   &[hidden],
   & [hidden] {
@@ -79,7 +83,7 @@
   )
   #vimma-notice {
   bottom: calc(
-    var(--vimma-statusbar-height, 0px) +
+    var(--vimma-statusbar-shown, 0px) +
       max(
         var(--vimma-notice-over-cmdline, 0px),
         var(--vimma-notice-over-rename, 0px),
@@ -113,7 +117,8 @@
 
   & > li {
     display: grid;
-    grid-template-columns: minmax(12rem, max-content) 1fr;
+    /* The keys sit at the end of the row, as a menu shows an item's shortcut. */
+    grid-template-columns: minmax(12rem, max-content) 1fr max-content;
     gap: 1.5rem;
     padding: 0.1rem 0.75rem;
     line-height: 1.4;
@@ -128,7 +133,12 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
-  & > li[aria-selected="true"] .vimma-cmdline-description {
+  & .vimma-cmdline-keys {
+    color: var(--vimma-text-accent, AccentColor);
+    white-space: nowrap;
+  }
+
+  & > li[aria-selected="true"] :is(.vimma-cmdline-description, .vimma-cmdline-keys) {
     color: inherit;
   }
 }
@@ -185,6 +195,17 @@
 .vimma-agent-prompt-hint {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+/* The start question's second line (docs/specs/agent-one-question.md behaviour 1): Vimma's own
+   words on what a yes allows, under the question, wrapping between words. */
+.vimma-agent-prompt-note {
+  padding: 0 0.5rem 0.15rem;
+  overflow-wrap: anywhere;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 /* `:api token`'s masked field (ui/api-token-field.mts, docs/specs/agent-apis.md behaviour 5):

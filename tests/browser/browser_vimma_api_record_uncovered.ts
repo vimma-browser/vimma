@@ -31,9 +31,6 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { isRecordAsk } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/core/agent-prompt.mjs",
-);
 const { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent.mjs",
 );
@@ -159,12 +156,8 @@ addShopTask(async function an_agents_stop_and_find_say_what_was_not_covered() {
     )?.id;
     Assert.ok(id, "the agent sees the page");
 
-    const asked = c.request("agent-api-record", { action: "start", name: "shop", tab: id });
-    await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
-    AgentGate.answer((AgentGate.waiting.find((q) => isRecordAsk(q)) as AskedQuestion).id, {
-      kind: "once",
-    });
-    await c.response(asked);
+    // Under the grant the start asks nothing (agent-one-question row 23).
+    await c.call("agent-api-record", { action: "start", name: "shop", tab: id });
     await browse(tab);
 
     const stop = await c.call("agent-api-record", { action: "stop" });

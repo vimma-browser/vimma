@@ -323,7 +323,15 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
    named a new tab and not the failed tab and its page; the error names the tab, so the agent
    can load into it with `tab`, which the user is asked about as such. The built-in agent's loop
    counts the error as a refusal (builtin-agent B10), so the same failing call three times in a
-   row ends the task.)
+   row ends the task.) (Since changed: `vimma_elements` on a tab whose page is still loading
+   waits up to 10 s (`AGENT_WAITS.elementsReady`) for that page to be ready, by F11's readiness,
+   before it lists it, because a `vimma_open` without `elements` returns once its tab shows the
+   page, which can be before the page's body has come, and a list sent right after it was empty
+   or short. A page that is complete while the tab loads the next one is listed at once, as it
+   is. A page still loading at the bound is listed as it is, and the result says so with
+   `loading: true`, which the tool result turns into a last line telling the agent to list again,
+   so that a short list is never taken for the whole page; issue
+   [#2806](https://github.com/vimma-browser/vimma/issues/2806).)
 3. **One session per tab and connection.** The labels go into the same session store as
    `vimma_keys`' `f` (`ctl/AgentDrive.sys.mjs:89-90`), bound to the document and URL and valid
    for 120 s, so a label never names an element of another page. (Since changed: an element
@@ -336,7 +344,9 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
    field details; `vimma_keys`' `f<label>` keeps following only link targets, as loads
    (mcp-drive D12), from either list, so that a label of a button never becomes a load. A label
    from a `vimma_elements` list that names no link is refused with
-   `label "sg" is a button, not a link: f follows links only`.
+   `label "sg" is a button, not a link: f follows links only`. (Since changed: a list whose
+   `query` or `kinds` match nothing replaces nothing, and the session stays as it was;
+   [agent-browser-parity](agent-browser-parity.md) P14.)
 4. **The child keeps the agent's elements apart.** `VimmaChild` stores the agent's collection per
    frame under its own generation, beside and never in place of the user's `#hints`
    (`actors/VimmaChild.sys.mjs:161`), so an agent's `vimma_elements` never voids the user's hint
@@ -494,6 +504,12 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     later and the result named only `url`. The F16 allowance closes at those 100 ms, before the
     settle, and the settle counts from the click, so the 2 s bound holds; issue
     [#1805](https://github.com/vimma-browser/vimma/issues/1805), security.md M28.)
+    (Since changed: a widget's state counts too, as `selected`, `checked`, `expanded`,
+    `pressed`, `value` and `focus`, with `on` and `focused` naming by label the listed elements
+    it turned on or focused, because an agent told nothing changed after a key moved a list
+    box's selection checked every option. A focus move alone is now a change: in a widget with
+    a roving tabindex it is the key's whole effect, and the result names where the focus went;
+    issue [#2618](https://github.com/vimma-browser/vimma/issues/2618), security.md M26.)
     Agents
     cannot answer dialogs: no tool does, because a `confirm` is often the page asking "are you
     sure", which is the user's to answer. The dialog waits in the tab until the user shows it.

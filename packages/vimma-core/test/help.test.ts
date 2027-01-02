@@ -4,7 +4,10 @@ import {
   bindingTable,
   bindingsJson,
   filterBindings,
+  KEY_FILTER_MARK,
   keyLegend,
+  searchBindings,
+  defaultsOffText,
   renderHelpText,
 } from "../src/ui/help.ts";
 import { MODES } from "../src/keys/modes.ts";
@@ -122,6 +125,35 @@ describe("help table", () => {
     expect(renderHelpText(bindingTable(compileKeymap({}, { mac: true })))).toMatchSnapshot();
   });
 
+  // docs/specs/unbind-all.md behaviour 10.
+  test("the help model marks kept keys, says the defaults are off, and stars only the user's actions", () => {
+    const km = compileKeymap({
+      unbind: { all: true },
+      keys: { new_tab: ["ctrl+t"] },
+      modal: { insert: { "<C-c>": "mode.normal" } },
+    });
+    const rows = bindingTable(km);
+    const row = (name: string) => rows.find((r) => r.name === name);
+    expect(row("normal_mode")?.bindings).toEqual([
+      "ctrl+c [insert]",
+      "esc [visual] (kept)",
+      "esc [element] (kept)",
+    ]);
+    expect(row("command_line")?.bindings).toEqual([": (kept)"]);
+    expect(row("new_tab")).toMatchObject({ overridden: true, bindings: ["ctrl+t"] });
+    expect(row("scroll_down")).toMatchObject({ overridden: false, bindings: [] });
+    expect(row("command_line")?.overridden).toBe(false);
+    expect(renderHelpText(rows)).toMatch(/^ {2}scroll_down +\(unbound\)/m);
+    expect(defaultsOffText(km)).toBe("default keys are off ([unbind] all)");
+    expect(defaultsOffText(compileKeymap({ unbind: { normal: "all", pdf: "all" } }))).toBe(
+      "default keys are off in normal mode and the PDF viewer ([unbind])",
+    );
+    expect(defaultsOffText(compileKeymap({ unbind: { visual: "all" } }))).toBe(
+      "default keys are off in visual mode ([unbind])",
+    );
+    expect(defaultsOffText(compileKeymap())).toBeNull();
+  });
+
   test("help text marks overrides with an asterisk", () => {
     const txt = renderHelpText(bindingTable(compileKeymap({ keys: { new_tab: ["ctrl+alt+c"] } })));
     expect(txt).toMatch(/\* new_tab/);
@@ -195,10 +227,17 @@ describe("Firefox's keys in the overlay", () => {
 
   test("the tab keys list Firefox's", () => {
     expect(row("new_tab")?.bindings).toEqual(["ctrl+b c", "ctrl+t", "t"]);
-    expect(row("next_tab")?.bindings).toEqual(["ctrl+b n", "ctrl+tab", "ctrl+pagedown", "gt"]);
-    expect(row("select_tab_1")?.bindings).toEqual(["ctrl+b 1", "alt+1"]);
-    expect(row("select_tab_9")?.bindings).toEqual(["ctrl+b 9"]);
+    expect(row("next_tab")?.bindings).toEqual(["ctrl+tab", "ctrl+pagedown", "gt"]);
+    expect(row("select_tab_1")?.bindings).toEqual(["alt+1"]);
+    expect(row("select_tab_9")?.bindings).toEqual([]);
     expect(row("select_last_tab")).toMatchObject({ group: "Tabs", bindings: ["alt+9"] });
+  });
+
+  test("the view keys are the prefix's n, p and digits (docs/specs/next-view.md decision 11)", () => {
+    expect(row("next_view")).toMatchObject({ group: "Tabs", bindings: ["ctrl+b n"] });
+    expect(row("previous_view")?.bindings).toEqual(["ctrl+b p"]);
+    expect(row("select_view_1")?.bindings).toEqual(["ctrl+b 1"]);
+    expect(row("select_view_9")?.bindings).toEqual(["ctrl+b 9"]);
   });
 
   test("tab 9's row says how to reach tab 10 and above, with the live count key (#1302)", () => {
@@ -375,5 +414,83 @@ describe("the [addons.keys] rows", () => {
       `addon:${KEEPASS}/show_password_generator`,
     ]);
     expect(renderHelpText(rows)).toContain(`Open the popup of ${UBLOCK}`);
+  });
+});
+
+// docs/specs/m0-help-overlay.md, "Looking a key up": the filter reads its text as a key too.
+describe("looking a key up", () => {
+  const rows = bindingTable(compileKeymap());
+  const exact = (query: string, km = compileKeymap()) =>
+    searchBindings(bindingTable(km), query, km).exact.map((m) => [m.row.name, m.keys]);
+
+  test("rows bound to exactly the key come first, before rows that only mention it", () => {
+    const names = filterBindings(rows, "p", compileKeymap()).map((r) => r.name);
+    expect(names[0]).toBe("open_clipboard");
+    // The substring matches still follow: ctrl+b p and every description with a p.
+    expect(names).toContain("previous_tab");
+    expect(names.length).toBeGreaterThan(20);
+    expect(exact("p")).toEqual([["open_clipboard", ["p"]]]);
+  });
+
+  test("a key match is case-sensitive: P is another key", () => {
+    expect(exact("P")).toEqual([["open_clipboard_tab", ["P"]]]);
+  });
+
+  test("a key sequence, a prefix chord and Vim notation all match", () => {
+    expect(exact("gg").map(([name]) => name)).toEqual(
+      expect.arrayContaining(["scroll_top", "caret_top", "panel_first", "pdf_first_page"]),
+    );
+    expect(exact("ctrl+b c")).toEqual([["new_tab", ["ctrl+b c"]]]);
+    expect(exact("prefix+c")).toEqual([["new_tab", ["ctrl+b c"]]]);
+    expect(exact("<C-d>")).toContainEqual(["scroll_half_down", ["ctrl+d"]]);
+    expect(exact("<C-d>")).toContainEqual(["panel_half_down", ["ctrl+d [panel]"]]);
+    const km = compileKeymap({ keys: { toggle_sidebar: ["prefix+b", "<leader>n"] } });
+    expect(exact("space n", km)).toEqual([["toggle_sidebar", ["space n"]]]);
+    expect(exact("<leader>n", km)).toEqual([["toggle_sidebar", ["space n"]]]);
+  });
+
+  test("a mode-specific binding keeps its mode", () => {
+    expect(exact("v")).toEqual(
+      expect.arrayContaining([
+        ["copy_mode_select", ["v"]],
+        ["toggle_selection", ["v [visual]"]],
+        ["element_visual", ["v [element]"]],
+      ]),
+    );
+    expect(exact("ctrl+b [")).toEqual([["copy_mode", ["ctrl+b ["]]]);
+  });
+
+  test("key: lists only the rows bound to the key, in every mode", () => {
+    expect(KEY_FILTER_MARK).toBe("key:");
+    const only = searchBindings(rows, "key:p", compileKeymap());
+    expect(only.keyOnly).toBe(true);
+    expect(only.others).toEqual([]);
+    expect(filterBindings(rows, "key:p", compileKeymap()).map((r) => r.name)).toEqual([
+      "open_clipboard",
+    ]);
+    expect(filterBindings(rows, " key: G ", compileKeymap()).map((r) => r.name)).toEqual(
+      expect.arrayContaining(["scroll_bottom", "caret_bottom", "panel_last", "index_last"]),
+    );
+    // Text that is no key finds nothing, rather than every row.
+    expect(filterBindings(rows, "key:<nope>", compileKeymap())).toEqual([]);
+    // key: alone, while the key is still to come, filters nothing yet.
+    expect(filterBindings(rows, "key:", compileKeymap())).toHaveLength(rows.length);
+  });
+
+  test("a key's name that is also a word is a key only under key:", () => {
+    const tab = searchBindings(rows, "tab", compileKeymap());
+    expect(tab.exact).toEqual([]);
+    expect(tab.others.map((r) => r.name)).toContain("next_tab");
+    expect(exact("key:tab").length).toBeGreaterThan(0);
+    expect(exact("key:esc")).toContainEqual(["help_close", ["esc [help]"]]);
+    expect(exact("esc")).toEqual([]);
+    // A sequence or a chord with a named key is no plain word: still a key.
+    expect(exact("ctrl+b space").length + exact("ctrl+d").length).toBeGreaterThan(0);
+  });
+
+  test("a word that is no binding matches as text only", () => {
+    const found = searchBindings(rows, "rename", compileKeymap());
+    expect(found.exact).toEqual([]);
+    expect(found.others.map((r) => r.name)).toContain("rename_tab");
   });
 });

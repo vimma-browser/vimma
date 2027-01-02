@@ -31,6 +31,7 @@ import {
   offersReads,
   promptKey,
   questionLine,
+  quietInMode,
   RAN_MS,
   ranNotice,
   opensRequestList,
@@ -44,20 +45,30 @@ import { builtinStatus } from "../core/agent-chat.mjs";
 import { allowanceStatus } from "../core/api-allowance.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
 import { AgentTabMarks } from "./agent-marks.mjs";
-import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { AgentHandoff } from "./agent-handoff.mjs";
+import {
+  handoffAlert,
+  handoffKey,
+  handoffLine,
+  handoffNotice,
+  handoffStatus,
+} from "../core/agent-handoff.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 
 import type { Question, GateEvent } from "./AgentGate.sys.mjs";
+import type { HandoffEvent } from "./agent-handoff.mjs";
 import type { AgentPrompt } from "../ui/agent-prompt.mjs";
 import type { ConnId } from "../core/agent.mjs";
 import type { ChatNotices } from "../core/agent-notices.mjs";
 
-const lazy = {} as Lazy<"PrivateBrowsingUtils" | "setTimeout">;
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "clearTimeout" | "setTimeout" | "ApiHost">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 });
 
 /** Firefox's own arming delay for security dialogs (modules/libpref/init/all.js). */
@@ -94,6 +105,8 @@ interface AgentWindow {
   ask: (question: string, yes: () => void) => void;
   /** redraw the status bar */
   emit: () => void;
+  /** how a grant's notice says it ends: the key of agent_prompt in force (unbind-all 11) */
+  agentKey: () => string | null;
   /** the chat window's prompt slot (docs/specs/builtin-agent.md Behaviour 27) */
   slot?: AgentPrompt;
   /** the connection of the conversation the chat window shows, while it is open */
@@ -104,6 +117,8 @@ interface AgentWindow {
   slotChanged?: () => void;
   /** focus the chat window (its question waits there) */
   focusChat?: () => void;
+  /** the chat window's input, if it has focus, leaves it for the transcript (normal mode) */
+  chatNormal?: () => void;
   /** opens `:mcp request`'s view (docs/specs/agent-export.md behaviour 7) */
   showRequest?: (view: { title: string; body: string }, waits: () => boolean) => boolean;
   /** that view is open: its keys are its own */
@@ -124,6 +139,15 @@ let current: {
   question: Question;
   slot: boolean;
 } | null = null;
+/**
+ * The hand-off line on screen (docs/specs/agent-one-question.md behaviour 7): which tab, in which
+ * window. It shows only while no question waits, so that it never holds a question back.
+ */
+let line: { tab: MozTabbrowserTab; win: BrowserWindow } | null = null;
+/** Each hand-off line's timeout, from when it first showed: then it closes unanswered. */
+const lineTimers: Map<MozTabbrowserTab, number> = new Map();
+/** Hand-offs the desktop notification was given for (once each). */
+let alerts = 0;
 /** Questions a window not in front was told about already (decision 15: once each). */
 const alerted = new Set();
 let poll: number | null = null;
@@ -223,6 +247,74 @@ function close() {
   if (was.slot) windows.get(was.win)?.slotChanged?.();
 }
 
+/**
+ * Opens `tab`'s hand-off line in `win`, armed as a question is (security.md M4), and starts its
+ * timeout the first time it shows: the ask timeout, within the question limit of the task that
+ * handed the tab over (builtin-agent-cli-vibe D6).
+ */
+function openLine(win: BrowserWindow, tab: MozTabbrowserTab) {
+  const w = windows.get(win);
+  const what = AgentHandoff.what(tab);
+  if (!w || !what) return false;
+  if (!w.prompt.show(handoffLine(what), armMs())) return false;
+  line = { tab, win };
+  if (!lineTimers.has(tab)) {
+    lineTimers.set(
+      tab,
+      lazy.setTimeout(
+        () => {
+          lineTimers.delete(tab);
+          if (line?.tab === tab) closeLine();
+          AgentHandoff.later(tab);
+        },
+        AgentGate.askTimeoutMs(AgentHandoff.conn(tab) ?? undefined),
+      ),
+    );
+  }
+  return true;
+}
+
+/** The hand-off line closes; the hand-off stays. */
+function closeLine() {
+  if (!line) return;
+  windows.get(line.win)?.prompt.hide();
+  line = null;
+}
+
+/** Show, hide or wait for the oldest hand-off line while no question waits or shows. */
+function syncLine(head: Question | null) {
+  const lines = AgentHandoff.lines();
+  for (const [tab, timer] of lineTimers) {
+    if (!lines.includes(tab)) {
+      lazy.clearTimeout(timer);
+      lineTimers.delete(tab);
+    }
+  }
+  if (line && (head || current || !AgentHandoff.waiting().includes(line.tab))) closeLine();
+  const next = lines[0];
+  if (head || current || line || !next) return;
+  const win = askingWindow();
+  const w = win && windows.get(win);
+  if (!win || !w) return;
+  if (
+    mayOpenByItself({
+      focused: isFocused(win),
+      inField: w.inField(),
+      sinceKeyMs: Date.now() - (lastKey.get(win) ?? 0),
+      otherOpen: w.otherOpen(),
+      fullscreen: isFullscreen(win),
+    })
+  ) {
+    openLine(win, next);
+  }
+  if (!line) {
+    poll ??= lazy.setTimeout(() => {
+      poll = null;
+      sync();
+    }, POLL_MS);
+  }
+}
+
 function redraw() {
   for (const w of windows.values()) w.emit();
 }
@@ -232,6 +324,9 @@ function sync() {
   const waiting = AgentGate.waiting;
   const head = waiting[0] ?? null;
   for (const id of alerted) if (!waiting.some((q) => q.id === id)) alerted.delete(id);
+  // A hand-off line holds no question back (M112): it gives up its place before the question
+  // looks for one, and comes back once nothing waits.
+  if (head) closeLine();
   if (current && current.id !== head?.id) close();
   // A chat window opened or closed on the conversation that asks moves its question.
   const inSlot = head ? slotWindow(head.conn) : null;
@@ -269,6 +364,7 @@ function sync() {
       head.deadline === null ? UNTIMED_POLL_MS : POLL_MS,
     );
   }
+  syncLine(head);
   if (head) freeSince = 0;
   else freeSince ||= Date.now();
   if (held !== null) {
@@ -334,6 +430,14 @@ function desktopAlert(name: string, text: string) {
 }
 
 /**
+ * `q` with the start question's words for the notice after its `a`
+ * (docs/specs/agent-one-question.md behaviour 1): a grant made on a later question says them too,
+ * with the mode in force and no service, since only the start question named any.
+ */
+const withStart = (q: Question): Question =>
+  q.start ? q : { ...q, start: { mode: McpHost.askMode, tokens: [] } };
+
+/**
  * The notices for what the gate did (decisions 16, 20, 23), in the window that asks.
  */
 function onGate(event: GateEvent | undefined) {
@@ -345,7 +449,10 @@ function onGate(event: GateEvent | undefined) {
   // the line is written (docs/specs/recorded-apis.md behaviour 42), not at the key press.
   // A recording's start says it runs once it has started (recorded-apis behaviour 48), since
   // the checks after the yes may still refuse it.
+  // docs/specs/agent-one-question.md decision 20: in the mode `start` a call under a grant and a
+  // routine notice show nothing; `:mcp log`, the tab marks and the status bar keep them.
   const quiet =
+    (event !== undefined && quietInMode(event, McpHost.askMode)) ||
     (event?.kind === "ran" && isBuiltinConn(event.conn)) ||
     ((event?.kind === "answered" || event?.kind === "timeout") && isSignInAsk(event.question)) ||
     (event?.kind === "answered" && event.answer === "once" && isRecordAsk(event.question));
@@ -356,7 +463,9 @@ function onGate(event: GateEvent | undefined) {
       event.question.tool === PLAN_TOOL
     ) {
       // agent-browser-parity P23: the plan's sites are the task's, with the grant `a` made.
-      w.notice(planNotice(event.question, event.length, event.released ?? 0));
+      w.notice(
+        planNotice(withStart(event.question), event.length, event.released ?? 0, w.agentKey()),
+      );
     } else if (
       event.kind === "answered" &&
       event.answer === "grant" &&
@@ -364,7 +473,9 @@ function onGate(event: GateEvent | undefined) {
     ) {
       // A token service's `a` under a grant in force covers the service only: no length
       // (docs/specs/agent-apis.md behaviour 16).
-      w.notice(grantNotice(event.question, event.length, event.released ?? 0));
+      w.notice(
+        grantNotice(withStart(event.question), event.length, event.released ?? 0, w.agentKey()),
+      );
     } else if (
       event.kind === "answered" &&
       event.answer === "once" &&
@@ -385,7 +496,7 @@ function onGate(event: GateEvent | undefined) {
       w.notice(checkpointNotice(event.question, true));
     } else if (event.kind === "answered" && event.answer === "more") {
       // agent-apis behaviour 39: the write sent, and what may follow it unasked.
-      w.notice(moreNotice(event.question));
+      w.notice(moreNotice(event.question, w.agentKey()));
     } else if (event.kind === "answered" && event.answer === "deny") {
       w.notice(deniedNotice(event.question, "user"));
     } else if (event.kind === "answered" && event.answer === "mute") {
@@ -413,6 +524,72 @@ function onGate(event: GateEvent | undefined) {
     lazy.setTimeout(redraw, RAN_MS + 50);
   }
   sync();
+}
+
+/**
+ * A payment step was refused and its tab handed to the user (agent-one-question behaviour 7): the
+ * notice in the window that asks, and while that window is not in front, the urgency hint and a
+ * desktop notification with no site or amount.
+ */
+function onHandoff(event: HandoffEvent) {
+  if (event.kind === "handed") {
+    const win = askingWindow();
+    const w = win && windows.get(win);
+    if (win && w) {
+      w.notice(handoffNotice(event.what));
+      if (!isFocused(win)) {
+        try {
+          win.getAttention();
+        } catch (e) {
+          console.error("vimma agent: getAttention", e);
+        }
+        desktopAlert(
+          `vimma-agent-handoff-${++alerts}`,
+          handoffAlert(event.what.who, event.what.kind),
+        );
+      }
+    }
+  }
+  sync();
+}
+
+/**
+ * A key while the hand-off line is open in `win`: `y` goes to the tab, `n`, Esc and Enter close
+ * the line, and nothing answers it before it is armed (security.md M4), as on a question's line.
+ * @returns whether the key was the line's
+ */
+function lineKey(win: BrowserWindow, e: KeyboardEvent): boolean {
+  const w = windows.get(win);
+  if (!line || !w?.prompt.isOpen) return false;
+  if (w.requestOpen?.()) return false;
+  const chord = chordFromEvent(e);
+  if (!chord) return false;
+  if (chord.ctrl || chord.alt || chord.meta) return false;
+  if (w.pending()) return false;
+  if (w.otherOpen()) {
+    closeLine();
+    sync();
+    return false;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  if (!w.prompt.armed) {
+    w.prompt.rearm(armMs());
+    return true;
+  }
+  if (e.repeat) return true;
+  const answer = handoffKey(formatKey(chord));
+  if (!answer) return true;
+  const { tab } = line;
+  closeLine();
+  if (answer === "go") {
+    const refused = AgentHandoff.go(tab);
+    if (refused) w.notice(`could not go to the tab: ${refused}`);
+  } else {
+    AgentHandoff.later(tab);
+  }
+  sync();
+  return true;
 }
 
 export const AgentUi = {
@@ -447,6 +624,7 @@ export const AgentUi = {
       AgentGate.addListener(onGate);
       // agent-browser-parity behaviour 13: the tab line and the status bar draw the agent mark.
       AgentTabMarks.addListener(redraw);
+      AgentHandoff.addListener(onHandoff);
     }
   },
 
@@ -458,12 +636,14 @@ export const AgentUi = {
       win.document.removeEventListener("visibilitychange", rearm, true);
     }
     if (current?.win === win) current = null;
+    if (line?.win === win) line = null;
     windows.get(win)?.prompt.destroy();
     windows.delete(win);
     if (!windows.size && listening) {
       listening = false;
       AgentGate.removeListener(onGate);
       AgentTabMarks.removeListener(redraw);
+      AgentHandoff.removeListener(onHandoff);
     }
     sync();
   },
@@ -476,6 +656,7 @@ export const AgentUi = {
    */
   onKey(win: BrowserWindow, e: KeyboardEvent): boolean {
     lastKey.set(win, Date.now());
+    if (line?.win === win) return lineKey(win, e);
     if (!current || current.win !== win) return false;
     const w = windows.get(win);
     const prompt = promptOf(current);
@@ -544,9 +725,13 @@ export const AgentUi = {
       current.count = result.count;
       prompt.setCount(result.count);
     } else if (result.kind === "answer") {
-      const { id } = current;
+      const { id, slot } = current;
       close();
       AgentGate.answer(id, result.answer);
+      // Esc refuses, and in the chat window it also leaves the input, as it does with no
+      // question: else the window's key that follows (`n`, a new conversation) is typed into
+      // the input, which takes keys again once the slot closes.
+      if (slot && formatKey(chord) === "esc") w.chatNormal?.();
     }
     return true;
   },
@@ -556,6 +741,11 @@ export const AgentUi = {
    * is typed there is never an answer.
    */
   onFocusChange(win: BrowserWindow) {
+    if (line?.win === win && windows.get(win)?.inField()) {
+      closeLine();
+      sync();
+      return;
+    }
     if (current?.win !== win || current.slot) return;
     if (windows.get(win)?.inField()) {
       close();
@@ -589,11 +779,22 @@ export const AgentUi = {
       redraw();
       return;
     }
+    // agent-one-question behaviour 7: a tab handed to the user and not yet visited opens its
+    // line, as a waiting question does. A press while a hand-off line is open in this window
+    // ends the grants, so the one-key stop (M5) never waits on a visit.
+    const handed = AgentHandoff.oldest();
+    if (handed && line?.win !== win) {
+      closeLine();
+      if (!openLine(win, handed)) w.notice("agent request: leave full screen to answer it");
+      redraw();
+      return;
+    }
+    closeLine();
     // The built-in agent's running tasks stop too (docs/specs/builtin-agent.md Behaviour 16).
     HostServices.agentChat.stopAll();
     const ended = AgentGate.revoke();
     // agent-apis decision 36: every agent's tried API ends with its grants.
-    const tries = ApiHost.endAgentTries();
+    const tries = lazy.ApiHost.endAgentTries();
     w.notice(
       ended || tries
         ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}${triesEnded(tries)}`
@@ -606,6 +807,7 @@ export const AgentUi = {
    * tasks (docs/specs/builtin-agent.md Behaviour 35).
    */
   status() {
+    const handoffs = handoffStatus(AgentHandoff.waiting().length);
     const state = agentState({
       connections: AgentGate.connections.length,
       waiting: AgentGate.waiting.length,
@@ -613,13 +815,18 @@ export const AgentUi = {
       ranAt: AgentGate.ranAt,
       now: Date.now(),
     });
-    if (!state) return null;
+    // agent-one-question behaviour 7: a handed-over tab waits for the user after the agent quit.
+    if (!state) {
+      return handoffs
+        ? { waiting: 0, minutes: null, ran: false, builtin: null, allowance: null, handoffs }
+        : null;
+    }
     const running = HostServices.agentChat
       .list()
       .flatMap((c) => (c.running && c.budget ? [c.budget] : []));
     // agent-apis behaviour 42: a standing write allowance in force, with the writes it has left.
     const allowance = allowanceStatus(AgentGate.writeAllowances());
-    return { ...state, builtin: builtinStatus(running), allowance };
+    return { ...state, builtin: builtinStatus(running), allowance, handoffs };
   },
 
   /**
@@ -645,6 +852,11 @@ export const AgentUi = {
   /** Test-only: the question on screen. */
   get _current() {
     return current;
+  },
+
+  /** Test-only: the hand-off line on screen. */
+  get _line() {
+    return line;
   },
 
   /**

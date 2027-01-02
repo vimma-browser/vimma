@@ -275,6 +275,64 @@ add_task(async function config_reload_applies() {
   closeOthers();
 });
 
+// Issue #2844: `tabline_width = "auto"`: the entries fill the line, the names cut to their share.
+add_task(async function auto_width_fills_the_line() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", configFile],
+      ["vimma.config.pollMs", 100],
+    ],
+  });
+  closeOthers();
+  const title = "a page title long enough to pass the default fourteen columns by far";
+  await openPage(title);
+  await IOUtils.writeUTF8(configFile, `[ui]\ntabline = "always"\ntabline_width = "auto"\n`);
+  await waitUntil(() => ConfigHost.config?.ui.tablineWidth === "auto", "the poll reads the file");
+  await waitUntil(drawn, "drawn");
+  await waitUntil(() => (names().at(-1)?.length ?? 0) > 14, "the name passes 14 columns");
+  const [first, last] = [entries()[0]!, entries().at(-1)!];
+  const lineRect = rect(line());
+  Assert.lessOrEqual(Math.abs(rect(first).left - lineRect.left), 1, "the first entry at the start");
+  Assert.lessOrEqual(Math.abs(rect(last).right - lineRect.right), 2, "the last at the end");
+  Assert.lessOrEqual(rect(last).right, lineRect.right + 0.5, "never past the line");
+
+  // Names that fit whole leave room: the entries stretch into it, as wide as each other.
+  closeOthers();
+  await openPage("two");
+  await waitUntil(() => names().at(-1) === "two", "a short name, whole");
+  await waitUntil(
+    () => Math.abs(rect(entries().at(-1)!).right - rect(line()).right) <= 2,
+    "the short entries still fill the line",
+  );
+  const [a, b] = entries().map((e) => rect(e).width);
+  Assert.lessOrEqual(Math.abs(a! - b!), 2, `as wide as each other: ${a} and ${b}`);
+
+  // More tabs than fit at the default's 14 columns: the line scrolls as under the default, and
+  // its entries keep their own widths, with no gaps stretched into them.
+  for (let i = 0; i < 40 && !hidden("before") && !hidden("after"); i++) {
+    await openPage(`${title} ${i}`);
+  }
+  await waitUntil(() => hidden("before") > 0, "the line scrolls");
+  await waitUntil(() => names().includes("a page title …"), "names at the default's 14 columns");
+  Assert.ok(!line().hasAttribute("fill"), "a line that scrolls does not stretch its entries");
+  for (const e of entries()) {
+    const text = document.createRange();
+    text.selectNodeContents(e);
+    const style = getComputedStyle(e);
+    const own =
+      text.getBoundingClientRect().width +
+      parseFloat(style.paddingLeft) +
+      parseFloat(style.paddingRight);
+    Assert.lessOrEqual(rect(e).width, own + 1, `entry ${e.dataset.number} keeps its own width`);
+  }
+
+  await IOUtils.remove(configFile);
+  await SpecialPowers.popPrefEnv();
+  await ConfigHost.reload();
+  await waitUntil(() => ConfigHost.config?.ui.tablineWidth === 14, "no config: the defaults");
+  closeOthers();
+});
+
 add_task(async function tabline_command_toggles() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "always"]] });
   await openPage("one");

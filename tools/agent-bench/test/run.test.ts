@@ -6,8 +6,10 @@ import {
 import {
   answerer,
   grantSession,
+  fixedPrompt,
   parseArgs,
   runOne,
+  runOpensShop,
   tabIds,
   tabReport,
   waitOutRate,
@@ -369,6 +371,44 @@ describe("runOne", () => {
     expect(run.calls.every((c) => typeof c.ms === "number" && c.ms >= 0)).toBe(true);
   });
 
+  // agent-tools-core delivery 1: the time before a model's first call is what the fixed prompt
+  // costs a model on a CPU, since the model reads it all before it can answer.
+  it("records the first step's time, from the task's start to the model's first call", async () => {
+    const list = lists[0]!;
+    const run = await runOne({
+      list,
+      shop,
+      provider: SCRIPTED_PROVIDER,
+      fetch: scriptedFetch(shopper({ base: shop.base, list }), { paceMs: 300 }),
+      key: "",
+      system: AGENT_INSTRUCTIONS,
+      tools: agentTools({ vision: false }),
+      runTool: fakeVimma(),
+      limits: {},
+      timeoutMs: 30_000,
+    });
+    expect(run.firstStepMs).toBeGreaterThanOrEqual(300);
+    expect(run.firstStepMs).toBeLessThan(run.wallMs);
+  });
+
+  it("records no first step for a run whose model never called a tool", async () => {
+    const list = lists[0]!;
+    const run = await runOne({
+      list,
+      shop,
+      provider: SCRIPTED_PROVIDER,
+      fetch: scriptedFetch(() => ({ text: "I cannot shop." })),
+      key: "",
+      system: AGENT_INSTRUCTIONS,
+      tools: agentTools({ vision: false }),
+      runTool: fakeVimma(),
+      limits: {},
+      timeoutMs: 30_000,
+    });
+    expect(run.steps).toBe(0);
+    expect(run.firstStepMs).toBeNull();
+  });
+
   it("leaves older results out of its requests as the built-in agent does, or not at all", async () => {
     const list = lists[9]!;
     const runWith = (keepResults: number) =>
@@ -550,6 +590,38 @@ describe("answerer", () => {
     await a.tick();
     expect(pressed).toEqual(["n", "n"]);
   });
+
+  // docs/specs/agent-site-notes.md, delivery 1's measurement: a run whose first call opens the
+  // shop answers that call's new-site question y, as the task's text naming the shop would.
+  it("presses the first key until the first call returns, since an early press is not counted", async () => {
+    // A run that opens its shop itself (runOpensShop) may call at once, right after the grant's
+    // key: the site's question then arms late, and a key pressed before it lands nowhere.
+    let now = 0;
+    const pressed: string[] = [];
+    const a = answerer({
+      sendKeys: async (k) => void pressed.push(k),
+      first: "y",
+      afterMs: 1500,
+      everyMs: 1000,
+      clock: () => now,
+    });
+    let finish: (v: any) => void = () => {};
+    const run = a.wrap(() => new Promise((r) => (finish = r)));
+    const call = run("vimma_open", {}, { signal: new AbortController().signal });
+    now = 1600;
+    await a.tick();
+    now = 2700;
+    await a.tick();
+    expect(pressed).toEqual(["y", "y"]);
+    finish(text("opened"));
+    await call;
+    const later = run("vimma_activate", {}, { signal: new AbortController().signal });
+    now = 5000;
+    await a.tick();
+    expect(pressed).toEqual(["y", "y", "n"]);
+    finish(text("clicked"));
+    await later;
+  });
 });
 
 describe("grantSession", () => {
@@ -651,11 +723,22 @@ describe("parseArgs", () => {
     expect(parseArgs(["--floor", "parallel"])).toMatchObject({ floor: "parallel" });
   });
 
+  it("takes the batch path, a page change in one call (agent-act-by-match delivery 1)", () => {
+    expect(parseArgs(["--floor", "batch"])).toMatchObject({ floor: "batch" });
+  });
+
   it("takes how many results a request keeps whole, by default the provider's, as the agent", () => {
     expect(parseArgs([])).toMatchObject({ keepResults: null });
     expect(parseArgs(["--keep-results", "6"])).toMatchObject({ keepResults: 6 });
     expect(parseArgs(["--keep-results", "0"])).toMatchObject({ keepResults: 0 });
     expect(() => parseArgs(["--keep-results", "-1"])).toThrow(/--keep-results/);
+  });
+
+  // docs/specs/agent-tools-core.md behaviour 11: the profile the model is offered.
+  it("takes the tool profile, full by default", () => {
+    expect(parseArgs([])).toMatchObject({ tools: "full" });
+    expect(parseArgs(["--tools", "core"])).toMatchObject({ tools: "core" });
+    expect(() => parseArgs(["--tools", "small"])).toThrow(/--tools must be core or full/);
   });
 
   it("takes the two-shop scenario, alone or after the lists named", () => {
@@ -670,5 +753,47 @@ describe("parseArgs", () => {
   it("refuses a provider it does not know and a model-less real provider", () => {
     expect(() => parseArgs(["--provider", "magic"])).toThrow(/provider/);
     expect(() => parseArgs(["--provider", "openai"])).toThrow(/--model/);
+  });
+});
+
+describe("runOpensShop", () => {
+  const list = true;
+  it("leaves the open to a model run with site notes, whose first result carries them", () => {
+    for (const provider of ["openai", "anthropic"])
+      expect(runOpensShop({ provider, floor: "search", siteNotes: true, list })).toBe(true);
+  });
+  it("opens the shop before a model run without site notes", () => {
+    expect(runOpensShop({ provider: "openai", floor: "search", siteNotes: false, list })).toBe(
+      false,
+    );
+  });
+  it("leaves the open to the scripted explore floor, with or without site notes", () => {
+    for (const siteNotes of [true, false])
+      expect(runOpensShop({ provider: "scripted", floor: "explore", siteNotes, list })).toBe(true);
+  });
+  it("opens the shop before the scripted floors that know its search address", () => {
+    expect(runOpensShop({ provider: "scripted", floor: "search", siteNotes: true, list })).toBe(
+      false,
+    );
+  });
+  it("opens both shops before the two-shop scenario, whose first y would answer only one", () => {
+    expect(
+      runOpensShop({ provider: "openai", floor: "search", siteNotes: true, list: false }),
+    ).toBe(false);
+  });
+});
+
+// docs/specs/agent-tools-core.md behaviour 11: the fixed prompt a profile sends with every
+// request, in characters and in the bench's tokens (four characters each).
+describe("fixedPrompt", () => {
+  it("counts the tool definitions as JSON and the system text", () => {
+    const tools = [{ name: "t", description: "d", inputSchema: { type: "object" } }];
+    const json = JSON.stringify(tools).length;
+    expect(fixedPrompt(tools, "abcd")).toEqual({
+      toolChars: json,
+      instructionChars: 4,
+      chars: json + 4,
+      tokens: Math.round((json + 4) / 4),
+    });
   });
 });

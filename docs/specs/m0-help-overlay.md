@@ -80,3 +80,33 @@ vimma/help-overlay.css`); the overlay loads it with `windowUtils.loadSheetUsingU
     `Home` and `End` keys, from the same table as `:mcp request`'s view (`ui/scroll-keys.mts`),
     because a list longer than the window could otherwise be read only through the filter,
     #2517; docs/guide.md, the bindings overlay rows.)
+
+## Looking a key up
+
+(Since changed: the filter reads its text as a key as well as words, because a substring filter
+could not answer "what is `p` bound to": `p` matched every row with a p in its name or
+description, and the rows stay in their groups, so the one row bound to `p` was lost among
+them.)
+
+1. When the filter text is also a key or key sequence in the notation the overlay shows or
+   config.toml takes (`p`, `gg`, `ctrl+b c`, `prefix+c`, `<C-d>`, `space n`, `<leader>n`), the
+   rows bound to exactly that key move to a section of their own above the groups, headed
+   `Bound to <key>`, set off by the theme's focus colour, and showing only the bindings that
+   matched. The rows that merely contain the text follow in their groups. Moving the rows,
+   rather than marking them in place, puts the answer where the eye starts, whatever group it
+   belongs to.
+2. The key match is case-sensitive (`P` is `shift+p`, another key), while the text match stays
+   case-insensitive, because the key is what the user typed to look up.
+3. A filter that starts with `key:` lists only the rows bound to the key, in every mode, and no
+   other row. `key:` because a word with a colon reads as a search field's qualifier (`site:`)
+   and no key is written that way, while a one-character mark such as `'` is itself a key (the
+   PDF viewer's marks), so `'p` would be ambiguous.
+4. A binding limited to one mode keeps its mode tag in the section (`v [visual]`,
+   `gg [panel]`); a binding without a tag is the keymap's general one, as everywhere else in
+   the overlay.
+5. A single word that names one key (`tab`, `esc`, `home`, `f1`) counts as a key only after
+   `key:`, because as plain text it is far more often the word: `/tab` lists the tab actions,
+   `key:tab` the rows bound to the Tab key. `key:` alone, while the key is still to be typed,
+   hides no row.
+6. Text that is no key in that notation (`<nope>`) finds no key rows; under `key:` it finds
+   nothing, and the overlay's empty line says so.

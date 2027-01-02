@@ -3,6 +3,9 @@ import * as fc from "fast-check";
 import {
   WORKSPACE_COLOR_TOKENS,
   displayUrl,
+  revealMs,
+  startsReveal,
+  statusbarShows,
   fitStatus,
   securityFromState,
   sharingCues,
@@ -16,6 +19,9 @@ import {
 import { THEME_TOKENS } from "../src/config/theme.ts";
 import { hintKey, hintStatus, startHints } from "../src/page/hints.ts";
 import { parseKey } from "../src/keys/keys.ts";
+import { MODES } from "../src/keys/modes.ts";
+import { popupCue } from "../src/ui/popups.ts";
+import { NOTICE_BASE_MS } from "../src/ui/notice.ts";
 
 import type {
   Announced,
@@ -370,6 +376,41 @@ describe("status bar segments", () => {
     const title = several.find((s) => s.id === "title");
     if (!seg || !title) throw new Error("no pane or title segment");
     expect(seg.priority).toBeGreaterThan(title.priority);
+  });
+
+  // docs/specs/next-view.md behaviour 10 and decision 14.
+  test("the view segment reads view N/M before the tab's place", () => {
+    const segs = statusSegments({ ...base, view: { index: 3, count: 4 } });
+    expect(segs.map((s) => [s.id, s.text]).slice(0, 4)).toEqual([
+      ["mode", "NORMAL"],
+      ["workspace", "● 1:work"],
+      ["view", "view 3/4"],
+      ["tab", "tab 2/5"],
+    ]);
+    const view = segs.find((s) => s.id === "view");
+    const title = segs.find((s) => s.id === "title");
+    if (!view || !title) throw new Error("no view or title segment");
+    expect(view.fg).toBe("--vimma-statusbar-fg");
+    // The title says more about the page; the view gives way first.
+    expect(view.priority).toBeGreaterThan(title.priority);
+  });
+
+  test("no view segment without a view, and it stays when the tab line has the tab", () => {
+    expect(texts(statusSegments(base)).view).toBeUndefined();
+    expect(texts(statusSegments({ ...base, view: null })).view).toBeUndefined();
+    // The tab line numbers tabs, not views.
+    const line = statusSegments({ ...base, tabLineHasTab: true, view: { index: 1, count: 2 } });
+    expect(texts(line).view).toBe("view 1/2");
+  });
+
+  // docs/specs/zoom-next-pane.md behaviour 11, design decision 7.
+  test("the pane segment ends in zoomed while a pane is zoomed", () => {
+    const pane = (pane: StatusInput["pane"]) => statusSegments({ ...base, pane });
+    expect(texts(pane({ index: 2, count: 3, zoomed: true })).pane).toBe("pane 2/3 zoomed");
+    expect(texts(pane({ index: 2, count: 3, zoomed: true, split: 2, splits: 3 })).pane).toBe(
+      "S2 pane 2/3 zoomed",
+    );
+    expect(texts(pane({ index: 2, count: 3, zoomed: false })).pane).toBe("pane 2/3");
   });
 
   test("config errors show file:line, and the count when there are more", () => {
@@ -829,7 +870,32 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     expect(truncateUrl(t, 13, o)).toBe("…example.com…");
     // Narrower than the base domain: cut at the end as the last resort, never dropped.
     expect(truncateUrl(t, 12, o)).toBe("…example.co…");
-    expect(truncateUrl(t, 2, o)).toBe("……");
+    expect(truncateUrl(t, 3, o)).toBe("…e…");
+    // Too narrow for both marks: the domain's first letter stays, with the mark of its cut end.
+    expect(truncateUrl(t, 2, o)).toBe("e…");
+    expect(truncateUrl(t, 1, o)).toBe("e");
+  });
+
+  // Issue #2828: a host that is its own registrable domain was marked cut with nothing cut before it.
+  test("a bare domain is marked cut in front only when something before it was cut", () => {
+    const o = { host: "example.com", base: "example.com" };
+    expect(truncateUrl("example.com/path", 12, o)).toBe("example.com…");
+    expect(truncateUrl("example.com/path", 8, o)).toBe("example…");
+    expect(truncateUrl("example.com/path", 2, o)).toBe("e…");
+    expect(truncateUrl("example.com/path", 1, o)).toBe("e");
+    expect(truncateUrl("https://example.com/path", 13, o)).toBe("…example.com…");
+    expect(truncateUrl("https://example.com/path", 8, o)).toBe("…exampl…");
+    expect(truncateUrl("https://example.com/path", 2, o)).toBe("e…");
+  });
+
+  test("a bare domain whose first character is wide never loses it to the narrowest cut", () => {
+    const wide = { host: "例ab.com", base: "例ab.com" };
+    expect(truncateUrl("例ab.com/path", 3, wide)).toBe("例…");
+    expect(truncateUrl("例ab.com/path", 2, wide)).toBe("…");
+    expect(truncateUrl("例ab.com/path", 1, wide)).toBe("…");
+    const emoji = { host: "😀ab.ws", base: "😀ab.ws" };
+    expect(truncateUrl("😀ab.ws/path", 2, emoji)).toBe("…");
+    expect(truncateUrl("😀ab.ws/path", 3, emoji)).toBe("😀…");
   });
 
   test("a scheme is kept while it fits, then goes with the leftmost labels", () => {
@@ -906,9 +972,11 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
           };
           const out = texts(renderBar(input, width));
           if (out.url !== undefined && !out.url.includes(base)) {
-            // The last resort: a bar narrower than `…<base>…` next to the mode cuts its end.
+            // The last resort: a bar narrower than `…<base>…` next to the mode cuts its end,
+            // marked, or at one column shows the domain's first letter.
             expect(width).toBeLessThan(textWidth(base) + 10);
-            expect(out.url.endsWith("…")).toBe(true);
+            if (textWidth(out.url) === 1) expect(out.url).toBe(base[0]);
+            else expect(out.url.endsWith("…")).toBe(true);
           } else if (out.url !== undefined) {
             expect(out.url).toContain(base);
             const at = out.url.lastIndexOf(base);
@@ -1086,7 +1154,10 @@ describe("the security cues outrank the kept URL", () => {
           expect(out.sharing).toBe("using camera, mic");
           expect(out.private).toBe("private");
           expect(out.url?.length).toBeGreaterThan(0);
-          if (out.url && !out.url.includes(base)) expect(out.url.endsWith("…")).toBe(true);
+          if (out.url && !out.url.includes(base)) {
+            if (textWidth(out.url) === 1) expect(out.url).toBe(base[0]);
+            else expect(out.url.endsWith("…")).toBe(true);
+          }
           // The mode is never dropped, and gives up its full word only once the less important
           // segments are gone; it keeps its one-column short form.
           expect(out.mode?.length).toBeGreaterThan(0);
@@ -1398,6 +1469,12 @@ describe("the URL segment's narrowest width", () => {
     expect(url("https://a.io", null)?.min).toBe(4);
   });
 
+  test("a bare domain is marked in front only after a scheme kept before it (#2828)", () => {
+    const ex = { host: "example.com", base: "example.com" };
+    expect(url("https://example.com/path", ex)?.min).toBe(12);
+    expect(url("http://example.com/path", ex)?.min).toBe(13);
+  });
+
   test("the whole segment: on the right, dim, cut as a URL, never dropped", () => {
     expect(url("https://www.example.com/path", www)).toEqual({
       id: "url",
@@ -1410,6 +1487,10 @@ describe("the URL segment's narrowest width", () => {
       cut: "url",
       origin: www,
       keep: true,
+      // The address neither holds nor briefly shows the auto bar: an arrival does
+      // (docs/specs/statusbar-hide.md behaviour 6).
+      hold: false,
+      brief: null,
     });
   });
 });
@@ -1545,6 +1626,8 @@ describe("fitStatus: the order things give way in, column by column", () => {
   });
 
   const seg = (s: Partial<Segment> & Pick<Segment, "id" | "text" | "priority">): Segment => ({
+    hold: false,
+    brief: null,
     fg: "--vimma-fg-dim",
     bg: null,
     side: "left",
@@ -1666,8 +1749,8 @@ describe("fitStatus: every width from 33 to 90 columns, with every cue", () => {
     ).toEqual([
       "I|not secure|using camera|private",
       "I…|not secure|using camera|private",
-      "I|not secure|using camera|private|…",
-      "I|not secure|using camera|private|……",
+      "I|not secure|using camera|private|e",
+      "I|not secure|using camera|private|e…",
       "I|not secure|using camera|private|…e…",
       "I|not secure|using camera|private|…ex…",
       "I|not secure|using camera|private|…exa…",
@@ -1729,7 +1812,7 @@ describe("fitStatus: every width from 33 to 90 columns, with every cue", () => {
 describe("statusSegments and truncateUrl: small cases", () => {
   test("a URL without a scheme keeps its base domain unmarked at the start", () => {
     const origin = { host: "example.com", base: "example.com" };
-    expect(truncateUrl("example.com/path/long", 11, origin)).toBe("…example.c…");
+    expect(truncateUrl("example.com/path/long", 11, origin)).toBe("example.co…");
     expect(truncateUrl("example.com/path/long", 12, origin)).toBe("example.com…");
   });
 
@@ -1819,10 +1902,36 @@ describe("truncateUrl and the agent and hover segments: exact edges", () => {
     expect(waiting).toMatchObject({ text: "◇ agent 1?", fg: "--vimma-text-cyan" });
     expect(waiting).not.toHaveProperty("label");
   });
+
+  // docs/specs/agent-one-question.md behaviour 7: tabs handed to the user are counted until
+  // visited, in the warning colour, after a question waiting and before anything else.
+  test("tabs handed to the user: ▲ agent 1 for you, in the warning colour", () => {
+    const agent = (more: object) =>
+      statusSegments({
+        mode: "normal",
+        agent: { waiting: 0, minutes: 9, ran: true, ...more },
+      }).find((s) => s.id === "agent");
+    expect(agent({ handoffs: "▲ agent 1 for you" })).toMatchObject({
+      text: "▲ agent 1 for you",
+      fg: "--vimma-text-yellow",
+      dot: false,
+    });
+    expect(
+      agent({ handoffs: "▲ agent 2 for you", allowance: "▲ github 7 more writes" })?.text,
+    ).toBe("▲ agent 2 for you");
+    // The question's own colour, not the warning's: the handed tab is not said yet.
+    expect(agent({ handoffs: "▲ agent 1 for you", waiting: 1 })).toMatchObject({
+      text: "◇ agent 1?",
+      fg: "--vimma-text-cyan",
+    });
+    expect(agent({ handoffs: null })?.text).toBe("◇ agent ·");
+  });
 });
 
 describe("fitStatus: segments at their limits", () => {
   const seg = (s: Partial<Segment> & Pick<Segment, "id" | "text" | "priority">): Segment => ({
+    hold: false,
+    brief: null,
     fg: "--vimma-fg-dim",
     bg: null,
     side: "left",
@@ -1867,6 +1976,8 @@ describe("fitStatus: segments at their limits", () => {
 
 describe("fitStatus: the mode, the cues, the recording mark and the kept URL share the room", () => {
   const seg = (s: Partial<Segment> & Pick<Segment, "id" | "text" | "priority">): Segment => ({
+    hold: false,
+    brief: null,
     fg: "--vimma-fg-dim",
     bg: null,
     side: "left",
@@ -1942,17 +2053,17 @@ describe("fitStatus: the mode, the cues, the recording mark and the kept URL sha
     expect(widths.map((w) => at(segs, w).join("|"))).toEqual([
       "N",
       "N…",
-      "N|…",
+      "N|e",
       "N|…e…",
       "N|● rec…",
       "N…|● rec…",
       "N|● rec s…",
       "N|config error",
       "N…|config error",
-      "N|config error|…",
+      "N|config error|e",
       "N|config error|● rec…",
       "N…|config error|● rec…",
-      "N|config error|● rec…|…",
+      "N|config error|● rec…|e",
       "N|config error|● rec…|…example…",
       "N|config error|● rec…|…example.com…",
       "N…|config error|● rec…|…example.com…",
@@ -1981,8 +2092,8 @@ describe("truncateUrl: the host's brackets and its registrable domain", () => {
     expect(truncateUrl("https://[example.com/abc", 14, ex)).toBe("…example.com…");
   });
 
-  test("a host that is its registrable domain is shown after an ellipsis when cut", () => {
-    expect(truncateUrl("example.com/abcdef", 5, ex)).toBe("…exa…");
+  test("a host that is its registrable domain is cut at its end, with nothing cut before it", () => {
+    expect(truncateUrl("example.com/abcdef", 5, ex)).toBe("exam…");
   });
 
   test("the scroll area's word is shown whole or not at all", () => {
@@ -2001,5 +2112,419 @@ describe("truncateUrl: the host's brackets and its registrable domain", () => {
       agent: { waiting: 0, minutes: 9, ran: false, allowance: "github ▲ 7 more" },
     }).find((s) => s.id === "agent");
     expect(seg?.label).toBe("agent writes allowed: github ▲ 7 more");
+  });
+});
+
+// docs/specs/statusbar-hide.md: with `[statusbar] show = "auto"` the bar is hidden only in normal
+// mode with nothing pending, loading, revealing or held (behaviour 4); it fails safe, so a new
+// mode or segment shows the bar until someone decides otherwise (decisions 4 and 8).
+describe("the status bar's auto rule (docs/specs/statusbar-hide.md)", () => {
+  const NOW = 1_000_000;
+  /** The rule's input for `input`'s bar, at NOW with no reveal time running. */
+  const at = (
+    input: StatusInput,
+    over: Partial<Parameters<typeof statusbarShows>[0]> = {},
+  ): Parameters<typeof statusbarShows>[0] => ({
+    mode: input.mode,
+    pending: input.pending ?? [],
+    loading: input.loading ?? false,
+    now: NOW,
+    revealUntil: null,
+    segments: statusSegments(input),
+    ...over,
+  });
+  const read: StatusInput = {
+    ...base,
+    toolbarHidden: true,
+    security: "secure",
+    tab: { ...base.tab, origin: { host: "github.com", base: "github.com" } },
+  };
+  const shows = (input: StatusInput, over = {}) => statusbarShows(at(input, over));
+
+  test("auto hides only in normal mode with nothing pending, loading or held", () => {
+    expect(shows(read)).toBe(false);
+    expect(shows({ ...read, pending: ["prefix"] })).toBe(true);
+    expect(shows({ ...read, pending: ["3"] })).toBe(true);
+    expect(shows({ ...read, pending: ["g"] })).toBe(true);
+    expect(shows({ ...read, loading: true })).toBe(true);
+    expect(shows({ ...read, loading: true, progress: 0.4 })).toBe(true);
+    expect(shows(read, { revealUntil: NOW + 1 })).toBe(true);
+    expect(shows(read, { revealUntil: NOW })).toBe(false);
+    expect(shows(read, { revealUntil: NOW - 1 })).toBe(false);
+    expect(shows({ ...read, security: "insecure" })).toBe(true);
+    // A local file, an about: page and the start page carry no warning (Research).
+    expect(shows({ ...read, security: "neutral" })).toBe(false);
+  });
+
+  test("every mode but normal shows the bar", () => {
+    for (const mode of MODES) expect(shows({ ...read, mode })).toBe(mode !== "normal");
+  });
+
+  test("the rule reads the pending keys and the load it is given, not only the segments", () => {
+    // The host passes the dispatcher's pending keys and the tab's load; a bar whose segments
+    // were fitted away still shows for them.
+    expect(statusbarShows(at(read, { pending: ["prefix"] }))).toBe(true);
+    expect(statusbarShows(at(read, { loading: true }))).toBe(true);
+    expect(statusbarShows(at(read, { mode: "insert" }))).toBe(true);
+  });
+
+  test("a reveal time that is not a number keeps the bar up", () => {
+    expect(shows(read, { revealUntil: NaN })).toBe(true);
+    expect(shows(read, { revealUntil: Infinity })).toBe(true);
+    // A notice_ms the config would refuse still gives a reveal time in its range.
+    expect(revealMs(NaN)).toBe(revealMs(NOTICE_BASE_MS.default));
+    expect(revealMs(0)).toBe(revealMs(NOTICE_BASE_MS.min));
+    expect(revealMs(1e9)).toBe(revealMs(NOTICE_BASE_MS.max));
+  });
+
+  test("the reveal time is twice notice_ms", () => {
+    expect(revealMs(1500)).toBe(3000);
+    expect(revealMs(NOTICE_BASE_MS.default)).toBe(3000);
+    expect(revealMs(600)).toBe(1200);
+    expect(revealMs(6000)).toBe(12_000);
+  });
+
+  /** What the bar shows at one moment, for startsReveal. */
+  const moment = (input: StatusInput, place = "w1 t2") => ({
+    mode: input.mode,
+    place,
+    url: input.tab?.url ?? null,
+    loading: input.loading ?? false,
+    segments: statusSegments(input),
+  });
+
+  test("a load, an address change and a selected tab start the reveal time", () => {
+    const before = moment(read);
+    // The window opens.
+    expect(startsReveal(null, before)).toBe(true);
+    // Nothing changed.
+    expect(startsReveal(before, moment(read))).toBe(false);
+    // The load ends; its start shows the bar by the load itself.
+    expect(startsReveal(moment({ ...read, loading: true }), before)).toBe(true);
+    expect(startsReveal(before, moment({ ...read, loading: true }))).toBe(false);
+    // The address changes, also without a load (a fragment, pushState).
+    const moved = { ...read, tab: { ...read.tab!, url: "https://github.com/#readme" } };
+    expect(startsReveal(before, moment(moved))).toBe(true);
+    // The bar's address is the host's (barUrl): an about:blank another site wrote names it, so
+    // a new writer is a new address.
+    const blank = (from: string) => ({
+      ...read,
+      tab: { ...read.tab!, url: `about:blank from ${from}` },
+    });
+    expect(startsReveal(moment(blank("a.example")), moment(blank("b.example")))).toBe(true);
+    // Another tab, pane, view or workspace is selected, even on the same address.
+    expect(startsReveal(before, moment(read, "w1 t3"))).toBe(true);
+    expect(startsReveal(before, moment(read, "w2 t2"))).toBe(true);
+    // The mode returns to normal; leaving it shows the bar by the mode itself.
+    expect(startsReveal(moment({ ...read, mode: "insert" }), before)).toBe(true);
+    expect(startsReveal(moment({ ...read, mode: "hint" }), before)).toBe(true);
+    expect(startsReveal(before, moment({ ...read, mode: "insert" }))).toBe(false);
+  });
+
+  test("a title change does not start the reveal time", () => {
+    const retitled = { ...read, tab: { ...read.tab!, title: "(3) GitHub" } };
+    expect(startsReveal(moment(read), moment(retitled))).toBe(false);
+  });
+
+  test("a brief segment that appears or changes starts the reveal time", () => {
+    const cases: [string, StatusInput, StatusInput][] = [
+      [
+        "find",
+        { ...read, find: { query: "x", current: 1, total: 3 } },
+        { ...read, find: { query: "x", current: 2, total: 3 } },
+      ],
+      [
+        "downloads",
+        {
+          ...read,
+          downloads: { text: "↓ a.zip 10%", label: "", problem: false, kind: "progress" },
+        },
+        { ...read, downloads: { text: "↓ done", label: "", problem: false, kind: "done" } },
+      ],
+      [
+        "update",
+        { ...read, update: { text: "⇡ 0.2.0 available", tone: "info" } },
+        { ...read, update: { text: "⇡ 0.2.0 on restart", tone: "info" } },
+      ],
+      [
+        "agent",
+        { ...read, agent: { waiting: 0, minutes: null, ran: false } },
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, builtin: "◇ task 1/3" } },
+      ],
+      ["popups", { ...read, popups: "pop-up blocked" }, { ...read, popups: "pop-ups blocked" }],
+      [
+        "agent",
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, handoffs: "◇ 1 tab for you" } },
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 3 writes" } },
+      ],
+      [
+        "agent",
+        // Each write a standing allowance lets run is shown as it happens (security/12): the
+        // count of writes left is the state.
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 3 writes" } },
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 2 writes" } },
+      ],
+      [
+        "agent",
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, allowance: "▲ 3 writes" } },
+        { ...read, agent: { waiting: 0, minutes: null, ran: false, builtin: "◇ task 1/3" } },
+      ],
+    ];
+    for (const [id, first, second] of cases) {
+      const seg = statusSegments(first).find((s) => s.id === id);
+      expect(seg, id).toMatchObject({ hold: false });
+      expect(seg?.brief, id).not.toBeNull();
+      expect(startsReveal(moment(read), moment(first)), id).toBe(true);
+      expect(startsReveal(moment(first), moment(first)), id).toBe(false);
+      expect(startsReveal(moment(first), moment(second)), id).toBe(true);
+      // Going away does not reveal: nothing new is said.
+      expect(startsReveal(moment(first), moment(read)), id).toBe(false);
+    }
+  });
+
+  test("a running download and a connected agent do not hold the bar, nor restart its time as they run", () => {
+    const at10 = { text: "↓ a.zip 10%", label: "", problem: false, kind: "progress" as const };
+    const at11 = { ...at10, text: "↓ a.zip 11%" };
+    const d10 = { ...read, downloads: at10 };
+    const d11 = { ...read, downloads: at11 };
+    expect(shows(d10)).toBe(false);
+    expect(startsReveal(moment(d10), moment(d11))).toBe(false);
+    const agent = { waiting: 0, minutes: 30, ran: false };
+    const a30 = { ...read, agent };
+    const a29 = { ...read, agent: { ...agent, minutes: 29 } };
+    const ran = { ...read, agent: { ...agent, ran: true } };
+    expect(shows(a30)).toBe(false);
+    expect(shows(ran)).toBe(false);
+    expect(startsReveal(moment(a30), moment(a29))).toBe(false);
+    expect(startsReveal(moment(a30), moment(ran))).toBe(false);
+    expect(startsReveal(moment(ran), moment(a30))).toBe(false);
+    const task1 = { ...read, agent: { ...agent, builtin: "◇ task 1/3" } };
+    const task2 = { ...read, agent: { ...agent, builtin: "◇ task 2/3" } };
+    expect(shows(task1)).toBe(false);
+    expect(startsReveal(moment(task1), moment(task2))).toBe(false);
+    // A grant given to a connected agent is news.
+    const bare = { ...read, agent: { waiting: 0, minutes: null, ran: false } };
+    expect(startsReveal(moment(bare), moment(a30))).toBe(true);
+  });
+
+  test("each warning holds the bar", () => {
+    const held: [string, StatusInput][] = [
+      ["error", { ...read, configErrors: [{ path: "keys.x", message: "unknown action" }] }],
+      [
+        "error",
+        { ...read, configErrors: [{ path: "ui.x", message: "unknown key", warning: true }] },
+      ],
+      ["alert", { ...read, alerts: ["containers are off: no workspaces"] }],
+      ["security", { ...read, security: "insecure" }],
+      ["sharing", { ...read, sharing: ["camera", "mic"] }],
+      ["popups", { ...read, popups: popupCue({ bar: true, hint: "y allow · n block" }) }],
+      [
+        "downloads",
+        { ...read, downloads: { text: "↓ failed", label: "", problem: true, kind: "failed" } },
+      ],
+      [
+        "downloads",
+        { ...read, downloads: { text: "↓ blocked", label: "", problem: true, kind: "blocked" } },
+      ],
+      ["update", { ...read, update: { text: "⇡ 0.2.0 security: :update", tone: "urgent" } }],
+      ["update", { ...read, update: { text: "updates: check failed", tone: "warn" } }],
+      ["update", { ...read, update: { text: "updates: no news for 9 days", tone: "warn" } }],
+      ["agent", { ...read, agent: { waiting: 2, minutes: null, ran: false } }],
+      ["agent", { ...read, agent: { waiting: 1, minutes: 30, ran: true, builtin: "◇ t 1/3" } }],
+      ["recording", { ...read, recording: { name: "shop", count: 3 } }],
+    ];
+    for (const [id, input] of held) {
+      const seg = statusSegments(input).find((s) => s.id === id);
+      expect(seg, id).toMatchObject({ hold: true, brief: null });
+      expect(shows(input), id).toBe(true);
+      // Held past any reveal time, in normal mode with nothing pending or loading.
+      expect(shows(input, { revealUntil: NOW - 60_000 }), id).toBe(true);
+    }
+  });
+
+  test("a held bar stays held when fitting drops the holding segment", () => {
+    // The rule reads statusSegments' whole list; the host fits a copy to the width.
+    const input = { ...read, sharing: ["camera"], configErrors: [{ path: "", message: "bad" }] };
+    const segments = statusSegments(input);
+    expect(fitStatus(segments, 4).some((s) => s.hold)).toBe(false);
+    expect(statusbarShows(at(input, { segments }))).toBe(true);
+  });
+
+  test("every segment says whether it holds, shows briefly or neither", () => {
+    // Every segment id statusSegments makes, with what it does to the hidden bar. A new segment
+    // fails here until its row is decided (decision 8).
+    const expected: Record<string, "hold" | "brief" | "neither" | "either"> = {
+      mode: "neither",
+      element: "neither",
+      hint: "neither",
+      hover: "neither",
+      "scroll-area": "neither",
+      pending: "neither",
+      workspace: "neither",
+      temporary: "neither",
+      view: "neither",
+      tab: "neither",
+      page: "neither",
+      pane: "neither",
+      title: "neither",
+      loading: "neither",
+      error: "hold",
+      alert: "hold",
+      recording: "hold",
+      unkept: "brief",
+      find: "brief",
+      "agent-here": "brief",
+      agent: "either",
+      update: "either",
+      popups: "either",
+      downloads: "either",
+      security: "hold",
+      sharing: "hold",
+      private: "neither",
+      url: "neither",
+    };
+    const all: StatusInput = {
+      ...read,
+      mode: "element",
+      pending: ["g"],
+      element: { kind: "paragraph", length: 3, seq: 1 },
+      hover: { text: "Menu", agent: false },
+      scrollArea: true,
+      temporary: 1,
+      view: { index: 1, count: 2 },
+      pdf: { page: 1, pages: 3, label: "" } as StatusInput["pdf"],
+      pane: { index: 1, count: 2 },
+      loading: true,
+      configErrors: [{ path: "", message: "bad" }],
+      alerts: ["x"],
+      recording: { name: "a", count: 1 },
+      unkept: ["b"],
+      find: { query: "x", current: 1, total: 2 },
+      agentHere: "claude",
+      agent: { waiting: 0, minutes: null, ran: false },
+      update: { text: "⇡ 0.2.0 available", tone: "info" },
+      popups: "pop-up blocked",
+      downloads: { text: "↓ done", label: "", problem: false, kind: "done" },
+      security: "insecure",
+      sharing: ["camera"],
+      privateWindow: true,
+    };
+    const seen = new Set<string>();
+    const inputs = [
+      all,
+      {
+        ...all,
+        mode: "hint" as const,
+        hint: { action: "hint.follow_new_tab" as const, label: "sd" },
+      },
+    ];
+    for (const input of inputs) {
+      for (const s of statusSegments(input)) {
+        seen.add(s.id);
+        expect(Object.keys(expected), s.id).toContain(s.id);
+        expect(typeof s.hold, s.id).toBe("boolean");
+        expect(s.brief === null || typeof s.brief === "string", s.id).toBe(true);
+        // Never both: a holding segment needs no reveal time.
+        expect(s.hold && s.brief !== null, s.id).toBe(false);
+        const kind = s.hold ? "hold" : s.brief !== null ? "brief" : "neither";
+        if (expected[s.id] !== "either") expect(kind, s.id).toBe(expected[s.id]);
+      }
+    }
+    expect([...seen].sort()).toEqual(Object.keys(expected).sort());
+  });
+
+  test("what a page writes never decides whether the bar shows (property)", async () => {
+    const text = fc.string({ maxLength: 40 });
+    await fc.assert(
+      fc.property(
+        fc.record({
+          title: text,
+          path: text,
+          query: text,
+          hover: text,
+          agentHere: text,
+          file: text,
+        }),
+        fc.constantFrom<SecurityLevel>("secure", "insecure", "neutral"),
+        ({ title, path, query, hover, agentHere, file }, security) => {
+          const plain = { ...read, security };
+          const page: StatusInput = {
+            ...plain,
+            tab: { ...read.tab!, title, url: `https://github.com/${encodeURI(path)}` },
+            find: { query: query || "x", current: 1, total: 2 },
+            hover: { text: hover, agent: false },
+            agentHere: agentHere || null,
+            downloads: { text: `↓ ${file}`, label: file, problem: false, kind: "progress" },
+          };
+          expect(statusbarShows(at(page))).toBe(statusbarShows(at(plain)));
+        },
+      ),
+    );
+  });
+
+  test("no warning, insecure, pending or loading state is ever hidden (property)", async () => {
+    const input = fc.record({
+      mode: fc.constantFrom(...MODES),
+      pending: fc.constantFrom([], ["prefix"], ["2"], ["g"], ["prefix", "w"]),
+      loading: fc.boolean(),
+      toolbarHidden: fc.boolean(),
+      security: fc.constantFrom<SecurityLevel>("secure", "insecure", "neutral"),
+      sharing: fc.constantFrom([], ["camera"], ["mic", "screen"]),
+      privateWindow: fc.boolean(),
+      configErrors: fc.constantFrom(
+        [],
+        [{ path: "", message: "bad" }],
+        [{ path: "ui.x", message: "unknown", warning: true }],
+      ),
+      alerts: fc.constantFrom([], ["containers are off"]),
+      popups: fc.constantFrom(
+        null,
+        "pop-up blocked",
+        popupCue({ bar: true, hint: "y allow · n block" }),
+        "pop-ups blocked · :popups to allow",
+      ),
+      downloads: fc.constantFrom(
+        null,
+        { text: "↓ a 5%", label: "", problem: false, kind: "progress" as const },
+        { text: "↓ failed", label: "", problem: true, kind: "failed" as const },
+        { text: "↓ blocked", label: "", problem: true, kind: "blocked" as const },
+        { text: "↓ done", label: "", problem: false, kind: "done" as const },
+      ),
+      update: fc.constantFrom(
+        null,
+        { text: "⇡ 1 security: :update", tone: "urgent" as const },
+        { text: "⇡ 1 available", tone: "info" as const },
+        { text: "updates: check failed", tone: "warn" as const },
+      ),
+      agent: fc.option(
+        fc.record({
+          waiting: fc.nat({ max: 3 }),
+          minutes: fc.option(fc.nat({ max: 60 })),
+          ran: fc.boolean(),
+        }),
+      ),
+      recording: fc.option(fc.record({ name: fc.constant("a"), count: fc.nat({ max: 9 }) })),
+      revealUntil: fc.option(fc.integer({ min: NOW - 10_000, max: NOW + 10_000 })),
+    });
+    await fc.assert(
+      fc.property(input, ({ revealUntil, ...rest }) => {
+        const i: StatusInput = { ...read, ...rest };
+        const warned =
+          (i.toolbarHidden && (i.security === "insecure" || i.sharing!.length > 0)) ||
+          i.configErrors!.length > 0 ||
+          i.alerts!.length > 0 ||
+          i.popups === popupCue({ bar: true, hint: "y allow · n block" }) ||
+          !!i.downloads?.problem ||
+          (!!i.update && i.update.tone !== "info") ||
+          (i.agent?.waiting ?? 0) > 0 ||
+          !!i.recording;
+        const busy =
+          i.mode !== "normal" ||
+          i.pending!.length > 0 ||
+          !!i.loading ||
+          (revealUntil !== null && revealUntil > NOW);
+        expect(statusbarShows(at(i, { revealUntil }))).toBe(warned || busy);
+      }),
+    );
   });
 });

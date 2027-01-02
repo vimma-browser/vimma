@@ -1738,7 +1738,7 @@ describe("review findings", () => {
     );
     const t = Date.now();
     expect(shapes.operations).toBe(0);
-    expect(Date.now() - t).toBeLessThan(2000);
+    expect(Date.now() - t).toBeLessThan(budget(2000));
   });
 
   test("names that look like ids, addresses or tokens are not kept", () => {

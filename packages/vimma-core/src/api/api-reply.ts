@@ -676,7 +676,7 @@ export function savePage({ contentType, text, fields, token, name }: PageToSave)
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: an undefined parsed writes no JSON, refused below the same way */ catch {
     throw notJson("does not parse");
   }
   // Measured before `fields` and the grid (the review of Delivery 3): a `.csv` file has a cell

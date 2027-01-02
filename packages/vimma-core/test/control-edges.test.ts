@@ -392,6 +392,33 @@ describe("agent results (12-agents-mcp M21, M31)", () => {
     ]);
   });
 
+  // docs/specs/agent-one-question.md behaviours 15, 16 and 19.
+  test("agent-open says it used the idle tab, or how many tabs the session holds", () => {
+    expect(response("agent-open", { tab: "13", idle: true }).valid).toBe(true);
+    expect(response("agent-open", { tab: "13", count: 3 }).valid).toBe(true);
+    expect(response("agent-open", { tab: "13", idle: "yes" }).errors).toEqual([
+      "result.idle must be true",
+    ]);
+    expect(response("agent-open", { tab: "13", count: 0 }).errors).toEqual([
+      "result.count must be an integer from 1",
+    ]);
+    expect(response("agent-open", { tab: "13", count: 1.5 }).errors).toEqual([
+      "result.count must be an integer from 1",
+    ]);
+    expect(response("agent-open", { tab: "13", idle: true, count: 2 }).errors).toEqual([
+      "result.idle and result.count do not come together",
+    ]);
+  });
+
+  test("agent-tabs says of each tab whether the agent opened it", () => {
+    const tab = { id: "1", url: "u", title: "t", loading: false };
+    expect(response("agent-tabs", { tabs: [{ ...tab, yours: true }] }).valid).toBe(true);
+    expect(response("agent-tabs", { tabs: [tab] }).valid).toBe(true);
+    expect(response("agent-tabs", { tabs: [{ ...tab, yours: "no" }] }).errors).toEqual([
+      "result.tabs[0].yours must be a boolean",
+    ]);
+  });
+
   test("agent-close answers closed: true", () => {
     expect(response("agent-close", { closed: false }).errors).toEqual([
       "result.closed must be true",

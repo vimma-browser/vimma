@@ -940,7 +940,7 @@ const MAC_ONLY: Partial<Record<FirefoxShortcut["source"], FirefoxShortcut[]>> = 
       "V",
       { when: "fullscreen" },
     ],
-    ["alt+meta+u", "key_viewSourceSafari", "View:PageSource", "view source (Safari's key)", "c"],
+    ["alt+meta+u", "key_viewSourceSafari", "View:PageSource", "view source (another key)", "c"],
     ["meta+e", "key_findSelection", "cmd_findSelection", "find the selection", "c"],
     ["meta+.", "key_stop_mac", "Browser:Stop", "stop loading", "c"],
     ["shift+meta+backspace", "key_sanitize_mac", "Tools:Sanitize", "clear recent history", "c"],

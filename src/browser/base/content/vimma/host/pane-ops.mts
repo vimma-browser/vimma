@@ -10,8 +10,9 @@ import { closest, describeAction } from "../core/actions.mjs";
 import { LAYOUTS, isLayoutName, layoutOfAction } from "../core/layouts.mjs";
 import { leaves } from "../core/panes.mjs";
 import { NO_SPLITS_TO_PICK, splitFocusTab, splitPickerItems, stepSplit } from "../core/splits.mjs";
+import { hasViewKey, viewOfTab, viewStatus, viewsOf, viewTarget } from "../core/views.mjs";
 import { PaneViews, isSplitLimitRefusal } from "../split/PaneView.mjs";
-import { closeTab } from "./tab-ops.mjs";
+import { closeTab, selectableTabs } from "./tab-ops.mjs";
 import { tabById } from "./goto.mjs";
 
 import type { Action } from "../core/dispatcher.mjs";
@@ -243,6 +244,20 @@ export function zoomPane(win: BrowserWindow, action: Action) {
 }
 
 /**
+ * pane.zoom_next / pane.zoom_previous (docs/specs/zoom-next-pane.md): the zoom moves `count` panes
+ * on in reading order, wrapping, and the split stays zoomed; an unzoomed split zooms its focused
+ * pane. The page of the pane that receives the zoom gets keyboard focus, as with `cyclePanes`.
+ */
+export function cycleZoomPanes(win: BrowserWindow, action: Action) {
+  const view = shownPanes(win);
+  if (!view?.panes) return null;
+  const step = (action.id === "pane.zoom_previous" ? -1 : 1) * (action.count ?? 1);
+  const result = view.cycleZoom(step);
+  if (result.ok) focusPage(win);
+  return refusal(action, result);
+}
+
+/**
  * pane.close (the `break_pane` action: `prefix+!`, `prefix+x`, `:q`): closes the focused pane,
  * whose tab stays open; the last pane closes the tab, with tab.close's rules (a pinned tab selects
  * the first unpinned one, the window's last tab follows `lastTab`).
@@ -305,6 +320,43 @@ export function showSplit(win: BrowserWindow, number: number) {
   if (!tab) return;
   gBrowserOf(win).selectedTab = tab;
   focusPage(win);
+}
+
+/**
+ * tab.next_view, tab.previous_view, tab.goto_view (docs/specs/next-view.md): a tab shown alone
+ * is selected as the tab keys select it; a split is shown as `]s` shows it, as it was left
+ * (decisions 4 and 8). Here rather than in tab-ops, which this module imports, for showSplit.
+ * @returns false when there is no such view, or it is the one on screen
+ */
+export function selectView(win: BrowserWindow, action: Action): boolean {
+  const tabs = selectableTabs(win);
+  const view = PaneViews.get(win);
+  const views = viewsOf(view?.panes ? view.splitNumbersOf(tabs) : tabs.map(() => null));
+  const current = viewOfTab(views, tabs.indexOf(gBrowserOf(win).selectedTab));
+  const target = viewTarget(action, current, views.length);
+  const to = target === null ? undefined : views[target];
+  if (!to) return false;
+  if (to.split !== null) {
+    showSplit(win, to.split);
+    return true;
+  }
+  const tab = tabs[to.tabs[0] ?? -1];
+  if (tab) gBrowserOf(win).selectedTab = tab;
+  return !!tab;
+}
+
+/**
+ * The status bar's `view 3/4` (docs/specs/next-view.md behaviour 10): null without a split, which
+ * is checked first so that a window without one never walks the keymap.
+ */
+export function viewSegment(
+  win: BrowserWindow,
+  keysFor: (name: string) => readonly string[],
+): { index: number; count: number } | null {
+  const view = PaneViews.get(win);
+  if (!view?.panes || !hasViewKey(keysFor)) return null;
+  const tabs = selectableTabs(win);
+  return viewStatus(view.splitNumbersOf(tabs), tabs.indexOf(gBrowserOf(win).selectedTab));
 }
 
 /**

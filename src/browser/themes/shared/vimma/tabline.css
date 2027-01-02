@@ -40,11 +40,22 @@
   display: flex;
   min-width: 0;
   overflow: clip;
+
+  #vimma-tabline[fill] > & {
+    flex: 1 1 auto;
+  }
 }
 
 .vimma-tabline-tab {
   padding: 0 1ch;
   flex: none;
+
+  /* `tabline_width = "auto"` (issue #2844): the entries share the line, as wide as each other
+     where their text allows; core cut the names so that the text fits, and an entry never gets
+     narrower than its text (a flex item's automatic minimum). */
+  #vimma-tabline[fill] & {
+    flex: 1 1 0;
+  }
 
   /* The side panel's active row (decision 9): a block of the selection colour, bold so it is
      marked without relying on colour, and its number in the accent; every pair is one the
@@ -71,6 +82,52 @@
   color: var(--vimma-fg-dim);
 }
 
+/* A tab's colour (docs/specs/tab-colors.md): its number and name in the text token of the colour's
+   name, as a workspace of that colour (core WORKSPACE_COLOR_TOKENS), readable on the line and on
+   the current tab's block alike; the current tab keeps its block and bold, and the marks, gb's
+   label and the words for a screen reader keep their own colours (decisions 1, 2 and 11). */
+.vimma-tabline-tab[data-color="yellow"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-yellow);
+}
+
+.vimma-tabline-tab[data-color="orange"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-orange);
+}
+
+.vimma-tabline-tab[data-color="red"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-red);
+}
+
+.vimma-tabline-tab[data-color="pink"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-bright-magenta);
+}
+
+.vimma-tabline-tab[data-color="purple"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-magenta);
+}
+
+.vimma-tabline-tab[data-color="violet"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-bright-blue);
+}
+
+.vimma-tabline-tab[data-color="blue"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-blue);
+}
+
+.vimma-tabline-tab[data-color="cyan"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-cyan);
+}
+
+.vimma-tabline-tab[data-color="green"] :is(.vimma-tabline-number, .vimma-tabline-name) {
+  color: var(--vimma-text-green);
+}
+
+/* A sleeping coloured tab keeps the colour on its number, and its name stays muted, the sign
+   that it sleeps (decision 10). */
+.vimma-tabline-tab[asleep]:not([current]) .vimma-tabline-name {
+  color: var(--vimma-fg-dim);
+}
+
 /* A temporary tab's marker (docs/specs/temporary-containers.md decision 16): the text says it,
    in core TEMPORARY_COLOR_TOKEN on the current tab too. The token is its own, though some
    palettes give it green's value, so the colour alone does not set it apart. */
@@ -83,6 +140,12 @@
    prefers-reduced-motion. The words beside it say it without colour. */
 .vimma-tabline-agent {
   color: var(--vimma-text-cyan);
+}
+
+/* A tab an agent handed to the user (docs/specs/agent-one-question.md behaviour 7): the warning
+   colour of the status bar's count, whose glyph it repeats. */
+.vimma-tabline-handed {
+  color: var(--vimma-text-yellow);
 }
 
 .vimma-tabline-more {

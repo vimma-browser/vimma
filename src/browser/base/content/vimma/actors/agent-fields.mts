@@ -21,7 +21,9 @@
 
 import { IDENTITY_FIELDS, isStatedTotal } from "../core/agent-checkpoint.mjs";
 import {
+  ELEMENT_ROLES,
   editorSecretOf,
+  imageFileName,
   isSensitiveAutocomplete,
   isSubmitControl,
 } from "../core/agent-element.mjs";
@@ -33,9 +35,12 @@ import {
   INSPECT_SECRET_ARIA,
   INSPECT_STYLES,
 } from "../core/agent-inspect.mjs";
-import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
+import { holdsEntryOrField, isHTML, isHTMLElement, isKeyWidget } from "./hint-collect.mjs";
 
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
+import { namelessCaption, placeInRuns } from "../core/agent-runs.mjs";
+import type { RunPlace } from "../core/agent-runs.mjs";
+import { changeLine } from "../core/agent-wait.mjs";
 
 type LazyName = "AutofillFormFactory" | "FormAutofillHeuristics" | "FormAutofillUtils";
 const lazy = {} as Lazy<LazyName>;
@@ -53,6 +58,12 @@ const OPTIONS = 50;
 const SELECT_OPTIONS = 20;
 const FORMS = 64;
 const ACTION = 8192;
+/**
+ * An `action` attribute that names an absolute path or address: a relative or missing one
+ * resolves against the document's own address, which an agent may have chosen
+ * (docs/specs/agent-site-notes.md decision 28).
+ */
+const FIXED_ACTION = /^\s*(?:\/|https?:)/i;
 
 /** Inputs that are buttons. */
 const BUTTON_TYPES = new Set(["button", "submit", "reset", "image"]);
@@ -67,7 +78,30 @@ const ROLE_KINDS = {
   menuitemcheckbox: "checkbox",
   radio: "radio",
   menuitemradio: "radio",
+  // docs/specs/agent-browser-parity-2.md behaviour 4: entries and widgets, each with its role.
+  option: "option",
+  treeitem: "option",
+  tab: "tab",
+  menuitem: "menuitem",
+  slider: "slider",
+  listbox: "widget",
+  menu: "widget",
+  menubar: "widget",
+  tablist: "widget",
+  tree: "widget",
+  radiogroup: "widget",
+  combobox: "widget",
 } as Record<string, string>;
+
+/**
+ * The roles whose widget holds what a person types, which may be a one-time code or a card
+ * number no field type marks: listed with no value (agent-browser-parity-2 behaviour 5,
+ * decision 5).
+ */
+const TYPED_ROLES = new Set(["spinbutton", "textbox", "searchbox"]);
+
+/** How many elements naming an active descendant a list reads in one tree. */
+const ACTIVE_MAX = 200;
 
 const cap = (s: unknown, max: number) => String(s ?? "").slice(0, max);
 
@@ -97,9 +131,100 @@ function kindOf(el: Element) {
   return roleKind(el);
 }
 
+/** `el`'s role: the first word of its role attribute, lower case. */
+const roleOf = (el: Element) =>
+  el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+
 function roleKind(el: Element) {
-  const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
-  return ROLE_KINDS[role] ?? "click";
+  // Own keys only: a role such as "constructor" names no kind.
+  const role = roleOf(el);
+  return Object.hasOwn(ROLE_KINDS, role) ? ROLE_KINDS[role]! : "click";
+}
+
+/** An ARIA boolean state as the page states it: true, false, or undefined when it says neither. */
+function ariaBool(el: Element, name: string): boolean | undefined {
+  const v = el.getAttribute(name)?.trim().toLowerCase();
+  return v === "true" ? true : v === "false" ? false : undefined;
+}
+
+/** An ARIA tri-state (`aria-checked`, `aria-pressed`): true, false, "mixed" or undefined. */
+function ariaTri(el: Element, name: string): boolean | "mixed" | undefined {
+  return el.getAttribute(name)?.trim().toLowerCase() === "mixed" ? "mixed" : ariaBool(el, name);
+}
+
+/** An ARIA number (`aria-valuenow` and the like) as a finite number, else undefined. */
+function ariaNumber(el: Element, name: string): number | undefined {
+  const v = el.getAttribute(name)?.trim();
+  if (!v) return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * The entries the elements naming an active descendant in `els`' trees name
+ * (agent-browser-parity-2 behaviour 3's `active`), at most ACTIVE_MAX namers a tree; and
+ * `quiet`, the popups and entries a sensitive field names (its suggestions), whose state is not
+ * read: which suggestion is active or selected follows the keys the user types in that field
+ * (behaviour 5).
+ * @param cards  the listed fields form autofill counts as card fields
+ */
+function activeEntries(
+  els: Element[],
+  cards: Set<unknown>,
+): { actives: Set<Element>; quiet: Element[] } {
+  const actives: Set<Element> = new Set();
+  const quiet: Element[] = [];
+  const roots: Set<Node> = new Set(els.map((el) => el.getRootNode()));
+  for (const root of roots) {
+    if (typeof (root as ParentNode).querySelectorAll !== "function") continue;
+    let read = 0;
+    const namers = (root as ParentNode).querySelectorAll(
+      "[aria-activedescendant],input[aria-controls],input[aria-owns]",
+    );
+    for (const namer of namers) {
+      if (++read > ACTIVE_MAX) break;
+      const entry = activeDescendant(namer);
+      if (isHTML(namer, "input") && (cards.has(namer) || plainlySensitive(namer))) {
+        quiet.push(...controlledBy(namer));
+        if (entry) quiet.push(widgetOf(entry) ?? entry);
+      } else if (entry) {
+        actives.add(entry);
+      }
+    }
+  }
+  return { actives, quiet };
+}
+
+/**
+ * `el`'s state as the page states it through ARIA (agent-browser-parity-2 behaviour 3,
+ * decisions 3 to 5): each field a boolean, "mixed" or a finite number, and only when its
+ * attribute says so. Never for a sensitive field, which the caller leaves out.
+ */
+function ariaStateOf(el: Element, kind: string, actives: Set<Element>): Partial<AgentElementInfo> {
+  const out: Partial<AgentElementInfo> = {};
+  // A select's `selected` is its chosen value.
+  if (kind !== "select") {
+    const selected = ariaBool(el, "aria-selected");
+    if (selected !== undefined) out.selected = selected;
+  }
+  const expanded = ariaBool(el, "aria-expanded");
+  if (expanded !== undefined) out.expanded = expanded;
+  const pressed = ariaTri(el, "aria-pressed");
+  if (pressed !== undefined) out.pressed = pressed;
+  if (actives.has(el)) out.active = true;
+  if (ariaBool(el, "aria-disabled") === true) out.disabled = true;
+  if (kind === "slider") {
+    // Decision 5: the number, never aria-valuetext, which is words the page chose.
+    for (const [key, name] of [
+      ["value", "aria-valuenow"],
+      ["min", "aria-valuemin"],
+      ["max", "aria-valuemax"],
+    ] as const) {
+      const n = ariaNumber(el, name);
+      if (n !== undefined) out[key] = n;
+    }
+  }
+  return out;
 }
 
 /**
@@ -110,9 +235,118 @@ const isControl = (el: Element, kind: string) =>
   (kind === "field" || kind === "select" || kind === "checkbox" || kind === "radio") &&
   ["input", "select", "textarea"].includes(el.localName);
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * What names an image inside a target (docs/specs/agent-browser-parity-2.md behaviour 6). An
+ * `svg` counts only with a title child or an accessible label (isImage).
+ */
+const IMAGES = 'img, input[type="image" i], svg, [role~="img"]';
+
+/** The most images read for one target's name: a gallery link's, bounded for a page's wrapper. */
+const IMAGES_READ = 16;
+
+/** What `el` renders as text: an HTML element's innerText, another's (svg) text content. */
+function renderedTextOf(el: Element) {
+  const html = el as HTMLElement;
+  return oneLine((typeof html.innerText === "string" ? html.innerText : el.textContent) ?? "");
+}
+
+/** The text of an svg element's own `title` child, its name in SVG. */
+function svgTitleOf(el: Element) {
+  for (const child of el.children) {
+    if (child.localName === "title" && child.namespaceURI === SVG_NS) {
+      return oneLine(child.textContent ?? "");
+    }
+  }
+  return "";
+}
+
+/** Whether `el` is an image of behaviour 6: an svg only when something names it. */
+function isImage(el: Element) {
+  if (!el.matches(IMAGES)) return false;
+  if (el.localName !== "svg" || el.namespaceURI !== SVG_NS) return true;
+  return !!svgTitleOf(el) || !!ariaLabelOf(el);
+}
+
+/**
+ * `el` when it is an image itself, else the images inside it in document order, each once: an
+ * image inside another (an svg in an element with the img role) is read as the outer one.
+ */
+function imagesOf(el: Element): Element[] {
+  if (isImage(el)) return [el];
+  const out: Element[] = [];
+  for (const img of el.querySelectorAll(IMAGES)) {
+    if (out.length >= IMAGES_READ) break;
+    if (isImage(img) && !out.some((o) => o.contains(img))) out.push(img);
+  }
+  return out;
+}
+
+/** What one image says: its alt, else its accessible label, its title, an svg's title child. */
+function imageNameOf(img: Element) {
+  const alt = isHTML(img, "img") || isHTML(img, "input") ? img.getAttribute("alt") : null;
+  return (
+    oneLine(alt ?? "") ||
+    ariaLabelOf(img) ||
+    oneLine(img.getAttribute("title") ?? "") ||
+    (img.namespaceURI === SVG_NS ? svgTitleOf(img) : "")
+  );
+}
+
+/**
+ * A listed svg shape's name (agent-browser-parity-2 behaviour 18, decision 22): its own title
+ * child, else the accessible label, title or title child of the nearest group (`g`) it is in,
+ * never a group further up, which names the whole drawing rather than this shape.
+ */
+function svgShapeNameOf(el: Element) {
+  if (el.namespaceURI !== SVG_NS) return "";
+  const own = svgTitleOf(el);
+  if (own || el.localName === "svg") return own;
+  const group = el.parentElement?.closest("g");
+  const root = (el as SVGGraphicsElement).ownerSVGElement;
+  if (!group || group.namespaceURI !== SVG_NS || !root?.contains(group)) return "";
+  return ariaLabelOf(group) || oneLine(group.getAttribute("title") ?? "") || svgTitleOf(group);
+}
+
+/**
+ * What a target that is no form control says (agent-browser-parity-2 behaviours 6 and 18): its
+ * rendered text, else its `aria-label`, its title, an svg shape's own or group's name, else the
+ * names of its images joined, each image once in document order. Every check that reads a
+ * target's text reads this (decision 6).
+ */
+function targetNameOf(el: Element) {
+  return (
+    renderedTextOf(el) ||
+    oneLine(el.getAttribute("aria-label") ?? "") ||
+    oneLine(el.getAttribute("title") ?? "") ||
+    svgShapeNameOf(el) ||
+    oneLine([...new Set(imagesOf(el).map(imageNameOf).filter(Boolean))].join(", "))
+  );
+}
+
+/**
+ * The file name of the first image of a target that shows no text of its own
+ * (agent-browser-parity-2 behaviour 7), as core's imageFileName gives it, or undefined: none for
+ * a form control, a widget listed without text, or a target with text.
+ */
+function imageOf(el: Element, kind: string): string | undefined {
+  if (isControl(el, kind) || textlessWidget(el) || renderedTextOf(el)) return undefined;
+  for (const img of imagesOf(el)) {
+    const src = isHTML(img, "img")
+      ? img.currentSrc || img.src
+      : isHTML(img, "input")
+        ? img.src
+        : "";
+    const name = src ? imageFileName(src) : undefined;
+    if (name) return name;
+  }
+  return undefined;
+}
+
 /**
  * What the element says: a button input's value, a control's accessible label or title, else
- * the rendered text as for an agent's link list.
+ * what a target says (targetNameOf).
  */
 function textOf(el: Element, kind: string) {
   if (isHTML(el, "input") && BUTTON_TYPES.has(el.type)) {
@@ -122,7 +356,7 @@ function textOf(el: Element, kind: string) {
     // A rich text editor's text is what the user wrote: never read as its name.
     return oneLine(el.getAttribute("aria-label") || el.getAttribute("title") || "");
   }
-  return linkText(el);
+  return targetNameOf(el);
 }
 
 /**
@@ -430,31 +664,71 @@ function captionFor(el: Element, kind: string, text: string): string | undefined
  */
 export function matchInfoOf(el: Element): AgentElementInfo {
   const kind = kindOf(el);
-  const info: AgentElementInfo = { kind, text: cap(textOf(el, kind), TEXT) };
+  const text = textlessWidget(el) ? "" : textOf(el, kind);
+  const info: AgentElementInfo = { kind, text: cap(text, TEXT) };
   const control = fieldElementOf(el) ?? (isHTML(el, "button") ? el : null);
   if (control?.name) info.name = cap(control.name, TEXT);
   const caption = captionFor(el, kind, info.text);
   if (caption) info.caption = caption;
+  const image = imageOf(el, kind);
+  if (image) info.image = image;
   return info;
 }
+
+/**
+ * Whether `el` is a widget that takes keys listed with no text
+ * (docs/specs/agent-browser-parity-2.md behaviour 1): one that holds entries, whose own lines
+ * give their text, or a field, whose content the user wrote. One rule for the list and a query's
+ * match, so that a query never matches a widget by text its line does not show.
+ */
+const textlessWidget = (el: Element) => isKeyWidget(el) && holdsEntryOrField(el);
 
 /**
  * Each element as `vimma_elements` lists it, in the same order, and the forms they belong to,
  * each once, by index (F5). A sensitive field's value and selected option are never read.
  * @param hoverOnly  those listed as kind hover (docs/specs/hover.md decision 10)
+ * @param boxes  each element's box on screen, null for one off screen: with them, a nameless
+ *   element is described by its place and size (describeNameless), and `places` gives each
+ *   one's place in its run
+ * @param state  false: without the ARIA state of agent-browser-parity-2 behaviour 3, which a
+ *   step's changes name by kind of their own (pageChanges), so that a state change is not also
+ *   an element that changed
  */
 export function describeAgentElements(
   els: Element[],
   hoverOnly: Set<Element> = new Set(),
-): { elements: AgentElementInfo[]; forms: AgentForm[] } {
+  boxes?: readonly ({ x: number; y: number; width: number; height: number } | null)[],
+  {
+    state = true,
+    regions = [],
+  }: {
+    state?: boolean;
+    /**
+     * Each entry's region, by its place in `els`: an element listed as a control may be a region
+     * too, as a second entry, and only that entry is described as one.
+     */
+    regions?: readonly ({ clipped: boolean } | null)[];
+  } = {},
+): { elements: AgentElementInfo[]; forms: AgentForm[]; places: (RunPlace | null)[] } {
   const fields = els.filter((el) => ["input", "select", "textarea"].includes(el.localName));
   const cards = fields.length ? cardFields(fields) : new Set();
   const formIndex: Map<Element, number> = new Map();
   const forms: AgentForm[] = [];
-  const elements = els.map((el) => {
+  const { actives, quiet } = state ? activeEntries(els, cards) : { actives: new Set(), quiet: [] };
+  const elements = els.map((el, i) => {
+    // agent-browser-parity-2 behaviour 12: a region is named by its caption and nothing else.
+    const region = regions[i];
+    if (region) {
+      const info: AgentElementInfo = { kind: "region", text: cap(regionTextOf(el), TEXT) };
+      if (region.clipped) info.clipped = true;
+      return info;
+    }
     // docs/specs/hover.md decision 10: what only hovering does something with.
     const kind = hoverOnly.has(el) ? "hover" : kindOf(el);
-    const info: AgentElementInfo = { kind, text: cap(textOf(el, kind), TEXT) };
+    const text = textlessWidget(el) ? "" : textOf(el, kind);
+    const info: AgentElementInfo = { kind, text: cap(text, TEXT) };
+    // agent-browser-parity-2 decision 17: an entry's or a widget's role, of the fixed list.
+    if (Object.hasOwn(ELEMENT_ROLES, kind)) info.role = roleOf(el);
     const field = fieldElementOf(el);
     const control = field ?? (isHTML(el, "button") ? el : null);
     if (isHTML(el, "input") || isHTML(el, "button")) info.type = cap(el.type, 32);
@@ -479,20 +753,34 @@ export function describeAgentElements(
       const caption = captionFor(el, kind, info.text);
       if (caption) info.caption = caption;
     }
+    // agent-browser-parity-2 behaviour 7: a file name, for an element that shows no text.
+    const image = imageOf(el, kind);
+    if (image) info.image = image;
     if (el.matches(":disabled")) info.disabled = true;
     if (isHTML(el, "input") && (el.type === "checkbox" || el.type === "radio")) {
       info.checked = el.checked;
     } else if (kind === "checkbox" || kind === "radio") {
-      info.checked = el.getAttribute("aria-checked") === "true";
+      // agent-browser-parity-2 behaviour 3: a tri-state checkbox's "mixed" as well.
+      const checked = ariaTri(el, "aria-checked");
+      info.checked = state && checked === "mixed" ? "mixed" : checked === true;
     }
     const sensitive =
       (["input", "select", "textarea"].includes(el.localName) &&
         (plainlySensitive(el) || cards.has(el))) ||
       // agent-browser-parity P15: an editor that presents itself as a secret is never filled.
       (info.type === "contenteditable" && isEditingHost(el) && !!editorSecretOfElement(el));
-    if (sensitive) info.sensitive = true;
-    if (!sensitive) {
-      if (isHTML(el, "textarea") || (isHTML(el, "input") && !NO_VALUE.has(el.type))) {
+    if (sensitive) {
+      info.sensitive = true;
+      // agent-browser-parity-2 behaviour 5: a sensitive field carries no state.
+      delete info.checked;
+    } else {
+      if (state && !quiet.some((q) => q.contains(el))) {
+        Object.assign(info, ariaStateOf(el, kind, actives as Set<Element>));
+      }
+      if (
+        !TYPED_ROLES.has(roleOf(el)) &&
+        (isHTML(el, "textarea") || (isHTML(el, "input") && !NO_VALUE.has(el.type)))
+      ) {
         info.value = cap(el.value, VALUE);
       }
     }
@@ -514,14 +802,103 @@ export function describeAgentElements(
       if (n === undefined && forms.length < FORMS) {
         n = forms.length;
         formIndex.set(form, n);
-        forms.push({ method: String(form.method), action: cap(form.action, ACTION) });
+        forms.push({
+          method: String(form.method),
+          action: cap(form.action, ACTION),
+          ...(FIXED_ACTION.test(form.getAttribute("action") ?? "") ? { fixed: true as const } : {}),
+        });
       }
       if (n !== undefined) info.form = n;
     }
     return info;
   });
+  const places = boxes ? describeNameless(els, elements, boxes) : [];
   nameRepeats(els, elements);
-  return { elements, forms };
+  return { elements, forms, places };
+}
+
+/**
+ * The line of a watched element as an agent's `vimma_wait` with `changes` compares it
+ * (docs/specs/agent-browser-parity-2.md behaviour 10, decision 9): its description as the list
+ * gives it, cut to the compared fields (core changeLine), and whether it is rendered; a
+ * sensitive field gives no line, so no wait times the user's typing in it.
+ */
+export function changeLineOf(el: Element) {
+  const line = changeLine(describeAgentElements([el]).elements[0] as Record<string, unknown>);
+  if (!line) return { sensitive: true };
+  return { line, shown: el.checkVisibility({ visibilityProperty: true }) };
+}
+
+/** What names a region when it has no caption: a heading, or a table's header cell. */
+const REGION_HEADS = "h1, h2, h3, h4, h5, h6, [role~='heading'], th, [role~='columnheader']";
+
+/**
+ * A region's text (docs/specs/agent-browser-parity-2.md behaviour 12, decision 14): its
+ * accessible label, else its caption (a figure's figcaption, a table's caption, an image's alt,
+ * an svg's title child), else its first heading or header cell; never its body, which
+ * `vimma_read_page` returns in bounded parts.
+ */
+function regionTextOf(el: Element) {
+  const label = ariaLabelOf(el);
+  if (label) return label;
+  let caption = "";
+  if (isHTML(el, "figure")) {
+    const fc = el.querySelector(":scope > figcaption") ?? el.querySelector("figcaption");
+    caption = fc ? labelTextOf(fc, TEXT) : "";
+  } else if (isHTML(el, "table")) {
+    caption = el.caption ? labelTextOf(el.caption, TEXT) : "";
+  } else if (isHTML(el, "img")) {
+    caption = el.getAttribute("alt") ?? "";
+  } else if (el.localName === "svg" && el.namespaceURI === SVG_NS) {
+    caption = svgTitleOf(el);
+  }
+  if (oneLine(caption)) return oneLine(caption);
+  const head = el.querySelector(REGION_HEADS);
+  return head ? oneLine(labelTextOf(head, TEXT)) : "";
+}
+
+/** How long a nameless element's role or element name may be in its caption. */
+const WHAT = 32;
+
+/**
+ * Give each nameless element of `infos` (no text and no caption: a board's key drawn as a shape,
+ * an empty grid cell) a caption from what the page gives: its role, else its element name, its
+ * place among the alike nameless elements on screen (its run: the same kind, element name, role
+ * and class) and its size (docs/specs/m1-hints.md, "Follow-up: parts of a listening container").
+ * Read only: no list takes a place or a size as input.
+ * @param boxes  each element's box on screen, in the same order; null for one off screen, which
+ *   has no place
+ * @returns each element's place in its run, null for one that is named or off screen
+ */
+function describeNameless(
+  els: Element[],
+  infos: AgentElementInfo[],
+  boxes: readonly ({ x: number; y: number; width: number; height: number } | null)[],
+): (RunPlace | null)[] {
+  const nameless = infos.map(
+    (info) => info.kind !== "field" && info.kind !== "select" && info.text === "" && !info.caption,
+  );
+  const whatOf = (el: Element) => {
+    const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    return cap(/^[a-z]+$/.test(role) ? role : el.localName, WHAT);
+  };
+  const places = placeInRuns(
+    els.map((el, i) => {
+      const box = boxes[i];
+      if (!nameless[i] || !box) return null;
+      const cls = oneLine(el.getAttribute("class") ?? "");
+      return { key: `${infos[i]?.kind}\n${whatOf(el)}\n${cls}`, rect: box };
+    }),
+  );
+  els.forEach((el, i) => {
+    const info = infos[i];
+    if (!nameless[i] || !info) return;
+    const b = el.getBoundingClientRect();
+    info.caption = cap(namelessCaption(whatOf(el), places[i] ?? null, b), TEXT);
+    // agent-browser-parity-2 behaviour 19: its line carries its box on screen as well.
+    info.nameless = true;
+  });
+  return places;
 }
 
 /**
@@ -1515,44 +1892,213 @@ function textMark(doc: Document) {
 /**
  * What a click could change in place in `doc` (#510), to compare with `pageChanges` after it:
  * the clicked element and the other listed elements as `vimma_elements` describes them (no
- * sensitive value, M31) and whether each is shown, the page's text, and its visible dialogs.
- * Kept in this process: the parent only ever gets the words of `pageChanges`.
+ * sensitive value, M31) and whether each is shown, the page's text, its visible dialogs, and
+ * the state of the clicked element's widget and of the focused element (#2618).
+ * Kept in this process: the parent only ever gets the words of `pageChanges` and indexes into
+ * `listed`.
  * @param listed  undefined: gone
  * @param clicked  its index in `listed`
  */
 export function pageMarks(doc: Document, listed: (Element | undefined)[], clicked: number) {
   const live = listed.filter((el) => el?.isConnected) as Element[];
-  const { elements } = describeAgentElements(live);
+  const { elements } = describeAgentElements(live, undefined, undefined, { state: false });
   const described: Map<Element, string> = new Map();
   live.forEach((el, i) => {
     const shown = el.checkVisibility?.() ?? true;
     described.set(el, JSON.stringify([elements[i], shown]));
   });
   const markOf = (el: Element | undefined) => (el && described.get(el)) ?? "gone";
+  const focus = focusedIn(doc);
   return {
+    els: listed,
     clicked: markOf(listed[clicked]),
     listed: listed.filter((_, i) => i !== clicked).map(markOf),
     text: textMark(doc),
     dialogs: new Set(
       [...doc.querySelectorAll(PAGE_DIALOGS)].filter((el) => el.checkVisibility?.() ?? true),
     ),
+    focus,
+    states: watchedStates(listed[clicked]?.isConnected ? listed[clicked] : null, focus),
   };
 }
 
 /**
  * Which parts of the page changed since `before` (#510), in core's fixed words
- * (FRAME_CHANGES): a dialog counts when one is shown that was not before.
+ * (FRAME_CHANGES): a dialog counts when one is shown that was not before. A widget's state
+ * (#2618) is compared on the elements watched before the step; `on` are the indexes in the
+ * list of the elements it turned selected, checked or pressed, `focused` the one the focus or
+ * the active item moved to.
  */
 export function pageChanges(
   before: ReturnType<typeof pageMarks>,
   now: ReturnType<typeof pageMarks>,
-): string[] {
+): { changed: string[]; on: number[]; focused: number | null } {
   const changed = [];
   if (now.clicked !== before.clicked) changed.push("element");
   if (now.listed.some((mark, i) => mark !== before.listed[i])) changed.push("elements");
   if (now.text !== before.text) changed.push("text");
   if ([...now.dialogs].some((el) => !before.dialogs.has(el))) changed.push("dialog");
-  return changed;
+  const kinds = new Set<string>();
+  const turnedOn: Element[] = [];
+  let active: Element | null = null;
+  for (const [el, was] of before.states) {
+    if (!el.isConnected) continue;
+    const is = stateOf(el);
+    for (const kind of STATE_KINDS) {
+      if (is[kind] === was[kind]) continue;
+      kinds.add(kind);
+      if (kind === "focus") active = activeDescendant(el) ?? active;
+      else if (TURNED_ON.has(kind) && !isOn(kind, was[kind]) && isOn(kind, is[kind])) {
+        turnedOn.push(el);
+      }
+    }
+  }
+  if (now.focus !== before.focus) {
+    kinds.add("focus");
+    active = (now.focus && activeDescendant(now.focus)) ?? now.focus;
+  }
+  changed.push(...STATE_KINDS.filter((k) => kinds.has(k)));
+  const indexOf = (el: Element | null) => (el ? before.els.indexOf(el) : -1);
+  const on = [...new Set(turnedOn.map(indexOf).filter((i) => i >= 0))].slice(0, MAX_TURNED_ON);
+  const focused = kinds.has("focus") ? indexOf(active) : -1;
+  return { changed, on, focused: focused >= 0 ? focused : null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// A widget's state (#2618): what a key or a click on a WAI-ARIA widget changes without a word of
+// text, such as an option's aria-selected. Watched on the element of the step, the widget around
+// it, the widget's items, an element it controls, and the focused element, within a fixed bound.
+
+/** The kinds of state compared, in core's words (STATE_CHANGES). */
+const STATE_KINDS = ["selected", "checked", "expanded", "pressed", "value", "focus"] as const;
+type StateKind = (typeof STATE_KINDS)[number];
+/** The kinds whose element the result names when one turned on (core TURNED_ON). */
+const TURNED_ON: Set<StateKind> = new Set(["selected", "checked", "pressed"]);
+/** At most this many indexes in `on` (core MAX_TURNED_ON). */
+const MAX_TURNED_ON = 5;
+/** Composite widgets whose items a key moves between (WAI-ARIA 1.2, composite roles). */
+const WIDGET_ROLES = new Set([
+  "listbox",
+  "menu",
+  "menubar",
+  "tablist",
+  "tree",
+  "treegrid",
+  "grid",
+  "radiogroup",
+  "toolbar",
+  "combobox",
+]);
+/** The items of a widget whose state is watched. */
+const WIDGET_ITEMS =
+  '[role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], ' +
+  '[role="tab"], [role="treeitem"], [role="row"], [role="gridcell"], [role="radio"], ' +
+  '[role="checkbox"], [role="switch"], option, input[type="checkbox"], input[type="radio"]';
+/** How far up from an element its widget is looked for. */
+const WIDGET_UP = 8;
+/** At most this many items of a widget are watched, of the first nodes walked. */
+const WIDGET_ITEMS_MAX = 200;
+const WIDGET_WALK_MAX = 2000;
+/** At most this many ids of aria-controls or aria-owns are followed. */
+const CONTROLS_MAX = 4;
+
+/** The focused element of `doc`, inside the shadow trees it is in. */
+function focusedIn(doc: Document): Element | null {
+  let el = doc.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el && el !== doc.body && el !== doc.documentElement ? el : null;
+}
+
+/** The element `el`'s aria-activedescendant names, in its own tree. */
+function activeDescendant(el: Element): Element | null {
+  const id = el.getAttribute("aria-activedescendant");
+  const root = el.getRootNode() as Document | ShadowRoot;
+  return id && typeof root.getElementById === "function" ? root.getElementById(id) : null;
+}
+
+/** The composite widget around `el`, itself included, within WIDGET_UP steps. */
+function widgetOf(el: Element): Element | null {
+  let at: Element | null = el;
+  for (let i = 0; at && i <= WIDGET_UP; i++) {
+    if (at.localName === "select" || WIDGET_ROLES.has(at.getAttribute("role") ?? "")) return at;
+    at = at.parentElement ?? ((at.getRootNode() as ShadowRoot).host || null);
+  }
+  return null;
+}
+
+/** The elements `el`'s aria-controls and aria-owns name, such as a combobox's list box. */
+function controlledBy(el: Element): Element[] {
+  const root = el.getRootNode() as Document | ShadowRoot;
+  if (typeof root.getElementById !== "function") return [];
+  const ids = `${el.getAttribute("aria-controls") ?? ""} ${el.getAttribute("aria-owns") ?? ""}`;
+  return ids
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, CONTROLS_MAX)
+    .map((id) => root.getElementById(id))
+    .filter((c): c is HTMLElement => !!c);
+}
+
+/** The state of each element watched for a step on `target`, with `focus` the focused one. */
+function watchedStates(target: Element | null, focus: Element | null) {
+  const states: Map<Element, Record<StateKind, string>> = new Map();
+  const watch = (el: Element | null) => {
+    if (el && !states.has(el)) states.set(el, stateOf(el));
+  };
+  // A set: the step's element and the focused one are often in the same widget.
+  const widgets: Set<Element> = new Set();
+  for (const el of [target, focus]) {
+    if (!el) continue;
+    watch(el);
+    for (const w of [widgetOf(el), ...controlledBy(el)]) if (w) widgets.add(w);
+  }
+  for (const widget of widgets) {
+    watch(widget);
+    let items = 0;
+    let walked = 0;
+    const walker = widget.ownerDocument.createTreeWalker(widget, 1 /* SHOW_ELEMENT */);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (++walked > WIDGET_WALK_MAX || items >= WIDGET_ITEMS_MAX) break;
+      if ((node as Element).matches(WIDGET_ITEMS)) {
+        watch(node as Element);
+        items++;
+      }
+    }
+  }
+  return states;
+}
+
+/**
+ * `el`'s state of each kind, as a string only compared in this process: its ARIA states, and
+ * those its HTML element keeps as properties (a checkbox's checked, an option's selected, a
+ * field's value). A field's value is never sent, only that it changed, and a sensitive field's
+ * is not read (M31).
+ */
+function stateOf(el: Element): Record<StateKind, string> {
+  const a = (name: string) => el.getAttribute(name) ?? "";
+  const input = isHTML(el, "input") ? el : null;
+  return {
+    selected: `${a("aria-selected")}|${a("aria-current")}|${isHTML(el, "option") ? el.selected : ""}`,
+    checked: `${a("aria-checked")}|${input ? `${input.checked}${input.indeterminate}` : ""}`,
+    expanded: `${a("aria-expanded")}|${el.localName === "details" ? el.hasAttribute("open") : ""}`,
+    pressed: a("aria-pressed"),
+    value:
+      `${a("aria-valuenow")}|${a("aria-valuetext")}|` +
+      // M31: a password, card or one-time-code field's value is not read, even to compare.
+      ((input || isHTML(el, "select") || isHTML(el, "textarea")) && !plainlySensitive(el)
+        ? (el as HTMLInputElement).value
+        : ""),
+    focus: a("aria-activedescendant"),
+  };
+}
+
+/** Whether a state of `kind` as `stateOf` wrote it is on: selected, current, checked, pressed. */
+function isOn(kind: StateKind, state: string) {
+  const [aria, other, prop] = state.split("|");
+  if (kind === "pressed") return aria === "true" || aria === "mixed";
+  if (kind === "checked") return aria === "true" || other?.startsWith("true") === true;
+  // selected: aria-selected, aria-current other than false, an option's selected
+  return aria === "true" || (!!other && other !== "false") || prop === "true";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1666,8 +2212,8 @@ function pressedBy(el: Element, by: "click" | "form"): Element | null {
 }
 
 /**
- * What a payment's question needs of the control a step presses (C6, C7): its text, accessible
- * name, title and value, and the text of the total before it.
+ * What a payment step needs of the control a step presses (C6, C7): its text, accessible name,
+ * title and value, and the text of the total before it, or else the document's last one.
  * @returns null: the element is gone
  */
 export function payInfoOf(
@@ -1686,12 +2232,19 @@ export function payInfoOf(
       control.getAttribute("title"),
       isHTML(control, "input") || isHTML(control, "button") ? control.value : "",
     ];
+    // agent-browser-parity-2 decision 6: the image file name the list shows the model too, read
+    // second, since only four texts are sent; a target with text has none.
+    words.splice(1, 0, imageOf(control, kindOf(control)) ?? "");
     for (const w of words) {
       const t = cap(oneLine(String(w ?? "")), TEXT);
       if (t && !texts.includes(t)) texts.push(t);
     }
   }
-  const total = totalBefore(el.ownerDocument as Document, control ?? el);
+  // The total before the control is the one to quote; a page that states its total after the
+  // button (an order summary below a one-click button) still states one (agent-one-question
+  // decision 4), so the document's last total stands in.
+  const doc = el.ownerDocument as Document;
+  const total = totalBefore(doc, control ?? el) ?? totalBefore(doc, null);
   return { texts: texts.slice(0, 4), ...(total ? { total } : {}) };
 }
 
@@ -1760,7 +2313,13 @@ export function sentFieldsOf(
   by: "click" | "form",
   skip: Set<Element>,
   editors: Element[] = [],
-): { fields: SentEntry[]; hidden: number; more: number; unread?: true } | null {
+): {
+  fields: SentEntry[];
+  hidden: number;
+  more: number;
+  unread?: true;
+  holds?: "secret" | "file";
+} | null {
   if (!el?.isConnected) return null;
   const form = by === "form" ? formOf(el) : submitOf(el)?.form;
   const submit = form ? (by === "form" ? defaultSubmitOf(form) : submitOf(el)) : null;
@@ -1769,12 +2328,13 @@ export function sentFieldsOf(
   let hidden = 0;
   let more = 0;
   const identity = identityFields(form);
+  let holds: "secret" | "file" | undefined;
   /**
    * One field sent; `f.value` is the whole value, cut here.
    * @param c  the field, for its marks
    */
   const add = (
-    f: { name: string; value?: string; secret?: true; file?: true; opaque?: true },
+    f: { name: string; value?: string; secret?: true; file?: true; opaque?: true; filled?: true },
     c?: SentControl | null,
     typed = false,
   ) => {
@@ -1806,11 +2366,17 @@ export function sentFieldsOf(
     } else if (box && !input?.checked) {
       // an unchecked box sends nothing
     } else if (secretOf(c)) {
-      add({ name, secret: true });
+      // agent-one-question behaviour 6: whether it holds a value, never the value; judged for
+      // every field, past the cap of the list too (`holds`).
+      const filled = holdsValue(c);
+      if (filled) holds = "secret";
+      add({ name, secret: true, ...(filled ? { filled: true as const } : {}) });
     } else if (box) {
       add({ name, value: c.value }, c);
     } else if (c.type === "file") {
-      add({ name, file: true });
+      const filled = !!input?.files?.length;
+      if (filled) holds ??= "file";
+      add({ name, file: true, ...(filled ? { filled: true as const } : {}) });
     } else if (isHTML(c, "select")) {
       for (const o of c.selectedOptions) add({ name, value: o.value }, c);
     } else {
@@ -1841,7 +2407,17 @@ export function sentFieldsOf(
     hidden,
     more,
     ...(unlisted.unread ? { unread: true as const } : {}),
+    ...(holds ? { holds } : {}),
   };
+}
+
+/**
+ * Whether a sensitive field holds a value the form would send (agent-one-question behaviour 6):
+ * a select by a chosen option's value, any other field by its own.
+ */
+function holdsValue(c: SentControl) {
+  if (isHTML(c, "select")) return [...c.selectedOptions].some((o) => o.value !== "");
+  return c.value !== "";
 }
 
 export type SentEntry = {
@@ -1850,6 +2426,7 @@ export type SentEntry = {
   secret?: true;
   file?: true;
   opaque?: true;
+  filled?: true;
   text?: true;
   identity?: true;
   cut?: true;
@@ -1927,6 +2504,55 @@ export function typedEntriesOf(
     fields.push(out);
   }
   return { fields, hidden: 0, more };
+}
+
+/**
+ * The password, card, one-time-code and file fields of `el`'s form (its form owner, else the form
+ * it is in) that hold a value or a file, by name only, marked as a submission marks them
+ * (docs/specs/agent-one-question.md behaviour 6; security.md M116): a button that sends no form
+ * may still be a page's script sending them, as a sign-in widget does, so a click on it asks
+ * every time, as a send of typed text does (agent-typed-sends Y1).
+ */
+export function heldSecretsOf(el: Element | null | undefined): SentEntry[] {
+  if (!el?.isConnected) return [];
+  let form: HTMLFormElement | null = null;
+  try {
+    form = formOf(el);
+  } catch {
+    // an owner the child cannot follow: the form it is in, below
+  }
+  form ??= el.closest("form");
+  if (!form) return [];
+  const out: SentEntry[] = [];
+  for (const listed of form.elements) {
+    const c = listedControl(listed);
+    if (!c || c.matches(":disabled") || out.length >= SENT_MAX) continue;
+    if (!isHTML(c, "input") && !isHTML(c, "select") && !isHTML(c, "textarea")) continue;
+    const name = cap(c.name || c.id || c.localName, TEXT);
+    if (secretOf(c) && holdsValue(c)) out.push({ name, secret: true, filled: true });
+    else if (isHTML(c, "input") && c.type === "file" && c.files?.length) {
+      out.push({ name, file: true, filled: true });
+    }
+  }
+  return out;
+}
+
+/**
+ * What a click on `el` that sends no form may send (agent-typed-sends Y1): the secrets its form
+ * holds (heldSecretsOf), then what the agent typed, within the cap of the list.
+ */
+export function typedWithSecrets(
+  el: Element | null | undefined,
+  typed: { fields: SentEntry[]; hidden: 0; more: number },
+): { fields: SentEntry[]; hidden: 0; more: number } {
+  const held = heldSecretsOf(el);
+  if (!held.length) return typed;
+  const all = [...held, ...typed.fields];
+  return {
+    fields: all.slice(0, SENT_MAX),
+    hidden: 0,
+    more: typed.more + Math.max(0, all.length - SENT_MAX),
+  };
 }
 
 /**

@@ -3,8 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Live grep's mochitest helpers (docs/specs/live-grep.md), shared by browser_vimma_live_grep.ts
-// and browser_vimma_live_grep_windows.ts, which split the suite to keep each file under the
-// harness's time limit. Loaded with Services.scriptloader.loadSubScript into the test's scope.
+// and its _races, _frames, _windows and _layout files, which split the suite to keep each file
+// under the harness's time limit. Loaded with Services.scriptloader.loadSubScript into the
+// test's scope.
 
 "use strict";
 
@@ -14,6 +15,7 @@
 /* exported texts, selectedRow, countText, flagsText, scopeTitle, scopeLines */
 /* exported closedTitle, closeTitled, closeWindowTitled, ctrlS, openFixture, reset */
 /* exported openGrep, type, clearQuery, resultsSettle, setupSecondWorkspace, shownDialog */
+/* exported enterJumped */
 
 const VimmaHost: VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"] =
   ChromeUtils.importESModule("chrome://browser/content/vimma/host/VimmaHost.sys.mjs").VimmaHost;
@@ -188,4 +190,17 @@ async function setupSecondWorkspace() {
   if (!def(OTHER_WS)) WorkspaceStore.newWorkspace(OTHER_WS);
   await waitUntil(() => !!ww().model.workspaces.find((w) => w.name === OTHER_WS), "grepother");
   ww().switchTo({ id: (def("main") as WorkspaceDefinition).id });
+}
+
+/**
+ * Resolves once Enter's jump to a result is done. The picker closes as the jump begins
+ * (chooseRow), which waits for its tab switch and its frame's answer and then ends the other
+ * frames: a step started before that saw those ends during its own jump on the macOS runner,
+ * where a tab switch takes 300 to 400 ms.
+ */
+async function enterJumped() {
+  await waitUntil(
+    () => !isOpen() && (VimmaHost._grep(window) as GrepSession).jumping === 0,
+    "jumped to the first result",
+  );
 }

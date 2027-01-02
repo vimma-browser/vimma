@@ -37,12 +37,20 @@ import {
   actRefusal,
   agentElementList,
   filterAgentElements,
+  resolveAgentMatch,
   fillRefusal,
+  fillSecret,
   pressRefusal,
   labelAgentElements,
   labelRefusal,
 } from "../core/agent-act.mjs";
-import { isPayStep, pageText, statedTotal } from "../core/agent-checkpoint.mjs";
+import {
+  hasPayPhrase,
+  isPayStep,
+  mayPay,
+  pageText,
+  statedTotal,
+} from "../core/agent-checkpoint.mjs";
 import { AGENT_WAITS } from "../core/agent-wait.mjs";
 import { ACTIVATE_CHANGES } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
@@ -51,8 +59,16 @@ import { wrapUntrusted } from "../core/agent.mjs";
 import { NOT_LOADED, errorPageText, loadErrorOf } from "../core/load-errors.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
+import type { ListedField } from "../core/agent-site-notes.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
-import type { ActTarget, FillTarget, PressKey, PressTarget } from "../core/agent-act.mjs";
+import type {
+  ActTarget,
+  AgentMatch,
+  FillTarget,
+  PressKey,
+  PressTarget,
+} from "../core/agent-act.mjs";
+import { HINT_REPLY_MAX_TARGETS } from "../core/hints.mjs";
 import type { InspectFacts } from "../core/agent-inspect.mjs";
 import type { OffscreenCount } from "../core/hints.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
@@ -72,6 +88,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /** How long the page's frames may take to answer: a hung content process must not hold a call. */
 const COLLECT_TIMEOUT_MS = 5000;
+/** The kinds the actor gives a widget that takes keys (actors/agent-fields.mts, ELEMENT_ROLES). */
+const KEY_WIDGETS: ReadonlySet<string> = new Set(["widget", "slider"]);
 /** How long a click's call waits for a page it started (mcp-drive D13, mcp-forms F11). */
 const LOAD_TIMEOUT_MS = 20000;
 /**
@@ -79,6 +97,8 @@ const LOAD_TIMEOUT_MS = 20000;
  * dialog it opened are seen within this, and a load's progress events wake it sooner.
  */
 const TICK_MS = 100;
+/** The document each payment step was checked on, for site notes (behaviour 6). */
+const payDocs: WeakMap<object, number> = new WeakMap();
 /**
  * How long after a step ran the submission its question allowed stays open when the step has
  * started no load (security.md M28): the second it always had.
@@ -299,6 +319,8 @@ type FillAsked = {
   } | null;
   inUse: () => boolean;
   still: () => boolean;
+  /** Every submission passes while it runs (AgentActors.agentMark). */
+  open?: boolean;
 };
 
 /** The browser's top document and URL now. */
@@ -422,10 +444,40 @@ export const AgentAct = {
   },
 
   /**
-   * Whether a step may pay (docs/specs/mcp-checkpoints.md C5, C6; security.md M33), and what its
-   * question shows when it may (C7): the tab's page shows a payment card field in any frame, or
-   * the control the step presses has a pay phrase in its text, accessible name, title or value.
-   * Nothing on the page changes.
+   * Waits until the page `browser` shows is ready, as `ready` judges a new page, before a
+   * `vimma_elements` list of it (issue #2806): a `vimma_open` returns once its tab shows the
+   * page, which can be before the page's body has come. A tab not loading answers at once, and so
+   * does a page already complete while the tab loads the next one: that page is listed as it is,
+   * and the list's own check refuses it once the next one replaces it. A document that replaces
+   * the one waited for (a reload, an open of the same address) is waited for in turn. A closed
+   * tab ends the wait, for the list's own check to refuse. Never past `until`.
+   * @param until ms since the epoch
+   * @returns false when the page was still loading at `until`
+   */
+  async shownReady(browser: MozTabBrowser, until: number): Promise<boolean> {
+    /** the document last asked whether it is ready, asked once as in `ready` */
+    let asked: WindowGlobalParent | null = null;
+    for (;;) {
+      const wg = browser.browsingContext?.currentWindowGlobal;
+      if (!wg || !(browser.webProgress?.isLoadingDocument ?? false)) return true;
+      if (wg !== asked) {
+        asked = wg;
+        // Null once the time is out, or when the document went away meanwhile.
+        const ready = await this.askReady(browser, until);
+        if (ready && browser.browsingContext?.currentWindowGlobal === wg) return true;
+        if (ready) continue;
+      }
+      if (Date.now() >= until) return false;
+      await nextEvent(browser, Math.min(TICK_MS, until - Date.now()));
+    }
+  },
+
+  /**
+   * Whether a step pays (docs/specs/mcp-checkpoints.md C5, C6, narrowed by
+   * docs/specs/agent-one-question.md decision 4; security.md M111), and what its refusal and
+   * hand-off show (C7): the tab's page shows a payment card field in any frame, or the control
+   * the step presses has a pay phrase in its text, accessible name, title or value while the page
+   * states a total before it. Nothing on the page changes.
    * @param step `target`: the element of the agent's `vimma_elements` it presses (`form`:
    *   through its form's default button); `text`: what the control says, as the parent knows it
    *   (a link of `f`'s list); `keys`: a key step's keys, shown when there is no text; `frame`:
@@ -449,6 +501,9 @@ export const AgentAct = {
       frame?: WindowGlobalParent | null;
     },
   ): Promise<{ text: string; site: string; top?: string; total?: string; keys?: string } | null> {
+    // The tab's document the step is checked on (site notes behaviour 6): a refusal is noted only
+    // while it still shows.
+    const doc = Number(browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0);
     const [cards, info] = await Promise.all([
       AgentActors.agentCards(browser, COLLECT_TIMEOUT_MS),
       target
@@ -464,20 +519,57 @@ export const AgentAct = {
     ]);
     // A control whose words did not come back is judged by what the parent knows of it.
     const texts = [text, ...(info?.texts ?? [])];
-    if (!isPayStep({ cards, texts })) return null;
+    // A control in a payment provider's frame states no total of its own: the shop's page does
+    // (agent-one-question decision 4). A read that did not come back fails closed (M111).
+    let pageTotal: string | undefined;
+    if (!cards && !info?.total && target && info && texts.some(hasPayPhrase)) {
+      pageTotal =
+        (await bounded(AgentActors.agentPageTotal(browser), null, COLLECT_TIMEOUT_MS)) ?? undefined;
+    }
+    const found = info?.total ?? pageTotal;
+    if (!isPayStep({ cards, texts, total: found, unread: !info })) return null;
     const shownText = pageText(texts.find((t) => pageText(t)) ?? "");
-    const total = statedTotal(info?.total);
+    const total = statedTotal(found);
     const tabHost = uriHost(browser.currentURI);
     // A control in a frame of another site, such as a payment provider's hosted frame, pays that
     // site: the question names it, then the tab's (mcp-checkpoints Behaviour 3).
     const frameHost = otherSiteHost(target?.wg ?? frame, browser.currentURI);
-    return {
+    const payStep = {
       text: wf(cutTo(shownText, AGENT_ELEMENTS.text)),
       site: wf(frameHost || tabHost),
       ...(frameHost ? { top: wf(tabHost) } : {}),
       ...(total ? { total: wf(total) } : {}),
       ...(!shownText && keys ? { keys } : {}),
     };
+    payDocs.set(payStep, doc);
+    return payStep;
+  },
+
+  /** The tab's top document a payment step was checked on (site notes behaviour 6), or 0. */
+  payDoc(pay: object) {
+    return payDocs.get(pay) ?? 0;
+  },
+
+  /**
+   * Where a step's control is, as a refusal and a hand-off name it (agent-one-question behaviours
+   * 5 and 6): the host of its frame, and the tab's when that frame is of another site.
+   */
+  stepSite(browser: MozTabBrowser, target: HintTarget): { site: string; top?: string } {
+    const tabHost = uriHost(browser.currentURI);
+    const frameHost = otherSiteHost(target.wg, browser.currentURI);
+    return { site: wf(frameHost || tabHost), ...(frameHost ? { top: wf(tabHost) } : {}) };
+  },
+
+  /**
+   * Whether a double-click's element may pay by the wider test (security.md M110): a card field
+   * on the page, or pay words on the element whether or not the page states a total.
+   */
+  async mayPay(browser: MozTabBrowser, target: HintTarget, text: string): Promise<boolean> {
+    const [cards, info] = await Promise.all([
+      AgentActors.agentCards(browser, COLLECT_TIMEOUT_MS),
+      bounded(AgentActors.agentPayInfo(target, "click"), null, COLLECT_TIMEOUT_MS),
+    ]);
+    return mayPay({ cards, texts: [text, ...(info?.texts ?? [])] });
   },
 
   /**
@@ -730,6 +822,8 @@ export const AgentAct = {
       still?: () => boolean;
       typed?: number;
       double?: boolean;
+      labels?: ReadonlyMap<string, HintTarget> | null;
+      open?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -740,6 +834,8 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        on?: string[];
+        focused?: string;
         once?: true;
       }
   > {
@@ -772,6 +868,8 @@ export const AgentAct = {
       still = () => true,
       typed,
       double = false,
+      labels = null,
+      open = false,
     }: {
       label: string;
       submit: { method: string; action: string } | null;
@@ -782,6 +880,8 @@ export const AgentAct = {
       still?: () => boolean;
       typed?: number;
       double?: boolean;
+      labels?: ReadonlyMap<string, HintTarget> | null;
+      open?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -792,6 +892,8 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        on?: string[];
+        focused?: string;
         once?: true;
       }
   > {
@@ -812,6 +914,9 @@ export const AgentAct = {
       };
     const dialogs = watchDialogs(browser);
     try {
+      // M117: opened here, inside the try whose finally settles it, so that it never outlives
+      // the call; a hover's mark never opens: what its handlers send is stopped (M67).
+      if (open && !hover) AgentActors.agentOpen(browser);
       // The child clicks nothing once this call has stopped waiting for its answer.
       const until = Date.now() + COLLECT_TIMEOUT_MS - 1000;
       const reply = await bounded(
@@ -849,7 +954,9 @@ export const AgentAct = {
           ...(blocked.length ? { blocked: blocked[0] } : {}),
         };
       }
-      const changed = stopped ? null : await this.changesAfter(browser, before, dialogs, target);
+      const changed = stopped
+        ? null
+        : await this.changesAfter(browser, before, dialogs, target, labels);
       // A submission the page tried by itself during that wait was stopped too: it is said.
       blocked.push(...AgentActors.agentSettle(browser));
       const after = {
@@ -858,7 +965,7 @@ export const AgentAct = {
         // `once` for a single click is not believed.
         ...(double && outcome === "once" ? { once: true as const } : {}),
       };
-      return after.navigated || after.loading || !changed ? after : { ...after, changed };
+      return after.navigated || after.loading || !changed ? after : { ...after, ...changed };
     } finally {
       // On every path: no allowance outlives its call.
       AgentActors.agentSettle(browser);
@@ -1007,6 +1114,31 @@ export const AgentAct = {
   },
 
   /**
+   * Resolves once the page of `browser` has gone AGENT_WAITS.listQuiet since its last change,
+   * counted from the step's own settle of the page when there was one, with no request open that
+   * it started since the step began; or listStill when it has not changed at all; for at most
+   * listBusy (docs/specs/agent-browser-parity-2.md behaviour 22, decision 28). A step's element
+   * list is made only then, so that a view a script draws after a request or a timer is the one
+   * listed, not the one before it. A frame that cannot say gives no wait of its own; the bound
+   * holds in the parent too, as for settle.
+   */
+  async listSettle(browser: MozTabBrowser) {
+    const until = Date.now() + AGENT_WAITS.listBusy;
+    await bounded(
+      AgentActors.agentQuiet(browser.browsingContext, {
+        after: true,
+        net: true,
+        quiet: AGENT_WAITS.listQuiet,
+        still: AGENT_WAITS.listStill,
+        max: AGENT_WAITS.listBusy,
+        until,
+      }),
+      null,
+      AGENT_WAITS.listBusy + ANSWER_MS,
+    );
+  },
+
+  /**
    * Resolves once the frame of the step's element (the tab's top frame when there is none) has
    * settled (core AGENT_WAITS: quiet, still, busy). A frame that cannot say, having no actor or
    * no longer its document, is given the time a page that changed nothing would be.
@@ -1035,15 +1167,18 @@ export const AgentAct = {
    * hidden tab's one-second timer clamp for a page that had not changed yet, so the result
    * never says "nothing changed" of a page that updated itself a moment late. The top
    * document's title and address are compared here (#1791): the result shows both, so a click
-   * that changed only one of them must not read as one that did nothing. Null when a page or a
-   * dialog of the browser came instead, or the frame cannot say.
+   * that changed only one of them must not read as one that did nothing. A widget's state that
+   * changed names the listed elements it turned on or focused by their labels in `labels`, the
+   * connection's list the step's target came from (#2618); one not in it is not named. Null
+   * when a page or a dialog of the browser came instead, or the frame cannot say.
    */
   async changesAfter(
     browser: MozTabBrowser,
     before: { doc: number; url: string; title: string },
     dialogs: { dialog: { type: string; text: string } | null },
     target: HintTarget,
-  ): Promise<string[] | null> {
+    labels: ReadonlyMap<string, HintTarget> | null = null,
+  ): Promise<{ changed: string[]; on?: string[]; focused?: string } | null> {
     // A URL the page's script changed (history.pushState) loads nothing: its changes count.
     const moved = docOf(browser) !== before.doc;
     if (dialogs.dialog || moved || browser.webProgress?.isLoadingDocument) return null;
@@ -1056,7 +1191,23 @@ export const AgentAct = {
       ...(titleOf(browser) !== before.title ? ["title"] : []),
       ...(now.url !== before.url ? ["url"] : []),
     ];
-    return ACTIVATE_CHANGES.filter((w) => inFrame.includes(w) || here.includes(w));
+    const changed = ACTIVATE_CHANGES.filter((w) => inFrame.changed.includes(w) || here.includes(w));
+    // The label of the element at `id` in the target's frame's list, as of the same list.
+    const labelAt = (id: number) => {
+      for (const [label, t] of labels ?? []) {
+        if (t.bc === target.bc && t.wg === target.wg && t.gen === target.gen && t.id === id) {
+          return label;
+        }
+      }
+      return null;
+    };
+    const on = inFrame.on.map(labelAt).filter((l): l is string => l !== null);
+    const focused = inFrame.focused === null ? null : labelAt(inFrame.focused);
+    return {
+      changed,
+      ...(on.length ? { on } : {}),
+      ...(focused !== null ? { focused } : {}),
+    };
   },
 
   /**
@@ -1069,7 +1220,7 @@ export const AgentAct = {
     target: HintTarget,
     label: string,
     value: string | boolean,
-  ): Promise<{ field: FillTarget; name: string } | { refused: string }> {
+  ): Promise<{ field: FillTarget; name: string } | { refused: string; secret?: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
       return {
         refused: "fields are filled only on http and https pages: open one with vimma_open",
@@ -1083,7 +1234,11 @@ export const AgentAct = {
     if (!field) return { refused: "the page did not answer in time: try again" };
     if (!field.alive) return { refused: labelRefusal(label, goneOf(target)) };
     const refused = fillRefusal(label, field, value);
-    if (refused) return { refused };
+    if (refused) {
+      // docs/specs/agent-site-notes.md behaviour 7: which secret stopped it, for the site's note.
+      const secret = field.alive && !field.hidden ? fillSecret(field) : undefined;
+      return { refused, ...(secret ? { secret } : {}) };
+    }
     // The field's name for the question, as the list shows page text (security.md M31).
     const name = cutTo(
       shown(field.caption || field.name || "")
@@ -1118,10 +1273,12 @@ export const AgentAct = {
   async fillNow(
     browser: MozTabBrowser,
     steps: FillStep[],
-    { submit, inUse, still }: FillAsked,
+    { submit, inUse, still, open = false }: FillAsked,
   ): Promise<FillResult> {
     const before = pageOf(browser);
-    // No submission is allowed while the fields are set: only the last step's (F15, F16).
+    // No submission is allowed while the fields are set: only the last step's (F15, F16), but
+    // for a fill a grant ran unasked in the mode `start` (agent-one-question behaviour 3), whose
+    // mark opens inside the try below.
     const marked = await bounded(AgentActors.agentMark(browser, null), false, COLLECT_TIMEOUT_MS);
     if (!marked) return { refused: "the page did not answer in time: try again", filled: 0 };
     const dialogs = watchDialogs(browser);
@@ -1151,6 +1308,8 @@ export const AgentAct = {
       };
     };
     try {
+      // M117: settled by the finally below, so it never outlives the call.
+      if (open) AgentActors.agentOpen(browser);
       let stopped: "in-use" | undefined;
       /** the submit the child runs after its reply */
       let sent: HintTarget | null = null;
@@ -1298,19 +1457,32 @@ export const AgentAct = {
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never
    * changes another element's label; only the elements the list gave can be clicked by theirs.
    * Without `hrefs`, links are listed without their hrefs (lean-page-reading Design 12).
+   * `keep` is the generation of the collection the agent's current labels name, which the frames
+   * keep beside this one; `matched` how many elements the filters kept, given or left out;
+   * `answered` whether the top frame answered this collection, and `kept` whether every frame
+   * that answered still holds the collection of `keep`.
    */
   async elements(
     tab: MozTabbrowserTab,
     {
-      query,
-      kinds,
+      query: listQuery,
+      kinds: listKinds,
+      matches,
       hrefs = true,
       seen,
+      keep,
     }: {
       query?: string;
       kinds?: string[];
+      /**
+       * A step's matches (docs/specs/agent-act-by-match.md): in place of `query` and `kinds`,
+       * each searched for as a query is; the list gives each match's one element, or the
+       * candidates of the first that is not exactly one, and `resolved` says how each came out.
+       */
+      matches?: readonly AgentMatch[];
       hrefs?: boolean;
       seen?: (site: string) => Set<string> | undefined;
+      keep?: number;
     } = {},
   ): Promise<
     | {
@@ -1318,13 +1490,28 @@ export const AgentAct = {
         dropped: number;
         repeated: string[];
         offscreen?: OffscreenCount;
+        alike?: number;
         site: string;
         lines: string[];
         labels: Map<string, HintTarget>;
+        matched: number;
+        widgets: boolean;
+        answered: boolean;
+        kept: boolean;
+        topFields: ListedField[];
+        resolved?: {
+          verdict: "one" | "none" | "many";
+          count: number;
+          complete: boolean;
+          label?: string;
+        }[];
       }
     | { refused: string }
   > {
     const browser = tab.linkedBrowser;
+    const first = matches?.[0];
+    const query = first ? first.query : listQuery;
+    const kinds = first ? [first.kind] : listKinds;
     // Firefox's error page, named as such (issue #643): "not an http page" sent models back to
     // the same open.
     const failed = AgentAct.loadError(browser);
@@ -1339,16 +1526,29 @@ export const AgentAct = {
     }
     const late = new Promise((resolve) => lazy.setTimeout(resolve, COLLECT_TIMEOUT_MS, null));
     const offscreen: OffscreenCount = { above: 0, below: 0 };
+    const alike = { count: 0 };
+    const held: { answered: boolean; kept: boolean; missed?: boolean } = {
+      answered: false,
+      kept: keep !== undefined,
+    };
     const collected = await Promise.race([
       VimmaActors.collectHints(browser, "hint.follow", {
         agent: true,
         elements: true,
         offscreen,
+        alike,
+        ...(keep !== undefined ? { keep } : {}),
+        held,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
-        hoverToo: !!kinds?.includes("hover"),
+        hoverToo: !!kinds?.includes("hover") || !!matches?.some((m) => m.kind === "hover"),
+        // agent-browser-parity-2 behaviour 12: only a list that asks for them has regions.
+        regionsToo: !!kinds?.includes("region"),
         // agent-browser-parity P14: a query reaches the whole page; each frame matches what it
         // finds off screen, and the list matches everything again below.
         ...(query !== undefined ? { query, ...(kinds ? { kinds } : {}) } : {}),
+        ...(matches && matches.length > 1
+          ? { also: matches.slice(1).map((m) => ({ query: m.query, kinds: [m.kind] })) }
+          : {}),
       }),
       late,
     ]);
@@ -1383,7 +1583,33 @@ export const AgentAct = {
         else offscreen.below++;
       }
     }
-    const elements = filterAgentElements(labelled.elements, { query, kinds });
+    // docs/specs/agent-act-by-match.md behaviours 4 to 7 and decision 3: each match counted here,
+    // on the checked copies, over everything the collection described; the search is whole only
+    // when the top frame answered and every frame below it that was asked did, no frame's walk
+    // stopped at its limits, no match lay past the list's room and the collection did not reach
+    // its cap of targets.
+    const complete =
+      held.answered &&
+      !held.missed &&
+      !offscreen.capped &&
+      offscreen.above + offscreen.below === 0 &&
+      (collected as HintTarget[]).length < HINT_REPLY_MAX_TARGETS;
+    const resolved = matches?.map((m) =>
+      resolveAgentMatch(
+        items.map((i) => i.info),
+        labelled.elements,
+        m,
+        complete,
+      ),
+    );
+    const open = resolved?.find((r) => r.verdict !== "one");
+    const elements = resolved
+      ? open
+        ? open.verdict === "many"
+          ? open.candidates
+          : []
+        : resolved.map((r) => (r as Extract<typeof r, { verdict: "one" }>).element)
+      : filterAgentElements(labelled.elements, { query, kinds });
     // Only for the elements the list keeps: a page may have thousands of links.
     if (!hrefs) {
       for (const { target } of elements) {
@@ -1395,9 +1621,10 @@ export const AgentAct = {
     const origin = String(top?.documentPrincipal?.originNoSuffix ?? "");
     const listedAs = /^https?:\/\//.test(origin) ? origin : "";
     const list = agentElementList(
-      elements,
+      // Two matches of a fill that name one element give its line once.
+      [...new Set(elements)],
       AGENT_ELEMENTS.bytes,
-      listedAs ? seen?.(listedAs) : undefined,
+      listedAs && !matches ? seen?.(listedAs) : undefined,
       { hrefs },
     );
     // The reply is one line: elements past its room are left out, and their labels too.
@@ -1410,9 +1637,41 @@ export const AgentAct = {
       ...(offscreen.above + offscreen.below > 0 || (query !== undefined && offscreen.capped)
         ? { offscreen }
         : {}),
+      // m1-hints, "Follow-up: parts of a listening container": the nameless elements past the
+      // cap of their run, which a query reaches.
+      ...(alike.count > 0 ? { alike: alike.count } : {}),
       site: listedAs,
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),
+      matched: elements.length,
+      // docs/specs/agent-tools-core.md behaviour 6: a listed widget that takes keys, by the kind
+      // the actor gave it (agent-browser-parity-2 behaviour 1), never by its line's text.
+      widgets: list.given.some((e) => KEY_WIDGETS.has(e.target.info.kind)),
+      answered: held.answered,
+      kept: held.kept,
+      // docs/specs/agent-site-notes.md behaviour 4: the top document's fields with their forms,
+      // whose search forms witness a search address; their kind, type, name and form only.
+      ...(resolved
+        ? {
+            resolved: resolved.map((r) =>
+              r.verdict === "one"
+                ? { verdict: r.verdict, count: 1, complete: true, label: r.element.label }
+                : r.verdict === "none"
+                  ? { verdict: r.verdict, count: 0, complete: true }
+                  : { verdict: r.verdict, count: r.count, complete: r.complete },
+            ),
+          }
+        : {}),
+      topFields: targets
+        .filter((t) => t.wg === top && t.info)
+        .map((t) => ({
+          kind: t.info!.kind,
+          type: t.info!.type,
+          name: t.info!.name,
+          form: t.form
+            ? { method: t.form.method, action: t.form.action, fixed: t.form.fixed === true }
+            : null,
+        })),
     };
   },
 };

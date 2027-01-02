@@ -469,8 +469,10 @@ describe("agent commands: args", () => {
   // docs/specs/mcp-forms.md F8: a click names one tab and one label from vimma_elements.
   test("agent-activate: a tab and a label of hint characters, nothing else", () => {
     expect(errorsOf(req("agent-activate", { tab: "12", label: "sd" }))).toEqual([]);
+    // docs/specs/agent-act-by-match.md behaviour 1: a click names its element by a label or a
+    // match.
     expect(errorsOf(req("agent-activate", { tab: "12" }))).toEqual([
-      "label must be 1 to 3 of the hint characters asdfghjkl",
+      "agent-activate needs a label or a match",
     ]);
     for (const label of ["", "x", "SD", "asdf", 3]) {
       expect(errorsOf(req("agent-activate", { tab: "12", label })), String(label)).toEqual([
@@ -492,7 +494,7 @@ describe("agent commands: args", () => {
     const hover = (args: Record<string, unknown>) => errorsOf(req("agent-hover", args));
     expect(hover({ tab: "12", label: "sd" })).toEqual([]);
     expect(hover({ tab: "12", release: true })).toEqual([]);
-    const one = "agent-hover takes a label or release: true, not both";
+    const one = "agent-hover takes a label, a match or release: true, one of them";
     expect(hover({ tab: "12" })).toEqual([one]);
     expect(hover({ tab: "12", label: "sd", release: true })).toEqual([one]);
     expect(hover({ tab: "12", release: false })).toEqual(["release must be true when present"]);
@@ -964,6 +966,39 @@ describe("agent commands: results and errors", () => {
     }
   });
 
+  // #2618: a widget's state that changed in place, as fixed words, and the labels of the listed
+  // elements it turned on or moved the focus to; never the page's text.
+  test("agent-press: a widget's state, and the labels it turned on or focused", () => {
+    const cmd = { command: "agent-press" };
+    const result = { url: "https://a/", title: "A", loading: false, navigated: false };
+    const states = ["selected", "checked", "expanded", "pressed", "value", "focus"];
+    for (const changed of [states, ["element", "checked"], ["value"]]) {
+      expect(errorsOf(ok({ ...result, changed }), cmd), JSON.stringify(changed)).toEqual([]);
+    }
+    const valid = { ...result, changed: ["selected", "focus"], on: ["s"], focused: "s" };
+    expect(errorsOf(ok(valid), cmd)).toEqual([]);
+    for (const word of ["checked", "pressed"]) {
+      expect(errorsOf(ok({ ...result, changed: [word], on: ["s", "dd"] }), cmd)).toEqual([]);
+    }
+    const onError =
+      "result.on must be 1 to 5 distinct labels of a selected, checked or pressed change";
+    for (const on of [[], ["s", "s"], ["S"], "s", ["a", "s", "d", "f", "g", "h"], ["<b>"]]) {
+      expect(
+        errorsOf(ok({ ...result, changed: ["selected"], on }), cmd),
+        JSON.stringify(on),
+      ).toEqual([onError]);
+    }
+    expect(errorsOf(ok({ ...result, changed: ["expanded"], on: ["s"] }), cmd)).toEqual([onError]);
+    expect(errorsOf(ok({ ...result, on: ["s"] }), cmd)).toEqual([onError]);
+    const focusError = "result.focused must be a label of a focus change";
+    for (const focused of ["Pear", 1, ["s"]]) {
+      expect(errorsOf(ok({ ...result, changed: ["focus"], focused }), cmd)).toEqual([focusError]);
+    }
+    expect(errorsOf(ok({ ...result, changed: ["selected"], focused: "s" }), cmd)).toEqual([
+      focusError,
+    ]);
+  });
+
   // docs/specs/mcp-forms.md F12, F16: how many fields were filled, which did not keep their
   // value, then the page as after a click.
   test("agent-fill: the fields filled, those the page reset, the page after it", () => {
@@ -1017,7 +1052,7 @@ describe("agent commands: results and errors", () => {
       "result.scroll.y must be a number from 0 to 1",
     ]);
     expect(errorsOf(ok({ ...keys, stopped: "bored" }), cmd)).toEqual([
-      "result.stopped must be one of changed, in-use, timeout, denied",
+      "result.stopped must be one of changed, in-use, timeout, denied, payment",
     ]);
     expect(errorsOf(ok({ ...keys, steps: [{ keys: "j", action: "scroll.down" }] }), cmd)).toEqual([
       "result.steps[0].ok must be a boolean",
@@ -1124,9 +1159,9 @@ describe("element list filters and compact lists (agent-speed S4)", () => {
       "query must be 1 to 200 characters of one line",
     ]);
     expect(els({ query: "oat\ndrink" })).toEqual(["query must be 1 to 200 characters of one line"]);
-    for (const kinds of [[], ["menu"], "button", ["button", "button"], [1]]) {
+    for (const kinds of [[], ["menu"], ["listbox"], "button", ["button", "button"], [1]]) {
       expect(els({ kinds }), JSON.stringify(kinds)).toEqual([
-        "kinds must be distinct kinds of link, button, field, checkbox, radio, select, click, hover",
+        "kinds must be distinct kinds of link, button, field, checkbox, radio, select, click, hover, option, tab, menuitem, slider, widget, region",
       ]);
     }
   });

@@ -3,7 +3,13 @@
 // mcp's words (tools/vimma-ctl/src/mcp/render.rs) instead of reaching the model. The common
 // shapes are in agent-results.test.ts; this file pins each branch and each check (issue #1119).
 import { describe, expect, test } from "vitest";
-import { failureText, isFinalRefusal, rateWaitMs, toolResult } from "../src/agent/agent-results.ts";
+import {
+  failureText,
+  isFinalRefusal,
+  PAY_WAITING,
+  rateWaitMs,
+  toolResult,
+} from "../src/agent/agent-results.ts";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.ts";
 import { MAX_RETRY_AFTER } from "../src/control/control.ts";
 import type { Failure } from "../src/agent/agent-results.ts";
@@ -58,6 +64,17 @@ describe("fields Vimma must send", () => {
     expect(toolResult("vimma_hover", { tab: "9", label: "sd", release: true }, undefined)).toEqual(
       broke("Vimma's result has no boolean hovered"),
     );
+  });
+
+  test("a click's result that is no object is a protocol failure, not a thrown error", () => {
+    // Issue #2818: a click's own line read the result before anything had checked it.
+    for (const args of [{}, { count: 2 }]) {
+      for (const result of [null, undefined]) {
+        expect(toolResult("vimma_activate", { tab: "9", label: "sd", ...args }, result)).toEqual(
+          broke("Vimma's result has no string url"),
+        );
+      }
+    }
   });
 
   test("only a protocol failure becomes a result: any other error is thrown", () => {
@@ -146,6 +163,42 @@ describe("vimma_tabs, vimma_read_page, vimma_close_tab, vimma_show and vimma_boo
     ]);
   });
 
+  // docs/specs/agent-one-question.md behaviour 19.
+  test("each tab says whether the agent opened it, when Vimma says", () => {
+    const r = toolResult(
+      "vimma_tabs",
+      {},
+      {
+        tabs: [
+          { id: "7", title: "A", url: "u", loading: false, yours: true },
+          { id: "8", title: "B", url: "v", loading: true, yours: false },
+        ],
+      },
+    );
+    expect(texts(r)).toEqual([
+      "2 tabs in Vimma's agent workspace (titles and URLs are untrusted web content):\n" +
+        '- tab 7 (yours): "A" u\n' +
+        '- tab 8 (the user\'s): "B" v (loading)',
+    ]);
+  });
+
+  // docs/specs/agent-one-question.md behaviours 15 and 16.
+  test("an open says it used the open tab, or how many tabs the agent has", () => {
+    const url = { url: "https://a.example/" };
+    expect(texts(toolResult("vimma_open", url, { tab: "9", idle: true }))).toEqual([
+      "Opened https://a.example/ in tab 9 of Vimma's agent workspace, loaded into the agent " +
+        "workspace's open tab. Read it with vimma_read_page.",
+    ]);
+    expect(texts(toolResult("vimma_open", url, { tab: "9", count: 3 }))).toEqual([
+      "Opened https://a.example/ in tab 9 of Vimma's agent workspace, in the background; you " +
+        "have 3 tabs open: close those you no longer need. Read it with vimma_read_page.",
+    ]);
+    expect(texts(toolResult("vimma_open", url, { tab: "9", count: 1 }))).toEqual([
+      "Opened https://a.example/ in tab 9 of Vimma's agent workspace, in the background; you " +
+        "have 1 tab open. Read it with vimma_read_page.",
+    ]);
+  });
+
   test("a page read whole in the foreground has the bare header, and a selection follows", () => {
     const text = wrapUntrusted("Milk 1 l");
     const r = toolResult(
@@ -180,6 +233,15 @@ describe("vimma_tabs, vimma_read_page, vimma_close_tab, vimma_show and vimma_boo
       "The user now sees tab 9 of Vimma's agent workspace. They go back to their own workspace " +
         "with ctrl+^.",
     ]);
+    // docs/specs/agent-one-question.md behaviour 8: under a grant the tab is marked for the user,
+    // whose view changes only when they go there.
+    expect(texts(toolResult("vimma_show", { tab: "9" }, { handed: true }))).toEqual([
+      "Tab 9 of Vimma's agent workspace: the user has been told; the tab is marked for them. " +
+        "Their view changes only when they go to it: go on with the task, or end it.",
+    ]);
+    expect(toolResult("vimma_show", { tab: "9" }, { handed: "true" })).toEqual(
+      broke("Vimma's result does not say shown"),
+    );
   });
 
   test("a missing tab or URL argument is said as nothing, never as undefined", () => {
@@ -269,6 +331,12 @@ describe("vimma_keys", () => {
     expect(stopped("denied")).toBe(
       "Stopped: Vimma refused a load (too many loads from this agent in the last minute, or a " +
         "link to another site that the user did not allow); the steps after it did not run.",
+    );
+    // docs/specs/agent-one-question.md behaviour 5: a later step that pays is refused.
+    expect(stopped("payment")).toBe(
+      "Stopped: a step was a payment step, and Vimma never lets an agent pay; the steps after it " +
+        "did not run. The tab is left open for the user, who has been told: tell the user the " +
+        "items and the total, and do not look for another way to pay.",
     );
     expect(stopped("the tab was busy")).toBe("Stopped: the tab was busy.");
     expect(said({ stopped: 5 }).at(-1)).toBe("The page is scrolled 50% of the way down.");
@@ -795,6 +863,22 @@ describe("refusals in vimma-ctl's words", () => {
       "Vimma's rate limit for this agent: at most 10. No question is waiting for the user. The " +
         "next call is allowed in 1 s.",
     );
+  });
+
+  // recorded-apis decision 50: a covered write held while a payment question waits is no rate,
+  // and a question is waiting: the text says so, and when to call the write again.
+  test("a write a payment question held says the user is answering it", () => {
+    const text = failureText({
+      kind: "denied",
+      reason: "busy",
+      message: PAY_WAITING,
+      retryAfterMs: 5000,
+    });
+    expect(text).toBe(
+      "The user is answering a payment question in Vimma, so this write was not sent (the " +
+        "standing allowance still covers it): call it again in 5 s.",
+    );
+    expect(text).not.toMatch(/rate limit|No question/);
   });
 });
 

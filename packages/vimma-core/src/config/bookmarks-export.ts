@@ -92,7 +92,7 @@ const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKM
 function isData(url: string) {
   try {
     return new URL(url).protocol === "data:";
-  } catch {
+  } /* Stryker disable next-line BlockStatement: undefined is as false to every caller */ catch {
     return false;
   }
 }
@@ -111,6 +111,7 @@ function countBookmarks(node: PlacesNode) {
 
 /** `node` and everything below it, without recursion. */
 function subtree(node: PlacesNode) {
+  // Stryker disable next-line ArrayDeclaration: callers skip an untyped item
   const out: PlacesNode[] = [];
   const stack = [node];
   while (stack.length) {
@@ -127,7 +128,7 @@ function foldersOf(tree: PlacesNode) {
   const stack = [tree];
   while (stack.length) {
     const x = stack.pop()!;
-    // Stryker disable next-line LogicalOperator: only resolved folder guids are looked up
+    // Stryker disable next-line LogicalOperator,ConditionalExpression: only resolved folder guids are looked up
     if (x.guid && x.typeCode === TYPE_FOLDER) map.set(x.guid, x);
     for (const c of x.children ?? []) stack.push(c);
   }
@@ -184,6 +185,7 @@ function privateView(
 ) {
   const normal = marks?.normal ?? new Set<string>();
   const ordinary = (g: string) => normal.has(g);
+  // Stryker disable next-line ArrayDeclaration: no item has the mutant's name for a guid
   const listed = new Set(base?.local ?? []);
   const local = new Set(
     [...listed, ...(marks?.added ?? [])].filter((g) => !ordinary(g) && !tableFolders.has(g)),
@@ -203,6 +205,7 @@ function privateView(
       // folder in Places differs, and is written as that line.
       if (e.inPlaces?.held && e.url === e.inPlaces.url && changed.has(e.guid)) continue;
       const folder = e.kind === "folder";
+      // Stryker disable next-line StringLiteral: a folder line's URL is never read; a bookmark entry has one
       lines.set(e.guid, { name: e.path.at(-1)!, url: folder ? "" : (e.url ?? ""), parent, folder });
     }
   }
@@ -320,7 +323,9 @@ export function exportBookmarks({
     marks,
     new Set([
       ...[...resolved.values()].flatMap((f) => f ?? []),
+      // Stryker disable next-line ArrayDeclaration: the mutant's table has no folder, and undefined is no guid
       ...(base?.tables ?? []).map((t) => t.folder),
+      // Stryker disable next-line ArrayDeclaration: a stand-in string is no folder's guid
       ...workspaces.flatMap((w) => w.folder ?? []),
     ]),
   );
@@ -347,6 +352,7 @@ export function exportBookmarks({
     );
   }
   /** The items of the exported folders that were left out as a private window's. */
+  // Stryker disable next-line ArrayDeclaration: the count skips an untyped item
   const withheld: PlacesNode[] = [];
   /** The bookmarks written, or counted as left out for what they are. */
   const handled = new Set<PlacesNode>();
@@ -362,6 +368,7 @@ export function exportBookmarks({
 
   for (const [name, folder] of resolved) {
     const node = folder ? folders.get(folder) : undefined;
+    // Stryker disable next-line LogicalOperator: a resolved folder is a folder of the tree, so node is missing exactly when folder is
     if (!folder || !node || names.has(name)) continue;
     const t = { name, folder };
     // Stryker disable next-line CallExpression: resolveTableFolders' map holds each name once
@@ -383,6 +390,7 @@ export function exportBookmarks({
       wrote: number;
     }[] = [
       {
+        // Stryker disable next-line ArrayDeclaration: an untyped child is skipped
         kids: node.children ?? [],
         i: 0,
         own: -1,
@@ -399,6 +407,7 @@ export function exportBookmarks({
       const w = walk.at(-1)!;
       if (w.i >= w.kids.length && w.own < 0) {
         w.own = w.kids.length;
+        // Stryker disable next-line ArrayDeclaration: an untyped child is skipped
         const more = (w.id && view.moved.get(w.id)) || [];
         if (more.length) w.kids = [...w.kids, ...more];
       }
@@ -423,8 +432,13 @@ export function exportBookmarks({
         withheld.push(c);
         continue;
       }
+      // A bookmark comes once a table, by Places' order or, when moved, by its line (isMoved),
+      // and so does a folder; the table's own folder, already in walked, is the one that can come
+      // again, inside a folder written by its line.
+      // Stryker disable next-line LogicalOperator: a bookmark in walked is never looked up again
       if (kind === "folder" && c.guid) {
         if (walked.has(c.guid)) continue;
+        // Stryker disable next-line CallExpression: no folder but the table's comes twice
         walked.add(c.guid);
       }
       const was = view.line(c, byLine);
@@ -478,8 +492,8 @@ export function exportBookmarks({
         refused.tags += more?.tags ?? 0;
         const value = asTable ? formatTable(url, asTable) : tomlLiteral(url);
         lines.push(`${bookmarkKey(path, false)} = ${value}`);
-        // Stryker disable next-line StringLiteral: sameItems reads only folder or not
         w.into.push({
+          // Stryker disable next-line StringLiteral: sameItems reads only folder or not
           kind: "bookmark",
           title: name,
           url,
@@ -540,9 +554,7 @@ export function exportBookmarks({
   }
   // The file must read back as exactly what was meant (D10's check, for a whole file).
   const back = parseBookmarksFile(text, { meta: !!meta });
-  // Stryker disable next-line LogicalOperator,BlockStatement: the text always reads back
   if (back.errors.length || !sameItems(back.tables, expected)) {
-    // Stryker disable next-line ObjectLiteral,BooleanLiteral,StringLiteral: unreachable (above)
     return { ok: false, error: `${BOOKMARKS_FILE} export did not read back; nothing written` };
   }
   if (state) Object.assign(leftOut, refused);
@@ -558,12 +570,15 @@ function sameItems(
   const shape = (items: readonly FileItem[]): unknown[] =>
     // Stryker disable next-line ArrowFunction: only a failed read-back differs
     items.map((i) =>
-      // Stryker disable next-line ArrayDeclaration,StringLiteral: only a failed read-back differs
+      // Stryker disable next-line StringLiteral,ConditionalExpression: only a failed read-back differs
       i.kind === "folder"
-        ? ["f", i.title, shape(i.children)]
-        : ["b", i.title, i.url, metaKey(i.meta)],
+        ? // Stryker disable next-line ArrayDeclaration,StringLiteral: only a failed read-back differs
+          ["f", i.title, shape(i.children)]
+        : // Stryker disable next-line ArrayDeclaration,StringLiteral: only a failed read-back differs
+          ["b", i.title, i.url, metaKey(i.meta)],
     );
   return (
+    // Stryker disable next-line ConditionalExpression: only a failed read-back differs
     JSON.stringify(a.map((t) => [t.name, shape(t.children)])) ===
     JSON.stringify(b.map((t) => [t.name, shape(t.children)]))
   );

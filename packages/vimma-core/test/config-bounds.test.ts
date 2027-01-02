@@ -119,6 +119,12 @@ describe("bounded values", () => {
       cfg("[mcp]", "open_per_minute = 601"),
       [[3, "mcp.open_per_minute", "must be an integer between 1 and 600 (per minute)"]],
     ],
+    // docs/specs/agent-one-question.md behaviour 16, decision 16: the tabs a session may hold.
+    [cfg("[mcp]", "max_tabs = 1"), "ok"],
+    [cfg("[mcp]", "max_tabs = 30"), "ok"],
+    [cfg("[mcp]", "max_tabs = 0"), [[3, "mcp.max_tabs", "must be an integer between 1 and 30"]]],
+    [cfg("[mcp]", "max_tabs = 31"), [[3, "mcp.max_tabs", "must be an integer between 1 and 30"]]],
+    [cfg("[mcp]", "max_tabs = 1.5"), [[3, "mcp.max_tabs", "expected an integer, got a float"]]],
     // docs/specs/agent-apis.md behaviour 4 and decision 17: the API calls' own rate.
     [cfg("[mcp]", "api_per_minute = 1"), "ok"],
     [cfg("[mcp]", "api_per_minute = 600"), "ok"],
@@ -346,7 +352,7 @@ describe("[agent]", () => {
     const r = parseConfig(cfg(...cli().map((l) => l.replace("claude-code", "nope"))));
     expect(r.errors).toEqual([]);
     expect(r.warnings.map((w) => w.message)).toEqual([
-      'unknown agent CLI "nope": this provider is skipped (this version knows "claude-code", "codex" or "gemini")',
+      'unknown agent CLI "nope": this provider is skipped (this version knows "claude-code", "codex", "gemini" or "vibe")',
     ]);
   });
 });
@@ -363,7 +369,7 @@ describe("keymap errors name the action as written", () => {
 
   test("unbind takes a list", () => {
     expect(problems('[unbind]\nnormal = "x"\n')).toEqual([
-      [2, "unbind.normal", "expected a list of key strings, got a string"],
+      [2, "unbind.normal", 'expected a list of keys or "all", got a string'],
     ]);
   });
 });

@@ -227,6 +227,91 @@ export function normUrl(u: string | undefined) {
   }
 }
 
+/** Each URL's keywords, as `word\0postData` sorted, and its tags, sorted, by normUrl. */
+function metaByUrl(meta: PlacesMeta) {
+  const keywords = new Map<string, PlacesKeyword[]>();
+  for (const k of meta.keywords) {
+    const url = normUrl(k.url);
+    keywords.set(url, [...(keywords.get(url) ?? []), k]);
+  }
+  const tags = new Map<string, { url: string; tags: readonly string[] }>();
+  for (const [url, list] of meta.tags) if (list.length) tags.set(normUrl(url), { url, tags: list });
+  const sig = (url: string) =>
+    JSON.stringify([
+      (keywords.get(url) ?? []).map((k) => `${k.keyword}\0${k.postData ?? ""}`).sort(),
+      // tagURI takes a tag Places has in another case for that tag (TaggingService.sys.mjs).
+      [...(tags.get(url)?.tags ?? [])].map(tagKey).sort(),
+    ]);
+  return { keywords, tags, sig };
+}
+
+/**
+ * Places' keywords and tags as a run may take them (Behaviour 16). Places commits a keyword, and
+ * `Bookmarks.insert` a tag, before it tells its observers, so a run can read a private window's
+ * change before the mirror has marked its bookmark, and would take it into its base or the file
+ * as a normal window's. Each URL whose keywords or tags in `read` are not those of `shown`, the
+ * last read, and which `open` does not name, keeps `shown`'s, so that the run learns nothing of
+ * it; a later run reads it with its mark, or without a private window in front. `open`: the
+ * URLs (normUrl) a mark covers, whose change is withheld as it is. A keyword `shown` has at a
+ * kept URL and `read` at another stays at the other, as Places has each word once.
+ */
+export function metaAsShown(
+  read: PlacesMeta,
+  shown: PlacesMeta,
+  open: ReadonlySet<string>,
+): PlacesMeta {
+  const now = metaByUrl(read);
+  const was = metaByUrl(shown);
+  const kept = new Set<string>();
+  const urls = [now.keywords, now.tags, was.keywords, was.tags].flatMap((m) => [...m.keys()]);
+  for (const url of urls) {
+    if (!open.has(url) && now.sig(url) !== was.sig(url)) kept.add(url);
+  }
+  if (!kept.size) return read;
+  const keywords = [...read.keywords].filter((k) => !kept.has(normUrl(k.url)));
+  const words = new Set(keywords.map((k) => k.keyword));
+  const tags = new Map([...read.tags].filter(([url]) => !kept.has(normUrl(url))));
+  for (const url of kept) {
+    for (const k of was.keywords.get(url) ?? []) {
+      if (words.has(k.keyword)) continue;
+      words.add(k.keyword);
+      keywords.push(k);
+    }
+    const t = was.tags.get(url);
+    if (t) tags.set(t.url, t.tags);
+  }
+  return { keywords, tags };
+}
+
+/**
+ * `meta` after one of the mirror's own writes (MetaOp), as Places applies it: a keyword set
+ * replaces the word wherever it was and the URL's keyword without POST data. So the last read
+ * knows the mirror's own write before its next read, and metaAsShown keeps no URL for it.
+ */
+export function metaAfter(meta: PlacesMeta, o: MetaOp): PlacesMeta {
+  const url = normUrl(o.url);
+  let keywords = [...meta.keywords];
+  const tags = new Map(meta.tags);
+  if (o.op === "setKeyword") {
+    keywords = keywords.filter(
+      (k) => k.keyword !== o.keyword && !(normUrl(k.url) === url && !k.postData),
+    );
+    keywords.push({ keyword: o.keyword, url: o.url, postData: null });
+  } else if (o.op === "removeKeyword") {
+    keywords = keywords.filter((k) => k.keyword !== o.keyword);
+  } else {
+    const key = [...tags.keys()].find((u) => normUrl(u) === url) ?? o.url;
+    const list = new Map((tags.get(key) ?? []).map((t) => [tagKey(t), t]));
+    for (const t of o.tags) {
+      if (o.op === "untag") list.delete(tagKey(t));
+      else if (!list.has(tagKey(t))) list.set(tagKey(t), t);
+    }
+    if (list.size) tags.set(key, [...list.values()]);
+    else tags.delete(key);
+  }
+  return { keywords, tags };
+}
+
 /**
  * Places' keywords and tags by URL, with the changes a run makes to them. `at` gives what the
  * file can hold of a URL's (Behaviours 11, 16 and 17): no keyword with POST data, and no keyword
@@ -274,6 +359,7 @@ export class MetaState {
 
   /** The URL's one keyword without POST data, whether or not the file can hold it. */
   plain(url: string) {
+    // Stryker disable next-line OptionalChaining: every keyword of a URL's set is held (hold and drop change both)
     for (const k of this.keywords.get(url) ?? []) if (!this.holders.get(k)?.post) return k;
     return null;
   }
@@ -483,6 +569,7 @@ export class MetaState {
     this.holders.delete(keyword);
     this.withheldKeywords.delete(keyword);
     this.own.delete(keyword);
+    // Stryker disable next-line OptionalChaining: a held keyword's URL always has its set (hold)
     this.keywords.get(h.url)?.delete(keyword);
   }
 
@@ -533,9 +620,11 @@ export function placesState(
   lines: readonly { url: string; meta: BookmarkMeta }[],
 ): MetaState {
   const state = new MetaState(meta);
+  // Stryker disable next-line ArrayDeclaration: a stand-in string is no record of a keyword and its URL
   state.ownKeywords(base?.fileKeywords ?? []);
   const record = base?.withheld;
   const names = new Set<string>();
+  // Stryker disable next-line ArrayDeclaration: a stand-in string names no keyword Places holds
   for (const k of record?.keywords ?? []) state.withholdKeyword(k);
   for (const { url, tags } of record?.tags ?? []) {
     for (const t of tags) names.add(tagKey(t));
@@ -938,6 +1027,7 @@ export function recordKeywords(
   done: { set: readonly FileKeyword[]; removed: readonly string[] },
 ): FileKeyword[] | undefined {
   const set = new Map(done.set.map((k) => [k.keyword, k.url]));
+  // Stryker disable next-line MethodExpression: `set` keeps a keyword the run set out of the list too
   const gone = new Set(done.removed.filter((k) => !set.has(k)));
   const list = (record ?? []).filter((k) => !gone.has(k.keyword) && !set.has(k.keyword));
   for (const [keyword, url] of set) list.push({ keyword, url });
@@ -1083,6 +1173,7 @@ export function agreeMarks<M extends Mark>(
 
   const taken = new Map<string, string>();
   for (const { url, meta } of fixed) if (meta.keyword !== null) taken.set(meta.keyword, url);
+  // Stryker disable next-line ArrayDeclaration: a stand-in has keyword undefined and rank NaN; the sort keeps it first and the rest in order, and no lookup asks for undefined
   const pending: { url: string; of: M[]; keyword: string; rank: number }[] = [];
   for (const [url, of] of groups) {
     const keyword = of.find((m) => m.meta)?.meta?.keyword ?? null;

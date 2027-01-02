@@ -50,7 +50,7 @@ import {
   ownAppImage,
   stagedSteps,
 } from "../core/appimage-update.mjs";
-import { checkDue } from "../core/update-notices.mjs";
+import { appImageRetryAt, checkDue, savedTries, triesAfter } from "../core/update-notices.mjs";
 // The control socket's `state.update` names the same outcomes (m6a-updater, decision 41).
 import { UPDATE_OUTCOMES as OUTCOMES } from "../core/control.mjs";
 
@@ -61,7 +61,7 @@ import type {
   Repositories,
   UpdateNotice,
 } from "../core/updates.mjs";
-import type { Stage } from "../core/update-notices.mjs";
+import type { Replacement, Stage } from "../core/update-notices.mjs";
 
 type LazyName =
   | "AppConstants"
@@ -88,6 +88,8 @@ const URL_PREF = "vimma.update.url";
 const SERIAL_PREF = "vimma.update.serial";
 /** The last check and its result, as JSON, so an offer shows again after a restart. */
 const LAST_PREF = "vimma.update.last";
+/** The AppImage's failed downloads of one offer, across restarts (core AppImageTries). */
+const TRIES_PREF = "vimma.update.appImageTries";
 /** Firefox's update interval, in seconds (decision 13: 43200 in Vimma's branding). */
 const INTERVAL_PREF = "app.update.interval";
 /** Test-only, honoured only in automation: extra pinned keys, and the install type. */
@@ -114,10 +116,16 @@ const WRITE_CHUNK = 1024 * 1024;
 /** No download takes longer, however slow the link (an AppImage is about 110 MB). */
 const DOWNLOAD_MAX_MS = 6 * 3_600_000;
 /**
- * A part file this old is a leftover of a run that was killed mid-download: a download in
- * progress writes at least every STALL_MS and ends within DOWNLOAD_MAX_MS.
+ * A download under way writes its part file at least this often, however slow the link, so that
+ * an older file is known to be a killed run's.
  */
-const STALE_PART_MS = 86_400_000;
+const PART_WRITE_MS = 30_000;
+/**
+ * A part file untouched this long is a leftover of a run that was killed mid-download: a download
+ * in progress receives data at least every STALL_MS and writes it within PART_WRITE_MS of the
+ * last write, and hashing the finished file (seconds) does not take this long either.
+ */
+const STALE_PART_MS = 5 * 60_000;
 /** The only placeholders the URL may use: nothing that identifies an install or a person. */
 const ALLOWED_PLACEHOLDERS = new Set(["BUILD_TARGET", "CHANNEL"]);
 const MARKER = "is-packaged-app";
@@ -174,6 +182,18 @@ let state: UpdateState = fresh();
 let held = false;
 /** `[updates] check` of the config in force; null before config.toml is read. */
 let configCheck = null as boolean | null;
+/**
+ * Resolves at the first configure: ConfigHost tells this module once a window is up
+ * (docs/specs/startup-lazy-modules.md, decision 6.7), and `:update` may come before.
+ */
+let configKnown: Promise<void>;
+let releaseConfig: () => void;
+function awaitConfig() {
+  configKnown = new Promise((resolve) => {
+    releaseConfig = resolve;
+  });
+}
+awaitConfig();
 let running: Promise<UpdateState> | null = null;
 /** The install type once installInfo has run; until then no notice can be due anyway. */
 let knownType = null as InstallType | null;
@@ -195,12 +215,14 @@ export type Install = {
 let install: Promise<Install> | null = null;
 /**
  * The AppImage's own replacement (decision 19), for this process only: after a restart the new
- * build runs and the offer is gone. `reason` says why the last attempt failed.
+ * build runs and the offer is gone. `reason` says why the last attempt failed, `retry` whether
+ * the hourly timer tries again (core appImageRetryAt).
  */
-let replacement: { stage: Stage; buildId: string | null; reason: string | null } = {
+let replacement: Replacement & { reason: string | null } = {
   stage: "none",
   buildId: null,
   reason: null,
+  retry: false,
 };
 /**
  * The build ID of the offer the last check in this process verified. Only such an offer is
@@ -218,6 +240,11 @@ let started = false;
 let firstTimer: number | null = null;
 let firstWindow: ((subject: unknown, topic: string) => void) | null = null;
 let pollTimer: number | null = null;
+/** The one check timed for when the last attempt's CHECK_RETRY_MS ends (core appImageRetryAt). */
+let retryTimer: number | null = null;
+let retryAt = null as number | null;
+/** quit-application came: no timer is set after it. */
+let quitting = false;
 /** Firefox's updater as this module uses it; a test replaces it (automation only). */
 let firefoxForTest = null as FirefoxUpdater | null;
 /** The check `:update` started through Firefox's updater: it runs while checks are held. */
@@ -682,6 +709,9 @@ async function firefoxCheck(asked: boolean) {
 
 /** @param asked  a check typed in person (`:update`) */
 async function checkNow(asked: boolean) {
+  // A check asked for before config.toml is known waits for it: its `[updates] check = false`
+  // must hold for `:update` too.
+  if (configCheck === null && !held) await configKnown;
   const where = await installInfo();
   return where.type === "tarball" && firefox().usable ? firefoxCheck(asked) : runCheck(asked);
 }
@@ -748,6 +778,9 @@ async function sha512File(path: string) {
   return hex;
 }
 
+/** A download that arrived but is not the signed file: trying again would fetch the same bytes. */
+class Refusal extends Error {}
+
 /**
  * Downloads `url` into `part`, which the caller created empty, anonymously, stopping past `size`
  * bytes or after STALL_MS without data. Every write is synced, so the file is on disk before
@@ -773,18 +806,20 @@ async function download(url: string, part: string, size: number) {
     });
     // GitHub answers a release download with a redirect to its asset host: the redirect is
     // followed, but the file must arrive over https.
-    if (!response.url.startsWith("https://")) throw new Error("the download left https");
+    if (!response.url.startsWith("https://")) throw new Refusal("the download left https");
     if (!response.ok) throw new Error(`the download host answered ${response.status}`);
     const length = response.headers.get("Content-Length");
     // A compressed response's length is not the file's; the bytes read are counted below anyway.
     if (length !== null && !response.headers.get("Content-Encoding") && Number(length) !== size) {
-      throw new Error(`the download is ${length} bytes, the signed manifest says ${size}`);
+      throw new Refusal(`the download is ${length} bytes, the signed manifest says ${size}`);
     }
     const reader = (response.body as ReadableStream<Uint8Array>).getReader();
     let pending: Uint8Array[] = [];
     let buffered = 0;
     let total = 0;
+    let written = Date.now();
     const flush = async () => {
+      written = Date.now();
       const bytes = new Uint8Array(buffered);
       let at = 0;
       for (const c of pending) {
@@ -804,11 +839,11 @@ async function download(url: string, part: string, size: number) {
       total += value.byteLength;
       if (total > size) {
         await reader.cancel().catch(() => {});
-        throw new Error(`the download is larger than the signed ${size} bytes`);
+        throw new Refusal(`the download is larger than the signed ${size} bytes`);
       }
       pending.push(value);
       buffered += value.byteLength;
-      if (buffered >= WRITE_CHUNK) await flush();
+      if (buffered >= WRITE_CHUNK || Date.now() - written >= PART_WRITE_MS) await flush();
     }
     if (buffered) await flush();
     complete = true;
@@ -823,7 +858,7 @@ async function download(url: string, part: string, size: number) {
 }
 
 function setReplacement(next: Partial<typeof replacement>) {
-  replacement = { ...replacement, ...next };
+  replacement = { ...replacement, retry: false, ...next };
   if (replacement.reason) console.warn(`vimma: AppImage update: ${replacement.reason}`);
   notify();
 }
@@ -832,7 +867,8 @@ function setReplacement(next: Partial<typeof replacement>) {
  * Replaces `$APPIMAGE` with the offered build (decision 19): a hidden part file next to it,
  * checked against the signed size and SHA-512, mode 0755, then renamed over the file. Anything
  * that fails leaves the AppImage as it was, removes the part file, and falls back to the steps
- * `:update` shows; the next check tries again.
+ * `:update` shows; the next check tries again, and after a failed download the hourly timer's
+ * check does (core appImageRetryAt).
  * @param decided  called once the stage is known (pending, or done without a download)
  */
 async function replaceAppImage(decided: () => void) {
@@ -852,6 +888,7 @@ async function replaceAppImage(decided: () => void) {
     forced: where.forced,
   });
   if (!plan.ok) {
+    countFailure(offer.buildId, true);
     setReplacement({ stage: "none", buildId: offer.buildId, reason: plan.why });
     return;
   }
@@ -874,6 +911,7 @@ async function replaceAppImage(decided: () => void) {
     }
   } catch (e) {
     const why = (e as Thrown)?.message ?? String(e);
+    countFailure(offer.buildId, true);
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -885,14 +923,18 @@ async function replaceAppImage(decided: () => void) {
   let part: string;
   try {
     // A name no other file has (createUniqueFile adds a number), created by this process alone:
-    // a second Vimma running the same AppImage downloads into a file of its own.
+    // a second Vimma running the same AppImage downloads into a file of its own. The random
+    // number keeps a name from being used again after removeLeftovers took a file whose writer
+    // was only asleep (a suspend), which would then write into another process's file.
+    const token = crypto.getRandomValues(new Uint32Array(1))[0];
     part = await IOUtils.createUniqueFile(
       PathUtils.parent(plan.target) as string,
-      PathUtils.filename(plan.part),
+      PathUtils.filename(plan.part).replace(".AppImage.part", `-${token}.AppImage.part`),
       0o600,
     );
   } catch (e) {
     const why = (e as Thrown)?.message ?? String(e);
+    countFailure(offer.buildId, true);
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -907,26 +949,57 @@ async function replaceAppImage(decided: () => void) {
     await download(plan.url, part, plan.size);
     const size = (await IOUtils.stat(part)).size;
     const problem = downloadProblem(expected, { size, sha512: await sha512File(part) });
-    if (problem) throw new Error(problem);
+    if (problem) throw new Refusal(problem);
     await IOUtils.setPermissions(part, 0o755);
     // The offer may have changed while the file downloaded (a newer check, checks turned off).
     if (state.offer?.buildId !== offer.buildId || !enabled()) {
-      throw new Error("the offer changed during the download");
+      throw new Refusal("the offer changed during the download");
     }
     await IOUtils.move(part, plan.target);
     ours = false;
+    Services.prefs.clearUserPref(TRIES_PREF);
     setReplacement({ stage: "staged", buildId: offer.buildId, reason: null });
   } catch (e) {
     const why = (e as Thrown)?.message ?? String(e);
-    setReplacement({ stage: "none", buildId: offer.buildId, reason: why });
+    countFailure(offer.buildId, e instanceof Refusal);
+    setReplacement({
+      stage: "none",
+      buildId: offer.buildId,
+      reason: why,
+      retry: !(e instanceof Refusal),
+    });
   } finally {
     if (ours) await IOUtils.remove(part).catch(() => {});
   }
 }
 
 /**
- * Removes part files next to `target` that a killed run left (older than STALE_PART_MS), so
- * they do not pile up at about 110 MB each.
+ * Saves one more failed attempt at `buildId` (TRIES_PREF). `refused`: one a retry would not mend
+ * (a refused download, a folder it cannot write, a `$APPIMAGE` it cannot replace), which waits
+ * for the 12-hour check instead of a manifest request at every start.
+ */
+function countFailure(buildId: string, refused: boolean) {
+  // A download that a quit cut short is the next start's to finish, not a failure to count.
+  if (Services.startup.shuttingDown) return;
+  Services.prefs.setStringPref(
+    TRIES_PREF,
+    JSON.stringify(triesAfter(loadTries(), buildId, refused)),
+  );
+}
+
+/** The saved failed downloads (TRIES_PREF), or null for none or a malformed pref. */
+function loadTries() {
+  try {
+    return savedTries(JSON.parse(Services.prefs.getStringPref(TRIES_PREF, "null")));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Removes part files next to `target` that a killed run left (untouched for STALE_PART_MS), so
+ * they do not pile up at about 110 MB each when the next start downloads again; a second Vimma's
+ * download under way is newer and stays.
  */
 async function removeLeftovers(target: string) {
   const dir = PathUtils.parent(target) as string;
@@ -994,7 +1067,7 @@ function maybeReplace(): Promise<void> {
 /** A due check found config.toml not read yet: configure() runs it. */
 let waitingForConfig = false;
 
-/** Checks when one is due (core checkDue): at startup and on the hourly timer. */
+/** Checks when one is due (core checkDue, appImageRetryAt): at startup and on the hourly timer. */
 async function maybeCheck() {
   const where = await installInfo();
   // Firefox's own timer checks a tarball its updater updates (app.update.interval).
@@ -1004,19 +1077,44 @@ async function maybeCheck() {
     waitingForConfig = true;
     return;
   }
-  const due = checkDue({
+  const now = Date.now();
+  const retry = appImageRetryAt({
     enabled: enabled(),
     installType: where.type,
-    okAt: state.okAt,
+    offerBuildId: state.offer?.buildId ?? null,
+    verifiedBuildId,
+    replacement,
+    tries: loadTries(),
     triedAt: state.checkedAt,
-    now: Date.now(),
-    intervalSeconds: Services.prefs.getIntPref(INTERVAL_PREF, 43200),
+    now,
   });
+  const due =
+    (retry !== null && retry <= now) ||
+    checkDue({
+      enabled: enabled(),
+      installType: where.type,
+      okAt: state.okAt,
+      triedAt: state.checkedAt,
+      now,
+      intervalSeconds: Services.prefs.getIntPref(INTERVAL_PREF, 43200),
+    });
+  lazy.clearTimeout(retryTimer);
+  retryTimer = null;
+  retryAt = null;
   if (due) await VimmaUpdates.check();
   // A verified offer the AppImage has not tried yet (a newer check came during a download). A
-  // failed attempt waits for the next check, not the hourly timer.
+  // failed attempt is tried again only after a new check (appImageRetryAt above).
   else if (verifiedBuildId === state.offer?.buildId && replacement.buildId !== verifiedBuildId) {
     maybeReplace();
+  } else if (retry !== null && !quitting) {
+    // A start soon after the last check (a restart that cut a download short): the check waits
+    // for CHECK_RETRY_MS, not for the next hourly tick.
+    retryAt = retry;
+    lazy.clearTimeout(retryTimer);
+    retryTimer = lazy.setTimeout(() => {
+      retryTimer = null;
+      maybeCheck().catch((e) => console.error("vimma: update check failed", e));
+    }, retry - now);
   }
 }
 
@@ -1035,16 +1133,28 @@ export const VimmaUpdates = {
       firstWindow = null;
       firstTimer = lazy.setTimeout(tick, STARTUP_CHECK_MS);
     };
-    Services.obs.addObserver(firstWindow, "browser-delayed-startup-finished");
+    // The after-startup step starts this client once a window has finished its delayed startup
+    // (docs/specs/startup-lazy-modules.md, decision 6.7), after the notification it would wait for.
+    const windowUp = [...Services.wm.getEnumerator("navigator:browser")].some(
+      (w) => (w as BrowserWindow).gBrowserInit?.delayedStartupFinished,
+    );
+    if (windowUp) {
+      firstWindow = null;
+      firstTimer = lazy.setTimeout(tick, STARTUP_CHECK_MS);
+    } else {
+      Services.obs.addObserver(firstWindow, "browser-delayed-startup-finished");
+    }
     pollTimer = lazy.setInterval(tick, POLL_MS);
     // A download Firefox's updater finished or staged changes what the status bar shows.
     for (const topic of UPDATER_TOPICS) Services.obs.addObserver(onUpdaterTopic, topic);
     Services.obs.addObserver(onMarRequest, "http-on-modify-request-before-cookies");
     Services.obs.addObserver(onMarRequest, "http-on-examine-response");
     Services.obs.addObserver(() => {
+      quitting = true;
       if (firstWindow) Services.obs.removeObserver(firstWindow, "browser-delayed-startup-finished");
       firstWindow = null;
       lazy.clearTimeout(firstTimer);
+      lazy.clearTimeout(retryTimer);
       lazy.clearTimeout(offTimer);
       lazy.clearInterval(pollTimer);
       for (const topic of UPDATER_TOPICS) Services.obs.removeObserver(onUpdaterTopic, topic);
@@ -1061,6 +1171,7 @@ export const VimmaUpdates = {
     if (configCheck === updates.check && held === heldNow) return;
     configCheck = updates.check;
     held = heldNow;
+    releaseConfig();
     notify();
     if (waitingForConfig) {
       waitingForConfig = false;
@@ -1308,6 +1419,19 @@ export const VimmaUpdates = {
     notify();
   },
 
+  /** Test-only: config.toml not read yet, as at a start before ConfigHost tells this module. */
+  _forgetConfigForTests() {
+    if (!Cu.isInAutomation) throw new Error("tests only");
+    configCheck = null;
+    held = false;
+    awaitConfig();
+  },
+
+  /** Test-only: the startup check is timed (init ran and a window has finished starting up). */
+  get _startupCheckArmed(): boolean {
+    return firstTimer !== null;
+  },
+
   /** Test-only: what the startup check does, without its delay. */
   _startupCheck() {
     return maybeCheck();
@@ -1326,6 +1450,11 @@ export const VimmaUpdates = {
     return [...marUrls];
   },
 
+  /** Test-only: when the timed retry of an AppImage's offer checks, or null for none. */
+  get _retryAt(): number | null {
+    return retryAt;
+  },
+
   /** Test-only: the AppImage replacement under way, if any. */
   _replacing() {
     return replacing ?? Promise.resolve();
@@ -1334,8 +1463,11 @@ export const VimmaUpdates = {
   /** Test-only: forget every result and the cached install type. */
   _reset() {
     state = fresh();
-    replacement = { stage: "none", buildId: null, reason: null };
+    replacement = { stage: "none", buildId: null, reason: null, retry: false };
     verifiedBuildId = null;
+    lazy.clearTimeout(retryTimer);
+    retryTimer = null;
+    retryAt = null;
     marUrls = new Set();
     install = null;
     knownType = null;
@@ -1344,6 +1476,7 @@ export const VimmaUpdates = {
     offSince = null;
     Services.prefs.clearUserPref(SERIAL_PREF);
     Services.prefs.clearUserPref(LAST_PREF);
+    Services.prefs.clearUserPref(TRIES_PREF);
     notify();
   },
 };

@@ -117,6 +117,46 @@ describe("the whitelist (D9)", () => {
     }
   });
 
+  // docs/specs/next-view.md behaviour 14, decision 7: refused by the tab. prefix.
+  test("the view actions are not agent key actions", () => {
+    for (const id of ["tab.next_view", "tab.previous_view", "tab.goto_view"]) {
+      expect(ACTIONS.some((a) => a.id === id)).toBe(true);
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+      expect(refusalReason(id)).toBe("the tabs, workspaces, windows and layout are the user's");
+    }
+  });
+
+  // docs/specs/statusbar-hide.md decision 14: an agent that could hide the origin indicator
+  // could prepare a page that imitates it.
+  test("vimma_keys cannot reach statusbar.toggle", () => {
+    expect(ACTIONS.some((a) => a.id === "statusbar.toggle")).toBe(true);
+    expect(AGENT_KEY_ACTIONS.has("statusbar.toggle")).toBe(false);
+    expect(refusalReason("statusbar.toggle")).toBe(
+      "the status bar names the site; whether it shows is the user's",
+    );
+    // No default key reaches it; the agent's keys are read over the default keymap only (D9).
+    expect(refusal(":statusbar<CR>")).toBe(
+      'key ":" (command.open) is refused: the command line is the user\'s',
+    );
+  });
+
+  // Issue #2842: an agent never closes a tab past the user's undo.
+  test("tab.close_forget is an action, and not an agent key action", () => {
+    expect(ACTIONS.some((a) => a.id === "tab.close_forget")).toBe(true);
+    expect(AGENT_KEY_ACTIONS.has("tab.close_forget")).toBe(false);
+    expect(refusalReason("tab.close_forget")).toBe(
+      "the tabs, workspaces, windows and layout are the user's",
+    );
+  });
+
+  // docs/specs/zoom-next-pane.md, Security and privacy.
+  test("pane.zoom_next and pane.zoom_previous are actions, and not agent key actions", () => {
+    for (const id of ["pane.zoom_next", "pane.zoom_previous"]) {
+      expect(ACTIONS.some((a) => a.id === id)).toBe(true);
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+    }
+  });
+
   // docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91.
   test("login.fill, addons.commands and addons.run are not agent actions", () => {
     for (const id of ["login.fill", "addons.commands", "addons.run"]) {
@@ -137,6 +177,14 @@ describe("the whitelist (D9)", () => {
   test("downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)", () => {
     expect(AGENT_KEY_ACTIONS.has("downloads.picker")).toBe(false);
     expect(refusal("ctrl+b d")).toContain("the prefix");
+  });
+
+  test("download_open_last and download_show_last are not agent key actions", () => {
+    // docs/specs/download-notifications.md decision 7: Vimma never opens an agent's download.
+    expect(AGENT_KEY_ACTIONS.has("downloads.open_last")).toBe(false);
+    expect(AGENT_KEY_ACTIONS.has("downloads.show_last")).toBe(false);
+    expect(ACTIONS.some((a) => a.id === "downloads.open_last")).toBe(true);
+    expect(ACTIONS.some((a) => a.id === "downloads.show_last")).toBe(true);
   });
 
   test("counts, sequences and whitespace between keys", () => {
@@ -185,6 +233,8 @@ describe("the whitelist (D9)", () => {
     expect(refusal("yy")).toContain("the clipboard is the user's");
     expect(refusal("gy")).toContain("the clipboard is the user's");
     expect(refusal(":")).toContain("the command line is the user's");
+    expect(refusal("v")).toContain("copy mode and the selection are the user's");
+    expect(refusal("V")).toContain("copy mode and the selection are the user's");
     expect(refusal("ctrl+b x")).toContain("the prefix");
     expect(refusal("ctrl+b i")).toContain("the prefix");
     expect(refusal("gF")).toContain("vimma_open");
@@ -270,6 +320,8 @@ describe("links (D12)", () => {
 
   test("an action of no user group, or no action, gets the generic reason", () => {
     expect(refusalReason("site.permissions")).toBe("it is not one of the keys vimma_keys runs");
+    expect(refusalReason("page.yank_title")).toBe("the clipboard is the user's");
+    expect(refusalReason("page.yank_markdown")).toBe("the clipboard is the user's");
     expect(refusalReason("no.such_action")).toBe("it is not one of the keys vimma_keys runs");
   });
 
