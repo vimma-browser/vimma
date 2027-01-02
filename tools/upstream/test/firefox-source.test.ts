@@ -9,9 +9,9 @@ import { fakeSign, fakeSignature, withFakeGpgv } from "./fake-gpgv.ts";
 
 // tools/upstream/firefox-source.sh: the only way a build gets its Firefox source (spec
 // build-supply-chain, decisions 3 to 5, rules B1 and B2). The archive is a file:// directory laid
-// out as archive.mozilla.org's; Surfer is a stub in the checkout's node_modules/.bin that extracts
-// the tarball as Surfer does, records each call, and fails if asked to download. gpgv is a stub
-// (fake-gpgv.ts): the real signature check is test_verify_sha512.py's. No network.
+// out as archive.mozilla.org's; Surfer is a stub in the checkout's node_modules/.bin that records
+// each call and then behaves as Surfer 1.14.9's `download` does when it loses its race (#2922).
+// gpgv is a stub (fake-gpgv.ts): the real signature check is test_verify_sha512.py's. No network.
 const SCRIPT = fileURLToPath(new URL("../firefox-source.sh", import.meta.url));
 const VERSION = "158.0";
 const NAME = `source/firefox-${VERSION}.source.tar.xz`;
@@ -23,8 +23,11 @@ echo "$* CI_SKIP_INIT=\${CI_SKIP_INIT:-}" >> surfer-calls.log
 [ "$1" = download ] || exit 3
 tarball=".surfer/engine/firefox-${VERSION}.source.tar.xz"
 [ -f "$tarball" ] || { echo "stub surfer: would download $tarball" >&2; exit 4; }
-mkdir -p engine
-tar --strip-components=1 -xJf "$tarball" -C engine
+# Surfer deletes an empty engine/ (downloadInternals), then starts tar before its un-awaited
+# ensureDirectory(engine) has made the folder (unpackFirefoxSource): most runs win that race, a
+# slow one fails as below. The script must extract the verified tarball without Surfer.
+if [ -d engine ] && [ -z "$(ls -A engine)" ]; then rmdir engine; fi
+tar --strip-components=1 -xf "$tarball" -C engine
 `;
 
 /**
@@ -116,8 +119,9 @@ describe("firefox-source.sh", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(sha512(join(where.work, CACHED))).toBe(sha512(where.genuine));
     expect(readFileSync(join(where.work, "engine", "README.txt"), "utf8")).toBe("genuine\n");
-    // Surfer only extracts: once, with its own switch that skips the 4.7 GB git commit.
-    expect(surferCalls(where.work)).toEqual(["download CI_SKIP_INIT=1"]);
+    // The script extracts the file it verified itself: Surfer's unpack can run tar before it has
+    // made engine/ (#2922).
+    expect(surferCalls(where.work)).toEqual([]);
     // An empty repository, so `surfer import` applies patches inside engine/.
     expect(existsSync(join(where.work, "engine", ".git"))).toBe(true);
     const ls = spawnSync("git", ["-C", join(where.work, "engine"), "ls-files"], {
@@ -153,7 +157,7 @@ describe("firefox-source.sh", () => {
     expect(existsSync(join(where.work, "engine", "browser", "stale.txt"))).toBe(false);
     expect(existsSync(join(where.work, "engine", ".vimma-firefox-version"))).toBe(false);
     expect(readFileSync(join(where.work, "engine", "README.txt"), "utf8")).toBe("genuine\n");
-    expect(surferCalls(where.work)).toEqual(["download CI_SKIP_INIT=1"]);
+    expect(surferCalls(where.work)).toEqual([]);
   }, 60_000);
 
   it("a tampered tarball already on disk fails like a downloaded one", () => {

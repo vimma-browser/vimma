@@ -113,7 +113,8 @@ The change is to CI; its observable behaviour is what the workflows accept, refu
     days, `upstream.yml` opens an issue labelled `security`.
 11. **Surfer fetches nothing unverified.** `surfer.json` lists no add-ons, so
     `surfer download` never fetches an add-on from addons.mozilla.org or GitHub, which it would
-    do with no hash check.
+    do with no hash check. (Since changed: builds no longer run `surfer download`;
+    `firefox-source.sh` extracts the verified tarball itself, #2922.)
 12. **A build that cannot fit fails early.** The full-build jobs check free disk space before
     downloading the source and fail with the measured requirement in the message, rather than
     running out of space hours into the build.
@@ -448,6 +449,9 @@ import` needs the empty repository to apply patches inside `engine/`, and `mach`
    Surfer runs. Rejected: letting Surfer download and verifying afterwards (verification would
    then depend on Surfer's cache path never changing, and a failed check would come after
    extraction); verifying a stream and downloading again (two downloads that could differ).
+   (Since changed: `firefox-source.sh` extracts the verified file itself with the same `tar`
+   command, because Surfer 1.14.9 can start `tar` before it has made `engine/` and deletes an
+   `engine/` made for it while empty, which failed CI runs at random (#2922).)
 5. **No build reuses `engine/` or trusts a cached tarball; nothing is trusted by label.**
    `firefox-source.sh` always verifies the tarball, whether it downloaded it or found it, then
    deletes `engine/` and re-extracts. `engine/.vimma-firefox-version` goes. The script works the

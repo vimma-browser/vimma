@@ -236,8 +236,8 @@ jobs:
           fi
 
       # Surfer does not check the tarball: firefox-source.sh downloads it, compares it with
-      # Mozilla's SHA512SUMS (a mismatch fails here), and only then lets Surfer unpack it without
-      # history into a fresh engine/ with an empty repository, so `git apply` in `surfer import`
+      # Mozilla's SHA512SUMS (a mismatch fails here), and only then unpacks it without history
+      # into a fresh engine/ with an empty repository, so `git apply` in `surfer import`
       # resolves paths inside engine/ (spec build-supply-chain, decision 3).
       - name: Firefox source tarball (surfer.json), verified and unpacked without history
         run: |
@@ -596,7 +596,7 @@ jobs:
       - name: Free disk
         run: df -k .
 
-      # As in the Linux job: verified against Mozilla's signed SHA512SUMS before Surfer unpacks it.
+      # As in the Linux job: verified against Mozilla's signed SHA512SUMS before it is unpacked.
       - name: Firefox source tarball (surfer.json), verified and unpacked without history
         run: |
           tools/upstream/firefox-source.sh
