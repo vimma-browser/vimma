@@ -9,16 +9,22 @@ import {
   searchGuide,
   searchSections,
 } from "../src/system/guide-search.ts";
+import { visits } from "./visits.ts";
 
 const doc = (name: string) =>
   readFileSync(new URL(`../../../docs/${name}`, import.meta.url), "utf8");
 
-/** The two documents' sections, as the browser will prepare them from the bundled files. */
-function bundled() {
+/** The two documents' sections, as the browser reads them from the bundled files. */
+function bundledSections() {
   const texts = new Map<string, string>(GUIDE_FILES.map((file) => [file, doc(file)]));
   const index = guideIndex([...texts].map(([file, text]) => ({ file, text })));
-  const guide = prepareGuide(searchSections(index, (file) => texts.get(file)!));
-  return { index, guide };
+  return { index, sections: searchSections(index, (file) => texts.get(file)!) };
+}
+
+/** The two documents' sections, prepared as the browser will prepare them. */
+function bundled() {
+  const { index, sections } = bundledSections();
+  return { index, guide: prepareGuide(sections) };
 }
 
 type Question = { question: string; section: string };
@@ -112,11 +118,20 @@ describe("guide search", () => {
     expect(searchGuide(guide, "RENAMING WORKSPACES")[0]!.index).toBe(1);
   });
 
-  test("a search of the whole guide takes well under a millisecond once prepared", () => {
-    const { guide } = bundled();
-    const start = performance.now();
-    for (const { question } of QUESTIONS) searchGuide(guide, question);
-    // Measured on a laptop at about 0.1 ms a search; the bound leaves room for a busy CI runner.
-    expect((performance.now() - start) / QUESTIONS.length).toBeLessThan(5);
+  // Decision 3's "under a millisecond a search" rests on preparing the sections once: a search
+  // only counts the words it was handed. That is pinned by the work counted, not by the clock: a
+  // bound of 5 ms a search failed with the whole suite running at load 46. On the bundled guide
+  // the costliest question counts under 3% of what preparing does; a search that splits the
+  // sections' text again does most of that work again (70% of it in a trial), and fails.
+  test("a search does a small part of the work of preparing the guide", () => {
+    const { sections } = bundledSections();
+    const prepared = visits(() => prepareGuide(sections));
+    const guide = prepareGuide(sections);
+    for (const { question } of QUESTIONS) {
+      expect(
+        visits(() => searchGuide(guide, question)),
+        question,
+      ).toBeLessThan(prepared / 10);
+    }
   });
 });
